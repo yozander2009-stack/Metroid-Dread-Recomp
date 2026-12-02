@@ -391,6 +391,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"antialiasing")){ extern int g_opt_aa; g_opt_aa=atoi(v)!=0; }
     else if(!strcmp(k,"sharpening")){ extern int g_opt_sharp; g_opt_sharp=atoi(v); if(g_opt_sharp<0) g_opt_sharp=0; if(g_opt_sharp>100) g_opt_sharp=100; }   /* gpu_gl.c present pass, snxvk hdr.c */   /* FXAA: gpu_gl.c present pass, snxvk hdr.c */
     else if(!strcmp(k,"show_fps")) g_opt_show_fps=atoi(v)!=0;   /* FPS counter, live */
+    else if(!strcmp(k,"flash_damping")){ extern int g_opt_flash; g_opt_flash=atoi(v)!=0; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
 #ifndef SWR_NO_SKIPCUT
     else if(!strcmp(k,"skip_cutscenes")){ g_opt_skip_cut=atoi(v)!=0; env_switch("SWR_SKIP_CUTSCENES",g_opt_skip_cut); }   /* read by the game DLL (code_141.c F_906E2A0), live */
 #endif
@@ -441,6 +442,7 @@ static const IniOpt INI_GRAPHICS[]={
   {"taa","0","1 = temporal anti-aliasing (OpenGL and native Vulkan): smooths edges and shimmer with the previous frames; restart to apply.\n;   Not used while DLAA runs"},
   {"ambient_occlusion","0","0 = off, 1..100 = ambient occlusion strength (Intel XeGTAO; darkens creases and contact areas;\n;   OpenGL and native Vulkan)"},
   {"sharpening","0","0 = off, 1..100 = sharpen the final picture (contrast-adaptive, like AMD CAS; OpenGL and native Vulkan)"},
+  {"flash_damping","0","1 = limit full-screen flashes and fast brightness rises of the final picture (the mean brightness\n;   rises gradually: black to white takes at least 2 s; darker pictures show at once; OpenGL and native Vulkan)"},
   {"anisotropy","0","Texture filtering at an angle: 0 = as the game asks, 2/4/8/16 = at least that much\n;   (sharper floors and walls seen at an angle; samplers are made at first use, so a change applies on the next start)"},
   {"hdr","0","1 = HDR output (renderer=vulkan_native, Windows HDR on): the game's picture on an HDR swapchain, highlights\n;   expanded toward the display's peak (like Windows Auto HDR). Falls back to SDR when the display offers no HDR"},
   {"hdr_paper_white","200","HDR output: brightness of normal (SDR white) content in nits (80-1000)"},

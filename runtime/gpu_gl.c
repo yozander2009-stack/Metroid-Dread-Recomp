@@ -3296,6 +3296,62 @@ int g_opt_sharp;
    SWR_TAA_AUTOSHARP=N (tests) restores it */
 int swr_sharp(void){ extern int g_opt_taa; static int as=-1; if(as<0){ const char* e=getenv("SWR_TAA_AUTOSHARP"); as= e? atoi(e) : 0; }
   return g_opt_sharp>0? g_opt_sharp : g_opt_taa? as : 0; }
+/* Picture rows ([Graphics] flash_damping): one last step in the final pass, after the scale, FXAA and sharpening, on
+   the display-encoded picture as shown. The F1 menu and the FPS counter are drawn after it and stay as they are. The
+   native Vulkan present pass runs the same step (snxvk hdr.c, shaders/hdr_out.frag keeps a copy of PIC_GLSL). With
+   every row at its default the step is skipped: the picture is the one without it. The uniform vec4 pic has one slot
+   per row (0 = off):
+   pic.w  flash damping: 1 = on. A compute pass (FD_CS) measures the picture about to be shown on a 64x64 grid and
+          keeps what the screen showed last, all on the GPU: no read back, so the frame that flashes is already
+          limited. A darker picture shows as it is. A brighter one may rise only so fast; the rest of the rise is taken
+          away by scaling the picture's linear light (the gain the pass leaves in its result's .g). Two measures, the
+          lower gain counts:
+          - the mean luminance (linear light, Rec. 709 weights) may rise PIC_FLASH_RISE of white per second: a
+            full-screen change of 20 cd/m2 at 200 nits for white (0.1) takes at least 1/3 s, so no more than three
+            such flashes a second, the line ITU-R BT.1702 draws (a flash is a pair of opposite changes of 20 cd/m2 or
+            more; more than three a second is a hazard);
+          - the mean lightness (each sample's cube root, like CIE L*) may rise PIC_FLASH_RISE_L per second, so black
+            to white takes 2 s. The linear mean alone misses what the eye sees: a dark shot with bright details has a
+            high linear mean, and a cut from it to a white frame stayed a grey flash (MEASURED 2026-12-02 in the
+            intro's white cuts: the recorded mean luma still jumped 37 -> 71 of 255 in one frame).
+          Scaling linear light by g scales each sample's lightness by the cube root of g, so both measures of the
+          picture shown follow from the gain; they are what the next frame is compared with. Small bright things
+          (shots, sparks) barely move either mean and stay as they are */
+int g_opt_flash;
+#define PIC_FLASH_RISE 0.3f
+#define PIC_FLASH_RISE_L 0.5f
+/* flash damping, once per presented frame: fr[0] the most the mean luminance may rise in this frame, fr[2] the mean
+   lightness, fr[1] 1 when the damping starts again from the picture as it is (the first frame, or after more than a
+   second without one) */
+void swr_flash_step(float fr[4]){ static u64 last; u64 now=plat_ns(), d= last? now-last : 0; last=now;
+  fr[1]= !d || d>1000000000ull? 1.0f : 0.0f; fr[0]= fr[1]>0.0f? 0.0f : PIC_FLASH_RISE*(float)d/1e9f; fr[2]= fr[1]>0.0f? 0.0f : PIC_FLASH_RISE_L*(float)d/1e9f; fr[3]=0.0f; }
+#define PIC_GLSL \
+  "vec3 pic_lin(vec3 c){ return mix(c/12.92,pow((c+0.055)/1.055,vec3(2.4)),step(vec3(0.04045),c)); }\n" \
+  "vec3 pic_enc(vec3 c){ return mix(c*12.92,1.055*pow(c,vec3(1.0/2.4))-0.055,step(vec3(0.0031308),c)); }\n" \
+  "vec3 picture(vec3 c, vec4 p, float gain){ c=clamp(c,0.0,1.0);\n" \
+  " if(p.w>0.5) c=pic_enc(pic_lin(c)*gain);\n" \
+  " return c; }\n"
+/* the picture step's uniform; 0 = the step is skipped (all rows at their defaults) */
+int swr_pic(float v[4]){
+  v[0]=0.0f; v[1]=0.0f; v[2]=0.0f; v[3]=g_opt_flash? 1.0f : 0.0f;
+  { static int wd=-1; if(g_opt_flash!=wd){ wd=g_opt_flash;
+      LOG("picture: flash damping %s\n",g_opt_flash? "on" : "off"); } }
+  return v[0]!=0.0f || v[1]!=0.0f || v[2]!=0.0f || v[3]!=0.0f; }
+/* flash damping's measure (pic.w above): one work group; its result in a 1x1 image: the mean luminance shown, the gain,
+   the mean luminance measured, the mean lightness shown. The native Vulkan present pass runs a copy (snxvk
+   shaders/flash.comp) */
+static const char* FD_CS="#version 430 core\nlayout(local_size_x=16,local_size_y=16) in;\n"
+  "layout(binding=0) uniform sampler2D t; layout(binding=0,rgba32f) uniform image2D st; uniform vec4 xf, fr;   /* fr.x most rise (linear), fr.z (lightness), fr.y 1 = start again */\n"
+  "shared vec2 s[256];\n"
+  "float lum(vec3 c){ c=mix(c/12.92,pow((c+0.055)/1.055,vec3(2.4)),step(vec3(0.04045),c)); return dot(c,vec3(0.2126,0.7152,0.0722)); }\n"
+  "void main(){ uint i=gl_LocalInvocationIndex; vec2 a=vec2(0.0);\n"
+  " for(int y=0;y<4;y++) for(int x=0;x<4;x++){ vec2 g=(vec2(gl_LocalInvocationID.xy*4u+uvec2(x,y))+0.5)/64.0; float l=lum(clamp(textureLod(t,xf.xy+g*xf.zw,0.0).rgb,0.0,1.0)); a+=vec2(l,pow(l,1.0/3.0)); }\n"
+  " s[i]=a; memoryBarrierShared(); barrier();\n"
+  " for(uint k=128u;k>0u;k>>=1){ if(i<k) s[i]+=s[i+k]; memoryBarrierShared(); barrier(); }\n"
+  " if(i==0u){ float m=s[0].x/4096.0, q=s[0].y/4096.0; vec4 o= fr.y>0.5? vec4(m,1.0,m,q) : imageLoad(st,ivec2(0)); float g=1.0;\n"
+  "  if(m>o.x+fr.x) g=min(g,(o.x+fr.x)/m);\n"
+  "  if(q>o.w+fr.z) g=min(g,pow((o.w+fr.z)/q,3.0));\n"
+  "  imageStore(st,ivec2(0),vec4(m*g, g, m, q*pow(g,1.0/3.0))); } }";
 static const char* DOWN_FS="#version 430 core\nin vec2 uv; out vec4 o; layout(binding=0) uniform sampler2D t; uniform vec4 px;\n"
   "float L(vec2 p){ return dot(texture(t,p).rgb,vec3(0.299,0.587,0.114)); }\n"
   "vec3 fxaa(vec2 uv){ vec2 rc=1.0/vec2(textureSize(t,0)); vec3 rgbM=texture(t,uv).rgb; float M=dot(rgbM,vec3(0.299,0.587,0.114));\n"
@@ -3513,6 +3569,48 @@ static void shot8_capture(GLuint tex, const float* xf, int tw, int th){
   glBindBuffer(GL_PIXEL_PACK_BUFFER,0); glBindFramebuffer(GL_FRAMEBUFFER,0);
   g_s8_sync=p_s8fs(GL_SYNC_GPU_COMMANDS_COMPLETE,0); glFlush(); }
 
+#ifndef GL_READ_WRITE
+#define GL_READ_WRITE 0x88BA
+#endif
+/* flash damping's measure (FD_CS) on the texture about to be shown, xf = the part shown; its result goes to unit 1 for
+   the final pass. 0 = not available (the program failed: no damping) */
+static GLuint g_fd_prog, g_fd_tex; static GLint g_fd_xf=-1, g_fd_fr=-1; static int g_fd_failed;
+static int pic_flash_gl(const float* xf){
+  if(!g_fd_prog){ if(g_fd_failed) return 0;
+    char err[1024]; err[0]=0; GLuint cs=compile(GL_COMPUTE_SHADER,FD_CS,err,sizeof err); g_fd_prog= cs? link2(cs,0,0) : 0;
+    if(!g_fd_prog){ g_fd_failed=1; LOG("picture: flash damping's compute program failed (no damping): %s\n",err); return 0; }
+    g_fd_xf=glGetUniformLocation(g_fd_prog,"xf"); g_fd_fr=glGetUniformLocation(g_fd_prog,"fr");
+    glActiveTexture(GL_TEXTURE1); glGenTextures(1,&g_fd_tex); glBindTexture(GL_TEXTURE_2D,g_fd_tex); glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA32F,1,1);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST); glActiveTexture(GL_TEXTURE0); }
+  float fr[4]; swr_flash_step(fr);
+  glUseProgram(g_fd_prog); glUniform4fv(g_fd_xf,1,xf); glUniform4fv(g_fd_fr,1,fr);
+  glBindImageTexture(0,g_fd_tex,0,GL_FALSE,0,GL_READ_WRITE,GL_RGBA32F);
+  glDispatchCompute(1,1,1);
+  glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+  glBindImageTexture(0,0,0,GL_FALSE,0,GL_READ_WRITE,GL_RGBA32F);
+  glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,g_fd_tex); glBindSampler(1,0); glActiveTexture(GL_TEXTURE0);
+  return 1; }
+/* the final pass with the picture step: DOWN_FS with the step spliced in (its uniforms and PIC_GLSL after the header,
+   the call before the output). DOWN_FS itself stays as it was, so with every row off the final pass is the same
+   program, byte for byte: a different program text, even with the step skipped, compiles differently on some
+   drivers (MEASURED 2026-12-02, radeonsi/ACO: with sharpening on, 1 to 30 pixels a frame off by one) */
+static char* down_fs_pic(void){ static const char* head="uniform vec4 px;\n";
+  static const char* add="uniform vec4 pic; layout(binding=1) uniform sampler2D fd;\n" PIC_GLSL; static const char* call=" if(pic!=vec4(0.0)) c=picture(c,pic,pic.w>0.5? texelFetch(fd,ivec2(0),0).g : 1.0);\n";
+  const char* a=strstr(DOWN_FS,head); const char* b=strstr(DOWN_FS," o=vec4(c,1.0); }"); if(!a || !b || b<a) return NULL; a+=strlen(head);
+  char* s=malloc(strlen(DOWN_FS)+strlen(add)+strlen(call)+1); if(!s) return NULL;
+  size_t n=(size_t)(a-DOWN_FS); memcpy(s,DOWN_FS,n); s[n]=0; strcat(s,add); strncat(s,a,(size_t)(b-a)); strcat(s,call); strcat(s,b); return s; }
+static GLuint g_pic_prog; static GLint g_pic_loc[3]={-1,-1,-1}; static int g_pic_failed;
+/* the final pass's program for this frame and its xf and px uniform locations; g_down_prog with every row off. Called
+   with g_down_prog in use and the texture shown on unit 0. xf = the part of the texture shown */
+static const GLint* pic_gl(const float* xf){ static GLint down[2]; float p[4]; down[0]=g_down_xf; down[1]=g_down_px;
+  if(!swr_pic(p)) return down;
+  if(!g_pic_prog && !g_pic_failed){ char err[1024]; err[0]=0; char* fs=down_fs_pic();
+    GLuint a= fs? compile(GL_VERTEX_SHADER,BLIT_VS,err,sizeof err) : 0, b= a? compile(GL_FRAGMENT_SHADER,fs,err,sizeof err) : 0; free(fs);
+    g_pic_prog= a&&b? link2(a,b,0) : 0;
+    if(!g_pic_prog){ g_pic_failed=1; LOG("picture: the final pass with the picture step failed (picture rows off): %s\n",err); }
+    else { g_pic_loc[0]=glGetUniformLocation(g_pic_prog,"xf"); g_pic_loc[1]=glGetUniformLocation(g_pic_prog,"px"); g_pic_loc[2]=glGetUniformLocation(g_pic_prog,"pic"); } }
+  if(!g_pic_prog) return down;
+  if(p[3]>0.0f && !pic_flash_gl(xf)) p[3]=0.0f; glUseProgram(g_pic_prog); glUniform4fv(g_pic_loc[2],1,p); return g_pic_loc; }
 /* blit a texture to the window, 16:9 letterboxed. xf = uv transform (crop/flip) */
 static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("ours: final pass (scale, FXAA, sharpen)");
   int ww,wh; backend_window_size(&ww,&wh);
@@ -3526,7 +3624,7 @@ static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("o
   glUseProgram(g_down_prog? g_down_prog : g_blit_prog); g_pipe_on=0; glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,tex); glBindSampler(0,0);
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
   { static const GLint idm[4]={GL_RED,GL_GREEN,GL_BLUE,GL_ALPHA}; glTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_SWIZZLE_RGBA,idm); }
-  if(g_down_prog){ glUniform4fv(g_down_xf,1,xf); float pxv[4]={ fabsf_(xf[2])/(float)(dw>0? dw : 1), fabsf_(xf[3])/(float)(dh>0? dh : 1), g_opt_aa? 1.0f : 0.0f, swr_sharp()>0? (float)swr_sharp()/100.0f : 0.0f }; glUniform4fv(g_down_px,1,pxv); }
+  if(g_down_prog){ const GLint* loc=pic_gl(xf); glUniform4fv(loc[0],1,xf); float pxv[4]={ fabsf_(xf[2])/(float)(dw>0? dw : 1), fabsf_(xf[3])/(float)(dh>0? dh : 1), g_opt_aa? 1.0f : 0.0f, swr_sharp()>0? (float)swr_sharp()/100.0f : 0.0f }; glUniform4fv(loc[1],1,pxv); }
   else { static GLint xl=-2; static GLuint xp; if(xl==-2 || xp!=g_blit_prog){ xl=glGetUniformLocation(g_blit_prog,"xf"); xp=g_blit_prog; } glUniform4fv(xl,1,xf); }
   glBindVertexArray(g_scratch_vao); glDrawArrays(GL_TRIANGLE_STRIP,0,4); gp_mark("present (swap and waits)");
   { /* test only: SWR_TEST_BACKBUFFER=frame,frame,...:prefix writes the window's back buffer (what goes on screen,
