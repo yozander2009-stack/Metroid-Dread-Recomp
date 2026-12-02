@@ -658,7 +658,7 @@ static void at_build(void*arg){
   pm_lock(&g_at_lock);g_at_pub=t;g_at_done=1;pm_unlock(&g_at_lock);
 }
 /* once per audio frame: the table when a type's volume is not 100, else NULL (the mix as before) */
-static float g_at_gain[AT_N];static int g_at_trace=-1;
+static float g_at_gain[AT_N];static int g_at_trace=-1;static double g_at_energy[AT_N];   /* SWR_AUDIO_TYPE_TRACE: each type's output */
 static const AtSlot*at_frame(void){
   static int state;static const AtSlot*table;   /* state: 0 not started, 1 building, 2 ready, 3 off */
   if(g_at_trace<0)g_at_trace=getenv("SWR_AUDIO_TYPE_TRACE")!=NULL;
@@ -689,7 +689,7 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
       if(play==1&&v->was_playing){atrace_voice("stop",id,v,vi,NULL);aclear(v,1);memset(v->filter,0,sizeof v->filter);}
       v->was_playing=play!=1;
       if(play==0&&v->nq&&o->u[3]==0){active++;u32 rate=au32(vi+0xC);float pitch=af32(vi+0x1C),volume=af32(vi+0x20)*adam_crackle_gain(vi);if(!rate||rate>192000)rate=48000;if(!(pitch>0)||pitch>8)pitch=1;
-        if(at){int ty=at_voice_type(at,vi);volume*=g_at_gain[ty];at_active[ty]++;}   /* [Audio] *_volume per type */
+        double*ate=NULL;if(at){int ty=at_voice_type(at,vi);volume*=g_at_gain[ty];at_active[ty]++;if(g_at_trace>0)ate=&g_at_energy[ty];}   /* [Audio] *_volume per type */
         double step=(double)rate*pitch/48000.0;u32 mix=au32(vi+0x58);if(mix>=AM)mix=0;u32 nc=r->mix[mix].valid?r->mix[mix].count:2;if(nc>24)nc=24;
         if(!r->logged_voice){r->logged_voice=1;LOG("audio: first voice %u, format %u, %u channels, %u Hz, volume %.3f, mix %u, %u buffers\n",id,vi[0xB],au32(vi+0x18),rate,volume,mix,v->nq);}
         if(!g_lz_ok)alz_init();if(g_lz_lin<0)g_lz_lin=getenv("SWR_AUDIO_LINEAR")!=NULL;
@@ -699,7 +699,7 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
           for(u32 ch=0;ch<b->channels;ch++){float value;
             if(g_lz_lin)value=b->pcm[at*b->channels+ch]+(b->pcm[next*b->channels+ch]-b->pcm[at*b->channels+ch])*fraction;
             else{value=0;for(int t=0;t<8;t++){i64 k=(i64)at+t-3;float x= k>=0&&k<b->frames? b->pcm[(size_t)k*b->channels+ch] : asrc_at(v,ch,k);value+=x*lw[t];}}
-            value=abiquad(v,vi,ch,value)*vol_n;
+            value=abiquad(v,vi,ch,value)*vol_n;if(ate)*ate+=(double)value*value;
             u32 resource=au32(vi+0x140+ch*4);const u8*res=resource<AR&&r->resource_valid[resource]?r->resources[resource]:NULL;
             for(u32 dst=0;dst<nc;dst++){float gain=res?af32(res+4+dst*4):(b->channels==1?1.f:dst==ch?1.f:0.f);if(gain)r->samples[((size_t)mix*24+dst)*AF+n]+=value*gain;}}
           v->position+=step;v->played_fraction+=step;u64 whole=(u64)v->played_fraction;v->played+=whole;v->played_fraction-=whole;
@@ -714,8 +714,10 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
     }
     memcpy(status+i*16,&v->played,8);memcpy(status+i*16+8,&v->consumed,4);
   }
-  if(at&&g_at_trace>0&&r->ticks%200==0)LOG("audio types: playing voices: music %u, fanfare %u, ambience %u, effects %u (at %.0f, %.0f, %.0f, %.0f %%)\n",
-    at_active[AT_MUSIC],at_active[AT_FANFARE],at_active[AT_AMBIENCE],at_active[AT_OTHER],g_at_gain[AT_MUSIC]*100,g_at_gain[AT_FANFARE]*100,g_at_gain[AT_AMBIENCE]*100,g_at_gain[AT_OTHER]*100);
+  if(at&&g_at_trace>0&&r->ticks%200==0){double db[AT_N];for(int k=0;k<AT_N;k++){db[k]=g_at_energy[k]>0?10*log10(g_at_energy[k]/48000.0):-120;g_at_energy[k]=0;}
+    LOG("audio types: playing voices: music %u, fanfare %u, ambience %u, effects %u (at %.0f, %.0f, %.0f, %.0f %%); level of the last second, dB: music %.1f, fanfare %.1f, ambience %.1f, effects %.1f\n",
+    at_active[AT_MUSIC],at_active[AT_FANFARE],at_active[AT_AMBIENCE],at_active[AT_OTHER],g_at_gain[AT_MUSIC]*100,g_at_gain[AT_FANFARE]*100,g_at_gain[AT_AMBIENCE]*100,g_at_gain[AT_OTHER]*100,
+    db[AT_MUSIC],db[AT_FANFARE],db[AT_AMBIENCE],db[AT_OTHER]);}
   /* Route leaves towards the final mix in dependency order. Cycles and
      invalid destinations are ignored instead of recursively feeding audio. */
   u8 done[AM]={0};done[0]=1;
