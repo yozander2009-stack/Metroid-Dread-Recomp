@@ -835,6 +835,9 @@ static void page_controls() {
     if (row_button("##rt", "Test rumble", "PULSE")) { pads_rumble(atoi(get("rumble").c_str())); g_rumble_off = ImGui::GetTime() + 0.3; }
 #endif
     draw_opt("menu_shortcut");
+    section("HOLD TO TOGGLE");
+    { std::string l = get("toggle_buttons"); if (row_button_list("##tg", l)) set("toggle_buttons", l); }
+    help_text("On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it.");
     section("GAME BUTTONS");
     draw_opt("menu_buttons");
     help_text("Physical position on your controller \xE2\x86\x92 the button Metroid Dread receives. Applies in the game right away. Keyboard and sticks are unchanged.");
