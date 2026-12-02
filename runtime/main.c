@@ -336,6 +336,7 @@ static void ini_store(const char* k, const char* v){ for(int i=0;i<g_ini_n;i++) 
 static const char* ini_get(const char* k, const char* def){ for(int i=0;i<g_ini_n;i++) if(!strcmp(g_ini_k[i],k)) return g_ini_v[i]; return def; }
 
 static void env_switch(const char* name, int on);
+int hid_ini(const char* k, const char* v);   /* svc_hid.c */
 static void ini_apply(const char* k, const char* v){
     if(!strcmp(k,"docked")) g_opt_docked=atoi(v);
     else if(!strcmp(k,"controller_map")){ snprintf(g_opt_pad_map,sizeof g_opt_pad_map,"%s",v); }
@@ -355,6 +356,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"deck_trackpad_rumble")){ extern int g_opt_deck_pads; g_opt_deck_pads=atoi(v)!=0; }   /* rumble_hd.c */
     else if(!strcmp(k,"rumble")){ extern int g_opt_rumble; g_opt_rumble=atoi(v); if(g_opt_rumble<0) g_opt_rumble=0; if(g_opt_rumble>200) g_opt_rumble=200; }   /* svc_hid.c */
     else if(!strcmp(k,"stick_deadzone")){ g_opt_deadzone=atoi(v); if(g_opt_deadzone<0) g_opt_deadzone=0; if(g_opt_deadzone>30000) g_opt_deadzone=30000; }
+    else if(hid_ini(k,v)){}   /* svc_hid.c: controller options */
     else if(!strcmp(k,"language")) g_opt_lang=atoi(v);
     else if(!strcmp(k,"log")) g_verbose=atoi(v);
     else if(!strcmp(k,"diag")) g_opt_diag=atoi(v);
@@ -497,6 +499,8 @@ static const IniOpt INI_INPUT[]={
   {"rumble","100","controller rumble strength in percent (0 = off, up to 200): the game's HD rumble on the pad's two motors"},
   {"hd_rumble","1","1 = HD rumble on Switch Pro Controller, Joy-Con and DualSense: the game's own vibration frequencies,\n;   left and right (needs SDL2 2.0.18+). Other pads always use their two motors"},
   {"stick_sensitivity","100","stick sensitivity in percent after the dead zone (25..300; 100 = as read)"},
+  {"stick_deadzone_right","","the right stick's own dead zone (0..30000); empty = the same as stick_deadzone"},
+  {"stick_sensitivity_right","","the right stick's own sensitivity in percent (25..300); empty = the same as stick_sensitivity"},
   {"stick_snapback","0","1 = ignore the left stick springing back past the centre for 60 ms after a release (no accidental turns)"},
   {"dpad_movement","0","1 = the D-pad also moves Samus (8-way, full tilt); the D-pad's own buttons move to the right stick"},
   {"deck_trackpad_rumble","0","1 = on a Steam Deck the trackpads also play the game's vibration frequencies, on top of the grip motors"},

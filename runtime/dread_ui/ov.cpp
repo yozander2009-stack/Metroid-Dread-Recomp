@@ -110,13 +110,16 @@ void opt_row(const char* key) {
         for (int i = 0; i < (int)o->choices.size(); i++) { items.push_back(o->choices[i].label); if (cur == o->choices[i].value) idx = i; }
         if (row_choice(id.c_str(), o->label, &idx, items, tag)) commit(o->choices[idx].value); break; }
     default: {
-        float v = (float)atof(cur.c_str());
+        bool empty = o->empty_label && cur.empty();
+        float v = empty ? o->lo : (float)atof(cur.c_str());
         std::string t = o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%.2f", v);
         if (!strcmp(key, "resolution")) { bool d = val("docked") == "1"; std::string a = val("aspect"); t = res_text(v, d, a.c_str()); }
         if (!strcmp(key, "mouse_sensitivity")) t = fmt("%d%%", (int)lroundf(v));
         if (!strcmp(key, "volume") || !strcmp(key, "rumble")) t = (int)v == 0 ? "Off" : fmt("%d%%", (int)lroundf(v));
-        if (!strcmp(key, "stick_deadzone")) t = fmt("%d%%", (int)(v * 100 / 32767));
-        if (row_slider(id.c_str(), o->label, &v, o->lo, o->hi, o->step, t.c_str(), tag)) commit(o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%g", roundf(v * 100) / 100));
+        if (!strcmp(key, "stick_deadzone") || !strcmp(key, "stick_deadzone_right")) t = fmt("%d%%", (int)(v * 100 / 32767));
+        if (empty) t = o->empty_label;
+        if (row_slider(id.c_str(), o->label, &v, o->lo, o->hi, o->step, t.c_str(), tag))
+            commit(o->empty_label && v <= o->lo ? "" : o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%g", roundf(v * 100) / 100));
     } }
 }
 
@@ -164,7 +167,7 @@ void tab_content(int t) {
                                                   : "The next start opens the Play screen (updates, rebuilds, all settings)."); break;
     case 3: section("OUTPUT"); opt_row("volume"); section("SPEAKERS"); opt_row("audio_channels"); section("COMPATIBILITY"); opt_row("audio_surround_downmix"); break;
     case 4: section("MENUS"); opt_row("menu_buttons"); section("MOUSE"); opt_row("mouse_aim"); opt_row("mouse_aim_toggle"); opt_row("mouse_sensitivity");
-            section("CONTROLLER"); opt_row("button_icons"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_snapback"); opt_row("dpad_movement"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble"); opt_row("menu_shortcut"); opt_row("controller_api");
+            section("CONTROLLER"); opt_row("button_icons"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_deadzone_right"); opt_row("stick_sensitivity_right"); opt_row("stick_snapback"); opt_row("dpad_movement"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble"); opt_row("menu_shortcut"); opt_row("controller_api");
             help_text("Controller buttons, keyboard keys and menu navigation are set on the Play screen's Controls page."); break;
     case 5: { int nb = 0, nf = 0;   // built-in ones come first in the list
         for (int i = 0; i < cheats_count(); i++) { if (cheats_is_master(i)) continue; cheats_is_builtin(i) ? nb++ : nf++; }

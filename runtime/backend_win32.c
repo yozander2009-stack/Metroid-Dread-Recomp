@@ -150,9 +150,10 @@ static void sdl_scan(void){
     else { sdl_pad[sdl_npad++]=g; LOG("input: controller %d connected: %s\n",sdl_npad,sdl_gcname(g)? sdl_gcname(g) : "?"); } } }
 /* stick_deadzone (main.c), round: a stick inside it reads 0, outside it is rescaled from the dead zone's edge to full,
    in its own direction. Per axis it was a cross: aiming near an axis snapped onto it, and diagonals came in late
-   (GitHub #20) */
-static void stick_dz(i32* x, i32* y){
-  extern int g_opt_deadzone; float dzv=(float)g_opt_deadzone, fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
+   (GitHub #20). The right stick uses stick_deadzone_right when it is set (svc_hid.c) */
+static void stick_dz(i32* x, i32* y, int right){
+  extern int g_opt_deadzone, g_opt_deadzone_r; int dz= right && g_opt_deadzone_r>=0? g_opt_deadzone_r : g_opt_deadzone;
+  float dzv=(float)dz, fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
   if(m<=dzv || m<1.0f){ *x=*y=0; return; }
   float out=(m-dzv)/(32767.0f-dzv); if(out>1.0f) out=1.0f;
   float k=out*32767.0f/m; *x=(i32)lrintf(fx*k); *y=(i32)lrintf(fy*k); }
@@ -172,7 +173,7 @@ static int sdl_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
     if(sdl_gcbutton(g,13)) *b|=1<<12; if(sdl_gcbutton(g,11)) *b|=1<<13; if(sdl_gcbutton(g,14)) *b|=1<<14; if(sdl_gcbutton(g,12)) *b|=1<<15;
     i32 ax=sdl_gcaxis(g,0), ay=-(i32)sdl_gcaxis(g,1), bx=sdl_gcaxis(g,2), by=-(i32)sdl_gcaxis(g,3);
     if(ay<-32767) ay=-32767; if(ay>32767) ay=32767; if(by<-32767) by=-32767; if(by>32767) by=32767;   /* SDL y is down-positive */
-    stick_dz(&ax,&ay); stick_dz(&bx,&by);
+    stick_dz(&ax,&ay,0); stick_dz(&bx,&by,1);
     if(!*lx && !*ly){ *lx=ax; *ly=ay; } if(!*rx && !*ry){ *rx=bx; *ry=by; } }
   return 1; }
 
@@ -555,7 +556,8 @@ static void test_input_apply(u64*b,i32*lx,i32*ly,i32*rx,i32*ry){
   { static int done; const char*se; if(!done&&(se=getenv("SWR_TEST_SETENV"))&&*se){ u32 at=(u32)strtoul(se,NULL,10); const char*kv=strchr(se,':');   /* test only: "FRAME:NAME=VALUE" sets an env var at that guest frame */
       if(!kv){done=1;} else if(frame>=at){ char k[64]; const char*eq=strchr(kv+1,'='); if(eq&&eq-kv-1<64){ memcpy(k,kv+1,eq-kv-1); k[eq-kv-1]=0; SetEnvironmentVariableA(k,eq+1); { char pe[200]; snprintf(pe,sizeof pe,"%s=%s",k,eq+1); _putenv(pe); } LOG("test: frame %u set %s=%s\n",frame,k,eq+1); } done=1; } } }
   if(test_replay){u64 pos=frame; if(test_ms){ if(!test_clock_start) test_clock_start=plat_ns(); pos=(plat_ns()-test_clock_start)/1000000ull; }
-    while(test_i+1<test_n&&test_inputs[test_i+1].frame<=pos)test_i++;TestInput*v=&test_inputs[test_i];*b=v->buttons;*lx=v->lx;*ly=v->ly;*rx=v->rx;*ry=v->ry;}
+    while(test_i+1<test_n&&test_inputs[test_i+1].frame<=pos)test_i++;TestInput*v=&test_inputs[test_i];*b=v->buttons;*lx=v->lx;*ly=v->ly;*rx=v->rx;*ry=v->ry;
+    { static int raw=-1; if(raw<0) raw= getenv("SWR_TEST_PAD_RAW")!=NULL; if(raw){ stick_dz(lx,ly,0); stick_dz(rx,ry,1); } } }   /* test only: the replayed sticks as a controller's readings, through its dead zones */
   if(test_record&&(!test_recorded||*b!=test_previous.buttons||*lx!=test_previous.lx||*ly!=test_previous.ly||*rx!=test_previous.rx||*ry!=test_previous.ry)){
     { static int rms=-1; if(rms<0) rms=getenv("SWR_TEST_RECORD_MS")!=NULL;
       if(rms) frame= test_clock_start? (u32)((plat_ns()-test_clock_start)/1000000ull) : 0; }
@@ -620,7 +622,7 @@ void video_poll(void){
       if(g->bLeftTrigger>60) b|=1<<8; if(g->bRightTrigger>60) b|=1<<9;
       if(x&0x0010) b|=1<<10; if(x&0x0020) b|=1<<11;
       if(x&0x0004) b|=1<<12; if(x&0x0001) b|=1<<13; if(x&0x0008) b|=1<<14; if(x&0x0002) b|=1<<15;
-      if(!lx&&!ly){ lx=g->sThumbLX; ly=g->sThumbLY; stick_dz(&lx,&ly); } if(!rx&&!ry){ rx=g->sThumbRX; ry=g->sThumbRY; stick_dz(&rx,&ry); }
+      if(!lx&&!ly){ lx=g->sThumbLX; ly=g->sThumbLY; stick_dz(&lx,&ly,0); } if(!rx&&!ry){ rx=g->sThumbRX; ry=g->sThumbRY; stick_dz(&rx,&ry,1); }
       { static int xseen; if(!xseen && x){ xseen=1; LOG("input: first button press seen through XInput (pad %lu)\n",(unsigned long)i); } }
       g_xpad=(int)i;
       break; }

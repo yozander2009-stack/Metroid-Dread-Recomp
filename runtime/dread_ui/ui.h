@@ -64,6 +64,7 @@ struct Opt {
     const char* def = "0";
     const char* page = "";
     bool menu = true;                 // shown in the in-game menu
+    const char* empty_label = nullptr;   // OPT_INT / OPT_FLOAT: the lowest step stands for an empty value, shown as this
 };
 const std::vector<Opt>& options();
 const Opt* find_option(const char* key);
