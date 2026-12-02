@@ -21,6 +21,9 @@ layout(push_constant) uniform PC {
     float hold;           // hold progress 0..1
     float bx, by, bw, bh; // hold bar rectangle
     float sharp;          // SWR: sharpening 0 off .. 1 (contrast-adaptive, like AMD CAS)
+#ifdef SWR_PICTURE
+    float pf, pb, pk, pd; // SWR: the picture step (runtime gpu_gl.c swr_pic, PIC_GLSL)
+#endif
 } pc;
 layout(location = 0) out vec4 o;
 
@@ -85,6 +88,27 @@ vec3 cas(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k) {
     return clamp((c + (n + s + e + w) * wt) / (1.0 + 4.0 * wt), 0.0, 1.0);
 }
 
+#ifdef SWR_PICTURE
+// SWR picture rows (hdr_pic_spv.h: this file built with SWR_PICTURE defined; without it, the pass as it was), a copy
+// of the runtime's PIC_GLSL (gpu_gl.c), which explains them; pc.pf..pd = its vec4 pic:
+// p.x colour filter: 0 off, 1 protanopia, 2 deuteranopia, 3 tritanopia (daltonize)
+vec3 pic_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+vec3 pic_enc(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec3 picture(vec3 c, vec4 p) {
+    c = clamp(c, 0.0, 1.0);
+    if (p.x > 0.5) {
+        vec3 l = pic_lin(c);
+        mat3 m = p.x < 1.5 ? mat3(0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998)
+               : p.x < 2.5 ? mat3(0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881)
+               :             mat3(1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.303900);
+        vec3 e = l - l * m; // l * m = the matrix (written row by row) times l: what this viewer sees
+        vec3 d = p.x < 2.5 ? vec3(0.0, 0.7 * e.r + e.g, 0.7 * e.r + e.b) : vec3(e.r + 0.7 * e.b, e.g + 0.7 * e.b, 0.0);
+        c = pic_enc(clamp(l + d, 0.0, 1.0));
+    }
+    return c;
+}
+#endif
+
 vec3 srgb_to_linear(vec3 c) {
     return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
 }
@@ -101,6 +125,10 @@ void main() {
         c = cas(c, texelFetch(img, clamp(q + ivec2(0, -1), ivec2(0), m), 0).rgb, texelFetch(img, clamp(q + ivec2(0, 1), ivec2(0), m), 0).rgb,
                 texelFetch(img, clamp(q + ivec2(1, 0), ivec2(0), m), 0).rgb, texelFetch(img, clamp(q + ivec2(-1, 0), ivec2(0), m), 0).rgb, pc.sharp);
     }
+#ifdef SWR_PICTURE
+    vec4 pic = vec4(pc.pf, pc.pb, pc.pk, pc.pd);
+    if (pic != vec4(0.0)) c = picture(c, pic);
+#endif
     if (pc.oa > 0.0) {
         vec2 f = gl_FragCoord.xy;
         if (f.x >= pc.ox && f.y >= pc.oy && f.x < pc.ox + pc.ow && f.y < pc.oy + pc.oh) {
