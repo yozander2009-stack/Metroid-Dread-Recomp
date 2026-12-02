@@ -165,6 +165,8 @@ void tab_content(int t) {
     case 3: section("OUTPUT"); opt_row("volume"); section("SPEAKERS"); opt_row("audio_channels"); section("COMPATIBILITY"); opt_row("audio_surround_downmix"); break;
     case 4: section("MENUS"); opt_row("menu_buttons"); section("MOUSE"); opt_row("mouse_aim"); opt_row("mouse_aim_toggle"); opt_row("mouse_sensitivity");
             section("CONTROLLER"); opt_row("button_icons"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_snapback"); opt_row("dpad_movement"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble"); opt_row("menu_shortcut"); opt_row("controller_api");
+            section("AUTO-REPEAT"); { std::string l = val("auto_repeat_buttons"); if (row_button_list("##o_ar", l)) change("auto_repeat_buttons", l); } opt_row("auto_repeat_rate");
+            help_text("On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open.");
             help_text("Controller buttons, keyboard keys and menu navigation are set on the Play screen's Controls page."); break;
     case 5: { int nb = 0, nf = 0;   // built-in ones come first in the list
         for (int i = 0; i < cheats_count(); i++) { if (cheats_is_master(i)) continue; cheats_is_builtin(i) ? nb++ : nf++; }
@@ -246,7 +248,7 @@ void draw_menu(float W, float H, double t) {
 void snapshot_settings() {   // main thread
     Lock l; g_q.vals.clear();
     for (auto& o : options()) g_q.vals[o.key] = settings_get(o.key, o.def);
-    for (const char* k : {"launcher_bindings", "launcher_nav", "launcher_prompts", "renderer", "controller_map"}) g_q.vals[k] = settings_get(k, "");
+    for (const char* k : {"launcher_bindings", "launcher_nav", "launcher_prompts", "renderer", "controller_map", "auto_repeat_buttons"}) g_q.vals[k] = settings_get(k, "");
     bindings_from_string(settings_get("launcher_bindings", "1,0,6,7,10"), g_q.bind);
     g_q.nav_on = strcmp(settings_get("launcher_nav", "1"), "0") != 0; g_q.prompts = prompt_style_from(settings_get("launcher_prompts", "auto"));
     g_q.renderer = settings_get("renderer", "opengl");

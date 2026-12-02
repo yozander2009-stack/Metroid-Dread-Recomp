@@ -336,6 +336,7 @@ static void ini_store(const char* k, const char* v){ for(int i=0;i<g_ini_n;i++) 
 static const char* ini_get(const char* k, const char* def){ for(int i=0;i<g_ini_n;i++) if(!strcmp(g_ini_k[i],k)) return g_ini_v[i]; return def; }
 
 static void env_switch(const char* name, int on);
+int hid_ini(const char* k, const char* v);   /* svc_hid.c */
 static void ini_apply(const char* k, const char* v){
     if(!strcmp(k,"docked")) g_opt_docked=atoi(v);
     else if(!strcmp(k,"controller_map")){ snprintf(g_opt_pad_map,sizeof g_opt_pad_map,"%s",v); }
@@ -355,6 +356,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"deck_trackpad_rumble")){ extern int g_opt_deck_pads; g_opt_deck_pads=atoi(v)!=0; }   /* rumble_hd.c */
     else if(!strcmp(k,"rumble")){ extern int g_opt_rumble; g_opt_rumble=atoi(v); if(g_opt_rumble<0) g_opt_rumble=0; if(g_opt_rumble>200) g_opt_rumble=200; }   /* svc_hid.c */
     else if(!strcmp(k,"stick_deadzone")){ g_opt_deadzone=atoi(v); if(g_opt_deadzone<0) g_opt_deadzone=0; if(g_opt_deadzone>30000) g_opt_deadzone=30000; }
+    else if(hid_ini(k,v)){}   /* svc_hid.c: controller options */
     else if(!strcmp(k,"language")) g_opt_lang=atoi(v);
     else if(!strcmp(k,"log")) g_verbose=atoi(v);
     else if(!strcmp(k,"diag")) g_opt_diag=atoi(v);
@@ -499,6 +501,8 @@ static const IniOpt INI_INPUT[]={
   {"stick_sensitivity","100","stick sensitivity in percent after the dead zone (25..300; 100 = as read)"},
   {"stick_snapback","0","1 = ignore the left stick springing back past the centre for 60 ms after a release (no accidental turns)"},
   {"dpad_movement","0","1 = the D-pad also moves Samus (8-way, full tilt); the D-pad's own buttons move to the right stick"},
+  {"auto_repeat_buttons","","buttons that repeat while held: the game sees them pressed and let go auto_repeat_rate times a\n;   second, for prompts that ask for fast presses. Comma-separated game buttons: a b x y l r zl zr lstick rstick\n;   (y = shoot). Empty = none. Stops while a menu is open"},
+  {"auto_repeat_rate","10","auto_repeat_buttons: presses per second (2..15)"},
   {"deck_trackpad_rumble","0","1 = on a Steam Deck the trackpads also play the game's vibration frequencies, on top of the grip motors"},
   {NULL,NULL,NULL}};
 static const IniOpt INI_AUDIO[]={
@@ -937,11 +941,13 @@ static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(vo
    Game Over), MEASURED over the regression route (menu2). The swap only changes while neither A nor B is held, so a
    press never turns into the other button halfway. Called by the backends before the test replay. */
 int g_opt_menu_swap;
+int swr_game_menu(void){   /* 1 = the game shows a menu (above); svc_hid.c's toggled and repeated buttons stop there too */
+  u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
+  return !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0; }
 u64 swr_menu_buttons(u64 b){
   static int active;
   if(!g_opt_menu_swap){ active=0; return b; }
-  if(!(b&3)){ u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
-    int menu= !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0;
+  if(!(b&3)){ int menu=swr_game_menu();
     if(menu!=active){ active=menu; static int said; if(said<4){ said++; LOG("input: menu buttons %s\n",menu? "swapped (menu)" : "as in the game"); } } }
   if(active) b=(b&~3ull)|((b&1)<<1)|((b>>1)&1);
   return b; }

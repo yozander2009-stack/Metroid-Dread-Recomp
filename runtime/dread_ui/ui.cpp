@@ -278,6 +278,22 @@ void section(const char* title) {
 
 static void note_text(const char* s, ImU32 col);
 void help_text(const char* s) { note_text(s, C_DIM); }
+
+bool row_button_list(const char* id, std::string& list) {
+    static const char* const N[][2] = {{"a", "A"}, {"b", "B (jump)"}, {"x", "X"}, {"y", "Y (shoot)"}, {"l", "L (free aim)"}, {"r", "R (missiles)"},
+                                       {"zl", "ZL"}, {"zr", "ZR"}, {"lstick", "Left stick click"}, {"rstick", "Right stick click"}};
+    const int n = (int)(sizeof N / sizeof N[0]); bool on[sizeof N / sizeof N[0]] = {}, ch = false;
+    for (size_t p = 0; p <= list.size();) {
+        size_t e = list.find(',', p); if (e == std::string::npos) e = list.size();
+        std::string t = list.substr(p, e - p); t.erase(0, t.find_first_not_of(' ')); t.erase(t.find_last_not_of(' ') + 1);
+        for (char& c : t) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        for (int i = 0; i < n; i++) if (t == N[i][0]) on[i] = true;
+        p = e + 1;
+    }
+    for (int i = 0; i < n; i++) if (row_bool(fmt("%s%d", id, i).c_str(), N[i][1], &on[i])) ch = true;
+    if (ch) { list.clear(); for (int i = 0; i < n; i++) if (on[i]) { if (!list.empty()) list += ","; list += N[i][0]; } }
+    return ch;
+}
 void warn_text(const char* s) { note_text(s, C_RED_HI); }
 static void note_text(const char* s, ImU32 col) {
     ImGui::Indent(S(18)); ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col));
@@ -622,6 +638,7 @@ static std::vector<Opt> build_options() {
     B("dpad_movement", "Input", "Controls", "Move with the D-pad", LIVE_YES, "0", "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick.");
     I("rumble", "Input", "Controls", "Rumble strength", LIVE_YES, "100", 0, 200, 10, "0 = off. Up to 200% boosts soft effects.");
     B("hd_rumble", "Input", "Controls", "HD rumble", LIVE_RESTART, "1", "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch.");
+    I("auto_repeat_rate", "Input", "Controls", "Auto-repeat speed", LIVE_YES, "10", 2, 15, 1, "Presses per second while an auto-repeat button is held.");
     B("deck_trackpad_rumble", "Input", "Controls", "Steam Deck trackpad rumble", LIVE_RESTART, "0", "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble.");
     // Advanced
     B("wait_for_shaders", "Launcher", "Advanced", "Wait for new shaders", LIVE_RESTART, "1", "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in.");

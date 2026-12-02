@@ -835,6 +835,10 @@ static void page_controls() {
     if (row_button("##rt", "Test rumble", "PULSE")) { pads_rumble(atoi(get("rumble").c_str())); g_rumble_off = ImGui::GetTime() + 0.3; }
 #endif
     draw_opt("menu_shortcut");
+    section("AUTO-REPEAT");
+    { std::string l = get("auto_repeat_buttons"); if (row_button_list("##ar", l)) set("auto_repeat_buttons", l); }
+    draw_opt("auto_repeat_rate");
+    help_text("On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open (the game's pause menu, map or a dialog, or the in-game menu).");
     section("GAME BUTTONS");
     draw_opt("menu_buttons");
     help_text("Physical position on your controller \xE2\x86\x92 the button Metroid Dread receives. Applies in the game right away. Keyboard and sticks are unchanged.");
