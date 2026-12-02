@@ -99,7 +99,7 @@ static bool draw_opt(const char* key, const char* tag = nullptr) {
         if (row_choice(id.c_str(), o->label, &idx, items, tag)) { set(key, o->choices[idx].value); ch = true; } break; }
     case OPT_FLOAT: case OPT_INT: {
         float v = (float)atof(cur.c_str()); std::string t = o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%.2f", v);
-        if (!strcmp(key, "volume") || !strcmp(key, "rumble")) t = (int)v == 0 ? "Off" : fmt("%d%%", (int)lroundf(v));
+        if (!strcmp(key, "volume") || !strcmp(key, "music_volume") || !strcmp(key, "rumble")) t = (int)v == 0 ? "Off" : fmt("%d%%", (int)lroundf(v));
         if (!strcmp(key, "stick_deadzone")) t = fmt("%d%%", (int)(v * 100 / 32767));
         if (row_slider(id.c_str(), o->label, &v, o->lo, o->hi, o->step, t.c_str(), tag)) { set(key, o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%g", roundf(v * 100) / 100)); ch = true; }
         break; }
@@ -713,6 +713,7 @@ static void page_cheats() {
 static void page_audio() {
     page_title("AUDIO", "");
     section("OUTPUT"); draw_opt("volume");
+    section("MIX"); draw_opt("music_volume");
     section("SPEAKERS"); draw_opt("audio_channels");
     section("COMPATIBILITY"); draw_opt("audio_surround_downmix");
 }

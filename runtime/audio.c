@@ -512,10 +512,120 @@ static float adam_crackle_gain(const u8*vi){
   static int said;if(!said){said=1;LOG("audio: ADAM room crackle played 12.5 dB quieter (as in Citron)\n");}
   return 0.237f;
 }
+/* [Audio] music_volume (main.c), live: the game's music at 0-100 % of its level, the rest of the mix unchanged.
+   The audio renderer sees voices, not the game's sound categories: every voice goes to the same submix (MEASURED,
+   SWR_AUDIO_ROUTE_TRACE), and the sound archive puts every stream on its MUSIC player, dialogue too. What does tell
+   them apart is the archive's sound names, which carry the folder each sound came from: streams_music_* (area and boss
+   music, jingles), streams_gui_* (title screen) and streams_cutscenes_* (cutscene scores) are music. Each stream's
+   channels have their own DSP ADPCM coefficients, which the voice playing it hands the renderer, so a table from
+   coefficient set to type, built once from system/snd/sm_sounddefinitions_packed.bfsar and the .bfstm files it
+   names, types each voice. On 2.1.0 no coefficient set of a music stream is used by any other sound (checked over all
+   4718 sounds of the archive). Voices the table doesn't know keep their level. The table is built in the background
+   the first time music_volume is not 100 (or SWR_AUDIO_TYPE_TRACE=1 logs the types); at 100 nothing changes. */
+int g_opt_music_volume=100;
+enum { AT_OTHER, AT_MUSIC, AT_N };
+typedef struct { u8 key[32]; u8 used, type; } AtSlot;
+#define AT_SLOTS 4096
+static u32 at_hash(const u8*k){u32 h=2166136261u;for(int i=0;i<32;i++)h=(h^k[i])*16777619u;return h;}
+static int at_get(const AtSlot*t,const u8*k){
+  for(u32 i=at_hash(k)&(AT_SLOTS-1);t[i].used;i=(i+1)&(AT_SLOTS-1))if(!memcmp(t[i].key,k,32))return t[i].type;return AT_OTHER;}
+/* a set claimed by two types keeps its level (AT_OTHER): never seen on 2.1.0, counted in the log */
+static void at_put(AtSlot*t,const u8*k,int type,u32*n,u32*clash){
+  for(u32 i=at_hash(k)&(AT_SLOTS-1);;i=(i+1)&(AT_SLOTS-1)){
+    if(!t[i].used){if(*n>=AT_SLOTS*3/4)return;memcpy(t[i].key,k,32);t[i].used=1;t[i].type=(u8)type;(*n)++;return;}
+    if(!memcmp(t[i].key,k,32)){if(t[i].type!=type&&t[i].type!=AT_OTHER){t[i].type=AT_OTHER;(*clash)++;}return;}}}
+/* the sound files as bounded little-endian buffers. NintendoWare references: {u16 type, u16 0, s32 offset from a
+   base}; reference tables: u32 count, then the references, offsets from the table */
+typedef struct { const u8*p; u64 n; } AtB;
+static u32 atb16(AtB b,u64 o){return o+2<=b.n?(u32)b.p[o]|((u32)b.p[o+1]<<8):0;}
+static u32 atb32(AtB b,u64 o){return o+4<=b.n?au32(b.p+o):0;}
+static i64 atb_ref(AtB b,u64 at,u64 base){
+  if(at+8>b.n||!atb16(b,at))return -1;i32 o=ai32(b.p+at+4);if(o==-1)return -1;i64 r=(i64)base+o;return r>=0&&(u64)r<b.n?r:-1;}
+static u32 atb_count(AtB b,i64 at){if(at<0)return 0;u32 n=atb32(b,(u64)at);return (u64)at+4+(u64)n*8<=b.n?n:0;}
+static i64 atb_item(AtB b,i64 at,u32 i){return atb_ref(b,(u64)at+4+(u64)i*8,(u64)at);}
+/* a RomFS file, and a section of a NintendoWare file inside it (header at `base`): its offset and size */
+typedef struct { const char*name; u64 off,size; } AtF;
+static u8*at_read(const AtF*f,u64 o,u64 n){
+  if(!n||o>f->size||n>f->size-o)return NULL;u8*d=malloc(n);if(d&&romfs_read(f->off+o,d,n)){free(d);d=NULL;}return d;}
+static int at_section(const AtF*f,u64 base,u32 id,u64*at,u64*size){
+  u8 h[0x14+12*8];u64 n=sizeof h;if(base>=f->size)return 0;if(n>f->size-base)n=f->size-base;if(n<0x14||romfs_read(f->off+base,h,n))return 0;
+  AtB b={h,n};u32 ns=atb16(b,0x10);
+  for(u32 i=0;i<ns&&i<8;i++)if(atb16(b,0x14+i*12)==id){i32 o=(i32)atb32(b,0x18+i*12);u32 s=atb32(b,0x1C+i*12);
+    if(o<0||s<8||base+(u64)o+s>f->size)return 0;*at=base+(u64)o;*size=s;return 1;}
+  return 0;}
+int romfs_list(const char* folder, int (*each)(void* ctx, const char* name, u64 off, u64 size), void* ctx);   /* svc_fs.c */
+typedef struct { AtF*f;int n,cap;const char*prefix; } AtList;
+static int at_list_add(void*ctx,const char*name,u64 off,u64 size){AtList*l=ctx;
+  if(strncmp(name,l->prefix,strlen(l->prefix)))return 0;
+  if(l->n==l->cap){int c=l->cap?l->cap*2:256;AtF*f=realloc(l->f,c*sizeof *f);if(!f)return 1;l->f=f;l->cap=c;}
+  char*nm=malloc(strlen(name)+1);if(!nm)return 1;strcpy(nm,name);l->f[l->n].name=nm;l->f[l->n].off=off;l->f[l->n].size=size;l->n++;return 0;}
+static void at_list_free(AtList*l){for(int i=0;i<l->n;i++)free((char*)l->f[i].name);free(l->f);l->f=NULL;l->n=l->cap=0;}
+static AtF*at_find(AtList*l,const char*name){for(int i=0;i<l->n;i++)if(!strcmp(l->f[i].name,name))return &l->f[i];return NULL;}
+/* the type of a sound from its name in the archive */
+static int at_type(const char*s,u32 n){
+  static const char*const music[]={"streams_music_","streams_gui_","streams_cutscenes_"};
+  for(int i=0;i<3;i++){size_t k=strlen(music[i]);if(n>k&&!memcmp(s,music[i],k))return AT_MUSIC;}
+  return AT_OTHER;}
+/* a .bfstm's channels: INFO (0x4000), its third reference is the channel table; each channel references its DSP
+   ADPCM parameters (16 coefficients first) */
+static int at_stream(const AtF*f,int type,AtSlot*t,u32*n,u32*clash){
+  u64 at,size;if(!at_section(f,0,0x4000,&at,&size))return 0;u8*d=at_read(f,at,size);if(!d)return 0;
+  AtB b={d,size};i64 tab=atb_ref(b,8+16,8);int got=0;
+  for(u32 c=0;c<atb_count(b,tab)&&c<16;c++){i64 ch=atb_item(b,tab,c);if(ch<0)continue;i64 a=atb_ref(b,(u64)ch,(u64)ch);
+    if(a>=0&&(u64)a+32<=b.n){at_put(t,b.p+a,type,n,clash);got++;}}
+  free(d);return got;}
+static PMutex g_at_lock;static AtSlot*g_at_pub;static int g_at_done;   /* set once by the builder, under the lock */
+static void at_build(void*arg){
+  (void)arg;u64 t0=plat_ns();AtSlot*t=calloc(AT_SLOTS,sizeof *t);AtList snd={0},streams={0};u8*head=NULL;const char*why=NULL;
+  u32 n=0,clash=0,typed[AT_N]={0},files=0;
+  snd.prefix="/system/snd/";streams.prefix="/sounds/streams/";
+  if(!t)why="out of memory";
+  else if(romfs_list("/system/snd/",at_list_add,&snd)<0||romfs_list("/sounds/streams/",at_list_add,&streams)<0)why="the RomFS has no file table (romfs.bin)";
+  AtF*sar=why?NULL:at_find(&snd,"/system/snd/sm_sounddefinitions_packed.bfsar");
+  if(!why&&!sar)why="system/snd/sm_sounddefinitions_packed.bfsar is missing";
+  u64 strg=0,ssz=0,info=0,isz=0;
+  if(!why&&(!at_section(sar,0,0x2000,&strg,&ssz)||!at_section(sar,0,0x2001,&info,&isz)))why="the sound archive's header is not as expected";
+  /* STRG and INFO are next to each other at the start (2 MB of the 24 MB file) */
+  u64 lo=strg<info?strg:info,hi=strg+ssz>info+isz?strg+ssz:info+isz;
+  if(!why&&!(head=at_read(sar,lo,hi-lo)))why="the sound archive could not be read";
+  if(!why){
+    AtB b={head,hi-lo};u64 sb=strg-lo+8,ib=info-lo+8;i64 strtab=atb_ref(b,sb,sb),sounds=-1,ftab=-1;
+    for(int k=0;k<8;k++){u32 ty=atb16(b,ib+k*8);i64 r=atb_ref(b,ib+k*8,ib);if(ty==0x2100)sounds=r;else if(ty==0x2106)ftab=r;}
+    u32 nstr=atb_count(b,strtab);
+    for(u32 i=0;i<atb_count(b,sounds);i++){i64 s=atb_item(b,sounds,i);if(s<0)continue;
+      u32 fid=atb32(b,(u64)s),kind=atb16(b,(u64)s+12),flags=atb32(b,(u64)s+0x14),si=atb32(b,(u64)s+0x18);
+      if(!(flags&1)||si>=nstr||kind!=0x2201)continue;   /* streams; named */
+      u64 e=(u64)strtab+4+(u64)si*12;i32 so=(i32)atb32(b,e+4);u32 sl=atb32(b,e+8);
+      if(so<0||(u64)strtab+(u64)so+sl>b.n)continue;int type=at_type((const char*)b.p+strtab+so,sl);if(type==AT_OTHER)continue;
+      i64 fi=atb_item(b,ftab,fid);if(fi<0||atb16(b,(u64)fi)!=0x220D)continue;i64 path=atb_ref(b,(u64)fi,(u64)fi);if(path<0)continue;
+      /* "../../sounds/streams/x.bfstm", from system/snd/ */
+      char p[300];u64 k=0;const char*q=(const char*)b.p+path;u64 room=b.n-(u64)path;while(k<room&&k<sizeof p-2&&q[k]){p[k]=q[k];k++;}p[k]=0;
+      const char*rel=p;while(!strncmp(rel,"../",3))rel+=3;char full[320];snprintf(full,sizeof full,"/%s",rel);
+      AtF*f=at_find(&streams,full);if(f&&at_stream(f,type,t,&n,&clash)){typed[type]++;files++;}}
+  }
+  if(why){free(t);t=NULL;WARN("audio: per-type volume is off: %s\n",why);}
+  else LOG("audio: per-type volume ready: %u music sounds, %u coefficient sets, %u claimed twice, %.0f ms\n",typed[AT_MUSIC],n,clash,(plat_ns()-t0)/1e6);
+  free(head);at_list_free(&snd);at_list_free(&streams);
+  pm_lock(&g_at_lock);g_at_pub=t;g_at_done=1;pm_unlock(&g_at_lock);
+}
+/* once per audio frame: the table when a type's volume is not 100, else NULL (the mix as before) */
+static float g_at_gain[AT_N];static int g_at_trace=-1;
+static const AtSlot*at_frame(void){
+  static int state;static const AtSlot*table;   /* state: 0 not started, 1 building, 2 ready, 3 off */
+  if(g_at_trace<0)g_at_trace=getenv("SWR_AUDIO_TYPE_TRACE")!=NULL;
+  int music=g_opt_music_volume<0?0:g_opt_music_volume>100?100:g_opt_music_volume;
+  if(music==100&&!g_at_trace)return NULL;
+  if(!state){pm_init(&g_at_lock);state=1;if(plat_thread(at_build,NULL,256*1024)){state=3;WARN("audio: per-type volume is off: no thread\n");}}
+  if(state==1){pm_lock(&g_at_lock);if(g_at_done){table=g_at_pub;state=table?2:3;}pm_unlock(&g_at_lock);}
+  if(state!=2)return NULL;
+  g_at_gain[AT_OTHER]=1.f;g_at_gain[AT_MUSIC]=music*0.01f;
+  return table;}
+static int at_voice_type(const AtSlot*t,const u8*vi){
+  if(vi[0xB]!=6)return AT_OTHER;u64 ep=au64(vi+0x48);if(au64(vi+0x50)<32||!avalid(ep,32))return AT_OTHER;return at_get(t,GP(ep));}
 void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,u32 count,u8*status){
   audio_eos_env();
   if(!o->u[4]){ARenderer*r=calloc(1,sizeof *r);if(!r)return;r->voices=calloc(AV,sizeof(AVoice));r->samples=calloc(AM*24*AF,sizeof(float));if(!r->voices||!r->samples){free(r->voices);free(r->samples);free(r);return;}o->u[4]=(u64)(size_t)r;}
-  ARenderer*r=(ARenderer*)(size_t)o->u[4];aroutes(r,ih,input,size);aroute_trace(r,ih,input,size,voices,count);memset(r->samples,0,AM*24*AF*sizeof(float));u32 active=0;
+  ARenderer*r=(ARenderer*)(size_t)o->u[4];aroutes(r,ih,input,size);const AtSlot*at=at_frame();u32 at_active[AT_N]={0};aroute_trace(r,ih,input,size,voices,count);memset(r->samples,0,AM*24*AF*sizeof(float));u32 active=0;
   for(u32 i=0;i<count;i++){const u8*vi=voices+i*0x170;u32 id=au32(vi)&(AV-1);AVoice*v=&r->voices[id];u8 in_use=vi[9],play=vi[0xA];
     if(vi[8]){atrace_voice("new",id,v,vi,NULL);aclear(v,1);memset(v,0,sizeof *v);}
     if(!in_use){if(v->nq){atrace_voice("unused",id,v,vi,NULL);aclear(v,1);}v->was_playing=0;}
@@ -529,6 +639,7 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
       if(play==1&&v->was_playing){atrace_voice("stop",id,v,vi,NULL);aclear(v,1);memset(v->filter,0,sizeof v->filter);}
       v->was_playing=play!=1;
       if(play==0&&v->nq&&o->u[3]==0){active++;u32 rate=au32(vi+0xC);float pitch=af32(vi+0x1C),volume=af32(vi+0x20)*adam_crackle_gain(vi);if(!rate||rate>192000)rate=48000;if(!(pitch>0)||pitch>8)pitch=1;
+        if(at){int ty=at_voice_type(at,vi);volume*=g_at_gain[ty];at_active[ty]++;}   /* [Audio] music_volume */
         double step=(double)rate*pitch/48000.0;u32 mix=au32(vi+0x58);if(mix>=AM)mix=0;u32 nc=r->mix[mix].valid?r->mix[mix].count:2;if(nc>24)nc=24;
         if(!r->logged_voice){r->logged_voice=1;LOG("audio: first voice %u, format %u, %u channels, %u Hz, volume %.3f, mix %u, %u buffers\n",id,vi[0xB],au32(vi+0x18),rate,volume,mix,v->nq);}
         if(!g_lz_ok)alz_init();if(g_lz_lin<0)g_lz_lin=getenv("SWR_AUDIO_LINEAR")!=NULL;
@@ -553,6 +664,7 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
     }
     memcpy(status+i*16,&v->played,8);memcpy(status+i*16+8,&v->consumed,4);
   }
+  if(at&&g_at_trace>0&&r->ticks%200==0)LOG("audio types: playing voices: music %u, other %u (music at %.0f %%)\n",at_active[AT_MUSIC],at_active[AT_OTHER],g_at_gain[AT_MUSIC]*100);
   /* Route leaves towards the final mix in dependency order. Cycles and
      invalid destinations are ignored instead of recursively feeding audio. */
   u8 done[AM]={0};done[0]=1;

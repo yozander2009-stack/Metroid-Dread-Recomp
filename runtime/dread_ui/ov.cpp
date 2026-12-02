@@ -114,7 +114,7 @@ void opt_row(const char* key) {
         std::string t = o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%.2f", v);
         if (!strcmp(key, "resolution")) { bool d = val("docked") == "1"; std::string a = val("aspect"); t = res_text(v, d, a.c_str()); }
         if (!strcmp(key, "mouse_sensitivity")) t = fmt("%d%%", (int)lroundf(v));
-        if (!strcmp(key, "volume") || !strcmp(key, "rumble")) t = (int)v == 0 ? "Off" : fmt("%d%%", (int)lroundf(v));
+        if (!strcmp(key, "volume") || !strcmp(key, "music_volume") || !strcmp(key, "rumble")) t = (int)v == 0 ? "Off" : fmt("%d%%", (int)lroundf(v));
         if (!strcmp(key, "stick_deadzone")) t = fmt("%d%%", (int)(v * 100 / 32767));
         if (row_slider(id.c_str(), o->label, &v, o->lo, o->hi, o->step, t.c_str(), tag)) commit(o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%g", roundf(v * 100) / 100));
     } }
@@ -162,7 +162,7 @@ void tab_content(int t) {
             section("STARTUP"); opt_row("skip_launcher");   // #83: on a Steam Deck there is no Shift to get back to the Play screen
             help_text(val("skip_launcher") == "1" ? "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
                                                   : "The next start opens the Play screen (updates, rebuilds, all settings)."); break;
-    case 3: section("OUTPUT"); opt_row("volume"); section("SPEAKERS"); opt_row("audio_channels"); section("COMPATIBILITY"); opt_row("audio_surround_downmix"); break;
+    case 3: section("OUTPUT"); opt_row("volume"); section("MIX"); opt_row("music_volume"); section("SPEAKERS"); opt_row("audio_channels"); section("COMPATIBILITY"); opt_row("audio_surround_downmix"); break;
     case 4: section("MENUS"); opt_row("menu_buttons"); section("MOUSE"); opt_row("mouse_aim"); opt_row("mouse_aim_toggle"); opt_row("mouse_sensitivity");
             section("CONTROLLER"); opt_row("button_icons"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_snapback"); opt_row("dpad_movement"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble"); opt_row("menu_shortcut"); opt_row("controller_api");
             help_text("Controller buttons, keyboard keys and menu navigation are set on the Play screen's Controls page."); break;
