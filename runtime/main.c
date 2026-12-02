@@ -406,6 +406,9 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"fast_forward_speed")){ g_opt_ff_speed=atoi(v); if(g_opt_ff_speed<2) g_opt_ff_speed=2; if(g_opt_ff_speed>8) g_opt_ff_speed=8; }
     else if(!strcmp(k,"volume")){ g_opt_volume=atoi(v); if(g_opt_volume<0) g_opt_volume=0; if(g_opt_volume>200) g_opt_volume=200; }
     else if(!strcmp(k,"music_volume")){ extern int g_opt_music_volume; g_opt_music_volume=atoi(v); if(g_opt_music_volume<0) g_opt_music_volume=0; if(g_opt_music_volume>100) g_opt_music_volume=100; }   /* audio.c */
+    else if(!strcmp(k,"fanfare_volume")){ extern int g_opt_fanfare_volume; g_opt_fanfare_volume=atoi(v); if(g_opt_fanfare_volume<0) g_opt_fanfare_volume=0; if(g_opt_fanfare_volume>100) g_opt_fanfare_volume=100; }
+    else if(!strcmp(k,"ambience_volume")){ extern int g_opt_ambience_volume; g_opt_ambience_volume=atoi(v); if(g_opt_ambience_volume<0) g_opt_ambience_volume=0; if(g_opt_ambience_volume>100) g_opt_ambience_volume=100; }
+    else if(!strcmp(k,"effects_volume")){ extern int g_opt_effects_volume; g_opt_effects_volume=atoi(v); if(g_opt_effects_volume<0) g_opt_effects_volume=0; if(g_opt_effects_volume>100) g_opt_effects_volume=100; }
     else if(!strcmp(k,"heap_max_mb")){ extern u64 g_heap_max; g_heap_max=(u64)atoi(v)<<20; }
     { extern void lsfg_ini(const char*, const char*); lsfg_ini(k,v); }
     backend_ini(k,v); }
@@ -504,7 +507,10 @@ static const IniOpt INI_INPUT[]={
   {NULL,NULL,NULL}};
 static const IniOpt INI_AUDIO[]={
   {"volume","100","Master volume in percent (0-200, applies live)"},
-  {"music_volume","100","Music in percent of its level (0-100, applies live; 0 = no music): area, boss and title music, jingles\n;   and cutscene scores. Sound effects, ambience and voices keep their level"},
+  {"music_volume","100","Music in percent of its level (0-100, applies live; 0 = no music): area, boss and title music and\n;   cutscene scores. Sound effects, ambience and voices keep their level"},
+  {"fanfare_volume","100","Item and upgrade jingles in percent of their level (0-100, applies live)"},
+  {"ambience_volume","100","Room ambience (wind, machines, water, creatures in the background) in percent (0-100, applies live)"},
+  {"effects_volume","100","Everything else in percent (0-100, applies live): sound effects, voices and menu sounds"},
   {NULL,NULL,NULL}};
 /* front end (dread_ui/fe.cpp) and in-game menu (dread_ui/ov.cpp); the runtime itself only stores them */
 static const IniOpt INI_LAUNCHER[]={
