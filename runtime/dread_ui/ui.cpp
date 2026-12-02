@@ -591,7 +591,9 @@ static std::vector<Opt> build_options() {
     B("show_fps", "Graphics", "Gameplay", "FPS counter", LIVE_YES, "0", "Shows the frames per second that reach the screen, in the top-left corner.");
     B("loading_60fps", "Launcher", "Gameplay", "60 FPS elevators and loading screens", LIVE_YES, "1", "The game draws them at 30.");
 #ifndef SWR_NO_SKIPCUT
-    B("skip_cutscenes", "Gameplay", "Gameplay", "Skip any cutscene", LIVE_YES, "0", "Hold - to skip a cutscene, even the first time you see it. A prompt shows in the top-left corner while you can.");
+    C("skip_cutscenes", "Gameplay", "Gameplay", "Skip any cutscene", LIVE_YES, "0", {{"0", "Off"}, {"1", "Hold -"}, {"2", "By themselves"}},
+      "Hold -: hold - to skip a cutscene, even the first time you see it. A prompt shows in the top-left corner while you can. "
+      "By themselves: every cutscene the game lets you skip, and the story pages of a new game, skip without a button.");
 #endif
     B("cutscenes_60fps", "Launcher", "Gameplay", "Cutscenes at the frame-rate limit (theboy181)", LIVE_YES, "1", "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS.");
     B("fast_loading", "Performance", "Gameplay", "Fast loading", LIVE_YES, "0", "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load).");
