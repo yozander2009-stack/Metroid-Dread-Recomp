@@ -3296,6 +3296,30 @@ int g_opt_sharp;
    SWR_TAA_AUTOSHARP=N (tests) restores it */
 int swr_sharp(void){ extern int g_opt_taa; static int as=-1; if(as<0){ const char* e=getenv("SWR_TAA_AUTOSHARP"); as= e? atoi(e) : 0; }
   return g_opt_sharp>0? g_opt_sharp : g_opt_taa? as : 0; }
+/* Picture rows ([Graphics] brightness, contrast): one last step in the final pass, after the scale, FXAA and
+   sharpening, on the display-encoded picture as shown. The F1 menu and the FPS counter are drawn after it and stay as
+   they are. The native Vulkan present pass runs the same step (snxvk hdr.c, shaders/hdr_out.frag keeps a copy of
+   PIC_GLSL). With every row at its default the step is skipped: the picture is the one without it. The uniform vec4 pic
+   has one slot per row (0 = off):
+   pic.y  brightness: a power curve on the display-encoded value, so black stays black and white stays white; the
+          setting 50..150 (100 = as the game draws it) is the exponent 2^((100-b)/100) minus 1: 150 lifts the shadows
+          (exponent 0.71), 50 darkens them (1.41)
+   pic.z  contrast: an S-curve around mid grey that keeps black black and white white (power curves on each half,
+          exponent = the setting 50..150 / 100; pic.z is that minus 1). A straight line around mid grey would lift
+          black to grey below 100, and with it the black bars the native Vulkan present pass draws over */
+int g_opt_bright=100, g_opt_contrast=100;
+#define PIC_GLSL \
+  "vec3 picture(vec3 c, vec4 p){ c=clamp(c,0.0,1.0);\n" \
+  " if(p.y!=0.0) c=pow(c,vec3(p.y+1.0));\n" \
+  " if(p.z!=0.0) c=mix(0.5*pow(2.0*c,vec3(p.z+1.0)),1.0-0.5*pow(2.0-2.0*c,vec3(p.z+1.0)),step(vec3(0.5),c));\n" \
+  " return c; }\n"
+/* the picture step's uniform; 0 = the step is skipped (all rows at their defaults) */
+int swr_pic(float v[4]){
+  int b= g_opt_bright<50? 50 : g_opt_bright>150? 150 : g_opt_bright, k= g_opt_contrast<50? 50 : g_opt_contrast>150? 150 : g_opt_contrast;
+  v[0]=0.0f; v[1]=b==100? 0.0f : powf(2.0f,(float)(100-b)/100.0f)-1.0f; v[2]=k==100? 0.0f : (float)k/100.0f-1.0f; v[3]=0.0f;
+  { static int wb=-1, wk=-1; if(b!=wb || k!=wk){ wb=b; wk=k;
+      LOG("picture: brightness %d, contrast %d\n",b,k); } }
+  return v[0]!=0.0f || v[1]!=0.0f || v[2]!=0.0f || v[3]!=0.0f; }
 static const char* DOWN_FS="#version 430 core\nin vec2 uv; out vec4 o; layout(binding=0) uniform sampler2D t; uniform vec4 px;\n"
   "float L(vec2 p){ return dot(texture(t,p).rgb,vec3(0.299,0.587,0.114)); }\n"
   "vec3 fxaa(vec2 uv){ vec2 rc=1.0/vec2(textureSize(t,0)); vec3 rgbM=texture(t,uv).rgb; float M=dot(rgbM,vec3(0.299,0.587,0.114));\n"
@@ -3513,6 +3537,27 @@ static void shot8_capture(GLuint tex, const float* xf, int tw, int th){
   glBindBuffer(GL_PIXEL_PACK_BUFFER,0); glBindFramebuffer(GL_FRAMEBUFFER,0);
   g_s8_sync=p_s8fs(GL_SYNC_GPU_COMMANDS_COMPLETE,0); glFlush(); }
 
+/* the final pass with the picture step: DOWN_FS with the step spliced in (its uniforms and PIC_GLSL after the header,
+   the call before the output). DOWN_FS itself stays as it was, so with every row off the final pass is the same
+   program, byte for byte: a different program text, even with the step skipped, compiles differently on some
+   drivers (MEASURED 2026-12-02, radeonsi/ACO: with sharpening on, 1 to 30 pixels a frame off by one) */
+static char* down_fs_pic(void){ static const char* head="uniform vec4 px;\n";
+  static const char* add="uniform vec4 pic;\n" PIC_GLSL; static const char* call=" if(pic!=vec4(0.0)) c=picture(c,pic);\n";
+  const char* a=strstr(DOWN_FS,head); const char* b=strstr(DOWN_FS," o=vec4(c,1.0); }"); if(!a || !b || b<a) return NULL; a+=strlen(head);
+  char* s=malloc(strlen(DOWN_FS)+strlen(add)+strlen(call)+1); if(!s) return NULL;
+  size_t n=(size_t)(a-DOWN_FS); memcpy(s,DOWN_FS,n); s[n]=0; strcat(s,add); strncat(s,a,(size_t)(b-a)); strcat(s,call); strcat(s,b); return s; }
+static GLuint g_pic_prog; static GLint g_pic_loc[3]={-1,-1,-1}; static int g_pic_failed;
+/* the final pass's program for this frame and its xf and px uniform locations; g_down_prog with every row off. Called
+   with g_down_prog in use and the texture shown on unit 0. xf = the part of the texture shown */
+static const GLint* pic_gl(const float* xf){ static GLint down[2]; float p[4]; down[0]=g_down_xf; down[1]=g_down_px;
+  if(!swr_pic(p)) return down;
+  if(!g_pic_prog && !g_pic_failed){ char err[1024]; err[0]=0; char* fs=down_fs_pic();
+    GLuint a= fs? compile(GL_VERTEX_SHADER,BLIT_VS,err,sizeof err) : 0, b= a? compile(GL_FRAGMENT_SHADER,fs,err,sizeof err) : 0; free(fs);
+    g_pic_prog= a&&b? link2(a,b,0) : 0;
+    if(!g_pic_prog){ g_pic_failed=1; LOG("picture: the final pass with the picture step failed (picture rows off): %s\n",err); }
+    else { g_pic_loc[0]=glGetUniformLocation(g_pic_prog,"xf"); g_pic_loc[1]=glGetUniformLocation(g_pic_prog,"px"); g_pic_loc[2]=glGetUniformLocation(g_pic_prog,"pic"); } }
+  if(!g_pic_prog) return down;
+  (void)xf; glUseProgram(g_pic_prog); glUniform4fv(g_pic_loc[2],1,p); return g_pic_loc; }
 /* blit a texture to the window, 16:9 letterboxed. xf = uv transform (crop/flip) */
 static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("ours: final pass (scale, FXAA, sharpen)");
   int ww,wh; backend_window_size(&ww,&wh);
@@ -3526,7 +3571,7 @@ static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("o
   glUseProgram(g_down_prog? g_down_prog : g_blit_prog); g_pipe_on=0; glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,tex); glBindSampler(0,0);
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
   { static const GLint idm[4]={GL_RED,GL_GREEN,GL_BLUE,GL_ALPHA}; glTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_SWIZZLE_RGBA,idm); }
-  if(g_down_prog){ glUniform4fv(g_down_xf,1,xf); float pxv[4]={ fabsf_(xf[2])/(float)(dw>0? dw : 1), fabsf_(xf[3])/(float)(dh>0? dh : 1), g_opt_aa? 1.0f : 0.0f, swr_sharp()>0? (float)swr_sharp()/100.0f : 0.0f }; glUniform4fv(g_down_px,1,pxv); }
+  if(g_down_prog){ const GLint* loc=pic_gl(xf); glUniform4fv(loc[0],1,xf); float pxv[4]={ fabsf_(xf[2])/(float)(dw>0? dw : 1), fabsf_(xf[3])/(float)(dh>0? dh : 1), g_opt_aa? 1.0f : 0.0f, swr_sharp()>0? (float)swr_sharp()/100.0f : 0.0f }; glUniform4fv(loc[1],1,pxv); }
   else { static GLint xl=-2; static GLuint xp; if(xl==-2 || xp!=g_blit_prog){ xl=glGetUniformLocation(g_blit_prog,"xf"); xp=g_blit_prog; } glUniform4fv(xl,1,xf); }
   glBindVertexArray(g_scratch_vao); glDrawArrays(GL_TRIANGLE_STRIP,0,4); gp_mark("present (swap and waits)");
   { /* test only: SWR_TEST_BACKBUFFER=frame,frame,...:prefix writes the window's back buffer (what goes on screen,

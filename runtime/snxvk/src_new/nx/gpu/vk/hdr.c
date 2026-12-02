@@ -8,6 +8,7 @@
 #include <string.h>
 #include "nx/gpu/vk/vk.h"
 #include "nx/gpu/vk/hdr_spv.h"
+#include "nx/gpu/vk/hdr_pic_spv.h"
 #include "nx/runtime/platform/log.h"
 
 int g_vk_hdr_ext;   /* VK_EXT_swapchain_colorspace enabled on the instance (device.c) */
@@ -25,7 +26,11 @@ extern u64 plat_ns(void);
 extern int skip_prompt_rgba(u8** px, int* w, int* h, int* tw);   /* gpu_gl.c: the prompt in the game's font */
 static float g_ovl_alpha;
 /* the present pass runs for HDR output, anti-aliasing, the FPS counter or the skip prompt (renderer.c show) */
-int vk_present_pass_wanted(void) { return g_vk_sc_hdr || g_opt_aa || swr_sharp() > 0 || g_opt_show_fps || g_skip_prompt || g_ovl_alpha > 0; }
+extern int swr_pic(float v[4]); /* gpu_gl.c: the picture step (brightness, contrast), 0 = all rows at their defaults */
+int vk_present_pass_wanted(void) {
+    float p[4];
+    return g_vk_sc_hdr || g_opt_aa || swr_sharp() > 0 || g_opt_show_fps || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p);
+}
 
 static VkImage g_mid;
 static VmaAllocation g_mid_mem;
@@ -37,8 +42,8 @@ static VkPipelineLayout g_layout;
 static VkDescriptorPool g_pool;
 static VkDescriptorSet g_set;
 static VkSampler g_samp;
-static VkPipeline g_pipe;
-static VkFormat g_pipe_fmt;
+static VkPipeline g_pipe, g_pipe_pic; /* SWR: g_pipe_pic = hdr_out.frag built with SWR_PICTURE (the picture step) */
+static VkFormat g_pipe_fmt, g_pipe_pic_fmt;
 static VkImage g_ovl; /* SWR: the skip prompt image (1x1 clear until the font is ready) */
 static VmaAllocation g_ovl_mem;
 static VkImageView g_ovl_view;
@@ -59,7 +64,7 @@ static int layout_make(void) {
                                           .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT}};
     VkDescriptorSetLayoutCreateInfo dci = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 2, .pBindings = b};
-    VkPushConstantRange pc = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 68};
+    VkPushConstantRange pc = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 84}; /* SWR: + the picture step's 4 floats (hdr_pic_spv.h) */
     VkPipelineLayoutCreateInfo lci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
                                       .setLayoutCount = 1,
                                       .pSetLayouts = &g_dsl,
@@ -85,12 +90,17 @@ static int layout_make(void) {
     return VK_OK(vkCreateSampler(g_vk.dev, &sci, NULL, &g_samp));
 }
 
-static int pipeline_make(VkFormat format) {
-    if (g_pipe && g_pipe_fmt == format) return 1;
-    if (g_pipe) vkDestroyPipeline(g_vk.dev, g_pipe, NULL); /* the swapchain changed format: vk_finish ran */
-    g_pipe = VK_NULL_HANDLE;
+/* SWR: pic = 1, the pass with the picture step; 0, the pass as it was, so with every picture row off the same shader
+   runs (another shader, even with the step skipped, can compile differently on some drivers) */
+static int pipeline_make(VkFormat format, int pic) {
+    VkPipeline* pipe = pic ? &g_pipe_pic : &g_pipe;
+    VkFormat* pipe_fmt = pic ? &g_pipe_pic_fmt : &g_pipe_fmt;
+    if (*pipe && *pipe_fmt == format) return 1;
+    if (*pipe) vkDestroyPipeline(g_vk.dev, *pipe, NULL); /* the swapchain changed format: vk_finish ran */
+    *pipe = VK_NULL_HANDLE;
     VkShaderModule vs = vk_module_spv(g_hdr_out_vert, sizeof g_hdr_out_vert / 4),
-                   fs = vk_module_spv(g_hdr_out_frag, sizeof g_hdr_out_frag / 4);
+                   fs = pic ? vk_module_spv(g_hdr_pic_frag, sizeof g_hdr_pic_frag / 4)
+                            : vk_module_spv(g_hdr_out_frag, sizeof g_hdr_out_frag / 4);
     VkPipelineShaderStageCreateInfo st[2] = {
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = vs, .pName = "main"},
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = fs, .pName = "main"}};
@@ -126,11 +136,11 @@ static int pipeline_make(VkFormat format) {
                                         .pColorBlendState = &cb,
                                         .pDynamicState = &ds,
                                         .layout = g_layout};
-    int ok = vs && fs && VK_OK(vkCreateGraphicsPipelines(g_vk.dev, vk_pipeline_cache(), 1, &gci, NULL, &g_pipe));
+    int ok = vs && fs && VK_OK(vkCreateGraphicsPipelines(g_vk.dev, vk_pipeline_cache(), 1, &gci, NULL, pipe));
     if (vs) vkDestroyShaderModule(g_vk.dev, vs, NULL);
     if (fs) vkDestroyShaderModule(g_vk.dev, fs, NULL);
-    g_pipe_fmt = format;
-    if (!ok) g_pipe = VK_NULL_HANDLE;
+    *pipe_fmt = format;
+    if (!ok) *pipe = VK_NULL_HANDLE;
     return ok;
 }
 
@@ -239,9 +249,12 @@ VkImage vk_hdr_mid(int srgb) {
     if (g_vk_sc_hdr)
         LOG("vulkan: HDR output %s, paper white %d nits, peak %d nits%s\n", g_vk_sc_hdr == 1 ? "scRGB" : "HDR10 (PQ)",
             g_opt_hdr_paper, g_opt_hdr_peak > 0 ? g_opt_hdr_peak : backend_hdr_peak_nits(), g_opt_aa ? ", FXAA" : "");
-    else
-        LOG("vulkan: present pass:%s%s%s\n", g_opt_aa ? " FXAA" : "", swr_sharp() > 0 ? " sharpening" : "",
-            g_opt_aa || swr_sharp() > 0 ? "" : " overlays only");
+    else { /* SWR: the picture step as at this moment; gpu_gl.c logs each later change ("picture: ...") */
+        float p[4];
+        int pic = swr_pic(p);
+        LOG("vulkan: present pass:%s%s%s%s\n", g_opt_aa ? " FXAA" : "", swr_sharp() > 0 ? " sharpening" : "",
+            pic ? " picture" : "", g_opt_aa || swr_sharp() > 0 || pic ? "" : " overlays only");
+    }
     return g_mid;
 }
 
@@ -251,7 +264,9 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
        after it. They used to be made directly after draining the ring (vk_rec_sync) every frame: with FXAA that wait
        sometimes lasted 0.8-2.6 s (MEASURED 2026-10-22, stall-fxaa-1/2/5/7: all of it in this pass) */
     VkImageView view = sc_view(sc);
-    if (!view || !pipeline_make(g_vk.sc_format)) return;
+    if (!view || !pipeline_make(g_vk.sc_format, 0)) return;
+    float pic[4];
+    int picon = swr_pic(pic) && pipeline_make(g_vk.sc_format, 1); /* SWR: the picture step's own pipeline */
     vk_barrier(cb, g_mid, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -265,8 +280,10 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
         float paper, peak, mode, aa, out_srgb, knee;
         float ox, oy, ow, oh, oa, hold, bx, by, bw, bh;
         float sharp; /* SWR: 0 off, else 0..1 (ini sharpening / 100) */
+        float pic[4]; /* SWR: the picture step (gpu_gl.c swr_pic), all 0 = skipped */
     } pc = {(float)paper, (float)peak, (float)g_vk_sc_hdr, g_opt_aa ? 1.0f : 0.0f, g_vk.sc_srgb ? 1.0f : 0.0f, 0.75f};
     pc.sharp = swr_sharp() > 0 ? (float)swr_sharp() / 100.0f : 0.0f;
+    if (picon) memcpy(pc.pic, pic, sizeof pic);
     if (g_ovl_state == 1) { /* SWR: first use: the prompt image to the GPU, in this frame's commands */
         VkBuffer sb; u64 so; u64 n = (u64)g_ovl_w * g_ovl_h * 4;
         u8* dst = vk_stage(n, 16, &sb, &so);
@@ -308,7 +325,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     VkViewport vp = {0, 0, (float)g_vk.sc_extent.width, (float)g_vk.sc_extent.height, 0, 1};
     VkRect2D sci = {{0, 0}, g_vk.sc_extent};
     rec_CmdBeginRendering(cb, &ri);
-    rec_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pipe);
+    rec_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, picon ? g_pipe_pic : g_pipe);
     vk_set_vi(cb, NULL);
     rec_CmdSetViewport(cb, 0, 1, &vp);
     rec_CmdSetScissor(cb, 0, 1, &sci);

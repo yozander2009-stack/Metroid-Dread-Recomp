@@ -1,5 +1,6 @@
 """Compile our own Vulkan shaders (runtime/snxvk/src_new/nx/gpu/vk/shaders) with glslang 16.6.0 into the headers the
-renderer includes: hdr_out.{vert,frag} -> hdr_spv.h (HDR / FXAA present pass), dlss_mv.{vert,frag} -> dlss_mv_spv.h
+renderer includes: hdr_out.{vert,frag} -> hdr_spv.h (HDR / FXAA present pass), hdr_out.frag with SWR_PICTURE defined ->
+hdr_pic_spv.h (the same pass with the picture step), dlss_mv.{vert,frag} -> dlss_mv_spv.h
 (DLSS motion vectors), shrink.frag -> shrink_spv.h (the frame shrunk to the window; its vertex shader is hdr_out's).
 glslang: GLSLANG=path, or on PATH, or third_party/glslang/bin.
 Usage: gen_spv_headers.py [--check]   (--check: compile and compare with the headers, write nothing)"""
@@ -11,6 +12,8 @@ GLSLANG = (os.environ.get('GLSLANG') or shutil.which('glslang')
            or os.path.join(ROOT, 'third_party', 'glslang', 'bin', 'glslang.exe'))
 HEADERS = [('hdr_spv.h', 'hdr_out', 'g_hdr_out',
             '/* generated from hdr_out.vert / hdr_out.frag by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */'),
+           ('hdr_pic_spv.h', 'hdr_out', 'g_hdr_pic',
+            '/* generated from hdr_out.frag with SWR_PICTURE defined by glslang 16.6.0 (glslang -V -DSWR_PICTURE); see work-profiler/gen_spv_headers.py */'),
            ('dlss_mv_spv.h', 'dlss_mv', 'g_dlss_mv',
             '/* generated from dlss_mv.vert / dlss_mv.frag by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */'),
            ('shrink_spv.h', 'shrink', 'g_shrink',
@@ -22,12 +25,13 @@ HEADERS = [('hdr_spv.h', 'hdr_out', 'g_hdr_out',
            ('%s_spv.h' % b, b, 'g_' + b, '/* generated from shaders/%s.%s by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */' % (b, e))
            for b, e in (('ao_pre', 'comp'), ('ao_main', 'comp'), ('ao_den', 'comp'), ('ao_apply', 'frag'), ('cam_mv', 'comp'))]
 STAGES = {'shrink': ('frag',), 'up': ('frag',), 'taa': ('frag',), 'ao_pre': ('comp',), 'ao_main': ('comp',), 'ao_den': ('comp',), 'ao_apply': ('frag',), 'cam_mv': ('comp',)}   # the others have a vertex and a fragment shader
+VARIANTS = {'hdr_pic_spv.h': (('frag',), ('SWR_PICTURE',))}   # header: (stages, defines), for a second build of a shader
 
 
-def words(src):
+def words(src, defines=()):
     with tempfile.TemporaryDirectory() as t:
         out = os.path.join(t, 'o.spv')
-        subprocess.run([GLSLANG, '-V', src, '-o', out], check=True, capture_output=True)
+        subprocess.run([GLSLANG, '-V'] + ['-D' + d for d in defines] + [src, '-o', out], check=True, capture_output=True)
         d = open(out, 'rb').read()
     return struct.unpack('<%dI' % (len(d) // 4), d)
 
@@ -45,7 +49,8 @@ def parse(path):   # the word arrays of an existing header, by name
 check = '--check' in sys.argv
 ok = True
 for header, base, sym, comment in HEADERS:
-    made = {sym + '_' + st: words(os.path.join(SH, '%s.%s' % (base, st))) for st in STAGES.get(base, ('vert', 'frag'))}
+    stages, defines = VARIANTS.get(header, (STAGES.get(base, ('vert', 'frag')), ()))
+    made = {sym + '_' + st: words(os.path.join(SH, '%s.%s' % (base, st)), defines) for st in stages}
     hp = os.path.join(VK, header)
     if check:
         have = parse(hp)
