@@ -83,8 +83,10 @@ static void flash(const std::string& s) { g_flash = s; g_flash_t = ImGui::GetTim
 static void go(Page p) { if (p != g_page) { g_page = p; g_page_changed = true; } }
 
 // ---------------------------------------------------------------- settings access
-static std::string get(const char* k) { const Opt* o = find_option(k); return g_ini.get(k, o ? o->def : ""); }
-static void set(const char* k, const std::string& v) { const Opt* o = find_option(k); g_ini.set(o ? o->section : "Launcher", k, v); g_ini_dirty = true; }
+extern "C" const char* settings_cli(const char* k);   // main.c: this launch's --key=value, or NULL
+extern "C" void settings_cli_drop(const char* k);
+static std::string get(const char* k) { if (const char* v = settings_cli(k)) return v; const Opt* o = find_option(k); return g_ini.get(k, o ? o->def : ""); }
+static void set(const char* k, const std::string& v) { settings_cli_drop(k); const Opt* o = find_option(k); g_ini.set(o ? o->section : "Launcher", k, v); g_ini_dirty = true; }
 static bool getb(const char* k) { return get(k) == "1"; }
 
 static bool draw_opt(const char* key, const char* tag = nullptr) {
@@ -1332,7 +1334,8 @@ extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const c
     IniFile ini; ini.load(P.ini);
     bool play = g_amd_test != 0;   // AMD test mode: straight into the game
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--play")) play = true;
-    bool skip = (play || ini.get("skip_launcher", "0") == "1") && !(GetAsyncKeyState(VK_SHIFT) & 0x8000);
+    const char* sl = settings_cli("skip_launcher");
+    bool skip = (play || (sl ? std::string(sl) : ini.get("skip_launcher", "0")) == "1") && !(GetAsyncKeyState(VK_SHIFT) & 0x8000);
     GameCheck g = check_installed();
     if (!g.code_ok || !g.data_ok) return 1;   // setup first, whatever was asked
     if (skip && !g_amd_test && code_needs_rebuild()) { g_rebuild_on_start = true; return 1; }   // never old game code: rebuild, then play
@@ -1586,7 +1589,8 @@ extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const c
     IniFile ini; ini.load(P.ini);
     bool play = g_amd_test != 0, launcher = false;   // AMD test mode: straight into the game
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--play")) play = true; if (!strcmp(argv[i], "--launcher")) launcher = true; }
-    bool skip = (play || ini.get("skip_launcher", "0") == "1") && !launcher;   // --launcher: the Play screen even when it is skipped
+    const char* sl = settings_cli("skip_launcher");
+    bool skip = (play || (sl ? std::string(sl) : ini.get("skip_launcher", "0")) == "1") && !launcher;   // --launcher: the Play screen even when it is skipped
     GameCheck g = check_installed();
     if (!g.code_ok || !g.data_ok) return 1;   // setup first, whatever was asked
     if (skip && !g_amd_test && code_needs_rebuild()) { g_rebuild_on_start = true; return 1; }   // never old game code: rebuild, then play
