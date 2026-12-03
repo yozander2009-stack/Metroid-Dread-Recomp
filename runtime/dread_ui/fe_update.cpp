@@ -63,6 +63,17 @@ static Manifest parse_manifest(const std::string& t) {
             else { ManFile f; f.sha = v.substr(0, a); f.size = atoll(v.substr(a + 1, b - a - 1).c_str()); f.path = v.substr(b + 1); (k == "file" ? m.files : m.xfiles).push_back(f); }
         }
     }
+    // what the game or the player writes (settings, logs, saves, game code, caches) is never replaced by an update, even
+    // if a release lists it by mistake (make_release.py player_file refuses such a release)
+    auto player_file = [](const std::string& path) {
+        std::string l = path; for (auto& c : l) c = (char)tolower((unsigned char)c);
+        std::string top = l.substr(0, l.find('/'));
+        auto ends = [&](const std::string& s, const char* e) { size_t n = strlen(e); return s.size() >= n && s.compare(s.size() - n, n, e) == 0; };
+        return ends(l, ".ini") || ends(l, ".log") || ends(l, ".hints") || ends(top, "_data") || ends(top, "_build") || ends(l, "_code.dll") ||
+               top == "update_backup" || top == "update_tmp" || top == "shader_cache" || top == "captures" || top == "reports" || top == "save" ||
+               top == "mods" || top == "cheats" || l == "update_journal.txt" || l == "performance.txt" || l == "threads.txt" || l == "console.txt" || l == "presents.csv";
+    };
+    for (auto* fs : {&m.files, &m.xfiles}) fs->erase(std::remove_if(fs->begin(), fs->end(), [&](const ManFile& f) { return player_file(f.path); }), fs->end());
     m.ok = !m.version.empty() && !m.pkg.empty() && m.pkg_sha.size() == 64 && !m.files.empty();
     for (auto* fs : {&m.files, &m.xfiles})   // never outside the game folder
         for (auto& f : *fs)
@@ -208,7 +219,7 @@ static bool move_in(const std::vector<ManFile>& files, const std::string& x, con
         std::string rel = f.path; for (auto& ch : rel) if (ch == '/') ch = '\\';
         std::string dst = local_path(f.path), src = join(x, rel), b;
         if (!file_exists(src)) { if (strict) { *err = "the update package lost " + f.path; goto undo; } continue; }
-        if (!strict && sha256_file(src) != f.sha) continue;
+        if (!strict && (sha256_file(src) != f.sha || (file_size(dst) == f.size && sha256_file(dst) == f.sha))) continue;   // damaged, or already in place
         parent_dirs(dst);
         if (file_exists(dst)) { b = join(bk, rel); parent_dirs(b);   // a running EXE or loaded DLL can be renamed, not overwritten
             if (file_exists(b)) b = join(bk, rel + ".2");            // a resumed install: the first copy is the original

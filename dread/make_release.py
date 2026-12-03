@@ -143,6 +143,16 @@ def redist(name):
 MANIFEST_UPDATER = 1   # see update_files
 
 
+def player_file(r):
+    """a path (with '/') the installed game writes itself: never part of a release or an update
+    (fe_update.cpp player_file skips the same ones when it installs)"""
+    low = r.lower()
+    top = low.split('/')[0]
+    return (low.endswith(('.ini', '.log', '.hints')) or top.endswith(('_data', '_build')) or low.endswith('_code.dll')
+            or top in ('update_backup', 'update_tmp', 'shader_cache', 'captures', 'reports', 'save', 'mods', 'cheats')
+            or low in ('update_journal.txt', 'performance.txt', 'threads.txt', 'console.txt', 'presents.csv'))
+
+
 def update_files(out, version):
     """update-<version>.zip and update.txt for the release in OUT/Metroid Dread (also: make_release.py update)"""
     dst = os.path.join(out, 'Metroid Dread')
@@ -156,7 +166,12 @@ def update_files(out, version):
             continue
         for n in fn:
             if rel_dir == '.' and n == 'update.txt': continue   # the manifest itself
-            own.append(n if rel_dir == '.' else rel_dir + '/' + n)
+            r = n if rel_dir == '.' else rel_dir + '/' + n
+            # what the game or a player writes (settings, logs, saves, game code, shader caches): in an update it would
+            # replace every player's own. A release folder the game ran in is not a release
+            if player_file(r):
+                raise SystemExit('%s is in %s: the game ran in this folder. Make the release in a new folder.' % (r, dst))
+            own.append(r)
     own.sort()
     pkg = 'update-%s.zip' % version
     pz = os.path.join(out, pkg)
