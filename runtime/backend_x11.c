@@ -263,7 +263,7 @@ static void mouse_button(unsigned bt, int down){
   else XUngrabPointer(dpy,CurrentTime); }
 
 void video_init(const char* title){
-  snprintf(g_title,sizeof g_title,"%s - SwitchRecomp  (F1 help)",title);
+  snprintf(g_title,sizeof g_title,"%s",title);   /* same window name as on Windows */
   XInitThreads();
   /* let Mesa run its own glthread so driver work isn't on our GPU thread (Deck, AMD/Intel on Linux) */
   if(!getenv("SWR_NO_GLTHREAD")) setenv("mesa_glthread","true",0);
@@ -277,7 +277,7 @@ void video_init(const char* title){
   swa.event_mask=KeyPressMask|KeyReleaseMask|StructureNotifyMask|FocusChangeMask|ButtonPressMask|ButtonReleaseMask|PointerMotionMask;   /* the mouse / touch: the in-game menu */
   win=XCreateWindow(dpy,RootWindow(dpy,vi->screen),0,0,g_ww,g_wh,0,vi->depth,InputOutput,vi->visual,CWColormap|CWEventMask|CWBackPixel,&swa);
   XStoreName(dpy,win,g_title);
-  { XClassHint ch={(char*)"switchrecomp",(char*)"SwitchRecomp"}; XSetClassHint(dpy,win,&ch); }
+  { XClassHint ch={(char*)"metroid-dread",(char*)"MetroidDread"}; XSetClassHint(dpy,win,&ch); }   /* = StartupWMClass in metroid-dread.desktop */
   wm_delete=XInternAtom(dpy,"WM_DELETE_WINDOW",False); XSetWMProtocols(dpy,win,&wm_delete,1);
   a_state=XInternAtom(dpy,"_NET_WM_STATE",False); a_fs=XInternAtom(dpy,"_NET_WM_STATE_FULLSCREEN",False);
   { static char none[8]; XColor black; memset(&black,0,sizeof black);
