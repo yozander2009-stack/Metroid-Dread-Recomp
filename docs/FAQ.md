@@ -61,7 +61,7 @@ Raise **Resolution** and turn on **Sharpening** (Graphics). TAA also adds light 
 some rooms end at the edge of the screen, where the extra width is black ([#19]).
 
 **HDR?**
-Experimental, Native Vulkan only (Graphics > HDR).
+Experimental, Native Vulkan only (Graphics > Renderer > HDR output).
 
 ## Controls
 
@@ -70,7 +70,7 @@ Any controller SDL2 knows works (Xbox, Switch Pro, Joy-Con, DualShock 4, DualSen
 **Controls** on the Play screen: pick player 1 there and try the buttons in the live tester.
 
 **Keyboard keys and mouse aim?**
-Every key can be rebound in **Controls > Keyboard**. Mouse aim is in Controls too.
+Every key can be rebound in **Controls > Keyboard and mouse**, and mouse buttons can be given any action there too. Mouse aim is in the same section.
 
 **Xbox or PlayStation button prompts?**
 **Controls > Button icons:** Automatic matches your controller, or pick one. The icon packs are community mods,

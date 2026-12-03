@@ -98,7 +98,7 @@ Any controller SDL2 knows works. Keyboard defaults (Switch button → key):
 | L3 / R3 | Left Shift / F | + / − | Enter / Backspace |
 | D-pad | Arrow keys | Menu | F1 or Esc |
 
-Every key can be rebound on the Play screen (Controls > Keyboard).
+Every key, and any mouse button, can be rebound on the Play screen (Controls > Keyboard and mouse).
 
 ## Road to 1.0
 

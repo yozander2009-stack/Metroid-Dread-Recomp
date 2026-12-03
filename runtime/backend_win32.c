@@ -274,6 +274,10 @@ static u64 keymap(WPARAM k){
     memcpy(t,n,sizeof t); snprintf(built,sizeof built,"%s",g_opt_kb_map); ready=1;
   }
   return t[k&255]; }
+/* mouse buttons in keyboard_map (#95): Windows' own codes for them, VK_LBUTTON 1, VK_RBUTTON 2, VK_MBUTTON 4, VK_XBUTTON1 5,
+   VK_XBUTTON2 6; g_mbtn bits 1 left 2 right 4 middle 8 X1 16 X2 */
+static const int MB_VK[5]={1,2,4,5,6};
+static int kb_mouse_mask(void){ int m=0; for(int i=0;i<5;i++) if(keymap(MB_VK[i])) m|=1<<i; return m; }   /* buttons the player gave a job there */
 
 extern int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l, long long* result);   /* dread_ui/fe.cpp */
 extern int ov_wndproc(void* h, unsigned m, unsigned long long w, long long l);   /* dread_ui/ov.cpp: 1 = the menu took it */
@@ -339,6 +343,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
               : (HIWORD(w)==XBUTTON1? 8 : 16);
       int down= m==WM_LBUTTONDOWN||m==WM_RBUTTONDOWN||m==WM_MBUTTONDOWN||m==WM_XBUTTONDOWN;
       LONG now= down? (g_mbtn|bit) : (g_mbtn&~bit); InterlockedExchange(&g_mbtn,now); if(down) InterlockedOr(&g_mtap,bit);
+      { int vk= MB_VK[bit==1?0:bit==2?1:bit==4?2:bit==8?3:4];   /* a mouse button set in keyboard_map acts like that key */
+        if(down){ keys_held|=keymap(vk); keys_tapped|=keymap(vk); } else keys_held&=~keymap(vk); }   /* a quick click still lasts one poll */
       extern int mouse_aim_button(void); extern int g_opt_mouse_toggle;
       if(now && GetCapture()!=h) SetCapture(h); else if(!now) ReleaseCapture();   /* releases still arrive outside the window */
       if(bit&mouse_aim_button()){   /* with mouse_aim_toggle a press turns aiming on or off: a touchpad can't hold a button while the finger moves */
@@ -577,7 +583,7 @@ static void mouse_map(void){
   const char* p=g_opt_mouse_buttons;
   for(int i=0;i<5;i++){ char t[16]; int k=0; while(*p==' ') p++; while(*p && *p!=',' && k<15) t[k++]=(char)tolower((unsigned char)*p++); t[k]=0; if(*p==',') p++;
     g_mb_bit[i]=-1; for(size_t j=0;j<sizeof N/sizeof *N;j++) if(!strcmp(t,N[j].n)) g_mb_bit[i]=N[j].bit; } }
-int mouse_aim_button(void){ mouse_map(); int m=0; for(int i=0;i<5;i++) if(g_mb_bit[i]==6) m|=1<<i; return m; }   /* the mouse buttons set to L */
+int mouse_aim_button(void){ mouse_map(); int m=0; for(int i=0;i<5;i++) if(g_mb_bit[i]==6) m|=1<<i; return m&~kb_mouse_mask(); }   /* the mouse buttons set to L (not ones keyboard_map uses) */
 /* test only: SWR_TEST_MOUSE="FRAME:DX,DY,BUTTONS;..." adds that movement at that guest frame and holds those buttons
    (hex, 1 left 2 right 4 middle) from there to the next entry */
 static void mouse_test(LONG* dx, LONG* dy, LONG* btn){
@@ -592,6 +598,7 @@ static void mouse_apply(u64* b, i32* lx, i32* ly){
   LONG dx=InterlockedExchange(&g_mdx,0), dy=InterlockedExchange(&g_mdy,0), btn=g_mbtn|InterlockedExchange(&g_mtap,0);   /* a tap holds its button for one poll */
   static float vx, vy; static int was;
   mouse_test(&dx,&dy,&btn);
+  btn&=~kb_mouse_mask();   /* those act as keys (wndproc) */
   if(!g_opt_mouse_aim){ was=0; return; }
   mouse_map();
   if(g_opt_mouse_toggle){ btn&=~mouse_aim_button(); if(g_aim_on) btn|=mouse_aim_button(); }   /* l held while aiming is on */

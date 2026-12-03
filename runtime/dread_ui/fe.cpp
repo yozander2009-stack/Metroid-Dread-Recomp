@@ -460,7 +460,7 @@ static void page_play() {
     float rs = (float)atof(get("resolution").c_str()); if (rs <= 0) rs = 1;
     std::string fl = get("fps_limit"); std::string ft = fl == "0" ? "Unlimited" : (fl == "1" || fl.empty()) ? "60 FPS" : fl + " FPS";
     struct T { const char* id; const char* title; std::string value; Page page; } tiles[3] = {
-        {"##t1", "RENDERER", rr, PG_GRAPHICS}, {"##t2", "RESOLUTION", res_text(rs, getb("docked"), get("aspect").c_str()), PG_GRAPHICS}, {"##t3", "FPS TARGET", ft, PG_GAMEPLAY}};
+        {"##t1", "RENDERER", rr, PG_GRAPHICS}, {"##t2", "RESOLUTION", res_text(rs, getb("docked"), get("aspect").c_str()), PG_DISPLAY}, {"##t3", "FPS TARGET", ft, PG_GAMEPLAY}};
     for (int i = 0; i < 3; i++) {
         if (i) ImGui::SameLine(0, S(12));
         ImVec2 q = ImGui::GetCursorScreenPos();
@@ -515,17 +515,18 @@ static void page_play() {
 }
 
 static void page_display() {
-    page_title("DISPLAY", "Console mode, window and picture shape. These apply when the game starts.");
-    section("CONSOLE MODE"); draw_opt("docked");
-    section("WINDOW");
-    bool fs = getb("fullscreen");
-    if (draw_opt("fullscreen")) backend_fe_fullscreen(getb("fullscreen") ? 1 : 0); (void)fs;
-    section("PICTURE SHAPE");
+    page_title("DISPLAY", "Screen, resolution and language.");
+    section("SCREEN");
+    if (draw_opt("fullscreen")) backend_fe_fullscreen(getb("fullscreen") ? 1 : 0);
+    draw_opt("docked");
     if (draw_opt("aspect")) {
         set("ultrawide", get("aspect") == "21:9" ? "1" : "0");   // the Python launcher writes both; keep them in step
         if (get("aspect") != "16:9" && !getb("docked")) { set("docked", "1"); flash("Docked mode switched on: the picture shape only applies there"); }
     }
     if (get("aspect") != "16:9" && !get("aspect").empty()) draw_opt("videos_16x9");
+    section("RESOLUTION"); resolution_rows(false);
+    draw_opt("dynamic_resolution"); if (getb("dynamic_resolution")) draw_opt("dynamic_resolution_min");
+    draw_opt("game_dynamic_resolution");
     section("LANGUAGE"); draw_opt("language");
     if (get("language") == "9") {   // the fan translation, installed by the player (svc_fs.c applies it)
         std::string err;
@@ -548,8 +549,7 @@ static void page_display() {
 }
 
 static void page_graphics() {
-    page_title("GRAPHICS", "Resolution, renderer and image quality.");
-    section("RESOLUTION"); resolution_rows(false);
+    page_title("GRAPHICS", "Renderer and image quality. The resolution is on the Display page.");
     section("RENDERER"); bool rch = draw_opt("renderer", nullptr);   // Native Vulkan is no longer experimental (since 0.5.9)
 #ifdef _WIN32
     if (backend_gpu_amd()) {   // AMD: Native Vulkan unless chosen otherwise here (main.c reads amd_opengl)
@@ -557,6 +557,9 @@ static void page_graphics() {
         if (get("renderer") != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output, which draws with OpenGL) crashes in AMD's driver on many PCs. Native Vulkan is recommended.");
     }
 #endif
+    draw_opt("hdr", "EXPERIMENTAL"); if (getb("hdr")) draw_opt("hdr_paper_white");
+    section("ANTI-ALIASING AND SHARPNESS");
+    draw_opt("taa"); draw_opt("antialiasing");
 #ifdef _WIN32
     if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; }   // otherwise only filled by AUTO-SET / the Play card
     if (get("renderer") != "vulkan" && (g_hw.rtx || dlss_installed())) {   // OpenGL and Native Vulkan, NVIDIA RTX cards
@@ -576,23 +579,20 @@ static void page_graphics() {
         }
     }
 #endif
-    section("QUALITY");
-    draw_opt("antialiasing"); draw_opt("taa"); draw_opt("ambient_occlusion"); draw_opt("sharpening"); draw_opt("anisotropy"); draw_opt("shadows"); draw_opt("shadow_resolution"); draw_opt("bloom_quality");
-    draw_opt("dynamic_resolution"); if (getb("dynamic_resolution")) draw_opt("dynamic_resolution_min");
-    draw_opt("game_dynamic_resolution");
-    section("HDR");
-    draw_opt("hdr", "EXPERIMENTAL"); if (getb("hdr")) draw_opt("hdr_paper_white");
+    draw_opt("sharpening");
+    section("LIGHTING AND SHADOWS"); draw_opt("shadows"); draw_opt("shadow_resolution"); draw_opt("ambient_occlusion"); draw_opt("bloom_quality");
+    section("TEXTURES"); draw_opt("anisotropy");
 }
 
 static void page_gameplay() {
     page_title("GAMEPLAY", "Frame rate, cinematics and loading.");
     section("FRAME RATE"); draw_opt("fps_limit"); draw_opt("forced_vsync"); draw_opt("show_fps");
-    section("SCENES"); draw_opt("loading_60fps"); draw_opt("cutscenes_60fps");
+    section("CUTSCENES AND LOADING"); draw_opt("cutscenes_60fps"); draw_opt("loading_60fps");
 #ifndef SWR_NO_SKIPCUT
     draw_opt("skip_cutscenes");
 #endif
    
-    section("LOADING AND RIDES"); draw_opt("fast_loading"); draw_opt("fast_forward"); if (getb("fast_forward")) draw_opt("fast_forward_speed");
+    draw_opt("fast_loading"); draw_opt("fast_forward"); if (getb("fast_forward")) draw_opt("fast_forward_speed");
 }
 
 // ---------------------------------------------------------------- cheats (fe.h). The runtime's cheats.c parses the files, so the
@@ -712,9 +712,7 @@ static void page_cheats() {
 
 static void page_audio() {
     page_title("AUDIO", "");
-    section("OUTPUT"); draw_opt("volume");
-    section("SPEAKERS"); draw_opt("audio_channels");
-    section("COMPATIBILITY"); draw_opt("audio_surround_downmix");
+    section("SOUND"); draw_opt("volume"); draw_opt("audio_channels"); draw_opt("audio_surround_downmix");
 }
 
 static const char* const GAME_BUTTONS[17] = {"A", "B", "X", "Y", "Left stick click", "Right stick click", "L", "R", "ZL", "ZR", "+ (pause)", "- (map)",
@@ -742,8 +740,15 @@ static std::string kb_string(int k[24][2]) {
     std::string v; for (int i = 0; i < 24; i++) { if (i) v += ","; v += std::to_string(k[i][0]); if (k[i][1]) v += "+" + std::to_string(k[i][1]); }
     return v;
 }
+// mouse buttons have Windows key codes too (#95): keyboard_map stores them like keys, on Linux as well
+static const char* mouse_name(int vk) {
+    switch (vk) { case 1: return "Left mouse button"; case 2: return "Right mouse button"; case 4: return "Middle mouse button";
+                  case 5: return "Mouse button 4 (back)"; case 6: return "Mouse button 5 (forward)"; }
+    return nullptr;
+}
 #ifdef _WIN32
 static std::string key_name(int vk) {
+    if (const char* mn = mouse_name(vk)) return mn;
     switch (vk) { case 0: return "-"; case VK_SPACE: return "Space"; case VK_RETURN: return "Enter"; case VK_BACK: return "Backspace";
         case VK_LEFT: return "Left arrow"; case VK_RIGHT: return "Right arrow"; case VK_UP: return "Up arrow"; case VK_DOWN: return "Down arrow";
         case VK_SHIFT: return "Shift"; case VK_CONTROL: return "Ctrl"; case VK_MENU: return "Alt"; }
@@ -754,7 +759,7 @@ static std::string key_name(int vk) {
 }
 static bool kb_reserved(int vk) { return vk == VK_ESCAPE || vk == VK_TAB || (vk >= VK_F1 && vk <= VK_F24) || vk == VK_LWIN || vk == VK_RWIN; }
 #else
-static std::string key_name(int vk) { char b[32]; return x11_vk_name(vk, b, sizeof b); }
+static std::string key_name(int vk) { if (const char* mn = mouse_name(vk)) return mn; char b[32]; return x11_vk_name(vk, b, sizeof b); }
 static bool kb_reserved(int vk) { return vk == 27 || vk == 9 || (vk >= 0x70 && vk <= 0x87) || vk == 0x5B || vk == 0x5C; }   // Esc, Tab, F keys, Super
 #endif
 static void kb_assign(int vk) {
@@ -772,7 +777,7 @@ static void page_controls() {
 #ifdef _WIN32
     page_title("CONTROLS", "Pair Bluetooth controllers in Windows Settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, "
                "DualSense, 8BitDo and Xbox controllers over USB or Bluetooth.");
-    section("CONTROLLER SUPPORT");
+    section("CONTROLLER");
     draw_opt("controller_api");
     bool sdl = file_exists(join(P.exedir, "SDL2.dll"));
     row_text("SDL2", sdl ? "Installed next to the game" : "Not installed: only Xbox (XInput) controllers work", sdl ? C_OK : C_WARN);
@@ -780,26 +785,12 @@ static void page_controls() {
         std::string f = pick_file(g_hwnd, "Choose SDL2.dll", L"SDL2", L"SDL2.dll");
         if (!f.empty()) { if (CopyFileW(wide(f).c_str(), wide(join(P.exedir, "SDL2.dll")).c_str(), FALSE)) flash("SDL2.dll installed: restart the launcher to use it"); else flash("Copy failed"); }
     }
-    section("MOUSE"); draw_opt("mouse_aim"); if (getb("mouse_aim")) { draw_opt("mouse_aim_toggle"); draw_opt("mouse_sensitivity"); }
 #else   // controllers come from the system's SDL2 (backend_x11.c)
     page_title("CONTROLS", "Pair Bluetooth controllers in your desktop's settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, "
                "DualSense, 8BitDo, Xbox and Steam Deck controls over USB or Bluetooth.");
-    section("CONTROLLER SUPPORT");
+    section("CONTROLLER");
     row_text("SDL2", pads_sdl_loaded() ? "Found on this system" : "Not found: install SDL2 (libSDL2-2.0.so.0) for controllers", pads_sdl_loaded() ? C_OK : C_WARN);
-    section("MOUSE"); draw_opt("mouse_aim"); if (getb("mouse_aim")) { draw_opt("mouse_aim_toggle"); draw_opt("mouse_sensitivity"); }
 #endif
-    section("BUTTON ICONS");
-    draw_opt("button_icons");
-    for (int i = 0; i < 3; i++) {
-        const IconPack& k = ICON_PACKS[i];
-        bool have = icon_pack_installed(i);
-        if (have) row_text(fmt("%s icons", k.label).c_str(), fmt("Installed  (by %s)", k.author).c_str(), C_OK);
-        else if (row_button(fmt("##ip%d", i).c_str(), fmt("%s icons: not installed  (by %s, from GameBanana)", k.label, k.author).c_str(), "GET")) {
-            flash("Downloading..."); std::string err;
-            if (icon_pack_get(i, &err)) flash(fmt("%s icons installed", k.label)); else flash(err);
-        }
-    }
-    help_text("Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start.");
     section("PLAYER 1");
     int cur = atoi(get("controller_index").c_str());
     auto pads = pads_list(); int k = 0;
@@ -827,14 +818,27 @@ static void page_controls() {
           draw_prompt(dl, {x, y}, S(15), b, st); x += S(50); if (x > q.x + w - S(40)) { x = q.x + S(450); y += S(50); } }
       if (s.phys >> 30 & 1) dl->AddText({q.x + S(450), q.y + h - S(30)}, C_CYAN, "HOME / GUIDE pressed");
     }
-    section("FEEL");
-    draw_opt("stick_deadzone"); draw_opt("stick_sensitivity"); draw_opt("stick_snapback"); draw_opt("dpad_movement"); draw_opt("rumble"); draw_opt("hd_rumble"); draw_opt("deck_trackpad_rumble");
+    section("BUTTON ICONS");
+    draw_opt("button_icons");
+    for (int i = 0; i < 3; i++) {
+        const IconPack& k = ICON_PACKS[i];
+        bool have = icon_pack_installed(i);
+        if (have) row_text(fmt("%s icons", k.label).c_str(), fmt("Installed  (by %s)", k.author).c_str(), C_OK);
+        else if (row_button(fmt("##ip%d", i).c_str(), fmt("%s icons: not installed  (by %s, from GameBanana)", k.label, k.author).c_str(), "GET")) {
+            flash("Downloading..."); std::string err;
+            if (icon_pack_get(i, &err)) flash(fmt("%s icons installed", k.label)); else flash(err);
+        }
+    }
+    help_text("Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start.");
+    section("STICKS");
+    draw_opt("stick_deadzone"); draw_opt("stick_sensitivity"); draw_opt("stick_snapback"); draw_opt("dpad_movement");
+    section("RUMBLE");
+    draw_opt("rumble"); draw_opt("hd_rumble"); draw_opt("deck_trackpad_rumble");
 #ifdef _WIN32
     if (row_button("##rt", "Test rumble", "PULSE")) { pads_rumble(atoi(get("rumble").c_str())); SetTimer(g_hwnd, 77, 300, nullptr); }
 #else
     if (row_button("##rt", "Test rumble", "PULSE")) { pads_rumble(atoi(get("rumble").c_str())); g_rumble_off = ImGui::GetTime() + 0.3; }
 #endif
-    draw_opt("menu_shortcut");
     section("GAME BUTTONS");
     draw_opt("menu_buttons");
     help_text("Physical position on your controller \xE2\x86\x92 the button Metroid Dread receives. Applies in the game right away. Keyboard and sticks are unchanged.");
@@ -848,7 +852,8 @@ static void page_controls() {
         if (ch) { bool id = true; for (int i = 0; i < 16; i++) if (map[i] != i) id = false;
             std::string v; if (!id) for (int i = 0; i < 16; i++) { if (i) v += ","; v += std::to_string(map[i]); } set("controller_map", v); }
     }
-    section("MENU NAVIGATION");
+    section("MENUS");
+    draw_opt("menu_shortcut");
     { bool en = get("launcher_nav") != "0"; if (row_bool("##nav", "Navigate menus with a controller", &en)) { set("launcher_nav", en ? "1" : "0"); g_nav.enabled = en; } }
     { std::vector<std::string> st = {"Automatic", "Xbox", "PlayStation", "Nintendo", "Positions"}; int idx = (int)prompt_style_from(get("launcher_prompts").c_str());
       if (row_choice("##ps", "Button prompts", &idx, st)) { set("launcher_prompts", prompt_style_key((PromptStyle)idx)); g_prompts = (PromptStyle)idx; } }
@@ -859,15 +864,18 @@ static void page_controls() {
               else { memcpy(g_nav.bind, b, sizeof b); flash("Two actions share a button: pick a different one (not saved until each action has its own)"); } }
     if (row_button("##nr", "Reset menu buttons", "RESET")) { for (int i = 0; i < NAV_COUNT; i++) g_nav.bind[i] = NAV_DEFAULT[i]; set("launcher_bindings", bindings_to_string(g_nav.bind)); flash("Menu buttons reset"); }
     help_text("Locked out? Hold + and - together for 3 seconds on any screen, or use the keyboard (arrows, Enter, Esc) or the mouse.");
-    section("KEYBOARD");
-    help_text("Press SET, then the key. A key does one thing: giving it to another action takes it from the old one. Esc cancels. Esc, Tab and the F keys keep their jobs.");
+    section("KEYBOARD AND MOUSE");
+    help_text("Press SET, then a key or a mouse button. A key does one thing: giving it to another action takes it from the old one. Esc cancels. "
+              "Esc, Tab and the F keys keep their jobs. A mouse button set here does that instead of its free-aim job below.");
     { int k[24][2]; kb_parse(get("keyboard_map"), k);
       for (int i = 0; i < 24; i++) {
-          std::string keys = g_kb_capture == i ? "press a key..." : key_name(k[i][0]) + (k[i][1] ? " or " + key_name(k[i][1]) : "");
+          std::string keys = g_kb_capture == i ? "press a key or mouse button..." : key_name(k[i][0]) + (k[i][1] ? " or " + key_name(k[i][1]) : "");
           if (row_button(fmt("##kb%d", i).c_str(), fmt("%s:  %s", KB_ACTIONS[i], keys.c_str()).c_str(), g_kb_capture == i ? "CANCEL" : "SET"))
               g_kb_capture = g_kb_capture == i ? -1 : i;
       }
       if (row_button("##kbr", "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)", "RESET")) { set("keyboard_map", ""); g_kb_capture = -1; flash("Keyboard reset to the default keys"); } }
+    draw_opt("mouse_aim"); if (getb("mouse_aim")) { draw_opt("mouse_aim_toggle"); draw_opt("mouse_sensitivity"); }
+
     const char* kb[][2] = {{"Menu", "F1"}, {"Screenshot", "F3 (F8 full resolution)"},
 #ifdef _WIN32   // the F7 recorder is Media Foundation
                            {"Record video", "F7"},
@@ -1083,7 +1091,11 @@ static void frame() {
     if (g_nav.any_pad && g_nav.enabled) {
         PromptStyle st = prompt_resolve(g_prompts, g_pad.name.c_str());
         std::vector<std::pair<int, const char*>> it = {{g_nav.bind[NAV_CONFIRM], "Select"}, {g_nav.bind[NAV_BACK], "Back"}, {12, "Change"}};
-        if (g_page != PG_SETUP) { it.push_back({g_nav.bind[NAV_PREV], "Page"}); it.push_back({g_nav.bind[NAV_NEXT], "Page"}); it.push_back({g_nav.bind[NAV_PLAY], "Play"}); }
+        if (g_page != PG_SETUP) {
+            it.push_back({g_nav.bind[NAV_PREV], ""}); it.push_back({g_nav.bind[NAV_NEXT], "Page"});
+            bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_nav.bind[i] == 8) zl = false; if (g_nav.bind[i] == 9) zr = false; }
+            if (zl && zr) { it.push_back({8, ""}); it.push_back({9, "Scroll"}); }
+            it.push_back({g_nav.bind[NAV_PLAY], "Play"}); }
         x += prompt_bar(it, st, {x, H - S(48)});
     } else dl->AddText({x, H - S(46)}, C_DIM, "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen");
     if (!g_flash.empty() && ImGui::GetTime() - g_flash_t < 6) {
@@ -1110,6 +1122,7 @@ static void handle_nav() {
     g_row.pad_left = g_nav.left || ImGui::IsKeyPressed(ImGuiKey_LeftArrow);
     g_row.pad_right = g_nav.right || ImGui::IsKeyPressed(ImGuiKey_RightArrow);
     g_row.confirm = g_nav.act[NAV_CONFIRM];
+    g_row.accel = (g_nav.left || g_nav.right) ? nav_accel(g_nav.rep) : 1;
     bool back = g_nav.act[NAV_BACK] || ImGui::IsKeyPressed(ImGuiKey_Escape);
     if (g_page != PG_SETUP) {
         if (g_nav.act[NAV_PREV] || ImGui::IsKeyPressed(ImGuiKey_PageUp)) go((Page)(g_page <= PG_PLAY ? PG_ABOUT : g_page - 1));
@@ -1349,6 +1362,10 @@ extern "C" int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l
         *result = 0; return 1;
     }
     if (g_kb_capture >= 0 && (m == WM_KEYUP || m == WM_SYSKEYUP || m == WM_CHAR || m == WM_SYSCHAR)) { *result = 0; return 1; }
+    if (g_kb_capture >= 0 && (m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN || m == WM_MBUTTONDOWN || m == WM_XBUTTONDOWN)) {   // or a mouse button (#95)
+        kb_assign(m == WM_LBUTTONDOWN ? 1 : m == WM_RBUTTONDOWN ? 2 : m == WM_MBUTTONDOWN ? 4 : HIWORD(w) == XBUTTON1 ? 5 : 6);
+        *result = m == WM_XBUTTONDOWN ? 1 : 0; return 1;
+    }
     if (ImGui::GetCurrentContext() && ImGui_ImplWin32_WndProcHandler((HWND)h, m, (WPARAM)w, (LPARAM)l)) { *result = 1; return 1; }
     switch (m) {
     case WM_SIZE: if (w != SIZE_MINIMIZED) g_resize = true; *result = 0; return 1;
@@ -1391,7 +1408,7 @@ extern "C" int fe_run(void* hwnd) {
         nav_frame_begin();
         handle_nav();
         frame();
-        nav_move(g_nav.down ? 1 : g_nav.up ? -1 : 0);
+        nav_after(g_nav.down ? 1 : g_nav.up ? -1 : 0, g_nav.left, g_nav.right, g_nav.page);
         ImGui::Render();
         const float clear[4] = {0.015f, 0.027f, 0.05f, 1};
         g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr); g_ctx->ClearRenderTargetView(g_rtv, clear);
@@ -1496,6 +1513,8 @@ static void x_events() {
         case MotionNotify: io.AddMousePosEvent((float)e.xmotion.x, (float)e.xmotion.y); break;
         case ButtonPress: case ButtonRelease: {
             unsigned b = e.xbutton.button; io.AddMousePosEvent((float)e.xbutton.x, (float)e.xbutton.y);
+            if (g_kb_capture >= 0 && e.type == ButtonPress && (b == 1 || b == 2 || b == 3 || b == 8 || b == 9)) {   // or a mouse button (#95)
+                kb_assign(b == 1 ? 1 : b == 3 ? 2 : b == 2 ? 4 : b == 8 ? 5 : 6); break; }
             if (b == 1 || b == 2 || b == 3) io.AddMouseButtonEvent(b == 1 ? 0 : b == 3 ? 1 : 2, e.type == ButtonPress);
             else if (e.type == ButtonPress && (b == 4 || b == 5)) io.AddMouseWheelEvent(0, b == 4 ? 1.0f : -1.0f);
             break; }
@@ -1616,7 +1635,7 @@ extern "C" int fe_run(void*) {
         nav_frame_begin();
         handle_nav();
         frame();
-        nav_move(g_nav.down ? 1 : g_nav.up ? -1 : 0);
+        nav_after(g_nav.down ? 1 : g_nav.up ? -1 : 0, g_nav.left, g_nav.right, g_nav.page);
         ImGui::Render();
         glViewport(0, 0, x_w, x_h); glClearColor(0.015f, 0.027f, 0.05f, 1); glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
