@@ -214,6 +214,8 @@ static bool move_in(const std::vector<ManFile>& files, const std::string& x, con
         if (!MoveFileExW(wide(src).c_str(), wide(dst).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
             *err = "could not install " + f.path + " (error " + std::to_string(GetLastError()) + ")"; if (!b.empty()) MoveFileExW(wide(b).c_str(), wide(dst).c_str(), MOVEFILE_REPLACE_EXISTING); goto undo; }
         done.push_back({dst, b}); if (moved) ++*moved;
+        // tests (SWR_FE_TEST): the process ends after N files were moved in, as a power cut would leave it
+        { static const char* k = getenv("SWR_FE_TEST") ? getenv("SWR_TEST_UPDATE_KILL_AFTER") : nullptr; if (k && strict && (int)done.size() >= atoi(k)) ExitProcess(9); }
         if (f.path.rfind("recompiler/", 0) == 0) *rebuild = true;
         if (_stricmp(f.path.c_str(), (P.exename + ".exe").c_str()) == 0) *exe = true;
         continue;
@@ -257,6 +259,7 @@ static bool install_pkg(const Manifest& m, const std::string& pkg, const std::st
         if (sha256_file(join(x, rel)) != f.sha) { *err = "the update package does not match its file list (" + f.path + "): nothing was changed"; return false; }
     }
     ulock(); g_us.what = "Installing"; uunlock();
+    { const char* k = getenv("SWR_FE_TEST") ? getenv("SWR_TEST_UPDATE_KILL_AFTER") : nullptr; if (k && atoi(k) == 0) ExitProcess(9); }   // tests: stopped before the first move
     return move_in(changed, x, bk, true, rebuild, exe, nullptr, err);
 }
 // the old update.txt into the backup (once), then the release's: from here on the release counts as installed

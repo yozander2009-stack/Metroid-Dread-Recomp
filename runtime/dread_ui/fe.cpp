@@ -1313,9 +1313,11 @@ static void test_tick() {
             const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
             if (f) { fprintf(f, "undo ok=%d rebuild=%d restart=%d installed=%s msg=%s\n", ok, rb, rs, installed_version().c_str(), m.c_str()); fclose(f); }
             g_quit = true; } }
-    if (getenv("SWR_FE_AUTOUPDATE")) {   // presses UPDATE, then REBUILD / RESTART, as a player would
+    if (getenv("SWR_FE_AUTOUPDATE")) {   // presses UPDATE, then REBUILD / RESTART, as a player would (=install: UPDATE only, the rest is automatic)
         UpdateState u = update_state();
+        static const bool only_install = !strcmp(getenv("SWR_FE_AUTOUPDATE"), "install");
         if (u.stage == UP_AVAILABLE) update_install_async();
+        else if (only_install) {}
         else if (u.stage == UP_REBUILD && g_ss != SS_RUNNING && g_ss != SS_DONE && g_ss != SS_FAILED) start_rebuild(u.restart);
         else if (u.stage == UP_INSTALLED && u.restart) { g_do_restart = true; g_quit = true; }
         if (g_ss == SS_DONE && g_restart_after_setup) { g_do_restart = true; g_quit = true; }
