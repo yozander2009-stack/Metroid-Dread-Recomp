@@ -28,11 +28,17 @@ static const char* REPO = "yozander2009-stack/Metroid-Dread-Recomp";
 struct ManFile { std::string sha, path; long long size = 0; };
 // extra / xfile (0.5.10+): the bundled Clang, a package of its own fetched only where it is missing (updates before it
 // left recompiler\clang out). Older updaters skip both kinds of line
+// updater <n> (0.6.1+): the lowest updater level that can install this release (UPDATER_LEVEL); a higher one is offered
+// as a download from the releases page instead of being installed half-understood. Older updaters skip the line, so a
+// release must stay installable by plain file replacement as long as they are around (see docs/UPDATER.md)
 struct Manifest { std::string version, tag, pkg, pkg_sha, xpkg, xpkg_sha; long long pkg_size = 0, xpkg_size = 0;
-                  std::vector<ManFile> files, xfiles; bool ok = false; };
+                  int updater = 1; std::vector<ManFile> files, xfiles; bool ok = false; };
+static const int UPDATER_LEVEL = 2;
 
 static CRITICAL_SECTION g_ucs; static bool g_ucs_init;
 static UpdateState g_us; static Manifest g_latest; static std::string g_latest_text;
+static volatile LONG g_gen;   // moves when an update or an undo changed files here (code_patches_stale checks again)
+int update_generation() { return (int)g_gen; }
 static void ulock() { if (!g_ucs_init) { InitializeCriticalSection(&g_ucs); g_ucs_init = true; } EnterCriticalSection(&g_ucs); }
 static void uunlock() { LeaveCriticalSection(&g_ucs); }
 UpdateState update_state() { ulock(); UpdateState s = g_us; uunlock(); return s; }
@@ -49,6 +55,7 @@ static Manifest parse_manifest(const std::string& t) {
         std::string k = l.substr(0, s1), v = l.substr(s1 + 1);
         if (k == "version") m.version = v;
         else if (k == "tag") m.tag = v;
+        else if (k == "updater") m.updater = atoi(v.c_str());
         else if (k == "package" || k == "file" || k == "extra" || k == "xfile") {   // package|extra <name> <sha> <size> | file|xfile <sha> <size> <path with spaces>
             size_t a = v.find(' '), b = a == std::string::npos ? a : v.find(' ', a + 1); if (b == std::string::npos) continue;
             if (k == "package") { m.pkg = v.substr(0, a); m.pkg_sha = v.substr(a + 1, b - a - 1); m.pkg_size = atoll(v.c_str() + b + 1); }
@@ -80,7 +87,11 @@ std::string update_notes_url() { ulock(); std::string t = g_latest.tag; uunlock(
 
 // GET url into *body (small) or into the file `path` (large); progress into g_us.pct. Redirects (github.com -> its
 // download host) are followed by WinHTTP; https only, except http://127.0.0.1 for tests.
+// A file download continues a partial one already at `path` (an HTTP range: GitHub's download host takes them), so a
+// dropped connection costs a retry, not the whole package again
 static bool http_get(const std::string& url, std::string* body, const std::string& path, long long expect, std::string* err) {
+    long long from = body ? 0 : std::max(0LL, file_size(path));
+    if (expect > 0 && from >= expect) from = 0;   // complete or too long: fetched again
     std::wstring w = wide(url); URL_COMPONENTS uc = {sizeof uc}; wchar_t host[256], up[2048]; uc.lpszHostName = host; uc.dwHostNameLength = 256; uc.lpszUrlPath = up; uc.dwUrlPathLength = 2048;
     if (!WinHttpCrackUrl(w.c_str(), 0, 0, &uc)) { *err = "bad address " + url; return false; }
     bool https = uc.nScheme == INTERNET_SCHEME_HTTPS;
@@ -91,19 +102,21 @@ static bool http_get(const std::string& url, std::string* body, const std::strin
     WinHttpSetTimeouts(s, 10000, 10000, 15000, 30000);
     HINTERNET c = WinHttpConnect(s, host, uc.nPort, 0);
     HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", up, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, https ? WINHTTP_FLAG_SECURE : 0) : nullptr;
-    bool ok = r && WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) && WinHttpReceiveResponse(r, nullptr);
+    std::wstring rh = from > 0 ? L"Range: bytes=" + std::to_wstring(from) + L"-\r\n" : L"";
+    bool ok = r && WinHttpSendRequest(r, rh.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : rh.c_str(), rh.empty() ? 0 : (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) && WinHttpReceiveResponse(r, nullptr);
     DWORD code = 0, cl = sizeof code;
     if (ok) WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &cl, WINHTTP_NO_HEADER_INDEX);
     if (!ok) *err = "could not reach the update server (error " + std::to_string(GetLastError()) + ")";
-    else if (code != 200) { *err = code == 404 ? "no update information on the server yet" : "the update server answered " + std::to_string(code); ok = false; }
+    else if (code != 200 && !(code == 206 && from > 0)) { *err = code == 404 ? "no update information on the server yet" : "the update server answered " + std::to_string(code); ok = false; }
     FILE* f = nullptr;
-    if (ok && body == nullptr) { f = _wfopen(wide(path).c_str(), L"wb"); if (!f) { *err = "cannot write " + path; ok = false; } }
-    long long got = 0;
+    if (code != 206) from = 0;   // the whole file again
+    if (ok && body == nullptr) { f = _wfopen(wide(path).c_str(), from ? L"ab" : L"wb"); if (!f) { *err = "cannot write " + path; ok = false; } }
+    long long got = from;
     while (ok) {
         DWORD avail = 0; if (!WinHttpQueryDataAvailable(r, &avail)) { *err = "download interrupted"; ok = false; break; }
         if (!avail) break;
         std::vector<char> b(avail); DWORD n = 0; if (!WinHttpReadData(r, b.data(), avail, &n)) { *err = "download interrupted"; ok = false; break; }
-        if (body) { body->append(b.data(), n); if (body->size() > (1u << 20)) { *err = "update information too large"; ok = false; } }
+        if (body) { body->append(b.data(), n); if (body->size() > (16u << 20)) { *err = "update information too large"; ok = false; } }   // 0.6.0 and older: 1 MB
         else if (fwrite(b.data(), 1, n, f) != n) { *err = "disk full?"; ok = false; }
         got += n; if (expect > 0) { ulock(); g_us.pct = (float)(100.0 * got / expect); uunlock(); }
     }
@@ -126,17 +139,6 @@ std::string sha256_file(const std::string& path) {
     }
     BCryptCloseAlgorithmProvider(alg, 0);
     return out;
-}
-
-bool code_patches_stale() {
-    static std::string last; static bool stale = false;
-    std::string ok = read_text(P.setup_ok);
-    if (ok == last) return stale;   // checked again only when setup.ok changes (after a setup)
-    last = ok;
-    std::string pj = join(join(P.recompiler, "dread"), "dread_v210_patches.json");
-    if (ok.empty() || !file_exists(P.code) || !file_exists(pj)) return stale = false;
-    std::string h = sha256_file(pj);
-    return stale = !h.empty() && ok.find(h) == std::string::npos;
 }
 
 static std::string local_path(const std::string& rel) { std::string p = rel; for (auto& c : p) if (c == '/') c = '\\'; return join(P.exedir, p); }
@@ -166,10 +168,15 @@ static DWORD WINAPI check_thread(void*) {
     Manifest m = parse_manifest(t);
     if (!m.ok) { set_error("the update information could not be read"); return 0; }
     std::string have = installed_version();
-    bool newer = have.empty() || vcmp(have, m.version) < 0, compiler = !newer && vcmp(have, m.version) == 0 && xmissing(m) > 0;
+    bool newer = have.empty() || vcmp(have, m.version) < 0, same = !newer && vcmp(have, m.version) == 0;
+    bool compiler = same && xmissing(m) > 0;
+    // the same version with files missing or of another size (an update stopped before 0.6.1, files deleted or quarantined):
+    // the release's own package puts them back (size only: hashing every file at each check would be slow)
+    int repair = 0; if (same) for (auto& f : m.files) { std::string p = local_path(f.path); if (!file_exists(p) || file_size(p) != f.size) repair++; }
     ulock(); g_latest = m; g_latest_text = t; g_us.latest = m.version; g_us.installed = have;
-    g_us.compiler = compiler; g_us.extra_mb = (m.xpkg_size + (1 << 20) - 1) >> 20;
-    g_us.stage = newer || compiler ? UP_AVAILABLE : UP_CURRENT; uunlock();
+    g_us.compiler = compiler && !repair; g_us.repair = repair; g_us.extra_mb = (m.xpkg_size + (1 << 20) - 1) >> 20;
+    g_us.manual = (newer || repair || compiler) && m.updater > UPDATER_LEVEL;
+    g_us.stage = newer || compiler || repair ? UP_AVAILABLE : UP_CURRENT; uunlock();
     return 0;
 }
 void update_check_async() {
@@ -245,6 +252,7 @@ void update_install_async() {
 }
 // a setup finished: the game code is built with the recompiler installed now, so an update's REBUILD is done (no banner,
 // and PLAY starts the game). A changed EXE still asks for its restart
+void update_resume() {}   // TODO (robust-updater WIP): finish an update stopped while replacing files (update_journal.txt)
 void update_rebuilt() { ulock(); if (g_us.stage == UP_REBUILD) { g_us.stage = UP_INSTALLED; g_us.rebuild = false; } uunlock(); }
 
 // ---------------------------------------------------------------- undo (the newest update_backup folder back in place)

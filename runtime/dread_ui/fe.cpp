@@ -355,6 +355,32 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
     ImGui::End();
 }
 
+// ---------------------------------------------------------------- game code freshness (fe.h code_patches_stale)
+bool code_patches_stale() {
+    static std::string last; static int last_gen = -1; static bool stale = false;
+    std::string ok = read_text(P.setup_ok); int gen = update_generation();
+    if (ok == last && gen == last_gen) return stale;   // checked again when setup.ok changes or an update replaced files
+    last = ok; last_gen = gen;
+    if (ok.empty() || !file_exists(P.code)) return stale = false;   // no setup yet: setup handles it
+    size_t ds = ok.find("\"dll_size\"");
+    if (ds != std::string::npos) { size_t c = ok.find(':', ds); if (c != std::string::npos && atoll(ok.c_str() + c + 1) != file_size(P.code)) return stale = true; }
+    size_t in = ok.find("\"inputs\""), b = in == std::string::npos ? in : ok.find('{', in), e = b == std::string::npos ? b : ok.find('}', b);
+    if (e == std::string::npos) return stale = true;   // setup.ok of 0.6.0 or older: an older recompiler made this code
+    size_t p = b + 1;
+    for (;;) {   // "rel/path": "sha256", ...
+        size_t k0 = ok.find('"', p); if (k0 == std::string::npos || k0 > e) break;
+        size_t k1 = ok.find('"', k0 + 1), v0 = ok.find('"', k1 + 1), v1 = ok.find('"', v0 + 1);
+        if (v1 == std::string::npos || v1 > e) return stale = true;
+        std::string rel = ok.substr(k0 + 1, k1 - k0 - 1), sha = ok.substr(v0 + 1, v1 - v0 - 1);
+#ifdef _WIN32
+        for (auto& ch : rel) if (ch == '/') ch = '\\';
+#endif
+        if (sha256_file(join(P.recompiler, rel)) != sha) return stale = true;
+        p = v1 + 1;
+    }
+    return stale = false;
+}
+
 // ---------------------------------------------------------------- updates (fe_update.cpp)
 // the game code is rebuilt from what setup already installed (the _data folder has the verified exefs and romfs)
 static void start_rebuild(bool restart_after) {
