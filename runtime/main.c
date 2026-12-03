@@ -657,6 +657,18 @@ static const volatile int* g_particle_pool;   /* swr_particle_pool in a patched 
 static void pace_update(void){
   static int off=-1; if(off<0) off=getenv("SWR_NO_SLOWMO_60")!=NULL;
   int f=g_opt_fps;
+  /* tests: SWR_TEST_SLOWMO="T:DUR:S0:S1;..." writes the game's time scale (linear S0 -> S1) for DUR seconds from T s
+     after the first present, then 1.0 once after the last segment: a hit pause (0.01:0.01) or a slide-like ramp anywhere on a route */
+  { static const char* ts; static int init; static u64 ns0; static int act;
+    if(!init){ init=1; ts=getenv("SWR_TEST_SLOWMO"); ns0=plat_ns(); }
+    if(ts && *ts){ double t,d; float s0,s1; double now=(double)(plat_ns()-ns0)*1e-9;
+      if(sscanf(ts,"%lf:%lf:%f:%f",&t,&d,&s0,&s1)!=4){ ts=NULL; }
+      else if(now>=t){ u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
+        const char* nx=strchr(ts,';');   /* a following segment continues from S1 (no 1.0 in between) */
+        float w= now<t+d? s0+(s1-s0)*(float)((now-t)/d) : (nx? s1 : 1.0f); u32 v; memcpy(&v,&w,4);
+        if(o && o<(1ull<<40)) *(volatile u32*)GP(o+1700)=v;
+        if(!act){ act=1; LOG("test: time scale %.3f -> %.3f for %.2f s\n",s0,s1,d); }
+        if(now>=t+d){ act=0; ts= nx? nx+1 : NULL; } } } }
   /* below 60 too (30 and 40 FPS caps, #39): slow motion is paced at 60 there as well, the console's rate for those moments */
   if(f!=1 && f!=60 && !off){ u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
     if(o && o<(1ull<<40)){ float s; u32 v=*(volatile u32*)GP(o+1700); memcpy(&s,&v,4);
