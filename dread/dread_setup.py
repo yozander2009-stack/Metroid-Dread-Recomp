@@ -161,6 +161,22 @@ def load_manifest():
     return rows
 
 
+def toc_problem(dst, rows):
+    """#86: the game parses system/files.toc first at boot, and an unreadable or damaged copy crashes it. A RomFS
+    checked earlier is otherwise only checked by size: read this one file (1.4 MB) every time. None when it is fine"""
+    want = [h for p, s, h in rows if p == 'system/files.toc']
+    if not want:
+        return None
+    try:
+        with open(os.path.join(dst, 'system', 'files.toc'), 'rb') as f:
+            data = f.read()
+    except OSError as e:
+        return "can't be read (%s)" % (e.strerror or e)
+    if hashlib.sha1(data).hexdigest() != want[0]:
+        return 'is damaged (it differs from the %s file list)' % VERSION
+    return None
+
+
 def same_volume(a, b):
     if WIN:
         return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
@@ -179,10 +195,13 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
     marker = os.path.join(dst, '.romfs_ok')
     if os.path.isfile(marker) and open(marker).read().strip() == mhash:
         missing = [p for p, s, h in rows if os.path.getsize(os.path.join(dst, p)) != s] if all(os.path.isfile(os.path.join(dst, p)) for p, s, h in rows) else ['x']
-        if not missing:
+        toc = None if missing else toc_problem(dst, rows)
+        if not missing and not toc:
             log('RomFS already in place and verified earlier: kept')
             P(pct1, 'Game data', 'already verified')
             return
+        if toc:
+            log('RomFS: system/files.toc %s: checking the RomFS again' % toc)
     if base_romfs and not upd_romfs and os.path.isdir(dst) and os.path.samefile(base_romfs, dst):
         # a rebuild after an update (the front end passes the game's own _data folder): check in place, never copy a
         # file onto itself
@@ -191,6 +210,11 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
         if bad:
             raise Fail('%d installed RomFS files are missing or changed (for example %s). Run setup again with your game folder.'
                        % (len(bad), ', '.join(bad[:3])))
+        toc = toc_problem(dst, rows)
+        if toc:
+            raise Fail('The installed RomFS file system/files.toc %s, so the game would crash at start. Copy the RomFS of your '
+                       'own copy of the game again and run setup with that folder. If the folder came from another drive or '
+                       'PC, check that your user account may read it (on Windows: the folder\'s Properties > Security).' % toc)
         with open(marker, 'w') as f:
             f.write(mhash)
         P(pct1, 'Game data', 'checked')
