@@ -30,7 +30,10 @@ release must follow so that copies installed years ago can still update.
 5. Unpublishing a release: turn it into a draft **and** mark the previous one Latest, or `releases/latest/download/*`
    answers 404 and every updater says "no update information on the server yet". Updaters only ever move to a
    newer version, so copies that already took the unpublished one are not downgraded.
-6. The game code is rebuilt whenever any recompiler file differs from what built it (below), so a release never
+6. **Make every release in a new folder.** `make_release.py` refuses a folder with anything the game writes
+   (`*.ini`, logs, `_data`, game code, caches): in an update it would replace every player's own. The 0.6.1+
+   updater skips such paths too, but 0.5.9-0.6.0 updaters would install them.
+7. The game code is rebuilt whenever any recompiler file differs from what built it (below), so a release never
    has to say "a rebuild is needed".
 
 ## What protects an install
@@ -60,7 +63,7 @@ the window instead of rebuilding, the new EXE sees the setup.ok without `inputs`
 
 ## Tests
 
-`work-profiler/scratchpad-copy-*/updater/updtest.py` (packages served locally, test installs on E:): old updater to
+`work-profiler/scratchpad-copy-20261203/updater/updtest.py` (local working folder, not in this repository) (packages served locally, test installs on E:): old updater to
 new, UPDATE-only flow, installs killed before and after the first file, Undo, a release needing a newer updater,
 REPAIR. Test hooks (with `SWR_FE_TEST=1` only): `SWR_FE_AUTOUPDATE=install` presses UPDATE and nothing else,
 `SWR_TEST_UPDATE_KILL_AFTER=N` ends the process after N files were moved in.
