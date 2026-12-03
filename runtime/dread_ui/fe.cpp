@@ -1317,7 +1317,7 @@ static void test_tick() {
         UpdateState u = update_state();
         static const bool only_install = !strcmp(getenv("SWR_FE_AUTOUPDATE"), "install");
         if (u.stage == UP_AVAILABLE) update_install_async();
-        else if (only_install) {}
+        else if (only_install) { if (u.stage == UP_INSTALLED && !u.restart && g_page == PG_PLAY && !g_job.running) g_quit = true; }   // installed (and rebuilt): test over
         else if (u.stage == UP_REBUILD && g_ss != SS_RUNNING && g_ss != SS_DONE && g_ss != SS_FAILED) start_rebuild(u.restart);
         else if (u.stage == UP_INSTALLED && u.restart) { g_do_restart = true; g_quit = true; }
         if (g_ss == SS_DONE && g_restart_after_setup) { g_do_restart = true; g_quit = true; }
