@@ -71,6 +71,8 @@ static SetupJob g_job; enum SetupStep { SS_WELCOME, SS_RUNNING, SS_FAILED, SS_DO
 static bool g_restart_after_setup, g_do_restart;   // updates: start the new EXE after the rebuild / now
 static bool g_play_after_setup;   // PLAY with game code that needs a rebuild: the game starts when the rebuild is done
 static bool g_rebuild_on_start;   // the Play screen was to be skipped (skip_launcher, --play) but the game code needs a rebuild
+static bool g_auto_continue;      // a rebuild the front end started by itself: back to the Play screen when it is done
+static bool g_auto_rebuild_tried; // stale game code is rebuilt automatically once per start (a failure stays on its page)
 static bool g_first_install;   // the game was not compiled when this screen opened: settings are picked after setup
 static std::vector<OldInstall> g_old; static bool g_mig_settings = true, g_mig_saves = true, g_mig_mods = true, g_mig_caches = true;
 static std::string g_mig_report;
@@ -335,6 +337,7 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
             if (row_button("##log", "Open the full log (setup.log)", "OPEN")) open_in_notepad(join(P.exedir, "setup.log"));
         } else if (g_ss == SS_DONE) {
             if (g_play_after_setup && !g_restart_after_setup) { g_play_after_setup = false; g_ini.load(P.ini); go(PG_PLAY); g_play = true; }
+            else if (g_auto_continue && !g_restart_after_setup) { g_auto_continue = false; g_ini.load(P.ini); go(PG_PLAY); flash("The game code was rebuilt for this version"); }
             ImGui::Dummy({1, S(8)});
             if (!g_mig_report.empty()) help_text(g_mig_report.c_str());
             if (big_button("##cont", g_restart_after_setup ? "RESTART" : "CONTINUE", {S(320), S(64)})) {
@@ -391,6 +394,21 @@ static void start_rebuild(bool restart_after) {
 // an update's recompiler changed. Old code would run without this version's game fixes (#75: a Linux player's game kept
 // the old 1024-buffer particle pool of a version before 0.5.9 and the acid crash came back)
 static bool code_needs_rebuild() { return code_patches_stale() || update_state().stage == UP_REBUILD; }
+// No extra clicks after an update, and never old game code: an installed update restarts into its new EXE at once,
+// a rebuild an update or a start needs runs by itself (with its progress page; CANCEL stops it, RETRY continues it)
+// and comes back to the Play screen. Called every frame
+static void update_auto() {
+    static int tried_gen = update_generation();
+    if (g_ss == SS_RUNNING || g_job.running || (g_page == PG_SETUP && g_ss == SS_WELCOME)) return;
+    UpdateState u = update_state();
+    if ((u.stage == UP_INSTALLED || u.stage == UP_REBUILD) && u.restart && !g_do_restart) { g_do_restart = true; g_quit = true; return; }   // the new EXE rebuilds if needed
+    if (tried_gen != update_generation()) { tried_gen = update_generation(); g_auto_rebuild_tried = false; }   // an update since: once more
+    if (g_auto_rebuild_tried || g_page == PG_SETUP || g_rebuild_on_start) return;
+    GameCheck c = check_installed(); if (!c.code_ok || !c.data_ok) return;
+    if (!code_needs_rebuild()) return;
+    g_auto_rebuild_tried = true;
+    g_auto_continue = true; start_rebuild(false);
+}
 // PLAY: the game, or first the rebuild and then the game
 static void play_or_rebuild() {
     GameCheck c = check_installed(); if (!c.code_ok || !c.data_ok) { go(PG_SETUP); return; }
@@ -417,6 +435,14 @@ static void update_rows_body(bool banner) {
     }
     switch (u.stage) {
     case UP_AVAILABLE:
+        if (u.manual) {   // a release this updater can't install: its page, never half an install
+            if (row_button("##upd", fmt("Version %s is available: download it from its page (this version can't install it by itself)", u.latest.c_str()).c_str(), "OPEN", true)) open_in_explorer(update_notes_url());
+            break;
+        }
+        if (u.repair) {   // same version, files missing or damaged
+            if (row_button("##upd", fmt("%d game files are missing or damaged: get them again", u.repair).c_str(), "REPAIR", true)) update_install_async();
+            break;
+        }
         if (u.compiler) {   // same version, only the bundled Clang is missing (installs updated from 0.5.0 or older)
             if (row_button("##upd", fmt("Get the faster game compiler (Clang, %lld MB): the game code is then rebuilt with it, ~6%% faster in heavy scenes", u.extra_mb).c_str(), "GET", true)) update_install_async();
             break;
@@ -439,7 +465,7 @@ static void update_rows_body(bool banner) {
     case UP_ERROR: if (!banner) row_text("Update", u.error.c_str(), C_WARN); break;
     case UP_CHECKING: if (!banner) row_text("Update", "Checking..."); break;
     case UP_CURRENT: if (!banner) row_text("Version", fmt("%s (the newest)", u.installed.c_str()).c_str(), C_OK); break;
-    default: if (!banner) row_text("Version", have.c_str()); break;
+    default: if (!banner) row_text("Version", u.resumed ? fmt("%s (an update that was stopped was finished at this start)", have.c_str()).c_str() : have.c_str()); break;
     }
 }
 
@@ -1084,7 +1110,8 @@ static void sidebar(ImVec2 a, ImVec2 b) {
 
 static void frame() {
     ImGuiIO& io = ImGui::GetIO(); float W = io.DisplaySize.x, H = io.DisplaySize.y;
-    if (g_rebuild_on_start && g_page != PG_SETUP) { g_rebuild_on_start = false; play_or_rebuild(); }
+    if (g_rebuild_on_start && g_page != PG_SETUP) { g_rebuild_on_start = false; g_auto_rebuild_tried = true; play_or_rebuild(); }
+    update_auto();
     // small screens (720p, Steam Deck): the height term alone made the text tiny (#48); the pages scroll, so let the width decide
     float sc = std::max(std::min(0.85f, W / 1500.0f), std::max(0.55f, std::min(2.2f, std::min(H / 1080.0f, W / 1700.0f))));
     if (fabsf(sc - g_scale) > 0.01f) apply_style(sc);
@@ -1368,6 +1395,8 @@ extern "C" int fe_amd_report(const char* exedir) {
 
 extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const char* exename) {
     P.init(exedir, exename);
+    update_resume();   // an update stopped half way is finished first; a new EXE then takes over (fe_run restarts)
+    if (update_state().restart) return 1;
     IniFile ini; ini.load(P.ini);
     bool play = g_amd_test != 0;   // AMD test mode: straight into the game
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--play")) play = true;
@@ -1408,6 +1437,7 @@ extern "C" int fe_run(void* hwnd) {
     g_hwnd = (HWND)hwnd; g_test = getenv("SWR_FE_TEST") != nullptr;
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     fe_prepare();
+    if (update_state().resumed && update_state().restart) { update_restart(); return 1; }   // a finished update's new EXE
     // a 16:10 window on the primary screen, centred; fullscreen if the game will be
     RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     int ww = std::min(1440, (int)((wa.right - wa.left) * 0.85f)), wh = std::min((int)(ww * 0.625f), (int)((wa.bottom - wa.top) * 0.9f));

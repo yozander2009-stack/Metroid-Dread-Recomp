@@ -180,79 +180,149 @@ static DWORD WINAPI check_thread(void*) {
     return 0;
 }
 void update_check_async() {
-    ulock(); if (g_us.stage == UP_CHECKING || g_us.stage == UP_DOWNLOADING) { uunlock(); return; } g_us = UpdateState(); g_us.stage = UP_CHECKING; g_us.installed = installed_version(); uunlock();
+    ulock(); if (g_us.stage == UP_CHECKING || g_us.stage == UP_DOWNLOADING || g_us.stage == UP_REBUILD || g_us.restart) { uunlock(); return; } g_us = UpdateState();   // a pending restart or rebuild is kept g_us.stage = UP_CHECKING; g_us.installed = installed_version(); uunlock();
     CloseHandle(CreateThread(nullptr, 0, check_thread, nullptr, 0, nullptr));
 }
 
 // ---------------------------------------------------------------- install
-// one package: downloaded, unpacked, every listed file checked against its hash, then moved in (the replaced ones to bk)
-static bool install_pkg(const Manifest& m, const std::string& pkg, const std::string& sha, long long size,
-                        const std::vector<ManFile>& changed, const std::string& tmp, const std::string& bk,
-                        bool* rebuild, bool* exe, std::string* err) {
-    std::string zip = join(tmp, pkg);
-    ulock(); g_us.what = "Downloading " + pkg; g_us.pct = 0; uunlock();
-    if (!http_get(package_url(m, pkg), nullptr, zip, size, err)) return false;
-    if (file_size(zip) != size || sha256_file(zip) != sha) { *err = "the download is damaged (checksum mismatch): nothing was changed"; return false; }
-    ulock(); g_us.what = "Unpacking"; uunlock();
-    std::string x = join(tmp, "x-" + pkg); make_dirs(x);
+// An install that is stopped (the window closed, Task Manager, power cut) must never leave a mix that nobody finishes.
+// update_journal.txt (next to the EXE) is written before the first download and removed when the release is fully in:
+//   backup <the update_backup folder of this install>
+// update_tmp\manifest.txt is the release's file list and update_tmp\x-<package>\ its checked files. At the next start
+// update_resume() moves in whatever is still waiting there (into the same backup folder, so Undo stays complete); an
+// install started later reuses that backup folder too. Downloads stay in update_tmp until they are installed, so a
+// stopped download continues where it was.
+static std::string journal_path() { return join(P.exedir, "update_journal.txt"); }
+static std::string journal_backup() {
+    std::string j = read_text(journal_path()); size_t p = j.find("backup ");
+    if (p == std::string::npos) return ""; size_t e = j.find_first_of("\r\n", p); return j.substr(p + 7, e == std::string::npos ? std::string::npos : e - p - 7);
+}
+// the files waiting in x (checked against the list) moved in, the replaced ones to bk. strict: an install that just
+// checked every file (on failure everything it moved goes back); else a resume (best effort, files already moved skipped)
+static bool move_in(const std::vector<ManFile>& files, const std::string& x, const std::string& bk, bool strict,
+                    bool* rebuild, bool* exe, int* moved, std::string* err) {
+    std::vector<std::pair<std::string, std::string>> done;   // (installed path, backup path or "") for undo on failure
+    for (auto& f : files) {
+        std::string rel = f.path; for (auto& ch : rel) if (ch == '/') ch = '\\';
+        std::string dst = local_path(f.path), src = join(x, rel), b;
+        if (!file_exists(src)) { if (strict) { *err = "the update package lost " + f.path; goto undo; } continue; }
+        if (!strict && sha256_file(src) != f.sha) continue;
+        parent_dirs(dst);
+        if (file_exists(dst)) { b = join(bk, rel); parent_dirs(b);   // a running EXE or loaded DLL can be renamed, not overwritten
+            if (file_exists(b)) b = join(bk, rel + ".2");            // a resumed install: the first copy is the original
+            if (!MoveFileExW(wide(dst).c_str(), wide(b).c_str(), MOVEFILE_REPLACE_EXISTING)) { *err = "could not move " + f.path + " aside (error " + std::to_string(GetLastError()) + ")"; goto undo; } }
+        if (!MoveFileExW(wide(src).c_str(), wide(dst).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
+            *err = "could not install " + f.path + " (error " + std::to_string(GetLastError()) + ")"; if (!b.empty()) MoveFileExW(wide(b).c_str(), wide(dst).c_str(), MOVEFILE_REPLACE_EXISTING); goto undo; }
+        done.push_back({dst, b}); if (moved) ++*moved;
+        if (f.path.rfind("recompiler/", 0) == 0) *rebuild = true;
+        if (_stricmp(f.path.c_str(), (P.exename + ".exe").c_str()) == 0) *exe = true;
+        continue;
+    undo:
+        if (strict)   // put back what was already replaced
+            for (auto it = done.rbegin(); it != done.rend(); ++it) { if (!it->second.empty()) MoveFileExW(wide(it->second).c_str(), wide(it->first).c_str(), MOVEFILE_REPLACE_EXISTING); else DeleteFileW(wide(it->first).c_str()); }
+        *err += strict ? ": the previous version was kept" : ""; return false;
+    }
+    return true;
+}
+static bool unpack(const std::string& zip, const std::string& x, std::string* err) {
+    remove_tree(x); make_dirs(x);
     wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);   // Windows' own tar (10 1803+), never one from PATH
     std::wstring tar = std::wstring(sys) + L"\\tar.exe", cmd = L"\"" + tar + L"\" -xf \"" + wide(zip) + L"\" -C \"" + wide(x) + L"\"";
     std::vector<wchar_t> c(cmd.begin(), cmd.end()); c.push_back(0);
     STARTUPINFOW si = {sizeof si}; PROCESS_INFORMATION pi; DWORD code = 1;
     if (!CreateProcessW(tar.c_str(), c.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) { *err = "could not unpack (tar.exe is missing)"; return false; }
     WaitForSingleObject(pi.hProcess, 600000); GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+    if (code != 0) { *err = "could not unpack the update (disk full?): nothing was changed"; return false; }
+    return true;
+}
+// one package: downloaded (a partial download continued, up to 3 tries), unpacked, every listed file checked against
+// its hash, then moved in (the replaced ones to bk)
+static bool install_pkg(const Manifest& m, const std::string& pkg, const std::string& sha, long long size,
+                        const std::vector<ManFile>& changed, const std::string& tmp, const std::string& bk,
+                        bool* rebuild, bool* exe, std::string* err) {
+    std::string zip = join(tmp, pkg);
+    for (int a = 0;; a++) {
+        ulock(); g_us.what = "Downloading " + pkg; uunlock();
+        bool got = http_get(package_url(m, pkg), nullptr, zip, size, err);
+        if (got && file_size(zip) == size && sha256_file(zip) == sha) break;
+        if (got) { DeleteFileW(wide(zip).c_str()); *err = "the download is damaged (checksum mismatch): nothing was changed"; }
+        if (a == 2) return false;
+        Sleep(2000);
+    }
+    ulock(); g_us.what = "Unpacking"; uunlock();
+    std::string x = join(tmp, "x-" + pkg);
+    if (!unpack(zip, x, err)) return false;
     for (auto& f : changed) {   // every new file checked before anything is replaced
         std::string rel = f.path; for (auto& ch : rel) if (ch == '/') ch = '\\';
         if (sha256_file(join(x, rel)) != f.sha) { *err = "the update package does not match its file list (" + f.path + "): nothing was changed"; return false; }
     }
     ulock(); g_us.what = "Installing"; uunlock();
-    std::vector<std::pair<std::string, std::string>> done;   // (installed path, backup path or "") for undo on failure
-    for (auto& f : changed) {
-        std::string rel = f.path; for (auto& ch : rel) if (ch == '/') ch = '\\';
-        std::string dst = local_path(f.path), src = join(x, rel), b;
-        parent_dirs(dst);
-        bool fail = false;
-        if (file_exists(dst)) { b = join(bk, rel); parent_dirs(b);   // a running EXE or loaded DLL can be renamed, not overwritten
-            if (!MoveFileExW(wide(dst).c_str(), wide(b).c_str(), MOVEFILE_REPLACE_EXISTING)) { *err = "could not move " + f.path + " aside (error " + std::to_string(GetLastError()) + ")"; fail = true; } }
-        if (!fail && !MoveFileExW(wide(src).c_str(), wide(dst).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
-            *err = "could not install " + f.path + " (error " + std::to_string(GetLastError()) + ")"; if (!b.empty()) MoveFileExW(wide(b).c_str(), wide(dst).c_str(), MOVEFILE_REPLACE_EXISTING); fail = true; }
-        if (fail) {   // put back what was already replaced
-            for (auto it = done.rbegin(); it != done.rend(); ++it) { if (!it->second.empty()) MoveFileExW(wide(it->second).c_str(), wide(it->first).c_str(), MOVEFILE_REPLACE_EXISTING); else DeleteFileW(wide(it->first).c_str()); }
-            *err += ": the previous version was kept"; return false;
-        }
-        done.push_back({dst, b});
-        if (f.path.rfind("recompiler/", 0) == 0) *rebuild = true;
-        if (_stricmp(f.path.c_str(), (P.exename + ".exe").c_str()) == 0) *exe = true;
-    }
-    return true;
+    return move_in(changed, x, bk, true, rebuild, exe, nullptr, err);
 }
+// the old update.txt into the backup (once), then the release's: from here on the release counts as installed
+static void record_installed(const std::string& bk, const std::string& mtext) {
+    std::string old = join(P.exedir, "update.txt"), b = join(bk, "update.txt");
+    if (file_exists(old) && !file_exists(b)) { parent_dirs(b); CopyFileW(wide(old).c_str(), wide(b).c_str(), FALSE); }
+    write_text(old, mtext);
+}
+static long long sum_sizes(const std::vector<ManFile>& v) { long long n = 0; for (auto& f : v) n += f.size; return n; }
 static DWORD WINAPI install_thread(void*) {
     ulock(); Manifest m = g_latest; std::string mtext = g_latest_text; g_us.stage = UP_DOWNLOADING; g_us.pct = 0; g_us.what = "Checking files"; uunlock();
     std::vector<ManFile> changed, xchanged;
     for (auto& f : m.files) if (differs(f)) changed.push_back(f);
     for (auto& f : m.xfiles) if (xdiffers(f)) xchanged.push_back(f);
-    std::string tmp = join(P.exedir, "update_tmp"), err; remove_tree(tmp); make_dirs(tmp);
+    std::string tmp = join(P.exedir, "update_tmp"), err;
+    // space for the package, everything in it unpacked, and some room (replaced files are only renamed)
+    long long need = (changed.empty() ? 0 : m.pkg_size + sum_sizes(m.files)) + (xchanged.empty() ? 0 : m.xpkg_size + sum_sizes(m.xfiles)) + (64LL << 20);
+    ULARGE_INTEGER fr; if (GetDiskFreeSpaceExW(wide(P.exedir).c_str(), &fr, nullptr, nullptr) && (long long)fr.QuadPart < need) {
+        set_error("not enough free space for the update: " + std::to_string((need >> 20) + 1) + " MB needed, " + std::to_string((long long)(fr.QuadPart >> 20)) + " MB free. Nothing was changed"); return 0; }
+    // a download from a stopped install is kept (continued if it is the same package); unpacked files are not
+    { WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(wide(join(tmp, "*")).c_str(), &fd);
+      if (h != INVALID_HANDLE_VALUE) { do { std::string n = utf8(fd.cFileName); if (n == "." || n == "..") continue; std::string p = join(tmp, n);
+          if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) remove_tree(p); else if (n != m.pkg && n != m.xpkg) DeleteFileW(wide(p).c_str()); } while (FindNextFileW(h, &fd)); FindClose(h); } }
+    make_dirs(tmp);
     bool rebuild = false, exe = false;
-    std::string have = installed_version(); std::string bk = join(join(P.exedir, "update_backup"), (have.empty() ? std::string("before") : have) + "-" + now_stamp());
-    if (!changed.empty()) {
-        if (!install_pkg(m, m.pkg, m.pkg_sha, m.pkg_size, changed, tmp, bk, &rebuild, &exe, &err)) { remove_tree(tmp); set_error(err); return 0; }
-        std::string old = join(P.exedir, "update.txt"); if (file_exists(old)) { std::string b = join(bk, "update.txt"); parent_dirs(b); CopyFileW(wide(old).c_str(), wide(b).c_str(), FALSE); }
-    }
-    write_text(join(P.exedir, "update.txt"), mtext);   // the release is in: a failed compiler download below leaves it so
+    bool had_journal = file_exists(journal_path());
+    std::string bk = journal_backup(), have = installed_version();
+    if (bk.empty()) bk = join(join(P.exedir, "update_backup"), (have.empty() ? std::string("before") : have) + "-" + now_stamp());
+    write_text(join(tmp, "manifest.txt"), mtext);
+    if (!write_text(journal_path(), "# an update is being installed (fe_update.cpp): finished at the next start if it stops\nversion " + m.version + "\nbackup " + bk + "\n")) {
+        set_error("cannot write in the game folder (disk full or read-only?): nothing was changed"); return 0; }
+    auto fail = [&](const std::string& e) { remove_tree(join(tmp, "x-" + m.pkg)); remove_tree(join(tmp, "x-" + m.xpkg)); if (!had_journal) DeleteFileW(wide(journal_path()).c_str()); set_error(e); return (DWORD)0; };
+    if (!changed.empty() && !install_pkg(m, m.pkg, m.pkg_sha, m.pkg_size, changed, tmp, bk, &rebuild, &exe, &err)) return fail(err);
+    if (!changed.empty() || !file_exists(join(P.exedir, "update.txt")) || installed_version() != m.version) record_installed(bk, mtext);
     if (!xchanged.empty()) {   // the bundled Clang (recompiler\clang): new files only, so nothing to back up
-        if (!install_pkg(m, m.xpkg, m.xpkg_sha, m.xpkg_size, xchanged, tmp, bk, &rebuild, &exe, &err)) { remove_tree(tmp); set_error("the compiler download failed: " + err); return 0; }
+        if (!install_pkg(m, m.xpkg, m.xpkg_sha, m.xpkg_size, xchanged, tmp, bk, &rebuild, &exe, &err)) {
+            remove_tree(tmp); DeleteFileW(wide(journal_path()).c_str()); InterlockedIncrement(&g_gen);   // the release itself is in
+            set_error("the compiler download failed: " + err); return 0; }
     }
-    remove_tree(tmp);
-    ulock(); g_us.stage = rebuild ? UP_REBUILD : UP_INSTALLED; g_us.rebuild = rebuild; g_us.restart = exe || g_us.restart; g_us.files = (int)(changed.size() + xchanged.size()); g_us.installed = m.version; g_us.compiler = false; g_us.pct = 100; uunlock();
+    remove_tree(tmp); DeleteFileW(wide(journal_path()).c_str()); InterlockedIncrement(&g_gen);
+    ulock(); g_us.stage = rebuild ? UP_REBUILD : UP_INSTALLED; g_us.rebuild = rebuild; g_us.restart = exe || g_us.restart; g_us.files = (int)(changed.size() + xchanged.size()); g_us.installed = m.version; g_us.compiler = false; g_us.repair = 0; g_us.pct = 100; uunlock();
     return 0;
 }
 void update_install_async() {
-    ulock(); bool ok = g_us.stage == UP_AVAILABLE; uunlock(); if (!ok) return;
+    ulock(); bool ok = g_us.stage == UP_AVAILABLE && !g_us.manual; if (ok) { g_us.stage = UP_DOWNLOADING; g_us.pct = 0; g_us.what = "Checking files"; } uunlock(); if (!ok) return;
     CloseHandle(CreateThread(nullptr, 0, install_thread, nullptr, 0, nullptr));
+}
+// at start, before anything else: an install stopped after it began replacing files is finished from update_tmp
+void update_resume() {
+    if (!file_exists(journal_path())) return;
+    std::string tmp = join(P.exedir, "update_tmp"), bk = journal_backup(), mtext = read_text(join(tmp, "manifest.txt"));
+    Manifest m = parse_manifest(mtext);
+    if (bk.empty() || !m.ok) { remove_tree(join(tmp, "x-" + m.pkg)); return; }   // nothing unpacked yet: the journal stays, so the next install keeps this backup folder
+    bool rebuild = false, exe = false; int moved = 0; std::string err;
+    move_in(m.files, join(tmp, "x-" + m.pkg), bk, false, &rebuild, &exe, &moved, &err);
+    bool all = true; for (auto& f : m.files) { std::string p = local_path(f.path); if (!file_exists(p) || file_size(p) != f.size) { all = false; break; } }
+    if (!all) { if (moved) InterlockedIncrement(&g_gen); return; }   // incomplete: a check offers the rest (REPAIR / UPDATE) into the same backup
+    record_installed(bk, mtext);
+    if (!m.xpkg.empty()) move_in(m.xfiles, join(tmp, "x-" + m.xpkg), bk, false, &rebuild, &exe, &moved, &err);
+    remove_tree(tmp); DeleteFileW(wide(journal_path()).c_str()); InterlockedIncrement(&g_gen);
+    // a recompiler file moved: code_patches_stale() sees it (setup.ok inputs) and the game code is rebuilt
+    ulock(); g_us = UpdateState(); g_us.installed = m.version; g_us.resumed = true; g_us.files = moved; g_us.restart = exe;
+    g_us.stage = exe ? UP_INSTALLED : UP_IDLE; uunlock();
 }
 // a setup finished: the game code is built with the recompiler installed now, so an update's REBUILD is done (no banner,
 // and PLAY starts the game). A changed EXE still asks for its restart
-void update_resume() {}   // TODO (robust-updater WIP): finish an update stopped while replacing files (update_journal.txt)
 void update_rebuilt() { ulock(); if (g_us.stage == UP_REBUILD) { g_us.stage = UP_INSTALLED; g_us.rebuild = false; } uunlock(); }
 
 // ---------------------------------------------------------------- undo (the newest update_backup folder back in place)
@@ -283,7 +353,7 @@ bool update_rollback(std::string* msg, bool* rebuild, bool* restart) {
         if (_strnicmp(r.c_str(), "recompiler\\", 11) == 0) *rebuild = true;
         if (_stricmp(r.c_str(), (P.exename + ".exe").c_str()) == 0) *restart = true;
     }
-    remove_empty_dirs(dir);
+    remove_empty_dirs(dir); InterlockedIncrement(&g_gen);
     *msg = "Went back to the previous version (" + std::to_string(n) + " files). The newer files are in update_backup\\" + aside.substr(root.size() + 1) + ".";
     ulock(); g_us = UpdateState(); g_us.installed = installed_version(); uunlock();
     return true;

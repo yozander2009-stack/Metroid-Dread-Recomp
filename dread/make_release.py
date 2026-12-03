@@ -140,6 +140,9 @@ def redist(name):
                      'release (github.com/libsdl-org/SDL/releases)' % (name, os.path.join(ROOT, 'redist')))
 
 
+MANIFEST_UPDATER = 1   # see update_files
+
+
 def update_files(out, version):
     """update-<version>.zip and update.txt for the release in OUT/Metroid Dread (also: make_release.py update)"""
     dst = os.path.join(out, 'Metroid Dread')
@@ -163,7 +166,11 @@ def update_files(out, version):
     def sha(f):
         with open(f, 'rb') as h:
             return hashlib.sha256(h.read()).hexdigest()
+    # docs/UPDATER.md: the line formats are frozen (updaters of 0.5.9 and later read them); 'updater N' is the lowest
+    # updater level that can install this release (UPDATER_LEVEL in fe_update.cpp). Raise it only for a release that
+    # plain file replacement can no longer install: older updaters skip the line and would install it anyway
     lines = ['# Metroid Dread PC update manifest (make_release.py)', 'version %s' % version, 'tag v%s' % version,
+             'updater %d' % MANIFEST_UPDATER,
              'package %s %s %d' % (pkg, sha(pz), os.path.getsize(pz))]
     for r in own:
         f = os.path.join(dst, r.replace('/', os.sep))
@@ -188,9 +195,13 @@ def update_files(out, version):
             f = os.path.join(dst, r.replace('/', os.sep))
             lines.append('xfile %s %d %s' % (sha(f), os.path.getsize(f), r))
         print('compiler: %s (%.1f MB, %d files)' % (xz, os.path.getsize(xz) / 2**20, len(xs)))
+    text = '\n'.join(lines) + '\n'
+    # updaters of 0.5.9 to 0.6.0 refuse a manifest over 1 MiB ("update information too large"): they could never update
+    if len(text.encode()) > 900 * 1024:
+        raise SystemExit('update.txt is %d KB: over the 900 KB limit that keeps 0.5.9-0.6.0 updaters working' % (len(text.encode()) >> 10))
     for f in (os.path.join(dst, 'update.txt'), os.path.join(out, 'update.txt')):
         with open(f, 'w', newline='\n') as h:
-            h.write('\n'.join(lines) + '\n')
+            h.write(text)
     print('update: %s (%.1f MB, %d files) + update.txt' % (pz, os.path.getsize(pz) / 2**20, len(own)))
 
 
