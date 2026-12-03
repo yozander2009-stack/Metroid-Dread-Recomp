@@ -180,7 +180,9 @@ static DWORD WINAPI check_thread(void*) {
     return 0;
 }
 void update_check_async() {
-    ulock(); if (g_us.stage == UP_CHECKING || g_us.stage == UP_DOWNLOADING || g_us.stage == UP_REBUILD || g_us.restart) { uunlock(); return; } g_us = UpdateState();   // a pending restart or rebuild is kept g_us.stage = UP_CHECKING; g_us.installed = installed_version(); uunlock();
+    // a pending restart or rebuild is kept
+    ulock(); if (g_us.stage == UP_CHECKING || g_us.stage == UP_DOWNLOADING || g_us.stage == UP_REBUILD || g_us.restart) { uunlock(); return; }
+    g_us = UpdateState(); g_us.stage = UP_CHECKING; g_us.installed = installed_version(); uunlock();
     CloseHandle(CreateThread(nullptr, 0, check_thread, nullptr, 0, nullptr));
 }
 
