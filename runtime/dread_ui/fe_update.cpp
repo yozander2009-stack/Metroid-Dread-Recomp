@@ -132,6 +132,7 @@ static bool http_get(const std::string& url, std::string* body, const std::strin
         got += n; if (expect > 0) { ulock(); g_us.pct = (float)(100.0 * got / expect); uunlock(); }
     }
     if (f) fclose(f);
+    if (ok && !body && expect > 0 && got < expect) { *err = "download interrupted"; ok = false; }   // the connection ended early: kept, continued next try
     if (r) WinHttpCloseHandle(r); if (c) WinHttpCloseHandle(c); WinHttpCloseHandle(s);
     return ok;
 }
@@ -260,7 +261,7 @@ static bool install_pkg(const Manifest& m, const std::string& pkg, const std::st
         ulock(); g_us.what = "Downloading " + pkg; uunlock();
         bool got = http_get(package_url(m, pkg), nullptr, zip, size, err);
         if (got && file_size(zip) == size && sha256_file(zip) == sha) break;
-        if (got) { DeleteFileW(wide(zip).c_str()); *err = "the download is damaged (checksum mismatch): nothing was changed"; }
+        if (got || file_size(zip) >= size) { DeleteFileW(wide(zip).c_str()); *err = "the download is damaged (checksum mismatch): nothing was changed"; }   // a short one stays: the next try continues it
         if (a == 2) return false;
         Sleep(2000);
     }
