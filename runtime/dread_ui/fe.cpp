@@ -1325,7 +1325,7 @@ static void test_tick() {
         // SWR_FE_SHOT_PREFIX), then PLAY 30 frames after that (on Linux the stage is CURRENT by then: not "test over")
         static const bool play = !strcmp(getenv("SWR_FE_AUTOUPDATE"), "play"); static int back = -1;
         if (play && g_ss == SS_DONE && !g_restart_after_setup) {
-            if (back < 0 && g_page == PG_SETUP) { g_ini.load(P.ini); go(PG_PLAY); back = g_frame_no; g_shot_at = back + 60; }
+            if (back < 0 && (g_page == PG_SETUP || g_page == PG_PLAY)) { g_ini.load(P.ini); go(PG_PLAY); back = g_frame_no; g_shot_at = back + 60; }   // PLAY: an automatic rebuild came back by itself
             else if (back >= 0 && g_frame_no == back + 90 && g_page == PG_PLAY) play_or_rebuild();
         } else if ((u.stage == UP_CURRENT || u.stage == UP_ERROR || g_ss == SS_FAILED) && !g_job.running) g_quit = true;   // test over
     }
