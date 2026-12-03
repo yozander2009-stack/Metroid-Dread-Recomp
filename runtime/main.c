@@ -660,13 +660,26 @@ static void pace_update(void){
   /* below 60 too (30 and 40 FPS caps, #39): slow motion is paced at 60 there as well, the console's rate for those moments */
   if(f!=1 && f!=60 && !off){ u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
     if(o && o<(1ull<<40)){ float s; u32 v=*(volatile u32*)GP(o+1700); memcpy(&s,&v,4);
-      /* From its first frame, and with no cap too. A 0.4 s delay (so brief hit pauses, scale 0.01 for ~0.2 s, stayed at
-         the cap) broke the E.M.M.I. counter and slide again: its first 0.4 s ran at the cap with tiny steps, so the
-         slide fell short at 240 and Samus died right after it at 144 (#85, #80, #21; v0.5.10 log: "lasting" only
-         0.4 s in). A hit pause now shows at 60 for its ~0.2 s, while the game itself is nearly frozen */
-      static int was; int slow= s>0.0f && s<0.95f;
-      if(slow!=was){ was=slow; LOG("slow motion %s (time scale %.3f): pacing at %d FPS\n",slow?"on":"ended",s,slow?60:f); }
-      if(slow) f=60; } }
+      /* Two kinds (MEASURED, owner's 240 FPS runs on the E.M.M.I. save): a hit pause (a parry, a hit) drops the scale
+         from 1 to 0.010 in one frame and is back within ~0.22 s; the E.M.M.I. slide ramps DOWN (first slow frame
+         0.92-0.95), holds 0.2 and lasts ~1.7 s. Slow motion that starts above 0.1 gets 60 from its first frame, with no
+         cap too (#85, #80, #21: with a 0.4 s delay the slide fell short at 240 and Samus died right after it at 144).
+         A hit pause stays at the cap: at 60 every parry showed as a 0.22 s drop, and parries play out the same at 240
+         (same game-time length). One still slow after 0.4 s, or ramping down again, gets 60 as well. Caps below 60
+         (30, 40, #39) pace all slow motion at 60, the console's rate. SWR_SLOWMO_HITPAUSE_60=1 = hit pauses at 60 too
+         (the 2026-11-20 behaviour, tests) */
+      static int was, kind, hp60=-1; static float prev=1.0f; static u64 t0;
+      if(hp60<0) hp60=getenv("SWR_SLOWMO_HITPAUSE_60")!=NULL;
+      int slow= s>0.0f && s<0.95f; u64 now=plat_ns();
+      if(!slow) kind=0;
+      else if(!kind){ kind= s<0.1f? 1 : 2; t0=now; }
+      else if(kind==1 && ((s>=0.1f && s<prev-0.001f) || now-t0>=400000000ull)) kind=2;
+      prev=s;
+      int st= kind==2 || (kind==1 && (hp60 || (f>0 && f<60)))? 2 : kind;
+      if(st!=was){ was=st;
+        if(st==1) LOG("hit pause on (time scale %.3f): staying at the frame cap\n",s);
+        else LOG("slow motion %s (time scale %.3f): pacing at %d FPS\n",st?"on":"ended",s,st?60:f); }
+      if(st==2) f=60; } }
   /* A video the game fast-forwards (a button held on the title screen or in a story video): 2x on the console, but the
      game asks for its pictures faster the more often it runs, so 4x at 144 FPS (#93). Paced at 60 while it lasts
      (host1x.c vp9video.inc v9_rate_note). SWR_NO_VIDEO_FF_60=1 = old behaviour (tests) */
