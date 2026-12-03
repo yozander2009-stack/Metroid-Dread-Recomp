@@ -290,7 +290,9 @@ static DWORD WINAPI install_thread(void*) {
     std::string tmp = join(P.exedir, "update_tmp"), err;
     // space for the package, everything in it unpacked, and some room (replaced files are only renamed)
     long long need = (changed.empty() ? 0 : m.pkg_size + sum_sizes(m.files)) + (xchanged.empty() ? 0 : m.xpkg_size + sum_sizes(m.xfiles)) + (64LL << 20);
-    ULARGE_INTEGER fr; if (GetDiskFreeSpaceExW(wide(P.exedir).c_str(), &fr, nullptr, nullptr) && (long long)fr.QuadPart < need) {
+    ULARGE_INTEGER fr; bool got_free = GetDiskFreeSpaceExW(wide(P.exedir).c_str(), &fr, nullptr, nullptr) != 0;
+    if (const char* t = getenv("SWR_FE_TEST") ? getenv("SWR_TEST_FREE_MB") : nullptr) { fr.QuadPart = (ULONGLONG)atoll(t) << 20; got_free = true; }   // tests: a nearly full disk
+    if (got_free && (long long)fr.QuadPart < need) {
         set_error("not enough free space for the update: " + std::to_string((need >> 20) + 1) + " MB needed, " + std::to_string((long long)(fr.QuadPart >> 20)) + " MB free. Nothing was changed"); return 0; }
     // a download from a stopped install is kept (continued if it is the same package); unpacked files are not
     { WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(wide(join(tmp, "*")).c_str(), &fd);
