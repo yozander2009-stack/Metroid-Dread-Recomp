@@ -63,7 +63,10 @@ the window instead of rebuilding, the new EXE sees the setup.ok without `inputs`
 
 ## Tests
 
-`work-profiler/scratchpad-copy-20261203/updater/updtest.py` (local working folder, not in this repository) (packages served locally, test installs on E:): old updater to
+`work-profiler/scratchpad-copy-20261203/updater/` (local working folder, not in this repository): `updtest.py` on
+Windows and `deck_upd.sh` on the Steam Deck (packages served locally, test installs on E:): old updater to
 new, UPDATE-only flow, installs killed before and after the first file, Undo, a release needing a newer updater,
-REPAIR. Test hooks (with `SWR_FE_TEST=1` only): `SWR_FE_AUTOUPDATE=install` presses UPDATE and nothing else,
+REPAIR, a damaged package, a nearly full disk, a download cut off half way (continued with a range). Deck: the
+v0.5.10 and v0.6.0 AppImages updating themselves to a new one (rebuild by itself, next start clean), a damaged
+AppImage download, then the regression route on both renderers at 1x and 1.85x. Test hooks (with `SWR_FE_TEST=1` only): `SWR_FE_AUTOUPDATE=install` presses UPDATE and nothing else,
 `SWR_TEST_UPDATE_KILL_AFTER=N` ends the process after N files were moved in.
