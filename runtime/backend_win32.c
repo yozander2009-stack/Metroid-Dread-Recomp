@@ -12,6 +12,7 @@
 #include <mmsystem.h>  /* timeBeginPeriod (windows.h leaves it out with WIN32_LEAN_AND_MEAN) */
 
 static HWND g_hwnd; static HDC g_hdc; static HGLRC g_ctx, g_wctx;
+static volatile int g_app_active=1;   /* WM_ACTIVATEAPP: the in-game menu takes the controller only while the window is active */
 static HWND g_glwnd; static int g_want_vk;   /* renderer=vulkan: GL renders on the hidden g_glwnd, Vulkan presents on g_hwnd */
 static volatile int g_ww=1280, g_wh=720; static u64 keys_held,keys_tapped;static int test_tap_sample; static int g_fullscreen=0, g_want_fs=1;
 static WINDOWPLACEMENT g_wp={sizeof(WINDOWPLACEMENT)};
@@ -326,7 +327,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
     keys_held|=keymap(w);if(test_tap_sample)keys_tapped|=keymap(w); return 0;
   case WM_SYSKEYUP: case WM_KEYUP: keys_held&=~keymap(w); return 0;
   case WM_ACTIVATEAPP: { extern volatile int g_rumble_mute;   /* in the background the pad stays still (#93) */
-      if(w) InterlockedAnd((volatile LONG*)&g_rumble_mute,~1); else InterlockedOr((volatile LONG*)&g_rumble_mute,1); }
+      if(w) InterlockedAnd((volatile LONG*)&g_rumble_mute,~1); else InterlockedOr((volatile LONG*)&g_rumble_mute,1);
+      g_app_active=w?1:0; }
     return DefWindowProcA(h,m,w,l);
   case WM_KILLFOCUS: keys_held=0;keys_tapped=0; InterlockedExchange(&g_mbtn,0); InterlockedExchange(&g_mtap,0); InterlockedExchange(&g_aim_on,0); ClipCursor(NULL); ReleaseCapture(); return 0;
   case WM_APP+8: { char t[300]; if(w) snprintf(t,sizeof t,"%s  |  RECORDING (F7 to stop)",g_title); else snprintf(t,sizeof t,"%s  |  Video saved in the recordings folder",g_title); SetWindowTextA(h,t); return 0; }
@@ -645,7 +647,8 @@ void video_poll(void){
   { extern volatile u64 g_cheat_keys; g_cheat_keys=b; }   /* cheats.c keypress conditions */
   if(test_replay){ phys=b; plx=lx; ply=ly; }   /* tests drive the menu with the replayed buttons */
   { extern int ov_pad(unsigned long long phys, int lx, int ly);   /* dread_ui/ov.cpp: 1 = the menu has the controller */
-    if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; } }
+    if(!g_app_active && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
+  if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; } }
   if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else InterlockedExchange(&g_mtap,0);   /* the menu uses the mouse itself while open */
   { /* rumble (svc_hid.c hid_rumble_get) to the pads input comes from: on a change, else refreshed every 100 ms
        (SDL's rumble runs for the duration given, so it stops by itself when the game stops sending) */
