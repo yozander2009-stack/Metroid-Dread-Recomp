@@ -77,6 +77,10 @@ Any controller SDL2 knows works (Xbox, Switch Pro, Joy-Con, DualShock 4, DualSen
 **Keyboard keys and mouse aim?**
 Every key can be rebound in **Controls > Keyboard and mouse**, and mouse buttons can be given any action there too. Mouse aim is in the same section.
 
+**How do I quit the game without Alt+F4?**
+Open the in-game menu (**F1**, **Esc**, or **Home / Guide** on a controller) and press **QUIT GAME** twice. See
+[In-game menu](../README.md#in-game-menu).
+
 **Xbox or PlayStation button prompts?**
 **Controls > Button icons:** Automatic matches your controller, or pick one. The icon packs are community mods,
 downloaded from GameBanana when you choose them.

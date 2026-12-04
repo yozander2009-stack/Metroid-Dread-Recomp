@@ -102,6 +102,17 @@ Any controller SDL2 knows works. Keyboard defaults (Switch button → key):
 
 Every key, and any mouse button, can be rebound on the Play screen (Controls > Keyboard and mouse).
 
+## In-game menu
+
+Press **F1** or **Esc**, or the **Home / Guide** button on a controller, to open the in-game menu while playing. Its
+tabs are Display, Graphics, Gameplay, Audio, Controls, Cheats and Help. Most settings change right away; the ones
+marked **NEXT START** apply the next time the game starts.
+
+- **RETURN TO GAME** (or Esc, or **+** on a controller) closes the menu.
+- **QUIT GAME** closes the game. Press it a second time to confirm, so unsaved progress isn't lost by accident.
+
+<p align="center"><img src="docs/images/ingame-menu-display.png" alt="In-game menu, Display tab" width="49%"> <img src="docs/images/ingame-menu-graphics.png" alt="In-game menu, Graphics tab" width="49%"></p>
+
 ## Road to 1.0
 
 0.x builds are previews. Windows and Linux get finished first; **0.9** brings Android and macOS; **1.0** is the first
