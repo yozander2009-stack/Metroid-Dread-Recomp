@@ -106,9 +106,15 @@ void Nav::update(unsigned long long phys, int lx, int ly, double now) {
     else if ((phys >> 14 & 1) || lx > 18000) d = 4;
     up = down = left = right = false;
     bool fire = false;
-    if (d != pdir) { pdir = d; if (d) { fire = true; next_rep = now + 0.38; } }
-    else if (d && now >= next_rep) { fire = true; next_rep = now + 0.09; }
+    if (d != pdir) { pdir = d; rep = 0; if (d) { fire = true; next_rep = now + 0.38; } }
+    else if (d && now >= next_rep) { fire = true; rep++; next_rep = now + 0.09; }
     if (fire) { up = d == 1; down = d == 2; left = d == 3; right = d == 4; }
+    // ZL / ZR page through long lists, unless a menu action is set to one of them
+    bool zl_free = true, zr_free = true; for (int i = 0; i < NAV_COUNT; i++) { if (bind[i] == 8) zl_free = false; if (bind[i] == 9) zr_free = false; }
+    int pg = (zl_free && (phys >> 8 & 1)) ? -1 : (zr_free && (phys >> 9 & 1)) ? 1 : 0;
+    page = 0;
+    if (pg != ppage) { ppage = pg; if (pg) { page = pg; next_page = now + 0.4; } }
+    else if (pg && now >= next_page) { page = pg; next_page = now + 0.15; }
     unsigned long long pressed = phys & ~prev, released = prev & ~phys; prev = phys;
     // + and - (positions 10, 11) act when released, and never when both were held: holding them together is the reset gesture,
     // which must work even when Confirm or Back is bound to one of them
@@ -117,7 +123,7 @@ void Nav::update(unsigned long long phys, int lx, int ly, double now) {
     unsigned long long trig = (pressed & ~PM) | (pm_chord ? 0 : (released & PM));
     if (!(phys & PM)) pm_chord = false;
     for (int i = 0; i < NAV_COUNT; i++) act[i] = enabled && bind[i] >= 0 && (trig >> bind[i] & 1);
-    if (!enabled) up = down = left = right = false;
+    if (!enabled) { up = down = left = right = false; page = 0; }
     if (phys || lx > 18000 || lx < -18000 || ly > 18000 || ly < -18000) any_pad = true;
 }
 
@@ -199,7 +205,7 @@ float prompt_bar(const std::vector<std::pair<int, const char*>>& items, PromptSt
     for (auto& it : items) {
         draw_prompt(dl, {x + r, p.y + r}, r, it.first, style); x += r * 2 + S(8);
         dl->AddText({x, p.y + r - ImGui::GetFontSize() / 2}, C_TEXT, it.second);
-        x += ImGui::CalcTextSize(it.second).x + S(26);
+        x += *it.second ? ImGui::CalcTextSize(it.second).x + S(26) : -S(4);   // no label: the next prompt right beside it (ZL ZR Page)
     }
     return x - p.x;
 }
@@ -287,7 +293,7 @@ static void note_text(const char* s, ImU32 col) {
 }
 
 // ---------------------------------------------------------------- our own up/down navigation
-struct NavItem { ImGuiID id; ImRect r; ImGuiWindow* w; };
+struct NavItem { ImGuiID id; ImRect r; ImGuiWindow* w; bool value; };
 static std::vector<NavItem> g_nav_items;
 void nav_frame_begin() { g_nav_items.clear(); }
 
@@ -313,31 +319,86 @@ bool ui_button(const char* id, ImVec2 size, int flags) {
     ImGui::PushID(n); bool c = ImGui::InvisibleButton(id, size, flags); ImGui::PopID();   // its own ID: stable while the order is
     return c;
 }
-void nav_item() { g_nav_items.push_back({ImGui::GetItemID(), ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::GetCurrentWindow()}); }
-void nav_move(int dir) {
-    if (!dir || g_nav_items.empty()) return;
+void nav_item(bool value) { g_nav_items.push_back({ImGui::GetItemID(), ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::GetCurrentWindow(), value}); }
+int nav_accel(int rep) { return rep >= 20 ? 10 : rep >= 8 ? 4 : 1; }
+static const NavItem* nav_cur() {
     ImGuiContext& g = *ImGui::GetCurrentContext();
-    const NavItem* cur = nullptr; for (auto& it : g_nav_items) if (it.id == g.NavId) cur = &it;
-    const NavItem* best = nullptr;
-    if (!cur) best = &g_nav_items[dir > 0 ? 0 : g_nav_items.size() - 1];
-    else {
-        float cx = (cur->r.Min.x + cur->r.Max.x) / 2, best_score = 1e30f;
-        for (auto& it : g_nav_items) {
-            if (it.id == cur->id) continue;
-            float gap = dir > 0 ? it.r.Min.y - cur->r.Max.y : cur->r.Min.y - it.r.Max.y;   // rows strictly below / above
-            if (gap < -2) continue;
-            float dx = fabsf((it.r.Min.x + it.r.Max.x) / 2 - cx);
-            float score = (gap < 0 ? 0 : gap) * 4 + dx;   // nearest row first, then the one most in line
-            if (score < best_score) { best_score = score; best = &it; }
-        }
-    }
-    if (!best) return;
+    for (auto& it : g_nav_items) if (it.id == g.NavId) return &it;
+    return nullptr;
+}
+static void nav_focus(const NavItem* best) {
+    ImGuiContext& g = *ImGui::GetCurrentContext();
     ImGui::FocusWindow(best->w); ImGui::SetFocusID(best->id, best->w);
     best->w->NavRectRel[0] = ImGui::WindowRectAbsToRel(best->w, best->r);
     g.NavCursorVisible = true;
     // keep the focused row in view, with some of the rows around it
     ImRect v = best->r; v.Min.y -= S(70); v.Max.y += S(70);
     ImGui::ScrollToRect(best->w, v, ImGuiScrollFlags_KeepVisibleEdgeY);
+}
+// how far apart two items are sideways: 0 when they overlap; among overlapping ones the left-most wins (a full-width row
+// above RETURN TO GAME / QUIT GAME goes to RETURN TO GAME)
+static float nav_dx(const NavItem* a, const NavItem& b) {
+    float g = std::max(0.0f, std::max(b.r.Min.x - a->r.Max.x, a->r.Min.x - b.r.Max.x));
+    return g + b.r.Min.x * 0.001f;
+}
+// the nearest item strictly below (dir +1) / above (-1) the given one, the one most in line first; null at the end
+static const NavItem* nav_step(const NavItem* cur, int dir) {
+    const NavItem* best = nullptr; float best_score = 1e30f;
+    for (auto& it : g_nav_items) {
+        if (it.id == cur->id) continue;
+        // into another window (list <-> the menu's buttons under it) only to rows scrolled into view: rows scrolled out
+        // below the list lie lower on screen than those buttons
+        if (it.w != cur->w && !it.r.Overlaps(it.w->InnerClipRect)) continue;
+        float gap = dir > 0 ? it.r.Min.y - cur->r.Max.y : cur->r.Min.y - it.r.Max.y;   // rows strictly below / above
+        if (gap < -2) continue;
+        float score = (gap < 0 ? 0 : gap) * 4 + nav_dx(cur, it);   // nearest row first, then the one most in line
+        if (score < best_score) { best_score = score; best = &it; }
+    }
+    return best;
+}
+// past the end: the top-most item (going down) / the bottom-most (going up), the one most in line with the current one
+static const NavItem* nav_wrap(const NavItem* cur, int dir) {
+    const NavItem* best = nullptr;
+    for (auto& it : g_nav_items) {
+        if (!best) { best = &it; continue; }
+        float y = dir > 0 ? it.r.Min.y : -it.r.Max.y, by = dir > 0 ? best->r.Min.y : -best->r.Max.y;
+        if (y < by - 2) best = &it;
+        else if (y < by + 2 && cur && nav_dx(cur, it) < nav_dx(cur, *best)) best = &it;
+    }
+    return best;
+}
+void nav_move(int dir) {
+    if (!dir || g_nav_items.empty()) return;
+    const NavItem* cur = nav_cur();
+    const NavItem* best = cur ? nav_step(cur, dir) : &g_nav_items[dir > 0 ? 0 : g_nav_items.size() - 1];
+    if (!best) best = nav_wrap(cur, dir);
+    if (best) nav_focus(best);
+}
+void nav_after(int vdir, bool left, bool right, int page) {
+    if (g_nav_items.empty()) return;
+    if (vdir) { nav_move(vdir); return; }
+    const NavItem* cur = nav_cur();
+    if ((left || right) && cur && !cur->value) {   // buttons and tiles side by side: left / right moves between them
+        int d = right ? 1 : -1; const NavItem* best = nullptr; float cy = (cur->r.Min.y + cur->r.Max.y) / 2, bs = 1e30f;
+        for (auto& it : g_nav_items) {
+            if (it.id == cur->id || it.r.Max.y < cur->r.Min.y + 2 || it.r.Min.y > cur->r.Max.y - 2) continue;   // same line only
+            float gap = d > 0 ? it.r.Min.x - cur->r.Max.x : cur->r.Min.x - it.r.Max.x;
+            if (gap < -2) continue;
+            float s = (gap < 0 ? 0 : gap) + fabsf((it.r.Min.y + it.r.Max.y) / 2 - cy) * 4;
+            if (s < bs) { bs = s; best = &it; }
+        }
+        if (best) nav_focus(best);
+        return;
+    }
+    if (page && cur) {   // about a screenful of rows, stopping at the first / last instead of wrapping
+        float target = cur->w->InnerRect.GetHeight() * 0.8f, moved = 0;
+        const NavItem* at = cur;
+        while (moved < target) {
+            const NavItem* n = nav_step(at, page); if (!n) break;
+            moved += fabsf(n->r.Min.y - at->r.Min.y); at = n;
+        }
+        if (at != cur) nav_focus(at);
+    }
 }
 
 // a page or tab just opened: its first row (or big button) takes the focus, so the controller starts there
@@ -349,11 +410,11 @@ static void take_focus_if_first() {
 }
 
 // one option row: returns its rect; focus drawn here
-static bool row_begin(const char* id, const char* label, const char* tag, ImRect& r, bool& focused, bool& clicked, float h = 0) {
+static bool row_begin(const char* id, const char* label, const char* tag, ImRect& r, bool& focused, bool& clicked, float h = 0, bool value = true) {
     float w = ImGui::GetContentRegionAvail().x; if (h <= 0) h = S(48);
     ImVec2 p = ImGui::GetCursorScreenPos();
     clicked = ui_button(id, {w, h});
-    take_focus_if_first(); nav_item();
+    take_focus_if_first(); nav_item(value);
     focused = ImGui::IsItemFocused(); bool hovered = ImGui::IsItemHovered();
     r = ImRect(p, {p.x + w, p.y + h});
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -415,8 +476,8 @@ bool row_choice(const char* id, const char* label, int* idx, const std::vector<s
 bool row_slider(const char* id, const char* label, float* v, float lo, float hi, float step, const char* text, const char* tag) {
     ImRect r; bool f, c; row_begin(id, label, tag, r, f, c, S(56));
     bool ch = false; float old = *v;
-    if (f && g_row.pad_left) *v -= step;
-    if (f && g_row.pad_right) *v += step;
+    if (f && g_row.pad_left) *v -= step * g_row.accel;
+    if (f && g_row.pad_right) *v += step * g_row.accel;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float h = r.GetHeight(), bw = S(380), bh = S(30);
     ImVec2 a(r.Max.x - S(16) - bw, r.Min.y + (h - bh) / 2), b(a.x + bw, a.y + bh);
@@ -438,7 +499,7 @@ bool row_slider(const char* id, const char* label, float* v, float lo, float hi,
 }
 
 bool row_button(const char* id, const char* label, const char* value, bool primary) {
-    ImRect r; bool f, c; row_begin(id, label, nullptr, r, f, c);
+    ImRect r; bool f, c; row_begin(id, label, nullptr, r, f, c, 0, false);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const char* t = value ? value : "SELECT"; ImVec2 ts = ImGui::CalcTextSize(t);
     ImVec2 a(r.Max.x - S(16) - ts.x - S(28), r.Min.y + S(9)), b(r.Max.x - S(16), r.Max.y - S(9));
@@ -611,7 +672,7 @@ static std::vector<Opt> build_options() {
       "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals.");
     C("audio_channels", "Audio", "Audio", "Speakers", LIVE_RESTART, "stereo", {{"stereo", "Stereo"}, {"mono", "Mono"}, {"5.1", "5.1 surround"}},
       "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down.");
-    C("menu_buttons", "Input", "Controls", "Confirm / back in menus", LIVE_YES, "game", {{"game", "As in the game (A right, B bottom)"}, {"swap", "Swapped (confirm on the bottom button)"}},
+    C("menu_buttons", "Input", "Controls", "Confirm / back in menus", LIVE_YES, "game", {{"game", "As in the game"}, {"swap", "Swapped (A = bottom)"}},
       "Swapped: in the game's menus (pause, map, options, dialogs, title) A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same.");
     C("controller_api", "Input", "Controls", "Controller support", LIVE_RESTART, "auto", {{"auto", "Automatic"}, {"sdl", "SDL2"}, {"xinput", "XInput"}},
       "Automatic: SDL2 (Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL2.dll is next to the game, else XInput.");
