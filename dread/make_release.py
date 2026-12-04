@@ -236,9 +236,9 @@ def release(out, exe, version):
     for f in RECOMPILER_PY:
         cp(os.path.join(ROOT, f), os.path.join(rc, f))
     cp(os.path.join(ROOT, 'dread', 'dread_setup.py'), os.path.join(rc, 'dread_setup.py'))
-    for f in ('dread_v210_patches.json', 'romfs_v210.manifest', 'randovania.py'):
+    for f in ('dread_v210_patches.json', 'romfs_v210.manifest', 'randovania.py', 'plugin_hooks.py'):
         cp(os.path.join(ROOT, 'dread', f), os.path.join(rc, 'dread', f))
-    for f in ('cpu.h', 'cpu_helpers.c'):
+    for f in ('cpu.h', 'cpu_helpers.c', os.path.join('plugin', 'swr_plugin.h')):   # swr_plugin.h + cpu.h: what a code mod builds against
         cp(os.path.join(ROOT, 'runtime', f), os.path.join(rc, 'runtime', f))
     cptree(os.path.join(ROOT, 'python'), os.path.join(rc, 'python'), ignore=shutil.ignore_patterns('__pycache__'))
     slim_gcc(os.path.join(rc, 'gcc', 'Library'))   # kept: SWR_SETUP_GCC=1, and installs updated from 0.5 and older

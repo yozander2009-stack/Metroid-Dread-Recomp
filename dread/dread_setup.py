@@ -30,14 +30,32 @@ MANIFEST = os.path.join(HERE, 'dread', 'romfs_v210.manifest')
 SETUP_FORMAT = 1
 
 
-def recompiler_inputs():
+def hooked_mods(data):
+    """mods whose mod.json declares guest hooks (dread/plugin_hooks.py), sorted, and their mod.json paths. The front end
+    lists them the same way (a mod.json with "hooks" in it: fe.cpp hooked_mods_now) and rebuilds when the list changes"""
+    names, paths = [], []
+    root = os.path.join(data, 'mods')
+    if os.path.isdir(root):
+        for n in sorted(os.listdir(root)):
+            mj = os.path.join(root, n, 'mod.json')
+            try:
+                if os.path.isfile(mj) and b'"hooks"' in open(mj, 'rb').read():
+                    names.append(n); paths.append(mj)
+            except OSError:
+                pass
+    return names, paths
+
+
+def recompiler_inputs(extra=()):
     """every file of the recompiler the game code is made from (not the compilers or Python), relative to HERE with '/',
-    and its SHA-256. The front end compares them with what is installed now (fe_update*.cpp code_stale)."""
+    and its SHA-256. The front end compares them with what is installed now (fe_update*.cpp code_stale). extra: more
+    files (hooked mods' mod.json), stored relative to HERE too"""
     rels = [n for n in os.listdir(HERE) if n.endswith('.py')]
     d = os.path.join(HERE, 'dread')
     if os.path.isdir(d):
         rels += ['dread/' + n for n in os.listdir(d) if n.endswith(('.py', '.json', '.manifest'))]
     rels += ['runtime/cpu.h', 'runtime/cpu_helpers.c', 'linux/lx_compat.h']
+    rels += [os.path.relpath(p, HERE).replace(os.sep, '/') for p in extra]
     out = {}
     for r in sorted(rels):
         p = os.path.join(HERE, *r.split('/'))
@@ -391,10 +409,16 @@ def main():
         P(23, 'Translating the game code', 'loading')
 
         import switchrecomp, nxloader, codegen   # the SwitchRecomp translator, bundled next to this script
+        from dread import plugin_hooks
+        try:
+            hooks = plugin_hooks.collect(data)
+        except plugin_hooks.HookError as e:
+            raise Fail(str(e))
         gen_marker = os.path.join(build, '.generated')
         gen_key = hashlib.sha1(open(os.path.join(ex_dst, 'main'), 'rb').read()[:0x100] + open(PATCHES, 'rb').read()
                                + open(os.path.join(HERE, 'codegen.py'), 'rb').read() + open(os.path.join(HERE, 'metroid_perf.py'), 'rb').read()
-                               + open(RANDOVANIA, 'rb').read()).hexdigest()
+                               + open(RANDOVANIA, 'rb').read() + open(plugin_hooks.__file__, 'rb').read()
+                               + plugin_hooks.key(hooks)).hexdigest()
         if os.path.isfile(gen_marker) and open(gen_marker).read().strip() == gen_key:
             log('Generated code already in place: kept')
             files = sorted(os.path.join(build, f) for f in os.listdir(build) if f.startswith('code_') and f.endswith('.c'))
@@ -433,6 +457,10 @@ def main():
             apply_patches(build)
             from dread import randovania
             randovania.apply(prog, build, files)
+            try:
+                plugin_hooks.apply(build, files, hooks, log)
+            except plugin_hooks.HookError as e:
+                raise Fail(str(e))
             kept = 0
             for f, (h, mt) in before.items():
                 fp = os.path.join(build, f)
@@ -503,7 +531,9 @@ def main():
               'patches_sha256': hashlib.sha256(open(PATCHES, 'rb').read()).hexdigest(),
               # and when any file the game code is made from differs (fe_update*.cpp code_stale): an update, a package
               # unpacked over this one, an update stopped half way. Missing in setup.ok files of 0.6.0 and older
-              'inputs': recompiler_inputs()}
+              'inputs': recompiler_inputs(hooked_mods(data)[1]),
+              # plugin mods with guest hooks woven into this code (fe.cpp hooked_mods_now)
+              'hooked_mods': ','.join(hooked_mods(data)[0])}
         tmp = os.path.join(data, 'setup.ok.tmp')
         with open(tmp, 'w') as f:
             json.dump(ok, f, indent=1)

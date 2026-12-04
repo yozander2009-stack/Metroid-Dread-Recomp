@@ -555,6 +555,8 @@ void video_poll(void){
   if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; }   /* the menu has the controller (and the game neutral input) */
   if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else g_mtap=0;   /* the menu uses the mouse itself while open */
   { extern u64 skip_hold_filter(u64); if(!ov_is_open()) b=skip_hold_filter(b); }   /* main.c: hold - to skip a cutscene */
+  { extern int plugins_input(PadState*);   /* plugin/plugin.c: code mods filter or take the input (a chat line open) */
+    PadState t={b,lx,ly,rx,ry,0,0,0}; if(plugins_input(&t)){ b=0; lx=ly=rx=ry=0; } else { b=t.buttons; lx=t.lx; ly=t.ly; rx=t.rx; ry=t.ry; } }
   g_pad.buttons=b; g_pad.lx=lx; g_pad.ly=ly; g_pad.rx=rx; g_pad.ry=ry;
 }
 

@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 import nxloader, codegen, metroid_perf
 
 RT = os.path.join(HERE, 'runtime')
-RUNTIME_SRC = ['plat', 'mem', 'kernel', 'ipc', 'svc_core', 'svc_hid', 'svc_fs', 'svc_vi', 'nvdrv', 'gpu', 'gpu_engines',
+RUNTIME_SRC = ['plat', 'mem', 'kernel', 'ipc', 'svc_core', 'svc_hid', 'svc_fs', 'svc_vi', 'nvdrv', 'gpu', 'gpu_engines', 'plugin/plugin',
                'gpu_3d', 'loader', 'main', 'audio', 'svc_launcher', 'cheats', 'rumble_hd', 'amiibo']
 ABI = 1
 # portable compilers next to us: tcc\, the GCC package (gcc\), w64devkit
@@ -266,6 +266,15 @@ def runtime_path(target_win, backend):
                                                            '.exe' if target_win else ''))
 
 
+def crt_has(cc, sym):
+    """True if the compiler's UCRT import library defines sym (newer mingw-w64 has __intrinsic_setjmpex itself)."""
+    lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(cc))), 'x86_64-w64-mingw32', 'lib', 'libucrt.a')
+    try:
+        with open(lib, 'rb') as f: return sym in f.read()
+    except OSError:
+        return False
+
+
 def build_runtime(cc, out, target_win, backend, say, opt='2'):
     if is_tcc(cc):
         # bcn, SPIRV-Cross and OpenH264 are C++
@@ -331,7 +340,9 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     if h264: cmd += [os.path.join(oh, 'libdecoder.a'), os.path.join(oh, 'libcommon.a')]
     if vp9:
         cmd += [os.path.join(vp, 'libvpx.a')]
-        if target_win: cmd += ['-Wl,--defsym,__intrinsic_setjmpex=_setjmpex']   # libvpx's UCRT setjmp entry is the MSVCRT setjmpex entry.
+        if target_win:   # libvpx was built against another CRT's setjmp entries: alias the ones this CRT lacks
+            if not crt_has(cc, b'__intrinsic_setjmpex'): cmd += ['-Wl,--defsym,__intrinsic_setjmpex=_setjmpex']
+            if not crt_has(cc, b'\x00_setjmp\x00'): cmd += ['-Wl,--defsym,_setjmp=__intrinsic_setjmpex']   # same (jmp_buf, frame) entry on x64
     if spvc or h264 or snxvk or frontend or overlay:
         # static on Linux too, so the runtime doesn't depend on the libstdc++ version of the distro
         cmd += ['-lstdc++'] if target_win else ['-Wl,-Bstatic', '-lstdc++', '-Wl,-Bdynamic', '-static-libgcc']

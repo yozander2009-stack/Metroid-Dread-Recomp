@@ -359,11 +359,22 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
 }
 
 // ---------------------------------------------------------------- game code freshness (fe.h code_patches_stale)
+// plugin mods whose mod.json declares guest hooks, sorted, comma-separated: setup weaves those hooks into the game code
+// (dread/plugin_hooks.py) and records the same list in setup.ok "hooked_mods" (dread_setup.py hooked_mods)
+static std::string hooked_mods_now() {
+    std::vector<std::string> names;
+    for (auto& m : mods_list()) { std::string t = read_text(join(join(mods_dir(), m.name), "mod.json")); if (t.find("\"hooks\"") != std::string::npos) names.push_back(m.name); }
+    std::sort(names.begin(), names.end());
+    std::string s; for (auto& n : names) { if (!s.empty()) s += ","; s += n; }
+    return s;
+}
 bool code_patches_stale() {
-    static std::string last; static int last_gen = -1; static bool stale = false;
+    static std::string last, last_hooked; static int last_gen = -1; static bool stale = false; static double hooked_t = -10;
     std::string ok = read_text(P.setup_ok); int gen = update_generation();
-    if (ok == last && gen == last_gen) return stale;   // checked again when setup.ok changes or an update replaced files
-    last = ok; last_gen = gen;
+    static std::string hooked; double now = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0;
+    if (now - hooked_t > 2 || now < hooked_t) { hooked = hooked_mods_now(); hooked_t = now; }   // a mod imported or removed meanwhile
+    if (ok == last && gen == last_gen && hooked == last_hooked) return stale;   // checked again when setup.ok, an update or the mods change
+    last = ok; last_gen = gen; last_hooked = hooked;
     if (ok.empty() || !file_exists(P.code)) return stale = false;   // no setup yet: setup handles it
     size_t ds = ok.find("\"dll_size\"");
     if (ds != std::string::npos) { size_t c = ok.find(':', ds); if (c != std::string::npos && atoll(ok.c_str() + c + 1) != file_size(P.code)) return stale = true; }
@@ -380,6 +391,12 @@ bool code_patches_stale() {
 #endif
         if (sha256_file(join(P.recompiler, rel)) != sha) return stale = true;
         p = v1 + 1;
+    }
+    {   // a plugin mod with guest hooks added or removed since the code was built (a changed one: its mod.json is in inputs)
+        std::string want; size_t hk = ok.find("\"hooked_mods\"");
+        if (hk != std::string::npos) { size_t q0 = ok.find('"', ok.find(':', hk)), q1 = q0 == std::string::npos ? q0 : ok.find('"', q0 + 1);
+            if (q1 != std::string::npos) want = ok.substr(q0 + 1, q1 - q0 - 1); }
+        if (want != hooked) return stale = true;
     }
     return stale = false;
 }

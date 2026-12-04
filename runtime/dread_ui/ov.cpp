@@ -26,6 +26,7 @@
 #include "imgui_internal.h"
 #include "imgui_impl_opengl3.h"
 #include "ui.h"
+#include "../plugin/swr_plugin.h"
 extern "C" { int cheats_count(void); const char* cheats_name(int); int cheats_is_on(int); int cheats_is_master(int); int cheats_is_builtin(int); int cheats_kind(int); void cheats_set(int, int); }   // runtime cheats.c
 #ifdef _WIN32
 extern "C" int backend_gpu_amd(void);   // backend_win32.c
@@ -33,6 +34,8 @@ extern "C" int backend_gpu_amd(void);   // backend_win32.c
 static int backend_gpu_amd(void) { return 0; }
 #endif
 extern "C" { int rando_scan(void); const char* rando_name(int); const char* rando_running(void); const char* rando_chosen(void); int rando_choose(const char*); void rando_restart(void); }   // runtime svc_fs.c / svc_launcher.c
+extern "C" { int plugin_tab_count(void); const char* plugin_tab_title(int); void plugin_tab_draw(int, const SwrUi*); int plugin_hud_count(void);
+             void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); }   // runtime plugin/plugin.c
 extern "C" { int amiibo_count(void); const char* amiibo_name(int); const char* amiibo_status(void); int amiibo_place(int); const char* amiibo_dir(void); void amiibo_rescan(void); }   // runtime amiibo.c
 
 extern "C" {
@@ -55,7 +58,8 @@ using namespace ui;
 namespace {
 struct Ev { int type; int a; int b; float x, y; };   // 0 key(OVK_, down) 1 char 2 mouse pos 3 mouse button(btn, down) 4 wheel
 // platform-neutral keys the window side reports
-enum { OVK_UP = 1, OVK_DOWN, OVK_LEFT, OVK_RIGHT, OVK_ENTER, OVK_ESCAPE, OVK_TAB, OVK_PAGEUP, OVK_PAGEDOWN, OVK_SPACE, OVK_HOME, OVK_END };
+enum { OVK_UP = 1, OVK_DOWN, OVK_LEFT, OVK_RIGHT, OVK_ENTER, OVK_ESCAPE, OVK_TAB, OVK_PAGEUP, OVK_PAGEDOWN, OVK_SPACE, OVK_HOME, OVK_END,
+       OVK_BACKSPACE, OVK_DELETE };
 double now_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 struct Shared {
     std::mutex m;
@@ -130,7 +134,112 @@ void res_preset_row() {
     if (pick >= 0) change_display("resolution", fmt("%g", pre[pick].scale));
 }
 
+// ---------------------------------------------------------------- plugins (plugin/swr_plugin.h): menu tabs, HUD, notices
+// Plugin tabs sit between the built-in ones and HELP. A plugin draws with SwrUi: the rows below are the menu's own
+// widgets; the HUD primitives draw over the game (foreground list) while the menu is closed.
+const int NBUILTIN = NTABS - 1;   // DISPLAY .. CHEATS; HELP stays last
+int ntabs() { return NTABS + plugin_tab_count(); }
+const char* tab_name(int i) { int np = plugin_tab_count(); return i < NBUILTIN ? TABS[i] : i < NBUILTIN + np ? plugin_tab_title(i - NBUILTIN) : TABS[NTABS - 1]; }
+
+int swr_filter(ImGuiInputTextCallbackData* d) {
+    int f = (int)(intptr_t)d->UserData; ImWchar ch = d->EventChar;
+    if (ch < 32) return 1;
+    bool an = ch < 128 && (isalnum((int)ch) != 0);
+    if (f == SWR_INPUT_ALNUM) return an ? 0 : 1;
+    if (f == SWR_INPUT_HOSTPORT) return (an || ch == '.' || ch == ':' || ch == '-' || ch == '[' || ch == ']') ? 0 : 1;
+    return 0;
+}
+ImDrawList* swr_dl() { return ImGui::GetForegroundDrawList(); }
+void s_section(const char* t) { section(t); }
+int s_row_bool(const char* id, const char* label, int* v, const char* tag) { bool b = *v != 0; bool r = row_bool(id, label, &b, tag); *v = b ? 1 : 0; return r; }
+int s_row_choice(const char* id, const char* label, int* idx, const char* const* items, int n, const char* tag) {
+    std::vector<std::string> v; for (int i = 0; i < n; i++) v.push_back(items[i] ? items[i] : ""); return row_choice(id, label, idx, v, tag); }
+int s_row_slider(const char* id, const char* label, float* v, float lo, float hi, float step, const char* t, const char* tag) { return row_slider(id, label, v, lo, hi, step, t, tag); }
+int s_row_button(const char* id, const char* label, const char* value, int primary) { return row_button(id, label, value, primary != 0); }
+void s_row_text(const char* l, const char* v) { row_text(l, v ? v : ""); }
+// a row like the others: the label on the left, a text field on the right half (mouse or keyboard; Enter returns 1)
+int s_row_input(const char* id, const char* label, char* buf, int n, int filter) {
+    float w = ImGui::GetContentRegionAvail().x, h = S(48); ImVec2 p = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddLine({p.x, p.y + h - 1}, {p.x + w, p.y + h - 1}, IM_COL32(52, 96, 128, 50), 1);
+    dl->AddText({p.x + S(18), p.y + (h - ImGui::GetFontSize()) / 2}, C_TEXT, label);
+    ImVec2 a(p.x + w * 0.5f, p.y + S(7)), b(p.x + w - S(16), p.y + h - S(7));
+    chamfer_rect(dl, a, b, S(5), IM_COL32(10, 20, 36, 160), C_LINE, 1);   // under the text
+    ImGui::SetCursorScreenPos({a.x + S(10), a.y + (b.y - a.y - ImGui::GetFrameHeight()) / 2});
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0)); ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, IM_COL32(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(0, 0, 0, 0));
+    ImGui::SetNextItemWidth(b.x - a.x - S(20));
+    bool enter = ImGui::InputText(id, buf, (size_t)n, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCharFilter, swr_filter, (void*)(intptr_t)filter);
+    bool act = ImGui::IsItemActive(), hov = ImGui::IsItemHovered();
+    ImGui::PopStyleColor(3);
+    if (act || hov) chamfer_rect(dl, a, b, S(5), IM_COL32(0, 0, 0, 0), act ? C_CYAN : C_CYAN_DIM, 1);
+    ImGui::SetCursorScreenPos({p.x, p.y + h}); ImGui::Dummy({w, 0});
+    return enter ? 1 : 0;
+}
+void s_help(const char* t) { help_text(t); }
+void s_warn(const char* t) { warn_text(t); }
+uint32_t s_color(int w) {
+    switch (w) { case SWR_COL_TEXT: return C_TEXT; case SWR_COL_TEXT_DIM: return C_DIM; case SWR_COL_ACCENT: return C_RED; case SWR_COL_ACCENT2: return C_CYAN;
+        case SWR_COL_PANEL: return IM_COL32(5, 10, 19, 235); case SWR_COL_LINE: return C_LINE; case SWR_COL_GOOD: return C_OK; case SWR_COL_WARN: return C_WARN;
+        case SWR_COL_BAD: return C_BAD; }
+    return C_TEXT;
+}
+void s_rect(float x0, float y0, float x1, float y1, uint32_t c, float r) { swr_dl()->AddRectFilled({x0, y0}, {x1, y1}, c, r); }
+void s_rect_line(float x0, float y0, float x1, float y1, uint32_t c, float r, float t) { swr_dl()->AddRect({x0, y0}, {x1, y1}, c, r, 0, t); }
+void s_chamfer(float x0, float y0, float x1, float y1, float cut, uint32_t f, uint32_t b) { chamfer_rect(swr_dl(), {x0, y0}, {x1, y1}, cut, f, b, 1); }
+void s_text(float x, float y, float size, uint32_t c, const char* t) { swr_dl()->AddText(ImGui::GetFont(), size, {x, y}, c, t); }
+void s_text_size(float size, const char* t, float* w, float* h) { ImVec2 s = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, t); if (w) *w = s.x; if (h) *h = s.y; }
+int s_input_line(const char* id, float x, float y, float w, char* buf, int n, int focus) {
+    float h = S(42);
+    chamfer_rect(swr_dl(), {x, y}, {x + w, y + h}, S(8), IM_COL32(5, 10, 19, 235), C_CYAN, 1);
+    ImGui::SetNextWindowPos({x + S(12), y}); ImGui::SetNextWindowSize({w - S(24), h});
+    ImGui::Begin(fmt("##swrline_%s", id).c_str(), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
+    if (focus) ImGui::SetKeyboardFocusHere();
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0)); ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(0, 0, 0, 0)); ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, IM_COL32(0, 0, 0, 0));
+    ImGui::SetCursorPosY((h - ImGui::GetFrameHeight()) / 2);
+    ImGui::SetNextItemWidth(-1);
+    bool enter = ImGui::InputText(fmt("##in_%s", id).c_str(), buf, (size_t)n, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCharFilter, swr_filter, (void*)(intptr_t)SWR_INPUT_ANY);
+    bool esc = ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    ImGui::PopStyleColor(3);
+    ImGui::End();
+    return enter ? 1 : esc ? -1 : 0;
+}
+SwrUi swr_ui(float W, float H) {
+    SwrUi u; memset(&u, 0, sizeof u);
+    u.size = sizeof u; u.width = W; u.height = H; u.scale = S(1.0f);
+    u.section = s_section; u.row_bool = s_row_bool; u.row_choice = s_row_choice; u.row_slider = s_row_slider; u.row_button = s_row_button;
+    u.row_text = s_row_text; u.row_input = s_row_input; u.help_text = s_help; u.warn_text = s_warn;
+    u.color = s_color; u.rect = s_rect; u.rect_line = s_rect_line; u.chamfer = s_chamfer; u.text = s_text; u.text_size = s_text_size;
+    u.input_line = s_input_line;
+    return u;
+}
+float g_W = 1, g_H = 1;   // this frame's screen size (tab_content has no arguments)
+
+// notices (SwrPluginApi.notice): a few lines at the bottom centre, in the menu's style; any thread
+struct Notice { std::string text; double t0; float secs; };
+std::mutex g_nm; std::vector<Notice> g_notices;
+bool notices_active() { std::lock_guard<std::mutex> l(g_nm); return !g_notices.empty(); }
+void draw_notices(float W, float H) {
+    std::vector<Notice> v; double now = now_s();
+    { std::lock_guard<std::mutex> l(g_nm); g_notices.erase(std::remove_if(g_notices.begin(), g_notices.end(), [&](const Notice& n) { return now - n.t0 > n.secs; }), g_notices.end()); v = g_notices; }
+    ImDrawList* dl = ImGui::GetForegroundDrawList(); float fs = S(24), y = H - S(150);
+    for (int i = (int)v.size() - 1; i >= 0; i--) {
+        double age = now - v[i].t0; float a = (float)std::min(1.0, std::min(age / 0.2, (v[i].secs - age) / 0.5)); if (a < 0) a = 0;
+        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, v[i].text.c_str());
+        float pw = ts.x + S(56), ph = ts.y + S(22), x = (W - pw) / 2;
+        ImVec2 A(x, y - ph + (1 - a) * S(12)), B(x + pw, y + (1 - a) * S(12));
+        chamfer_rect(dl, A, B, S(10), IM_COL32(5, 10, 19, (int)(235 * a)), (C_CYAN & 0x00FFFFFF) | ((ImU32)(200 * a) << 24), 1);
+        dl->AddRectFilled({A.x, A.y}, {A.x + S(4), B.y}, (C_RED & 0x00FFFFFF) | ((ImU32)(255 * a) << 24));
+        dl->AddText(ImGui::GetFont(), fs, {A.x + S(28), A.y + S(11)}, (C_TEXT & 0x00FFFFFF) | ((ImU32)(255 * a) << 24), v[i].text.c_str());
+        y = A.y - S(10);
+    }
+}
+
 void tab_content(int t) {
+    {   int np = plugin_tab_count();
+        if (t >= NBUILTIN && t < NBUILTIN + np) { SwrUi u = swr_ui(g_W, g_H); plugin_tab_draw(t - NBUILTIN, &u); return; }
+        if (t >= NBUILTIN) t = 99;   // HELP
+    }
     switch (t) {
     // one place per topic, related settings next to each other (the Play screen's pages use the same groups)
     case 0: section("SCREEN"); opt_row("fullscreen"); opt_row("docked"); opt_row("aspect"); if (val("aspect") != "16:9" && !val("aspect").empty()) opt_row("videos_16x9");
@@ -209,12 +318,13 @@ void draw_menu(float W, float H, double t) {
     // header + tabs
     dl->AddText(ImGui::GetFont(), S(30), p, C_TEXT, "MENU");
     float tx = p.x + S(140);
-    for (int i = 0; i < NTABS; i++) {
-        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(S(19), FLT_MAX, 0, TABS[i]); ImVec2 a(tx, p.y + S(6)), b(tx + ts.x + S(28), p.y + S(40));
+    g_W = W; g_H = H;
+    for (int i = 0; i < ntabs(); i++) {
+        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(S(19), FLT_MAX, 0, tab_name(i)); ImVec2 a(tx, p.y + S(6)), b(tx + ts.x + S(28), p.y + S(40));
         ImGui::SetCursorScreenPos(a); if (ui_button(fmt("##tab%d", i).c_str(), {b.x - a.x, b.y - a.y}, ImGuiButtonFlags_None)) { g_tab = i; g_tab_changed = true; }
         bool sel = g_tab == i;
         if (sel) chamfer_rect(dl, a, b, S(6), IM_COL32(226, 30, 44, 200), 0); else if (ImGui::IsItemHovered()) chamfer_rect(dl, a, b, S(6), IM_COL32(64, 214, 255, 30), 0);
-        dl->AddText(ImGui::GetFont(), S(19), {a.x + S(14), a.y + S(7)}, sel ? IM_COL32(255, 255, 255, 255) : C_DIM, TABS[i]);
+        dl->AddText(ImGui::GetFont(), S(19), {a.x + S(14), a.y + S(7)}, sel ? IM_COL32(255, 255, 255, 255) : C_DIM, tab_name(i));
         tx = b.x + S(6);
     }
     ImGui::SetCursorScreenPos({p.x, p.y + S(60)});
@@ -269,12 +379,21 @@ void snapshot_settings() {   // main thread
 
 // ---------------------------------------------------------------- window thread
 extern "C" int ov_is_open(void) { return g_q.open ? 1 : 0; }
+/* a short message at the bottom of the screen (plugins: SwrPluginApi.notice), any thread */
+extern "C" void ov_notice(const char* text, float seconds) {
+    if (!text || !*text) return;
+    std::lock_guard<std::mutex> l(g_nm);
+    if (g_notices.size() >= 4) g_notices.erase(g_notices.begin());
+    g_notices.push_back({text, now_s(), seconds > 0 ? seconds : 4.f});
+}
 /* the window side, any platform: F1 (toggle) and, while the menu is open, keys, characters and the mouse */
 extern "C" void ov_input_toggle(void) { Lock k; g_q.want_toggle = true; }
 /* Esc (#38: it used to quit at once and lost unsaved progress): opens the in-game menu, whose QUIT asks again */
 extern "C" void ov_escape(void) { Lock k; g_q.want_toggle = true; }
-extern "C" void ov_input_key(int ovk, int down) { if (!g_q.open || !ovk) return; Lock k; g_q.ev.push_back({0, ovk, down != 0}); }
-extern "C" void ov_input_char(unsigned c) { if (!g_q.open) return; Lock k; g_q.ev.push_back({1, (int)c, 0}); }
+/* a plugin's HUD text field (chat) has the keyboard: keys and characters go to it while the menu is closed */
+static bool hud_kb() { return !g_q.open && plugin_hud_keyboard(); }
+extern "C" void ov_input_key(int ovk, int down) { if ((!g_q.open && !hud_kb()) || !ovk) return; Lock k; g_q.ev.push_back({0, ovk, down != 0}); }
+extern "C" void ov_input_char(unsigned c) { if (!g_q.open && !hud_kb()) return; Lock k; g_q.ev.push_back({1, (int)c, 0}); }
 extern "C" void ov_input_mouse(float x, float y) { if (!g_q.open) return; Lock k; g_q.ev.push_back({2, 0, 0, x, y}); }
 extern "C" void ov_input_button(int b, int down) { if (!g_q.open) return; Lock k; g_q.ev.push_back({3, b, down != 0}); }
 extern "C" void ov_input_wheel(float dy) { if (!g_q.open) return; Lock k; g_q.ev.push_back({4, 0, 0, 0, dy}); }
@@ -282,12 +401,21 @@ extern "C" void ov_input_wheel(float dy) { if (!g_q.open) return; Lock k; g_q.ev
 static int ovk_from_vk(unsigned long long w) {
     switch (w) { case VK_UP: return OVK_UP; case VK_DOWN: return OVK_DOWN; case VK_LEFT: return OVK_LEFT; case VK_RIGHT: return OVK_RIGHT;
         case VK_RETURN: return OVK_ENTER; case VK_ESCAPE: return OVK_ESCAPE; case VK_TAB: return OVK_TAB; case VK_PRIOR: return OVK_PAGEUP;
-        case VK_NEXT: return OVK_PAGEDOWN; case VK_SPACE: return OVK_SPACE; case VK_HOME: return OVK_HOME; case VK_END: return OVK_END; }
+        case VK_NEXT: return OVK_PAGEDOWN; case VK_SPACE: return OVK_SPACE; case VK_HOME: return OVK_HOME; case VK_END: return OVK_END;
+        case VK_BACK: return OVK_BACKSPACE; case VK_DELETE: return OVK_DELETE; }
     return 0;
 }
 extern "C" int ov_wndproc(void* h, unsigned m, unsigned long long w, long long l) {
     (void)h;
     if (m == WM_KEYDOWN && w == VK_F1 && !(l & (1 << 30))) { ov_input_toggle(); return 1; }
+    if (hud_kb()) {   // the keyboard only (the mouse stays the game's)
+        switch (m) {
+        case WM_KEYDOWN: case WM_SYSKEYDOWN: ov_input_key(ovk_from_vk(w), 1); return 1;
+        case WM_KEYUP: case WM_SYSKEYUP: ov_input_key(ovk_from_vk(w), 0); return 1;
+        case WM_CHAR: ov_input_char((unsigned)w); return 1;
+        }
+        return 0;
+    }
     if (!g_q.open) return 0;
     switch (m) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN: ov_input_key(ovk_from_vk(w), 1); return 1;
@@ -367,9 +495,11 @@ static bool ov_begin(int w, int h, bool vk) {
         if (open && g_vals.empty()) g_vals = g_q.vals;
     }
     static bool was_open;
-    if (!open) { if (was_open) { was_open = false; g_vals.clear(); g_rev.active = false; g_quit_confirm = false; } return false; }
-    if (!was_open) { was_open = true; g_t_open = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0; g_tab_changed = true; { Lock k; g_vals = g_q.vals; }
-        { static const char* t = getenv("SWR_TEST_OV_TAB"); if (t && *t) g_tab = atoi(t) % NTABS; }   // test only: open on that tab
+    // menu closed: a HUD-only frame when a plugin draws one or a notice shows (plugin/swr_plugin.h)
+    bool hud = !open && (plugin_hud_count() > 0 || notices_active());
+    if (!open) { if (was_open) { was_open = false; g_vals.clear(); g_rev.active = false; g_quit_confirm = false; } if (!hud) return false; }
+    if (open && !was_open) { was_open = true; g_t_open = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0; g_tab_changed = true; { Lock k; g_vals = g_q.vals; }
+        { static const char* t = getenv("SWR_TEST_OV_TAB"); if (t && *t) g_tab = atoi(t) % ntabs(); }   // test only: open on that tab
         // #78: the key-up of the Esc that closed the menu last time never reached it (closed menus get no keys), so ImGui
         // still held Esc and its key repeat "pressed" it on the first frame: the menu closed again at once
         if (ImGui::GetCurrentContext()) ImGui::GetIO().ClearInputKeys(); }
@@ -392,7 +522,8 @@ static bool ov_begin(int w, int h, bool vk) {
             switch (e.a) { case OVK_UP: key = ImGuiKey_UpArrow; break; case OVK_DOWN: key = ImGuiKey_DownArrow; break; case OVK_LEFT: key = ImGuiKey_LeftArrow; break;
                 case OVK_RIGHT: key = ImGuiKey_RightArrow; break; case OVK_ENTER: key = ImGuiKey_Enter; break; case OVK_SPACE: key = ImGuiKey_Space; break;
                 case OVK_ESCAPE: key = ImGuiKey_Escape; break; case OVK_TAB: key = ImGuiKey_Tab; break; case OVK_PAGEUP: key = ImGuiKey_PageUp; break; case OVK_PAGEDOWN: key = ImGuiKey_PageDown; break;
-                case OVK_HOME: key = ImGuiKey_Home; break; case OVK_END: key = ImGuiKey_End; break; }
+                case OVK_HOME: key = ImGuiKey_Home; break; case OVK_END: key = ImGuiKey_End; break;
+                case OVK_BACKSPACE: key = ImGuiKey_Backspace; break; case OVK_DELETE: key = ImGuiKey_Delete; break; }
             if (key == ImGuiKey_Enter && g_rev.active) { if (e.b) act[NAV_CONFIRM] = true; break; }   // Enter = Keep while that question shows
             if (key != ImGuiKey_None) io.AddKeyEvent(key, e.b != 0); break; }
         case 1: io.AddInputCharacter((unsigned)e.a); break;
@@ -404,6 +535,12 @@ static bool ov_begin(int w, int h, bool vk) {
     float sc = std::max(std::min(0.85f, w / 1500.0f), std::max(0.55f, std::min(2.2f, std::min(h / 1080.0f, w / 1700.0f))));   /* 720p: readable (#48) */ if (fabsf(sc - g_scale) > 0.01f) apply_style(sc);
     if (!vk) ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
+    if (hud) {
+        SwrUi u = swr_ui((float)w, (float)h); plugin_hud_draw(&u);
+        draw_notices((float)w, (float)h);
+        ImGui::Render();
+        return true;
+    }
     nav_frame_begin();
     g_row.pad_left = left || ImGui::IsKeyPressed(ImGuiKey_LeftArrow); g_row.pad_right = right || ImGui::IsKeyPressed(ImGuiKey_RightArrow); g_row.confirm = act[NAV_CONFIRM];
     g_row.accel = (left || right) ? nav_accel(rep) : 1;
@@ -411,18 +548,20 @@ static bool ov_begin(int w, int h, bool vk) {
     // Back, or + (the Play button) = return to the game; a held Esc closes once, never by key repeat
     bool close = act[NAV_BACK] || act[NAV_PLAY] || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
     if (close) { if (g_rev.active) revert_display(); else { Lock k; g_q.open = false; } }
-    if (act[NAV_PREV] || ImGui::IsKeyPressed(ImGuiKey_PageUp)) { g_tab = (g_tab + NTABS - 1) % NTABS; g_tab_changed = true; }
-    if (act[NAV_NEXT] || ImGui::IsKeyPressed(ImGuiKey_PageDown)) { g_tab = (g_tab + 1) % NTABS; g_tab_changed = true; }
+    if (act[NAV_PREV] || ImGui::IsKeyPressed(ImGuiKey_PageUp)) { g_tab = (g_tab + ntabs() - 1) % ntabs(); g_tab_changed = true; }
+    if (act[NAV_NEXT] || ImGui::IsKeyPressed(ImGuiKey_PageDown)) { g_tab = (g_tab + 1) % ntabs(); g_tab_changed = true; }
     draw_menu((float)w, (float)h, ImGui::GetTime());
     if (!g_rev.active) nav_after(down ? 1 : up ? -1 : 0, left, right, page);   // the controller (keyboard arrows use ImGui's own nav)
+    draw_notices((float)w, (float)h);
     ImGui::Render();
     return true;
 }
 
 extern "C" void ov_gl_frame(void) {
-    test_window_shot();
+    static const bool shot_after = getenv("SWR_WIN_SHOT_OVERLAY") != nullptr;   // test only: the shot includes the menu / HUD
+    if (!shot_after) test_window_shot();
     int w = 1, h = 1; backend_window_size(&w, &h);
-    if (!ov_begin(w, h, false)) return;
+    if (!ov_begin(w, h, false)) { if (shot_after) test_window_shot(); return; }
     // draw into the window's framebuffer (with renderer=vulkan the runtime redirects framebuffer 0 to the image Vulkan presents)
     typedef void (APIENTRY * BindFB)(unsigned, unsigned); typedef void (APIENTRY * GetI)(unsigned, int*); typedef void (APIENTRY * Clip)(unsigned, unsigned);
     typedef void (APIENTRY * En)(unsigned); typedef unsigned char (APIENTRY * IsEn)(unsigned); typedef void (APIENTRY * VP)(int, int, int, int);
@@ -433,6 +572,7 @@ extern "C" void ov_gl_frame(void) {
     bool srgb = isen && isen(0x8DB9);
     if (bind) bind(0x8D40, 0); if (clip) clip(0x8CA1, 0x935E); if (srgb && dis) dis(0x8DB9); if (vp) vp(0, 0, w, h);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    if (shot_after) test_window_shot();
     if (clip) clip((unsigned)origin, (unsigned)depth); if (srgb && en) en(0x8DB9);
     gpu_gl_state_dirty();
     { // test only: SWR_OV_SHOTS="N,N" (Nth menu frame) + SWR_OV_SHOT_PREFIX: the window with the menu, as PPM
@@ -491,7 +631,7 @@ void vk_textures(ImDrawData* dd) {
 
 /* the renderer's GPU thread, once per present: 1 = the menu is open and f says what to draw */
 extern "C" int ov_vk_frame(OvVkFrame* f) {
-    if (!g_q.open && !g_ready) return 0;
+    if (!g_q.open && !g_ready && !plugin_hud_count() && !notices_active()) return 0;
     int w = 1, h = 1; backend_window_size(&w, &h);
     if (!ov_begin(w, h, true)) return 0;
     ImDrawData* dd = ImGui::GetDrawData();

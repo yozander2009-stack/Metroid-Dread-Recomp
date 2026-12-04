@@ -1124,6 +1124,7 @@ int swr_main(int argc, char** argv){
   g_title_id=g_mod->title_id;
   mem_init(); kernel_init(); build_dispatch(); hook_init();
   if(g_mod->init) g_mod->init(&g_rtapi);
+  { extern void plugins_load(void); plugins_load(); }   /* plugin/plugin.c: code mods (<data>/mods/<mod>/plugin), before the game runs */
   load_hints();
   if(loader_load()) fatal("Could not load the game executables from %sexefs/",g_datadir);
   { extern void cheats_init(void); cheats_init(); }   /* cheats.c: <game>_data/cheats/*.txt */
@@ -1146,6 +1147,7 @@ int swr_main(int argc, char** argv){
     /* bail out of the slow clock if nothing was presented for 3s */
     { static int lf=-1, still; if(g_vt_on){ if(g_frames!=lf){ lf=g_frames; still=0; } else if(++still==180){ vt_set(0); WARN("smooth recording: the game stopped presenting images; back to the normal clock (recording continues)\n"); } } else { lf=-1; still=0; } }
     frontend_frame();
+    { extern void plugins_frame(void); plugins_frame(); }
     if(++tick%300==0) save_hints();
     game_fxaa_sync();
     { extern void snxvk_tick(int); snxvk_tick(tick); }   /* native Vulkan: saves its pipeline cache every 5 s */
@@ -1166,6 +1168,7 @@ int swr_main(int argc, char** argv){
       if(!in60 && (g_opt_fps==0 || g_opt_fps>60)) while(next>now+4500000ull){ plat_sleep_ns(4000000); video_poll(); hid_update(); now=plat_ns(); } }
     if(next>now) plat_sleep_ns((i64)(next-now)); else if(now-next>100000000ull) next=now;
   }
+  { extern void plugins_exit(void); plugins_exit(); }   /* plugin/plugin.c: on_exit callbacks */
   { extern void rumble_stop_all(void); rumble_stop_all(); }   /* the pad keeps its last rumble otherwise (#93) */
   save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } { extern void snxvk_exit(void); snxvk_exit(); } LOG("Exit.\n"); log_flush(); fflush(NULL);
   amd_test_report();

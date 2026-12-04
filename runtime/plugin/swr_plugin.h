@@ -1,0 +1,140 @@
+/* swr_plugin.h - code mods (plugins) for the Metroid Dread recompilation.
+
+   A mod is a folder in <game>_data/mods/<name>/ with any of:
+     mod.json            title, version, and the guest hooks the plugin wants (see below)
+     plugin/<file>.dll   plugins: every library here is loaded when the mod is enabled (helpers go elsewhere)
+     romfs/...           game files it replaces (as before)
+   Enabled and order: <game>_data/mods/load_order.txt, as for RomFS mods (later = higher priority).
+
+   A plugin exports one function:
+     SWR_PLUGIN_EXPORT int swr_plugin_init(const SwrPluginApi* api, uint32_t api_version, const char** message);
+   called once at start, before the game runs. Return 0 to stay loaded; anything else unloads the plugin and shows
+   *message (if set) to the player. Keep api: the table stays valid for the whole run.
+
+   ABI rules (so plugins and runtimes of different versions work together):
+   - Every table starts with uint32_t size. A field exists only if offsetof(field) + sizeof(field) <= size: use
+     SWR_HAS(table, Type, field) before using anything added after version 1. Tables only ever grow at the end.
+   - SWR_PLUGIN_API_VERSION goes up when fields are added; nothing is ever removed or changed.
+   - Strings are UTF-8 and owned by whoever passes them (copy what you keep).
+
+   Guest hooks. The game code is generated C (one F_<addr> per guest function, labels L_<addr> at block starts),
+   built on the player's PC by setup. A mod declares hook points in mod.json, and setup weaves a call to the runtime
+   in at each one (when the mod is installed: enabling or disabling it needs no rebuild, an unregistered hook does
+   nothing). Installing or updating a mod that changes its hooks makes the Play screen rebuild the game code.
+     "hooks": [ { "name": "frame",   "kind": "label", "at": "0x8006A60" },
+                { "name": "canfire", "kind": "call",  "at": "0x8853C74" } ]
+   kind "label": at the start of the guest block at address "at" (a block start: a function entry, a branch target or
+     the instruction after a call). The hook returns SWR_HOOK_CONTINUE, or SWR_HOOK_RETURN: the guest function
+     returns at once (set c->x[0] first for a return value).
+   kind "call": around the call instruction (bl/blr) at "at". SWR_HOOK_CONTINUE makes the call, SWR_HOOK_SKIP skips
+     it (set c->x[0] for its result).
+   A hook runs on the guest thread that reached it, with that thread's CPU state: guest memory is c->mem (guest
+   address a is at c->mem + a), registers c->x[], c->v[] (cpu.h, shipped in recompiler/runtime). Return quickly.
+
+   Threads: init on the main thread before the game starts; frame / input / exit callbacks on the main thread;
+   menu and HUD callbacks on the render thread (between their begin and end only); hooks on guest threads.
+   Synchronise your own state between them. */
+#ifndef SWR_PLUGIN_H
+#define SWR_PLUGIN_H
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#define SWR_PLUGIN_EXPORT extern "C" __declspec(dllexport)
+#else
+#define SWR_PLUGIN_EXPORT __declspec(dllexport)
+#endif
+
+#define SWR_PLUGIN_API_VERSION 1
+#define SWR_HAS(table, Type, field) ((table) && (table)->size >= offsetof(Type, field) + sizeof((table)->field))
+
+struct CPU;   /* cpu.h */
+
+enum { SWR_HOOK_CONTINUE = 0, SWR_HOOK_RETURN = 1, SWR_HOOK_SKIP = 1 };
+typedef int (*SwrHookFn)(struct CPU* c);
+
+/* the controller state the game is about to read (after the runtime's own mapping of keyboard, mouse and pads) */
+typedef struct SwrPad {
+    uint32_t size;
+    uint64_t buttons;           /* nn::hid NpadButton bits */
+    int32_t lx, ly, rx, ry;     /* sticks, -32767..32767 */
+} SwrPad;
+
+/* colours of the runtime's theme (SwrUi.color) */
+enum { SWR_COL_TEXT, SWR_COL_TEXT_DIM, SWR_COL_ACCENT /* red */, SWR_COL_ACCENT2 /* cyan */, SWR_COL_PANEL, SWR_COL_LINE,
+       SWR_COL_GOOD, SWR_COL_WARN, SWR_COL_BAD, SWR_COL_COUNT };
+
+/* text input filters (SwrUi.row_input / input_line) */
+enum { SWR_INPUT_ANY = 0, SWR_INPUT_ALNUM = 1 /* letters and digits */, SWR_INPUT_HOSTPORT = 2 /* host:port */ };
+
+/* Drawing for menu tabs and the HUD, in the runtime's own style. Valid only inside the callback it is passed to.
+   Row widgets (menu tabs): one focusable row each, navigated like the built-in tabs (controller, keyboard, mouse);
+   they return 1 when the player changed or pressed them this frame. HUD primitives: screen pixels, colours 0xAABBGGRR. */
+typedef struct SwrUi {
+    uint32_t size;
+    float width, height;        /* screen size in pixels */
+    float scale;                /* the theme's scale (1 = 1080p): multiply your sizes by it */
+    /* menu rows */
+    void (*section)(const char* title);
+    int  (*row_bool)(const char* id, const char* label, int* value, const char* tag);
+    int  (*row_choice)(const char* id, const char* label, int* index, const char* const* items, int count, const char* tag);
+    int  (*row_slider)(const char* id, const char* label, float* value, float lo, float hi, float step, const char* value_text, const char* tag);
+    int  (*row_button)(const char* id, const char* label, const char* value, int primary);
+    void (*row_text)(const char* label, const char* value);
+    int  (*row_input)(const char* id, const char* label, char* buf, int buf_size, int filter);   /* 1 = Enter pressed */
+    void (*help_text)(const char* text);
+    void (*warn_text)(const char* text);
+    /* HUD primitives */
+    uint32_t (*color)(int which);
+    void (*rect)(float x0, float y0, float x1, float y1, uint32_t col, float rounding);
+    void (*rect_line)(float x0, float y0, float x1, float y1, uint32_t col, float rounding, float thickness);
+    void (*chamfer)(float x0, float y0, float x1, float y1, float cut, uint32_t fill, uint32_t border);
+    void (*text)(float x, float y, float size, uint32_t col, const char* text);
+    void (*text_size)(float size, const char* text, float* w, float* h);
+    /* a one-line text field on the HUD (chat): drawn at x,y, width w; takes the keyboard while focused.
+       Returns 1 when Enter was pressed, -1 when Esc was pressed (the field loses focus either way) */
+    int  (*input_line)(const char* id, float x, float y, float w, char* buf, int buf_size, int focus);
+} SwrUi;
+
+typedef void (*SwrUiFn)(const SwrUi* ui, void* user);
+typedef void (*SwrFn)(void* user);
+typedef int (*SwrPadFn)(SwrPad* pad, void* user);   /* return 1: the game sees no input this poll */
+
+typedef struct SwrPluginApi {
+    uint32_t size, version;     /* sizeof(SwrPluginApi) of the runtime, its SWR_PLUGIN_API_VERSION */
+    const char* runtime_version;    /* "0.6.1" */
+    const char* game_version;       /* "2.1.0" */
+    const char* mod_name;           /* the mod's folder name */
+    const char* mod_dir;            /* <game>_data/mods/<name>/ (ends with a slash) */
+    const char* data_dir;           /* <game>_data/ */
+    const char* save_dir;           /* the game's save files */
+    void (*log)(const char* fmt, ...);   /* into the game's .log, prefixed with the mod's name */
+
+    /* per-mod settings: <game>_data/mods/<name>/settings.ini (strings; get returns def when unset) */
+    const char* (*setting_get)(const char* key, const char* def);
+    void (*setting_set)(const char* key, const char* value);
+
+    /* guest */
+    uint8_t* guest_mem;             /* guest address a is at guest_mem + a */
+    int (*hook)(const char* name, SwrHookFn fn);   /* a hook from mod.json; 0 = ok, -1 = not woven (setup not rerun) */
+
+    /* host callbacks */
+    void (*on_frame)(SwrFn fn, void* user);        /* main thread, about 60 times a second */
+    void (*on_input)(SwrPadFn fn, void* user);     /* each controller poll, before the game reads it */
+    void (*on_exit)(SwrFn fn, void* user);         /* the game is closing */
+
+    /* UI */
+    void (*menu_tab)(const char* title, SwrUiFn draw, void* user);   /* a tab in the F1 menu, after the built-in ones */
+    void (*hud)(SwrUiFn draw, void* user);         /* drawn every frame over the game while the menu is closed */
+    void (*notice)(const char* text, float seconds);   /* a short message at the bottom of the screen */
+    void (*hud_keyboard)(int on);                  /* the HUD takes keyboard and controller (a chat line is open) */
+    int  (*menu_is_open)(void);
+} SwrPluginApi;
+
+typedef int (*SwrPluginInit)(const SwrPluginApi* api, uint32_t api_version, const char** message);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
