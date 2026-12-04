@@ -99,8 +99,10 @@ and on/off. RomFS mods work. General ExeFS (code) mods do not; the supported Ran
 recompiled implementation.
 
 **Randovania randomizers?**
-Use a **Metroid Dread 2.1.0, single-player PKG** export and import the complete export folder or zip, including its
-ExeFS IPS patches, through **Mods & Texture Packs**. Rebuild the game code once after updating to a build with
+Step-by-step guide: [Randovania seeds](RANDOVANIA.md). Randovania's **Export Game** button makes an Exlaunch seed, which
+is not supported; export from Randovania's command line as the guide shows. Use a **Metroid Dread 2.1.0, single-player
+PKG** export and import the complete export folder or zip, including its ExeFS IPS patches, through
+**Mods & Texture Packs**. Rebuild the game code once after updating to a build with
 Randovania support. Pick the seed under **Mods & Texture Packs > Randovania** before starting, or in the in-game menu
 (**Gameplay > Randovania**), which restarts the game to switch. One seed runs at a time, and each seed has its own save
 files (`save/randovania/<seed>`), apart from the normal game's.
