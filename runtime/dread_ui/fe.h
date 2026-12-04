@@ -128,6 +128,9 @@ struct UpdateState {
     bool restart = false;   // the EXE changed: start it again to use it
     bool compiler = false;  // the release's Clang (an extra package) is missing here: available even at the same version
     long long extra_mb = 0; // its download size
+    int repair = 0;         // the same version, with this many files missing or damaged: its package puts them back
+    bool manual = false;    // the release needs a newer updater than this one: offered as a download page instead
+    bool resumed = false;   // an update stopped half way (closed, power cut) was finished at this start
 };
 std::string installed_version();
 void update_check_async();
@@ -137,8 +140,12 @@ std::string update_notes_url();
 bool update_rollback(std::string* msg, bool* rebuild, bool* restart);
 bool update_restart();   // starts the game's EXE again; the caller then exits
 void update_rebuilt();   // Windows: a setup finished, so an update's pending rebuild is done (Linux: rebuild_pending)
-// the recompiler's game patches (dread_v210_patches.json) differ from the ones the installed game code was built with
-// (setup.ok's patches_sha256): a newer package unpacked or started by hand, without the updater
+void update_resume();    // at start: finishes an update that was stopped while it replaced files (update_journal.txt)
+int update_generation(); // moves when an update or undo replaced files in this process
+// the installed game code was not made from the recompiler installed now (fe.cpp): a file setup.ok lists in "inputs"
+// differs (an update, a newer package unpacked over this one, an update stopped half way), setup.ok is from 0.6.0 or
+// older (no "inputs": made by an older recompiler, so rebuilt once; unchanged files keep their objects), or the code
+// file is not the size setup made. The game code is then rebuilt before it runs
 bool code_patches_stale();
 
 // ---------------------------------------------------------------- controllers (front end only; the game has its own)
