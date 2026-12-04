@@ -1,7 +1,8 @@
 # Copyright 2026 SwitchRecomp contributors. Apache-2.0; see LICENSE.txt.
 """Live button icons (runtime/prompts.c, live_button_icons=1): the production functions, without game files.
 
-Compiles the controller-family choice and the BC3 block encoder from runtime/prompts.c and checks them.
+Compiles the controller-family choice, the bindings (controller_map, menu swap) and the BC3 block encoder from
+runtime/prompts.c and checks them.
 Run: python work-profiler/test_live_button_icons.py --cc gcc
 """
 from pathlib import Path
@@ -33,6 +34,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t
 enum { K_FACE, K_TAB, K_PM_CIRCLE, K_PM_BAR, K_STICK, K_DPAD, K_ARROW };
 ''' + cut('/* ------------------------------------------------------------------ resolution', '/* ------------------------------------------------------------------ the font') \
     + cut('static void bc3_decode(', '/* ------------------------------------------------------------------ images') + r'''
+static const int ID[16]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
 int main(void){
   int last=FAM_NINTENDO;
   /* family: SDL's types through backend_pad_family's codes; before any pad, the game's own */
@@ -43,6 +45,21 @@ int main(void){
   assert(prompts_family("auto",4,&last)==FAM_NINTENDO);
   assert(prompts_family("xbox",4,&last)==FAM_XBOX && prompts_family("ps4",1,&last)==FAM_PS && prompts_family("ps5",0,&last)==FAM_PS);
   assert(prompts_family("switch",1,&last)==FAM_NINTENDO);
+  /* controller_map as the input layer reads it */
+  int m[16];
+  prompts_parse_map("",m); assert(!memcmp(m,ID,sizeof m));
+  prompts_parse_map("1,0,2",m); assert(!memcmp(m,ID,sizeof m));   /* malformed: identity, as swr_pad_remap */
+  prompts_parse_map("1,0,2,3,4,5,6,7,8,9,10,11,12,13,14,99",m); assert(!memcmp(m,ID,sizeof m));
+  prompts_parse_map("1,0,2,3,4,5,6,7,8,9,10,11,12,13,14,15",m); assert(m[0]==1 && m[1]==0);
+  /* position: the first physical button bound to the console button */
+  assert(prompts_position(0,ID,0)==0 && prompts_position(9,ID,0)==9);
+  assert(prompts_position(0,m,0)==1 && prompts_position(1,m,0)==0);   /* A and B swapped */
+  assert(prompts_position(0,ID,1)==1 && prompts_position(1,ID,1)==0); /* menu_buttons=swap in a menu */
+  assert(prompts_position(0,m,1)==0);                                  /* both: back where it was */
+  assert(prompts_position(2,m,1)==2);                                  /* the swap is A and B only */
+  { int two[16]; prompts_parse_map("0,1,2,3,4,5,6,7,8,9,10,11,12,13,0,-1",two);
+    assert(prompts_position(0,two,0)==0);                              /* bound twice: the first */
+    assert(prompts_position(15,two,0)==-1); }                         /* unbound */
   /* BC3: a block of the encoder decodes close to its input, and transparent stays transparent */
   unsigned seed=7; int worst=0;
   for(int n=0;n<2000;n++){ u8 px[16][4], out[16], back[16][4];
@@ -54,7 +71,7 @@ int main(void){
   { u8 px[16][4], out[16], back[16][4]; for(int i=0;i<16;i++){ px[i][0]=230; px[i][1]=70; px[i][2]=70; px[i][3]=(u8)(i*17); }
     prompts_bc3_encode((const u8(*)[4])px,out); bc3_decode(out,back);
     for(int i=0;i<16;i++){ assert(abs(back[i][3]-px[i][3])<=19); assert(abs(back[i][0]-230)<=8 && abs(back[i][1]-70)<=8); } }
-  puts("live button icons: family and BC3 ok"); return 0; }
+  puts("live button icons: family, bindings and BC3 ok"); return 0; }
 '''
 with tempfile.TemporaryDirectory() as d:
     c = os.path.join(d, 't.c'); exe = os.path.join(d, 't')
