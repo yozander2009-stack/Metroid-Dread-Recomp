@@ -1,0 +1,126 @@
+"""Guest hooks for plugins (runtime/plugin/swr_plugin.h): weave the hook points that installed mods declare in their
+mod.json into the generated code, after the verified patches and Randovania.
+
+Every mod folder in <game>_data/mods/ with a mod.json "hooks" list counts, enabled or not: the runtime fills a hook only
+for an enabled mod's plugin, so turning a mod on or off needs no rebuild. The list of hooks is part of setup's
+generation key, so installing a mod with hooks (or changing them) regenerates the code.
+
+  "hooks": [ { "name": "frame", "kind": "label", "at": "0x8006A60" },
+             { "name": "canfire", "kind": "call", "at": "0x8853C74" } ]
+
+label: at the block label L_<at> (a function entry, a branch target or the instruction after a call):
+         if the hook returns non-zero, the guest function returns.
+call:  around the call instruction at <at> (its generated line sets c->x[30] = at + 4): non-zero skips the call.
+
+The code DLL exports swr_hook_fn[] (the runtime fills it) and swr_hook_names[] ("<mod>/<name>", 0-terminated).
+Fails closed: a hook that matches nothing stops setup with the mod's name, nothing half-applied is kept.
+"""
+import json, os, re
+
+MAX_HOOKS = 256
+DECL = ('/* plugin hooks (dread/plugin_hooks.py) */\n'
+        'extern int (*swr_hook_fn[])(CPU*);\n'
+        '#define SWR_HOOK(i) (swr_hook_fn[i] && swr_hook_fn[i](c))\n')
+_NAME = re.compile(r'^[A-Za-z0-9_.-]{1,48}$')
+
+
+class HookError(Exception):
+    pass
+
+
+def collect(data_dir):
+    """The hooks of every mod in <data_dir>/mods (sorted by mod, then name): [{mod, name, kind, at}]"""
+    out = []
+    root = os.path.join(data_dir, 'mods')
+    if not os.path.isdir(root):
+        return out
+    for mod in sorted(os.listdir(root)):
+        mj = os.path.join(root, mod, 'mod.json')
+        if not os.path.isfile(mj):
+            continue
+        try:
+            with open(mj, 'r', encoding='utf-8') as f:
+                spec = json.load(f)
+        except (OSError, ValueError) as e:
+            raise HookError('The mod "%s" has an unreadable mod.json (%s).' % (mod, e))
+        hooks = spec.get('hooks') or []
+        if not isinstance(hooks, list):
+            raise HookError('The mod "%s": "hooks" in mod.json must be a list.' % mod)
+        seen = set()
+        for h in hooks:
+            name, kind, at = h.get('name'), h.get('kind', 'label'), h.get('at')
+            if not isinstance(name, str) or not _NAME.match(name) or name in seen:
+                raise HookError('The mod "%s" has a hook with a missing, invalid or repeated name: %r.' % (mod, name))
+            if kind not in ('label', 'call'):
+                raise HookError('The mod "%s", hook "%s": kind must be "label" or "call".' % (mod, name))
+            try:
+                addr = int(at, 16) if isinstance(at, str) else int(at)
+            except (TypeError, ValueError):
+                raise HookError('The mod "%s", hook "%s": "at" must be a guest address such as "0x8006A60".' % (mod, name))
+            seen.add(name)
+            out.append({'mod': mod, 'name': name, 'kind': kind, 'at': addr})
+    if len(out) > MAX_HOOKS:
+        raise HookError('Installed mods declare %d hooks; at most %d are supported.' % (len(out), MAX_HOOKS))
+    return out
+
+
+def key(hooks):
+    """bytes for setup's generation key"""
+    return json.dumps(hooks, sort_keys=True).encode()
+
+
+def _weave(text, index, h):
+    """returns (text, matches)"""
+    if h['kind'] == 'label':
+        lab = '\nL_%X:\n' % h['at']
+        n = text.count(lab)
+        if n:
+            text = text.replace(lab, lab + ' if(SWR_HOOK(%d)) { c->pc=c->x[30]; return; }\n' % index)
+        return text, n
+    ret = 'c->x[30]=%d;' % (h['at'] + 4)
+    lines = text.split('\n')
+    n = 0
+    for i, line in enumerate(lines):
+        if ret in line and ('CALLDYN' in line or re.search(r'\bF_[0-9A-F]+\(c,', line)):
+            lines[i] = ' if(!SWR_HOOK(%d)) {%s }' % (index, line)
+            n += 1
+    return '\n'.join(lines), n
+
+
+def apply(build, files, hooks, log):
+    """weave hooks into the generated files (paths), then add the tables to module.c"""
+    module = next(f for f in files if os.path.basename(f) == 'module.c')
+    found = [0] * len(hooks)
+    if hooks:
+        for path in files:
+            if path == module:
+                continue
+            raw = open(path, 'rb').read().decode('latin-1')
+            crlf = '\r\n' in raw
+            raw = raw.replace('\r\n', '\n')   # as setup's own patches (apply_patches)
+            text = raw
+            for i, h in enumerate(hooks):
+                if h['kind'] == 'label' and ('L_%X:' % h['at']) not in text:
+                    continue
+                if h['kind'] == 'call' and ('c->x[30]=%d;' % (h['at'] + 4)) not in text:
+                    continue
+                text, n = _weave(text, i, h)
+                found[i] += n
+            if text != raw:
+                text = text.replace('#include "cpu.h"\n', '#include "cpu.h"\n' + DECL, 1)
+                if crlf:
+                    text = text.replace('\n', '\r\n')
+                with open(path, 'wb') as f:
+                    f.write(text.encode('latin-1'))
+        missing = [h for h, n in zip(hooks, found) if not n]
+        if missing:
+            h = missing[0]
+            raise HookError('The mod "%s" needs a hook at %X ("%s", %s) that is not in this game build. Update the mod, or '
+                            'remove it from the mods folder.' % (h['mod'], h['at'], h['name'], h['kind']))
+    names = ''.join('"%s/%s",' % (h['mod'], h['name']) for h in hooks)
+    tail = ('\n/* plugin hooks (dread/plugin_hooks.py): filled by the runtime */\n'
+            'SWR_EXPORT int (*swr_hook_fn[%d])(CPU*);\n'
+            'SWR_EXPORT const char* const swr_hook_names[] = {%s0};\n' % (MAX_HOOKS, names))
+    with open(module, 'ab') as f:
+        f.write(tail.encode('latin-1'))
+    log('Plugin hooks: %d woven (%s)' % (len(hooks), ', '.join('%s/%s x%d' % (h['mod'], h['name'], n) for h, n in zip(hooks, found)) or 'none'))
