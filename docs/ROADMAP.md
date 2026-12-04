@@ -12,7 +12,9 @@ frame rate, with no known crash.
 | **0.9** | Android and macOS ports, on the same code |
 | **1.0** | Everything polished on every platform |
 
-Legend: ✅ done · 🔧 fixed on `main`, in the next release · ⬜ left to do · 💭 after 1.0, maybe
+Legend: ✅ done (released) · 🔧 fixed on `main`, in the next release · ⬜ left to do · 💭 after 1.0, maybe
+
+Current release: **0.6.1** (2026-12-04).
 
 ## Windows and Linux (0.5 – 0.8)
 
@@ -34,22 +36,24 @@ Legend: ✅ done · 🔧 fixed on `main`, in the next release · ⬜ left to do 
 | ✅ | Reload / video freeze (game condition variable order) |
 | ✅ | Acid enemy and heavy-effect crash at high frame rates |
 | ✅ | Outdated game code started after an update ([#75]) |
-| 🔧 | Energy recharge station crash ([#73]) |
+| ✅ | Energy recharge station crash ([#73]) |
+| ✅ | Clear message instead of a crash when game files can't be read ([#86]) |
+| ✅ | Native Vulkan crash on F11 / window resize |
 | ⬜ | AMD OpenGL driver crash: Native Vulkan works around it ([#12], [#39], [#49], [#55], [#45], [#71]) |
 | ⬜ | Native Vulkan on some AMD cards ([#68], [#69]) |
 | ⬜ | Crash in the E.M.M.I. chase in Ghavoran ([#66]) |
 | ⬜ | Memory growth at the Corpius boss ([#65]) |
 | ⬜ | Instant death loop ([#80]) |
-| ⬜ | Update problems reported on 0.5.10 ([#86], [#83]) |
+| ✅ | Updater that finishes by itself: automatic rebuild and restart, resumes cut-off updates and downloads, REPAIR ([#83], [#72]) |
 
 ### High frame rates
 | | |
 |---|---|
 | ✅ | Gameplay at 90 / 120 / 144 / 240 / unlimited |
-| 🔧 | 30 and 40 FPS caps for handhelds ([#39]) |
+| ✅ | 30 and 40 FPS caps for handhelds ([#39]) |
 | ✅ | Cutscenes and loading screens at the frame-rate limit |
-| ✅ | Map panning and hit pauses at any frame rate |
-| ⬜ | Slow-motion sequences above 60 ([#85]): currently paced at 60, should run at the full rate |
+| ✅ | Map panning and hit pauses (parries) at any frame rate |
+| ⬜ | Slow-motion sequences above 60 ([#85]): currently paced at 60, should run at the full rate (in progress) |
 | ⬜ | Cutscene audio sync above 60 ([#81]) |
 | ⬜ | Quick-time event timing ([#21]) |
 | ⬜ | Slowdown in E.M.M.I. zones and boss rematches ([#58]) |
@@ -59,13 +63,13 @@ Legend: ✅ done · 🔧 fixed on `main`, in the next release · ⬜ left to do 
 |---|---|
 | ✅ | OpenGL and Native Vulkan renderers |
 | ✅ | Resolution scaling, 16:10, anisotropic filtering, sharpening, shadow resolution, bloom options |
-| 🔧 | Resolution presets up to 8K, story videos kept at 16:9 on wide screens ([#88]) |
+| ✅ | Resolution presets up to 8K, story videos kept at 16:9 on wide screens ([#88]) |
 | ✅ | NVIDIA DLAA |
-| 🔧 | TAA and ambient occlusion without flicker or lines ([#5]) |
-| ⬜ | Flash Shift black block on Intel UHD / GT 1030 ([#46]) |
-| 🔧 | Background computer screens flickering between two videos ([#74]) |
-| ⬜ | Door and background glitches ([#47], [#33]) |
-| 🔧 | 21:9 and 32:9 out of experimental, Hor+ ([#19]) |
+| ✅ | TAA and ambient occlusion without flicker or lines ([#5]) |
+| ⬜ | Flash Shift black block on Intel UHD / GT 1030 ([#46]); not reproduced on NVIDIA or the Steam Deck |
+| ✅ | Background computer screens flickering between two videos ([#74], [#96]) |
+| ⬜ | Door and background glitches ([#47], [#33]); E.M.M.I. walking through a closed door ([#96]) |
+| ✅ | 21:9 and 32:9 out of experimental, Hor+ ([#19]) |
 | ⬜ | HDR out of experimental ([#8]) |
 | ⬜ | TAA and ambient occlusion cheap enough for the Steam Deck |
 
@@ -74,14 +78,19 @@ Legend: ✅ done · 🔧 fixed on `main`, in the next release · ⬜ left to do 
 |---|---|
 | ✅ | SDL2 controllers, keyboard remapping, mouse aim, button prompts |
 | ✅ | Rumble and HD rumble (Switch Pro, Joy-Con, DualSense) |
-| 🔧 | D-pad movement ([#79]) |
-| 🔧 | Stick snap-back filter that catches fast bounces ([#54]) |
+| ✅ | D-pad movement ([#79]) |
+| ✅ | Stick snap-back filter that catches fast bounces ([#54]) |
+| ✅ | Menus fully usable with a controller (side-by-side buttons, wrap-around, ZL/ZR pages, RETURN TO GAME) |
+| ✅ | Mouse buttons in the key map ([#95]) |
+| ⬜ | Keyboard key prompts on screen instead of controller buttons ([#94]) |
+| ⬜ | Xbox / PlayStation icon packs with the Chinese game text ([#97]) |
 | ⬜ | Switch 2 Pro Controller on Linux without re-plugging ([#64]) |
+| ⬜ | In-game menu closing at once after dropping into the game ([#91]) |
 
 ### Platforms and setup
 | | |
 |---|---|
-| ✅ | Windows build with one-click updates and undo |
+| ✅ | Windows build with one-click updates, undo and repair |
 | ✅ | Linux AppImage with updates, Add to Steam |
 | ✅ | Bundled Clang compiler (fast setup) |
 | ⬜ | Steam Deck Game Mode fully checked (controls, suspend, performance) |
@@ -91,9 +100,9 @@ Legend: ✅ done · 🔧 fixed on `main`, in the next release · ⬜ left to do 
 |---|---|
 | ✅ | Skip cutscenes, FPS counter, AUTO-SET, REPORT button |
 | ✅ | Mods and texture packs, Atmosphere cheats, amiibo, 5.1 audio |
-| 🔧 | Built-in cheats that work on the recompiled code, incl. infinite Aeion and a free camera ([#70], [#37]) |
-| 🔧 | In-game menu reopening with Esc ([#78]) |
-| 🔧 | Randovania 2.1.0 single-player seeds ([#77]) |
+| ✅ | Built-in cheats that work on the recompiled code, incl. infinite Aeion and a free camera ([#70], [#37]) |
+| ✅ | In-game menu reopening with Esc ([#78]) |
+| ✅ | Randovania 2.1.0 single-player seeds ([#77]) |
 | ⬜ | Portuguese translation together with button-icon packs ([#41]) |
 
 ## Android and macOS (0.9)
@@ -150,6 +159,7 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#69]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/69
 [#70]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/70
 [#71]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/71
+[#72]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/72
 [#73]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/73
 [#74]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/74
 [#75]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/75
@@ -164,3 +174,8 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#85]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/85
 [#86]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/86
 [#88]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/88
+[#91]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/91
+[#94]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/94
+[#95]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/95
+[#96]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/96
+[#97]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/97
