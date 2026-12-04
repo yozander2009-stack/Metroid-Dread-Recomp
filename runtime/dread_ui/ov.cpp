@@ -191,7 +191,7 @@ void s_text(float x, float y, float size, uint32_t c, const char* t) { swr_dl()-
 void s_text_size(float size, const char* t, float* w, float* h) { ImVec2 s = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, t); if (w) *w = s.x; if (h) *h = s.y; }
 int s_input_line(const char* id, float x, float y, float w, char* buf, int n, int focus) {
     float h = S(42);
-    chamfer_rect(swr_dl(), {x, y}, {x + w, y + h}, S(8), IM_COL32(5, 10, 19, 235), C_CYAN, 1);
+    chamfer_rect(ImGui::GetBackgroundDrawList(), {x, y}, {x + w, y + h}, S(8), IM_COL32(5, 10, 19, 235), C_CYAN, 1);   // under the field's text
     ImGui::SetNextWindowPos({x + S(12), y}); ImGui::SetNextWindowSize({w - S(24), h});
     ImGui::Begin(fmt("##swrline_%s", id).c_str(), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
     if (focus) ImGui::SetKeyboardFocusHere();
@@ -199,7 +199,7 @@ int s_input_line(const char* id, float x, float y, float w, char* buf, int n, in
     ImGui::SetCursorPosY((h - ImGui::GetFrameHeight()) / 2);
     ImGui::SetNextItemWidth(-1);
     bool enter = ImGui::InputText(fmt("##in_%s", id).c_str(), buf, (size_t)n, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCharFilter, swr_filter, (void*)(intptr_t)SWR_INPUT_ANY);
-    bool esc = ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    bool esc = !enter && ImGui::IsItemDeactivated();   // Esc, or a click elsewhere: the line is given up
     ImGui::PopStyleColor(3);
     ImGui::End();
     return enter ? 1 : esc ? -1 : 0;
@@ -379,6 +379,8 @@ void snapshot_settings() {   // main thread
 
 // ---------------------------------------------------------------- window thread
 extern "C" int ov_is_open(void) { return g_q.open ? 1 : 0; }
+/* the window shows the arrow cursor: the menu is open, or a plugin's HUD field has the keyboard and mouse */
+extern "C" int ov_wants_cursor(void) { return g_q.open || plugin_hud_keyboard() ? 1 : 0; }
 /* a short message at the bottom of the screen (plugins: SwrPluginApi.notice), any thread */
 extern "C" void ov_notice(const char* text, float seconds) {
     if (!text || !*text) return;
@@ -408,11 +410,14 @@ static int ovk_from_vk(unsigned long long w) {
 extern "C" int ov_wndproc(void* h, unsigned m, unsigned long long w, long long l) {
     (void)h;
     if (m == WM_KEYDOWN && w == VK_F1 && !(l & (1 << 30))) { ov_input_toggle(); return 1; }
-    if (hud_kb()) {   // the keyboard only (the mouse stays the game's)
+    if (hud_kb()) {   // a plugin's HUD text field (chat) has the keyboard and the mouse
         switch (m) {
         case WM_KEYDOWN: case WM_SYSKEYDOWN: ov_input_key(ovk_from_vk(w), 1); return 1;
         case WM_KEYUP: case WM_SYSKEYUP: ov_input_key(ovk_from_vk(w), 0); return 1;
         case WM_CHAR: ov_input_char((unsigned)w); return 1;
+        case WM_MOUSEMOVE: ov_input_mouse((float)(short)LOWORD(l), (float)(short)HIWORD(l)); return 1;
+        case WM_LBUTTONDOWN: case WM_LBUTTONUP: ov_input_button(0, m == WM_LBUTTONDOWN); return 1;
+        case WM_RBUTTONDOWN: case WM_RBUTTONUP: ov_input_button(1, m == WM_RBUTTONDOWN); return 1;
         }
         return 0;
     }
@@ -508,6 +513,12 @@ static bool ov_begin(int w, int h, bool vk) {
     static bool was_open;
     // menu closed: a HUD-only frame when a plugin draws one or a notice shows (plugin/swr_plugin.h)
     bool hud = !open && (plugin_hud_count() > 0 || notices_active());
+    {   // the HUD took or gave back the keyboard: keys held across the change (the Enter that sent a chat line) would
+        // stay down in ImGui and repeat into the next field
+        static bool was_kb; bool kb = hud && plugin_hud_keyboard();
+        if (kb != was_kb && ImGui::GetCurrentContext()) ImGui::GetIO().ClearInputKeys();
+        was_kb = kb;
+    }
     if (!open) { if (was_open) { was_open = false; g_vals.clear(); g_rev.active = false; g_quit_confirm = false; } if (!hud) return false; }
     if (open && !was_open) { was_open = true; g_t_open = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0; g_tab_changed = true; { Lock k; g_vals = g_q.vals; }
         { static const char* t = getenv("SWR_TEST_OV_TAB"); if (t && *t) g_tab = atoi(t) % ntabs(); }   // test only: open on that tab
