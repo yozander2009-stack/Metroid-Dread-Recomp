@@ -22,8 +22,8 @@ static int g_npl;
 static PMutex g_plk;
 
 typedef struct { void* fn; void* user; char title[64]; } Cb;
-static Cb g_frame_cb[MAXCB], g_input_cb[MAXCB], g_exit_cb[MAXCB], g_tab_cb[MAXCB], g_hud_cb[MAXCB];
-static int g_nframe, g_ninput, g_nexit, g_ntab, g_nhud;
+static Cb g_frame_cb[MAXCB], g_input_cb[MAXCB], g_exit_cb[MAXCB], g_tab_cb[MAXCB], g_hud_cb[MAXCB], g_key_cb[MAXCB];
+static int g_nframe, g_ninput, g_nexit, g_ntab, g_nhud, g_nkey;
 static volatile int g_hud_kb;
 
 extern void* g_code_mod;
@@ -101,6 +101,7 @@ static void api_on_exit(SwrFn fn, void* u) { add_cb(g_exit_cb, &g_nexit, (void*)
 static void api_menu_tab(const char* title, SwrUiFn fn, void* u) { add_cb(g_tab_cb, &g_ntab, (void*)fn, u, title); }
 static void api_hud(SwrUiFn fn, void* u) { add_cb(g_hud_cb, &g_nhud, (void*)fn, u, 0); }
 static void api_hud_keyboard(int on) { g_hud_kb = on != 0; }
+static void api_on_key(SwrKeyFn fn, void* u) { add_cb(g_key_cb, &g_nkey, (void*)fn, u, 0); }
 extern void ov_notice(const char* text, float seconds);   /* dread_ui/ov.cpp (stub.c without the front end) */
 extern int ov_is_open(void);
 static int api_menu_is_open(void) { return ov_is_open(); }
@@ -151,6 +152,7 @@ static void load_one(const char* root, const char* mod, const char* file) {
     a->guest_mem = g_mem; a->hook = SLOTS[k].hook;
     a->on_frame = api_on_frame; a->on_input = api_on_input; a->on_exit = api_on_exit;
     a->menu_tab = api_menu_tab; a->hud = api_hud; a->notice = ov_notice; a->hud_keyboard = api_hud_keyboard; a->menu_is_open = api_menu_is_open;
+    a->on_key = api_on_key;
     p->lib = h; g_npl++;
     const char* msg = NULL;
     int r = init(a, SWR_PLUGIN_API_VERSION, &msg);
@@ -209,3 +211,5 @@ void plugin_tab_draw(int i, const SwrUi* ui) { if (i >= 0 && i < g_ntab) ((SwrUi
 int plugin_hud_count(void) { return g_nhud; }
 void plugin_hud_draw(const SwrUi* ui) { for (int i = 0; i < g_nhud; i++) ((SwrUiFn)g_hud_cb[i].fn)(ui, g_hud_cb[i].user); }
 int plugin_hud_keyboard(void) { return g_hud_kb; }
+/* for dread_ui/ov.cpp (window thread): a key pressed while the menu is closed; 1 = a plugin took it */
+int plugin_key(int key) { for (int i = 0; i < g_nkey; i++) if (((SwrKeyFn)g_key_cb[i].fn)(key, g_key_cb[i].user)) return 1; return 0; }
