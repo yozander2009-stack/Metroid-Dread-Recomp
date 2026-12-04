@@ -90,7 +90,7 @@ dialogs, menus, the map, tutorials, loading tips, the Samus menu and every langu
 | `{Sprites:Y }` | GUI_MAPMENU_LABEL_ICON_LIST (map menu, "ICON LIST") | a Y sprite inside the text | not redrawn, not seen yet: the map offers its icon list only once it has icons (Y is greyed out at the start of the game), and no sprite script in the RomFS is named `Sprites` |
 | `{Sprites:LOCKED }` | GUI_DIFSELECTOR_GAMEMODE_HARD_LOCKED (difficulty select) | a lock, not a button | nothing to do |
 | gui/textures/texturetext_*.bctex, other than texturetext_a | no GUI script names them | button pictures, unused | nothing to do |
-| system/video/**/*.webm | ability, story, loading, title and hologram videos | no button prompts (sampled every 2 s) | nothing to do |
+| system/video/**/*.webm | ability, story, loading, title and hologram videos | no button prompts in the 28 ability videos (the ones that show play, sampled every 2 s); the story, loading, title and hologram videos were not sampled | nothing to do |
 | "Hold - to skip" | the runtime's own prompt (gpu_gl.c skip prompt, snxvk hdr.c), skip_cutscenes | the game's - disc | redrawn: the button that now does -, as a disc (prompts_icon_rgba) |
 | Play screen and F1 menu | dread_ui (launcher_prompts) | the runtime's own prompts | upstream's own choice, unchanged |
 
