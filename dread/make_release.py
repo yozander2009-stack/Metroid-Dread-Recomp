@@ -140,6 +140,19 @@ def redist(name):
                      'release (github.com/libsdl-org/SDL/releases)' % (name, os.path.join(ROOT, 'redist')))
 
 
+MANIFEST_UPDATER = 1   # see update_files
+
+
+def player_file(r):
+    """a path (with '/') the installed game writes itself: never part of a release or an update
+    (fe_update.cpp player_file skips the same ones when it installs)"""
+    low = r.lower()
+    top = low.split('/')[0]
+    return (low.endswith(('.ini', '.log', '.hints')) or top.endswith(('_data', '_build')) or low.endswith('_code.dll')
+            or top in ('update_backup', 'update_tmp', 'shader_cache', 'captures', 'reports', 'save', 'mods', 'cheats')
+            or low in ('update_journal.txt', 'performance.txt', 'threads.txt', 'console.txt', 'presents.csv'))
+
+
 def update_files(out, version):
     """update-<version>.zip and update.txt for the release in OUT/Metroid Dread (also: make_release.py update)"""
     dst = os.path.join(out, 'Metroid Dread')
@@ -153,7 +166,12 @@ def update_files(out, version):
             continue
         for n in fn:
             if rel_dir == '.' and n == 'update.txt': continue   # the manifest itself
-            own.append(n if rel_dir == '.' else rel_dir + '/' + n)
+            r = n if rel_dir == '.' else rel_dir + '/' + n
+            # what the game or a player writes (settings, logs, saves, game code, shader caches): in an update it would
+            # replace every player's own. A release folder the game ran in is not a release
+            if player_file(r):
+                raise SystemExit('%s is in %s: the game ran in this folder. Make the release in a new folder.' % (r, dst))
+            own.append(r)
     own.sort()
     pkg = 'update-%s.zip' % version
     pz = os.path.join(out, pkg)
@@ -163,7 +181,11 @@ def update_files(out, version):
     def sha(f):
         with open(f, 'rb') as h:
             return hashlib.sha256(h.read()).hexdigest()
+    # docs/UPDATER.md: the line formats are frozen (updaters of 0.5.9 and later read them); 'updater N' is the lowest
+    # updater level that can install this release (UPDATER_LEVEL in fe_update.cpp). Raise it only for a release that
+    # plain file replacement can no longer install: older updaters skip the line and would install it anyway
     lines = ['# Metroid Dread PC update manifest (make_release.py)', 'version %s' % version, 'tag v%s' % version,
+             'updater %d' % MANIFEST_UPDATER,
              'package %s %s %d' % (pkg, sha(pz), os.path.getsize(pz))]
     for r in own:
         f = os.path.join(dst, r.replace('/', os.sep))
@@ -188,9 +210,13 @@ def update_files(out, version):
             f = os.path.join(dst, r.replace('/', os.sep))
             lines.append('xfile %s %d %s' % (sha(f), os.path.getsize(f), r))
         print('compiler: %s (%.1f MB, %d files)' % (xz, os.path.getsize(xz) / 2**20, len(xs)))
+    text = '\n'.join(lines) + '\n'
+    # updaters of 0.5.9 to 0.6.0 refuse a manifest over 1 MiB ("update information too large"): they could never update
+    if len(text.encode()) > 900 * 1024:
+        raise SystemExit('update.txt is %d KB: over the 900 KB limit that keeps 0.5.9-0.6.0 updaters working' % (len(text.encode()) >> 10))
     for f in (os.path.join(dst, 'update.txt'), os.path.join(out, 'update.txt')):
         with open(f, 'w', newline='\n') as h:
-            h.write('\n'.join(lines) + '\n')
+            h.write(text)
     print('update: %s (%.1f MB, %d files) + update.txt' % (pz, os.path.getsize(pz) / 2**20, len(own)))
 
 
