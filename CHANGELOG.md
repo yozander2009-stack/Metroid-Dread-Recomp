@@ -2,6 +2,24 @@
 
 Full notes for each version are on the [releases page](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases).
 
+## 0.6.1 (2026-12-04)
+
+### New
+- **Updater that keeps working**: after UPDATE the game restarts and rebuilds its code by itself; an update cut short
+  (closed game, power loss) is finished at the next start; a dropped download continues where it stopped; a damaged
+  download or a nearly full disk gives a clear message and changes nothing; REPAIR puts back missing files. Settings,
+  logs and saves are never replaced.
+- **Menus with a controller** (Play screen and in-game menu): left/right moves between side-by-side buttons, lists
+  wrap around, ZL/ZR page through long lists, holding left/right speeds up sliders; RESUME is now RETURN TO GAME and
+  + also returns to the game. Options are grouped the same way in both menus.
+- **Mouse buttons** can be bound in the keyboard map ([#95]).
+
+### Fixes
+- Game crash at start when a RomFS file can't be read: now a clear message saying which files ([#86]).
+- Native Vulkan: F11 / resizing the window no longer crashes with the FPS counter, FXAA, sharpening or HDR on.
+- Parries above 60 FPS: the hit pause stays at your frame cap (it dropped to 60); the E.M.M.I. slide still runs at 60.
+- Linux: the window is named "Metroid Dread" and groups with the game's icon.
+
 ## 0.6.0 (2026-11-27)
 
 ### New
@@ -146,3 +164,5 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 [#89]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/89
 [#91]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/91
 [#93]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/93
+[#86]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/86
+[#95]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/95

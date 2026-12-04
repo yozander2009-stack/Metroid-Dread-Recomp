@@ -396,6 +396,13 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
     int recreate = 0, hdr_used = 0;
     if (shown && (src || !game) && (g_vk.swapchain || (!tried && vk_swapchain_create(srgb)))) {
         PH(4);
+        { /* SWR: the present pass's image at the swapchain's size, made BEFORE this frame's command buffer is taken:
+             remaking it (a new size after F11 / a window resize) runs vk_finish, which would submit cb while show()
+             still records into it (crash in the driver at the next bound set) */
+            int vk_present_pass_wanted(void);
+            VkImage vk_hdr_mid(int srgb);
+            if (vk_present_pass_wanted()) (void)vk_hdr_mid(src ? is_srgb(src->f.vk) : 0);
+        }
         VkCommandBuffer cb = vk_cmd(); /* waits for this frame slot, so its acquire semaphore is free */
         PH(5);
         VkSemaphore acq = g_acquired[vk_frame_id() % VK_FRAMES];

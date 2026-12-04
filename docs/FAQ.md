@@ -20,6 +20,11 @@ choose the update as the update folder. This project doesn't explain how to dump
 Every file is checked against the 2.1.0 list. A mismatch means a different version, a dump without the update merged,
 or a damaged file: dump again.
 
+**The game says it can't read some game files, or closes at start.**
+Windows can't read files in `Metroid Dread_data\romfs`, often after the folder was moved or copied by another program
+([#86]). Check that your account can read the folder (Properties > Security), or copy your RomFS there again, then
+use **Advanced > Check game files and rebuild** on the Play screen.
+
 **How long does setup take, and how much space does it need?**
 A few minutes with the bundled Clang compiler (longer on older CPUs), and about 7 GB. It runs once; updates only
 recompile what changed.
@@ -61,7 +66,7 @@ Raise **Resolution** and turn on **Sharpening** (Graphics). TAA also adds light 
 some rooms end at the edge of the screen, where the extra width is black ([#19]).
 
 **HDR?**
-Experimental, Native Vulkan only (Graphics > HDR).
+Experimental, Native Vulkan only (Graphics > Renderer > HDR output).
 
 ## Controls
 
@@ -70,7 +75,11 @@ Any controller SDL2 knows works (Xbox, Switch Pro, Joy-Con, DualShock 4, DualSen
 **Controls** on the Play screen: pick player 1 there and try the buttons in the live tester.
 
 **Keyboard keys and mouse aim?**
-Every key can be rebound in **Controls > Keyboard**. Mouse aim is in Controls too.
+Every key can be rebound in **Controls > Keyboard and mouse**, and mouse buttons can be given any action there too. Mouse aim is in the same section.
+
+**How do I quit the game without Alt+F4?**
+Open the in-game menu (**F1**, **Esc**, or **Home / Guide** on a controller) and press **QUIT GAME** twice. See
+[In-game menu](../README.md#in-game-menu).
 
 **Xbox or PlayStation button prompts?**
 **Controls > Button icons:** Automatic matches your controller, or pick one. The icon packs are community mods,
@@ -90,8 +99,10 @@ and on/off. RomFS mods work. General ExeFS (code) mods do not; the supported Ran
 recompiled implementation.
 
 **Randovania randomizers?**
-Use a **Metroid Dread 2.1.0, single-player PKG** export and import the complete export folder or zip, including its
-ExeFS IPS patches, through **Mods & Texture Packs**. Rebuild the game code once after updating to a build with
+Step-by-step guide: [Randovania seeds](RANDOVANIA.md). Randovania's **Export Game** button makes an Exlaunch seed, which
+is not supported; export from Randovania's command line as the guide shows. Use a **Metroid Dread 2.1.0, single-player
+PKG** export and import the complete export folder or zip, including its ExeFS IPS patches, through
+**Mods & Texture Packs**. Rebuild the game code once after updating to a build with
 Randovania support. Pick the seed under **Mods & Texture Packs > Randovania** before starting, or in the in-game menu
 (**Gameplay > Randovania**), which restarts the game to switch. One seed runs at a time, and each seed has its own save
 files (`save/randovania/<seed>`), apart from the normal game's.
@@ -158,3 +169,4 @@ kept as `Metroid Dread.previous.log`.
 [#68]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/68
 [#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81
 [#85]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/85
+[#86]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/86
