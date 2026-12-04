@@ -46,7 +46,7 @@ extern "C" {
 #define SWR_PLUGIN_EXPORT __declspec(dllexport)
 #endif
 
-#define SWR_PLUGIN_API_VERSION 1
+#define SWR_PLUGIN_API_VERSION 2   /* 2: on_key */
 #define SWR_HAS(table, Type, field) ((table) && (table)->size >= offsetof(Type, field) + sizeof((table)->field))
 
 struct CPU;   /* cpu.h */
@@ -101,6 +101,11 @@ typedef void (*SwrUiFn)(const SwrUi* ui, void* user);
 typedef void (*SwrFn)(void* user);
 typedef int (*SwrPadFn)(SwrPad* pad, void* user);   /* return 1: the game sees no input this poll */
 
+/* keys (SwrKeyFn): letters and digits as their upper-case ASCII ("T" = 0x54), these for the rest */
+enum { SWR_KEY_TAB = 9, SWR_KEY_ENTER = 13, SWR_KEY_ESCAPE = 27, SWR_KEY_SPACE = 32, SWR_KEY_BACKSPACE = 8,
+       SWR_KEY_F1 = 0x101 /* .. SWR_KEY_F1 + 11 = F12 */ };
+typedef int (*SwrKeyFn)(int key, void* user);   /* return 1: the key is taken (the game and the runtime do not see it) */
+
 typedef struct SwrPluginApi {
     uint32_t size, version;     /* sizeof(SwrPluginApi) of the runtime, its SWR_PLUGIN_API_VERSION */
     const char* runtime_version;    /* "0.6.1" */
@@ -130,6 +135,11 @@ typedef struct SwrPluginApi {
     void (*notice)(const char* text, float seconds);   /* a short message at the bottom of the screen */
     void (*hud_keyboard)(int on);                  /* the HUD takes keyboard and controller (a chat line is open) */
     int  (*menu_is_open)(void);
+
+    /* version 2 (check with SWR_HAS(api, SwrPluginApi, on_key)) */
+    /* a key pressed on the keyboard while the menu is closed and the HUD does not have the keyboard (not repeats).
+       Called on the window thread: keep it short (set a flag). A taken key's typed character is dropped too. */
+    void (*on_key)(SwrKeyFn fn, void* user);
 } SwrPluginApi;
 
 typedef int (*SwrPluginInit)(const SwrPluginApi* api, uint32_t api_version, const char** message);

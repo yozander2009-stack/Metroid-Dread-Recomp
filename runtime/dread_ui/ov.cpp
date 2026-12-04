@@ -35,7 +35,7 @@ static int backend_gpu_amd(void) { return 0; }
 #endif
 extern "C" { int rando_scan(void); const char* rando_name(int); const char* rando_running(void); const char* rando_chosen(void); int rando_choose(const char*); void rando_restart(void); }   // runtime svc_fs.c / svc_launcher.c
 extern "C" { int plugin_tab_count(void); const char* plugin_tab_title(int); void plugin_tab_draw(int, const SwrUi*); int plugin_hud_count(void);
-             void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); }   // runtime plugin/plugin.c
+             void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); int plugin_key(int); }   // runtime plugin/plugin.c
 extern "C" { int amiibo_count(void); const char* amiibo_name(int); const char* amiibo_status(void); int amiibo_place(int); const char* amiibo_dir(void); void amiibo_rescan(void); }   // runtime amiibo.c
 
 extern "C" {
@@ -416,7 +416,18 @@ extern "C" int ov_wndproc(void* h, unsigned m, unsigned long long w, long long l
         }
         return 0;
     }
-    if (!g_q.open) return 0;
+    if (!g_q.open) {   // menu closed: plugins may take a key (SwrPluginApi.on_key), its typed character with it
+        static bool drop_char;
+        if (m == WM_CHAR && drop_char) { drop_char = false; return 1; }
+        if (m == WM_KEYDOWN && !(l & (1 << 30))) {
+            int k = 0;
+            if ((w >= 'A' && w <= 'Z') || (w >= '0' && w <= '9')) k = (int)w;
+            else if (w == VK_RETURN) k = SWR_KEY_ENTER; else if (w == VK_TAB) k = SWR_KEY_TAB; else if (w == VK_SPACE) k = SWR_KEY_SPACE;
+            else if (w == VK_BACK) k = SWR_KEY_BACKSPACE; else if (w >= VK_F2 && w <= VK_F12) k = SWR_KEY_F1 + (int)(w - VK_F1);
+            if (k && plugin_key(k)) { drop_char = true; return 1; }
+        }
+        return 0;
+    }
     switch (m) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN: ov_input_key(ovk_from_vk(w), 1); return 1;
     case WM_KEYUP: case WM_SYSKEYUP: ov_input_key(ovk_from_vk(w), 0); return 1;
