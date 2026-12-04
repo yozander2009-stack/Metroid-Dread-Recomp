@@ -20,6 +20,11 @@ choose the update as the update folder. This project doesn't explain how to dump
 Every file is checked against the 2.1.0 list. A mismatch means a different version, a dump without the update merged,
 or a damaged file: dump again.
 
+**The game says it can't read some game files, or closes at start.**
+Windows can't read files in `Metroid Dread_data\romfs`, often after the folder was moved or copied by another program
+([#86]). Check that your account can read the folder (Properties > Security), or copy your RomFS there again, then
+use **Advanced > Check game files and rebuild** on the Play screen.
+
 **How long does setup take, and how much space does it need?**
 A few minutes with the bundled Clang compiler (longer on older CPUs), and about 7 GB. It runs once; updates only
 recompile what changed.
@@ -158,3 +163,4 @@ kept as `Metroid Dread.previous.log`.
 [#68]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/68
 [#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81
 [#85]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/85
+[#86]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/86

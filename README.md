@@ -48,16 +48,17 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 ## Features
 
 - The whole game, from your own 2.1.0 copy, on Windows and Linux (Steam Deck included)
-- Frame rates of 60, 90, 120, 144, 240 or unlimited, with cutscenes and loading screens at your frame rate
+- Frame rates of 30, 40, 60, 90, 120, 144, 240 or unlimited, with cutscenes and loading screens at your frame rate
 - Resolution scaling, 16:10, 21:9 and 32:9 with a wider view (Hor+) instead of a stretched one
 - Two renderers: OpenGL and Native Vulkan
 - TAA, FXAA, NVIDIA DLAA (RTX, downloaded from NVIDIA when you ask for it), sharpening, anisotropic filtering up to
   16x, XeGTAO ambient occlusion, higher shadow resolution, HDR (experimental)
 - Any controller through SDL2, keyboard remapping, mouse aim, rumble and HD rumble (Switch Pro / Joy-Con, DualSense)
 - Xbox / PlayStation button prompts (community packs, fetched on request)
-- Skip any cutscene, built-in cheats and Atmosphere cheat files, virtual amiibo
+- Skip any cutscene, built-in cheats and Atmosphere cheat files, virtual amiibo, Randovania 2.1.0 seeds
 - Mods and texture packs (LayeredFS layout), 5.1 audio, Brazilian Portuguese fan translation
-- AUTO-SET picks settings for your PC; one-click updates with undo; Add to Steam
+- AUTO-SET picks settings for your PC; one-click updates with undo and repair; Add to Steam
+- Play screen and in-game menu fully usable with a controller
 - One button to make a bug report with your logs and system info
 
 ## Get started
@@ -76,7 +77,8 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
    in-game menu.
 
 **Updating:** the Play screen offers **UPDATE** when a new release is out. Only changed files are downloaded and checked
-before anything is replaced; **UNDO** goes back. Saves, settings and mods are never touched.
+before anything is replaced; the game then rebuilds its code if needed and restarts by itself. An update cut short is
+finished at the next start, and **UNDO** goes back. Saves, settings and mods are never touched.
 
 ## Saves
 
