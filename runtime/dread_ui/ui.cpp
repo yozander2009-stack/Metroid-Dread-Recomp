@@ -609,6 +609,8 @@ static std::vector<Opt> build_options() {
     C("button_icons", "Input", "Controls", "Button icons", LIVE_RESTART, "auto",
       {{"auto", "Automatic"}, {"switch", "Switch (original)"}, {"xbox", "Xbox"}, {"ps4", "PlayStation 4"}, {"ps5", "PlayStation 5"}},
       "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals.");
+    B("live_button_icons", "Input", "Controls", "Draw the button icons live", LIVE_YES, "0",
+      "The runtime redraws the game's own button icons as you play, with no icon pack: Automatic follows the controller in use and switches when you change controllers. Unknown controllers get Xbox icons.");
     C("audio_channels", "Audio", "Audio", "Speakers", LIVE_RESTART, "stereo", {{"stereo", "Stereo"}, {"5.1", "5.1 surround"}},
       "5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down.");
     C("menu_buttons", "Input", "Controls", "Confirm / back in menus", LIVE_YES, "game", {{"game", "As in the game (A right, B bottom)"}, {"swap", "Swapped (confirm on the bottom button)"}},

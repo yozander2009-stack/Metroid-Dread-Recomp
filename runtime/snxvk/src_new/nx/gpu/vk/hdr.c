@@ -260,6 +260,15 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     int peak = g_opt_hdr_peak > 0 ? g_opt_hdr_peak : backend_hdr_peak_nits();
     if (peak <= 0) peak = 400;
+    { /* SWR: live button icons changed: compose the prompt again (same size) and upload it again */
+        extern unsigned prompts_generation(void); static unsigned gen; unsigned g = prompts_generation();
+        if (g != gen && g_ovl_state == 2) {
+            u8* px = NULL; int w, h, tw;
+            if (skip_prompt_rgba(&px, &w, &h, &tw) && w == g_ovl_w && h == g_ovl_h) { free(g_ovl_px); g_ovl_px = px; g_ovl_tw = tw; g_ovl_state = 1; }
+            else free(px);
+        }
+        gen = g;
+    }
     int paper = g_opt_hdr_paper > 0 ? g_opt_hdr_paper : 200;
     struct {
         float paper, peak, mode, aa, out_srgb, knee;
@@ -272,7 +281,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
         u8* dst = vk_stage(n, 16, &sb, &so);
         if (dst) {
             memcpy(dst, g_ovl_px, n);
-            vk_barrier(cb, g_ovl, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+            vk_barrier(cb, g_ovl, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
                        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
             VkBufferImageCopy cp = {.bufferOffset = so, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
                                     .imageExtent = {(u32)g_ovl_w, (u32)g_ovl_h, 1}};

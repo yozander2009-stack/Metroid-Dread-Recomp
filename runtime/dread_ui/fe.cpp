@@ -790,6 +790,7 @@ static void page_controls() {
 #endif
     section("BUTTON ICONS");
     draw_opt("button_icons");
+    draw_opt("live_button_icons");
     for (int i = 0; i < 3; i++) {
         const IconPack& k = ICON_PACKS[i];
         bool have = icon_pack_installed(i);

@@ -135,6 +135,18 @@ static void sdl_load(void){
 static int sdl_family(int i){
   int t= sdl_gctype? sdl_gctype(i) : 0;   /* SDL_GameControllerType: 1/2 Xbox, 3 PS3, 4 PS4, 5 Switch Pro, 7 PS5, 11-13 Joy-Con */
   return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
+static int g_live_family;   /* the kind of the SDL pad that last sent input (sdl_poll), 0 before any */
+/* live button icons (prompts.c): the pad that last sent input, else player 1's; XInput pads are Xbox */
+int backend_pad_family_live(void){
+  if(g_live_family) return g_live_family;
+  if(sdl_ok && sdl_npad && sdl_gcgettype){ int t=sdl_gcgettype(sdl_pad[0]); return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
+  if(xget){ XST s; if(xget(0,&s)==0) return 1; }
+  return 0; }
+/* a pad with a button down or a stick out of its dead zone is the one that last sent input (live button icons) */
+static void pad_seen(SDLGC g){
+  int on=0; for(int k=0;k<15 && !on;k++) on=sdl_gcbutton(g,k);
+  for(int k=0;k<6 && !on;k++) on= abs(sdl_gcaxis(g,k))>12000;
+  if(on){ int t= sdl_gcgettype? sdl_gcgettype(g) : 0; g_live_family= t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; } }
 int backend_pad_family(void){
   extern int g_opt_ctrl_index; sdl_load(); xinput_load();
   if(sdl_ok){ sdl_pump(); int n=sdl_numjoy(), k=0;
@@ -163,7 +175,7 @@ static int sdl_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   sdl_gcupdate();
   extern int g_opt_ctrl_index, g_opt_deadzone;
   int first= g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0, last= g_opt_ctrl_index>0? g_opt_ctrl_index : sdl_npad;
-  for(int i=first;i<last && i<sdl_npad;i++){ SDLGC g=sdl_pad[i];
+  for(int i=first;i<last && i<sdl_npad;i++){ SDLGC g=sdl_pad[i]; pad_seen(g);
     /* SDL: 0 A(south) 1 B(east) 2 X(west) 3 Y(north) 4 back 5 guide 6 start 7 lstick 8 rstick 9 lb 10 rb 11 up 12 down 13 left 14 right */
     if(sdl_gcbutton(g,1)) *b|=1<<0; if(sdl_gcbutton(g,0)) *b|=1<<1; if(sdl_gcbutton(g,3)) *b|=1<<2; if(sdl_gcbutton(g,2)) *b|=1<<3;
     if(sdl_gcbutton(g,7)) *b|=1<<4; if(sdl_gcbutton(g,8)) *b|=1<<5; if(sdl_gcbutton(g,9)) *b|=1<<6; if(sdl_gcbutton(g,10)) *b|=1<<7;
