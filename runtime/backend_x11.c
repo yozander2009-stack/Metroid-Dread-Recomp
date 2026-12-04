@@ -281,9 +281,12 @@ static void xi_event(XEvent* e){
    pointer in the window while it aims, as ClipCursor on Windows. With mouse_aim_toggle a press of it turns aiming on
    or off: a touchpad can't hold a button while the finger moves */
 extern int mouse_aim_button(void);
+static u64 keymap_vk(int vk); static const int MB_VK[5]; static u64 g_kb_mtap;   /* keyboard_map, below */
 static void mouse_button(unsigned bt, int down){
   int bit= bt==1? 1 : bt==3? 2 : bt==2? 4 : bt==8? 8 : bt==9? 16 : 0; if(!bit) return;
   g_mbtn= down? g_mbtn|bit : g_mbtn&~bit; if(down) g_mtap|=bit;
+  { int vk= MB_VK[bit==1?0:bit==2?1:bit==4?2:bit==8?3:4];   /* a mouse button set in keyboard_map acts like that key */
+    if(down){ if(!ov_is_open()){ keys_held|=keymap_vk(vk); g_kb_mtap|=keymap_vk(vk); } } else keys_held&=~keymap_vk(vk); }
   extern int g_opt_mouse_aim, g_opt_mouse_toggle;
   if(!(bit&mouse_aim_button()) || !g_opt_mouse_aim || ov_is_open()) return;
   if(g_opt_mouse_toggle){ if(!down) return; g_aim_on=!g_aim_on; }
@@ -291,7 +294,7 @@ static void mouse_button(unsigned bt, int down){
   else XUngrabPointer(dpy,CurrentTime); }
 
 void video_init(const char* title){
-  snprintf(g_title,sizeof g_title,"%s - SwitchRecomp  (F1 help)",title);
+  snprintf(g_title,sizeof g_title,"%s",title);   /* same window name as on Windows */
   XInitThreads();
   /* let Mesa run its own glthread so driver work isn't on our GPU thread (Deck, AMD/Intel on Linux) */
   if(!getenv("SWR_NO_GLTHREAD")) setenv("mesa_glthread","true",0);
@@ -305,7 +308,7 @@ void video_init(const char* title){
   swa.event_mask=KeyPressMask|KeyReleaseMask|StructureNotifyMask|FocusChangeMask|ButtonPressMask|ButtonReleaseMask|PointerMotionMask;   /* the mouse / touch: the in-game menu */
   win=XCreateWindow(dpy,RootWindow(dpy,vi->screen),0,0,g_ww,g_wh,0,vi->depth,InputOutput,vi->visual,CWColormap|CWEventMask|CWBackPixel,&swa);
   XStoreName(dpy,win,g_title);
-  { XClassHint ch={(char*)"switchrecomp",(char*)"SwitchRecomp"}; XSetClassHint(dpy,win,&ch); }
+  { XClassHint ch={(char*)"metroid-dread",(char*)"MetroidDread"}; XSetClassHint(dpy,win,&ch); }   /* = StartupWMClass in metroid-dread.desktop */
   wm_delete=XInternAtom(dpy,"WM_DELETE_WINDOW",False); XSetWMProtocols(dpy,win,&wm_delete,1);
   a_state=XInternAtom(dpy,"_NET_WM_STATE",False); a_fs=XInternAtom(dpy,"_NET_WM_STATE_FULLSCREEN",False);
   { static char none[8]; XColor black; memset(&black,0,sizeof black);
@@ -391,7 +394,7 @@ void video_present_rgba(const u32* px, int w, int h, int stride){ extern void gp
    and the F keys are handled before this table. The default is backend_win32.c's (KP Enter is Enter there too) */
 extern char g_opt_kb_map[256];
 static const char KB_DEFAULT[]="88+32,90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";
-static u64 keymap(KeySym ks){
+static u64 keymap_vk(int vk){   /* by Windows key code: the mouse buttons are 1, 2, 4, 5, 6 there too (#95) */
   static u64 t[256]; static char built[256]; static int ready;
   if(!ready || strcmp(built,g_opt_kb_map)){
     u64 n[256]; memset(n,0,sizeof n); int ok=1;
@@ -410,7 +413,12 @@ static u64 keymap(KeySym ks){
     }
     memcpy(t,n,sizeof t); snprintf(built,sizeof built,"%s",g_opt_kb_map); ready=1;
   }
-  return t[x11_vk(ks)&255]; }
+  return t[vk&255]; }
+static u64 keymap(KeySym ks){ return keymap_vk(x11_vk(ks)); }
+/* mouse buttons in keyboard_map (#95), bits as g_mbtn (1 left 2 right 4 middle 8 back 16 forward); a quick click still
+   lasts one poll (g_kb_mtap) */
+static const int MB_VK[5]={1,2,4,5,6};
+static int kb_mouse_mask(void){ int m=0; for(int i=0;i<5;i++) if(keymap_vk(MB_VK[i])) m|=1<<i; return m; }
 
 /* one-shot keys act on the first press only, not on auto-repeat */
 static int key_once(KeySym k, int down){
@@ -512,7 +520,7 @@ static void mouse_map(void){
   const char* p=g_opt_mouse_buttons;
   for(int i=0;i<5;i++){ char t[16]; int k=0; while(*p==' ') p++; while(*p && *p!=',' && k<15) t[k++]=(char)tolower((unsigned char)*p++); t[k]=0; if(*p==',') p++;
     g_mb_bit[i]=-1; for(size_t j=0;j<sizeof N/sizeof *N;j++) if(!strcmp(t,N[j].n)) g_mb_bit[i]=N[j].bit; } }
-int mouse_aim_button(void){ mouse_map(); int m=0; for(int i=0;i<5;i++) if(g_mb_bit[i]==6) m|=1<<i; return m; }   /* the mouse buttons set to l */
+int mouse_aim_button(void){ mouse_map(); int m=0; for(int i=0;i<5;i++) if(g_mb_bit[i]==6) m|=1<<i; return m&~kb_mouse_mask(); }   /* the mouse buttons set to l (not ones keyboard_map uses) */
 /* test only: SWR_TEST_MOUSE="FRAME:DX,DY,BUTTONS;..." adds that movement at that guest frame and holds those buttons
    (hex, 1 left 2 right 4 middle) from there to the next entry */
 static void mouse_test(double* dx, double* dy, int* btn){
@@ -527,6 +535,7 @@ static void mouse_apply(u64* b, i32* lx, i32* ly){
   double dx=g_mdx, dy=g_mdy; int btn=g_mbtn|g_mtap; g_mdx=g_mdy=0; g_mtap=0;   /* a tap holds its button for one poll */
   static float vx, vy; static int was;
   mouse_test(&dx,&dy,&btn);
+  btn&=~kb_mouse_mask();   /* those act as keys (mouse_button) */
   if(!g_opt_mouse_aim){ was=0; return; }
   mouse_map();
   if(g_opt_mouse_toggle){ btn&=~mouse_aim_button(); if(g_aim_on) btn|=mouse_aim_button(); }   /* l held while aiming is on */
@@ -558,7 +567,7 @@ void video_poll(void){
     else if(e.type==FocusOut){ keys_held=0; g_mbtn=g_mtap=g_aim_on=0; g_mdx=g_mdy=0; g_focus=0; g_mlast=0; XUngrabPointer(dpy,CurrentTime); }
     else if(e.type==ConfigureNotify){ g_ww=e.xconfigure.width>0? e.xconfigure.width : 1; g_wh=e.xconfigure.height>0? e.xconfigure.height : 1; }
     else if(e.type==ClientMessage && (Atom)e.xclient.data.l[0]==wm_delete){ LOG("window: closed by the user\n"); g_quit=1; } }
-  u64 k=keys_held, b=0;
+  u64 k=keys_held|g_kb_mtap, b=0; g_kb_mtap=0;
   i32 lx=axis(k,40,42), ly=axis(k,43,41), rx=axis(k,44,46), ry=axis(k,47,45);
   pad_poll(&b,&lx,&ly,&rx,&ry);
   u64 phys=b; i32 plx=lx, ply=ly; b&=~(1ull<<30);

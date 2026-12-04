@@ -12,7 +12,7 @@
 #define FS_EXISTS   RC(2,2)
 
 /* ============================================================ RomFS virtual */
-typedef struct { char* path; u64 off, size; int logged; } RFile;
+typedef struct { char* path; u64 off, size; int logged, failed; } RFile;
 static size_t g_romdir_len;
 static RFile* rfiles; static int nrfiles, caprfiles;
 static u8* rmeta; static u64 rmeta_size;        /* header + tables sit at the start of the image */
@@ -246,6 +246,45 @@ static void romfs_apply_mods(void){
   for(int i=0;i<n;i++){ if(!icon_pack(names[i]) && !lang_pack(names[i])) romfs_apply_mod(root,names[i]); free(names[i]); }
   free(names); icon_pack_apply(root); lang_pack_apply(root); }
 
+/* #86: a RomFS file that can't be read reaches the game as zeros (romfs_read). The first one it parses at boot,
+   system/files.toc (u32 count, then 12-byte entries), then crashes it: count 0 makes F_808A688 index entry -1. When
+   that file can't be opened, can't be read or starts with zeros, say so and why instead of crashing, with how many
+   other files are affected (one damaged file, or the whole folder: permissions, a broken copy). Dread's RomFS only */
+static void romfs_check(void){
+  int t=-1;
+  for(int i=0;i<nfn;i++){ int p=fn[i].parent;
+    if(p>0 && !dn[p].parent && !strcmp(dn[p].name,"system") && !strcmp(fn[i].name,"files.toc")){ t=i; break; } }
+  if(t<0) return;
+  char why[256]=""; u32 count=0; errno=0;
+  FILE* f=fopen(fn[t].host,"rb");
+  if(!f) snprintf(why,sizeof why,"can't be opened (%s)",strerror(errno));
+  else { size_t got=fread(&count,1,4,f);
+    if(got!=4) snprintf(why,sizeof why,"can't be read (%s)",ferror(f)? strerror(errno) : "it is too short");
+    else if(!count) snprintf(why,sizeof why,"is damaged (it starts with zeros)");
+    fclose(f); }
+  if(!getenv("SWR_TEST_ROMFS_CHECK") && !why[0]) return;   /* test: the count below on a good RomFS */
+  int closed=0, zero=0, files=0;
+  for(int i=0;i<nfn;i++){ if(!fn[i].size) continue; files++;
+    FILE* g=fopen(fn[i].host,"rb"); if(!g){ closed++; continue; }
+    u8 h[16]; size_t n=fread(h,1,sizeof h,g); fclose(g);
+    int z=1; for(size_t k=0;k<n;k++) if(h[k]){ z=0; break; }
+    if(!n || z) zero++; }
+  LOG("romfs: check of system/files.toc: %s; of %d files %d can't be opened, %d can't be read or start with zeros\n",
+      why[0]? why : "fine",files,closed,zero);
+  if(!why[0]) return;
+  char shown[1024]; snprintf(shown,sizeof shown,"%s",fn[t].host? fn[t].host : "");
+#if defined(_WIN32)
+  for(char* s=shown;*s;s++) if(*s=='/') *s='\\';   /* one kind of slash in the message */
+#endif
+  fatal("The game's data can't be used: the RomFS file system/files.toc %s.\n\n"
+        "%d of the %d RomFS files can't be opened, %d can't be read or start with zeros.\n\n"
+        "File: %.900s\n\n"
+        "Copy the RomFS of your own copy of the game into the game's romfs folder again, then on the Play screen use "
+        "Advanced > Check game files and rebuild. If the folder came from another drive or PC, check that your "
+        "user account may read it (on Windows: the folder's Properties > Security).",
+        why,closed,files,zero,shown);
+}
+
 static void romfs_build(const char* dir){
   add_dir("",0); dn[0].parent=0; g_romdir_len=strlen(dir);
   scan(dir,0);
@@ -280,6 +319,7 @@ static void romfs_build(const char* dir){
   rtotal=rdata_off+data;
   qsort(rfiles,nrfiles,sizeof(RFile),rf_cmp);
   LOG("RomFS: %d folders, %d files, %.1f MB\n",ndn,nfn,(double)rtotal/1048576.0);
+  romfs_check();
 }
 
 void romfs_init(void){
@@ -374,7 +414,9 @@ int romfs_read(u64 off, void* dst, u64 size){
     { extern void vp9_note_file(const char* path); vp9_note_file(f->path); }   /* VP9 video: which .webm is the game reading */
     if(!__atomic_exchange_n(&f->logged,1,__ATOMIC_RELAXED)){ LOGV("romfs: %s (%.1f KB)\n",f->path+g_romdir_len,(double)f->size/1024.0); }
     last_path=f->path;ROpen*file=rf_acquire(f->path);
-    if(!file->f || plat_pread(file->f,d,n,off-f->off)<(int)n){memset(d,0,n);}
+    if(!file->f || plat_pread(file->f,d,n,off-f->off)<(int)n){memset(d,0,n);
+      if(!__atomic_exchange_n(&f->failed,1,__ATOMIC_RELAXED))   /* the game gets zeros: say which file (#86) */
+        LOG("romfs: %s can't be %s: the game got zeros in its place\n",f->path+g_romdir_len,file->f? "read" : "opened");}
     rf_release(file);
     glyph_inf(f->path,off-f->off,d,n);   /* the infinity sign for the infinite-ammo HUD */
     { extern void prompts_note_file(const char*); prompts_note_file(f->path); }   /* live button icons (prompts.c) */
