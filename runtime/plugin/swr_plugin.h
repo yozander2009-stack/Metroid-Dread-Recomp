@@ -95,6 +95,9 @@ typedef struct SwrUi {
     /* a one-line text field on the HUD (chat): drawn at x,y, width w; takes the keyboard while focused.
        Returns 1 when Enter was pressed, -1 when Esc was pressed (the field loses focus either way) */
     int  (*input_line)(const char* id, float x, float y, float w, char* buf, int buf_size, int focus);
+    /* (added in API 2, check with SWR_HAS) text turned 90 degrees counter-clockwise, read bottom to top: x,y is its
+       bottom-left corner on screen (the text runs up from y, its letters' tops face left; it takes size px across) */
+    void (*text_up)(float x, float y, float size, uint32_t color, const char* text);
 } SwrUi;
 
 typedef void (*SwrUiFn)(const SwrUi* ui, void* user);

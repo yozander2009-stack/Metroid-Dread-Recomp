@@ -27,6 +27,9 @@
 #include "imgui_impl_opengl3.h"
 #include "ui.h"
 #include "../plugin/swr_plugin.h"
+void osk_input_was_pad(bool pad);                       // osk.cpp
+void osk_field(const char* label, const char* text);
+
 extern "C" { int cheats_count(void); const char* cheats_name(int); int cheats_is_on(int); int cheats_is_master(int); int cheats_is_builtin(int); int cheats_kind(int); void cheats_set(int, int); }   // runtime cheats.c
 #ifdef _WIN32
 extern "C" int backend_gpu_amd(void);   // backend_win32.c
@@ -170,6 +173,7 @@ int s_row_input(const char* id, const char* label, char* buf, int n, int filter)
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(0, 0, 0, 0));
     ImGui::SetNextItemWidth(b.x - a.x - S(20));
     bool enter = ImGui::InputText(id, buf, (size_t)n, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCharFilter, swr_filter, (void*)(intptr_t)filter);
+    osk_field(label, buf);
     bool act = ImGui::IsItemActive(), hov = ImGui::IsItemHovered();
     ImGui::PopStyleColor(3);
     if (act || hov) chamfer_rect(dl, a, b, S(5), IM_COL32(0, 0, 0, 0), act ? C_CYAN : C_CYAN_DIM, 1);
@@ -189,6 +193,13 @@ void s_rect_line(float x0, float y0, float x1, float y1, uint32_t c, float r, fl
 void s_chamfer(float x0, float y0, float x1, float y1, float cut, uint32_t f, uint32_t b) { chamfer_rect(swr_dl(), {x0, y0}, {x1, y1}, cut, f, b, 1); }
 void s_text(float x, float y, float size, uint32_t c, const char* t) { swr_dl()->AddText(ImGui::GetFont(), size, {x, y}, c, t); }
 void s_text_size(float size, const char* t, float* w, float* h) { ImVec2 s = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, t); if (w) *w = s.x; if (h) *h = s.y; }
+void s_text_up(float x, float y, float size, uint32_t c, const char* t) {
+    ImDrawList* dl = swr_dl(); int i0 = dl->VtxBuffer.Size;
+    dl->PushClipRectFullScreen();
+    dl->AddText(ImGui::GetFont(), size, {0, 0}, c, t);   // drawn at the origin, then turned: (px, py) -> (x + py, y - px)
+    dl->PopClipRect();
+    for (int i = i0; i < dl->VtxBuffer.Size; i++) { ImVec2& p = dl->VtxBuffer[i].pos; p = {x + p.y, y - p.x}; }
+}
 int s_input_line(const char* id, float x, float y, float w, char* buf, int n, int focus) {
     float h = S(42);
     chamfer_rect(ImGui::GetBackgroundDrawList(), {x, y}, {x + w, y + h}, S(8), IM_COL32(5, 10, 19, 235), C_CYAN, 1);   // under the field's text
@@ -199,6 +210,7 @@ int s_input_line(const char* id, float x, float y, float w, char* buf, int n, in
     ImGui::SetCursorPosY((h - ImGui::GetFrameHeight()) / 2);
     ImGui::SetNextItemWidth(-1);
     bool enter = ImGui::InputText(fmt("##in_%s", id).c_str(), buf, (size_t)n, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCharFilter, swr_filter, (void*)(intptr_t)SWR_INPUT_ANY);
+    osk_field("Message", buf);
     bool esc = !enter && ImGui::IsItemDeactivated();   // Esc, or a click elsewhere: the line is given up
     ImGui::PopStyleColor(3);
     ImGui::End();
@@ -210,7 +222,7 @@ SwrUi swr_ui(float W, float H) {
     u.section = s_section; u.row_bool = s_row_bool; u.row_choice = s_row_choice; u.row_slider = s_row_slider; u.row_button = s_row_button;
     u.row_text = s_row_text; u.row_input = s_row_input; u.help_text = s_help; u.warn_text = s_warn;
     u.color = s_color; u.rect = s_rect; u.rect_line = s_rect_line; u.chamfer = s_chamfer; u.text = s_text; u.text_size = s_text_size;
-    u.input_line = s_input_line;
+    u.input_line = s_input_line; u.text_up = s_text_up;
     return u;
 }
 float g_W = 1, g_H = 1;   // this frame's screen size (tab_content has no arguments)
@@ -396,8 +408,8 @@ extern "C" void ov_escape(void) { Lock k; g_q.want_toggle = true; }
 static bool hud_kb() { return !g_q.open && plugin_hud_keyboard(); }
 extern "C" void ov_input_key(int ovk, int down) { if ((!g_q.open && !hud_kb()) || !ovk) return; Lock k; g_q.ev.push_back({0, ovk, down != 0}); }
 extern "C" void ov_input_char(unsigned c) { if (!g_q.open && !hud_kb()) return; Lock k; g_q.ev.push_back({1, (int)c, 0}); }
-extern "C" void ov_input_mouse(float x, float y) { if (!g_q.open) return; Lock k; g_q.ev.push_back({2, 0, 0, x, y}); }
-extern "C" void ov_input_button(int b, int down) { if (!g_q.open) return; Lock k; g_q.ev.push_back({3, b, down != 0}); }
+extern "C" void ov_input_mouse(float x, float y) { if (!g_q.open && !hud_kb()) return; Lock k; g_q.ev.push_back({2, 0, 0, x, y}); }
+extern "C" void ov_input_button(int b, int down) { if (!g_q.open && !hud_kb()) return; Lock k; g_q.ev.push_back({3, b, down != 0}); }
 extern "C" void ov_input_wheel(float dy) { if (!g_q.open) return; Lock k; g_q.ev.push_back({4, 0, 0, 0, dy}); }
 #ifdef _WIN32
 static int ovk_from_vk(unsigned long long w) {
@@ -409,6 +421,7 @@ static int ovk_from_vk(unsigned long long w) {
 }
 extern "C" int ov_wndproc(void* h, unsigned m, unsigned long long w, long long l) {
     (void)h;
+    if (m == WM_KEYDOWN || m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN) osk_input_was_pad(false);   // typing or clicking: no on-screen keyboard
     if (m == WM_KEYDOWN && w == VK_F1 && !(l & (1 << 30))) { ov_input_toggle(); return 1; }
     if (hud_kb()) {   // a plugin's HUD text field (chat) has the keyboard and the mouse
         switch (m) {
@@ -456,6 +469,7 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     if (sc == "home" && (pressed >> 30 & 1)) toggle = true;
     if (sc == "minus_plus" && (phys >> 10 & 1) && (phys >> 11 & 1) && ((pressed >> 10 & 1) || (pressed >> 11 & 1))) toggle = true;
     if (sc == "l3_r3") { bool both = (phys >> 4 & 1) && (phys >> 5 & 1); if (both) { if (!g_hold_t0) g_hold_t0 = now; else if (g_hold_t0 > 0 && now - g_hold_t0 >= 1.0) { toggle = true; g_hold_t0 = -1; } } else g_hold_t0 = 0; }
+    if (pressed || lx * lx + ly * ly > 16000 * 16000) osk_input_was_pad(true);   // a controller: text fields bring the on-screen keyboard
     g_prev_phys = phys;
     bool open;
     // buttons held when the menu opened (the shortcut itself) are ignored until released: with "- and +" the menu's
