@@ -57,6 +57,41 @@ int cutscene_skippable_now(void){
   return GP(pl)[116] && gr32(pl+1200)==2;
 }
 static void env_switch(const char* name, int on);
+static u64 g_t0;
+/* Start in the newest save ([Launcher] continue=1, --continue). The game patch in code_154.c (dread_v210_patches.json)
+   makes the calls the file select makes once the main menu shows its title: LoadProfile, the menu to its file menu,
+   LoadGame "savedata" (CONTINUE), in one frame, so no menu is drawn. The runtime picks the file: the profile folder
+   whose files were written last (the save files hold no date), in the folder the game uses (a Randovania seed's own one
+   when a seed runs), and writes it into the game code's swr_continue_slot. swr_continue_step comes back: 1 profile
+   loading, 2 game loading, -1 failed. A file that does not start within 30 s is given up: the title stays as usual */
+int g_opt_continue=0;
+static volatile int* g_cont_slot; static volatile int* g_cont_step; static u64 g_cont_t0; static int g_cont_seen;
+static int continue_newest_slot(void){
+  int best=-1; long long bt=0; char base[1300]; extern const char* rando_running(void); const char* seed=rando_running();
+  if(seed[0]) snprintf(base,sizeof base,"%ssave/randovania/%s/user",g_datadir,seed); else snprintf(base,sizeof base,"%ssave/user",g_datadir);
+  for(int s=0;s<3;s++){ static const char* const F[]={"pkprfl.bmssv","common.bmssv","samus.bmssv"};
+    for(int i=0;i<3;i++){ char p[1400]; struct stat st; snprintf(p,sizeof p,"%s/profile%d/%s",base,s,F[i]);
+      if(!stat(p,&st) && (best<0 || (long long)st.st_mtime>bt)){ best=s; bt=(long long)st.st_mtime; } } }
+  return best; }
+static void continue_setup(void){   /* after the game code and the RomFS mods are loaded, before the game starts */
+  if(!g_opt_continue) return;
+  extern void* g_code_mod;
+  g_cont_slot= g_code_mod? (volatile int*)plat_dl_sym(g_code_mod,"swr_continue_slot") : NULL;
+  g_cont_step= g_code_mod? (volatile int*)plat_dl_sym(g_code_mod,"swr_continue_step") : NULL;
+  if(!g_cont_slot || !g_cont_step){ WARN("continue: needs the game code rebuilt (PLAY on the Play screen does it)\n"); return; }
+  int slot=continue_newest_slot();
+  if(slot<0){ LOG("continue: no save file: the game starts as usual\n"); return; }
+  *g_cont_slot=slot; g_cont_t0=plat_ns(); LOG("continue: file %02d, the newest save\n",slot+1); }
+static void continue_poll(void){   /* 60 Hz loop: what the patch did, and when */
+  extern int swr_scenario_seen(void);
+  if(!g_cont_slot || *g_cont_slot<0) return;
+  int st=*g_cont_step; double t=(double)(plat_ns()-g_t0)/1e9;
+  if(st!=g_cont_seen){ g_cont_seen=st;
+    if(st==1) LOG("continue: file %02d loading (%.1f s after start)\n",*g_cont_slot+1,t);
+    else if(st==2) LOG("continue: game loading (%.1f s after start)\n",t);
+    else if(st<0){ WARN("continue: the game did not take the call: the title stays\n"); *g_cont_slot=-1; return; } }
+  if(st==2 && swr_scenario_seen()){ LOG("continue: playing, %.1f s after start\n",t); *g_cont_slot=-1; return; }
+  if(st<2 && plat_ns()-g_cont_t0>30000000000ull){ WARN("continue: no main menu title in 30 s: the game starts as usual\n"); *g_cont_slot=-1; } }
 u64 skip_hold_filter(u64 b){   /* Switch button bits: 10 = +, 11 = - */
   static u64 held_since, seq, tap; static int done, intro_req;
   const u64 PLUS=1ull<<10, MINUS=1ull<<11, HOLD=700000000ull;
@@ -150,7 +185,6 @@ static void rt_undef(CPU* c, u64 pc, u32 w){
   save_hints(); fatal("Unsupported instruction %08x at %llx",w,(unsigned long long)pc); }
 
 static void rt_brk(CPU* c, u64 pc, u32 imm){ WARN("\nBRK #%u at %llx\n",imm,(unsigned long long)pc); c->pc=pc; kernel_dump_regs(c); save_hints(); fatal("The game executed BRK at %llx",(unsigned long long)pc); }
-static u64 g_t0;
 
 u64 g_t0_ns(void){ return g_t0; }
 /* guest clock. Normally == real time. In smooth recording mode (F7) it runs slower than real time so that
@@ -403,6 +437,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"dlss")){ extern int snxvk_dlss_mode; snxvk_dlss_mode=atoi(v); }   /* native Vulkan: snxvk dlss.c; OpenGL: dlss_gl.c + gpu_gl.c dlg_* */
     else if(!strcmp(k,"texture_threads")){ g_opt_tex_threads=atoi(v); if(g_opt_tex_threads<0) g_opt_tex_threads=0; if(g_opt_tex_threads>16) g_opt_tex_threads=16; }
     else if(!strcmp(k,"fast_forward")) g_opt_ff=atoi(v);
+    else if(!strcmp(k,"continue")) g_opt_continue=atoi(v)!=0;   /* continue_setup, read at start */
     else if(!strcmp(k,"fast_forward_speed")){ g_opt_ff_speed=atoi(v); if(g_opt_ff_speed<2) g_opt_ff_speed=2; if(g_opt_ff_speed>8) g_opt_ff_speed=8; }
     else if(!strcmp(k,"volume")){ g_opt_volume=atoi(v); if(g_opt_volume<0) g_opt_volume=0; if(g_opt_volume>200) g_opt_volume=200; }
     else if(!strcmp(k,"heap_max_mb")){ extern u64 g_heap_max; g_heap_max=(u64)atoi(v)<<20; }
@@ -510,6 +545,7 @@ static const IniOpt INI_LAUNCHER[]={
   {"loading_60fps","1","1 = draw elevator, train and loading screens at 60 FPS (the game draws them at 30)"},
   {"cutscenes_60fps","1","1 = cutscenes at the frame-rate limit (port of theboy181's 60fps patch for Dread v2.1.0);\n;   0 = the game's own 30 FPS"},
   {"skip_launcher","0","1 = start the game directly, without the Play screen"},
+  {"continue","0","1 = start in the newest save: no title, no menu (--continue for one start). Applies on the next start"},
   {"menu_shortcut","home","Controller button that opens the in-game menu (F1 on the keyboard always works):\n;   home = Home / Guide / PS button, minus_plus = - and + together, l3_r3 = both stick clicks held 1 second"},
   {"launcher_nav","1","1 = navigate the Play screen and menus with a controller"},
   {"launcher_prompts","auto","Button prompts: auto, xbox, playstation, nintendo, positions"},
@@ -1102,7 +1138,7 @@ int swr_main(int argc, char** argv){
     static const char* const L[][3]={{"wait_for_shaders","SWR_SYNC_SHADERS","1"},{"loading_60fps","SWR_LOADING_60","1"},{"cutscenes_60fps","SWR_CUTSCENES_60FPS","1"}};
     if((!getenv("SWR_TEST_SCRIPT") && !getenv("SWR_TEST_EXIT_FRAME")) || getenv("SWR_TEST_LAUNCHER"))   /* SWR_TEST_LAUNCHER=1: tests that start like a player */
       for(int i=0;i<3;i++) if(!getenv(L[i][1]) && atoi(ini_get(L[i][0],L[i][2]))) env_switch(L[i][1],1); }
-  for(int i=1;i<argc;i++){ if(!strcmp(argv[i],"-v")) g_verbose=2; else if(!strncmp(argv[i],"--",2) && strchr(argv[i],'=')){ char k[256]; const char* opt=argv[i]+2; const char* e=strchr(opt,'='); size_t key_len=(size_t)(e-opt); if(key_len>=sizeof k) continue; memcpy(k,opt,key_len); k[key_len]=0; const char* value=e+1; backend_ini(k,value); if(!strcmp(k,"docked")) g_opt_docked=atoi(value); if(!strcmp(k,"fps_limit")) g_opt_fps=atoi(value); else if(!strcmp(k,"profile")) g_opt_prof=atoi(value); } }
+  for(int i=1;i<argc;i++){ if(!strcmp(argv[i],"-v")) g_verbose=2; else if(!strncmp(argv[i],"--",2) && strchr(argv[i],'=')){ char k[256]; const char* opt=argv[i]+2; const char* e=strchr(opt,'='); size_t key_len=(size_t)(e-opt); if(key_len>=sizeof k) continue; memcpy(k,opt,key_len); k[key_len]=0; const char* value=e+1; backend_ini(k,value); if(!strcmp(k,"docked")) g_opt_docked=atoi(value); if(!strcmp(k,"fps_limit")) g_opt_fps=atoi(value); else if(!strcmp(k,"profile")) g_opt_prof=atoi(value); else if(!strcmp(k,"continue")) g_opt_continue=atoi(value)!=0; } else if(!strcmp(argv[i],"--continue")) g_opt_continue=1; }
 #ifdef _WIN32
   { /* AMD graphics: Native Vulkan, unless the player chose OpenGL or Vulkan output anyway (the Play screen and the menu
        write amd_opengl=1 with that choice). Test runs keep their renderer unless they start like a player */
@@ -1132,7 +1168,7 @@ int swr_main(int argc, char** argv){
     extern u64 g_sysres_size; char q[1200]; snprintf(q,sizeof q,"%sexefs/main.npdm",g_datadir); FILE* f=fopen(q,"rb");
     if(f){ u8 h[0x20]; if(fread(h,1,0x20,f)==0x20 && !memcmp(h,"META",4)){ u32 v; memcpy(&v,h+0x14,4); g_sysres_size=v; } fclose(f); }
     LOG("npdm: system resource %.1f MB\n",g_sysres_size/1048576.0); }
-  services_init(); romfs_init(); gpu_init(); { extern void snxvk_gpu_init(void); snxvk_gpu_init(); }
+  services_init(); romfs_init(); continue_setup(); gpu_init(); { extern void snxvk_gpu_init(void); snxvk_gpu_init(); }
   video_init(g_mod->title? g_mod->title : g_exename);
   { extern void plat_prof_start(int); if(g_opt_prof){ plat_prof_start(0); LOG("profile: active (profile.txt every 10 s)\n"); } }
   kernel_run_main(g_mod->mods[0].base+g_mod->mods[0].text_off,g_mod->main_stack?g_mod->main_stack:0x100000,(int)g_mod->main_prio,(int)g_mod->main_core);
@@ -1140,7 +1176,7 @@ int swr_main(int argc, char** argv){
   /* 60Hz frontend loop */
   u64 next=plat_ns(); int tick=0;
   while(!g_quit){
-    video_poll(); hid_update(); vsync_tick_vt(); frametimer_poll(); ff_poll(); settings_test_hook(); rando_test_hook(); settings_drain();
+    video_poll(); hid_update(); vsync_tick_vt(); frametimer_poll(); ff_poll(); settings_test_hook(); rando_test_hook(); settings_drain(); continue_poll();
     if(tick%60==0) ini_poll();
     { extern void kernel_heal_mutexes(void); kernel_heal_mutexes(); }
     /* bail out of the slow clock if nothing was presented for 3s */
