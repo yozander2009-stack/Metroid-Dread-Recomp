@@ -30,6 +30,23 @@ MANIFEST = os.path.join(HERE, 'dread', 'romfs_v210.manifest')
 SETUP_FORMAT = 1
 
 
+def recompiler_inputs():
+    """every file of the recompiler the game code is made from (not the compilers or Python), relative to HERE with '/',
+    and its SHA-256. The front end compares them with what is installed now (fe_update*.cpp code_stale)."""
+    rels = [n for n in os.listdir(HERE) if n.endswith('.py')]
+    d = os.path.join(HERE, 'dread')
+    if os.path.isdir(d):
+        rels += ['dread/' + n for n in os.listdir(d) if n.endswith(('.py', '.json', '.manifest'))]
+    rels += ['runtime/cpu.h', 'runtime/cpu_helpers.c', 'linux/lx_compat.h']
+    out = {}
+    for r in sorted(rels):
+        p = os.path.join(HERE, *r.split('/'))
+        if os.path.isfile(p):
+            with open(p, 'rb') as f:
+                out[r] = hashlib.sha256(f.read()).hexdigest()
+    return out
+
+
 def P(pct, stage, detail=''):
     print('@@P %.1f %s|%s' % (pct, stage, detail), flush=True)
 
@@ -161,6 +178,22 @@ def load_manifest():
     return rows
 
 
+def toc_problem(dst, rows):
+    """#86: the game parses system/files.toc first at boot, and an unreadable or damaged copy crashes it. A RomFS
+    checked earlier is otherwise only checked by size: read this one file (1.4 MB) every time. None when it is fine"""
+    want = [h for p, s, h in rows if p == 'system/files.toc']
+    if not want:
+        return None
+    try:
+        with open(os.path.join(dst, 'system', 'files.toc'), 'rb') as f:
+            data = f.read()
+    except OSError as e:
+        return "can't be read (%s)" % (e.strerror or e)
+    if hashlib.sha1(data).hexdigest() != want[0]:
+        return 'is damaged (it differs from the %s file list)' % VERSION
+    return None
+
+
 def same_volume(a, b):
     if WIN:
         return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
@@ -179,10 +212,13 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
     marker = os.path.join(dst, '.romfs_ok')
     if os.path.isfile(marker) and open(marker).read().strip() == mhash:
         missing = [p for p, s, h in rows if os.path.getsize(os.path.join(dst, p)) != s] if all(os.path.isfile(os.path.join(dst, p)) for p, s, h in rows) else ['x']
-        if not missing:
+        toc = None if missing else toc_problem(dst, rows)
+        if not missing and not toc:
             log('RomFS already in place and verified earlier: kept')
             P(pct1, 'Game data', 'already verified')
             return
+        if toc:
+            log('RomFS: system/files.toc %s: checking the RomFS again' % toc)
     if base_romfs and not upd_romfs and os.path.isdir(dst) and os.path.samefile(base_romfs, dst):
         # a rebuild after an update (the front end passes the game's own _data folder): check in place, never copy a
         # file onto itself
@@ -191,6 +227,11 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
         if bad:
             raise Fail('%d installed RomFS files are missing or changed (for example %s). Run setup again with your game folder.'
                        % (len(bad), ', '.join(bad[:3])))
+        toc = toc_problem(dst, rows)
+        if toc:
+            raise Fail('The installed RomFS file system/files.toc %s, so the game would crash at start. Copy the RomFS of your '
+                       'own copy of the game again and run setup with that folder. If the folder came from another drive or '
+                       'PC, check that your user account may read it (on Windows: the folder\'s Properties > Security).' % toc)
         with open(marker, 'w') as f:
             f.write(mhash)
         P(pct1, 'Game data', 'checked')
@@ -408,6 +449,15 @@ def main():
         if WIN:
             cl = os.path.join(HERE, 'clang', 'bin', 'clang.exe')
             cc = cl if os.path.isfile(cl) and not use_gcc else None
+            if cc:   # a compiler package an update stopped half way (a DLL missing): GCC builds instead
+                try:
+                    ok = subprocess.run([cl, '--version'], capture_output=True, timeout=60,
+                                        creationflags=0x08000000).returncode == 0   # CREATE_NO_WINDOW
+                except Exception:
+                    ok = False
+                if not ok:
+                    log('The bundled Clang does not start: compiling with GCC instead.')
+                    cc = None
             if not cc:
                 cc = os.path.join(HERE, 'gcc', 'Library', 'bin', 'gcc.exe')   # always the bundled one, never a gcc on PATH
                 cc = cc if os.path.isfile(cc) else None
@@ -438,15 +488,26 @@ def main():
         objs = compile_all(files, cc, build, a.jobs, 31, 96)
         P(96, 'Linking', os.path.basename(dll))
         switchrecomp.check_writable(dll)
-        switchrecomp.link_module(objs, cc, dll, WIN, log)
-        if not os.path.isfile(dll) or os.path.getsize(dll) < 50 * 2**20:
+        # linked to a new file, then put in place in one step: a setup stopped while linking (power, Task Manager) leaves
+        # the previous game code whole, never half a DLL
+        new = dll + '.new'
+        if os.path.exists(new): os.remove(new)
+        switchrecomp.link_module(objs, cc, new, WIN, log)
+        if not os.path.isfile(new) or os.path.getsize(new) < 50 * 2**20:
             raise Fail('Linking produced no usable game code.')
-        with open(os.path.join(data, 'setup.ok'), 'w') as f:
-            json.dump({'game': 'Metroid Dread', 'title_id': '%016X' % TITLE_ID, 'version': VERSION, 'build_id': BUILD_ID,
-                       'format': SETUP_FORMAT, 'date': time.strftime('%Y-%m-%d %H:%M:%S'),
-                       'dll_sha256': hashlib.sha256(open(dll, 'rb').read()).hexdigest(),
-                       # the front end rebuilds when the recompiler's patches differ (a newer package unpacked by hand)
-                       'patches_sha256': hashlib.sha256(open(PATCHES, 'rb').read()).hexdigest()}, f, indent=1)
+        os.replace(new, dll)
+        ok = {'game': 'Metroid Dread', 'title_id': '%016X' % TITLE_ID, 'version': VERSION, 'build_id': BUILD_ID,
+              'format': SETUP_FORMAT, 'date': time.strftime('%Y-%m-%d %H:%M:%S'),
+              'dll_sha256': hashlib.sha256(open(dll, 'rb').read()).hexdigest(), 'dll_size': os.path.getsize(dll),
+              # the front end rebuilds when the recompiler's patches differ (a newer package unpacked by hand)
+              'patches_sha256': hashlib.sha256(open(PATCHES, 'rb').read()).hexdigest(),
+              # and when any file the game code is made from differs (fe_update*.cpp code_stale): an update, a package
+              # unpacked over this one, an update stopped half way. Missing in setup.ok files of 0.6.0 and older
+              'inputs': recompiler_inputs()}
+        tmp = os.path.join(data, 'setup.ok.tmp')
+        with open(tmp, 'w') as f:
+            json.dump(ok, f, indent=1)
+        os.replace(tmp, os.path.join(data, 'setup.ok'))
         P(100, 'Done', '')
         log('Setup complete.')
         print('@@D', flush=True)

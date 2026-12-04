@@ -31,7 +31,9 @@ namespace fe {
 static const char* REPO = "yozander2009-stack/Metroid-Dread-Recomp";
 static const char* MANIFEST = "update-linux.txt";
 
-struct LxManifest { std::string version, tag, pkg, pkg_sha, recompiler; long long pkg_size = 0; bool ok = false; };
+// updater <n>: the lowest updater level that can install it (as on Windows); a higher one is offered as its page
+struct LxManifest { std::string version, tag, pkg, pkg_sha, recompiler; long long pkg_size = 0; int updater = 1; bool ok = false; };
+static const int UPDATER_LEVEL = 2;
 
 static std::mutex g_um;
 static UpdateState g_us; static LxManifest g_latest; static std::string g_latest_text;
@@ -60,6 +62,7 @@ static LxManifest parse(const std::string& t) {
         size_t s1 = l.find(' '); if (l.empty() || l[0] == '#' || s1 == std::string::npos) continue;
         std::string k = l.substr(0, s1), v = l.substr(s1 + 1);
         if (k == "version") m.version = v; else if (k == "tag") m.tag = v; else if (k == "recompiler") m.recompiler = v;
+        else if (k == "updater") m.updater = atoi(v.c_str());
         else if (k == "package") { size_t a = v.find(' '), b = a == std::string::npos ? a : v.find(' ', a + 1); if (b == std::string::npos) continue;
             m.pkg = v.substr(0, a); m.pkg_sha = v.substr(a + 1, b - a - 1); m.pkg_size = atoll(v.c_str() + b + 1); }
     }
@@ -112,16 +115,8 @@ std::string sha256_file(const std::string& path) {
     std::string out; if (run({"sha256sum", "--", path}, &out) != 0 || out.size() < 64) return "";
     return out.substr(0, 64);
 }
-bool code_patches_stale() {
-    static std::string last; static bool stale = false;
-    std::string ok = read_text(P.setup_ok);
-    if (ok == last) return stale;   // checked again only when setup.ok changes (after a setup)
-    last = ok;
-    std::string pj = join(join(P.recompiler, "dread"), "dread_v210_patches.json");
-    if (ok.empty() || !file_exists(P.code) || !file_exists(pj)) return stale = false;
-    std::string h = sha256_file(pj);
-    return stale = !h.empty() && ok.find(h) == std::string::npos;
-}
+void update_resume() {}   // the AppImage is replaced by one rename: nothing to finish
+int update_generation() { return 0; }   // Linux: an update always restarts the program
 static bool copy_file_to(const std::string& s, const std::string& d) {
     FILE* a = fopen(s.c_str(), "rb"); if (!a) return false; FILE* b = fopen(d.c_str(), "wb"); if (!b) { fclose(a); return false; }
     char buf[1 << 16]; size_t n; bool ok = true; while ((n = fread(buf, 1, sizeof buf, a)) > 0) if (fwrite(buf, 1, n, b) != n) { ok = false; break; }
@@ -131,7 +126,7 @@ static std::string appimage() { const char* a = getenv("APPIMAGE"); return a && 
 
 // ---------------------------------------------------------------- check
 void update_check_async() {
-    { std::lock_guard<std::mutex> l(g_um); if (g_us.stage == UP_CHECKING || g_us.stage == UP_DOWNLOADING) return; g_us = UpdateState(); g_us.stage = UP_CHECKING; }
+    { std::lock_guard<std::mutex> l(g_um); if (g_us.stage == UP_CHECKING || g_us.stage == UP_DOWNLOADING || g_us.stage == UP_REBUILD || g_us.restart) return; g_us = UpdateState(); g_us.stage = UP_CHECKING; }
     std::thread([] {
         std::string have = installed_version();
         { std::lock_guard<std::mutex> l(g_um); g_us.installed = have; }
@@ -143,12 +138,13 @@ void update_check_async() {
         std::lock_guard<std::mutex> l(g_um);
         g_latest = m; g_latest_text = t; g_us.latest = m.version;
         g_us.stage = (have.empty() || vcmp(have, m.version) < 0) ? UP_AVAILABLE : UP_CURRENT;
+        g_us.manual = g_us.stage == UP_AVAILABLE && m.updater > UPDATER_LEVEL;
     }).detach();
 }
 
 // ---------------------------------------------------------------- install: the new AppImage over the running one
 void update_install_async() {
-    { std::lock_guard<std::mutex> l(g_um); if (g_us.stage != UP_AVAILABLE) return; g_us.stage = UP_DOWNLOADING; g_us.pct = 0; g_us.what = "Downloading"; }
+    { std::lock_guard<std::mutex> l(g_um); if (g_us.stage != UP_AVAILABLE || g_us.manual) return; g_us.stage = UP_DOWNLOADING; g_us.pct = 0; g_us.what = "Downloading"; }
     std::thread([] {
         LxManifest m, have = installed(); std::string mtext;
         { std::lock_guard<std::mutex> l(g_um); m = g_latest; mtext = g_latest_text; }

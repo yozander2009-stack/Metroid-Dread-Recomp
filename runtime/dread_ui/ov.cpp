@@ -63,6 +63,7 @@ struct Shared {
     bool want_toggle = false;                     // F1 from the window thread
     volatile bool open = false;                   // visible / taking input
     bool up = false, down = false, left = false, right = false, act[NAV_COUNT] = {};
+    int rep = 0, page = 0;                        // the held direction's repeat count (slider speed-up), ZL/ZR paging
     std::map<std::string, std::string> vals;      // snapshot of the settings (main thread), updated by the menu
     int bind[NAV_COUNT] = {1, 0, 6, 7, 10}; bool nav_on = true; PromptStyle prompts = PROMPT_AUTO;
     bool pad_used = false; std::string renderer;
@@ -131,13 +132,25 @@ void res_preset_row() {
 
 void tab_content(int t) {
     switch (t) {
-    case 0: section("PICTURE"); opt_row("resolution"); res_preset_row(); opt_row("fullscreen"); opt_row("dynamic_resolution"); if (val("dynamic_resolution") == "1") opt_row("dynamic_resolution_min");
-            opt_row("game_dynamic_resolution"); section("CONSOLE"); opt_row("docked"); opt_row("aspect"); opt_row("videos_16x9"); opt_row("language"); break;
-    case 1: section("QUALITY"); opt_row("antialiasing"); opt_row("taa"); opt_row("ambient_occlusion"); opt_row("sharpening"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("bloom_quality"); opt_row("anisotropy"); section("RENDERER"); { std::string was = val("renderer"); opt_row("renderer");
+    // one place per topic, related settings next to each other (the Play screen's pages use the same groups)
+    case 0: section("SCREEN"); opt_row("fullscreen"); opt_row("docked"); opt_row("aspect"); if (val("aspect") != "16:9" && !val("aspect").empty()) opt_row("videos_16x9");
+            section("RESOLUTION"); opt_row("resolution"); res_preset_row(); opt_row("dynamic_resolution"); if (val("dynamic_resolution") == "1") opt_row("dynamic_resolution_min");
+            opt_row("game_dynamic_resolution");
+            section("LANGUAGE"); opt_row("language"); break;
+    case 1: section("RENDERER"); { std::string was = val("renderer"); opt_row("renderer");
                 if (backend_gpu_amd()) { std::string now = val("renderer"); if (now != was) change("amd_opengl", now == "vulkan_native" ? "0" : "1");
                     if (now != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."); } }
-                opt_row("hdr"); break;
-    case 2: { static int seen = -100, nseeds; if (g_frames - seen > 30) { amiibo_rescan(); nseeds = rando_scan(); } seen = g_frames;   // re-read the folders each time the menu opens
+            opt_row("hdr");
+            section("ANTI-ALIASING AND SHARPNESS"); opt_row("taa"); opt_row("antialiasing"); opt_row("sharpening");
+            section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion"); opt_row("bloom_quality");
+            section("TEXTURES"); opt_row("anisotropy"); break;
+    case 2: section("FRAME RATE"); opt_row("fps_limit"); opt_row("forced_vsync"); opt_row("show_fps");
+            section("CUTSCENES AND LOADING"); opt_row("cutscenes_60fps"); opt_row("loading_60fps");
+#ifndef SWR_NO_SKIPCUT
+            opt_row("skip_cutscenes");
+#endif
+            opt_row("fast_loading"); opt_row("fast_forward"); if (val("fast_forward") == "1") opt_row("fast_forward_speed");
+            { static int seen = -100, nseeds; if (g_frames - seen > 30) { amiibo_rescan(); nseeds = rando_scan(); } seen = g_frames;   // re-read the folders each time the menu opens
                 if (nseeds > 0) {   // Randovania: the seed is applied when the game starts, so a change here takes a restart
                     section("RANDOVANIA");
                     std::vector<std::string> items{"Off"}; std::string ch = rando_chosen(), run = rando_running(); int idx = 0;
@@ -153,21 +166,17 @@ void tab_content(int t) {
                 const char* st = amiibo_status();
                 help_text(*st ? st : amiibo_count() ? "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
                                                    : fmt("Put amiibo dumps (.bin) in %s", amiibo_dir()).c_str()); }
-            section("FRAME RATE"); opt_row("fps_limit"); opt_row("forced_vsync"); opt_row("show_fps"); section("SCENES"); opt_row("cutscenes_60fps"); opt_row("loading_60fps");
-#ifndef SWR_NO_SKIPCUT
-        opt_row("skip_cutscenes");
-#endif
-       
-            section("LOADING"); opt_row("fast_loading"); opt_row("fast_forward"); if (val("fast_forward") == "1") opt_row("fast_forward_speed");
             section("STARTUP"); opt_row("skip_launcher");   // #83: on a Steam Deck there is no Shift to get back to the Play screen
             help_text(val("skip_launcher") == "1" ? "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
                                                   : "The next start opens the Play screen (updates, rebuilds, all settings)."); break;
-    case 3: section("OUTPUT"); opt_row("volume"); section("SPEAKERS"); opt_row("audio_channels"); section("COMPATIBILITY"); opt_row("audio_surround_downmix"); break;
-    case 4: section("MENUS"); opt_row("menu_buttons"); section("MOUSE"); opt_row("mouse_aim"); opt_row("mouse_aim_toggle"); opt_row("mouse_sensitivity");
-            section("CONTROLLER"); opt_row("button_icons"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_snapback"); opt_row("dpad_movement"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble"); opt_row("menu_shortcut"); opt_row("controller_api");
+    case 3: section("SOUND"); opt_row("volume"); opt_row("audio_channels"); opt_row("audio_surround_downmix"); break;
+    case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut");
+            section("STICKS"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_snapback"); opt_row("dpad_movement");
+            section("RUMBLE"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble");
             section("HOLD TO TOGGLE"); { std::string l = val("toggle_buttons"); if (row_button_list("##o_tg", l)) change("toggle_buttons", l); }
             help_text("On: one press holds the button down, the next lets it go. Opening a menu lets go of it.");
-            help_text("Controller buttons, keyboard keys and menu navigation are set on the Play screen's Controls page."); break;
+            section("MOUSE"); opt_row("mouse_aim"); if (val("mouse_aim") == "1") { opt_row("mouse_aim_toggle"); opt_row("mouse_sensitivity"); }
+            help_text("Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."); break;
     case 5: { int nb = 0, nf = 0;   // built-in ones come first in the list
         for (int i = 0; i < cheats_count(); i++) { if (cheats_is_master(i)) continue; cheats_is_builtin(i) ? nb++ : nf++; }
         for (int pass = 0; pass < 2; pass++) {
@@ -181,7 +190,8 @@ void tab_content(int t) {
         section("KEYS");
         const char* kb[][2] = {{"Menu", "F1"}, {"Screenshot", "F3 (F8: full resolution PNG)"}, {"Record video", "F7"}, {"Fullscreen", "F11 or Alt+Enter"},
                                {"Fast forward (if on)", "Tab, or L3 + R3"}, {"Menu / quit", "Esc (quit: QUIT below)"}, {"Move / aim", "W A S D / I J K L"}, {"A B X Y", "X  Z  C  V"},
-                               {"L R ZL ZR", "Q  E  1  3"}, {"L3 / R3", "Shift / F"}, {"+ / -", "Enter / Backspace"}};
+                               {"L R ZL ZR", "Q  E  1  3"}, {"L3 / R3", "Shift / F"}, {"+ / -", "Enter / Backspace"},
+                               {"Controller", "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"}};
         for (auto& r : kb) row_text(r[0], r[1]);
         section("ABOUT"); help_text("Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL2. Full credits on the Play screen.");
     } }
@@ -217,13 +227,16 @@ void draw_menu(float W, float H, double t) {
     ImGui::EndChild();
     // footer: resume / quit and prompts
     ImVec2 f = ImGui::GetCursorScreenPos();
-    if (big_button("##resume", "RESUME", {S(220), S(48)})) { Lock l; g_q.open = false; }
+    if (big_button("##resume", "RETURN TO GAME", {S(260), S(48)})) { Lock l; g_q.open = false; }
     ImGui::SameLine(0, S(14));
-    if (big_button("##quit", g_quit_confirm ? "QUIT: SURE?" : "QUIT GAME", {S(220), S(48)}, false)) { if (g_quit_confirm) backend_request_quit(); g_quit_confirm = true; }
+    if (big_button("##quit", g_quit_confirm ? "QUIT: SURE?" : "QUIT GAME", {S(200), S(48)}, false)) { if (g_quit_confirm) backend_request_quit(); g_quit_confirm = true; }
     if (g_q.pad_used) {
         PromptStyle st = prompt_resolve(g_q.prompts, "");
-        prompt_bar({{g_q.bind[NAV_CONFIRM], "Select"}, {g_q.bind[NAV_BACK], "Close"}, {12, "Change"}, {g_q.bind[NAV_PREV], "Tab"}, {g_q.bind[NAV_NEXT], "Tab"}}, st, {f.x + S(480), f.y + S(10)});
-    } else dl->AddText({f.x + S(480), f.y + S(14)}, C_DIM, "Arrows, Enter, Left/Right, Esc to close, mouse");
+        std::vector<std::pair<int, const char*>> pr = {{g_q.bind[NAV_CONFIRM], "Select"}, {g_q.bind[NAV_PLAY], "Return to game"}, {g_q.bind[NAV_PREV], ""}, {g_q.bind[NAV_NEXT], "Tab"}};
+        bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_q.bind[i] == 8) zl = false; if (g_q.bind[i] == 9) zr = false; }
+        if (zl && zr) { pr.push_back({8, ""}); pr.push_back({9, "Page"}); }
+        prompt_bar(pr, st, {f.x + S(500), f.y + S(10)});
+    } else dl->AddText({f.x + S(500), f.y + S(14)}, C_DIM, "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game");
     ImGui::End();
     // keep-or-revert for display changes
     if (g_rev.active) {
@@ -315,6 +328,7 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
         g_nav.update(phys & ~(1ull << 30), lx, ly, now);
         Lock k;   // edges accumulate until the GL thread takes them
         g_q.up |= g_nav.up; g_q.down |= g_nav.down; g_q.left |= g_nav.left; g_q.right |= g_nav.right;
+        g_q.rep = g_nav.rep; if (g_nav.page) g_q.page = g_nav.page;
         for (int i = 0; i < NAV_COUNT; i++) g_q.act[i] |= g_nav.act[i];
         if (g_nav.any_pad) g_q.pad_used = true;
         return 1;
@@ -346,11 +360,11 @@ static void test_window_shot() {
 /* one menu frame up to ImGui::Render, for either renderer: false = closed (nothing to draw). vk: native Vulkan draws
    the result (ov_vk_frame below), else ImGui's OpenGL3 backend */
 static bool ov_begin(int w, int h, bool vk) {
-    bool open; std::vector<Ev> ev; bool up, down, left, right, act[NAV_COUNT];
+    bool open; std::vector<Ev> ev; bool up, down, left, right, act[NAV_COUNT]; int rep, page;
     {
         Lock k; open = g_q.open; ev.swap(g_q.ev);
-        up = g_q.up; down = g_q.down; left = g_q.left; right = g_q.right; memcpy(act, g_q.act, sizeof act);
-        g_q.up = g_q.down = g_q.left = g_q.right = false; memset(g_q.act, 0, sizeof g_q.act);
+        up = g_q.up; down = g_q.down; left = g_q.left; right = g_q.right; memcpy(act, g_q.act, sizeof act); rep = g_q.rep; page = g_q.page;
+        g_q.up = g_q.down = g_q.left = g_q.right = false; memset(g_q.act, 0, sizeof g_q.act); g_q.page = 0;
         if (open && !g_ready) {}   // first open below
         if (open && g_vals.empty()) g_vals = g_q.vals;
     }
@@ -394,13 +408,15 @@ static bool ov_begin(int w, int h, bool vk) {
     ImGui::NewFrame();
     nav_frame_begin();
     g_row.pad_left = left || ImGui::IsKeyPressed(ImGuiKey_LeftArrow); g_row.pad_right = right || ImGui::IsKeyPressed(ImGuiKey_RightArrow); g_row.confirm = act[NAV_CONFIRM];
+    g_row.accel = (left || right) ? nav_accel(rep) : 1;
     if (g_rev.active && act[NAV_CONFIRM]) { g_rev.active = false; g_row.confirm = false; }   // "Keep these display settings?": confirm keeps
-    bool close = act[NAV_BACK] || ImGui::IsKeyPressed(ImGuiKey_Escape, false);   // a held Esc closes once, never by key repeat
+    // Back, or + (the Play button) = return to the game; a held Esc closes once, never by key repeat
+    bool close = act[NAV_BACK] || act[NAV_PLAY] || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
     if (close) { if (g_rev.active) revert_display(); else { Lock k; g_q.open = false; } }
     if (act[NAV_PREV] || ImGui::IsKeyPressed(ImGuiKey_PageUp)) { g_tab = (g_tab + NTABS - 1) % NTABS; g_tab_changed = true; }
     if (act[NAV_NEXT] || ImGui::IsKeyPressed(ImGuiKey_PageDown)) { g_tab = (g_tab + 1) % NTABS; g_tab_changed = true; }
     draw_menu((float)w, (float)h, ImGui::GetTime());
-    if (!g_rev.active) nav_move(down ? 1 : up ? -1 : 0);   // controller up/down (keyboard arrows use ImGui's own nav)
+    if (!g_rev.active) nav_after(down ? 1 : up ? -1 : 0, left, right, page);   // the controller (keyboard arrows use ImGui's own nav)
     ImGui::Render();
     return true;
 }

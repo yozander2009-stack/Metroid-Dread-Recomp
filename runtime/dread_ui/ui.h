@@ -32,6 +32,8 @@ struct Nav {
     bool enabled = true;
     // filled each frame by update()
     bool up = false, down = false, left = false, right = false;   // edge + repeat
+    int rep = 0;                                                   // repeats so far of the held direction (0 = first press)
+    int page = 0;                                                  // ZL -1 / ZR +1 (edge + repeat), when not bound to a menu action
     bool act[NAV_COUNT] = {};                                      // edge
     bool any_pad = false;                                          // a pad was used last (prompts on)
     void update(unsigned long long phys, int lx, int ly, double now);
@@ -39,7 +41,7 @@ struct Nav {
     bool reset_hold(double now, unsigned long long phys);          // hold + and - for 3 s: default bindings back
     bool valid() const;
 private:
-    unsigned long long prev = 0; int dir = 0, pdir = 0; double next_rep = 0, reset_t0 = 0;
+    unsigned long long prev = 0; int dir = 0, pdir = 0, ppage = 0; double next_rep = 0, next_page = 0, reset_t0 = 0;
     bool pm_chord = false;   // + and - were held together: no action from them (the reset gesture)
 };
 std::string bindings_to_string(const int b[NAV_COUNT]);
@@ -77,10 +79,15 @@ void nav_frame_begin();
 // already used this frame (one row drawn in two places) gets its own scope instead of sharing, so a click always reaches
 // the item under it; with SWR_FE_TEST each such case is written to SWR_FE_RESULT ("ui duplicate id") and stderr (#72)
 bool ui_button(const char* id, ImVec2 size, int flags = 0);
-void nav_item();
+void nav_item(bool value = false);   // value: the item uses left/right itself (option rows); others move the focus sideways
+// after the frame: the controller's up (-1) / down (+1), left / right (moves sideways only from items that don't use them),
+// and page (ZL -1 / ZR +1: a screenful of rows). The ends wrap around
 void nav_move(int dir);
+void nav_after(int vdir, bool left, bool right, int page);
 extern bool g_focus_first;   // the next row / big button takes the focus (a page or tab just opened)
-struct RowCtx { bool pad_left = false, pad_right = false; bool confirm = false; };
+// accel: step multiplier for sliders while a direction is held (1, then 4, then 10)
+struct RowCtx { bool pad_left = false, pad_right = false; bool confirm = false; int accel = 1; };
+int nav_accel(int rep);
 extern RowCtx g_row;
 bool row_bool(const char* id, const char* label, bool* v, const char* tag = nullptr);
 bool row_choice(const char* id, const char* label, int* idx, const std::vector<std::string>& items, const char* tag = nullptr);
