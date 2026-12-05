@@ -22,13 +22,18 @@
 #include <vector>
 #include <map>
 #include <algorithm>
+#include <functional>
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "imgui_impl_opengl3.h"
 #include "ui.h"
 #include "../plugin/swr_plugin.h"
-void osk_input_was_pad(bool pad);                       // osk.cpp
-void osk_field(const char* label, const char* text);
+void osk_input_was_pad(bool pad);                       // osk.cpp: the menu's on-screen keyboard
+bool osk_pad_last(); bool osk_open(); bool osk_open_for(ImGuiID id);
+int osk_field(const char* label, char* buf, int cap, int filter, bool open, bool hud);
+void osk_frame_begin(); void osk_nav(bool up, bool down, bool left, bool right, const bool act[ui::NAV_COUNT], int page);
+bool osk_key(ImGuiKey key); bool osk_char(unsigned c); void osk_mouse(float x, float y, int button, int down);
+void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
 
 extern "C" { int cheats_count(void); const char* cheats_name(int); int cheats_is_on(int); int cheats_is_master(int); int cheats_is_builtin(int); int cheats_kind(int); void cheats_set(int, int); }   // runtime cheats.c
 #ifdef _WIN32
@@ -152,7 +157,8 @@ int swr_filter(ImGuiInputTextCallbackData* d) {
     if (ch < 32) return 1;
     bool an = ch < 128 && (isalnum((int)ch) != 0);
     if (f == SWR_INPUT_ALNUM) return an ? 0 : 1;
-    if (f == SWR_INPUT_HOSTPORT) return (an || ch == '.' || ch == ':' || ch == '-' || ch == '[' || ch == ']') ? 0 : 1;
+    if (f == SWR_INPUT_HOSTPORT) return (an || ch == '.' || ch == ':' || ch == '-' || ch == '[' || ch == ']' || ch == '/') ? 0 : 1;
+    if (f == SWR_INPUT_NUMBER) return ((ch >= '0' && ch <= '9') || ch == '.' || ch == '-') ? 0 : 1;
     return 0;
 }
 ImDrawList* swr_dl() { return ImGui::GetForegroundDrawList(); }
@@ -176,12 +182,18 @@ int s_row_input(const char* id, const char* label, char* buf, int n, int filter)
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(0, 0, 0, 0));
     ImGui::SetNextItemWidth(b.x - a.x - S(20));
     bool enter = ImGui::InputText(id, buf, (size_t)n, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCharFilter, swr_filter, (void*)(intptr_t)filter);
-    osk_field(label, buf);
-    bool act = ImGui::IsItemActive(), hov = ImGui::IsItemHovered();
+    // a stop for the controller's up / down; reaching it (or confirm on it) opens the on-screen keyboard (osk.cpp)
+    ImGuiID fid = ImGui::GetItemID(); nav_item(true);
+    bool act = ImGui::IsItemActive(), hov = ImGui::IsItemHovered(), foc = ImGui::IsItemFocused() && !act;
+    static ImGuiID last_focus; bool arrived = false;
+    if (!osk_open()) { arrived = foc && last_focus != fid; if (foc) last_focus = fid; else if (last_focus == fid) last_focus = 0; }
+    int k = osk_field(label, buf, n, filter, osk_pad_last() && !act && (arrived || (foc && g_row.confirm)), false);
     ImGui::PopStyleColor(3);
-    if (act || hov) chamfer_rect(dl, a, b, S(5), IM_COL32(0, 0, 0, 0), act ? C_CYAN : C_CYAN_DIM, 1);
+    if (foc) { dl->AddRectFilledMultiColor({p.x, p.y}, {p.x + w, p.y + h}, IM_COL32(64, 214, 255, 46), IM_COL32(64, 214, 255, 6), IM_COL32(64, 214, 255, 6), IM_COL32(64, 214, 255, 46));
+               dl->AddRectFilled({p.x, p.y}, {p.x + S(4), p.y + h}, C_RED); }
+    if (act || hov || foc || osk_open_for(fid)) chamfer_rect(dl, a, b, S(5), IM_COL32(0, 0, 0, 0), act || foc ? C_CYAN : C_CYAN_DIM, 1);
     ImGui::SetCursorScreenPos({p.x, p.y + h}); ImGui::Dummy({w, 0});
-    return enter ? 1 : 0;
+    return enter || k == 1 ? 1 : 0;
 }
 void s_help(const char* t) { help_text(t); }
 void s_warn(const char* t) { warn_text(t); }
@@ -213,8 +225,11 @@ int s_input_line(const char* id, float x, float y, float w, char* buf, int n, in
     ImGui::SetCursorPosY((h - ImGui::GetFrameHeight()) / 2);
     ImGui::SetNextItemWidth(-1);
     bool enter = ImGui::InputText(fmt("##in_%s", id).c_str(), buf, (size_t)n, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCharFilter, swr_filter, (void*)(intptr_t)SWR_INPUT_ANY);
-    osk_field("Message", buf);
-    bool esc = !enter && ImGui::IsItemDeactivated();   // Esc, or a click elsewhere: the line is given up
+    ImGuiID fid = ImGui::GetItemID();
+    int k = osk_field("Message", buf, n, SWR_INPUT_ANY, ImGui::IsItemActivated() && osk_pad_last(), true);   // with a controller: the on-screen keyboard
+    if (k) ImGui::ClearActiveID();
+    bool esc = (!enter && ImGui::IsItemDeactivated() && !osk_open_for(fid)) || k < 0;   // Esc, or a click elsewhere: the line is given up
+    enter = enter || k > 0;
     ImGui::PopStyleColor(3);
     ImGui::End();
     return enter ? 1 : esc ? -1 : 0;
@@ -541,7 +556,7 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     static unsigned long long held_at_open;
     { Lock k; if (toggle) { if (!g_q.open) { g_q.m.unlock(); snapshot_settings(); g_q.m.lock(); g_q.open = true; held_at_open = phys; backend_release_keys(); logf_(1, "menu: opened at frame %d\n", g_frames); } else g_q.open = false; } open = g_q.open; }
     held_at_open &= phys; phys &= ~held_at_open;
-    if (open) {
+    if (open || osk_open()) {   // the menu, or the on-screen keyboard of a HUD field (chat), has the controller
         g_latch = true; g_open_seen = true;
         { Lock k; memcpy(g_nav.bind, g_q.bind, sizeof g_nav.bind); g_nav.enabled = g_q.nav_on; }
         if (g_nav.reset_hold(now, phys)) settings_queue("launcher_bindings", "1,0,6,7,10");
@@ -577,6 +592,16 @@ static void test_window_shot() {
     gpu_gl_state_dirty();
 }
 
+// the on-screen keyboard's button hints (osk.cpp), from the player's menu bindings
+void osk_prompts(ImVec2 pos) {
+    if (!osk_pad_last()) { ImGui::GetForegroundDrawList()->AddText(pos, C_DIM, "Type on the keyboard.   Enter: done   Esc: close   Mouse: click a key"); return; }
+    std::vector<std::pair<int, const char*>> pr = {{g_q.bind[NAV_CONFIRM], "Type"}, {g_q.bind[NAV_PREV], "Delete"}, {g_q.bind[NAV_NEXT], "Space"}};
+    bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_q.bind[i] == 8) zl = false; if (g_q.bind[i] == 9) zr = false; }
+    if (zl) pr.push_back({8, "Shift"});
+    if (zr) pr.push_back({9, "Symbols"});
+    pr.push_back({g_q.bind[NAV_PLAY], "Done"}); pr.push_back({g_q.bind[NAV_BACK], "Close"});
+    prompt_bar(pr, prompt_resolve(g_q.prompts, ""), pos, ImGui::GetForegroundDrawList());
+}
 /* one menu frame up to ImGui::Render, for either renderer: false = closed (nothing to draw). vk: native Vulkan draws
    the result (ov_vk_frame below), else ImGui's OpenGL3 backend */
 static bool ov_begin(int w, int h, bool vk) {
@@ -625,18 +650,22 @@ static bool ov_begin(int w, int h, bool vk) {
                 case OVK_HOME: key = ImGuiKey_Home; break; case OVK_END: key = ImGuiKey_End; break;
                 case OVK_BACKSPACE: key = ImGuiKey_Backspace; break; case OVK_DELETE: key = ImGuiKey_Delete; break; }
             if (key == ImGuiKey_Enter && g_rev.active) { if (e.b) act[NAV_CONFIRM] = true; break; }   // Enter = Keep while that question shows
+            if (osk_open()) { if (e.b && key != ImGuiKey_None) osk_key(key); break; }   // the on-screen keyboard takes the PC keyboard
             if (key != ImGuiKey_None) io.AddKeyEvent(key, e.b != 0); break; }
-        case 1: io.AddInputCharacter((unsigned)e.a); break;
-        case 2: io.AddMousePosEvent(e.x, e.y); break;
-        case 3: io.AddMouseButtonEvent(e.a, e.b != 0); break;
+        case 1: if (!osk_char((unsigned)e.a)) io.AddInputCharacter((unsigned)e.a); break;
+        case 2: if (osk_open()) osk_mouse(e.x, e.y, -1, 0); else io.AddMousePosEvent(e.x, e.y); break;
+        case 3: if (osk_open()) osk_mouse(0, 0, e.a, e.b); else io.AddMouseButtonEvent(e.a, e.b != 0); break;
         case 4: io.AddMouseWheelEvent(0, e.y); break;
         }
     }
     float sc = std::max(std::min(0.85f, w / 1500.0f), std::max(0.55f, std::min(2.2f, std::min(h / 1080.0f, w / 1700.0f))));   /* 720p: readable (#48) */ if (fabsf(sc - g_scale) > 0.01f) apply_style(sc);
     if (!vk) ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
+    osk_frame_begin();
+    if (osk_open()) { osk_nav(up, down, left, right, act, page); up = down = left = right = false; memset(act, 0, sizeof act); page = 0; }   // the keyboard has the controller
     if (hud) {
         SwrUi u = swr_ui((float)w, (float)h); plugin_hud_draw(&u);
+        osk_draw((float)w, (float)h, osk_prompts);
         draw_notices((float)w, (float)h);
         ImGui::Render();
         return true;
@@ -656,6 +685,7 @@ static bool ov_begin(int w, int h, bool vk) {
     }
     draw_menu((float)w, (float)h, ImGui::GetTime());
     if (!g_rev.active) nav_after(down ? 1 : up ? -1 : 0, left, right, page);   // the controller (keyboard arrows use ImGui's own nav)
+    osk_draw((float)w, (float)h, osk_prompts);
     draw_notices((float)w, (float)h);
     ImGui::Render();
     return true;

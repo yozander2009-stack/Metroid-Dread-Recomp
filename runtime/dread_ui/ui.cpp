@@ -200,8 +200,8 @@ void draw_prompt(ImDrawList* dl, ImVec2 c, float r, int pos, PromptStyle style) 
     dl->AddText(ImGui::GetFont(), fs, {c.x - t2.x / 2, c.y - t2.y / 2}, fg, t);
 }
 
-float prompt_bar(const std::vector<std::pair<int, const char*>>& items, PromptStyle style, ImVec2 p) {
-    ImDrawList* dl = ImGui::GetWindowDrawList(); float x = p.x, r = S(13);
+float prompt_bar(const std::vector<std::pair<int, const char*>>& items, PromptStyle style, ImVec2 p, ImDrawList* dl) {
+    if (!dl) dl = ImGui::GetWindowDrawList(); float x = p.x, r = S(13);
     for (auto& it : items) {
         draw_prompt(dl, {x + r, p.y + r}, r, it.first, style); x += r * 2 + S(8);
         dl->AddText({x, p.y + r - ImGui::GetFontSize() / 2}, C_TEXT, it.second);
