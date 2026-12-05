@@ -9,6 +9,9 @@
 // blended into the display-encoded picture before any HDR step, with its hold bar drawn here.
 layout(set = 0, binding = 0) uniform sampler2D img;
 layout(set = 0, binding = 1) uniform sampler2D ovl;
+#ifdef SWR_PICTURE
+layout(set = 0, binding = 2) readonly buffer FD { vec4 st; } fd; // SWR: flash damping's measure (flash.comp)
+#endif
 layout(push_constant) uniform PC {
     float paper;    // nits for SDR white
     float peak;     // nits the brightest highlight reaches
@@ -93,9 +96,10 @@ vec3 cas(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k) {
 // of the runtime's PIC_GLSL (gpu_gl.c), which explains them; pc.pf..pd = its vec4 pic:
 // p.x colour filter: 0 off, 1 protanopia, 2 deuteranopia, 3 tritanopia (daltonize)
 // p.y brightness (power curve exponent - 1); p.z contrast (S-curve exponent - 1)
+// p.w 1 = flash damping, with the gain flash.comp left
 vec3 pic_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 vec3 pic_enc(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
-vec3 picture(vec3 c, vec4 p) {
+vec3 picture(vec3 c, vec4 p, float gain) {
     c = clamp(c, 0.0, 1.0);
     if (p.x > 0.5) {
         vec3 l = pic_lin(c);
@@ -108,6 +112,7 @@ vec3 picture(vec3 c, vec4 p) {
     }
     if (p.y != 0.0) c = pow(c, vec3(p.y + 1.0));
     if (p.z != 0.0) c = mix(0.5 * pow(2.0 * c, vec3(p.z + 1.0)), 1.0 - 0.5 * pow(2.0 - 2.0 * c, vec3(p.z + 1.0)), step(vec3(0.5), c));
+    if (p.w > 0.5) c = pic_enc(pic_lin(c) * gain);
     return c;
 }
 #endif
@@ -130,7 +135,7 @@ void main() {
     }
 #ifdef SWR_PICTURE
     vec4 pic = vec4(pc.pf, pc.pb, pc.pk, pc.pd);
-    if (pic != vec4(0.0)) c = picture(c, pic);
+    if (pic != vec4(0.0)) c = picture(c, pic, pic.w > 0.5 ? fd.st.y : 1.0);
 #endif
     if (pc.oa > 0.0) {
         vec2 f = gl_FragCoord.xy;

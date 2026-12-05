@@ -446,6 +446,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"colour_filter")){ extern int g_opt_cfilter; g_opt_cfilter= !strcmp(v,"protanopia")? 1 : !strcmp(v,"deuteranopia")? 2 : !strcmp(v,"tritanopia")? 3 : 0; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
     else if(!strcmp(k,"brightness")){ extern int g_opt_bright; g_opt_bright=atoi(v); if(g_opt_bright<50) g_opt_bright=50; if(g_opt_bright>150) g_opt_bright=150; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
     else if(!strcmp(k,"contrast")){ extern int g_opt_contrast; g_opt_contrast=atoi(v); if(g_opt_contrast<50) g_opt_contrast=50; if(g_opt_contrast>150) g_opt_contrast=150; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
+    else if(!strcmp(k,"flash_damping")){ extern int g_opt_flash; g_opt_flash=atoi(v)!=0; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
 #ifndef SWR_NO_SKIPCUT
     else if(!strcmp(k,"skip_cutscenes")){ g_opt_skip_cut=atoi(v); if(g_opt_skip_cut<0||g_opt_skip_cut>2) g_opt_skip_cut=1; env_switch("SWR_SKIP_CUTSCENES",g_opt_skip_cut!=0); }   /* read by the game DLL (code_141.c F_906E2A0), live */
 #endif
@@ -510,6 +511,7 @@ static const IniOpt INI_GRAPHICS[]={
   {"colour_filter","off","off, protanopia, deuteranopia or tritanopia: a colour filter for colour-blind players on the final picture\n;   (daltonize: colours this eye confuses are shifted to ones it tells apart; OpenGL and native Vulkan; menus stay as they are)"},
   {"brightness","100","50..150, 100 = as the game draws it: above 100 lifts dark parts of the final picture, below darkens them;\n;   black stays black and white stays white (OpenGL and native Vulkan; menus stay as they are)"},
   {"contrast","100","50..150, 100 = as the game draws it: the difference between dark and light parts of the final picture;\n;   black stays black and white stays white (OpenGL and native Vulkan; menus stay as they are)"},
+  {"flash_damping","0","1 = limit full-screen flashes and fast brightness rises of the final picture (the mean brightness\n;   rises gradually: black to white takes at least 2 s; darker pictures show at once; OpenGL and native Vulkan)"},
   {"anisotropy","0","Texture filtering at an angle: 0 = as the game asks, 2/4/8/16 = at least that much\n;   (sharper floors and walls seen at an angle; samplers are made at first use, so a change applies on the next start)"},
   {"hdr","0","1 = HDR output (renderer=vulkan_native, Windows HDR on): the game's picture on an HDR swapchain, highlights\n;   expanded toward the display's peak (like Windows Auto HDR). Falls back to SDR when the display offers no HDR"},
   {"hdr_paper_white","200","HDR output: brightness of normal (SDR white) content in nits (80-1000)"},

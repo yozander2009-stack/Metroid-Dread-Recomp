@@ -639,7 +639,7 @@ static void page_graphics() {
     draw_opt("sharpening");
     section("LIGHTING AND SHADOWS"); draw_opt("shadows"); draw_opt("shadow_resolution"); draw_opt("ambient_occlusion"); draw_opt("bloom_quality");
     section("TEXTURES"); draw_opt("anisotropy");
-    section("ACCESSIBILITY"); draw_opt("colour_filter"); draw_opt("brightness"); draw_opt("contrast");
+    section("ACCESSIBILITY"); draw_opt("colour_filter"); draw_opt("brightness"); draw_opt("contrast"); draw_opt("flash_damping");
 }
 
 static void page_gameplay() {

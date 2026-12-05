@@ -1,0 +1,45 @@
+#version 450
+// SwitchRecomp present pass (hdr.c), flash damping's measure (ini flash_damping): a copy of the runtime's FD_CS
+// (gpu_gl.c), which explains it. One work group: the mean luminance (linear light, Rec. 709 weights) and the mean
+// lightness (each sample's cube root) of the picture about to be shown, on a 64x64 grid; the gain on linear light that
+// keeps their rise since the last frame shown within fr.x and fr.z. Lower shows at once.
+// fd.st = (mean luminance shown, gain, mean luminance measured, mean lightness shown).
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 0) uniform sampler2D img;
+layout(set = 0, binding = 2) buffer FD { vec4 st; } fd;
+layout(push_constant) uniform PC {
+    vec4 xf; // the part of the image shown (uv origin, size)
+    vec4 fr; // x, z: the most the mean may rise in this frame (linear, lightness); y: 1 = start again from the picture
+} pc;
+shared vec2 s[256];
+
+float lum(vec3 c) {
+    c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+void main() {
+    uint i = gl_LocalInvocationIndex;
+    vec2 a = vec2(0.0);
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 4; x++) {
+            vec2 g = (vec2(gl_LocalInvocationID.xy * 4u + uvec2(x, y)) + 0.5) / 64.0;
+            float l = lum(clamp(textureLod(img, pc.xf.xy + g * pc.xf.zw, 0.0).rgb, 0.0, 1.0));
+            a += vec2(l, pow(l, 1.0 / 3.0));
+        }
+    s[i] = a;
+    memoryBarrierShared();
+    barrier();
+    for (uint k = 128u; k > 0u; k >>= 1) {
+        if (i < k) s[i] += s[i + k];
+        memoryBarrierShared();
+        barrier();
+    }
+    if (i == 0u) {
+        float m = s[0].x / 4096.0, q = s[0].y / 4096.0, g = 1.0;
+        vec4 o = pc.fr.y > 0.5 ? vec4(m, 1.0, m, q) : fd.st;
+        if (m > o.x + pc.fr.x) g = min(g, (o.x + pc.fr.x) / m);
+        if (q > o.w + pc.fr.z) g = min(g, pow((o.w + pc.fr.z) / q, 3.0));
+        fd.st = vec4(m * g, g, m, q * pow(g, 1.0 / 3.0));
+    }
+}

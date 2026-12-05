@@ -147,7 +147,7 @@ void tab_content(int t) {
             section("ANTI-ALIASING AND SHARPNESS"); opt_row("taa"); opt_row("antialiasing"); opt_row("sharpening");
             section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion"); opt_row("bloom_quality");
             section("TEXTURES"); opt_row("anisotropy");
-            section("ACCESSIBILITY"); opt_row("colour_filter"); opt_row("brightness"); opt_row("contrast"); break;
+            section("ACCESSIBILITY"); opt_row("colour_filter"); opt_row("brightness"); opt_row("contrast"); opt_row("flash_damping"); break;
     case 2: section("FRAME RATE"); opt_row("fps_limit"); opt_row("forced_vsync"); opt_row("show_fps");
             section("CUTSCENES AND LOADING"); opt_row("cutscenes_60fps"); opt_row("loading_60fps");
 #ifndef SWR_NO_SKIPCUT
