@@ -626,3 +626,6 @@ int backend_frontend(int argc, char** argv, const char* exedir, const char* exen
   for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--no-launcher") || !strncmp(argv[i],"--seconds=",10) || !strncmp(argv[i],"--frames=",9)) return 0;   /* timed runs are tests */
   if(!fe_should_show(argc,argv,exedir,exename)) return 0;
   return fe_run(NULL); }
+
+/* plugin API window_focused (plugin.c): the window has the keyboard focus (FocusIn / FocusOut) */
+int backend_window_focused(void){ return g_focus; }

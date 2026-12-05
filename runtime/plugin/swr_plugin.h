@@ -2,7 +2,9 @@
 
    A mod is a folder in <game>_data/mods/<name>/ with any of:
      mod.json            title, version, and the guest hooks the plugin wants (see below)
-     plugin/<file>.dll   plugins: every library here is loaded when the mod is enabled (helpers go elsewhere)
+     plugin/<file>.dll   plugins: every library here is loaded when the mod is enabled (helpers go elsewhere).
+     plugin/<file>.so    Windows loads only the .dll files, Linux only the .so files: one mod folder (and one
+                         release zip) can carry both builds of a plugin, and each system takes its own
      romfs/...           game files it replaces (as before)
    Enabled and order: <game>_data/mods/load_order.txt, as for RomFS mods (later = higher priority).
 
@@ -10,6 +12,11 @@
      SWR_PLUGIN_EXPORT int swr_plugin_init(const SwrPluginApi* api, uint32_t api_version, const char** message);
    called once at start, before the game runs. Return 0 to stay loaded; anything else unloads the plugin and shows
    *message (if set) to the player. Keep api: the table stays valid for the whole run.
+   SWR_PLUGIN_EXPORT exports it on every system (dllexport on Windows, default visibility elsewhere). Build a plugin
+   with the system's own compiler and this folder (recompiler/runtime) as an include path, for example:
+     Windows: clang -shared -O2 -I <recompiler>/runtime myplugin.c -o myplugin.dll
+     Linux:   gcc -shared -fPIC -O2 -fvisibility=hidden -I <recompiler>/runtime myplugin.c -o myplugin.so
+   (on Linux, build on a glibc no newer than the players': the Steam Deck's SteamOS, for one)
 
    ABI rules (so plugins and runtimes of different versions work together):
    - Every table starts with uint32_t size. A field exists only if offsetof(field) + sizeof(field) <= size: use
@@ -55,15 +62,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#if defined(_WIN32)
+#define SWR_EXPORT_ATTR __declspec(dllexport)
+#else
+#define SWR_EXPORT_ATTR __attribute__((visibility("default")))
+#endif
 #ifdef __cplusplus
 extern "C" {
-#define SWR_PLUGIN_EXPORT extern "C" __declspec(dllexport)
+#define SWR_PLUGIN_EXPORT extern "C" SWR_EXPORT_ATTR
 #else
-#define SWR_PLUGIN_EXPORT __declspec(dllexport)
+#define SWR_PLUGIN_EXPORT SWR_EXPORT_ATTR
 #endif
 
-#define SWR_PLUGIN_API_VERSION 5   /* 2: on_key; 3: open_url, bug_report; 4: SwrUi page (tab sidebar), row_buttons, row_status, segmented;
-                                     5: SwrUi hold_prompt, ring */
+#define SWR_PLUGIN_API_VERSION 6   /* 2: on_key; 3: open_url, bug_report; 4: SwrUi page (tab sidebar), row_buttons, row_status, segmented;
+                                     5: SwrUi hold_prompt, ring; 6: window_focused */
 #define SWR_HAS(table, Type, field) ((table) && (table)->size >= offsetof(Type, field) + sizeof((table)->field))
 
 struct CPU;   /* cpu.h */
@@ -205,6 +217,11 @@ typedef struct SwrPluginApi {
        mod.json "repo" (title prefilled; NULL = "[Bug] "). Returns the zip's path, or NULL when it could not be written
        (or this build has no front end). Main or UI thread; it reads files, so not every frame */
     const char* (*bug_report)(const char* title);
+    /* version 6 (check with SWR_HAS(api, SwrPluginApi, window_focused)): 1 while the game's window has the keyboard
+       focus (Windows: the active app; Linux X11: FocusIn / FocusOut), else 0. Two games on one PC both read the
+       controller and the keyboard: an on_input filter can hold back the one in the background. Systems with one
+       window and no focus (Android, headless) always answer 1. Any thread */
+    int (*window_focused)(void);
 } SwrPluginApi;
 
 typedef int (*SwrPluginInit)(const SwrPluginApi* api, uint32_t api_version, const char** message);
