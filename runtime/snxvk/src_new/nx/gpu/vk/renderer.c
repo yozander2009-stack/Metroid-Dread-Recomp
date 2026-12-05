@@ -88,6 +88,8 @@ static void vkr_mapping_end(void) {
     vk_unlock();
 }
 
+static int g_vk_cap_dim, g_vk_cap_mb; /* SWR: the GPU limits the resolution cap uses (swr_vk_res_recap) */
+
 /* 0 when Vulkan can't run here */
 static int vkr_start(void) {
     if (!vk_init()) return 0;
@@ -101,7 +103,9 @@ static int vkr_start(void) {
         VkDeviceSize big = 0;   /* the largest device-local heap = the card's own memory */
         for (uint32_t i = 0; i < mp.memoryHeapCount; i++)
             if ((mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && mp.memoryHeaps[i].size > big) big = mp.memoryHeaps[i].size;
-        g_vk_scale = swr_res_cap(g_vk_scale, (int)m, (int)(big >> 20), "vulkan");
+        g_vk_cap_dim = (int)m;
+        g_vk_cap_mb = (int)(big >> 20);
+        g_vk_scale = swr_res_cap(g_vk_scale, g_vk_cap_dim, g_vk_cap_mb, "vulkan");
     }
     g_vk_anisotropy = g_settings.anisotropic_filtering; /* the sampler table keeps what it makes: anisotropy applies at start */
     if (g_vk_anisotropy > 1 && !g_vk.feat.samplerAnisotropy)
@@ -120,6 +124,19 @@ static int vkr_start(void) {
             if (!VK_OK(vkCreateSemaphore(g_vk.dev, &sci, NULL, &g_acquired[i]))) return 0;
     g_renderer_up = 1; /* a renderer is active */
     return 1;
+}
+
+/* SWR aspect=window: the runtime writes the game's base render size from the window after this renderer started and
+   before the game makes its first render target (runtime loader.c dread_aspect_window). The cap in vkr_start saw the
+   game's own 1600x900; work it out again for the base written */
+void swr_vk_res_recap(void) {
+    extern float swr_res_cap(float s, int max_dim, int vram_mb, const char* who);
+    if (!g_vk_cap_dim) return;
+    float s = swr_res_cap(g_settings.resolution_scale, g_vk_cap_dim, g_vk_cap_mb, "vulkan");
+    if (s != g_vk_scale) {
+        g_vk_scale = s;
+        LOG("vulkan: render targets at %.2fx (aspect=window base)\n", s);
+    }
 }
 
 /* ------------------------------------------------------------ the front end's calls */

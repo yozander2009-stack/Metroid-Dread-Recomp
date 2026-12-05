@@ -1268,6 +1268,7 @@ int swr_main(int argc, char** argv){
   services_init(); romfs_init(); continue_setup(); gpu_init(); { extern void snxvk_gpu_init(void); snxvk_gpu_init(); }
   video_init(g_mod->title? g_mod->title : g_exename);
   { extern void plat_prof_start(int); if(g_opt_prof){ plat_prof_start(0); LOG("profile: active (profile.txt every 10 s)\n"); } }
+  { extern void dread_aspect_window(void); dread_aspect_window(); }   /* loader.c: aspect=window, needs the window's size */
   kernel_run_main(g_mod->mods[0].base+g_mod->mods[0].text_off,g_mod->main_stack?g_mod->main_stack:0x100000,(int)g_mod->main_prio,(int)g_mod->main_core);
   plat_thread_diag_start();
   /* 60Hz frontend loop */
