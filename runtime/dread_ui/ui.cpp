@@ -649,6 +649,8 @@ static std::vector<Opt> build_options() {
       "Sharpens the final picture. Helps when the game looks soft, most at 1\xC3\x97 resolution.");
     C("colour_filter", "Graphics", "Graphics", "Colour filter", LIVE_YES, "off", {{"off", "Off"}, {"protanopia", "Protanopia (red-blind)"}, {"deuteranopia", "Deuteranopia (green-blind)"}, {"tritanopia", "Tritanopia (blue-blind)"}},
       "Shifts the colours your eyes confuse toward ones they tell apart. The game's picture only: menus stay as they are.");
+    I("brightness", "Graphics", "Graphics", "Brightness", LIVE_YES, "100", 50, 150, 5, "100 is the game as drawn. Higher lifts dark areas; black and white stay as they are.");
+    I("contrast", "Graphics", "Graphics", "Contrast", LIVE_YES, "100", 50, 150, 5, "100 is the game as drawn. Black and white stay as they are.");
     C("anisotropy", "Graphics", "Graphics", "Anisotropic filtering", LIVE_RESTART, "0", {{"0", "Game default"}, {"2", "2\xC3\x97"}, {"4", "4\xC3\x97"}, {"8", "8\xC3\x97"}, {"16", "16\xC3\x97"}},
       "Sharper floors and walls at an angle.");
     B("shadows", "Graphics", "Graphics", "Shadows", LIVE_YES, "1", "");

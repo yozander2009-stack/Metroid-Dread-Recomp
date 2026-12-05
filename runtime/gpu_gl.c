@@ -3296,7 +3296,7 @@ int g_opt_sharp;
    SWR_TAA_AUTOSHARP=N (tests) restores it */
 int swr_sharp(void){ extern int g_opt_taa; static int as=-1; if(as<0){ const char* e=getenv("SWR_TAA_AUTOSHARP"); as= e? atoi(e) : 0; }
   return g_opt_sharp>0? g_opt_sharp : g_opt_taa? as : 0; }
-/* Picture rows ([Graphics] colour_filter): one last step in the final pass, after the scale, FXAA and sharpening, on
+/* Picture rows ([Graphics] colour_filter, brightness, contrast): one last step in the final pass, after the scale, FXAA and sharpening, on
    the display-encoded picture as shown. The F1 menu and the FPS counter are drawn after it and stay as they are. The
    native Vulkan present pass runs the same step (snxvk hdr.c, shaders/hdr_out.frag keeps a copy of PIC_GLSL). With
    every row at its default the step is skipped: the picture is the one without it. The uniform vec4 pic has one slot
@@ -3304,8 +3304,15 @@ int swr_sharp(void){ extern int g_opt_taa; static int as=-1; if(as<0){ const cha
    pic.x  colour filter: 0 off, 1 protanopia, 2 deuteranopia, 3 tritanopia. Daltonize, not simulate: the colour is
           simulated as that viewer sees it (Machado, Oliveira and Fernandes 2009, severity 1, linear light), and the
           difference the viewer loses is moved into channels the viewer still tells apart (Fidaner, Lin and Ozguven 2005:
-          red's loss into green and blue for protanopia and deuteranopia, blue's into red and green for tritanopia) */
+          red's loss into green and blue for protanopia and deuteranopia, blue's into red and green for tritanopia)
+   pic.y  brightness: a power curve on the display-encoded value, so black stays black and white stays white; the
+          setting 50..150 (100 = as the game draws it) is the exponent 2^((100-b)/100) minus 1: 150 lifts the shadows
+          (exponent 0.71), 50 darkens them (1.41)
+   pic.z  contrast: an S-curve around mid grey that keeps black black and white white (power curves on each half,
+          exponent = the setting 50..150 / 100; pic.z is that minus 1). A straight line around mid grey would lift
+          black to grey below 100, and with it the black bars the native Vulkan present pass draws over */
 int g_opt_cfilter;
+int g_opt_bright=100, g_opt_contrast=100;
 #define PIC_GLSL \
   "vec3 pic_lin(vec3 c){ return mix(c/12.92,pow((c+0.055)/1.055,vec3(2.4)),step(vec3(0.04045),c)); }\n" \
   "vec3 pic_enc(vec3 c){ return mix(c*12.92,1.055*pow(c,vec3(1.0/2.4))-0.055,step(vec3(0.0031308),c)); }\n" \
@@ -3317,13 +3324,18 @@ int g_opt_cfilter;
   "  vec3 e=l-l*m;   /* l*m = the matrix (written row by row) times l: what this viewer sees */\n" \
   "  vec3 d= p.x<2.5? vec3(0.0,0.7*e.r+e.g,0.7*e.r+e.b) : vec3(e.r+0.7*e.b,e.g+0.7*e.b,0.0);\n" \
   "  c=pic_enc(clamp(l+d,0.0,1.0)); }\n" \
+  " if(p.y!=0.0) c=pow(c,vec3(p.y+1.0));\n" \
+  " if(p.z!=0.0) c=mix(0.5*pow(2.0*c,vec3(p.z+1.0)),1.0-0.5*pow(2.0-2.0*c,vec3(p.z+1.0)),step(vec3(0.5),c));\n" \
   " return c; }\n"
 /* the picture step's uniform; 0 = the step is skipped (all rows at their defaults) */
 int swr_pic(float v[4]){
   int f= g_opt_cfilter>=1 && g_opt_cfilter<=3? g_opt_cfilter : 0;
-  v[0]=(float)f; v[1]=0.0f; v[2]=0.0f; v[3]=0.0f;
+  int b= g_opt_bright<50? 50 : g_opt_bright>150? 150 : g_opt_bright, k= g_opt_contrast<50? 50 : g_opt_contrast>150? 150 : g_opt_contrast;
+  v[0]=(float)f; v[1]=b==100? 0.0f : powf(2.0f,(float)(100-b)/100.0f)-1.0f; v[2]=k==100? 0.0f : (float)k/100.0f-1.0f; v[3]=0.0f;
   { static int was=-1; if(f!=was){ was=f; static const char* nm[4]={"off","protanopia","deuteranopia","tritanopia"};
       LOG("picture: colour filter %s\n",nm[f]); } }
+  { static int wb=-1, wk=-1; if(b!=wb || k!=wk){ wb=b; wk=k;
+      LOG("picture: brightness %d, contrast %d\n",b,k); } }
   return v[0]!=0.0f || v[1]!=0.0f || v[2]!=0.0f || v[3]!=0.0f; }
 static const char* DOWN_FS="#version 430 core\nin vec2 uv; out vec4 o; layout(binding=0) uniform sampler2D t; uniform vec4 px;\n"
   "float L(vec2 p){ return dot(texture(t,p).rgb,vec3(0.299,0.587,0.114)); }\n"

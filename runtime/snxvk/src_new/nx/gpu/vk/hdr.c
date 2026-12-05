@@ -26,7 +26,7 @@ extern u64 plat_ns(void);
 extern int skip_prompt_rgba(u8** px, int* w, int* h, int* tw);   /* gpu_gl.c: the prompt in the game's font */
 static float g_ovl_alpha;
 /* the present pass runs for HDR output, anti-aliasing, the FPS counter or the skip prompt (renderer.c show) */
-extern int swr_pic(float v[4]); /* gpu_gl.c: the picture step (colour filter), 0 = all rows at their defaults */
+extern int swr_pic(float v[4]); /* gpu_gl.c: the picture step (colour filter, brightness, contrast), 0 = all rows at their defaults */
 int vk_present_pass_wanted(void) {
     float p[4];
     return g_vk_sc_hdr || g_opt_aa || swr_sharp() > 0 || g_opt_show_fps || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p);
