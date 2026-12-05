@@ -79,7 +79,7 @@ int vk_ftz_native(void) {
     VkPipelineLayoutCreateInfo pli = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &dlayout};
     if (!VK_OK(vkCreatePipelineLayout(g_vk.dev, &pli, NULL, &playout))) goto out;
-    if (!VK_OK(vkCreateShaderModule(g_vk.dev, &mi, NULL, &module))) goto out;
+    if (!VK_OK(vk_create_module(g_vk.dev, &mi, NULL, &module))) goto out;
     VkComputePipelineCreateInfo pci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
                                        .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
                                                  .stage = VK_SHADER_STAGE_COMPUTE_BIT,

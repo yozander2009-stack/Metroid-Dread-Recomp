@@ -43,7 +43,7 @@ static void bl_init(void) {
                                    .codeSize = blocklinear_spv_size,
                                    .pCode = blocklinear_spv};
     VkShaderModule module;
-    if (!VK_OK(vkCreateShaderModule(g_vk.dev, &mi, NULL, &module))) fatal("vulkan: cannot load the block linear shader");
+    if (!VK_OK(vk_create_module(g_vk.dev, &mi, NULL, &module))) fatal("vulkan: cannot load the block linear shader");
     VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
                                       .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
                                                 .stage = VK_SHADER_STAGE_COMPUTE_BIT,

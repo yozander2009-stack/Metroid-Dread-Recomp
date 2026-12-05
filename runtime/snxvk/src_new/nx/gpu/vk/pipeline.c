@@ -478,9 +478,8 @@ static VkSh* sh_make(const u8* code, u32 mlen, u64 h, int stage, const u32 mask[
     u32* spv = sh_spirv(s, code, h, stage, mask, len, qh, len_a, qh_a, xfb, read, 0, &nw);
     SNX_ZONE_END(z);
     if (spv) {
-        VkShaderModuleCreateInfo mi = {
-            .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = nw * 4, .pCode = spv};
-        if (!VK_OK(vkCreateShaderModule(g_vk.dev, &mi, NULL, &s->mod))) {
+        s->mod = vk_module_spv(spv, nw); /* SWR (#102): marked per vertex-input mode on AMD's driver */
+        if (!s->mod) {
             s->failed = 1;
             snprintf(s->si.first_unsupported, sizeof s->si.first_unsupported, "vkCreateShaderModule failed");
         } else
@@ -629,11 +628,54 @@ int vk_shader_cb_hold(const GpuChannel* ch, const VkSh* s) {
     return vk_cb_reads_hold(&s->cbr, sh_cb_read);
 }
 
+/* SWR (#102): spv with one unused constant more, g_vk_spv_mark (device.c), after its first 32-bit integer or float
+   type: a SPIR-V body that differs per vertex-input mode on AMD's driver, whose caches key shaders by the body (a
+   different header word made no difference, MEASURED). NULL when there is no mark, no such type or no memory */
+static u32* spv_marked(const u32* spv, size_t nw, size_t* out_nw) {
+    if (!g_vk_spv_mark || nw < 6) return NULL;
+    for (size_t i = 5; i < nw;) {
+        u32 count = spv[i] >> 16, op = spv[i] & 0xffffu;
+        if (!count || i + count > nw) return NULL;
+        if (op == 54 /* OpFunction: past the types */) return NULL;
+        if ((op == 21 /* OpTypeInt */ && count == 4 && spv[i + 2] == 32) ||
+            (op == 22 /* OpTypeFloat */ && count >= 3 && spv[i + 2] == 32)) {
+            u32* m = malloc((nw + 4) * sizeof *m);
+            if (!m) return NULL;
+            size_t at = i + count;
+            memcpy(m, spv, at * sizeof *m);
+            m[at] = (4u << 16) | 43u; /* OpConstant %type %new value */
+            m[at + 1] = spv[i + 1];
+            m[at + 2] = spv[3]; /* the bound: a new id */
+            m[at + 3] = g_vk_spv_mark;
+            memcpy(m + at + 4, spv + at, (nw - at) * sizeof *m);
+            m[3] = spv[3] + 1;
+            *out_nw = nw + 4;
+            return m;
+        }
+        i += count;
+    }
+    return NULL;
+}
+/* vkCreateShaderModule with spv_marked's mark: every module goes through it, our own compute and drawing programs too
+   (AMD's driver compiles every pipeline differently with the vertex input extension enabled: the first off-mode
+   frame after on-mode runs faulted in the block linear compute pass, MEASURED). SWR (#102) */
+VkResult vk_create_module(VkDevice dev, const VkShaderModuleCreateInfo* ci, const VkAllocationCallbacks* alloc,
+                          VkShaderModule* m) {
+    size_t mnw = 0;
+    u32* marked = spv_marked(ci->pCode, ci->codeSize / 4, &mnw);
+    if (!marked) return vkCreateShaderModule(dev, ci, alloc, m);
+    VkShaderModuleCreateInfo mi = *ci;
+    mi.pCode = marked;
+    mi.codeSize = mnw * 4;
+    VkResult r = vkCreateShaderModule(dev, &mi, alloc, m);
+    free(marked);
+    return r;
+}
 VkShaderModule vk_module_spv(const u32* spv, size_t nw) {
     VkShaderModuleCreateInfo mi = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = nw * 4, .pCode = spv};
     VkShaderModule m = VK_NULL_HANDLE;
-    VK_OK(vkCreateShaderModule(g_vk.dev, &mi, NULL, &m));
+    VK_OK(vk_create_module(g_vk.dev, &mi, NULL, &m));
     return m;
 }
 VkShaderModule vk_module_spv_location(const u32* source, size_t nw, u32 location) {
