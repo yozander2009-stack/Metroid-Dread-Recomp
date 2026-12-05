@@ -1,7 +1,8 @@
 /* SwitchRecomp - Copyright 2026 MZ Labs
    Licensed under the Apache License 2.0. See LICENSE.txt and NOTICE.txt;
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
-/* aspect=window (loader.c): the game's base render size from the window's drawable. Pure, so a test can include it
+/* aspect=window (loader.c): the game's base render size from the window's drawable, and the letterbox the presenters
+   use (gpu_gl.c screen_quad; snxvk renderer.c has the same rule). Pure, so a test can include it
    (work-profiler/test_aspect_window.c).
    A window wider than the base keeps the base height and gets more columns (Hor+: more world at the sides); a taller
    one keeps the base width and gets more rows (Vert+: more above and below). The free side is the nearest even size
@@ -31,4 +32,15 @@ static int aspect_window_size(uint32_t ww, uint32_t wh, uint32_t bw, uint32_t bh
   if(wide) *w=(uint32_t)x; else *h=(uint32_t)x;
   return 1; }
 
+/* the largest rectangle of the picture's shape that fits the window, centred by the caller. With fill (aspect=window
+   in use) a bar no wider than two of the picture's pixels on the screen is rounding, not shape: the picture covers the
+   window there. The picture is the window's shape to the nearest even pixel; that pixel, seen on the other axis of a
+   near-16:9 picture, is up to 1.8 pixels of the picture (1600/900). The stretch this leaves is at most 2 pixels in
+   1600, 0.13 %. Without fill this is the presenters' letterbox as it always was */
+static void aw_letterbox(uint32_t ww, uint32_t wh, uint32_t fw, uint32_t fh, int fill, uint32_t* dw, uint32_t* dh){
+  *dw=ww; *dh=(uint32_t)((uint64_t)ww*fh/fw);
+  if(*dh>wh){ *dh=wh; *dw=(uint32_t)((uint64_t)wh*fw/fh); }
+  if(!fill) return;
+  if(ww-*dw<=2*((ww+fw-1)/fw)) *dw=ww;   /* two picture pixels, rounded up, in window pixels */
+  if(wh-*dh<=2*((wh+fh-1)/fh)) *dh=wh; }
 #endif

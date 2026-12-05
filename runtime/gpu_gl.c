@@ -9,6 +9,7 @@
 #include <math.h>
 #include "glfn.h"
 #include "shader.h"
+#include "aspect_window.h"
 #ifdef _WIN32
 #include <windows.h>
 #include <stdbool.h>
@@ -3664,6 +3665,7 @@ static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("o
   glColorMaski(0,1,1,1,1);
   glViewport(0,0,ww,wh); glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT);
   int dw=ww, dh=ww*th/(tw?tw:1); if(dh>wh){ dh=wh; dw=wh*tw/(th?th:1); }
+  { extern int g_aspect_window; if(g_aspect_window && tw>0 && th>0 && ww>0 && wh>0){ u32 a, b; aw_letterbox((u32)ww,(u32)wh,(u32)tw,(u32)th,1,&a,&b); dw=(int)a; dh=(int)b; } }   /* aspect=window: no rounding bar */
   glViewport((ww-dw)/2,(wh-dh)/2,dw,dh);
   glUseProgram(g_down_prog? g_down_prog : g_blit_prog); g_pipe_on=0; glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,tex); glBindSampler(0,0);
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);

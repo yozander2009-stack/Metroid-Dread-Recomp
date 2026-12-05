@@ -487,6 +487,15 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
                     dh = ch;
                     dw = (u32)((u64)ch * fw / fh);
                 }
+                /* SWR aspect=window (runtime aspect_window.h aw_letterbox): a bar no wider than two of the
+                   picture's pixels is rounding of the window's shape, not shape: cover the window there */
+                extern int g_aspect_window;
+                if (g_aspect_window) {
+                    if (cw - dw <= 2 * ((cw + fw - 1) / fw))
+                        dw = cw;
+                    if (ch - dh <= 2 * ((ch + fh - 1) / fh))
+                        dh = ch;
+                }
                 i32 dx = (i32)(cx + (cw - dw) / 2), dy = (i32)(cy + (ch - dh) / 2);
                 VkImageBlit blit = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
                                     .srcOffsets = {{(i32)g_last_x, (i32)g_last_y, 0},

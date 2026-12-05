@@ -34,6 +34,7 @@ static u8* read_all(const char* path, u64* size){
    ultrawide=4 (aspect=32:9): 2560x720, super-ultrawide (5120x1440, 3840x1080) at the 21:9 patch's height (#27)
    ultrawide=3 (aspect=window): the same spot sized from the window's drawable at start, dread_aspect_window below */
 int g_opt_ultrawide;
+int g_aspect_window;   /* aspect=window in use: the presenters cover the window (aspect_window.h aw_letterbox) */
 static u8* g_aw_base;   /* aspect=window: main+0x1A1BE18, the base render size, once it is known to hold the game's own */
 static void dread_ultrawide(const SwrModInfo* mi){
   static const u8 id[20]={0x64,0x67,0x61,0xF6,0x43,0xAF,0xEB,0xB3,0x79,0xED,0xD5,0xE6,0xA5,0x15,0x1A,0xF2,0xCE,0xF9,0x3D,0xC1};
@@ -63,7 +64,7 @@ void dread_aspect_window(void){
   if(!g_aw_base) return;
   if(!g_opt_docked){ LOG("aspect: window needs docked mode (docked=1); base stays\n"); return; }
   int ww=0, wh=0; backend_window_settle(); backend_window_size(&ww,&wh);
-  u32 bw, bh, w, h; memcpy(&bw,g_aw_base,4); memcpy(&bh,g_aw_base+4,4);
+  u32 bw, bh, w, h; memcpy(&bw,g_aw_base,4); memcpy(&bh,g_aw_base+4,4); g_aspect_window=1;
   if(!aspect_window_size(ww>0? (u32)ww : 0,wh>0? (u32)wh : 0,bw,bh,&w,&h) || (w==bw && h==bh)){ LOG("aspect: window %dx%d, base stays %ux%u\n",ww,wh,bw,bh); return; }
   memcpy(g_aw_base,&w,4); memcpy(g_aw_base+4,&h,4);
   LOG("aspect: window %dx%d, base %ux%u (was %ux%u)%s\n",ww,wh,w,h,bw,bh,(w==AW_MAX || h==AW_MAX)? ", scaled: past the texture limit" : "");
