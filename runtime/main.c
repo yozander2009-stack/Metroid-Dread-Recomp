@@ -1135,6 +1135,16 @@ void amd_test_report(void){
     execl(self,self,"--amd-report",(char*)NULL); _exit(127); }
 #endif
 }
+/* a crash or fatal error the player chose to report (win_fatal_box's Yes): this program again with --crash-report, which
+   packs the logs, shows the zip and opens a new issue on this build's GitHub repository (dread_ui/fe_mods.cpp) */
+void crash_report_launch(void){
+#if defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
+  extern int g_crash_report_wanted; static int done; if(!g_crash_report_wanted || g_amd_test || done++) return;
+  wchar_t self[1024], cmd[1100]; GetModuleFileNameW(NULL,self,1024); _snwprintf(cmd,1100,L"\"%ls\" --crash-report",self); cmd[1099]=0;
+  STARTUPINFOW si={sizeof si}; PROCESS_INFORMATION pi;
+  if(CreateProcessW(self,cmd,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi)){ CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
+#endif
+}
 static void amd_env(const char* k, const char* v){
 #ifdef _WIN32
   char b[200]; snprintf(b,sizeof b,"%s=%s",k,v); _putenv(b); SetEnvironmentVariableA(k,v);
@@ -1174,6 +1184,9 @@ static void split_path(const char* argv0){
 
 int swr_main(int argc, char** argv){
   split_path(argv[0]);
+#if defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
+  for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--crash-report")){ extern int fe_crash_report(const char*, const char*); fe_crash_report(g_exedir,g_exename); _exit(0); }
+#endif
   { int rc=cli_parse(argc,argv); if(rc) _exit(rc<0? 0 : rc); }
 #if defined(SWR_HAVE_FRONTEND)
   if(g_amd_test){

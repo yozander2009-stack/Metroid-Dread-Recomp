@@ -50,8 +50,15 @@ static void backend_status_win(const char* s){ if(!g_hwnd) return; char* c=NULL;
 void backend_ff_status(int on, int speed){ if(g_hwnd) PostMessageA(g_hwnd,WM_APP+9,(WPARAM)on,(LPARAM)speed); }
 int video_has_gl(void){ return 1; }
 
+int g_crash_report_wanted;   /* the player chose to report the crash: fatal() starts --crash-report after the log is written (main.c) */
 void win_fatal_box(const char* msg){ extern int g_amd_test; if(g_amd_test || getenv("SWR_TEST_SCRIPT") || getenv("SWR_NO_FATAL_BOX")) return;   /* test runs: the game closes by itself (the .log has the message) */
-  MessageBoxA(g_hwnd,msg,"Metroid Dread",MB_OK|MB_ICONERROR); }
+#ifdef SWR_HAVE_FRONTEND
+  char m[4700]; snprintf(m,sizeof m,"%s\n\nPlease report it on GitHub so it can be fixed.\n\nYes: the logs are packed into a zip, its folder opens, and a new GitHub issue opens in your browser with what is known filled in; drag the zip into it.\nNo: just close the game.",msg);
+  if(MessageBoxA(g_hwnd,m,"Metroid Dread - the game stopped",MB_YESNO|MB_ICONERROR|MB_SETFOREGROUND)==IDYES) g_crash_report_wanted=1;
+#else
+  MessageBoxA(g_hwnd,msg,"Metroid Dread",MB_OK|MB_ICONERROR);
+#endif
+}
 
 /* 1 when the game's graphics card is an AMD Radeon (PCI vendor 1002; the GPU, not the CPU): the main display is on an
    AMD card and no NVIDIA card is in the PC (a Ryzen CPU's built-in Radeon next to a GeForce, as in hybrid laptops, is

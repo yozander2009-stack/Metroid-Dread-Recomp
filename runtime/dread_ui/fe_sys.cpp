@@ -345,6 +345,21 @@ static std::string stored_zip(std::vector<ZipEntry>& es) {
     unsigned cdlen = (unsigned)z.size() - cd; u32(0x06054b50); u16(0); u16(0); u16((unsigned)es.size()); u16((unsigned)es.size()); u32(cdlen); u32(cd); u16(0);
     return z;
 }
+bool zip_write(const std::string& path, const std::vector<std::pair<std::string, std::string>>& files) {
+    std::vector<ZipEntry> es; for (auto& f : files) { ZipEntry e; e.name = f.first; for (auto& c : e.name) if (c == '\\') c = '/'; e.data = f.second; es.push_back(e); }
+    return write_text(path, stored_zip(es));
+}
+bool zip_extract(const std::string& zip, const std::string& dir, std::string* err) {
+    make_dirs(dir);
+    wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);
+    std::wstring cmd = L"\"" + std::wstring(sys) + L"\\tar.exe\" -xf \"" + wide(zip) + L"\" -C \"" + wide(dir) + L"\"";   // Windows' bsdtar: refuses paths that leave -C
+    STARTUPINFOW si = {sizeof si}; PROCESS_INFORMATION pi; std::vector<wchar_t> c(cmd.begin(), cmd.end()); c.push_back(0);
+    if (!CreateProcessW(nullptr, c.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) { if (err) *err = "tar.exe could not start"; return false; }
+    WaitForSingleObject(pi.hProcess, INFINITE); DWORD code = 1; GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+    if (code != 0 && err) *err = "The zip could not be extracted.";
+    return code == 0;
+}
+void open_url(const std::string& url) { if (url.rfind("https://", 0) == 0) ShellExecuteW(nullptr, L"open", wide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 std::string backups_dir() { return join(P.appdata, "save-backups"); }
 bool backup_saves(std::string* out, std::string* err) {
     std::string src = join(P.data, "save");

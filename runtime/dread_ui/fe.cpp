@@ -82,7 +82,8 @@ static int g_old_bind[NAV_COUNT];
 static int g_frame_no; static bool g_test; static unsigned long long test_input();   // test hooks, below
 
 static void flash(const std::string& s) { g_flash = s; g_flash_t = ImGui::GetTime(); }
-static void go(Page p) { if (p != g_page) { g_page = p; g_page_changed = true; } }
+static std::string g_mod_page;   // MODS: the folder whose own page is open (page_mod_options); empty: the list
+static void go(Page p) { if (p != g_page) { g_page = p; g_page_changed = true; g_mod_page.clear(); } }
 
 // ---------------------------------------------------------------- settings access
 extern "C" const char* settings_cli(const char* k);   // main.c: this launch's --key=value, or NULL
@@ -421,6 +422,7 @@ static bool code_needs_rebuild() { return code_patches_stale() || update_state()
 // and comes back to the Play screen. Called every frame
 static void update_auto() {
     static int tried_gen = update_generation();
+    if (g_test && getenv("SWR_FE_NO_REBUILD")) return;   // tests on a stripped-down install (no recompiler)
     if (g_ss == SS_RUNNING || g_job.running || (g_page == PG_SETUP && g_ss == SS_WELCOME)) return;
     UpdateState u = update_state();
     if ((u.stage == UP_INSTALLED || u.stage == UP_REBUILD) && u.restart && !g_do_restart) { g_do_restart = true; g_quit = true; return; }   // the new EXE rebuilds if needed
@@ -970,10 +972,104 @@ static void page_controls() {
     for (auto& r : kb) row_text(r[0], r[1]);
 }
 
+// a mod's own page (its mod.json, fe_mods.cpp): options, update, What's New, About, Found a bug?
+static std::map<std::string, ModInfo> g_mod_info;
+static const ModInfo& info_of(const std::string& folder) { auto it = g_mod_info.find(folder); if (it == g_mod_info.end()) it = g_mod_info.emplace(folder, mod_info(folder)).first; return it->second; }
+static void mods_refresh() { g_mods = mods_list(); g_mod_info.clear(); for (auto& m : g_mods) if (info_of(m.name).manifest) mod_update_check(m.name); }
+static void mod_update_rows(const ModInfo& mi, int i, bool page) {
+    ModUpdate u = mod_update_state(mi.folder);
+    switch (u.stage) {
+    case MU_AVAILABLE:
+        if (g_test && getenv("SWR_FE_MOD_UPDATE") && mi.folder == getenv("SWR_FE_MOD_UPDATE")) mod_update_install(mi.folder);   // tests: press UPDATE
+        if (row_button(fmt("##mup%d", i).c_str(), fmt("%s: %s available (%s; installed %s)", page ? "Update" : ("   " + mi.title).c_str(), u.latest.c_str(), u.channel.c_str(), mi.version.empty() ? "?" : mi.version.c_str()).c_str(), "UPDATE", true))
+            { mod_update_install(mi.folder); flash("Updating " + mi.title + "..."); }
+        break;
+    case MU_INSTALLING: row_text(page ? "Update" : ("   " + mi.title).c_str(), fmt("Installing %s...", u.latest.c_str()).c_str()); break;
+    case MU_INSTALLED: row_text(page ? "Update" : ("   " + mi.title).c_str(), fmt("Updated to %s", u.latest.c_str()).c_str(), C_OK);
+        if (info_of(mi.folder).version != u.latest) g_mod_info.erase(mi.folder);   // read the new mod.json
+        break;
+    case MU_CHECKING: if (page) row_text("Update", "Checking GitHub..."); break;
+    case MU_CURRENT: if (page) row_text("Update", fmt("%s is the newest (%s)", mi.version.c_str(), u.channel.c_str()).c_str(), C_OK); break;
+    case MU_ERROR: if (page) { row_text("Update", u.error.c_str(), C_WARN); } break;
+    default: break;
+    }
+}
+static void markdown_rows(const std::string& md, int max_lines) {   // CHANGELOG.md: headings as sections, the rest as text
+    size_t i = 0; int n = 0; std::string para;
+    auto flush = [&] { if (!para.empty()) { help_text(para.c_str()); para.clear(); } };
+    while (i < md.size() && n < max_lines) {
+        size_t e = md.find('\n', i); if (e == std::string::npos) e = md.size();
+        std::string l = md.substr(i, e - i); i = e + 1; if (!l.empty() && l.back() == '\r') l.pop_back();
+        size_t a = l.find_first_not_of(" \t"); if (a == std::string::npos) { flush(); continue; }
+        n++;
+        if (l[a] == '#') { flush(); size_t h = l.find_first_not_of("# ", a); if (h != std::string::npos && l.compare(a, 2, "# ") != 0) section(l.substr(h).c_str()); continue; }
+        if ((l[a] == '-' || l[a] == '*') && a + 1 < l.size() && l[a + 1] == ' ') { flush(); para = std::string(a, ' ') + "\xE2\x80\xA2 " + l.substr(a + 2); flush(); continue; }
+        if (!para.empty()) para += ' '; para += l.substr(a);
+    }
+    flush();
+    if (i < md.size()) help_text("...");
+}
+static void page_mod_options() {
+    const ModInfo mi = info_of(g_mod_page);
+    if (mi.manifest) mod_update_check(mi.folder);   // once per run
+    page_title(mi.title.c_str(), mi.description.empty() ? "Back (B / Esc) returns to the mod list." : mi.description.c_str());
+    if (row_button("##mback", "Back to the mod list", "BACK")) { g_mod_page.clear(); g_focus_first = true; return; }
+    if (!mi.options.empty()) {
+        section("OPTIONS");
+        for (size_t k = 0; k < mi.options.size(); k++) {
+            const ModOption& o = mi.options[k]; std::string v = mod_option_get(mi, o), id = fmt("##mo%d", (int)k);
+            if (o.type == "bool") { bool b = v == "1" || v == "true"; if (row_bool(id.c_str(), o.label.c_str(), &b)) mod_option_set(mi, o.key, b ? "1" : "0"); }
+            else if (o.type == "choice") { int idx = 0; for (size_t c = 0; c < o.choices.size(); c++) if (o.choices[c] == v) idx = (int)c;
+                if (row_choice(id.c_str(), o.label.c_str(), &idx, o.choices)) { mod_option_set(mi, o.key, o.choices[idx]);
+                    if (o.key == "update_channel" && !mi.repo.empty()) mod_update_check(mi.folder, true); } }   // the other channel's latest release
+            else if (row_button(id.c_str(), fmt("%s:  %s", o.label.c_str(), v.empty() ? "(empty)" : v.c_str()).c_str(), "EDIT")) {
+                if (!file_exists(join(mi.dir, "settings.ini"))) mod_option_set(mi, o.key, v); open_in_notepad(join(mi.dir, "settings.ini")); }
+            if (!o.help.empty()) help_text(o.help.c_str());
+        }
+        help_text("Options apply the next time the game starts.");
+    }
+    if (!mi.repo.empty()) {
+        section("UPDATE");
+        mod_update_rows(mi, 0, true);
+        ModUpdate u = mod_update_state(mi.folder);
+        if (u.stage != MU_CHECKING && u.stage != MU_INSTALLING && row_button("##mchk", "Check for a new version", "CHECK")) mod_update_check(mi.folder, true);
+        section("WHAT'S NEW");
+        mod_changelog_load(mi.folder);
+        if (u.changelog <= 1) row_text("Changelog", "Loading...");
+        else markdown_rows(u.changelog_text, 80);
+        if (row_button("##mcl", "The full changelog on GitHub", "OPEN")) open_url("https://github.com/" + mi.repo + "/blob/HEAD/" + mi.changelog);
+    }
+    section("ABOUT");
+    row_text("Mod", mi.title.c_str());
+    row_text("Version", mi.version.empty() ? "?" : mi.version.c_str());
+    if (!mi.author.empty()) row_text("Created by", mi.author.c_str());
+    row_text("License", mi.license.empty() ? "Not stated" : mi.license.c_str());
+    row_text("Folder", mi.dir.c_str(), C_DIM);
+    if (!mi.repo.empty()) {
+        if (row_button("##mrepo", ("github.com/" + mi.repo).c_str(), "OPEN")) open_url("https://github.com/" + mi.repo);
+        if (!mi.license.empty() && row_button("##mlic", "The license's full text", "OPEN")) open_url("https://github.com/" + mi.repo + "/blob/HEAD/LICENSE");
+    }
+    if (row_button("##mdir", "Open the mod's folder", "OPEN")) open_in_explorer(mi.dir);
+    section("FOUND A BUG?");
+    help_text(mi.repo.empty() ? "Packs this mod's logs with the game's into a zip you can send to its author."
+                              : "Packs this mod's logs with the game's into a zip, shows it, and opens a new issue on the mod's GitHub page: describe what happened, then drag the zip into it.");
+    static bool bug_test = g_test && getenv("SWR_FE_MOD_BUG");   // tests: press REPORT once; the zip and the address into SWR_FE_RESULT
+    if (row_button("##mbug", "Report a bug in this mod", "REPORT", true) || bug_test) {
+        if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; }
+        std::string sys = fmt("game %s\ngpu %s\ncpu %s\n%s\n", installed_version().c_str(), g_hw.gpu.c_str(), cpu_name().c_str(), hw_line().c_str());
+        std::string zip, url, err;
+        if (!mod_bug_report(mi, sys, &zip, &url, &err)) flash(err);
+        else if (bug_test) { bug_test = false; const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr; if (f) { fprintf(f, "mod bug report zip=%s url=%s\n", zip.c_str(), url.c_str()); fclose(f); } }
+        else { open_in_explorer(reports_dir()); if (!url.empty()) open_url(url); flash("Logs packed: " + zip + (url.empty() ? "" : ". Drag it into the GitHub issue.")); }
+        bug_test = false;
+    }
+}
+
 static void page_mods() {
+    if (!g_mod_page.empty()) { if (g_focus_first) g_mod_info.erase(g_mod_page); page_mod_options(); return; }
     page_title("MODS & TEXTURE PACKS", "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. "
                "Changes apply on the next game start.");
-    if (g_focus_first) g_mods = mods_list();   // the page just opened
+    if (g_focus_first) mods_refresh();   // the page just opened
     {   // Randovania: one seed at a time, applied when the game starts; each seed plays on its own saves (svc_fs.c)
         std::vector<std::string> items{"Off"}; std::vector<int> at{-1}; int idx = 0;
         for (int i = 0; i < (int)g_mods.size(); i++) if (mod_is_seed(g_mods[i].name)) {
@@ -993,13 +1089,18 @@ static void page_mods() {
         bool icons = false; for (int k = 0; k < 3; k++) if (m.name == ICON_PACKS[k].name) icons = true;
         if (icons) { row_text(m.name.c_str(), "Button icons: chosen under Controls", C_DIM); continue; }
         if (m.name == PT_PACK_NAME) { row_text(m.name.c_str(), "Portuguese text: applies with Display > Language > Portuguese", C_DIM); continue; }
-        std::string label = fmt("%s   (%d files, %.1f MB)", m.name.c_str(), m.files, m.bytes / 1048576.0);
+        const ModInfo& mi = info_of(m.name);
+        std::string label = mi.manifest ? fmt("%s %s   (%s)", mi.title.c_str(), mi.version.c_str(), m.name.c_str())
+                                        : fmt("%s   (%d files, %.1f MB)", m.name.c_str(), m.files, m.bytes / 1048576.0);
         if (row_bool(fmt("##mod%d", i).c_str(), label.c_str(), &en)) { m.enabled = en; ch = true;
             if (en && mod_is_seed(m.name)) for (int k = 0; k < (int)g_mods.size(); k++) if (k != i && mod_is_seed(g_mods[k].name)) g_mods[k].enabled = false; }
         if (ImGui::IsItemFocused()) g_mod_sel = i;
+        if (mi.manifest) mod_update_rows(mi, i, false);
     }
     if (g_mod_sel >= 0 && g_mod_sel < (int)g_mods.size()) {
         section(("SELECTED: " + g_mods[g_mod_sel].name).c_str());
+        if (info_of(g_mods[g_mod_sel].name).manifest && row_button("##mopt", "Options, updates, what's new, about, report a bug", "OPEN", true)) {
+            g_mod_page = g_mods[g_mod_sel].name; g_focus_first = true; }
         if (row_button("##mu", "Move up (lower priority)", "UP") && g_mod_sel > 0) { std::swap(g_mods[g_mod_sel], g_mods[g_mod_sel - 1]); g_mod_sel--; ch = true; }
         if (row_button("##md", "Move down (higher priority)", "DOWN") && g_mod_sel + 1 < (int)g_mods.size()) { std::swap(g_mods[g_mod_sel], g_mods[g_mod_sel + 1]); g_mod_sel++; ch = true; }
         if (row_button("##mr", "Remove (to the Recycle Bin)", "REMOVE")) { mod_remove(g_mods[g_mod_sel].name); g_mods = mods_list(); g_mod_sel = -1; flash("Mod moved to the Recycle Bin"); }
@@ -1214,7 +1315,8 @@ static void handle_nav() {
     if (g_page != PG_SETUP) {
         if (g_nav.act[NAV_PREV] || ImGui::IsKeyPressed(ImGuiKey_PageUp)) go((Page)(g_page <= PG_PLAY ? PG_ABOUT : g_page - 1));
         if (g_nav.act[NAV_NEXT] || ImGui::IsKeyPressed(ImGuiKey_PageDown)) go((Page)(g_page >= PG_ABOUT ? PG_PLAY : g_page + 1));
-        if (back && g_page != PG_PLAY) go(PG_PLAY);
+        if (back && g_page == PG_MODS && !g_mod_page.empty()) { g_mod_page.clear(); g_focus_first = true; }   // a mod's page: back to the list
+        else if (back && g_page != PG_PLAY) go(PG_PLAY);
         if (g_nav.act[NAV_PLAY]) { if (g_page == PG_PLAY) { GameCheck c = check_installed(); if (c.code_ok && c.data_ok) play_or_rebuild(); } else go(PG_PLAY); }
     } else if (back && g_ss == SS_FAILED) { g_ss = SS_WELCOME; g_page_changed = true; }
     if (ImGui::IsKeyPressed(ImGuiKey_F11)) { bool fs = !backend_is_fullscreen(); backend_fe_fullscreen(fs); set("fullscreen", fs ? "1" : "0"); }
@@ -1370,7 +1472,9 @@ static void test_tick() {
     if (rp && (ImGui::GetTime() - last >= 1 || g_quit || g_play || nav_changed)) { last = ImGui::GetTime(); FILE* f = fopen(rp, "a");
         if (f) { setup_lock(); fprintf(f, "frame=%d page=%s setup=%d pct=%.1f stage=%s nav=%08x navwin=%s active=%08x padflags=%d/%d down=%d update=%d/%s/%.0f error=%s%s\n", g_frame_no, PAGE_NAMES[g_page], (int)g_ss, (float)g_job.pct, g_job.stage.c_str(),
                      gx.NavId, gx.NavWindow ? gx.NavWindow->Name : "-", gx.ActiveId, (gx.IO.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0, (gx.IO.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0,
-                     (int)ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown), (int)update_state().stage, update_state().installed.c_str(), update_state().pct, g_job.error.c_str(), update_state().error.c_str()); setup_unlock(); fclose(f); } }
+                     (int)ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown), (int)update_state().stage, update_state().installed.c_str(), update_state().pct, g_job.error.c_str(), update_state().error.c_str()); setup_unlock();
+            for (auto& m : g_mods) { ModUpdate u = mod_update_state(m.name); if (u.stage != MU_IDLE) fprintf(f, "mod %s stage=%d latest=%s channel=%s error=%s\n", m.name.c_str(), (int)u.stage, u.latest.c_str(), u.channel.c_str(), u.error.c_str()); }
+            fclose(f); } }
 }
 
 // the settings, the page to open and the menu buttons, before the window shows (fe_run on both systems)
@@ -1392,6 +1496,7 @@ static void fe_prepare() {
     g_nav.enabled = g_ini.get("launcher_nav", "1") != "0"; g_prompts = prompt_style_from(g_ini.get("launcher_prompts", "auto").c_str());
     GameCheck gc = check_installed(); g_page = (gc.code_ok && gc.data_ok) ? PG_PLAY : PG_SETUP; g_first_install = !gc.code_ok;
     if (g_test && getenv("SWR_FE_PAGE") && g_page != PG_SETUP) { int pg = atoi(getenv("SWR_FE_PAGE")); if (pg > PG_SETUP && pg < PG_COUNT) g_page = (Page)pg; }   // screenshots
+    if (g_test && getenv("SWR_FE_MOD_PAGE")) g_mod_page = getenv("SWR_FE_MOD_PAGE");   // tests: a mod's own page (SWR_FE_PAGE=7)
 }
 
 } // namespace fe
@@ -1426,6 +1531,31 @@ extern "C" int fe_amd_report(const char* exedir) {
                      L"\n\nThe GitHub page for this problem is now open in your browser. Drag the zip file into a comment there.\n\n" +
                      (gl ? L"The next start of the AMD test tests Native Vulkan again." : L"Please start the AMD test once more: the next run tests OpenGL.");
     MessageBoxW(nullptr, m.c_str(), L"Metroid Dread - AMD test", MB_OK | MB_ICONINFORMATION);
+    return 0;
+}
+
+// the game crashed and the player chose to report it (main.c crash_report_launch): the logs packed, the zip shown in
+// Explorer, a new issue on this build's repository opened with the crash's lines, the system and the mods filled in
+extern "C" int fe_crash_report(const char* exedir, const char* exename) {
+    Sleep(1500);   // the crashed process finishes and closes its log
+    P.init(exedir, exename);
+    g_hw = detect_hardware(); g_hw_done = true;
+    IniFile ini; ini.load(P.ini);
+    std::string sys = fmt("version %s\nrenderer %s\ngpu %s\ncpu %s\n%s\n", installed_version().c_str(), ini.get("renderer", "opengl").c_str(), g_hw.gpu.c_str(), cpu_name().c_str(), hw_line().c_str());
+    std::string zip, url, summary, err;
+    bool ok = crash_report_issue(sys, &zip, &url, &summary, &err);
+    if (getenv("SWR_FE_TEST") || getenv("SWR_CRASH_REPORT_QUIET")) {   // tests: the result into SWR_FE_RESULT, no windows
+        const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
+        if (f) { fprintf(f, "crash report ok=%d zip=%s summary=%s url=%s err=%s\n", ok, zip.c_str(), summary.c_str(), url.c_str(), err.c_str()); fclose(f); }
+        return ok ? 0 : 1;
+    }
+    if (!ok) { MessageBoxW(nullptr, wide("The crash report could not be saved: " + err).c_str(), L"Metroid Dread - crash report", MB_OK | MB_ICONWARNING); return 1; }
+    std::wstring sel = L"/select,\"" + wide(zip) + L"\"";
+    ShellExecuteW(nullptr, L"open", L"explorer.exe", sel.c_str(), nullptr, SW_SHOWNORMAL);
+    open_url(url);
+    std::wstring m = L"Thank you for reporting it.\n\nThe logs are saved here:\n" + wide(zip) +
+                     L"\n\nA new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit.";
+    MessageBoxW(nullptr, m.c_str(), L"Metroid Dread - crash report", MB_OK | MB_ICONINFORMATION);
     return 0;
 }
 
