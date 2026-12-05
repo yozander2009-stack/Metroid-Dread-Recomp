@@ -52,7 +52,7 @@ PromptStyle prompt_style_from(const char* s);
 const char* prompt_style_key(PromptStyle p);
 PromptStyle prompt_resolve(PromptStyle p, const char* pad_name);
 void draw_prompt(ImDrawList* dl, ImVec2 c, float r, int position, PromptStyle style);
-float prompt_bar(const std::vector<std::pair<int, const char*>>& items, PromptStyle style, ImVec2 pos);   // returns width
+float prompt_bar(const std::vector<std::pair<int, const char*>>& items, PromptStyle style, ImVec2 pos, ImDrawList* dl = nullptr);   // returns width; dl: the window's by default
 
 // ---------------------------------------------------------------- settings table (shared by both UIs)
 enum OptType { OPT_BOOL, OPT_CHOICE, OPT_FLOAT, OPT_INT };

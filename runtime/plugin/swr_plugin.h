@@ -82,7 +82,10 @@ enum { SWR_COL_TEXT, SWR_COL_TEXT_DIM, SWR_COL_ACCENT /* red */, SWR_COL_ACCENT2
        SWR_COL_GOOD, SWR_COL_WARN, SWR_COL_BAD, SWR_COL_COUNT };
 
 /* text input filters (SwrUi.row_input / input_line) */
-enum { SWR_INPUT_ANY = 0, SWR_INPUT_ALNUM = 1 /* letters and digits */, SWR_INPUT_HOSTPORT = 2 /* host:port */ };
+enum { SWR_INPUT_ANY = 0, SWR_INPUT_ALNUM = 1 /* letters and digits */, SWR_INPUT_HOSTPORT = 2 /* host:port: letters, digits . : - [ ] / */,
+       SWR_INPUT_NUMBER = 3 /* digits, . and - (API 4) */ };
+/* With a controller, a text field opens the menu's on-screen keyboard when the focus reaches it: a keypad for
+   SWR_INPUT_NUMBER and SWR_INPUT_HOSTPORT (ABC for letters), the full keyboard for the others */
 
 /* Drawing for menu tabs and the HUD, in the runtime's own style. Valid only inside the callback it is passed to.
    Row widgets (menu tabs): one focusable row each, navigated like the built-in tabs (controller, keyboard, mouse);
