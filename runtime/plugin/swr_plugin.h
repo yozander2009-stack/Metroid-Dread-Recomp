@@ -62,7 +62,7 @@ extern "C" {
 #define SWR_PLUGIN_EXPORT __declspec(dllexport)
 #endif
 
-#define SWR_PLUGIN_API_VERSION 3   /* 2: on_key; 3: open_url, bug_report */
+#define SWR_PLUGIN_API_VERSION 4   /* 2: on_key; 3: open_url, bug_report; 4: SwrUi page (tab sidebar), row_buttons, row_status, segmented */
 #define SWR_HAS(table, Type, field) ((table) && (table)->size >= offsetof(Type, field) + sizeof((table)->field))
 
 struct CPU;   /* cpu.h */
@@ -114,6 +114,21 @@ typedef struct SwrUi {
     /* (added in API 2, check with SWR_HAS) text turned 90 degrees counter-clockwise, read bottom to top: x,y is its
        bottom-left corner on screen (the text runs up from y, its letters' tops face left; it takes size px across) */
     void (*text_up)(float x, float y, float size, uint32_t color, const char* text);
+    /* (added in API 4, check with SWR_HAS(ui, SwrUi, page)) menu tabs only.
+       page: a sidebar entry on the left of the tab, in call order. Returns 1 for the page being shown: draw its rows then,
+       until the next page() call. dot: a small coloured circle on the entry (0xAABBGGRR, e.g. color(SWR_COL_GOOD)),
+       0 = none. The selection is kept per tab; a tab that never calls page() looks as before. Mouse: click an entry.
+       Controller: ZL / ZR switch pages (instead of scrolling a screenful); keyboard: Tab / Shift+Tab. Each page scrolls
+       on its own and its first row takes the focus when it opens.
+         if (ui->page("player", "Player", 0)) { ...rows... }
+         if (ui->page("conn", "Connection", online ? ui->color(SWR_COL_GOOD) : ui->color(SWR_COL_TEXT_DIM))) { ... } */
+    int  (*page)(const char* id, const char* title, uint32_t dot);
+    /* a label, dim detail text after it (an address), n small buttons on the right. Returns the index pressed this
+       frame or -1. Controller: left / right picks the button while the row has the focus, confirm presses it */
+    int  (*row_buttons)(const char* id, const char* label, const char* const* buttons, int n, const char* detail);
+    void (*row_status)(const char* label, const char* text, uint32_t dot);   /* row_text with a coloured dot (0 = none) */
+    /* a segmented switch (HOST | JOIN): *value is the selected index; returns 1 when the player changed it */
+    int  (*segmented)(const char* id, const char* label, int* value, const char* const* names, int n);
 } SwrUi;
 
 typedef void (*SwrUiFn)(const SwrUi* ui, void* user);
