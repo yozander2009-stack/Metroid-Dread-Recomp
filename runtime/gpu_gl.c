@@ -1453,6 +1453,10 @@ static void sk_blit(float* img, int W, int H, int sx, int sy, int w, int h, int 
   for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int X=dx+x, Y=dy+y; if(X<0||Y<0||X>=W||Y>=H) continue;
     u8 t[4]; sk_texel(sx+x,sy+y,t); float a=t[3]/255.0f*alpha; float* d=img+((size_t)Y*W+X)*4;
     for(int k=0;k<3;k++) d[k]=t[k]/255.0f*tint*a+d[k]*(1-a); d[3]=a+d[3]*(1-a); } }
+static void sk_blit_rgba(float* img, int W, int H, const u8* px, int w, int h, int dx, int dy, float tint, float alpha){
+  for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int X=dx+x, Y=dy+y; if(X<0||Y<0||X>=W||Y>=H) continue;
+    const u8* t=px+((size_t)y*w+x)*4; float a=t[3]/255.0f*alpha; float* d=img+((size_t)Y*W+X)*4;
+    for(int k=0;k<3;k++) d[k]=t[k]/255.0f*tint*a+d[k]*(1-a); d[3]=a+d[3]*(1-a); } }
 static int sk_text_cpu(float* img, int W, int H, const char* s, int x, int y){
   for(;*s;s++){ int c=(unsigned char)*s; if(c<32 || c>126) continue; const short* g=g_sk_gl[c-31];
     if(img && g[2]>0 && g[3]>0){ int gx=x+g[4], gy=y+30-g[5]; sk_blit(img,W,H,g[0],g[1],g[2],g[3],gx+2,gy+2,0,0.6f); sk_blit(img,W,H,g[0],g[1],g[2],g[3],gx,gy,1,1); }
@@ -1462,7 +1466,9 @@ int skip_prompt_rgba(u8** px, int* w, int* h, int* tw){
   if(!sk_font_cpu()) return 0;
   enum { W=320, H=48 }; float* img=calloc((size_t)W*H*4,sizeof(float)); u8* out=malloc((size_t)W*H*4); if(!img || !out){ free(img); free(out); return 0; }
   int x=sk_text_cpu(img,W,H,"Hold",2,4)+8;
-  sk_blit(img,W,H,725,144,32,32,x+2,4+2-1,0,0.6f); sk_blit(img,W,H,725,144,32,32,x,4-1,1,1);
+  { extern int prompts_icon_rgba(int,int,int,u8*); u8 ic[32*32*4];   /* live button icons: the button that now skips */
+    if(prompts_icon_rgba(11,32,32,ic)){ sk_blit_rgba(img,W,H,ic,32,32,x+2,4+2-1,0,0.6f); sk_blit_rgba(img,W,H,ic,32,32,x,4-1,1,1); }
+    else { sk_blit(img,W,H,725,144,32,32,x+2,4+2-1,0,0.6f); sk_blit(img,W,H,725,144,32,32,x,4-1,1,1); } }
   x=sk_text_cpu(img,W,H,"to skip",x+32+8,4);
   for(size_t i=0;i<(size_t)W*H*4;i++){ float v=img[i]*255.0f+0.5f; out[i]=(u8)(v>255? 255 : v<0? 0 : v); }
   free(img); *px=out; *w=W; *h=H; *tw=x-2; return 1; }
@@ -1507,8 +1513,19 @@ void gpu_gl_skip_prompt(void){
   glUseProgram(g_sk_prog); { float sc[4]={(float)w,(float)h,0,0}; glUniform4fv(g_sk_u_scr,1,sc); } glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,g_sk_tex); glBindSampler(0,0);
   glUniform1i(glGetUniformLocation(g_sk_prog,"t"),0); glBindVertexArray(g_scratch_vao);
   float ix=x, cx=sk_text("Hold",x,y,ts,alpha,1)+8*k, isz=34*k;
-  sk_quad(cx+2*k,y+2*k-1*k,isz,isz,725/2048.f,144/1024.f,32/2048.f,32/1024.f,0,0,0,alpha*0.6f);
-  sk_quad(cx,y-1*k,isz,isz,725/2048.f,144/1024.f,32/2048.f,32/1024.f,1,1,1,alpha);
+  { /* live button icons: the button that now skips, in its own small texture (redrawn when the icons change) */
+    extern unsigned prompts_generation(void); extern int prompts_icon_rgba(int,int,int,u8*);
+    static GLuint ic; static unsigned gen=~0u; static int have; unsigned g=prompts_generation();
+    if(g!=gen){ gen=g; u8 px[64*64*4]; have=prompts_icon_rgba(11,64,64,px);
+      if(have){ if(!ic){ glGenTextures(1,&ic); glBindTexture(GL_TEXTURE_2D,ic); glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,64,64);
+          glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR); }
+        glBindTexture(GL_TEXTURE_2D,ic); glTexSubImage2D(GL_TEXTURE_2D,0,0,0,64,64,GL_RGBA,GL_UNSIGNED_BYTE,px); } }
+    if(have && ic){ glBindTexture(GL_TEXTURE_2D,ic);
+      sk_quad(cx+2*k,y+2*k-1*k,isz,isz,0,0,1,1,0,0,0,alpha*0.6f); sk_quad(cx,y-1*k,isz,isz,0,0,1,1,1,1,1,alpha);
+      glBindTexture(GL_TEXTURE_2D,g_sk_tex); }
+    else { glBindTexture(GL_TEXTURE_2D,g_sk_tex);
+      sk_quad(cx+2*k,y+2*k-1*k,isz,isz,725/2048.f,144/1024.f,32/2048.f,32/1024.f,0,0,0,alpha*0.6f);
+      sk_quad(cx,y-1*k,isz,isz,725/2048.f,144/1024.f,32/2048.f,32/1024.f,1,1,1,alpha); } }
   float end=sk_text("to skip",cx+isz+8*k,y,ts,alpha,1);
   { float hold=g_skip_hold; if(hold>0){ float bw=(end-ix)*hold;   /* hold progress under the text */
       sk_quad(ix,y+42*k,end-ix,4*k,-1,0,0,0,0,0,0,alpha*0.5f); sk_quad(ix,y+42*k,bw,4*k,-1,0,0,0,1,1,1,alpha); } }

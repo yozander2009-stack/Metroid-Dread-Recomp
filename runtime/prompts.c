@@ -1,0 +1,371 @@
+/* SwitchRecomp - Copyright 2026 MZ Labs. Apache-2.0; see LICENSE.txt and NOTICE.txt. */
+/* Live button icons, [Input] live_button_icons=1 (default 0: the game's own icons, or upstream's icon packs).
+
+   Metroid Dread draws every button prompt as a glyph of its font: the texts hold the characters U+1800..U+1841, the
+   glyph table system/fonts/symbols/<lang>_glyphtable.buct maps them to records in system/fonts/<lang>_32.bfont, and
+   the records point at cells of textures/system/fonts/textures/<lang>_atlas.bctex (BC3, block linear). The runtime
+   redraws those cells in the game's own GPU copy of the atlas, so every prompt changes within a frame, also text the
+   game laid out long before. Each cell resolves in four steps:
+     the console button the glyph names -> with menu_buttons=swap in a menu, A and B exchanged -> the physical position
+     that controller_map binds to it (the first one) -> that position's icon in the controller's family.
+   The family comes from SDL's controller type of the pad the game reads (backend_pad_family_live), never its name:
+   Xbox and unknown pads get Xbox icons, DualShock and DualSense PlayStation icons, Switch pads the game's own.
+   Nintendo icons are the game's own glyphs (moved to the bound position). Xbox face buttons are the game's discs with
+   the letter of that position; PlayStation shapes, Xbox Menu/View and PlayStation Options/Create are drawn here, and
+   LB/RB/LT/RT, L1/R1/L2/R2 use the game's shoulder tab and its own font. Colours follow the Play screen's prompts
+   (dread_ui/ui.cpp draw_prompt). No icon art ships with the runtime.
+   Sites this does not change: the Options > Controls drawing of the Switch (its labels are text and change), and
+   videos (no button prompts in them). */
+#ifndef _WIN32
+#define _GNU_SOURCE   /* process_vm_readv */
+#endif
+#include "rt.h"
+#include <math.h>
+#ifndef _WIN32
+#include <sys/uio.h>
+#endif
+
+int g_opt_live_icons;   /* [Input] live_button_icons */
+extern char g_opt_button_icons[], g_opt_pad_map[];
+extern int backend_pad_family_live(void);   /* 0 none, 1 Xbox or other, 2 DualShock 4, 3 DualSense, 4 Switch */
+extern int g_opt_menu_swap;
+int g_menu_swap_now;   /* main.c swr_menu_buttons: A and B are exchanged now (menu_buttons=swap, a menu open) */
+extern void (*g_ww_touch)(u64);
+
+/* ------------------------------------------------------------------ the button glyphs (E1 table, text sites) */
+enum { K_FACE, K_TAB, K_PM_CIRCLE, K_PM_BAR, K_STICK, K_DPAD, K_ARROW };
+typedef struct { u16 ch; signed char btn; u8 kind; } PGlyph;
+/* btn: the console button (Switch bit order, as controller_map: 0 A 1 B 2 X 3 Y 4 L3 5 R3 6 L 7 R 8 ZL 9 ZR 10 + 11 -
+   12 left 13 up 14 right 15 down). Glyphs not listed (SL, SR, Capture, Home, stick movement and rotation, the d-pad
+   as a whole, the four face buttons as a group, arrows) look the same on every controller and stay as they are */
+static const PGlyph PG[]={
+  {0x1800,0,K_FACE},{0x1801,1,K_FACE},{0x1802,2,K_FACE},{0x1803,3,K_FACE},{0x182A,0,K_FACE},
+  {0x1804,6,K_TAB},{0x1805,7,K_TAB},{0x1806,8,K_TAB},{0x1807,9,K_TAB},{0x182E,6,K_TAB},{0x1832,7,K_TAB},{0x1837,8,K_TAB},{0x1838,9,K_TAB},
+  {0x180A,11,K_PM_BAR},{0x180B,11,K_PM_CIRCLE},{0x180C,10,K_PM_BAR},{0x180D,10,K_PM_CIRCLE},
+  {0x1820,4,K_STICK},{0x1824,5,K_STICK},{0x1830,4,K_STICK},{0x1834,5,K_STICK},
+  {0x1819,12,K_DPAD},{0x1818,13,K_DPAD},{0x1816,14,K_DPAD},{0x181A,15,K_DPAD},
+  {0x1813,12,K_ARROW},{0x1810,13,K_ARROW},{0x1812,14,K_ARROW},{0x1815,15,K_ARROW},
+};
+#define NPG ((int)(sizeof PG/sizeof PG[0]))
+/* the game's own glyph for a position, in the cell's style where the position has one, else its natural one */
+static u16 own_glyph(int pos, int kind){
+  static const u16 face[4]={0x1800,0x1801,0x1802,0x1803};
+  switch(pos){
+    case 0: case 1: case 2: case 3: return face[pos];
+    case 4: return 0x1820; case 5: return 0x1824;
+    case 6: return 0x1804; case 7: return 0x1805; case 8: return 0x1806; case 9: return 0x1807;
+    case 10: return kind==K_PM_BAR? 0x180C : 0x180D; case 11: return kind==K_PM_BAR? 0x180A : 0x180B;
+    case 12: return kind==K_ARROW? 0x1813 : 0x1819; case 13: return kind==K_ARROW? 0x1810 : 0x1818;
+    case 14: return kind==K_ARROW? 0x1812 : 0x1816; default: return kind==K_ARROW? 0x1815 : 0x181A; } }
+
+/* ------------------------------------------------------------------ resolution (pure: test_button_prompts.py) */
+enum { FAM_NINTENDO, FAM_XBOX, FAM_PS };
+/* the family for the button_icons choice and the pad the game reads; last = the family of the last pad seen */
+int prompts_family(const char* choice, int pad, int* last){
+  if(pad) *last= pad==2||pad==3? FAM_PS : pad==4? FAM_NINTENDO : FAM_XBOX;
+  if(!strcmp(choice,"xbox")) return FAM_XBOX;
+  if(!strcmp(choice,"ps4") || !strcmp(choice,"ps5")) return FAM_PS;
+  if(!strcmp(choice,"switch")) return FAM_NINTENDO;
+  return *last;   /* auto: the pad's family; before any pad, the game's own */ }
+/* controller_map as swr_pad_remap reads it: map[physical]=console, identity when empty or malformed */
+void prompts_parse_map(const char* s, int map[16]){
+  int m[16], ok= s && *s; const char* p=s;
+  for(int i=0;i<16 && ok;i++){ char* e; long n=strtol(p,&e,10); if(e==p || n<-1 || n>15 || (i<15? *e!=',' : *e!=0)){ ok=0; break; } m[i]=(int)n; p=e+(i<15); }
+  for(int i=0;i<16;i++) map[i]= ok? m[i] : i; }
+/* the physical position that performs console button btn: the first one bound to it; -1 = none */
+int prompts_position(int btn, const int map[16], int menu_swap){
+  if(menu_swap && btn<2) btn^=1;   /* the swap turns physical A into the game's B in menus, and back */
+  for(int p=0;p<16;p++) if(map[p]==btn) return p;
+  return -1; }
+
+/* ------------------------------------------------------------------ the font, from the files the game read */
+typedef struct { const u8* next_in; unsigned avail_in; unsigned long total_in; u8* next_out; unsigned avail_out; unsigned long total_out;
+  const char* msg; void* state; void* zalloc; void* zfree; void* opaque; int data_type; unsigned long adler; unsigned long reserved; } PZ;
+static struct {
+  char atlas[1200], font[1200], table[1200];   /* host paths the game read (mods applied) */
+  volatile int seen;                           /* bit 1 atlas, 2 font, 4 table */
+  int state;                                   /* 0 not loaded, 1 loaded, -1 failed */
+  u8* sw; u64 swn;                             /* the atlas texels as stored: BC3 blocks, block linear */
+  u8* cur;                                     /* what the guest copy holds now, as stored */
+  u32 w, h, bh;                                /* pixels, block height in GOBs */
+  short (*gl)[7]; u32 ngl;
+  u32 (*tab)[2]; u32 ntab;
+  volatile u64 gva; volatile int locating; int located_said;
+} F;
+static u8* rd(const char* p, size_t* n){
+  FILE* f=fopen(p,"rb"); if(!f) return NULL; fseek(f,0,SEEK_END); long l=ftell(f); fseek(f,0,SEEK_SET);
+  u8* d= l>0? malloc((size_t)l) : NULL; if(d && fread(d,1,(size_t)l,f)!=(size_t)l){ free(d); d=NULL; } fclose(f); *n=(size_t)l; return d; }
+static size_t ends(const char* s, const char* t){ size_t a=strlen(s), b=strlen(t); return a>=b && !strcmp(s+a-b,t)? a-b : 0; }
+/* svc_fs.c romfs_read: a file the game reads. Only <lang>_atlas.bctex, <lang>_32.bfont and <lang>_glyphtable.buct
+   of one language are kept (the language the game reads last) */
+void prompts_note_file(const char* path){
+  size_t k;
+  if(g_opt_live_icons && (strstr(path,"texturetext_") || strstr(path,"nxcontrols"))){   /* E1: a button picture in use */
+    static char said[16][64]; static int n; const char* b=strrchr(path,'/'); b= b? b+1 : path; int seen=0;
+    for(int i=0;i<n;i++) if(!strncmp(said[i],b,63)) seen=1;
+    if(!seen && n<16){ snprintf(said[n++],64,"%s",b); LOG("button icons: the game reads %s, a button picture the icons do not redraw\n",b); } }
+  if((k=ends(path,"_atlas.bctex")) && strstr(path,"fonts")){ if(strcmp(F.atlas,path)){ snprintf(F.atlas,sizeof F.atlas,"%s",path); F.seen|=1; } }
+  else if((k=ends(path,"_32.bfont"))){ if(strcmp(F.font,path)){ snprintf(F.font,sizeof F.font,"%s",path); F.seen|=2; } }
+  else if((k=ends(path,"_glyphtable.buct"))){ if(strcmp(F.table,path)){ snprintf(F.table,sizeof F.table,"%s",path); F.seen|=4; } } }
+static u32 ld32(const u8* p){ u32 v; memcpy(&v,p,4); return v; }
+static int font_load(void){
+  if(F.state) return F.state>0;
+  F.state=-1;
+  size_t an=0, fn=0, tn=0; u8* mt=rd(F.atlas,&an); u8* fnt=rd(F.font,&fn); u8* tb=rd(F.table,&tn); u8* xtx=NULL;
+  if(!mt || !fnt || !tb || an<16 || memcmp(mt,"MTXT",4) || fn<0x60 || memcmp(fnt,"MFNT",4) || tn<24 || memcmp(tb,"MUCT",4)) goto out;
+  { u32 n=ld32(fnt+0x20), go=ld32(fnt+0x28); if(go+(u64)n*14>fn) goto out;
+    F.gl=malloc((size_t)n*14); memcpy(F.gl,fnt+go,(size_t)n*14); F.ngl=n; }
+  { u32 n=ld32(tb+8), to=ld32(tb+16); if(to+(u64)n*8>tn) goto out;
+    F.tab=malloc((size_t)n*8); for(u32 i=0;i<n;i++){ F.tab[i][0]=ld32(tb+to+i*8)&0xFFFF; F.tab[i][1]=ld32(tb+to+i*8+4); } F.ntab=n; }
+  { void* z=plat_dl_open(
+#ifdef _WIN32
+      "zlib1.dll"
+#else
+      "libz.so.1"
+#endif
+      ); if(!z) goto out;
+    int (*init)(PZ*,int,const char*,int)=(int(*)(PZ*,int,const char*,int))plat_dl_sym(z,"inflateInit2_");
+    int (*inf)(PZ*,int)=(int(*)(PZ*,int))plat_dl_sym(z,"inflate"); int (*end)(PZ*)=(int(*)(PZ*))plat_dl_sym(z,"inflateEnd");
+    if(!init || !inf || !end) goto out;
+    size_t cap=40u<<20; xtx=malloc(cap); PZ s; memset(&s,0,sizeof s); s.next_in=mt+8; s.avail_in=(unsigned)(an-8); s.next_out=xtx; s.avail_out=(unsigned)cap;
+    if(!xtx || init(&s,31,"1.2.11",(int)sizeof s)!=0) goto out;
+    int r=inf(&s,4); size_t got=s.total_out; end(&s); if(r!=1) goto out;
+    /* XTX: the texture info block (NvBH type 2: size, alignment, width, height, depth, target, format, mips, slice,
+       17 mip offsets, block height log2) and the data block (type 3) */
+    u32 fmt=0;
+    for(size_t i=0;i+0x24<=got;i++) if(!memcmp(xtx+i,"HBvN",4)){ u64 ds,doff; u32 ty; memcpy(&ds,xtx+i+8,8); memcpy(&doff,xtx+i+16,8); memcpy(&ty,xtx+i+24,4);
+        if(i+doff+ds>got) break;
+        if(ty==2 && ds>=0x78){ const u8* b=xtx+i+doff; F.w=ld32(b+12); F.h=ld32(b+16); fmt=ld32(b+28); F.bh=1u<<ld32(b+0x6C); }
+        if(ty==3){ F.sw=malloc(ds); memcpy(F.sw,xtx+i+doff,ds); F.swn=ds; }
+        i+=doff+ds-1; }
+    if(fmt!=0x44 || !F.sw || (u64)(F.w/4)*(F.h/4)*16>F.swn) goto out; }   /* BC3, every atlas of 2.1.0 */
+  F.cur=malloc(F.swn); memcpy(F.cur,F.sw,F.swn);
+  F.state=1; LOG("button icons: %s, %ux%u BC3, %u glyphs\n",F.atlas+ (strstr(F.atlas,"textures/")? strstr(F.atlas,"textures/")-F.atlas : 0),F.w,F.h,F.ngl);
+out:
+  if(F.state<0) LOG("button icons: the game's font could not be read (%s): the icons stay the game's\n",F.atlas);
+  free(mt); free(fnt); free(tb); free(xtx); return F.state>0; }
+static int glyph_of(u16 ch){ for(u32 i=0;i<F.ntab;i++) if(F.tab[i][0]==ch) return F.tab[i][1]<F.ngl? (int)F.tab[i][1] : -1; return -1; }
+
+/* ------------------------------------------------------------------ BC3 and block linear */
+static u64 bl_off(u32 bx, u32 by){   /* byte offset of block (bx,by): 16-byte blocks, GOBs of 64x8 bytes */
+  u64 X=(u64)bx*16, Y=by, bh=F.bh, wg=((u64)(F.w/4)*16+63)/64;
+  return (Y/(8*bh))*512*bh*wg + (X/64)*512*bh + (Y%(8*bh)/8)*512 + ((X%64)/32)*256 + ((Y%8)/2)*64 + ((X%32)/16)*32 + (Y%2)*16 + (X%16); }
+static void bc3_decode(const u8* b, u8 px[16][4]){
+  int a0=b[0], a1=b[1]; u64 ab=0; for(int k=0;k<6;k++) ab|=(u64)b[2+k]<<(8*k);
+  u16 c0=(u16)(b[8]|b[9]<<8), c1=(u16)(b[10]|b[11]<<8); u32 cb=(u32)b[12]|(u32)b[13]<<8|(u32)b[14]<<16|(u32)b[15]<<24;
+  int r0=(c0>>11)*255/31, g0=((c0>>5)&63)*255/63, b0=(c0&31)*255/31, r1=(c1>>11)*255/31, g1=((c1>>5)&63)*255/63, b1=(c1&31)*255/31;
+  for(int i=0;i<16;i++){ int ai=(int)((ab>>(3*i))&7), a;
+    if(a0>a1) a= ai==0? a0 : ai==1? a1 : ((8-ai)*a0+(ai-1)*a1)/7; else a= ai==0? a0 : ai==1? a1 : ai==6? 0 : ai==7? 255 : ((6-ai)*a0+(ai-1)*a1)/5;
+    int ci=(int)((cb>>(2*i))&3), w0= ci==0? 3 : ci==1? 0 : ci==2? 2 : 1;
+    px[i][0]=(u8)((r0*w0+r1*(3-w0))/3); px[i][1]=(u8)((g0*w0+g1*(3-w0))/3); px[i][2]=(u8)((b0*w0+b1*(3-w0))/3); px[i][3]=(u8)a; } }
+static u16 to565(const int c[3]){ return (u16)(((c[0]*31+127)/255)<<11 | ((c[1]*63+127)/255)<<5 | ((c[2]*31+127)/255)); }
+static void from565(u16 v, int c[3]){ c[0]=(v>>11)*255/31; c[1]=((v>>5)&63)*255/63; c[2]=(v&31)*255/31; }
+void prompts_bc3_encode(const u8 px[16][4], u8* o){
+  /* alpha: 8 levels between the block's extremes */
+  int amin=255, amax=0; for(int i=0;i<16;i++){ if(px[i][3]<amin) amin=px[i][3]; if(px[i][3]>amax) amax=px[i][3]; }
+  memset(o,0,16); o[0]=(u8)amax; o[1]=(u8)amin; u64 ab=0;
+  if(amax>amin) for(int i=0;i<16;i++){ int best=0, bd=1<<30;
+      for(int k=0;k<8;k++){ int v= k==0? amax : k==1? amin : ((8-k)*amax+(k-1)*amin)/7, d=abs(v-px[i][3]); if(d<bd){ bd=d; best=k; } }
+      ab|=(u64)best<<(3*i); }
+  for(int k=0;k<6;k++) o[2+k]=(u8)(ab>>(8*k));
+  /* colour: the two extremes along luminance of the visible pixels, four colours */
+  int lo=-1, hi=-1, llo=1<<30, lhi=-1;
+  for(int i=0;i<16;i++){ if(!px[i][3]) continue; int l=px[i][0]*2+px[i][1]*5+px[i][2]; if(l<llo){ llo=l; lo=i; } if(l>lhi){ lhi=l; hi=i; } }
+  if(lo<0){ lo=hi=0; }
+  int ch[3]={px[hi][0],px[hi][1],px[hi][2]}, cl[3]={px[lo][0],px[lo][1],px[lo][2]};
+  u16 c0=to565(ch), c1=to565(cl); u32 cb=0;
+  if(c0<c1){ u16 t=c0; c0=c1; c1=t; }
+  if(c0==c1){ if(c0) c1=(u16)(c0-1); else c0=1; }   /* c0>c1 keeps the four-colour mode */
+  int p[4][3]; from565(c0,p[0]); from565(c1,p[1]); for(int k=0;k<3;k++){ p[2][k]=(2*p[0][k]+p[1][k])/3; p[3][k]=(p[0][k]+2*p[1][k])/3; }
+  for(int i=0;i<16;i++){ int best=0, bd=1<<30;
+    for(int k=0;k<4;k++){ int d=0; for(int c=0;c<3;c++){ int e=p[k][c]-px[i][c]; d+=e*e; } if(d<bd){ bd=d; best=k; } }
+    cb|=(u32)best<<(2*i); }
+  o[8]=(u8)c0; o[9]=(u8)(c0>>8); o[10]=(u8)c1; o[11]=(u8)(c1>>8); o[12]=(u8)cb; o[13]=(u8)(cb>>8); o[14]=(u8)(cb>>16); o[15]=(u8)(cb>>24); }
+
+/* ------------------------------------------------------------------ images (straight RGBA, 0..1) */
+typedef struct { int w, h; float* p; } Img;
+static Img img_new(int w, int h){ Img m={w,h,calloc((size_t)w*h*4,sizeof(float))}; return m; }
+static float* px_at(Img* m, int x, int y){ return m->p+((size_t)y*m->w+x)*4; }
+/* a glyph cell of the original atlas */
+static Img glyph_img(u16 ch, int* ok){
+  int g=glyph_of(ch); Img m={0,0,NULL}; *ok=0; if(g<0) return m;
+  const short* r=F.gl[g]; int x0=r[0], y0=r[1], w=r[2], h=r[3]; if(w<=0 || h<=0 || x0+w>(int)F.w || y0+h>(int)F.h) return m;
+  m=img_new(w,h); *ok=1;
+  for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int X=x0+x, Y=y0+y; u8 b[16][4]; bc3_decode(F.sw+bl_off((u32)X/4,(u32)Y/4),b);
+    const u8* t=b[(Y&3)*4+(X&3)]; float* d=px_at(&m,x,y); for(int k=0;k<4;k++) d[k]=t[k]/255.0f; }
+  return m; }
+/* src scaled into dst (bilinear on premultiplied colour), keeping its aspect, centred */
+static void blit_fit(Img* d, const Img* s){
+  float k=(float)d->w/s->w; if((float)d->h/s->h<k) k=(float)d->h/s->h;
+  float ox=(d->w-s->w*k)/2, oy=(d->h-s->h*k)/2;
+  for(int y=0;y<d->h;y++) for(int x=0;x<d->w;x++){ float sx=(x+0.5f-ox)/k-0.5f, sy=(y+0.5f-oy)/k-0.5f; float acc[4]={0,0,0,0};
+    int x0=(int)floorf(sx), y0=(int)floorf(sy); float fx=sx-x0, fy=sy-y0;
+    for(int j=0;j<2;j++) for(int i=0;i<2;i++){ int X=x0+i, Y=y0+j; if(X<0||Y<0||X>=s->w||Y>=s->h) continue;
+      float wgt=(i? fx : 1-fx)*(j? fy : 1-fy); const float* q=s->p+((size_t)Y*s->w+X)*4;
+      for(int c=0;c<3;c++) acc[c]+=q[c]*q[3]*wgt;
+      acc[3]+=q[3]*wgt; }
+    float* o=px_at(d,x,y); if(acc[3]>0){ for(int c=0;c<3;c++) o[c]=acc[c]/acc[3]; } o[3]=acc[3]; } }
+static float clampf(float v){ return v<0? 0 : v>1? 1 : v; }
+/* paint colour col with coverage cov over a pixel, inside the shape's own alpha */
+static void paint(float* o, const float col[3], float cov){ for(int c=0;c<3;c++) o[c]+= (col[c]-o[c])*cov; if(o[3]<cov) o[3]=cov; }
+static float seg_d(float px, float py, float ax, float ay, float bx, float by){
+  float vx=bx-ax, vy=by-ay, wx=px-ax, wy=py-ay, l=vx*vx+vy*vy, t= l>0? (wx*vx+wy*vy)/l : 0; t= t<0? 0 : t>1? 1 : t;
+  float dx=wx-vx*t, dy=wy-vy*t; return sqrtf(dx*dx+dy*dy); }
+/* shapes in the cell's unit square (0..1 on its short side, centred): segments and rings, width in units */
+typedef struct { float ax, ay, bx, by; } Seg;
+static void draw_segs(Img* m, const Seg* s, int n, float width, const float col[3], float cx, float cy, float u){
+  for(int y=0;y<m->h;y++) for(int x=0;x<m->w;x++){ float X=(x+0.5f-cx)/u, Y=(y+0.5f-cy)/u, d=1e9f;
+    for(int i=0;i<n;i++){ float e=seg_d(X,Y,s[i].ax,s[i].ay,s[i].bx,s[i].by); if(e<d) d=e; }
+    float cov=clampf((width/2-d)*u+0.5f); if(cov>0) paint(px_at(m,x,y),col,cov); } }
+static void draw_ring(Img* m, float r, float width, const float col[3], float cx, float cy, float u){
+  for(int y=0;y<m->h;y++) for(int x=0;x<m->w;x++){ float X=(x+0.5f-cx)/u, Y=(y+0.5f-cy)/u, d=fabsf(sqrtf(X*X+Y*Y)-r);
+    float cov=clampf((width/2-d)*u+0.5f); if(cov>0) paint(px_at(m,x,y),col,cov); } }
+
+static const float C_WHITE[3]={1,1,1}, C_FILL[3]={20/255.f,26/255.f,40/255.f}, C_LIGHT[3]={225/255.f,232/255.f,242/255.f}, C_RING[3]={200/255.f,210/255.f,225/255.f};
+/* the Play screen's colours (ui.cpp draw_prompt): Xbox B A Y X by Switch position east south north west; PlayStation
+   circle cross triangle square */
+static const float XC[4][3]={{230/255.f,70/255.f,70/255.f},{110/255.f,200/255.f,80/255.f},{240/255.f,200/255.f,60/255.f},{70/255.f,140/255.f,240/255.f}};
+static const float PC[4][3]={{240/255.f,90/255.f,90/255.f},{110/255.f,160/255.f,240/255.f},{80/255.f,210/255.f,170/255.f},{230/255.f,120/255.f,200/255.f}};
+
+/* the game's glyph recoloured: its white body becomes fill, its dark marks become mark */
+static void recolour(Img* m, const float fill[3], const float mark[3]){
+  for(int i=0;i<m->w*m->h;i++){ float* q=m->p+(size_t)i*4; float l=(q[0]*2+q[1]*5+q[2])/8; float t=clampf((l-0.25f)/0.5f);   /* 1 body, 0 mark */
+    for(int c=0;c<3;c++) q[c]=mark[c]+(fill[c]-mark[c])*t; } }
+/* text in the game's own font (its regular glyphs), centred in the box (units of pixels), colour col */
+static void draw_text(Img* m, const char* s, float bx, float by, float bw, float bh, const float col[3]){
+  int n=(int)strlen(s); Img g[4]; int ok[4]; float tw=0, th=0;
+  for(int i=0;i<n && i<4;i++){ g[i]=glyph_img((u16)(unsigned char)s[i],&ok[i]); if(ok[i]){ tw+=g[i].w; if(g[i].h>th) th=g[i].h; } }
+  float k= th>0? bh/th : 1; if(tw*k>bw) k=bw/tw;
+  float x=bx+(bw-tw*k)/2;
+  for(int i=0;i<n && i<4;i++){ if(!ok[i]) continue;
+    for(int y=0;y<m->h;y++) for(int xx=0;xx<m->w;xx++){ float sx=(xx+0.5f-x)/k, sy=(y+0.5f-(by+(bh-th*k)/2))/k;
+      if(sx<0 || sy<0 || sx>=g[i].w || sy>=g[i].h) continue;
+      float a=g[i].p[((size_t)(int)sy*g[i].w+(int)sx)*4+3]; if(a>0) paint(px_at(m,xx,y),col,a); }
+    x+=g[i].w*k; free(g[i].p); } }
+
+/* the icon for physical position pos in a family, drawn into the w x h cell of kind */
+static Img icon(int fam, int pos, int kind, int w, int h){
+  Img out=img_new(w,h); int ok=0;
+  if(fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12){   /* the game's own glyph; sticks and d-pad look alike everywhere */
+    Img g=glyph_img(own_glyph(pos,kind),&ok); if(ok){ blit_fit(&out,&g); free(g.p); } return out; }
+  if(pos<4){   /* face: the game's disc, dark, with the family's mark */
+    static const u16 xl[4]={0x1801,0x1800,0x1803,0x1802};   /* the Xbox letter at east south north west: B A Y X */
+    Img g=glyph_img(fam==FAM_XBOX? xl[pos] : 0x1800,&ok); if(!ok) return out;
+    if(fam==FAM_XBOX) recolour(&g,C_FILL,XC[pos]); else { const float* f=C_FILL; recolour(&g,f,f); }
+    float u=(g.w<g.h? g.w : g.h)/2.0f, cx=g.w/2.0f, cy=g.h/2.0f;
+    draw_ring(&g,0.86f,0.08f,fam==FAM_XBOX? XC[pos] : C_RING,cx,cy,u);
+    if(fam==FAM_PS){ const float* c=PC[pos]; float s=0.42f, wd=0.13f;
+      if(pos==0) draw_ring(&g,s,wd,c,cx,cy,u);
+      else if(pos==1){ Seg x[2]={{-s,-s,s,s},{-s,s,s,-s}}; draw_segs(&g,x,2,wd,c,cx,cy,u); }
+      else if(pos==2){ Seg t[3]={{0,-s,s,s*0.75f},{s,s*0.75f,-s,s*0.75f},{-s,s*0.75f,0,-s}}; draw_segs(&g,t,3,wd,c,cx,cy,u); }
+      else { float q=s*0.8f; Seg r[4]={{-q,-q,q,-q},{q,-q,q,q},{q,q,-q,q},{-q,q,-q,-q}}; draw_segs(&g,r,4,wd,c,cx,cy,u); } }
+    blit_fit(&out,&g); free(g.p); return out; }
+  if(pos<10){   /* shoulders: the game's tab, dark, with the family's label in the game's font */
+    static const char* XB[4]={"LB","RB","LT","RT"}; static const char* PS[4]={"L1","R1","L2","R2"};
+    Img g=glyph_img(0x1806,&ok); if(!ok) return out;   /* the ZL tab: room for two letters */
+    recolour(&g,C_FILL,C_FILL); draw_text(&g,fam==FAM_XBOX? XB[pos-6] : PS[pos-6],g.w*0.12f,g.h*0.22f,g.w*0.76f,g.h*0.5f,C_LIGHT);
+    blit_fit(&out,&g); free(g.p); return out; }
+  { /* + and -: Xbox Menu and View, PlayStation Options and Create; a disc for the circle glyphs, bare for the bar ones */
+    int disc= kind!=K_PM_BAR; Img g;
+    if(disc){ g=glyph_img(0x180D,&ok); if(!ok) return out; recolour(&g,C_FILL,C_FILL); draw_ring(&g,0.86f,0.08f,C_RING,g.w/2.0f,g.h/2.0f,(g.w<g.h? g.w : g.h)/2.0f); }
+    else { g=img_new(w,h); }
+    const float* c= disc? C_LIGHT : C_WHITE;
+    float u=(g.w<g.h? g.w : g.h)/2.0f, cx=g.w/2.0f, cy=g.h/2.0f, s= disc? 0.42f : 0.7f, wd= disc? 0.11f : 0.17f;
+    if(pos==10){   /* three bars: Menu and Options */
+      Seg b[3]={{-s,-s*0.6f,s,-s*0.6f},{-s,0,s,0},{-s,s*0.6f,s,s*0.6f}}; draw_segs(&g,b,3,wd,c,cx,cy,u); }
+    else if(fam==FAM_XBOX){   /* View: two overlapping squares */
+      float q=s*0.55f, o=s*0.35f; Seg r[8]={{-q-o,-q-o,q-o,-q-o},{q-o,-q-o,q-o,q-o},{q-o,q-o,-q-o,q-o},{-q-o,q-o,-q-o,-q-o},
+        {-q+o,-q+o,q+o,-q+o},{q+o,-q+o,q+o,q+o},{q+o,q+o,-q+o,q+o},{-q+o,q+o,-q+o,-q+o}}; draw_segs(&g,r,8,wd*0.8f,c,cx,cy,u); }
+    else { Seg r[3]={{-s*0.6f,s*0.6f,-s*0.25f,-s*0.7f},{0,s*0.6f,0,-s*0.8f},{s*0.6f,s*0.6f,s*0.25f,-s*0.7f}}; draw_segs(&g,r,3,wd,c,cx,cy,u); }   /* Create: three rays */
+    blit_fit(&out,&g); free(g.p); return out; } }
+
+/* ------------------------------------------------------------------ the guest copy of the atlas */
+/* reads guest memory that may be unmapped meanwhile without faulting */
+static int safe_read(const u8* p, u8* d, size_t n){
+#ifdef _WIN32
+  SIZE_T got=0; return ReadProcessMemory(GetCurrentProcess(),p,d,n,&got) && got==n? 0 : -1;
+#else
+  struct iovec l={d,n}, r={(void*)p,n}; return process_vm_readv(getpid(),&l,1,&r,1,0)==(ssize_t)n? 0 : -1;
+#endif
+}
+static int verify_at(u64 gva, const u8* want){   /* 64 blocks spread over the atlas, and every button cell's first */
+  u32 bw=F.w/4, bhn=F.h/4; u8 b[16];
+  for(int i=0;i<64;i++){ u32 bx=(u32)((i*37u+5)%bw), by=(u32)((i*53u+3)%bhn); u64 o=bl_off(bx,by);
+    if(safe_read(GP(gva+o),b,16) || memcmp(b,want+o,16)) return 0; }
+  return 1; }
+static void locate_thread(void* arg){ (void)arg;
+  plat_thread_low_priority();
+  extern int mem_block_get(int,u64*,u64*);
+  /* a key block: the middle of the A glyph, unique in the atlas */
+  int g=glyph_of(0x1800); u64 ko=0;
+  if(g>=0){ const short* r=F.gl[g]; ko=bl_off((u32)(r[0]+r[2]/2)/4,(u32)(r[1]+r[3]/2)/4); }
+  u64 k8; memcpy(&k8,F.sw+ko,8);
+  size_t cap=1u<<20; u8* buf=malloc(cap+16);
+  for(int tries=0;tries<90 && buf;tries++){
+    u64 a, s; for(int bi=0; mem_block_get(bi,&a,&s) && !F.gva; bi++){
+      for(u64 c=0;c<s && !F.gva;c+=cap){ size_t n= s-c<cap? (size_t)(s-c) : cap; if(safe_read(GP(a+c),buf,n)) continue;
+        for(size_t i=0;i+16<=n;i+=16){ u64 v; memcpy(&v,buf+i,8); if(v!=k8 || memcmp(buf+i,F.sw+ko,16)) continue;
+          u64 hit=a+c+i; if(hit<ko || ((hit-ko)&511)) continue;
+          if(verify_at(hit-ko,F.sw)){ F.gva=hit-ko; break; } } } }
+    if(F.gva) break;
+    plat_sleep_ns(2000000000ull); }
+  free(buf);
+  if(F.gva) LOG("button icons: the font atlas is at guest 0x%llx\n",(unsigned long long)F.gva);
+  else LOG("button icons: the font atlas was not found in guest memory: the icons stay the game's\n");
+  F.locating=0; }
+
+/* ------------------------------------------------------------------ applying */
+typedef struct { u16 x, y, w, h; int btn, kind; } Cell;
+static void write_block(u64 o, const u8* b){
+  if(!memcmp(F.cur+o,b,16)) return;
+  memcpy(GP(F.gva+o),b,16); memcpy(F.cur+o,b,16);
+  if(g_ww_touch) g_ww_touch(F.gva+o); }
+/* the cell with img (NULL = the original) merged into its blocks; pixels outside the cell keep the atlas' own */
+static void put_cell(const Cell* c, const Img* m){
+  for(u32 by=c->y/4; by<=(u32)(c->y+c->h-1)/4; by++) for(u32 bx=c->x/4; bx<=(u32)(c->x+c->w-1)/4; bx++){
+    u64 o=bl_off(bx,by); int inside= bx*4>=c->x && by*4>=c->y && bx*4+4<=(u32)c->x+c->w && by*4+4<=(u32)c->y+c->h;
+    if(!m){ write_block(o,F.sw+o); continue; }
+    u8 px[16][4]; if(!inside) bc3_decode(F.sw+o,px);
+    for(int i=0;i<16;i++){ int X=(int)bx*4+(i&3), Y=(int)by*4+(i>>2);
+      if(X<c->x || Y<c->y || X>=c->x+c->w || Y>=c->y+c->h) continue;
+      const float* q=m->p+((size_t)(Y-c->y)*m->w+(X-c->x))*4; for(int k=0;k<4;k++) px[i][k]=(u8)(clampf(q[k])*255.0f+0.5f); }
+    u8 b[16]; prompts_bc3_encode((const u8(*)[4])px,b); write_block(o,b); } }
+static int g_applied_key=-1; static int g_last_family=FAM_NINTENDO;
+/* what apply drew last, for the runtime's own prompts (prompts_icon_rgba); the generation counts the changes */
+static struct { volatile int on, fam, swap; int map[16]; volatile unsigned gen; } A;
+static void apply(int on, int fam, const int map[16], int swap){
+  A.fam=fam; A.swap=swap; memcpy(A.map,map,sizeof A.map); A.on=on; A.gen++;
+  for(int i=0;i<NPG;i++){ int g=glyph_of(PG[i].ch); if(g<0) continue; const short* r=F.gl[g]; if(r[2]<=0 || r[3]<=0) continue;
+    Cell c={(u16)r[0],(u16)r[1],(u16)r[2],(u16)r[3],PG[i].btn,PG[i].kind};
+    int pos= on? prompts_position(PG[i].btn,map,swap) : PG[i].btn;
+    /* as the game draws it: off, unbound, or the button's own place in the Nintendo set or on a stick or the d-pad */
+    if(!on || pos<0 || (pos==PG[i].btn && (fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12))){ put_cell(&c,NULL); continue; }
+    Img m=icon(fam,pos,PG[i].kind,c.w,c.h); put_cell(&c,&m); free(m.p); } }
+/* main.c frametimer_poll, once a frame: cheap until something changes */
+void prompts_tick(void){
+  if(!g_opt_live_icons && g_applied_key<0) return;
+  if(F.seen!=7) return;
+  if(!F.state){ if(!g_opt_live_icons || !font_load()) return; }
+  if(F.state<0) return;
+  if(!F.gva){ if(!F.locating && g_opt_live_icons && !F.located_said){ F.located_said=1; F.locating=1; plat_thread(locate_thread,NULL,256*1024); } return; }
+  int map[16]; prompts_parse_map(g_opt_pad_map,map);
+  int fam=prompts_family(g_opt_button_icons,backend_pad_family_live(),&g_last_family), swap=g_opt_menu_swap && g_menu_swap_now;
+  int key= g_opt_live_icons? 1+fam*2+swap : 0; for(int i=0;i<16;i++) key=key*31+map[i]+1;
+  if(key==g_applied_key) return;
+  /* the game still holds the atlas where it was (it can reload its fonts) */
+  if(!verify_at(F.gva,F.cur)){ LOG("button icons: the font atlas moved: looking for it again\n"); F.gva=0; F.located_said=0; memcpy(F.cur,F.sw,F.swn); g_applied_key=-1; return; }
+  apply(g_opt_live_icons,fam,map,swap);
+  { static int said; if(said<8){ said++; static const char* N[3]={"Nintendo","Xbox","PlayStation"};
+      LOG("button icons: %s%s%s\n",g_opt_live_icons? N[fam] : "the game's own",swap? ", A and B swapped (menu)" : "",g_opt_pad_map[0]? ", controller_map applied" : ""); } }
+  g_applied_key= g_opt_live_icons? key : -1; }
+unsigned prompts_generation(void){ return A.gen; }
+/* the icon for console button btn as a w x h straight RGBA picture, drawn like the font's cells (a disc for + and -),
+   for the prompts the runtime draws itself ("Hold - to skip", gpu_gl.c and snxvk hdr.c). 0 = draw the game's own */
+int prompts_icon_rgba(int btn, int w, int h, u8* out){
+  if(!A.on || F.state<=0 || btn<0 || btn>15) return 0;
+  int map[16]; memcpy(map,A.map,sizeof map); int fam=A.fam, pos=prompts_position(btn,map,A.swap);
+  if(pos<0 || (pos==btn && (fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12))) return 0;
+  int kind= btn<4? K_FACE : btn<6? K_STICK : btn<10? K_TAB : btn<12? K_PM_CIRCLE : K_DPAD;
+  Img m=icon(fam,pos,kind,w,h); if(!m.p) return 0;
+  for(int i=0;i<w*h*4;i++) out[i]=(u8)(clampf(m.p[i])*255.0f+0.5f);
+  free(m.p); return 1; }

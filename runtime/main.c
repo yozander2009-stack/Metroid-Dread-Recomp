@@ -397,6 +397,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"mouse_sensitivity")){ g_opt_mouse_sens=atoi(v); if(g_opt_mouse_sens<10) g_opt_mouse_sens=10; if(g_opt_mouse_sens>1000) g_opt_mouse_sens=1000; }
     else if(!strcmp(k,"mouse_buttons")){ snprintf(g_opt_mouse_buttons,sizeof g_opt_mouse_buttons,"%s",v); extern void mouse_map_reset(void); mouse_map_reset(); }
     else if(!strcmp(k,"button_icons")) snprintf(g_opt_button_icons,sizeof g_opt_button_icons,"%s",v);
+    else if(!strcmp(k,"live_button_icons")){ extern int g_opt_live_icons; g_opt_live_icons=atoi(v)!=0; }   /* prompts.c, live */
     else if(!strcmp(k,"controller_api")) g_opt_ctrl_api= !strcmp(v,"sdl")? 1 : !strcmp(v,"xinput")? 2 : 0;
     else if(!strcmp(k,"controller_index")){ g_opt_ctrl_index=atoi(v); if(g_opt_ctrl_index<0) g_opt_ctrl_index=0; }
     else if(!strcmp(k,"hd_rumble")){ extern int g_opt_hd_rumble; g_opt_hd_rumble=atoi(v)!=0; }   /* rumble_hd.c */
@@ -562,6 +563,7 @@ static const IniOpt INI_INPUT[]={
   {"mouse_sensitivity","100","mouse free aim: how far the mouse moves for a full turn of the aim, in percent (10-1000)"},
   {"mouse_buttons","y,l,r,-,-","mouse buttons left, right, middle, back, forward as Switch buttons: a b x y l r zl zr plus\n;   minus lstick rstick, - for none. The one set to l aims with the mouse while held"},
   {"button_icons","auto","the game's button pictures: auto = from the controller connected at start (Xbox and Steam Deck:\n;   Xbox icons, DualShock 4: PS4, DualSense: PS5, Switch or none: the originals), or switch, xbox, ps4, ps5.\n;   Needs the icon packs in Metroid Dread_data\\mods (the Play screen downloads them: Controls > Button icons)"},
+  {"live_button_icons","0","1 = the runtime draws the button icons itself, from the game's own font: they follow\n;   button_icons (auto: the controller in use, live), controller_map and menu_buttons, with no icon pack;\n;   0 = the game's own icons, or the icon packs above"},
   {"controller_api","auto","auto = SDL2 when SDL2.dll is next to the game (Bluetooth/USB Switch Pro, DualShock 4,\n;   DualSense, 8BitDo, Xbox...), else XInput. sdl or xinput to force one"},
   {"controller_index","0","0 = first connected controller, 1.. = that controller (in connection order) is player 1"},
   {"stick_deadzone","7000","stick dead zone (0..30000, out of 32767)"},
@@ -1077,7 +1079,7 @@ static void menu_trace(void){
         FILE* fp=fopen(path,"wb"); if(fp){ fwrite((const void*)GP(o),1,65536,fp); fclose(fp); } } }
     p= *e==','? e+1 : e; } }
 
-static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(void); frametimer_trace(); menu_trace(); cheats_tick(); amiibo_tick(); }
+static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(void), prompts_tick(void); frametimer_trace(); menu_trace(); cheats_tick(); amiibo_tick(); prompts_tick(); }
 
 /* menu_buttons=swap (#13): A and B exchanged while the game shows a menu, so confirm is on the bottom button and
    back on the right one there, while jump stays where it is. In a menu = no scenario loaded yet (title, file select:
@@ -1094,6 +1096,7 @@ u64 swr_menu_buttons(u64 b){
   if(!(b&3)){ int menu=swr_game_menu();
     if(menu!=active){ active=menu; static int said; if(said<4){ said++; LOG("input: menu buttons %s\n",menu? "swapped (menu)" : "as in the game"); } } }
   if(active) b=(b&~3ull)|((b&1)<<1)|((b>>1)&1);
+  { extern int g_menu_swap_now; g_menu_swap_now=active; }   /* prompts.c: A and B swapped now */
   return b; }
 
 /* a save has been loaded at least once this run (game object +0x220, the scenario, is 0 at boot, the title and file

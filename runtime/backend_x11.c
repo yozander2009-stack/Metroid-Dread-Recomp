@@ -145,6 +145,36 @@ int backend_pad_family(void){
     int t= sdl_gctype? sdl_gctype(i) : 0;
     return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
   return 0; }
+static int g_vpad_type;   /* test only (vpad_test): the type a real pad of that kind reports; SDL types virtual pads 6 */
+/* the same for the pad the game reads now (live button icons, prompts.c), from SDL's controller type */
+int backend_pad_family_live(void){
+  if(!g_pad_gc || !sdl_gcgettype) return 0;
+  int t=sdl_gcgettype(g_pad_gc); static int said=-1;
+  if(t==6 && g_vpad_type) t=g_vpad_type;
+  if(t!=said){ said=t; LOG("controllers: SDL type %d (%s)\n",t,sdl.Name(g_pad_gc)? sdl.Name(g_pad_gc) : "?"); }
+  return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
+/* test only: SWR_TEST_VPAD=SECONDS:KIND,... plugs in an SDL virtual controller of that kind at that time (xbox, ps4,
+   ps5, switch; none = unplug), so a controller change can be checked without hardware. SDL reports every virtual pad
+   as type 6 (virtual), so the type a real pad of that kind reports stands in for it */
+static void vpad_test(void){
+  static const char* plan; static int init, next;
+  static int (*attach)(const void*); static int (*detach)(int); static int (*nj)(void); static int cur=-1; static u64 t0;
+  if(!init){ init=1; plan=getenv("SWR_TEST_VPAD"); if(!plan || !g_sdl_h) { plan=NULL; return; }
+    *(void**)&attach=dlsym(g_sdl_h,"SDL_JoystickAttachVirtualEx"); *(void**)&detach=dlsym(g_sdl_h,"SDL_JoystickDetachVirtual"); nj=sdl.NumJoysticks;
+    if(!attach || !detach){ LOG("test vpad: SDL has no virtual joysticks\n"); plan=NULL; return; } t0=plat_ns(); }
+  if(!plan) return;
+  const char* p=plan; for(int i=0;i<next && p;i++){ p=strchr(p,','); if(p) p++; }
+  if(!p || !*p) return;
+  double at=atof(p); if((plat_ns()-t0)/1e9<at) return;
+  const char* k=strchr(p,':'); next++; if(!k) return; k++;
+  if(cur>=0){ for(int i=nj()-1;i>=0;i--) if(detach(i)==0) break; cur=-1; if(g_pad_gc){ sdl.Close(g_pad_gc); g_pad_gc=NULL; } }
+  u16 vid=0, pid=0; if(!strncmp(k,"xbox",4)){ vid=0x045e; pid=0x028e; g_vpad_type=1; } else if(!strncmp(k,"ps4",3)){ vid=0x054c; pid=0x09cc; g_vpad_type=4; }
+  else if(!strncmp(k,"ps5",3)){ vid=0x054c; pid=0x0ce6; g_vpad_type=7; } else if(!strncmp(k,"switch",6)){ vid=0x057e; pid=0x2009; g_vpad_type=5; }
+  if(!vid){ LOG("test vpad: unplugged\n"); return; }
+  struct { u16 version, type, naxes, nbuttons, nhats, vendor_id, product_id, padding; u32 button_mask, axis_mask; const char* name;
+    void* userdata; void *update, *player, *rumble, *rumble_t, *led, *effect; } d;
+  memset(&d,0,sizeof d); d.version=1; d.type=1; d.naxes=6; d.nbuttons=15; d.vendor_id=vid; d.product_id=pid; d.name=k;
+  cur=attach(&d); LOG("test vpad: %.*s plugged in (SDL device %d)\n",(int)strcspn(k,","),k,cur); g_pad_scan=0; }
 /* stick_deadzone (main.c), round, as on Windows: inside it 0, outside rescaled from its edge in the stick's own direction.
    The old per-axis dead zone was a cross that snapped aiming onto the axes (#40). The right stick uses
    stick_deadzone_right when it is set (svc_hid.c) */
@@ -157,6 +187,7 @@ static void stick_dz(i32* x, i32* y, int right){
 
 static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   if(!sdl.Init) return;
+  vpad_test();
   sdl.Update();
   { extern int hd_rumble_open(void* (*)(const char*)); hd_rumble_open(sdl_sym); }   /* HD rumble (rumble_hd.c, its own thread) */
   if(g_pad_gc && !sdl.Attached(g_pad_gc)){ if(g_rumble_pad==g_pad_gc) g_rumble_pad=NULL; sdl.Close(g_pad_gc); g_pad_gc=NULL; LOG("controllers: disconnected\n"); }

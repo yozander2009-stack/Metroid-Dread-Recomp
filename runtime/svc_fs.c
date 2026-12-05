@@ -217,6 +217,7 @@ static void lang_pack_apply(const char* root){
   if(!plat_is_dir(p)){ LOG("language: Portuguese, but the translation is not installed: English text\n"); return; }
   LOG("language: Portuguese (Brazil), fan translation by JumpmanClub Brasil\n"); romfs_apply_mod(root,PT_PACK); }
 static void icon_pack_apply(const char* root){
+  extern int g_opt_live_icons; if(g_opt_live_icons){ LOG("button icons: drawn by the runtime (live_button_icons=1): no icon pack\n"); return; }
   extern char g_opt_button_icons[]; extern int backend_pad_family(void);
   const char* want=g_opt_button_icons; int fam=-1;
   if(!strcmp(want,"auto")){ fam=backend_pad_family(); want= fam==1? "xbox" : fam==2? "ps4" : fam==3? "ps5" : "switch"; }
@@ -418,6 +419,7 @@ int romfs_read(u64 off, void* dst, u64 size){
         LOG("romfs: %s can't be %s: the game got zeros in its place\n",f->path+g_romdir_len,file->f? "read" : "opened");}
     rf_release(file);
     glyph_inf(f->path,off-f->off,d,n);   /* the infinity sign for the infinite-ammo HUD */
+    { extern void prompts_note_file(const char*); prompts_note_file(f->path); }   /* live button icons (prompts.c) */
     d+=n; off+=n; size-=n;
   }
   u64 elapsed=plat_ns()-begin;__atomic_add_fetch(&g_fs_read_ns,elapsed,__ATOMIC_RELAXED);

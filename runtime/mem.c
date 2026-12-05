@@ -122,3 +122,6 @@ u64 mem_heap_set(u64 size){
   g_heap_size=size;
   return HEAP_BASE;
 }
+/* the mapped blocks one at a time (prompts.c looks for the font atlas in them) */
+int mem_block_get(int i, u64* a, u64* s){
+  pm_lock(&g_memlock); int ok= i>=0 && i<nblk; if(ok){ *a=blk[i].addr; *s=blk[i].size; } pm_unlock(&g_memlock); return ok; }
