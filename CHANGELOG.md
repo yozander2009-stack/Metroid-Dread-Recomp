@@ -2,6 +2,23 @@
 
 Full notes for each version are on the [releases page](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases).
 
+## Unreleased
+
+Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#116]). All new options are off by default.
+
+### New
+- **Volume per type of sound**: Music, Fanfares, Ambience and Effects/voices rows ([#103]); **Mono** on the Speakers
+  row ([#104]).
+- **Controls**: the right stick's own dead zone and sensitivity ([#105]), hold-to-toggle ([#106]) and auto-repeat
+  ([#107]) for any button.
+- **Every setting as a one-launch `--key=value` flag**, plus `--help` ([#108]).
+- **Start in the newest save**: `continue=1` or `--continue` ([#109]). Installs rebuild their game code once.
+- **Skip any cutscene: By themselves**, a third choice that skips without holding a button ([#110]).
+- **Picture**: colour filter for colour-blind players ([#111]), brightness and contrast ([#112]), flash damping that
+  limits full-screen flashes ([#113]).
+- **Live button icons**: prompts follow the connected controller and the remapped buttons, no icon pack needed
+  ([#114], [#116]).
+
 ## 0.6.1 (2026-12-04)
 
 ### New
@@ -166,3 +183,16 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 [#93]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/93
 [#86]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/86
 [#95]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/95
+[#103]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/103
+[#104]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/104
+[#105]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/105
+[#106]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/106
+[#107]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/107
+[#108]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/108
+[#109]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/109
+[#110]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/110
+[#111]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/111
+[#112]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/112
+[#113]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/113
+[#114]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/114
+[#116]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/116
