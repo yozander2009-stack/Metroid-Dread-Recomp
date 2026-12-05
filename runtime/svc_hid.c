@@ -3,6 +3,7 @@
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
 /* hid. Games read the shared memory directly, so we fill it in the real layout (17 entry LIFOs). */
 #include <math.h>
+#include <ctype.h>
 #include "rt.h"
 #include "hid_layout.h"
 
@@ -68,10 +69,38 @@ static void dpad_move(u64* btn, i32* lx, i32* ly, i32 rx, i32 ry){
   b&=~D;
   if(rx<-16000) b|=1ull<<12; if(ry>16000) b|=1ull<<13; if(rx>16000) b|=1ull<<14; if(ry<-16000) b|=1ull<<15;
   *btn=b; }
+/* [Input] game buttons by name for the controls below: a b x y l r zl zr lstick rstick, comma-separated (the names
+   mouse_buttons uses). They work on the game's buttons after controller_map, so a controller, the keyboard and the
+   mouse all count. Unknown names are ignored */
+static u64 buttons_parse(const char* v){
+  static const struct { const char* n; int bit; } N[]={{"a",0},{"b",1},{"x",2},{"y",3},{"lstick",4},{"rstick",5},{"l",6},{"r",7},{"zl",8},{"zr",9}};
+  u64 m=0;
+  while(*v){ char t[16]; int k=0; while(*v==' ') v++; while(*v && *v!=',' && k<15) t[k++]=(char)tolower((unsigned char)*v++); t[k]=0;
+    while(*v && *v!=',') v++; if(*v==',') v++;
+    while(k && t[k-1]==' ') t[--k]=0;
+    for(unsigned j=0;j<sizeof N/sizeof *N;j++) if(!strcmp(t,N[j].n)) m|=1ull<<N[j].bit; }
+  return m; }
+/* [Input] toggle_buttons: these buttons toggle instead of being held. A press holds the button down for the game, the
+   next press lets it go. While a menu is open (the in-game menu, or the game's own: title, file select, pause, map,
+   dialogs; main.c swr_game_menu) they pass through as pressed, and opening one lets go of every held button */
+static u64 g_opt_toggle_btn;
+static u64 hold_toggle(u64 b){
+  extern int ov_is_open(void), swr_game_menu(void);
+  static u64 prev, latched;
+  u64 down=b;
+  if(!g_opt_toggle_btn){ latched=0; prev=down; return b; }
+  if(ov_is_open() || swr_game_menu()){
+    if(latched){ LOG("input: menu open, toggled buttons let go (%llx)\n",(unsigned long long)latched); latched=0; }
+    prev=down; return b; }
+  latched^= down & ~prev & g_opt_toggle_btn;   /* a press flips the button */
+  latched&= g_opt_toggle_btn;                   /* a button taken off the list lets go */
+  prev=down;
+  return (b & ~g_opt_toggle_btn) | latched; }
 /* ini keys of the controls above (main.c ini_apply hands them on). 1 = the key is one of them */
 int hid_ini(const char* k, const char* v){
   if(!strcmp(k,"stick_deadzone_right")){ g_opt_deadzone_r= *v? atoi(v) : -1; if(*v && g_opt_deadzone_r<0) g_opt_deadzone_r=0; if(g_opt_deadzone_r>30000) g_opt_deadzone_r=30000; }
   else if(!strcmp(k,"stick_sensitivity_right")){ g_opt_stick_sens_r= *v? atoi(v) : -1; if(*v && g_opt_stick_sens_r<25) g_opt_stick_sens_r=25; if(g_opt_stick_sens_r>300) g_opt_stick_sens_r=300; }
+  else if(!strcmp(k,"toggle_buttons")) g_opt_toggle_btn=buttons_parse(v);
   else return 0;
   return 1; }
 /* test only: SWR_TEST_TRACE_PAD=1 logs player 1's state as the game gets it (buttons, left and right stick) on every
@@ -91,6 +120,7 @@ void hid_update(void){
   u8 st[0x28]; memset(st,0,sizeof st);
   u64 btn=g_pad.buttons;
   if(g_opt_dpad_move) dpad_move(&btn,&lx,&ly,rx,ry);
+  btn=hold_toggle(btn);
   /* sticks also set the stick-direction button bits, like hw */
   if(lx<-16000) btn|=1ull<<16; if(ly>16000) btn|=1ull<<17; if(lx>16000) btn|=1ull<<18; if(ly<-16000) btn|=1ull<<19;
   if(rx<-16000) btn|=1ull<<20; if(ry>16000) btn|=1ull<<21; if(rx>16000) btn|=1ull<<22; if(ry<-16000) btn|=1ull<<23;

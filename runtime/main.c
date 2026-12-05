@@ -562,6 +562,7 @@ static const IniOpt INI_INPUT[]={
   {"stick_sensitivity","100","stick sensitivity in percent after the dead zone (25..300; 100 = as read)"},
   {"stick_deadzone_right","","the right stick's own dead zone (0..30000); empty = the same as stick_deadzone"},
   {"stick_sensitivity_right","","the right stick's own sensitivity in percent (25..300); empty = the same as stick_sensitivity"},
+  {"toggle_buttons","","buttons that toggle instead of being held: one press holds the button down, the next lets it go.\n;   Comma-separated game buttons: a b x y l r zl zr lstick rstick (l = free aim). Empty = none. Opening a menu\n;   (the in-game menu, or the game's pause menu, map or a dialog) lets go of every held one"},
   {"stick_snapback","0","1 = ignore the left stick springing back past the centre for 60 ms after a release (no accidental turns)"},
   {"dpad_movement","0","1 = the D-pad also moves Samus (8-way, full tilt); the D-pad's own buttons move to the right stick"},
   {"deck_trackpad_rumble","0","1 = on a Steam Deck the trackpads also play the game's vibration frequencies, on top of the grip motors"},
@@ -1074,11 +1075,13 @@ static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(vo
    Game Over), MEASURED over the regression route (menu2). The swap only changes while neither A nor B is held, so a
    press never turns into the other button halfway. Called by the backends before the test replay. */
 int g_opt_menu_swap;
+int swr_game_menu(void){   /* 1 = the game shows a menu (above); svc_hid.c's toggled and repeated buttons stop there too */
+  u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
+  return !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0; }
 u64 swr_menu_buttons(u64 b){
   static int active;
   if(!g_opt_menu_swap){ active=0; return b; }
-  if(!(b&3)){ u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
-    int menu= !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0;
+  if(!(b&3)){ int menu=swr_game_menu();
     if(menu!=active){ active=menu; static int said; if(said<4){ said++; LOG("input: menu buttons %s\n",menu? "swapped (menu)" : "as in the game"); } } }
   if(active) b=(b&~3ull)|((b&1)<<1)|((b>>1)&1);
   return b; }

@@ -284,6 +284,22 @@ void section(const char* title) {
 
 static void note_text(const char* s, ImU32 col);
 void help_text(const char* s) { note_text(s, C_DIM); }
+
+bool row_button_list(const char* id, std::string& list) {
+    static const char* const N[][2] = {{"a", "A"}, {"b", "B (jump)"}, {"x", "X"}, {"y", "Y (shoot)"}, {"l", "L (free aim)"}, {"r", "R (missiles)"},
+                                       {"zl", "ZL"}, {"zr", "ZR"}, {"lstick", "Left stick click"}, {"rstick", "Right stick click"}};
+    const int n = (int)(sizeof N / sizeof N[0]); bool on[sizeof N / sizeof N[0]] = {}, ch = false;
+    for (size_t p = 0; p <= list.size();) {
+        size_t e = list.find(',', p); if (e == std::string::npos) e = list.size();
+        std::string t = list.substr(p, e - p); t.erase(0, t.find_first_not_of(' ')); t.erase(t.find_last_not_of(' ') + 1);
+        for (char& c : t) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        for (int i = 0; i < n; i++) if (t == N[i][0]) on[i] = true;
+        p = e + 1;
+    }
+    for (int i = 0; i < n; i++) if (row_bool(fmt("%s%d", id, i).c_str(), N[i][1], &on[i])) ch = true;
+    if (ch) { list.clear(); for (int i = 0; i < n; i++) if (on[i]) { if (!list.empty()) list += ","; list += N[i][0]; } }
+    return ch;
+}
 void warn_text(const char* s) { note_text(s, C_RED_HI); }
 static void note_text(const char* s, ImU32 col) {
     ImGui::Indent(S(18)); ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col));
