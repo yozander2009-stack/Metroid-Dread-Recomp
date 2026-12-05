@@ -1,0 +1,54 @@
+# Every GUI composition of Metroid Dread 2.1.0 (romfs gui/scripts/*.bmscp, as listed in romfs_v210.manifest), classed for
+# window shapes other than 16:9 (aspect=window, 21:9, 32:9, 16:10). work-profiler/test_gui_screens.py fails when a
+# composition is missing here, listed twice, or has an unknown class.
+# Classes: hud = gameplay HUD, docks to the screen edges; menu = menu page or modal dialog, chrome docks, lists and
+# dialogs stay centred; content = a band or panel that carries text over the picture (subtitles, tutorials, dialogue);
+# fullscreen = covers the whole screen (logos, title, loading, credits, death, ending).
+# Window: what aspect=window shows (seen = in a test run's stills, at the shapes named; layout = from the composition's
+# own layout, not yet seen at a non-16:9 shape).
+# composition	class	Window
+amiibocomposition	menu	layout: full-screen backdrop (Black, vignettes, grid) and a centred Content panel
+basichudcomposition	hud	seen 1920x1080, 2688x1216, 1600x1200, 1240x1080, 2560x1080, 5120x1440, 640x480, 3840x2160: life and missiles at the top-left corner; stretched across by the window shape over 16:9 (2x wide at 5120x1440)
+bossrushmain	menu	layout: Header full-screen; RecordLabel/ClearRecordLabel dock left, TimeLabel/Accept dock right (LeftX/RightX)
+bossrushreport	menu	layout: centred list with corner decorations
+bossrushresults	menu	layout: labels and lists dock left and right (LeftX/RightX/TopY)
+chozoarchivesgallerycomposition	menu	layout: header tabs at the top, centred gallery grid
+chozoarchivesinspectorcomposition	content	layout: full-screen image viewer (Content 1.0 x 1.0)
+companynamecomposition	fullscreen	layout: black background, centred logo
+configmenubossrush	menu	layout: full-screen background and content
+configmenucomposition	menu	seen 2688x1216 (the Options page, matched by its backdrop): centred list, Close and Accept at the bottom corners
+controlsmenucomposition	menu	layout: modal panel 0.91 x 0.83, centred, full-screen fade
+creditsscreencomposition	fullscreen	layout: full-screen backdrop
+custommarkercomposition	menu	layout: modal panel, centred, full-screen fade
+custommarkers	menu	layout: dialog 0.60 x 0.33 centred; Close/Accept at LeftX/RightX 0.21
+cutscenesubtitlecomposition	content	layout: subtitle band, full width, at the bottom (Y 0.87)
+deathscreencomposition	fullscreen	layout: full-screen background and content
+dialogcomposition	content	layout: dialogue panel 0.88 wide at the bottom (Y 0.69), full-screen fade
+difficultycomposition	menu	seen 1080x1920, 2688x1216: centred modal panel, prompts at its bottom corners
+endingrewardsgallerycomposition	menu	layout: header tabs at the top, centred gallery grid
+endingscreencomposition	fullscreen	layout: full-screen background, centred labels
+escapecomposition	hud	layout: escape counter at the top centre
+extrasmenucomposition	menu	layout: centred content
+gametitlecomposition	fullscreen	seen 1920x1080, 2688x1216, 1600x1200, 1240x1080, 2560x1080, 5120x1440, 640x480, 3840x2160: logo centred; taller than 16:9, black bars above and below the title scene (native frame)
+gammaadjustcomposition	menu	seen 2688x1216, 640x480, 5120x1440: centred modal panel spans the width (its art stretched across on wide windows), prompts at its bottom corners
+globalviewcomposition	content	layout: world map areas, full screen
+iconshudcomposition	hud	seen 1920x1080, 2688x1216, 1600x1200, 1240x1080, 2560x1080, 5120x1440, 640x480, 3840x2160: minimap at the top-right corner, icons at the top-left; stretched like basichudcomposition
+loadscreencomposition	fullscreen	layout: full-screen background, spinner and letters near the bottom right
+mainmenucomposition	menu	layout: full-screen header, centred content
+mapmenucomposition	menu	seen 1920x1080, 2688x1216, 1600x1200, 1240x1080, 2560x1080, 5120x1440, 640x480, 3840x2160: full-screen backdrop, map centred, Close and Place marker prompts at the bottom corners
+minimapcomposition	menu	seen 1920x1080, 2688x1216, 1600x1200, 1240x1080, 2560x1080, 5120x1440, 640x480, 3840x2160: pause menu header: L and R tabs at the top corners, title centred
+missionmenucomposition	menu	layout: full-screen backdrop, header tabs at the top
+playbuttoncomposition	menu	layout: centred list
+popupcomposition	menu	layout: modal panel 0.59 x 0.39 centred, full-screen fade
+popupgeneric	menu	layout: modal panel with corner decorations, full-screen fade
+powerdesccomposition	menu	layout: modal panel 0.91 x 0.66 centred, full-screen fade
+samusmenucomposition	menu	seen 1920x1080, 2688x1216, 1600x1200, 1240x1080, 2560x1080, 5120x1440, 640x480, 3840x2160: full-screen backdrop, Samus centred, lists at the sides, prompts at the bottom corners
+skipcinematiccomposition	hud	seen 1920x1080, 2688x1216, 1600x1200, 1240x1080, 2560x1080, 5120x1440, 640x480, 3840x2160, 1080x1920: "Hold - to skip" at the top-left corner
+slotoptionscomposition	menu	layout: modal panel 0.91 x 0.83 centred, full-screen fade
+slotselectioncomposition	menu	seen 1080x1920: slots and prompts dock; the background band behind the slots keeps its 16:9 height
+subtitlecomposition	content	layout: subtitle band, full width, at the bottom (Y 0.84)
+systemmenucomposition	menu	layout: modal panel 0.91 x 0.83 centred, full-screen fade
+transportpromptcomposition	menu	layout: modal panel 0.59 x 0.39 above the centre
+tutorialcomposition	content	layout: tutorial band, full width, below the centre (Y 0.43)
+upgradeacquisitioncomposition	menu	layout: item prompt 0.64 x 0.22 centred
+warningcomposition	fullscreen	layout: full-screen background, centred "Press A"
