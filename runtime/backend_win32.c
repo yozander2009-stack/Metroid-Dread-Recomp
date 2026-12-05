@@ -189,6 +189,10 @@ static int sdl_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
     if(!*lx && !*ly){ *lx=ax; *ly=ay; } if(!*rx && !*ry){ *rx=bx; *ry=by; } }
   return 1; }
 
+/* Windows sets the cursor on the next mouse move: set it now (wndproc's WM_SETCURSOR rules), so it shows or hides at once */
+static void cursor_refresh(HWND h){
+  POINT p; RECT c; if(!h || !GetCursorPos(&p) || WindowFromPoint(p)!=h) return;
+  ScreenToClient(h,&p); GetClientRect(h,&c); if(PtInRect(&c,p)) SendMessageA(h,WM_SETCURSOR,(WPARAM)h,MAKELPARAM(HTCLIENT,WM_MOUSEMOVE)); }
 static void set_fullscreen(int on){
   DWORD st=GetWindowLong(g_hwnd,GWL_STYLE);
   if(on && !g_fullscreen){
@@ -196,16 +200,21 @@ static void set_fullscreen(int on){
     if(GetWindowPlacement(g_hwnd,&g_wp) && GetMonitorInfo(MonitorFromWindow(g_hwnd,MONITOR_DEFAULTTOPRIMARY),&mi)){
       SetWindowLong(g_hwnd,GWL_STYLE,st&~WS_OVERLAPPEDWINDOW);
       SetWindowPos(g_hwnd,HWND_TOP,mi.rcMonitor.left,mi.rcMonitor.top,mi.rcMonitor.right-mi.rcMonitor.left,mi.rcMonitor.bottom-mi.rcMonitor.top,SWP_NOOWNERZORDER|SWP_FRAMECHANGED); }
-    ShowCursor(FALSE); g_fullscreen=1;
+    g_fullscreen=1;
   } else if(!on && g_fullscreen){
     SetWindowLong(g_hwnd,GWL_STYLE,st|WS_OVERLAPPEDWINDOW); SetWindowPlacement(g_hwnd,&g_wp);
     SetWindowPos(g_hwnd,NULL,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOOWNERZORDER|SWP_FRAMECHANGED);
-    ShowCursor(TRUE); g_fullscreen=0; }
+    g_fullscreen=0; }
+  /* The cursor is hidden only by WM_SETCURSOR (fullscreen, mouse free aim) and shown there while the in-game menu is
+     open. ShowCursor(FALSE) used to hide it here too: its counter then stayed below 0, which hides any cursor, so the
+     menu's arrow never appeared in fullscreen (GitHub #99) */
+  cursor_refresh(g_hwnd);
 }
 
 /* fullscreen on/off from any thread (in-game menu, settings): done on the window thread */
-/* the front end (same thread as the window) switches fullscreen with the game's own code, cursor kept visible */
-void backend_fe_fullscreen(int on){ if((on!=0)==(g_fullscreen!=0)) return; set_fullscreen(on); if(on) ShowCursor(TRUE); }
+/* the front end (same thread as the window) switches fullscreen with the game's own code; its cursor stays visible
+   (fe_wndproc handles the window then, not the WM_SETCURSOR rules below) */
+void backend_fe_fullscreen(int on){ if((on!=0)==(g_fullscreen!=0)) return; set_fullscreen(on); }
 void backend_set_fullscreen(int on){ if(g_hwnd) PostMessageA(g_hwnd,WM_APP+11,(WPARAM)(on!=0),0); }
 int backend_is_fullscreen(void){ return g_fullscreen; }
 void backend_release_keys(void){ keys_held=0; keys_tapped=0; }
@@ -300,6 +309,11 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
   if(m==WM_SIZE){ g_ww=LOWORD(l); g_wh=HIWORD(l); if(g_ww<1) g_ww=1; if(g_wh<1) g_wh=1; }
   if(g_fe_mode){ long long r=0; if(fe_wndproc(h,m,w,l,&r)) return (LRESULT)r; return DefWindowProcA(h,m,w,l); }
   if(m==WM_APP+11){ set_fullscreen((int)w); return 0; }
+  if(m==WM_APP+12){   /* video_poll: the in-game menu opened (w=1) or closed: free the cursor for it, then aim again */
+    extern int g_opt_mouse_aim, g_opt_mouse_toggle;
+    if(w){ ClipCursor(NULL); if(GetCapture()==h) ReleaseCapture(); }
+    else if(g_opt_mouse_aim && g_opt_mouse_toggle && g_aim_on && GetForegroundWindow()==h){ RECT c; GetClientRect(h,&c); MapWindowPoints(h,NULL,(POINT*)&c,2); ClipCursor(&c); }
+    cursor_refresh(h); return 0; }
   if(!(m==WM_KEYDOWN && w==VK_F11) && !(m==WM_SYSKEYDOWN && w==VK_RETURN) && ov_wndproc(h,m,w,l)) return 0;
   switch(m){
   case WM_CLOSE: LOG("window: closed by the user or the system\n"); g_quit=1; return 0;
@@ -407,7 +421,6 @@ static void win_thread(void* arg){
   if(arg){   /* front end first, in this window; the game continues in it after Play */
     g_fe_mode=1; g_fe_result=fe_run(g_hwnd); g_fe_mode=0;
     if(g_fe_result){ SetEvent(g_fe_done); return; }   /* the process ends */
-    if(g_fullscreen) ShowCursor(FALSE);   /* the front end kept the cursor visible in fullscreen */
     SetEvent(g_fe_done); WaitForSingleObject(g_video_go,INFINITE);
     { /* The front end drew with a D3D11 flip-model swapchain. Once DXGI has had such a swapchain on a window, OpenGL
          and Vulkan presents to that window never reach the screen (MEASURED 2026-10-22: after Play the Play screen
@@ -417,7 +430,7 @@ static void win_thread(void* arg){
       if(fs) wp=g_wp; else GetWindowPlacement(old,&wp);   /* fullscreen: the windowed placement it was entered from */
       HWND nw=CreateWindowA("MetroidDreadWnd",g_title,WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,720,NULL,NULL,hi,NULL);
       if(nw){ g_fe_hwnd=old; g_hwnd=nw;
-        if(fs){ wp.showCmd=SW_HIDE; SetWindowPlacement(nw,&wp); g_fullscreen=0; ShowCursor(TRUE); set_fullscreen(1); }   /* as F11 does: borderless over the monitor, g_wp saved */
+        if(fs){ wp.showCmd=SW_HIDE; SetWindowPlacement(nw,&wp); g_fullscreen=0; set_fullscreen(1); }   /* as F11 does: borderless over the monitor, g_wp saved */
         else SetWindowPlacement(nw,&wp);   /* normal or maximized, as the player left it */
         ShowWindow(nw,SW_SHOW); SetForegroundWindow(nw);
         ShowWindow(old,SW_HIDE); DestroyWindow(old);
@@ -660,7 +673,9 @@ void video_poll(void){
   if(test_replay){ phys=b; plx=lx; ply=ly; }   /* tests drive the menu with the replayed buttons */
   { extern int ov_pad(unsigned long long phys, int lx, int ly);   /* dread_ui/ov.cpp: 1 = the menu has the controller */
     if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; } }
-  if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else InterlockedExchange(&g_mtap,0);   /* the menu uses the mouse itself while open */
+  if(!ov_is_open()) mouse_apply(&b,&lx,&ly);
+  else { InterlockedExchange(&g_mtap,0); InterlockedExchange(&g_mdx,0); InterlockedExchange(&g_mdy,0); }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
+  { static int was; int o=ov_is_open(); if(o!=was){ was=o; if(g_hwnd) PostMessageA(g_hwnd,WM_APP+12,(WPARAM)o,0); } }   /* cursor for the menu (#99) */
   { /* rumble (svc_hid.c hid_rumble_get) to the pads input comes from: on a change, else refreshed every 100 ms
        (SDL's rumble runs for the duration given, so it stops by itself when the game stops sending) */
     extern void hid_rumble_get(float*,float*); float lo, hi; hid_rumble_get(&lo,&hi);
