@@ -219,6 +219,61 @@ int s_input_line(const char* id, float x, float y, float w, char* buf, int n, in
     ImGui::End();
     return enter ? 1 : esc ? -1 : 0;
 }
+// SwrUi v4: a plugin tab's sidebar of pages. page() draws an entry at its slot in the left column; the selected one opens
+// a child window on the right for the rows the plugin draws next, closed by the following page() call or after the tab.
+// The entries are not navigation stops (left / right change values on rows): ZL / ZR or Tab / Shift+Tab switch pages
+float g_W = 1, g_H = 1;   // this frame's screen size (tab_content has no arguments)
+SwrUi swr_ui(float W, float H);
+struct PgState { int sel = 0, count = 0, last_count = 0, pending = -1; };
+std::map<int, PgState> g_pg;
+int g_pg_tab = -1, g_pg_step = 0; bool g_pg_child = false; ImVec2 g_pg_origin; float g_pg_h = 0;
+bool pg_paged(int tab) { auto it = g_pg.find(tab); return it != g_pg.end() && it->second.last_count > 0; }
+int s_page(const char* id, const char* title, uint32_t dot) {
+    if (g_pg_tab < 0) return 1;   // not in a menu tab (the HUD): everything draws
+    PgState& s = g_pg[g_pg_tab]; int k = s.count++;
+    if (g_pg_child) { ImGui::EndChild(); g_pg_child = false; }
+    float sw = S(250), eh = S(46), gap = S(6);
+    ImVec2 a(g_pg_origin.x, g_pg_origin.y + k * (eh + gap)), b(a.x + sw, a.y + eh);
+    ImGui::SetCursorScreenPos(a);
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    if (ui_button(fmt("##pg_%s", id ? id : "").c_str(), {sw, eh})) s.pending = k;   // shown from the next frame: one page's rows per frame
+    ImGui::PopItemFlag();
+    bool sel = s.sel == k, hov = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    chamfer_rect(dl, a, b, S(6), sel ? IM_COL32(226, 30, 44, 200) : hov ? IM_COL32(64, 214, 255, 30) : IM_COL32(12, 22, 38, 200), sel ? 0 : C_LINE, 1);
+    const char* t = title ? title : ""; ImVec2 ts = ImGui::CalcTextSize(t);
+    dl->AddText({a.x + S(16), a.y + (eh - ts.y) / 2}, sel ? IM_COL32(255, 255, 255, 255) : C_TEXT, t);
+    if (dot) { dl->AddCircleFilled({b.x - S(20), a.y + eh / 2}, S(6), dot); dl->AddCircle({b.x - S(20), a.y + eh / 2}, S(6), IM_COL32(0, 0, 0, 120), 0, 1); }
+    if (!sel) return 0;
+    ImGui::SetCursorScreenPos({g_pg_origin.x + sw + S(20), g_pg_origin.y});
+    ImGui::BeginChild(fmt("##pgc%d_%d", g_pg_tab, k).c_str(), {0, g_pg_h}, 0, ImGuiWindowFlags_NoBackground);
+    g_pg_child = true;
+    return 1;
+}
+// a plugin's tab: its sidebar state around plugin_tab_draw
+void plugin_tab(int t, int i) {
+    PgState& s = g_pg[t];
+    if (s.pending >= 0) { s.sel = s.pending; s.pending = -1; g_focus_first = true; }
+    if (g_pg_step && s.last_count > 0) { s.sel = (s.sel + g_pg_step + s.last_count) % s.last_count; g_focus_first = true; }
+    g_pg_step = 0;
+    if (s.last_count > 0 && s.sel >= s.last_count) s.sel = 0;
+    s.count = 0; g_pg_tab = t; g_pg_child = false;
+    g_pg_origin = ImGui::GetCursorScreenPos(); g_pg_h = ImGui::GetContentRegionAvail().y - S(4);
+    SwrUi u = swr_ui(g_W, g_H); plugin_tab_draw(i, &u);
+    if (g_pg_child) { ImGui::EndChild(); g_pg_child = false; }
+    if (s.count) { ImGui::SetCursorScreenPos(g_pg_origin); ImGui::Dummy({1, std::max(g_pg_h, s.count * S(52))}); }   // the body's extent: no outer scrolling
+    if (s.count && s.sel >= s.count) s.sel = 0;
+    s.last_count = s.count; g_pg_tab = -1;
+}
+int s_row_buttons(const char* id, const char* label, const char* const* b, int n, const char* detail) {
+    std::vector<std::string> v; for (int i = 0; i < n; i++) v.push_back(b && b[i] ? b[i] : ""); return row_buttons(id, label ? label : "", v, detail); }
+void s_row_status(const char* l, const char* v, uint32_t dot) { row_status(l ? l : "", v ? v : "", dot); }
+int s_segmented(const char* id, const char* label, int* value, const char* const* names, int n) {
+    std::vector<std::string> v; for (int i = 0; i < n; i++) v.push_back(names && names[i] ? names[i] : "");
+    int p = row_chips(id, label ? label : "", v, value ? *value : -1);
+    if (p >= 0 && value && p != *value) { *value = p; return 1; }
+    return 0;
+}
 SwrUi swr_ui(float W, float H) {
     SwrUi u; memset(&u, 0, sizeof u);
     u.size = sizeof u; u.width = W; u.height = H; u.scale = S(1.0f);
@@ -226,9 +281,9 @@ SwrUi swr_ui(float W, float H) {
     u.row_text = s_row_text; u.row_input = s_row_input; u.help_text = s_help; u.warn_text = s_warn;
     u.color = s_color; u.rect = s_rect; u.rect_line = s_rect_line; u.chamfer = s_chamfer; u.text = s_text; u.text_size = s_text_size;
     u.input_line = s_input_line; u.text_up = s_text_up;
+    u.page = s_page; u.row_buttons = s_row_buttons; u.row_status = s_row_status; u.segmented = s_segmented;
     return u;
 }
-float g_W = 1, g_H = 1;   // this frame's screen size (tab_content has no arguments)
 
 // notices (SwrPluginApi.notice): a few lines at the bottom centre, in the menu's style; any thread
 struct Notice { std::string text; double t0; float secs; };
@@ -252,7 +307,7 @@ void draw_notices(float W, float H) {
 
 void tab_content(int t) {
     {   int np = plugin_tab_count();
-        if (t >= NBUILTIN && t < NBUILTIN + np) { SwrUi u = swr_ui(g_W, g_H); plugin_tab_draw(t - NBUILTIN, &u); return; }
+        if (t >= NBUILTIN && t < NBUILTIN + np) { plugin_tab(t, t - NBUILTIN); return; }
         if (t >= NBUILTIN) t = 99;   // HELP
     }
     switch (t) {
@@ -363,9 +418,9 @@ void draw_menu(float W, float H, double t) {
         PromptStyle st = prompt_resolve(g_q.prompts, "");
         std::vector<std::pair<int, const char*>> pr = {{g_q.bind[NAV_CONFIRM], "Select"}, {g_q.bind[NAV_PLAY], "Return to game"}, {g_q.bind[NAV_PREV], ""}, {g_q.bind[NAV_NEXT], "Tab"}};
         bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_q.bind[i] == 8) zl = false; if (g_q.bind[i] == 9) zr = false; }
-        if (zl && zr) { pr.push_back({8, ""}); pr.push_back({9, "Page"}); }
+        if (zl && zr) { pr.push_back({8, ""}); pr.push_back({9, pg_paged(g_tab) ? "Section" : "Page"}); }
         prompt_bar(pr, st, {f.x + S(500), f.y + S(10)});
-    } else dl->AddText({f.x + S(500), f.y + S(14)}, C_DIM, "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game");
+    } else dl->AddText({f.x + S(500), f.y + S(14)}, C_DIM, pg_paged(g_tab) ? "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game" : "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game");
     ImGui::End();
     // keep-or-revert for display changes
     if (g_rev.active) {
@@ -595,6 +650,10 @@ static bool ov_begin(int w, int h, bool vk) {
     if (close) { if (g_rev.active) revert_display(); else { Lock k; g_q.open = false; } }
     if (act[NAV_PREV] || ImGui::IsKeyPressed(ImGuiKey_PageUp)) { g_tab = (g_tab + ntabs() - 1) % ntabs(); g_tab_changed = true; }
     if (act[NAV_NEXT] || ImGui::IsKeyPressed(ImGuiKey_PageDown)) { g_tab = (g_tab + 1) % ntabs(); g_tab_changed = true; }
+    if (pg_paged(g_tab)) {   // a plugin tab with pages: ZL / ZR and Tab / Shift+Tab switch them (SwrUi.page)
+        if (page) { g_pg_step = page; page = 0; }
+        else if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) g_pg_step = io.KeyShift ? -1 : 1;
+    }
     draw_menu((float)w, (float)h, ImGui::GetTime());
     if (!g_rev.active) nav_after(down ? 1 : up ? -1 : 0, left, right, page);   // the controller (keyboard arrows use ImGui's own nav)
     draw_notices((float)w, (float)h);

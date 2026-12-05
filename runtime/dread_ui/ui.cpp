@@ -546,6 +546,50 @@ int row_chips(const char* id, const char* label, const std::vector<std::string>&
     return pick;
 }
 
+// a label (and dim detail after it, e.g. an address) with small buttons on the right (a lobby's KICK / BAN). Left /
+// right picks a button while the row has the focus, confirm presses it; the mouse presses any. Returns the button or -1
+int row_buttons(const char* id, const char* label, const std::vector<std::string>& items, const char* detail) {
+    ImRect r; bool f, c; row_begin(id, label, nullptr, r, f, c);
+    int n = (int)items.size(); if (n == 0) return -1;
+    static ImGuiID hi_id; static int hi_at;   // the highlighted button of the focused row
+    ImGuiID me = ImGui::GetItemID(); if (f && hi_id != me) { hi_id = me; hi_at = 0; }
+    int pick = -1;
+    if (f && g_row.pad_left) hi_at = (hi_at - 1 + n) % n;
+    if (f && g_row.pad_right) hi_at = (hi_at + 1) % n;
+    if (f && g_row.confirm) pick = hi_at;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    float h = r.GetHeight(), x = r.Max.x - S(16), mx = ImGui::GetIO().MousePos.x;
+    for (int i = n - 1; i >= 0; i--) {
+        ImVec2 ts = ImGui::CalcTextSize(items[i].c_str());
+        ImVec2 a(x - ts.x - S(24), r.Min.y + S(9)), b(x, r.Max.y - S(9));
+        if (c && mx >= a.x && mx <= b.x) { pick = i; hi_id = me; hi_at = i; }
+        bool on = f && hi_id == me && hi_at == i;
+        chamfer_rect(dl, a, b, S(5), on ? IM_COL32(226, 30, 44, 255) : IM_COL32(20, 36, 58, 255), on ? C_CYAN : C_LINE, 1);
+        dl->AddText({a.x + S(12), (a.y + b.y) / 2 - ts.y / 2}, IM_COL32(255, 255, 255, 255), items[i].c_str());
+        x = a.x - S(8);
+    }
+    if (detail && *detail) {
+        float lx = r.Min.x + S(30) + ImGui::CalcTextSize(label).x, fs = ImGui::GetFontSize() * 0.86f;
+        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, detail);
+        dl->PushClipRect({lx, r.Min.y}, {x - S(8), r.Max.y}, true);
+        dl->AddText(ImGui::GetFont(), fs, {lx, r.Min.y + (h - ts.y) / 2}, C_DIM, detail);
+        dl->PopClipRect();
+    }
+    return pick;
+}
+
+// row_text with a coloured dot before the value (connected / not)
+void row_status(const char* label, const char* value, ImU32 dot) {
+    float w = ImGui::GetContentRegionAvail().x, h = S(40); ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::Dummy({w, h});
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddText({p.x + S(18), p.y + (h - ImGui::GetFontSize()) / 2}, C_DIM, label);
+    ImVec2 ts = ImGui::CalcTextSize(value ? value : "");
+    float vx = p.x + w - S(16) - ts.x;
+    dl->AddText({vx, p.y + (h - ts.y) / 2}, C_TEXT, value ? value : "");
+    if (dot) dl->AddCircleFilled({vx - S(14), p.y + h / 2}, S(6), dot);
+}
+
 std::vector<ResPreset> res_presets(bool docked, const char* aspect) {
     static const struct { int h; const char* name; } P[] = {{720, "720p"}, {900, "900p"}, {1080, "1080p"}, {1440, "1440p"}, {1800, "1800p"}, {2160, "4K"}, {2880, "5K"}, {4320, "8K"}};
     std::vector<ResPreset> v; float base = game_base_h(docked, aspect);

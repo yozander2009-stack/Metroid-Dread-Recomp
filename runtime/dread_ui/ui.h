@@ -101,6 +101,8 @@ int row_chips(const char* id, const char* label, const std::vector<std::string>&
 // a list of game buttons (svc_hid.c: a b x y l r zl zr lstick rstick, comma-separated): one on/off row per button;
 // true when a row changed the list
 bool row_button_list(const char* id, std::string& list);
+int row_buttons(const char* id, const char* label, const std::vector<std::string>& items, const char* detail);   // the button pressed or -1
+void row_status(const char* label, const char* value, ImU32 dot);   // row_text with a coloured dot (0: none)
 void help_text(const char* s);
 void warn_text(const char* s);   // help_text in red
 void section(const char* title);
