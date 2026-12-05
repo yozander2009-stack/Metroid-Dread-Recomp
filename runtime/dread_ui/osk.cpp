@@ -4,9 +4,10 @@
 //   text fields: letters (shift, a symbols page), digits, space;  number fields (SWR_INPUT_NUMBER): a keypad;
 //   address fields (SWR_INPUT_HOSTPORT): the keypad with . and :, and ABC for the letters of a host name.
 //   PASTE (or Ctrl+V) types the clipboard's text in.
-// A field opens it when the controller moves the focus onto it (or confirm on it); the field's own filter decides which
-// keys work. Controller: the stick / d-pad pick a key, confirm types it, L deletes, R types a space, ZL is shift, ZR
-// the symbols page, + is Done (Enter), back closes. The keyboard and mouse work too (typing goes into the text).
+// A field opens it on confirm (A) while it has the controller's focus; the field's own filter decides which keys work.
+// Controller (Xbox names): the stick / d-pad pick a key, A types it, X deletes, Y types a space, LB / RB move the text
+// cursor, LT is shift, RT the symbols page, + is Done (Enter), B leaves the field keeping the text. The keyboard and
+// mouse work too (typing goes into the text, Left / Right move the cursor while typing).
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -77,7 +78,9 @@ struct State {
     ImGuiID id = 0; ImGuiWindow* win = nullptr;
     std::string label, text; int cap = 0, filter = 0;
     Mode mode = M_LETTERS; int row = 1, col = 0;
-    int result = 0;   // for the field: 1 Done, -1 closed
+    int result = 0;   // for the field: 1 Done (Enter), 2 left keeping the text (B), -1 closed (Esc on a HUD field)
+    int cur = 0;      // the text cursor (byte offset)
+    ImGuiID refocus_id = 0;
     double t_open = 0;
     float mx = -1, my = -1; bool click = false;
     bool refocus = false;   // closed: the menu's focus goes back to the field at the next frame's start   // the mouse, kept here while open (the menu under the keys gets none)
@@ -99,7 +102,7 @@ std::string key_text(const Key& k) {
 
 void close(int result) {
     K.result = result; K.open = false; g_open_any = false;
-    K.refocus = !K.hud && K.win && K.id;
+    K.refocus = !K.hud && K.win && K.id; K.refocus_id = K.id;
 }
 void type_char(unsigned ch) {
     if (!allowed(ch, K.filter)) return;
@@ -107,7 +110,14 @@ void type_char(unsigned ch) {
     if (ch < 0x80) { u[0] = (char)ch; n = 1; } else if (ch < 0x800) { u[0] = (char)(0xC0 | ch >> 6); u[1] = (char)(0x80 | (ch & 63)); n = 2; }
     else { u[0] = (char)(0xE0 | ch >> 12); u[1] = (char)(0x80 | (ch >> 6 & 63)); u[2] = (char)(0x80 | (ch & 63)); n = 3; }
     if ((int)(K.text.size() + n) > K.cap - 1) return;
-    K.text.append(u, n);
+    if (K.cur < 0 || K.cur > (int)K.text.size()) K.cur = (int)K.text.size();
+    K.text.insert((size_t)K.cur, u, (size_t)n); K.cur += n;
+}
+void cursor(int d) {   // one character left / right
+    int c = K.cur, n = (int)K.text.size();
+    if (d < 0 && c > 0) { c--; while (c > 0 && ((unsigned char)K.text[c] & 0xC0) == 0x80) c--; }
+    if (d > 0 && c < n) { c++; while (c < n && ((unsigned char)K.text[c] & 0xC0) == 0x80) c++; }
+    K.cur = c;
 }
 // the clipboard's text, typed in: the characters the field takes, up to its length (line breaks become spaces)
 void paste() {
@@ -119,7 +129,7 @@ void paste() {
         if (ch <= 0xFFFF) type_char(ch);
     }
 }
-void backspace() { while (!K.text.empty()) { unsigned char c = (unsigned char)K.text.back(); K.text.pop_back(); if ((c & 0xC0) != 0x80) break; } }
+void backspace() { int e = K.cur; if (e <= 0) return; cursor(-1); K.text.erase((size_t)K.cur, (size_t)(e - K.cur)); }
 void press(const Key& k) {
     if (!key_ok(k)) return;
     switch (k.code) {
@@ -156,7 +166,8 @@ bool osk_pad_last() { return g_pad_last; }
 bool osk_open() { return g_open_any; }
 
 // right after a text field's ImGui::InputText (the field is the last item). open: the keyboard opens for it now.
-// While it is open for this field, buf holds the keyboard's text. Returns 1 on Done, -1 when it was closed, else 0
+// While it is open for this field, buf holds the keyboard's text. Returns 1 on Done (Enter), 2 when the player left
+// it keeping the text (B), -1 when it was closed (Esc), else 0
 int osk_field(const char* label, char* buf, int cap, int filter, bool open, bool hud) {
     ImGuiID id = ImGui::GetItemID();
     if (open && !K.open) {
@@ -164,7 +175,7 @@ int osk_field(const char* label, char* buf, int cap, int filter, bool open, bool
         K.label = label && *label ? label : "Text"; K.text = buf ? buf : ""; K.cap = cap > 1 ? cap : 2; K.filter = filter;
         if ((int)K.text.size() > K.cap - 1) K.text.resize(K.cap - 1);
         K.mode = filter == SWR_INPUT_NUMBER || filter == SWR_INPUT_HOSTPORT ? M_PAD : M_LETTERS;
-        K.row = K.mode == M_PAD ? 0 : 1; K.col = 0; K.t_open = ImGui::GetTime();
+        K.row = K.mode == M_PAD ? 0 : 1; K.col = 0; K.t_open = ImGui::GetTime(); K.cur = (int)K.text.size();
     }
     if (K.id != id) return 0;
     if (K.open) { K.seen = true; if (buf && cap > 0) snprintf(buf, (size_t)cap, "%s", K.text.c_str()); return 0; }
@@ -175,21 +186,24 @@ bool osk_open_for(ImGuiID id) { return K.open && K.id == id; }
 
 void osk_frame_begin() {   // after ImGui::NewFrame
     K.seen = false;
-    if (K.refocus) { K.refocus = false; ImGui::FocusWindow(K.win); ImGui::SetFocusID(K.id, K.win); ImGui::GetCurrentContext()->NavCursorVisible = true; }   // back on the field
+    if (K.refocus) { K.refocus = false; if (K.refocus_id && K.win) { ImGui::FocusWindow(K.win); ImGui::SetFocusID(K.refocus_id, K.win); ImGui::GetCurrentContext()->NavCursorVisible = true; } }   // back on the field
 }
 
-// controller input while the keyboard is open (taken from the menu)
-void osk_nav(bool up, bool down, bool left, bool right, const bool act[NAV_COUNT], int page) {
+// controller input while the keyboard is open (taken from the menu). face: the left (X) and top (Y) face buttons
+// pressed this frame, bit 0 left, bit 1 top
+void osk_nav(bool up, bool down, bool left, bool right, const bool act[NAV_COUNT], int page, int face) {
     if (!K.open) return;
     if (up) move(0, -1); if (down) move(0, 1); if (left) move(-1, 0); if (right) move(1, 0);
     if (act[NAV_CONFIRM]) { Layout L = layout(); clamp_sel(); press(L[K.row][K.col]); }
     if (!K.open) return;
-    if (act[NAV_PREV]) backspace();
-    if (act[NAV_NEXT]) type_char(' ');
+    if (face & 1) backspace();
+    if (face & 2) type_char(' ');
+    if (act[NAV_PREV]) cursor(-1);
+    if (act[NAV_NEXT]) cursor(1);
     if (page < 0 && K.mode != M_PAD) K.shift = !K.shift;
     if (page > 0) { if (K.mode == M_LETTERS && K.filter == SWR_INPUT_ANY) K.mode = M_SYMBOLS; else if (K.mode == M_SYMBOLS) K.mode = M_LETTERS; else if (K.mode == M_PAD && K.filter == SWR_INPUT_HOSTPORT) K.mode = M_LETTERS; else if (K.filter == SWR_INPUT_HOSTPORT) K.mode = M_PAD; clamp_sel(); }
     if (act[NAV_PLAY]) close(1);
-    else if (act[NAV_BACK]) close(-1);
+    else if (act[NAV_BACK]) close(2);
 }
 // the PC keyboard while it is open: typing goes into the text
 bool osk_key(ImGuiKey key) {
@@ -199,7 +213,10 @@ bool osk_key(ImGuiKey key) {
     case ImGuiKey_Escape: close(-1); break;
     case ImGuiKey_Backspace: backspace(); break;
     case ImGuiKey_UpArrow: move(0, -1); break; case ImGuiKey_DownArrow: move(0, 1); break;
-    case ImGuiKey_LeftArrow: move(-1, 0); break; case ImGuiKey_RightArrow: move(1, 0); break;
+    case ImGuiKey_LeftArrow: if (g_pad_last) move(-1, 0); else cursor(-1); break;
+    case ImGuiKey_RightArrow: if (g_pad_last) move(1, 0); else cursor(1); break;
+    case ImGuiKey_Home: K.cur = 0; break; case ImGuiKey_End: K.cur = (int)K.text.size(); break;
+    case ImGuiKey_Delete: if (K.cur < (int)K.text.size()) { cursor(1); backspace(); } break;
     default: break;
     }
     return true;
@@ -230,7 +247,8 @@ void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts) {
         if (shown.empty()) { const char* hint = K.mode == M_PAD ? "Type a number" : "Type here"; ImVec2 hs = ImGui::GetFont()->CalcTextSizeA(fs * 0.7f, FLT_MAX, 0, hint);
             dl->AddText(ImGui::GetFont(), fs * 0.7f, {x + (pw - hs.x) / 2, ty + (fs - hs.y) / 2}, IM_COL32(120, 140, 165, 120), hint); tx = x + pw / 2; ts.x = 0; }
         else dl->AddText(ImGui::GetFont(), fs, {tx, ty}, IM_COL32(255, 255, 255, 255), shown.c_str());
-        if (fmod(ImGui::GetTime(), 1.0) < 0.6) dl->AddRectFilled({tx + ts.x + S(4), ty + S(4)}, {tx + ts.x + S(8), ty + fs - S(2)}, C_CYAN);
+        { float cx = shown.empty() ? 0 : ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, shown.c_str(), shown.c_str() + std::min(K.cur, (int)shown.size())).x;
+          if (fmod(ImGui::GetTime(), 1.0) < 0.6) dl->AddRectFilled({tx + cx + S(1), ty + S(4)}, {tx + cx + S(5), ty + fs - S(2)}, C_CYAN); }
         dl->PopClipRect();
         char cnt[32]; snprintf(cnt, sizeof cnt, "%d / %d", (int)K.text.size(), K.cap - 1);
         ImVec2 cs = ImGui::GetFont()->CalcTextSizeA(S(16), FLT_MAX, 0, cnt);
