@@ -75,16 +75,31 @@ static int pl_hook(int k, const char* name, SwrHookFn fn) {
     WARN("%s: hook %s is not in the game code: the Play screen rebuilds it when the mod's hooks change\n", g_pl[k].name, name);
     return -1;
 }
+/* API 3: the front end's mod pages (dread_ui/fe_mods.cpp) do the work; a build without the front end has neither */
+#ifdef SWR_HAVE_FRONTEND
+extern void fe_open_url(const char* url);
+extern int fe_mod_bug_report(const char* folder, const char* title, char* out, int n);
+#else
+static void fe_open_url(const char* url) { (void)url; }
+static int fe_mod_bug_report(const char* folder, const char* title, char* out, int n) { (void)folder; (void)title; (void)out; (void)n; return 0; }
+#endif
+static char g_bug_zip[MAXP][1200];
+static const char* pl_bug(int k, const char* title) {
+    if (!fe_mod_bug_report(g_pl[k].name, title, g_bug_zip[k], sizeof g_bug_zip[k])) { WARN("%s: bug report could not be written\n", g_pl[k].name); return NULL; }
+    LOG("%s: bug report %s\n", g_pl[k].name, g_bug_zip[k]);
+    return g_bug_zip[k];
+}
 #define SLOT(k) \
     static void log_##k(const char* f, ...) { va_list a; va_start(a, f); pl_log(k, f, a); va_end(a); } \
     static const char* get_##k(const char* key, const char* def) { return pl_get(k, key, def); } \
     static void set_##k(const char* key, const char* v) { pl_set(k, key, v); } \
-    static int hook_##k(const char* n, SwrHookFn fn) { return pl_hook(k, n, fn); }
+    static int hook_##k(const char* n, SwrHookFn fn) { return pl_hook(k, n, fn); } \
+    static const char* bug_##k(const char* t) { return pl_bug(k, t); }
 SLOT(0) SLOT(1) SLOT(2) SLOT(3) SLOT(4) SLOT(5) SLOT(6) SLOT(7) SLOT(8) SLOT(9) SLOT(10) SLOT(11) SLOT(12) SLOT(13) SLOT(14) SLOT(15)
 #undef SLOT
-#define E(k) { log_##k, get_##k, set_##k, hook_##k }
+#define E(k) { log_##k, get_##k, set_##k, hook_##k, bug_##k }
 static const struct { void (*log)(const char*, ...); const char* (*get)(const char*, const char*); void (*set)(const char*, const char*);
-                      int (*hook)(const char*, SwrHookFn); } SLOTS[MAXP] = {
+                      int (*hook)(const char*, SwrHookFn); const char* (*bug)(const char*); } SLOTS[MAXP] = {
     E(0), E(1), E(2), E(3), E(4), E(5), E(6), E(7), E(8), E(9), E(10), E(11), E(12), E(13), E(14), E(15) };
 #undef E
 
@@ -153,6 +168,7 @@ static void load_one(const char* root, const char* mod, const char* file) {
     a->on_frame = api_on_frame; a->on_input = api_on_input; a->on_exit = api_on_exit;
     a->menu_tab = api_menu_tab; a->hud = api_hud; a->notice = ov_notice; a->hud_keyboard = api_hud_keyboard; a->menu_is_open = api_menu_is_open;
     a->on_key = api_on_key;
+    a->open_url = fe_open_url; a->bug_report = SLOTS[k].bug;
     p->lib = h; g_npl++;
     const char* msg = NULL;
     int r = init(a, SWR_PLUGIN_API_VERSION, &msg);

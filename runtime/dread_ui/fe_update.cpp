@@ -137,6 +137,11 @@ static bool http_get(const std::string& url, std::string* body, const std::strin
     return ok;
 }
 
+bool http_fetch(const std::string& url, std::string* body, const std::string& path, std::string* err) {   // mods (fe_mods.cpp): no progress, no resume
+    if (!body) DeleteFileW(wide(path).c_str());
+    return http_get(url, body, path, 0, err);
+}
+
 // ---------------------------------------------------------------- SHA-256 (CNG)
 std::string sha256_file(const std::string& path) {
     BCRYPT_ALG_HANDLE alg; BCRYPT_HASH_HANDLE h; unsigned char d[32]; std::string out;

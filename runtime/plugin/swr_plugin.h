@@ -31,6 +31,22 @@
    A hook runs on the guest thread that reached it, with that thread's CPU state: guest memory is c->mem (guest
    address a is at c->mem + a), registers c->x[], c->v[] (cpu.h, shipped in recompiler/runtime). Return quickly.
 
+   The Play screen's MODS page reads more of mod.json (all optional; dread_ui/fe_mods.cpp):
+     "description", "author", "license"     shown on the mod's own page (ABOUT)
+     "repo": "owner/name"                   its GitHub repository: update check, WHAT'S NEW, ABOUT, FOUND A BUG?
+     "asset": "MyMod-{version}.zip"         the release file an update installs ({version} = the tag without a "v")
+     "changelog": "CHANGELOG.md"            WHAT'S NEW: this file of the repository, else the release's notes
+     "keep": ["seen.txt"]                   never replaced by an update (settings.ini and *.log always are kept)
+     "logs": ["mymod*.log"]                 what FOUND A BUG? packs with the game's logs
+     "options": [{"key": "debug", "type": "bool", "label": "Debug mode", "help": "...", "default": "0"},
+                 {"key": "update_channel", "type": "choice", "label": "Updates", "choices": ["Alpha", "Stable"], "default": "Alpha"}]
+                                            rows on the mod's page, saved in settings.ini (setting_get reads them;
+                                            "type": bool "1"/"0", choice its text, text). update_channel, if declared,
+                                            picks the update: Alpha = the newest release (release candidates too),
+                                            Stable (also without the option) = GitHub's latest release
+   An update is the asset zip with mod.json at its root (or in one top folder), copied over the mod's folder before
+   the game starts; files a previous update installed and the new one no longer has are removed (.mod_files).
+
    Threads: init on the main thread before the game starts; frame / input / exit callbacks on the main thread;
    menu and HUD callbacks on the render thread (between their begin and end only); hooks on guest threads.
    Synchronise your own state between them. */
@@ -46,7 +62,7 @@ extern "C" {
 #define SWR_PLUGIN_EXPORT __declspec(dllexport)
 #endif
 
-#define SWR_PLUGIN_API_VERSION 2   /* 2: on_key */
+#define SWR_PLUGIN_API_VERSION 3   /* 2: on_key; 3: open_url, bug_report */
 #define SWR_HAS(table, Type, field) ((table) && (table)->size >= offsetof(Type, field) + sizeof((table)->field))
 
 struct CPU;   /* cpu.h */
@@ -143,6 +159,14 @@ typedef struct SwrPluginApi {
     /* a key pressed on the keyboard while the menu is closed and the HUD does not have the keyboard (not repeats).
        Called on the window thread: keep it short (set a flag). A taken key's typed character is dropped too. */
     void (*on_key)(SwrKeyFn fn, void* user);
+
+    /* version 3 (check with SWR_HAS(api, SwrPluginApi, bug_report)) */
+    void (*open_url)(const char* url);   /* https:// only, in the player's browser */
+    /* "Found a bug?": packs this mod's mod.json, settings.ini and the files its mod.json "logs" patterns name, with the
+       game's own logs, into <game>/reports/<mod>-bugreport-<time>.zip, shows the folder, and opens a new issue on the
+       mod.json "repo" (title prefilled; NULL = "[Bug] "). Returns the zip's path, or NULL when it could not be written
+       (or this build has no front end). Main or UI thread; it reads files, so not every frame */
+    const char* (*bug_report)(const char* title);
 } SwrPluginApi;
 
 typedef int (*SwrPluginInit)(const SwrPluginApi* api, uint32_t api_version, const char** message);

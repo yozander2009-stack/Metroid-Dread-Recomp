@@ -111,6 +111,15 @@ static bool http_get(const std::string& url, std::string* body, const std::strin
     if (body) *body = out;
     return true;
 }
+bool http_fetch(const std::string& url, std::string* body, const std::string& path, std::string* err) {   // mods (fe_mods.cpp)
+    if (!url_ok(url)) { *err = "refusing a non-HTTPS address"; return false; }
+    std::string out; int code = body ? run({"curl", "-fsSL", "--retry", "2", "--connect-timeout", "10", "--max-filesize", "4194304", url}, &out)
+                                     : run({"curl", "-fsSL", "--retry", "2", "--connect-timeout", "10", "-o", path, url}, nullptr);
+    if (code == 127) { *err = "curl is not installed"; return false; }
+    if (code != 0) { *err = code == 22 ? "the server answered with an error (not found?)" : "could not reach the server (curl " + std::to_string(code) + ")"; return false; }
+    if (body) *body = out;
+    return true;
+}
 std::string sha256_file(const std::string& path) {
     std::string out; if (run({"sha256sum", "--", path}, &out) != 0 || out.size() < 64) return "";
     return out.substr(0, 64);
