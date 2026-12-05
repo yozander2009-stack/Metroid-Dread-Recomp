@@ -943,6 +943,7 @@ extern int g_vk_ftz;
    that declares no denormal mode (it runs a compute shader and waits for it: at the renderer's start only) */
 int vk_ftz_native(void);
 extern VkShaderStageFlags g_vk_subgroup_stages;
+extern u32 g_vk_spv_mark;
 /* by set, shader_vk_set(stage): [0] without the indexed texture arrays, [1] with them. A set holding 512 array
    descriptors cost the driver twice the time to bind (one game's 6,700 draws a frame), so only an indexed shader's has
    them */
@@ -1017,6 +1018,9 @@ u64 vk_rt_made(void);                         /* render targets made so far */
 VkPipelineCache vk_pipeline_cache(void); /* for pipelines made elsewhere (compute) */
 void vk_pipeline_save(int at_exit);
 VkShaderModule vk_module_spv(const u32* words, size_t count);
+/* SWR (#102): vkCreateShaderModule for every module, marked per vertex input mode on AMD's driver (pipeline.c) */
+VkResult vk_create_module(VkDevice dev, const VkShaderModuleCreateInfo* ci, const VkAllocationCallbacks* alloc,
+                          VkShaderModule* m);
 VkShaderModule vk_module_spv_location(const u32* words, size_t count, u32 location);
 /* pipelines of earlier runs made in the background: made so far, how many the pipeline cache had, and still to make */
 void vk_pipeline_prewarm_stats(u64* made, u64* hits, u64* left);

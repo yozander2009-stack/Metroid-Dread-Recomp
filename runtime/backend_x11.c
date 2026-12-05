@@ -145,16 +145,49 @@ int backend_pad_family(void){
     int t= sdl_gctype? sdl_gctype(i) : 0;
     return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
   return 0; }
+static int g_vpad_type;   /* test only (vpad_test): the type a real pad of that kind reports; SDL types virtual pads 6 */
+/* the same for the pad the game reads now (live button icons, prompts.c), from SDL's controller type */
+int backend_pad_family_live(void){
+  if(!g_pad_gc || !sdl_gcgettype) return 0;
+  int t=sdl_gcgettype(g_pad_gc); static int said=-1;
+  if(t==6 && g_vpad_type) t=g_vpad_type;
+  if(t!=said){ said=t; LOG("controllers: SDL type %d (%s)\n",t,sdl.Name(g_pad_gc)? sdl.Name(g_pad_gc) : "?"); }
+  return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
+/* test only: SWR_TEST_VPAD=SECONDS:KIND,... plugs in an SDL virtual controller of that kind at that time (xbox, ps4,
+   ps5, switch; none = unplug), so a controller change can be checked without hardware. SDL reports every virtual pad
+   as type 6 (virtual), so the type a real pad of that kind reports stands in for it */
+static void vpad_test(void){
+  static const char* plan; static int init, next;
+  static int (*attach)(const void*); static int (*detach)(int); static int (*nj)(void); static int cur=-1; static u64 t0;
+  if(!init){ init=1; plan=getenv("SWR_TEST_VPAD"); if(!plan || !g_sdl_h) { plan=NULL; return; }
+    *(void**)&attach=dlsym(g_sdl_h,"SDL_JoystickAttachVirtualEx"); *(void**)&detach=dlsym(g_sdl_h,"SDL_JoystickDetachVirtual"); nj=sdl.NumJoysticks;
+    if(!attach || !detach){ LOG("test vpad: SDL has no virtual joysticks\n"); plan=NULL; return; } t0=plat_ns(); }
+  if(!plan) return;
+  const char* p=plan; for(int i=0;i<next && p;i++){ p=strchr(p,','); if(p) p++; }
+  if(!p || !*p) return;
+  double at=atof(p); if((plat_ns()-t0)/1e9<at) return;
+  const char* k=strchr(p,':'); next++; if(!k) return; k++;
+  if(cur>=0){ for(int i=nj()-1;i>=0;i--) if(detach(i)==0) break; cur=-1; if(g_pad_gc){ sdl.Close(g_pad_gc); g_pad_gc=NULL; } }
+  u16 vid=0, pid=0; if(!strncmp(k,"xbox",4)){ vid=0x045e; pid=0x028e; g_vpad_type=1; } else if(!strncmp(k,"ps4",3)){ vid=0x054c; pid=0x09cc; g_vpad_type=4; }
+  else if(!strncmp(k,"ps5",3)){ vid=0x054c; pid=0x0ce6; g_vpad_type=7; } else if(!strncmp(k,"switch",6)){ vid=0x057e; pid=0x2009; g_vpad_type=5; }
+  if(!vid){ LOG("test vpad: unplugged\n"); return; }
+  struct { u16 version, type, naxes, nbuttons, nhats, vendor_id, product_id, padding; u32 button_mask, axis_mask; const char* name;
+    void* userdata; void *update, *player, *rumble, *rumble_t, *led, *effect; } d;
+  memset(&d,0,sizeof d); d.version=1; d.type=1; d.naxes=6; d.nbuttons=15; d.vendor_id=vid; d.product_id=pid; d.name=k;
+  cur=attach(&d); LOG("test vpad: %.*s plugged in (SDL device %d)\n",(int)strcspn(k,","),k,cur); g_pad_scan=0; }
 /* stick_deadzone (main.c), round, as on Windows: inside it 0, outside rescaled from its edge in the stick's own direction.
-   The old per-axis dead zone was a cross that snapped aiming onto the axes (#40) */
-static void stick_dz(i32* x, i32* y){
-  extern int g_opt_deadzone; float dzv=(float)g_opt_deadzone, fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
+   The old per-axis dead zone was a cross that snapped aiming onto the axes (#40). The right stick uses
+   stick_deadzone_right when it is set (svc_hid.c) */
+static void stick_dz(i32* x, i32* y, int right){
+  extern int g_opt_deadzone, g_opt_deadzone_r; int dz= right && g_opt_deadzone_r>=0? g_opt_deadzone_r : g_opt_deadzone;
+  float dzv=(float)dz, fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
   if(m<=dzv || m<1.0f){ *x=*y=0; return; }
   float out=(m-dzv)/(32767.0f-dzv); if(out>1.0f) out=1.0f;
   float k=out*32767.0f/m; *x=(i32)lrintf(fx*k); *y=(i32)lrintf(fy*k); }
 
 static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   if(!sdl.Init) return;
+  vpad_test();
   sdl.Update();
   { extern int hd_rumble_open(void* (*)(const char*)); hd_rumble_open(sdl_sym); }   /* HD rumble (rumble_hd.c, its own thread) */
   if(g_pad_gc && !sdl.Attached(g_pad_gc)){ if(g_rumble_pad==g_pad_gc) g_rumble_pad=NULL; sdl.Close(g_pad_gc); g_pad_gc=NULL; LOG("controllers: disconnected\n"); }
@@ -171,7 +204,7 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   /* SDL's Y axes point down, the Switch's up */
   i32 x=sdl.Axis(g,0), y=-(i32)sdl.Axis(g,1), x2=sdl.Axis(g,2), y2=-(i32)sdl.Axis(g,3);
   if(y>32767) y=32767; if(y2>32767) y2=32767;
-  stick_dz(&x,&y); stick_dz(&x2,&y2);
+  stick_dz(&x,&y,0); stick_dz(&x2,&y2,1);
   if(!*lx && !*ly){ *lx=x; *ly=y; } if(!*rx && !*ry){ *rx=x2; *ry=y2; }
   if(sdl_rumble){ /* rumble (svc_hid.c hid_rumble_get): on a change, else refreshed every 100 ms; on a Steam Deck
                      Steam Input passes it to the haptics */
@@ -438,7 +471,8 @@ static i32 axis(u64 b, int neg, int pos){ return ((b>>pos)&1? 32767:0) - ((b>>ne
 
 /* Test-only frame-indexed replay, as backend_win32.c has it (the same route files run on both): SWR_TEST_SCRIPT CSV
    guest_frame,hex_buttons,lx,ly,rx,ry, held until the next row; SWR_TEST_SETENV=FRAME:NAME=VALUE; captures at
-   SWR_TEST_CAPTURE_FRAMES (SWR_TEST_CAPTURE_PREFIX-fN); SWR_TEST_EXIT_FRAME. Inert when unset */
+   SWR_TEST_CAPTURE_FRAMES (SWR_TEST_CAPTURE_PREFIX-fN); SWR_TEST_EXIT_FRAME. SWR_TEST_PAD_RAW=1: the replayed sticks are
+   a controller's readings and go through its dead zones. Inert when unset */
 typedef struct { u32 frame; u64 buttons; i32 lx, ly, rx, ry; } TestInput;
 static TestInput* test_inputs; static u32 test_n, test_i; static int test_loaded, test_replay;
 /* SWR_TEST_SCRIPT_MS=1: the first column is milliseconds since the replay started (the first input poll, right after the
@@ -461,7 +495,8 @@ static void test_input_apply(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
         if(eq && eq-kv-1<64){ memcpy(k,kv+1,eq-kv-1); k[eq-kv-1]=0; setenv(k,eq+1,1); LOG("test: frame %u set %s=%s\n",frame,k,eq+1); } done=1; } } }
   u64 pos= test_ms? (plat_ns()-test_clock_start)/1000000ull : frame;
   if(test_replay){ while(test_i+1<test_n && test_inputs[test_i+1].frame<=pos) test_i++; TestInput* v=&test_inputs[test_i];
-    *b=v->buttons; *lx=v->lx; *ly=v->ly; *rx=v->rx; *ry=v->ry; }
+    *b=v->buttons; *lx=v->lx; *ly=v->ly; *rx=v->rx; *ry=v->ry;
+    { static int raw=-1; if(raw<0) raw= getenv("SWR_TEST_PAD_RAW")!=NULL; if(raw){ stick_dz(lx,ly,0); stick_dz(rx,ry,1); } } }
 }
 static void test_frame_hooks(void){
   extern u64 gpu_gl_screenshot(const char* path);
@@ -540,6 +575,9 @@ void video_poll(void){
   i32 lx=axis(k,40,42), ly=axis(k,43,41), rx=axis(k,44,46), ry=axis(k,47,45);
   pad_poll(&b,&lx,&ly,&rx,&ry);
   u64 phys=b; i32 plx=lx, ply=ly; b&=~(1ull<<30);
+  { extern void prompts_input_seen(int); extern int g_opt_mouse_aim;   /* the device in use, for the prompts' keys or buttons (#94) */
+    if((k&0xFF000000FFFFull) || (g_opt_mouse_aim && g_mbtn)) prompts_input_seen(1);
+    else if((phys&0xFFFF) || abs(lx)>12000 || abs(ly)>12000 || abs(rx)>12000 || abs(ry)>12000) prompts_input_seen(0); }
   b=swr_pad_remap(b)|(k&0xFFFFull);
   /* stick-as-button bits 16..23 */
   if(lx<-16000) b|=1ull<<16; if(ly>16000) b|=1ull<<17; if(lx>16000) b|=1ull<<18; if(ly<-16000) b|=1ull<<19;
@@ -553,7 +591,11 @@ void video_poll(void){
   if(test_replay){ phys=b; plx=lx; ply=ly; }   /* tests drive the menu with the replayed buttons */
   if(!g_focus && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
   if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; }   /* the menu has the controller (and the game neutral input) */
-  if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else g_mtap=0;   /* the menu uses the mouse itself while open */
+  if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else { g_mtap=0; g_mdx=g_mdy=0; }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
+  { static int was; int o=ov_is_open(); if(o!=was){ was=o; extern int g_opt_mouse_aim, g_opt_mouse_toggle;   /* the pointer is free for the menu (#99), then aims again */
+      if(o) XUngrabPointer(dpy,CurrentTime);
+      else if(g_opt_mouse_aim && g_opt_mouse_toggle && g_aim_on && g_focus) XGrabPointer(dpy,win,False,ButtonPressMask|ButtonReleaseMask|PointerMotionMask,GrabModeAsync,GrabModeAsync,win,None,CurrentTime);
+      cursor_sync(); } }
   { extern u64 skip_hold_filter(u64); if(!ov_is_open()) b=skip_hold_filter(b); }   /* main.c: hold - to skip a cutscene */
   { extern int plugins_input(PadState*);   /* plugin/plugin.c: code mods filter or take the input (a chat line open) */
     PadState t={b,lx,ly,rx,ry,0,0,0}; if(plugins_input(&t)){ b=0; lx=ly=rx=ry=0; } else { b=t.buttons; lx=t.lx; ly=t.ly; rx=t.rx; ry=t.ry; } }

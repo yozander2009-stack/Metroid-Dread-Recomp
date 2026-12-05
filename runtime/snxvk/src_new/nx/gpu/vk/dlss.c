@@ -684,7 +684,7 @@ void vk_dlss_capture_end(VkCommandBuffer cb) { vkCmdEndTransformFeedbackEXT(cb, 
 static VkShaderModule module(const unsigned* code, size_t bytes) {
     VkShaderModuleCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = bytes, .pCode = code};
     VkShaderModule m = VK_NULL_HANDLE;
-    vkCreateShaderModule(g_vk.dev, &ci, NULL, &m);
+    vk_create_module(g_vk.dev, &ci, NULL, &m);
     return m;
 }
 

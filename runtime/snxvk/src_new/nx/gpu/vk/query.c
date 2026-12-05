@@ -339,7 +339,7 @@ static int pred_init(void) {
                                    .codeSize = query_predicate_spv_size,
                                    .pCode = query_predicate_spv};
     VkShaderModule m;
-    if (!VK_OK(vkCreateShaderModule(g_vk.dev, &mi, NULL, &m))) return 0;
+    if (!VK_OK(vk_create_module(g_vk.dev, &mi, NULL, &m))) return 0;
     VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
                                       .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
                                                 .stage = VK_SHADER_STAGE_COMPUTE_BIT,

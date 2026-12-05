@@ -682,7 +682,7 @@ static CsPipe* cs_pipe(const u8* code, u32 lx, u32 ly, u32 lz, u32 shm, CsKey k)
     VkShaderModuleCreateInfo mi = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = nw * 4, .pCode = spv};
     VkShaderModule m;
-    int ok = VK_OK(vkCreateShaderModule(g_vk.dev, &mi, NULL, &m));
+    int ok = VK_OK(vk_create_module(g_vk.dev, &mi, NULL, &m));
     free(spv);
     if (!ok) {
         p->failed = 1;

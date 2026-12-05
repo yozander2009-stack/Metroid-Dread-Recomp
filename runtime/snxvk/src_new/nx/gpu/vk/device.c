@@ -17,6 +17,7 @@ int g_vk_preserve_infnan;
 int g_vk_preserve_infnan64;
 int g_vk_flush_denorm;
 VkShaderStageFlags g_vk_subgroup_stages;
+u32 g_vk_spv_mark; /* SWR (#102): SPIR-V generator word per vertex-input mode on AMD's driver (create_device), 0 = none */
 
 VkState g_vk;
 /* reentrant on the thread that holds it: landing compute results writes guest memory, which can come back here */
@@ -631,6 +632,20 @@ static int create_device(void) {
     g_vk.has_cond_render = has_cond && qcond.conditionalRendering;
     g_vk.has_provoking_last = has_provoking && qprov.provokingVertexLast;
     g_vk.has_dyn_vi = g_vk.has_dyn_vi && qdvi.vertexInputDynamicState;
+    /* SWR (#102): AMD's Windows driver reuses shaders it compiled with dynamic vertex input for the same SPIR-V
+       without it, and the other way round, from caches it keeps per program path (Windows' D3DSCache folder for the
+       EXE, and %LOCALAPPDATA%\AMD\VkCache). MEASURED 2026-12-04/05 on a Ryzen 9900X's Radeon iGPU (driver 00800161),
+       our own caches emptied each run: a folder that had run one way, run the other way, drew 90% black (on after
+       off) or lost the device on the first frame reading 0xbeefdead... (off after on); a copy of the folder at a new
+       path drew right both ways, and so did the old one once its D3DSCache and VkCache entries were moved away. The
+       first mode run at a path always worked. So: v0.5.10 (on) then v0.6.1 (off on AMD) = the player's black
+       picture; the "AMD loses the device without dynamic vertex input" (2026-11-20) and "draws nothing with it"
+       (2026-11-25) findings were this too. Each mode's SPIR-V gets one unused constant of its own (pipeline.c
+       spv_marked), so neither cache hands one mode's shader to the other, nor any from before this build.
+       SWR_VK_NO_SPV_MARK=1 = unmarked (tests) */
+    g_vk_spv_mark = p12.driverID == VK_DRIVER_ID_AMD_PROPRIETARY && !getenv("SWR_VK_NO_SPV_MARK")
+                        ? (g_vk.has_dyn_vi ? 0x53570002u : 0x53570001u)
+                        : 0;
     g_vk.has_fault = g_vk.has_fault && qfault.deviceFault;
     /* the dynamic state and the barriers within a pass only serve feedback loops */
     g_vk.has_feedback = g_vk.has_feedback && qloop.attachmentFeedbackLoopLayout;
@@ -865,6 +880,9 @@ static int create_device(void) {
             "loops)\n");
     LOG("vulkan: vertex layouts %s\n", g_vk.has_dyn_vi ? "set per draw (dynamic vertex input): pipelines don't depend on them"
                                                        : "part of each pipeline (no dynamic vertex input)");
+    if (g_vk_spv_mark)
+        LOG("vulkan: AMD's driver: shaders marked for this vertex input mode, so no cached pipeline of the other mode "
+            "is used (#102)\n");
     return 1;
 }
 

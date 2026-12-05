@@ -36,7 +36,8 @@ int g_opt_show_fps=0;
    presses + then - for the player (the game's own skip: + shows its prompt, - confirms; the DLL patch in code_141.c
    lets it work the first time). The prompt (gpu_gl.c skip_prompt_draw) shows "Hold (-) to skip" meanwhile.
    Dread v2.1.0 layout: cutscene manager = [[GOT 0x9CBF0F0]], its player at +88; on the player +116 = skippable,
-   +1200 = state (2 playing, 6 skipping) - read the way the game's can-skip check F_906E2A0 reads them */
+   +1200 = state (2 playing, 6 skipping) - read the way the game's can-skip check F_906E2A0 reads them.
+   skip_cutscenes=2: the same skip runs by itself as soon as a skippable cutscene or the story pages play */
 int g_opt_skip_cut=0;
 volatile int g_skip_prompt;            /* a skippable cutscene is playing */
 volatile float g_skip_hold;            /* 0..1 while - is held, 1 while the skip is sent */
@@ -57,12 +58,51 @@ int cutscene_skippable_now(void){
   return GP(pl)[116] && gr32(pl+1200)==2;
 }
 static void env_switch(const char* name, int on);
+static u64 g_t0;
+/* Start in the newest save ([Launcher] continue=1, --continue). The game patch in code_154.c (dread_v210_patches.json)
+   makes the calls the file select makes once the main menu shows its title: LoadProfile, the menu to its file menu,
+   LoadGame "savedata" (CONTINUE), in one frame, so no menu is drawn. The runtime picks the file: the profile folder
+   whose files were written last (the save files hold no date), in the folder the game uses (a Randovania seed's own one
+   when a seed runs), and writes it into the game code's swr_continue_slot. swr_continue_step comes back: 1 profile
+   loading, 2 game loading, -1 failed. A file that does not start within 30 s is given up: the title stays as usual */
+int g_opt_continue=0;
+static volatile int* g_cont_slot; static volatile int* g_cont_step; static u64 g_cont_t0; static int g_cont_seen;
+static int continue_newest_slot(void){
+  int best=-1; long long bt=0; char base[1300]; extern const char* rando_running(void); const char* seed=rando_running();
+  if(seed[0]) snprintf(base,sizeof base,"%ssave/randovania/%s/user",g_datadir,seed); else snprintf(base,sizeof base,"%ssave/user",g_datadir);
+  for(int s=0;s<3;s++){ static const char* const F[]={"pkprfl.bmssv","common.bmssv","samus.bmssv"};
+    for(int i=0;i<3;i++){ char p[1400]; struct stat st; snprintf(p,sizeof p,"%s/profile%d/%s",base,s,F[i]);
+      if(!stat(p,&st) && (best<0 || (long long)st.st_mtime>bt)){ best=s; bt=(long long)st.st_mtime; } } }
+  return best; }
+static void continue_setup(void){   /* after the game code and the RomFS mods are loaded, before the game starts */
+  if(!g_opt_continue) return;
+  extern void* g_code_mod;
+  g_cont_slot= g_code_mod? (volatile int*)plat_dl_sym(g_code_mod,"swr_continue_slot") : NULL;
+  g_cont_step= g_code_mod? (volatile int*)plat_dl_sym(g_code_mod,"swr_continue_step") : NULL;
+  if(!g_cont_slot || !g_cont_step){ WARN("continue: needs the game code rebuilt (PLAY on the Play screen does it)\n"); return; }
+  int slot=continue_newest_slot();
+  if(slot<0){ LOG("continue: no save file: the game starts as usual\n"); return; }
+  *g_cont_slot=slot; g_cont_t0=plat_ns(); LOG("continue: file %02d, the newest save\n",slot+1); }
+static void continue_poll(void){   /* 60 Hz loop: what the patch did, and when */
+  extern int swr_scenario_seen(void);
+  if(!g_cont_slot || *g_cont_slot<0) return;
+  int st=*g_cont_step; double t=(double)(plat_ns()-g_t0)/1e9;
+  if(st!=g_cont_seen){ g_cont_seen=st;
+    if(st==1) LOG("continue: file %02d loading (%.1f s after start)\n",*g_cont_slot+1,t);
+    else if(st==2) LOG("continue: game loading (%.1f s after start)\n",t);
+    else if(st<0){ WARN("continue: the game did not take the call: the title stays\n"); *g_cont_slot=-1; return; } }
+  if(st==2 && swr_scenario_seen()){ LOG("continue: playing, %.1f s after start\n",t); *g_cont_slot=-1; return; }
+  if(st<2 && plat_ns()-g_cont_t0>30000000000ull){ WARN("continue: no main menu title in 30 s: the game starts as usual\n"); *g_cont_slot=-1; } }
 u64 skip_hold_filter(u64 b){   /* Switch button bits: 10 = +, 11 = - */
   static u64 held_since, seq, tap; static int done, intro_req;
   const u64 PLUS=1ull<<10, MINUS=1ull<<11, HOLD=700000000ull;
   u64 now=plat_ns(); int can=cutscene_skippable_now(); g_skip_prompt=can;
   { static int pc=-1, pm; int m=(b&MINUS)!=0; if(can!=pc || m!=pm){ if(g_opt_skip_cut) LOG("cutscene: skippable %d, - %s\n",can,m? "down" : "up"); pc=can; pm=m; } }
   if(intro_req && can!=2){ intro_req=0; env_switch("SWR_SKIP_INTRO",0); }   /* the pages closed: request done */
+  if(g_opt_skip_cut==2 && can && !seq && !intro_req){   /* skip by itself: what a held - does, tried again after 1.5 s */
+    static u64 last; if(!last || now-last>1500000000ull){ last=now;
+      if(can==2){ intro_req=1; env_switch("SWR_SKIP_INTRO",1); LOG("cutscene: the story pages skip by themselves\n"); }
+      else { seq=now; LOG("cutscene: skips by itself\n"); } } }
   if(seq){ u64 el=now-seq; b&=~(PLUS|MINUS);   /* + for 120 ms, nothing, then - for 120 ms */
     if(el<120000000ull) b|=PLUS; else if(el>=240000000ull && el<360000000ull) b|=MINUS; else if(el>=480000000ull){ seq=0; done=1; }
     g_skip_hold=1; return b; }
@@ -150,7 +190,6 @@ static void rt_undef(CPU* c, u64 pc, u32 w){
   save_hints(); fatal("Unsupported instruction %08x at %llx",w,(unsigned long long)pc); }
 
 static void rt_brk(CPU* c, u64 pc, u32 imm){ WARN("\nBRK #%u at %llx\n",imm,(unsigned long long)pc); c->pc=pc; kernel_dump_regs(c); save_hints(); fatal("The game executed BRK at %llx",(unsigned long long)pc); }
-static u64 g_t0;
 
 u64 g_t0_ns(void){ return g_t0; }
 /* guest clock. Normally == real time. In smooth recording mode (F7) it runs slower than real time so that
@@ -333,9 +372,21 @@ static char g_ini_k[INI_MAXK][64], g_ini_v[INI_MAXK][1024]; static int g_ini_n;
 static void ini_store(const char* k, const char* v){ for(int i=0;i<g_ini_n;i++) if(!strcmp(g_ini_k[i],k)){ strncpy(g_ini_v[i],v,1023); return; }
   if(g_ini_n<INI_MAXK){ strncpy(g_ini_k[g_ini_n],k,63); strncpy(g_ini_v[g_ini_n],v,1023); g_ini_n++; } }
 
-static const char* ini_get(const char* k, const char* def){ for(int i=0;i<g_ini_n;i++) if(!strcmp(g_ini_k[i],k)) return g_ini_v[i]; return def; }
+static const char* ini_saved(const char* k, const char* def){ for(int i=0;i<g_ini_n;i++) if(!strcmp(g_ini_k[i],k)) return g_ini_v[i]; return def; }
+/* one-launch settings (--key=value on the command line, cli_parse): they sit on top of the saved values for this launch
+   only. ini_write never writes them, and a change of the same key in game replaces them (and that change is saved) */
+#define CLI_MAXK 64
+static char g_cli_k[CLI_MAXK][64], g_cli_v[CLI_MAXK][1024]; static int g_cli_n;
+static const char* cli_get(const char* k){ for(int i=0;i<g_cli_n;i++) if(!strcmp(g_cli_k[i],k)) return g_cli_v[i]; return NULL; }
+static void cli_drop(const char* k){ for(int i=0;i<g_cli_n;i++) if(!strcmp(g_cli_k[i],k)){
+    LOG("settings: %s changed in game: its one-launch value (%s) ends\n",k,g_cli_v[i]);
+    g_cli_n--; if(i<g_cli_n){ memcpy(g_cli_k[i],g_cli_k[g_cli_n],64); memcpy(g_cli_v[i],g_cli_v[g_cli_n],1024); } return; } }
+static const char* ini_get(const char* k, const char* def){ const char* v=cli_get(k); return v? v : ini_saved(k,def); }
+const char* settings_cli(const char* k){ return cli_get(k); }   /* the Play screen (dread_ui/fe.cpp) shows and drops them too */
+void settings_cli_drop(const char* k){ cli_drop(k); }
 
 static void env_switch(const char* name, int on);
+int hid_ini(const char* k, const char* v);   /* svc_hid.c */
 static void ini_apply(const char* k, const char* v){
     if(!strcmp(k,"docked")) g_opt_docked=atoi(v);
     else if(!strcmp(k,"controller_map")){ snprintf(g_opt_pad_map,sizeof g_opt_pad_map,"%s",v); }
@@ -346,6 +397,8 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"mouse_sensitivity")){ g_opt_mouse_sens=atoi(v); if(g_opt_mouse_sens<10) g_opt_mouse_sens=10; if(g_opt_mouse_sens>1000) g_opt_mouse_sens=1000; }
     else if(!strcmp(k,"mouse_buttons")){ snprintf(g_opt_mouse_buttons,sizeof g_opt_mouse_buttons,"%s",v); extern void mouse_map_reset(void); mouse_map_reset(); }
     else if(!strcmp(k,"button_icons")) snprintf(g_opt_button_icons,sizeof g_opt_button_icons,"%s",v);
+    else if(!strcmp(k,"live_button_icons")){ extern int g_opt_live_icons; g_opt_live_icons=atoi(v)!=0; }   /* prompts.c, live */
+    else if(!strcmp(k,"keyboard_icons")){ extern int g_opt_kb_icons; g_opt_kb_icons=atoi(v)!=0; }   /* prompts.c, live (#94) */
     else if(!strcmp(k,"controller_api")) g_opt_ctrl_api= !strcmp(v,"sdl")? 1 : !strcmp(v,"xinput")? 2 : 0;
     else if(!strcmp(k,"controller_index")){ g_opt_ctrl_index=atoi(v); if(g_opt_ctrl_index<0) g_opt_ctrl_index=0; }
     else if(!strcmp(k,"hd_rumble")){ extern int g_opt_hd_rumble; g_opt_hd_rumble=atoi(v)!=0; }   /* rumble_hd.c */
@@ -355,6 +408,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"deck_trackpad_rumble")){ extern int g_opt_deck_pads; g_opt_deck_pads=atoi(v)!=0; }   /* rumble_hd.c */
     else if(!strcmp(k,"rumble")){ extern int g_opt_rumble; g_opt_rumble=atoi(v); if(g_opt_rumble<0) g_opt_rumble=0; if(g_opt_rumble>200) g_opt_rumble=200; }   /* svc_hid.c */
     else if(!strcmp(k,"stick_deadzone")){ g_opt_deadzone=atoi(v); if(g_opt_deadzone<0) g_opt_deadzone=0; if(g_opt_deadzone>30000) g_opt_deadzone=30000; }
+    else if(hid_ini(k,v)){}   /* svc_hid.c: controller options */
     else if(!strcmp(k,"language")) g_opt_lang=atoi(v);
     else if(!strcmp(k,"log")) g_verbose=atoi(v);
     else if(!strcmp(k,"diag")) g_opt_diag=atoi(v);
@@ -366,7 +420,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"video_block_copy")) g_opt_video_block_copy=atoi(v)!=0;
     else if(!strcmp(k,"audio_eos_sample_count")) {}   /* always on since v0.3.1: old .ini values (often 0) are ignored */
     else if(!strcmp(k,"audio_surround_downmix")) g_opt_audio_surround_downmix=atoi(v)!=0;
-    else if(!strcmp(k,"audio_channels")){ extern int g_opt_audio_51; g_opt_audio_51= !strcmp(v,"5.1"); }
+    else if(!strcmp(k,"audio_channels")){ extern int g_opt_audio_51, g_opt_audio_mono; g_opt_audio_51= !strcmp(v,"5.1"); g_opt_audio_mono= !strcmp(v,"mono"); }
     else if(!strcmp(k,"resolution")){ g_opt_resf=(float)atof(v); if(g_opt_resf<0.25f) g_opt_resf=0.25f; if(g_opt_resf>9.6f) g_opt_resf=9.6f; }   /* 9.6x = 16K at 16:9; the renderers lower it to what the GPU can hold */
     else if(!strcmp(k,"shadows")) g_opt_shadows=atoi(v);
     else if(!strcmp(k,"shadow_resolution")){ int s=atoi(v); g_opt_shadow_res= s>=4? 4 : s>=2? 2 : 1; }
@@ -391,8 +445,12 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"antialiasing")){ extern int g_opt_aa; g_opt_aa=atoi(v)!=0; }
     else if(!strcmp(k,"sharpening")){ extern int g_opt_sharp; g_opt_sharp=atoi(v); if(g_opt_sharp<0) g_opt_sharp=0; if(g_opt_sharp>100) g_opt_sharp=100; }   /* gpu_gl.c present pass, snxvk hdr.c */   /* FXAA: gpu_gl.c present pass, snxvk hdr.c */
     else if(!strcmp(k,"show_fps")) g_opt_show_fps=atoi(v)!=0;   /* FPS counter, live */
+    else if(!strcmp(k,"colour_filter")){ extern int g_opt_cfilter; g_opt_cfilter= !strcmp(v,"protanopia")? 1 : !strcmp(v,"deuteranopia")? 2 : !strcmp(v,"tritanopia")? 3 : 0; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
+    else if(!strcmp(k,"brightness")){ extern int g_opt_bright; g_opt_bright=atoi(v); if(g_opt_bright<50) g_opt_bright=50; if(g_opt_bright>150) g_opt_bright=150; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
+    else if(!strcmp(k,"contrast")){ extern int g_opt_contrast; g_opt_contrast=atoi(v); if(g_opt_contrast<50) g_opt_contrast=50; if(g_opt_contrast>150) g_opt_contrast=150; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
+    else if(!strcmp(k,"flash_damping")){ extern int g_opt_flash; g_opt_flash=atoi(v)!=0; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
 #ifndef SWR_NO_SKIPCUT
-    else if(!strcmp(k,"skip_cutscenes")){ g_opt_skip_cut=atoi(v)!=0; env_switch("SWR_SKIP_CUTSCENES",g_opt_skip_cut); }   /* read by the game DLL (code_141.c F_906E2A0), live */
+    else if(!strcmp(k,"skip_cutscenes")){ g_opt_skip_cut=atoi(v); if(g_opt_skip_cut<0||g_opt_skip_cut>2) g_opt_skip_cut=1; env_switch("SWR_SKIP_CUTSCENES",g_opt_skip_cut!=0); }   /* read by the game DLL (code_141.c F_906E2A0), live */
 #endif
     else if(!strcmp(k,"videos_16x9")){ extern int g_opt_videos_169; g_opt_videos_169=atoi(v)!=0; }   /* host1x.c, live */
     else if(!strcmp(k,"anisotropy")){ g_opt_aniso=atoi(v); if(g_opt_aniso<0) g_opt_aniso=0; if(g_opt_aniso>16) g_opt_aniso=16; }
@@ -403,20 +461,31 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"dlss")){ extern int snxvk_dlss_mode; snxvk_dlss_mode=atoi(v); }   /* native Vulkan: snxvk dlss.c; OpenGL: dlss_gl.c + gpu_gl.c dlg_* */
     else if(!strcmp(k,"texture_threads")){ g_opt_tex_threads=atoi(v); if(g_opt_tex_threads<0) g_opt_tex_threads=0; if(g_opt_tex_threads>16) g_opt_tex_threads=16; }
     else if(!strcmp(k,"fast_forward")) g_opt_ff=atoi(v);
+    else if(!strcmp(k,"continue")) g_opt_continue=atoi(v)!=0;   /* continue_setup, read at start */
     else if(!strcmp(k,"fast_forward_speed")){ g_opt_ff_speed=atoi(v); if(g_opt_ff_speed<2) g_opt_ff_speed=2; if(g_opt_ff_speed>8) g_opt_ff_speed=8; }
     else if(!strcmp(k,"volume")){ g_opt_volume=atoi(v); if(g_opt_volume<0) g_opt_volume=0; if(g_opt_volume>200) g_opt_volume=200; }
+    else if(!strcmp(k,"music_volume")){ extern int g_opt_music_volume; g_opt_music_volume=atoi(v); if(g_opt_music_volume<0) g_opt_music_volume=0; if(g_opt_music_volume>100) g_opt_music_volume=100; }   /* audio.c */
+    else if(!strcmp(k,"fanfare_volume")){ extern int g_opt_fanfare_volume; g_opt_fanfare_volume=atoi(v); if(g_opt_fanfare_volume<0) g_opt_fanfare_volume=0; if(g_opt_fanfare_volume>100) g_opt_fanfare_volume=100; }
+    else if(!strcmp(k,"ambience_volume")){ extern int g_opt_ambience_volume; g_opt_ambience_volume=atoi(v); if(g_opt_ambience_volume<0) g_opt_ambience_volume=0; if(g_opt_ambience_volume>100) g_opt_ambience_volume=100; }
+    else if(!strcmp(k,"effects_volume")){ extern int g_opt_effects_volume; g_opt_effects_volume=atoi(v); if(g_opt_effects_volume<0) g_opt_effects_volume=0; if(g_opt_effects_volume>100) g_opt_effects_volume=100; }
     else if(!strcmp(k,"heap_max_mb")){ extern u64 g_heap_max; g_heap_max=(u64)atoi(v)<<20; }
     { extern void lsfg_ini(const char*, const char*); lsfg_ini(k,v); }
     backend_ini(k,v); }
 
+/* the one-launch values over the saved ones, with the switches the game DLL reads (as settings_drain sets them) */
+static void cli_apply(void){
+  for(int i=0;i<g_cli_n;i++){ const char* k=g_cli_k[i]; const char* v=g_cli_v[i]; ini_apply(k,v);
+    if(!strcmp(k,"cutscenes_60fps")) env_switch("SWR_CUTSCENES_60FPS",atoi(v)!=0);
+    else if(!strcmp(k,"loading_60fps")) env_switch("SWR_LOADING_60",atoi(v)!=0);
+    else if(!strcmp(k,"wait_for_shaders")) env_switch("SWR_SYNC_SHADERS",atoi(v)!=0); } }
 void ini_load(const char* path){
-  FILE* f=fopen(path,"r"); if(!f) return; char ln[1200];
+  FILE* f=fopen(path,"r"); if(!f){ cli_apply(); return; } char ln[1200];
   while(fgets(ln,sizeof ln,f)){ char* eq=strchr(ln,'='); if(!eq||ln[0]==';'||ln[0]=='#'||ln[0]=='[') continue; *eq=0; char* v=eq+1; char* nl=strpbrk(v,"\r\n"); if(nl) *nl=0;
     char* k=ln; while(*k==' '||*k=='\t') k++; char* ke=k+strlen(k); while(ke>k && (ke[-1]==' '||ke[-1]=='\t')) *--ke=0; while(*v==' '||*v=='\t') v++;
     { char* ve=v+strlen(v); while(ve>v && (ve[-1]==' '||ve[-1]=='\t')) *--ve=0; }
     if(!strcmp(k,"vsync")) continue;   /* removed option */
     const char* kn=ini_norm(k); ini_store(kn,v); ini_apply(kn,v); }
-  fclose(f); }
+  fclose(f); cli_apply(); }
 /* rewrite the ini on every start: sorted, all keys, with help text */
 typedef struct { const char* key; const char* def; const char* help; } IniOpt;
 typedef struct { const char* title; const IniOpt* o; } IniSec;
@@ -434,13 +503,17 @@ static const IniOpt INI_GRAPHICS[]={
   {"dynamic_resolution_min","0.6","Lowest internal resolution allowed by dynamic_resolution"},
   {"game_dynamic_resolution","0","1 = let the game lower its own resolution like on the console (0 = always full resolution)"},
 #ifndef SWR_NO_SKIPCUT
-  {"skip_cutscenes","0","1 = hold - (or + then -) to skip any cutscene the game lets you skip, even the first time; a prompt shows top left"},
+  {"skip_cutscenes","0","1 = hold - (or + then -) to skip any cutscene the game lets you skip, even the first time; a prompt shows top left.\n;   2 = they skip by themselves, and so do the story pages of a new game"},
 #endif
   {"show_fps","0","1 = FPS counter in the top-left corner (frames that reach the screen)"},
   {"antialiasing","0","1 = smooth jagged edges (FXAA on the final picture; OpenGL and native Vulkan). Not needed at\n;   resolution above 1 (the downscale already averages) or with DLAA"},
   {"taa","0","1 = temporal anti-aliasing (OpenGL and native Vulkan): smooths edges and shimmer with the previous frames; restart to apply.\n;   Not used while DLAA runs"},
   {"ambient_occlusion","0","0 = off, 1..100 = ambient occlusion strength (Intel XeGTAO; darkens creases and contact areas;\n;   OpenGL and native Vulkan)"},
   {"sharpening","0","0 = off, 1..100 = sharpen the final picture (contrast-adaptive, like AMD CAS; OpenGL and native Vulkan)"},
+  {"colour_filter","off","off, protanopia, deuteranopia or tritanopia: a colour filter for colour-blind players on the final picture\n;   (daltonize: colours this eye confuses are shifted to ones it tells apart; OpenGL and native Vulkan; menus stay as they are)"},
+  {"brightness","100","50..150, 100 = as the game draws it: above 100 lifts dark parts of the final picture, below darkens them;\n;   black stays black and white stays white (OpenGL and native Vulkan; menus stay as they are)"},
+  {"contrast","100","50..150, 100 = as the game draws it: the difference between dark and light parts of the final picture;\n;   black stays black and white stays white (OpenGL and native Vulkan; menus stay as they are)"},
+  {"flash_damping","0","1 = limit full-screen flashes and fast brightness rises of the final picture (the mean brightness\n;   rises gradually: black to white takes at least 2 s; darker pictures show at once; OpenGL and native Vulkan)"},
   {"anisotropy","0","Texture filtering at an angle: 0 = as the game asks, 2/4/8/16 = at least that much\n;   (sharper floors and walls seen at an angle; samplers are made at first use, so a change applies on the next start)"},
   {"hdr","0","1 = HDR output (renderer=vulkan_native, Windows HDR on): the game's picture on an HDR swapchain, highlights\n;   expanded toward the display's peak (like Windows Auto HDR). Falls back to SDR when the display offers no HDR"},
   {"hdr_paper_white","200","HDR output: brightness of normal (SDR white) content in nits (80-1000)"},
@@ -454,7 +527,7 @@ static const IniOpt INI_GRAPHICS[]={
   {"dlss","0","1 = NVIDIA DLAA anti-aliasing (renderer=opengl or vulkan_native, RTX GPU, NVIDIA's nvngx_dlss.dll in the game folder: the Play screen downloads it from NVIDIA):\n;   DLSS at the internal resolution with the game's own motion vectors; the HUD is untouched. 0 = off"},
   {NULL,NULL,NULL}};
 static const IniOpt INI_PERF[]={
-  {"audio_channels","stereo","stereo, or 5.1: the game's six-channel mix (front, centre, LFE, rear) to a 5.1 speaker set\n;   (Windows; a stereo device gets Windows' own downmix)"},
+  {"audio_channels","stereo","stereo, mono (left and right both play the whole mix; applies live), or 5.1: the game's\n;   six-channel mix (front, centre, LFE, rear) to a 5.1 speaker set (Windows; a stereo device gets Windows' own downmix)"},
   {"audio_surround_downmix","0","1 = include all six audio channels in stereo output (experimental)"},
   {"fps_limit","1","1 = 60 FPS (the speed of a Switch), 0 = unlimited, or a cap: 30 and 40 save battery (#39), 90..240 for fast screens.\n;   The game measures real elapsed time, so it keeps its speed at any cap; slow-motion moments run at 60. F4 changes it in game"},
   {"video_async_retire","0","1 = retire obsolete video pictures on a bounded worker (experimental; restart required)"},
@@ -490,19 +563,30 @@ static const IniOpt INI_INPUT[]={
   {"mouse_aim_toggle","0","1 = the aim button (right) turns free aim on and off instead of being held: for touchpads, where a\n;   button can't be held while the finger moves"},
   {"mouse_sensitivity","100","mouse free aim: how far the mouse moves for a full turn of the aim, in percent (10-1000)"},
   {"mouse_buttons","y,l,r,-,-","mouse buttons left, right, middle, back, forward as Switch buttons: a b x y l r zl zr plus\n;   minus lstick rstick, - for none. The one set to l aims with the mouse while held"},
-  {"button_icons","auto","the game's button pictures: auto = from the controller connected at start (Xbox and Steam Deck:\n;   Xbox icons, DualShock 4: PS4, DualSense: PS5, Switch or none: the originals), or switch, xbox, ps4, ps5.\n;   Needs the icon packs in Metroid Dread_data\\mods (the Play screen downloads them: Controls > Button icons)"},
+  {"button_icons","auto","the game's button pictures: auto = from the controller connected at start (Xbox and Steam Deck:\n;   Xbox icons, DualShock 4: PS4, DualSense: PS5, Switch or none: the originals), or switch, xbox, ps4, ps5.\n;   Needs the icon packs in Metroid Dread_data\\mods (the Play screen downloads them: Controls > Button icons).\n;   The packs cover the Latin font only: in Chinese, Japanese, Korean, Russian and the Portuguese translation the\n;   runtime draws that pack's icons itself"},
+  {"live_button_icons","0","1 = the runtime draws the button icons itself, from the game's own font: they follow\n;   button_icons (auto: the controller in use, live), controller_map and menu_buttons, with no icon pack;\n;   0 = the game's own icons, or the icon packs above"},
+  {"keyboard_icons","1","1 = while you play with the keyboard (or mouse), the game's button prompts show your keys from\n;   keyboard_map; a controller's input brings its icons back. 0 = controller icons only"},
   {"controller_api","auto","auto = SDL2 when SDL2.dll is next to the game (Bluetooth/USB Switch Pro, DualShock 4,\n;   DualSense, 8BitDo, Xbox...), else XInput. sdl or xinput to force one"},
   {"controller_index","0","0 = first connected controller, 1.. = that controller (in connection order) is player 1"},
   {"stick_deadzone","7000","stick dead zone (0..30000, out of 32767)"},
   {"rumble","100","controller rumble strength in percent (0 = off, up to 200): the game's HD rumble on the pad's two motors"},
   {"hd_rumble","1","1 = HD rumble on Switch Pro Controller, Joy-Con and DualSense: the game's own vibration frequencies,\n;   left and right (needs SDL2 2.0.18+). Other pads always use their two motors"},
   {"stick_sensitivity","100","stick sensitivity in percent after the dead zone (25..300; 100 = as read)"},
+  {"stick_deadzone_right","","the right stick's own dead zone (0..30000); empty = the same as stick_deadzone"},
+  {"stick_sensitivity_right","","the right stick's own sensitivity in percent (25..300); empty = the same as stick_sensitivity"},
+  {"toggle_buttons","","buttons that toggle instead of being held: one press holds the button down, the next lets it go.\n;   Comma-separated game buttons: a b x y l r zl zr lstick rstick (l = free aim). Empty = none. Opening a menu\n;   (the in-game menu, or the game's pause menu, map or a dialog) lets go of every held one"},
   {"stick_snapback","0","1 = ignore the left stick springing back past the centre for 60 ms after a release (no accidental turns)"},
   {"dpad_movement","0","1 = the D-pad also moves Samus (8-way, full tilt); the D-pad's own buttons move to the right stick"},
+  {"auto_repeat_buttons","","buttons that repeat while held: the game sees them pressed and let go auto_repeat_rate times a\n;   second, for prompts that ask for fast presses. Comma-separated game buttons: a b x y l r zl zr lstick rstick\n;   (y = shoot). Empty = none. Stops while a menu is open"},
+  {"auto_repeat_rate","10","auto_repeat_buttons: presses per second (2..15)"},
   {"deck_trackpad_rumble","0","1 = on a Steam Deck the trackpads also play the game's vibration frequencies, on top of the grip motors"},
   {NULL,NULL,NULL}};
 static const IniOpt INI_AUDIO[]={
   {"volume","100","Master volume in percent (0-200, applies live)"},
+  {"music_volume","100","Music in percent of its level (0-100, applies live; 0 = no music): area, boss and title music and\n;   cutscene scores. Sound effects, ambience and voices keep their level"},
+  {"fanfare_volume","100","Item and upgrade jingles in percent of their level (0-100, applies live)"},
+  {"ambience_volume","100","Room ambience (wind, machines, water, creatures in the background) in percent (0-100, applies live)"},
+  {"effects_volume","100","Everything else in percent (0-100, applies live): sound effects, voices and menu sounds"},
   {NULL,NULL,NULL}};
 /* front end (dread_ui/fe.cpp) and in-game menu (dread_ui/ov.cpp); the runtime itself only stores them */
 static const IniOpt INI_LAUNCHER[]={
@@ -510,6 +594,7 @@ static const IniOpt INI_LAUNCHER[]={
   {"loading_60fps","1","1 = draw elevator, train and loading screens at 60 FPS (the game draws them at 30)"},
   {"cutscenes_60fps","1","1 = cutscenes at the frame-rate limit (port of theboy181's 60fps patch for Dread v2.1.0);\n;   0 = the game's own 30 FPS"},
   {"skip_launcher","0","1 = start the game directly, without the Play screen"},
+  {"continue","0","1 = start in the newest save: no title, no menu (--continue for one start). Applies on the next start"},
   {"menu_shortcut","home","Controller button that opens the in-game menu (F1 on the keyboard always works):\n;   home = Home / Guide / PS button, minus_plus = - and + together, l3_r3 = both stick clicks held 1 second"},
   {"launcher_nav","1","1 = navigate the Play screen and menus with a controller"},
   {"launcher_prompts","auto","Button prompts: auto, xbox, playstation, nintendo, positions"},
@@ -538,6 +623,48 @@ static u64 file_mtime(const char* p){ struct stat st; if(stat(p,&st)) return 0; 
 
 static int ini_known(const char* k){ for(int s=0;INI_SECS[s].title;s++) for(const IniOpt* o=INI_SECS[s].o;o->key;o++) if(!strcmp(o->key,k)) return 1; return 0; }
 
+/* --key=value for every key of the tables above, for this launch only, and --help from the same tables. Keys that are
+   records, not choices, are left out. A flag wins over the environment variable that otherwise overrides its setting */
+static const char* const CLI_RECORDS[]={"migrated_from","setup_base","setup_update",NULL};
+static const char* const CLI_ENV[][2]={{"aspect","SWR_ULTRAWIDE"},{"ultrawide","SWR_ULTRAWIDE"},{"fast_loading","SWR_FAST_LOADING"},
+  {"game_fxaa","SWR_NO_FXAA"},{NULL,NULL}};
+/* the runtime's own test options, which backend_ini reads (backend_*.c) */
+static const char* const CLI_TEST[]={"seconds","frames","shot","shot_every","script","press","press_at","press_len",NULL};
+static int cli_listed(const char* const* l, const char* k){ for(;*l;l++) if(!strcmp(*l,k)) return 1; return 0; }
+static int cli_flag(const char* k){ return ini_known(k) && !cli_listed(CLI_RECORDS,k); }
+static int cli_number(const char* s){ char* e; if(!*s) return 0; (void)strtod(s,&e); return *e==0; }
+static void cli_help(void){
+  printf("Usage: %s [--play | --launcher] [--key=value ...]\n\n"
+         "  --play          start the game without the Play screen\n"
+         "  --launcher      show the Play screen even with skip_launcher=1\n"
+         "  -v              log everything (as log=2)\n"
+         "  --help          this list\n\n"
+         "Settings for this launch only: --key=value with any key below. The .ini keeps its own values; a setting you\n"
+         "change in game is saved as usual. The values are those of %s.ini:\n",g_exename,g_exename);
+  for(int s=0;INI_SECS[s].title;s++){ int any=0;
+    for(const IniOpt* o=INI_SECS[s].o;o->key;o++){ if(!cli_flag(o->key)) continue;
+      if(!any){ printf("\n[%s]\n",INI_SECS[s].title); any=1; }
+      printf("  --%s=VALUE   (default: %s)\n      ",o->key,*o->def? o->def : "empty");
+      for(const char* h=o->help;*h;h++){ if(h[0]=='\n' && h[1]==';'){ h+=1; while(h[1]==' ') h++; printf("\n      "); } else putchar(*h); }
+      putchar('\n'); } }
+  fflush(stdout); }
+/* 0 = go on, else the exit code */
+static int cli_parse(int argc, char** argv){
+  for(int i=1;i<argc;i++){
+    if(!strcmp(argv[i],"--help") || !strcmp(argv[i],"-h")){ cli_help(); return -1; }
+    if(strncmp(argv[i],"--",2) || !strchr(argv[i],'=')) continue;
+    char k[64]; const char* opt=argv[i]+2; const char* e=strchr(opt,'='); size_t n=(size_t)(e-opt); if(n>=sizeof k) n=sizeof k-1;
+    memcpy(k,opt,n); k[n]=0; const char* v=e+1; const char* kn=ini_norm(k);
+    if(!cli_flag(kn)){ if(!cli_listed(CLI_TEST,kn)) fprintf(stderr,"%s: --%s is not a setting (--help lists them); ignored\n",g_exename,k); continue; }
+    { const char* def="";   /* a setting whose default is a number takes a number */
+      for(int s=0;INI_SECS[s].title;s++) for(const IniOpt* o=INI_SECS[s].o;o->key;o++) if(!strcmp(o->key,kn)) def=o->def;
+      if(cli_number(def) && !cli_number(v)){ fprintf(stderr,"%s: --%s=%s: a number is needed (default %s; --help lists the values)\n",g_exename,k,v,def); return 2; } }
+    if(strlen(v)>=sizeof g_cli_v[0]){ fprintf(stderr,"%s: --%s: value too long\n",g_exename,k); return 2; }
+    int j=0; while(j<g_cli_n && strcmp(g_cli_k[j],kn)) j++;
+    if(j==g_cli_n){ if(g_cli_n==CLI_MAXK) continue; g_cli_n++; }
+    snprintf(g_cli_k[j],sizeof g_cli_k[j],"%s",kn); snprintf(g_cli_v[j],sizeof g_cli_v[j],"%s",v);
+    for(int x=0;CLI_ENV[x][0];x++) if(!strcmp(CLI_ENV[x][0],kn)) env_switch(CLI_ENV[x][1],0); }
+  return 0; }
 void ini_write(void){
   if(!g_ini_path[0]) return;
   char tmp[1450]; snprintf(tmp,sizeof tmp,"%s.tmp",g_ini_path); FILE* f=fopen(tmp,"w"); if(!f) return;
@@ -550,7 +677,7 @@ void ini_write(void){
   fprintf(f,"; =====================================================================\n");
   for(int s=0;INI_SECS[s].title;s++){
     fprintf(f,"\n[%s]\n",INI_SECS[s].title);
-    for(const IniOpt* o=INI_SECS[s].o;o->key;o++) fprintf(f,"; %s\n%s=%s\n",o->help,o->key,ini_get(o->key,o->def)); }
+    for(const IniOpt* o=INI_SECS[s].o;o->key;o++) fprintf(f,"; %s\n%s=%s\n",o->help,o->key,ini_saved(o->key,o->def)); }
   int other=0; for(int i=0;i<g_ini_n;i++) if(!ini_known(g_ini_k[i])){ if(!other){ fprintf(f,"\n[Other]\n"); other=1; } fprintf(f,"%s=%s\n",g_ini_k[i],g_ini_v[i]); }
   fclose(f);
   remove(g_ini_path); if(rename(tmp,g_ini_path)) { remove(tmp); return; }
@@ -558,7 +685,7 @@ void ini_write(void){
 /* in-game toggles (F4) get persisted */
 volatile int g_ini_dirty;
 
-void ini_set(const char* k, const char* v){ ini_store(k,v); g_ini_dirty=1; }
+void ini_set(const char* k, const char* v){ cli_drop(k); ini_store(k,v); g_ini_dirty=1; }
 
 void ini_open(const char* path){ strncpy(g_ini_path,path,sizeof g_ini_path-1); ini_load(path); ini_write(); }
 
@@ -596,7 +723,7 @@ const char* settings_get(const char* k, const char* def){ return ini_get(k,def);
 static void settings_drain(void){
   char q[32][2][256]; int n; pm_lock(&g_setq_lock); n=g_setq_n; memcpy(q,g_setq,sizeof q); g_setq_n=0; pm_unlock(&g_setq_lock);
   for(int i=0;i<n;i++){ const char* k=q[i][0]; const char* v=q[i][1];
-    ini_store(k,v); ini_apply(k,v); g_ini_dirty=1; LOG("settings: %s=%s (in game)\n",k,v);
+    cli_drop(k); ini_store(k,v); ini_apply(k,v); g_ini_dirty=1; LOG("settings: %s=%s (in game)\n",k,v);
     if(!strcmp(k,"cutscenes_60fps")) env_switch("SWR_CUTSCENES_60FPS",atoi(v)!=0);   /* read by the game DLL at every call */
     else if(!strcmp(k,"loading_60fps")) env_switch("SWR_LOADING_60",atoi(v)!=0);
     else if(!strcmp(k,"fullscreen")){ extern void backend_set_fullscreen(int); backend_set_fullscreen(atoi(v)!=0); } } }
@@ -954,7 +1081,7 @@ static void menu_trace(void){
         FILE* fp=fopen(path,"wb"); if(fp){ fwrite((const void*)GP(o),1,65536,fp); fclose(fp); } } }
     p= *e==','? e+1 : e; } }
 
-static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(void); frametimer_trace(); menu_trace(); cheats_tick(); amiibo_tick(); }
+static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(void), prompts_tick(void); frametimer_trace(); menu_trace(); cheats_tick(); amiibo_tick(); prompts_tick(); }
 
 /* menu_buttons=swap (#13): A and B exchanged while the game shows a menu, so confirm is on the bottom button and
    back on the right one there, while jump stays where it is. In a menu = no scenario loaded yet (title, file select:
@@ -962,13 +1089,16 @@ static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(vo
    Game Over), MEASURED over the regression route (menu2). The swap only changes while neither A nor B is held, so a
    press never turns into the other button halfway. Called by the backends before the test replay. */
 int g_opt_menu_swap;
+int swr_game_menu(void){   /* 1 = the game shows a menu (above); svc_hid.c's toggled and repeated buttons stop there too */
+  u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
+  return !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0; }
 u64 swr_menu_buttons(u64 b){
   static int active;
   if(!g_opt_menu_swap){ active=0; return b; }
-  if(!(b&3)){ u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
-    int menu= !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0;
+  if(!(b&3)){ int menu=swr_game_menu();
     if(menu!=active){ active=menu; static int said; if(said<4){ said++; LOG("input: menu buttons %s\n",menu? "swapped (menu)" : "as in the game"); } } }
   if(active) b=(b&~3ull)|((b&1)<<1)|((b>>1)&1);
+  { extern int g_menu_swap_now; g_menu_swap_now=active; }   /* prompts.c: A and B swapped now */
   return b; }
 
 /* a save has been loaded at least once this run (game object +0x220, the scenario, is 0 at boot, the title and file
@@ -1044,6 +1174,7 @@ static void split_path(const char* argv0){
 
 int swr_main(int argc, char** argv){
   split_path(argv[0]);
+  { int rc=cli_parse(argc,argv); if(rc) _exit(rc<0? 0 : rc); }
 #if defined(SWR_HAVE_FRONTEND)
   if(g_amd_test){
     for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--amd-report")){ extern int fe_amd_report(const char*); fe_amd_report(g_exedir); _exit(0); }
@@ -1102,13 +1233,15 @@ int swr_main(int argc, char** argv){
     static const char* const L[][3]={{"wait_for_shaders","SWR_SYNC_SHADERS","1"},{"loading_60fps","SWR_LOADING_60","1"},{"cutscenes_60fps","SWR_CUTSCENES_60FPS","1"}};
     if((!getenv("SWR_TEST_SCRIPT") && !getenv("SWR_TEST_EXIT_FRAME")) || getenv("SWR_TEST_LAUNCHER"))   /* SWR_TEST_LAUNCHER=1: tests that start like a player */
       for(int i=0;i<3;i++) if(!getenv(L[i][1]) && atoi(ini_get(L[i][0],L[i][2]))) env_switch(L[i][1],1); }
-  for(int i=1;i<argc;i++){ if(!strcmp(argv[i],"-v")) g_verbose=2; else if(!strncmp(argv[i],"--",2) && strchr(argv[i],'=')){ char k[256]; const char* opt=argv[i]+2; const char* e=strchr(opt,'='); size_t key_len=(size_t)(e-opt); if(key_len>=sizeof k) continue; memcpy(k,opt,key_len); k[key_len]=0; const char* value=e+1; backend_ini(k,value); if(!strcmp(k,"docked")) g_opt_docked=atoi(value); if(!strcmp(k,"fps_limit")) g_opt_fps=atoi(value); else if(!strcmp(k,"profile")) g_opt_prof=atoi(value); } }
+  /* settings from the command line were applied with the saved ones (ini_open, cli_apply); the rest are test options */
+  for(int i=1;i<argc;i++){ if(!strcmp(argv[i],"-v")) g_verbose=2; else if(!strncmp(argv[i],"--",2) && strchr(argv[i],'=')){ char k[256]; const char* opt=argv[i]+2; const char* e=strchr(opt,'='); size_t key_len=(size_t)(e-opt); if(key_len>=sizeof k) continue; memcpy(k,opt,key_len); k[key_len]=0; const char* value=e+1; if(!cli_flag(ini_norm(k))) backend_ini(k,value); } else if(!strcmp(argv[i],"--continue")) g_opt_continue=1; }
+  for(int i=0;i<g_cli_n;i++) LOG("settings: %s=%s for this launch (saved: %s)\n",g_cli_k[i],g_cli_v[i],ini_saved(g_cli_k[i],"default"));
 #ifdef _WIN32
   { /* AMD graphics: Native Vulkan, unless the player chose OpenGL or Vulkan output anyway (the Play screen and the menu
        write amd_opengl=1 with that choice). Test runs keep their renderer unless they start like a player */
     extern int g_snxvk_want; extern int backend_gpu_amd(void);
     int test= (getenv("SWR_TEST_SCRIPT") || getenv("SWR_TEST_EXIT_FRAME")) && !getenv("SWR_TEST_LAUNCHER");
-    if(!g_amd_test && !test && !g_snxvk_want && !getenv("SWR_AMD_OPENGL") && strcmp(ini_get("amd_opengl","0"),"1") && backend_gpu_amd()){
+    if(!g_amd_test && !test && !g_snxvk_want && !cli_get("renderer") && !getenv("SWR_AMD_OPENGL") && strcmp(ini_get("amd_opengl","0"),"1") && backend_gpu_amd()){
       backend_ini("renderer","vulkan_native");
       LOG("renderer: AMD graphics card: Native Vulkan (OpenGL crashes in AMD's driver on many PCs; choosing OpenGL on the Play screen uses it anyway)\n"); } }
 #endif
@@ -1133,7 +1266,7 @@ int swr_main(int argc, char** argv){
     extern u64 g_sysres_size; char q[1200]; snprintf(q,sizeof q,"%sexefs/main.npdm",g_datadir); FILE* f=fopen(q,"rb");
     if(f){ u8 h[0x20]; if(fread(h,1,0x20,f)==0x20 && !memcmp(h,"META",4)){ u32 v; memcpy(&v,h+0x14,4); g_sysres_size=v; } fclose(f); }
     LOG("npdm: system resource %.1f MB\n",g_sysres_size/1048576.0); }
-  services_init(); romfs_init(); gpu_init(); { extern void snxvk_gpu_init(void); snxvk_gpu_init(); }
+  services_init(); romfs_init(); continue_setup(); gpu_init(); { extern void snxvk_gpu_init(void); snxvk_gpu_init(); }
   video_init(g_mod->title? g_mod->title : g_exename);
   { extern void plat_prof_start(int); if(g_opt_prof){ plat_prof_start(0); LOG("profile: active (profile.txt every 10 s)\n"); } }
   kernel_run_main(g_mod->mods[0].base+g_mod->mods[0].text_off,g_mod->main_stack?g_mod->main_stack:0x100000,(int)g_mod->main_prio,(int)g_mod->main_core);
@@ -1141,7 +1274,7 @@ int swr_main(int argc, char** argv){
   /* 60Hz frontend loop */
   u64 next=plat_ns(); int tick=0;
   while(!g_quit){
-    video_poll(); hid_update(); vsync_tick_vt(); frametimer_poll(); ff_poll(); settings_test_hook(); rando_test_hook(); settings_drain();
+    video_poll(); hid_update(); vsync_tick_vt(); frametimer_poll(); ff_poll(); settings_test_hook(); rando_test_hook(); settings_drain(); continue_poll();
     if(tick%60==0) ini_poll();
     { extern void kernel_heal_mutexes(void); kernel_heal_mutexes(); }
     /* bail out of the slow clock if nothing was presented for 3s */
