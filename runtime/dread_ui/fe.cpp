@@ -102,10 +102,13 @@ static bool draw_opt(const char* key, const char* tag = nullptr) {
         for (int i = 0; i < (int)o->choices.size(); i++) { items.push_back(o->choices[i].label); if (cur == o->choices[i].value) idx = i; }
         if (row_choice(id.c_str(), o->label, &idx, items, tag)) { set(key, o->choices[idx].value); ch = true; } break; }
     case OPT_FLOAT: case OPT_INT: {
-        float v = (float)atof(cur.c_str()); std::string t = o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%.2f", v);
+        bool empty = o->empty_label && cur.empty();
+        float v = empty ? o->lo : (float)atof(cur.c_str()); std::string t = o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%.2f", v);
         if (!strcmp(key, "volume") || !strcmp(key, "music_volume") || !strcmp(key, "fanfare_volume") || !strcmp(key, "ambience_volume") || !strcmp(key, "effects_volume") || !strcmp(key, "rumble")) t = (int)v == 0 ? "Off" : fmt("%d%%", (int)lroundf(v));
-        if (!strcmp(key, "stick_deadzone")) t = fmt("%d%%", (int)(v * 100 / 32767));
-        if (row_slider(id.c_str(), o->label, &v, o->lo, o->hi, o->step, t.c_str(), tag)) { set(key, o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%g", roundf(v * 100) / 100)); ch = true; }
+        if (!strcmp(key, "stick_deadzone") || !strcmp(key, "stick_deadzone_right")) t = fmt("%d%%", (int)(v * 100 / 32767));
+        if (empty) t = o->empty_label;
+        if (row_slider(id.c_str(), o->label, &v, o->lo, o->hi, o->step, t.c_str(), tag)) {
+            set(key, o->empty_label && v <= o->lo ? "" : o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%g", roundf(v * 100) / 100)); ch = true; }
         break; }
     }
     if (o->help && *o->help) help_text(o->help);
@@ -886,7 +889,7 @@ static void page_controls() {
     }
     help_text("Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start.");
     section("STICKS");
-    draw_opt("stick_deadzone"); draw_opt("stick_sensitivity"); draw_opt("stick_snapback"); draw_opt("dpad_movement");
+    draw_opt("stick_deadzone"); draw_opt("stick_sensitivity"); draw_opt("stick_deadzone_right"); draw_opt("stick_sensitivity_right"); draw_opt("stick_snapback"); draw_opt("dpad_movement");
     section("RUMBLE");
     draw_opt("rumble"); draw_opt("hd_rumble"); draw_opt("deck_trackpad_rumble");
 #ifdef _WIN32

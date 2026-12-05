@@ -146,9 +146,11 @@ int backend_pad_family(void){
     return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
   return 0; }
 /* stick_deadzone (main.c), round, as on Windows: inside it 0, outside rescaled from its edge in the stick's own direction.
-   The old per-axis dead zone was a cross that snapped aiming onto the axes (#40) */
-static void stick_dz(i32* x, i32* y){
-  extern int g_opt_deadzone; float dzv=(float)g_opt_deadzone, fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
+   The old per-axis dead zone was a cross that snapped aiming onto the axes (#40). The right stick uses
+   stick_deadzone_right when it is set (svc_hid.c) */
+static void stick_dz(i32* x, i32* y, int right){
+  extern int g_opt_deadzone, g_opt_deadzone_r; int dz= right && g_opt_deadzone_r>=0? g_opt_deadzone_r : g_opt_deadzone;
+  float dzv=(float)dz, fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
   if(m<=dzv || m<1.0f){ *x=*y=0; return; }
   float out=(m-dzv)/(32767.0f-dzv); if(out>1.0f) out=1.0f;
   float k=out*32767.0f/m; *x=(i32)lrintf(fx*k); *y=(i32)lrintf(fy*k); }
@@ -171,7 +173,7 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   /* SDL's Y axes point down, the Switch's up */
   i32 x=sdl.Axis(g,0), y=-(i32)sdl.Axis(g,1), x2=sdl.Axis(g,2), y2=-(i32)sdl.Axis(g,3);
   if(y>32767) y=32767; if(y2>32767) y2=32767;
-  stick_dz(&x,&y); stick_dz(&x2,&y2);
+  stick_dz(&x,&y,0); stick_dz(&x2,&y2,1);
   if(!*lx && !*ly){ *lx=x; *ly=y; } if(!*rx && !*ry){ *rx=x2; *ry=y2; }
   if(sdl_rumble){ /* rumble (svc_hid.c hid_rumble_get): on a change, else refreshed every 100 ms; on a Steam Deck
                      Steam Input passes it to the haptics */
@@ -438,7 +440,8 @@ static i32 axis(u64 b, int neg, int pos){ return ((b>>pos)&1? 32767:0) - ((b>>ne
 
 /* Test-only frame-indexed replay, as backend_win32.c has it (the same route files run on both): SWR_TEST_SCRIPT CSV
    guest_frame,hex_buttons,lx,ly,rx,ry, held until the next row; SWR_TEST_SETENV=FRAME:NAME=VALUE; captures at
-   SWR_TEST_CAPTURE_FRAMES (SWR_TEST_CAPTURE_PREFIX-fN); SWR_TEST_EXIT_FRAME. Inert when unset */
+   SWR_TEST_CAPTURE_FRAMES (SWR_TEST_CAPTURE_PREFIX-fN); SWR_TEST_EXIT_FRAME. SWR_TEST_PAD_RAW=1: the replayed sticks are
+   a controller's readings and go through its dead zones. Inert when unset */
 typedef struct { u32 frame; u64 buttons; i32 lx, ly, rx, ry; } TestInput;
 static TestInput* test_inputs; static u32 test_n, test_i; static int test_loaded, test_replay;
 /* SWR_TEST_SCRIPT_MS=1: the first column is milliseconds since the replay started (the first input poll, right after the
@@ -461,7 +464,8 @@ static void test_input_apply(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
         if(eq && eq-kv-1<64){ memcpy(k,kv+1,eq-kv-1); k[eq-kv-1]=0; setenv(k,eq+1,1); LOG("test: frame %u set %s=%s\n",frame,k,eq+1); } done=1; } } }
   u64 pos= test_ms? (plat_ns()-test_clock_start)/1000000ull : frame;
   if(test_replay){ while(test_i+1<test_n && test_inputs[test_i+1].frame<=pos) test_i++; TestInput* v=&test_inputs[test_i];
-    *b=v->buttons; *lx=v->lx; *ly=v->ly; *rx=v->rx; *ry=v->ry; }
+    *b=v->buttons; *lx=v->lx; *ly=v->ly; *rx=v->rx; *ry=v->ry;
+    { static int raw=-1; if(raw<0) raw= getenv("SWR_TEST_PAD_RAW")!=NULL; if(raw){ stick_dz(lx,ly,0); stick_dz(rx,ry,1); } } }
 }
 static void test_frame_hooks(void){
   extern u64 gpu_gl_screenshot(const char* path);

@@ -42,9 +42,13 @@ static void npad_setup(u8* base, int idx, u32 style, u32 devtype){
    a released stick springs back past the centre for a moment; the game read that as a turn. Within 60 ms of a release
    from a strong push, a left-stick reading in the opposite direction counts as centred */
 int g_opt_stick_sens=100, g_opt_snapback=0;
+/* [Input] stick_deadzone_right and stick_sensitivity_right: the right stick's own dead zone (read by the backends'
+   stick_dz) and sensitivity. -1 (an empty value, the default) = the same as stick_deadzone / stick_sensitivity */
+int g_opt_deadzone_r=-1, g_opt_stick_sens_r=-1;
 static void stick_post(i32* x, i32* y, int left){
   float fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
-  if(g_opt_stick_sens!=100 && m>0){ float nm=m*(float)g_opt_stick_sens/100.f; if(nm>32767.f) nm=32767.f; float k=nm/m; fx*=k; fy*=k; m=nm; }
+  int sens= !left && g_opt_stick_sens_r>0? g_opt_stick_sens_r : g_opt_stick_sens;
+  if(sens!=100 && m>0){ float nm=m*(float)sens/100.f; if(nm>32767.f) nm=32767.f; float k=nm/m; fx*=k; fy*=k; m=nm; }
   if(left && g_opt_snapback){ static float dx, dy; static u64 strong_ns, rel_ns; extern u64 plat_ns(void); u64 now=plat_ns();
     /* #54: a bounce stays below ~80% tilt; a real turn reaches full tilt and passes at once */
     if(rel_ns && now-rel_ns<60000000ull && m>0 && m<26000.f && (fx*dx+fy*dy)/m < -0.3f){ fx=fy=0; m=0; }   /* the bounce: centred */
@@ -64,6 +68,20 @@ static void dpad_move(u64* btn, i32* lx, i32* ly, i32 rx, i32 ry){
   b&=~D;
   if(rx<-16000) b|=1ull<<12; if(ry>16000) b|=1ull<<13; if(rx>16000) b|=1ull<<14; if(ry<-16000) b|=1ull<<15;
   *btn=b; }
+/* ini keys of the controls above (main.c ini_apply hands them on). 1 = the key is one of them */
+int hid_ini(const char* k, const char* v){
+  if(!strcmp(k,"stick_deadzone_right")){ g_opt_deadzone_r= *v? atoi(v) : -1; if(*v && g_opt_deadzone_r<0) g_opt_deadzone_r=0; if(g_opt_deadzone_r>30000) g_opt_deadzone_r=30000; }
+  else if(!strcmp(k,"stick_sensitivity_right")){ g_opt_stick_sens_r= *v? atoi(v) : -1; if(*v && g_opt_stick_sens_r<25) g_opt_stick_sens_r=25; if(g_opt_stick_sens_r>300) g_opt_stick_sens_r=300; }
+  else return 0;
+  return 1; }
+/* test only: SWR_TEST_TRACE_PAD=1 logs player 1's state as the game gets it (buttons, left and right stick) on every
+   change. Inert when unset */
+static void pad_trace(u64 btn, i32 lx, i32 ly, i32 rx, i32 ry){
+  static int on=-1; static u64 pb=~0ull; static i32 p[4];
+  if(on<0) on= getenv("SWR_TEST_TRACE_PAD")!=NULL;
+  if(!on || (btn==pb && lx==p[0] && ly==p[1] && rx==p[2] && ry==p[3])) return;
+  pb=btn; p[0]=lx; p[1]=ly; p[2]=rx; p[3]=ry;
+  LOG("test pad: frame=%d buttons=%llx l=%d,%d r=%d,%d\n",g_frames,(unsigned long long)btn,lx,ly,rx,ry); }
 void hid_update(void){
   if(!g_hid_shm) return;
   i32 lx=g_pad.lx, ly=g_pad.ly, rx=g_pad.rx, ry=g_pad.ry;   /* copies: g_pad is only rewritten by the next input poll */
@@ -76,6 +94,7 @@ void hid_update(void){
   /* sticks also set the stick-direction button bits, like hw */
   if(lx<-16000) btn|=1ull<<16; if(ly>16000) btn|=1ull<<17; if(lx>16000) btn|=1ull<<18; if(ly<-16000) btn|=1ull<<19;
   if(rx<-16000) btn|=1ull<<20; if(ry>16000) btn|=1ull<<21; if(rx>16000) btn|=1ull<<22; if(ry<-16000) btn|=1ull<<23;
+  pad_trace(btn,lx,ly,rx,ry);
   memcpy(st+HO_HidNpadCommonState_sampling_number,&g_samp,8);
   memcpy(st+HO_HidNpadCommonState_buttons,&btn,8);
   i32 s4[4]={lx,ly,rx,ry}; memcpy(st+HO_HidNpadCommonState_analog_stick_l,s4,16);
