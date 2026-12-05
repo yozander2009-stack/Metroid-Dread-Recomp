@@ -681,6 +681,9 @@ static std::vector<Opt> build_options() {
     B("fast_loading", "Performance", "Gameplay", "Fast loading", LIVE_YES, "0", "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load).");
     B("fast_forward", "Performance", "Gameplay", "Fast-forward toggle (Tab or L3+R3)", LIVE_YES, "0", "For elevator and train rides. Don't leave it on during play.");
     I("fast_forward_speed", "Performance", "Gameplay", "Fast-forward speed", LIVE_YES, "3", 2, 8, 1, "");
+    // Cheats (cheats.c)
+    C("damage_taken", "Cheats", "Cheats", "Damage taken", LIVE_YES, "100", {{"50", "Half"}, {"100", "Normal"}, {"200", "Double"}, {"400", "Quadruple"}},
+      "How much energy Samus loses when she is hit.");
     // Audio
     I("volume", "Audio", "Audio", "Master volume", LIVE_YES, "100", 0, 200, 5, "");
     I("music_volume", "Audio", "Audio", "Music", LIVE_YES, "100", 0, 100, 5, "Area, boss and title music and cutscene scores. Off: no music; sound effects, ambience and voices keep their level.");
