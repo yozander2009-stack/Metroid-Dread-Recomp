@@ -26,6 +26,14 @@
 #endif
 
 int g_opt_live_icons;   /* [Input] live_button_icons */
+/* [Input] keyboard_icons (default 1, GitHub #94): while the keyboard or mouse sent input last, the same cells show the
+   keys keyboard_map gives each button, as keycaps with the key's name in the game's font; a controller's input brings
+   back the controller's icons (live_button_icons=1) or the game's own (=0). Nothing changes for a player who never
+   touches the keyboard: the font is only read once it is used */
+int g_opt_kb_icons=1;
+static volatile int g_kb_last;   /* 1 = the keyboard or mouse sent input last, 0 = a controller (or nothing yet) */
+void prompts_input_seen(int kb){ g_kb_last= kb!=0; }   /* the backends' video_poll */
+extern char g_opt_kb_map[];
 extern char g_opt_button_icons[], g_opt_pad_map[];
 extern int backend_pad_family_live(void);   /* 0 none, 1 Xbox or other, 2 DualShock 4, 3 DualSense, 4 Switch */
 extern int g_opt_menu_swap;
@@ -59,7 +67,7 @@ static u16 own_glyph(int pos, int kind){
     case 14: return kind==K_ARROW? 0x1812 : 0x1816; default: return kind==K_ARROW? 0x1815 : 0x181A; } }
 
 /* ------------------------------------------------------------------ resolution (pure: test_button_prompts.py) */
-enum { FAM_NINTENDO, FAM_XBOX, FAM_PS };
+enum { FAM_NINTENDO, FAM_XBOX, FAM_PS, FAM_KEY };
 /* the family for the button_icons choice and the pad the game reads; last = the family of the last pad seen */
 int prompts_family(const char* choice, int pad, int* last){
   if(pad) *last= pad==2||pad==3? FAM_PS : pad==4? FAM_NINTENDO : FAM_XBOX;
@@ -77,6 +85,41 @@ int prompts_position(int btn, const int map[16], int menu_swap){
   if(menu_swap && btn<2) btn^=1;   /* the swap turns physical A into the game's B in menus, and back */
   for(int p=0;p<16;p++) if(map[p]==btn) return p;
   return -1; }
+/* keyboard_map as the backends read it (backend_win32.c / backend_x11.c keymap): 24 entries of up to two Windows key
+   codes joined by '+'; key[i] = the first key of button i (0 = none). Empty or malformed: the default keys */
+static const char KB_DEF[]="88+32,90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";   /* = their KB_DEFAULT */
+void prompts_parse_kb(const char* s, int key[16]){
+  for(int pass=0;pass<2;pass++){
+    const char* p= pass? KB_DEF : s; if(!pass && (!p || !*p)) continue;
+    int k[24]={0}, ok=1;
+    for(int i=0;i<24 && ok;i++){
+      for(;;){ char* e; long v=strtol(p,&e,10); if(e==p || v<0 || v>255){ ok=0; break; }
+        if(v && !k[i]) k[i]=(int)v; p=e; if(*p=='+'){ p++; continue; } break; }
+      if(ok && i<23){ if(*p!=',') ok=0; else p++; } }
+    if(ok && *p) ok=0;
+    if(ok){ for(int i=0;i<16;i++) key[i]=k[i]; return; } } }
+/* the key that does console button btn: menu_buttons=swap exchanges A and B for the keyboard too (swr_menu_buttons
+   runs on the keys' bits as well) */
+static int kb_key(int btn, const int key[16], int menu_swap){ if(menu_swap && btn<2) btn^=1; return btn>=0 && btn<16? key[btn] : 0; }
+/* a key's name, up to 4 characters of the game's font; "" for the arrow keys (drawn as arrows) */
+void prompts_key_label(int vk, char o[8]){
+  o[0]=0;
+  if((vk>='A' && vk<='Z') || (vk>='0' && vk<='9')){ o[0]=(char)vk; o[1]=0; return; }
+  if(vk>=0x60 && vk<=0x69){ snprintf(o,8,"N%d",vk-0x60); return; }   /* numpad */
+  if(vk>=0x70 && vk<=0x87){ snprintf(o,8,"F%d",vk-0x6F); return; }
+  const char* n="?";
+  switch(vk){
+    case 1: n="LMB"; break; case 2: n="RMB"; break; case 4: n="MMB"; break; case 5: n="M4"; break; case 6: n="M5"; break;
+    case 8: n="BKSP"; break; case 9: n="TAB"; break; case 12: n="CLR"; break; case 13: n="ENTR"; break;
+    case 16: case 160: case 161: n="SHFT"; break; case 17: case 162: case 163: n="CTRL"; break; case 18: case 164: case 165: n="ALT"; break;
+    case 19: n="PAUS"; break; case 20: n="CAPS"; break; case 27: n="ESC"; break; case 32: n="SPC"; break;
+    case 33: n="PGUP"; break; case 34: n="PGDN"; break; case 35: n="END"; break; case 36: n="HOME"; break;
+    case 37: case 38: case 39: case 40: n=""; break;
+    case 45: n="INS"; break; case 46: n="DEL"; break;
+    case 106: n="*"; break; case 107: n="+"; break; case 109: n="-"; break; case 110: n="."; break; case 111: n="/"; break;
+    case 186: n=";"; break; case 187: n="="; break; case 188: n=","; break; case 189: n="-"; break; case 190: n="."; break;
+    case 191: n="/"; break; case 192: n="`"; break; case 219: n="["; break; case 220: n="\\"; break; case 221: n="]"; break; case 222: n="'"; break; }
+  snprintf(o,8,"%s",n); }
 
 /* ------------------------------------------------------------------ the font, from the files the game read */
 typedef struct { const u8* next_in; unsigned avail_in; unsigned long total_in; u8* next_out; unsigned avail_out; unsigned long total_out;
@@ -279,6 +322,25 @@ static Img icon(int fam, int pos, int kind, int w, int h){
     else { Seg r[3]={{-s*0.6f,s*0.6f,-s*0.25f,-s*0.7f},{0,s*0.6f,0,-s*0.8f},{s*0.6f,s*0.6f,s*0.25f,-s*0.7f}}; draw_segs(&g,r,3,wd,c,cx,cy,u); }   /* Create: three rays */
     blit_fit(&out,&g); free(g.p); return out; } }
 
+/* a keycap for key vk in a w x h cell: a dark rounded key with a light rim (the face icons' colours), its name in the
+   game's font, or an arrow for the arrow keys; wider for longer names, as far as the cell allows */
+static Img keycap(int vk, int w, int h){
+  Img m=img_new(w,h); char lab[8]; prompts_key_label(vk,lab); int arrow= vk>=37 && vk<=40, n=(int)strlen(lab);
+  float kh=h*0.9f, kw= arrow || n<=1? kh : kh*(n==2? 1.3f : n==3? 1.65f : 2.0f); if(kw>w*0.98f) kw=w*0.98f;
+  float cx=w/2.0f, cy=h/2.0f, r=kh*0.24f, bw=kh*0.08f; if(r>kw/2) r=kw/2;
+  for(int y=0;y<h;y++) for(int x=0;x<w;x++){   /* signed distance to the rounded rectangle, < 0 inside */
+    float dx=fabsf(x+0.5f-cx)-(kw/2-r), dy=fabsf(y+0.5f-cy)-(kh/2-r), ox=dx>0? dx : 0, oy=dy>0? dy : 0;
+    float d=sqrtf(ox*ox+oy*oy)+(dx>dy? (dx<0? dx : 0) : (dy<0? dy : 0))-r;
+    float in=clampf(0.5f-d); if(in>0) paint(px_at(&m,x,y),C_FILL,in);
+    float rim=clampf(bw/2-fabsf(d+bw/2)+0.5f); if(rim>0) paint(px_at(&m,x,y),C_RING,rim*in); }
+  if(arrow){   /* left up right down */
+    float u=kh/2, s=0.42f, hd=0.26f; Seg a[3]={{-s,0,s,0},{-s,0,-s+hd,-hd},{-s,0,-s+hd,hd}};
+    for(int i=0;i<3;i++){ float* q=&a[i].ax; for(int j=0;j<2;j++){ float X=q[j*2], Y=q[j*2+1];   /* rotate the left arrow */
+        if(vk==38){ q[j*2]=Y; q[j*2+1]=X; } else if(vk==39){ q[j*2]=-X; q[j*2+1]=Y; } else if(vk==40){ q[j*2]=Y; q[j*2+1]=-X; } } }
+    draw_segs(&m,a,3,0.13f,C_LIGHT,cx,cy,u); }
+  else draw_text(&m,lab,cx-kw/2+kw*0.14f,cy-kh/2+kh*0.2f,kw*0.72f,kh*0.6f,C_LIGHT);
+  return m; }
+
 /* ------------------------------------------------------------------ the guest copy of the atlas */
 /* reads guest memory that may be unmapped meanwhile without faulting */
 static int safe_read(const u8* p, u8* d, size_t n){
@@ -332,37 +394,47 @@ static void put_cell(const Cell* c, const Img* m){
     u8 b[16]; prompts_bc3_encode((const u8(*)[4])px,b); write_block(o,b); } }
 static int g_applied_key=-1; static int g_last_family=FAM_NINTENDO;
 /* what apply drew last, for the runtime's own prompts (prompts_icon_rgba); the generation counts the changes */
-static struct { volatile int on, fam, swap; int map[16]; volatile unsigned gen; } A;
-static void apply(int on, int fam, const int map[16], int swap){
-  A.fam=fam; A.swap=swap; memcpy(A.map,map,sizeof A.map); A.on=on; A.gen++;
+static struct { volatile int on, fam, swap; int map[16], kb[16]; volatile unsigned gen; } A;
+static void apply(int on, int fam, const int map[16], const int kb[16], int swap){
+  A.fam=fam; A.swap=swap; memcpy(A.map,map,sizeof A.map); memcpy(A.kb,kb,sizeof A.kb); A.on=on; A.gen++;
   for(int i=0;i<NPG;i++){ int g=glyph_of(PG[i].ch); if(g<0) continue; const short* r=F.gl[g]; if(r[2]<=0 || r[3]<=0) continue;
     Cell c={(u16)r[0],(u16)r[1],(u16)r[2],(u16)r[3],PG[i].btn,PG[i].kind};
+    if(on && fam==FAM_KEY){ int vk=kb_key(PG[i].btn,kb,swap); if(!vk){ put_cell(&c,NULL); continue; }   /* no key: the game's own */
+      Img m=keycap(vk,c.w,c.h); put_cell(&c,&m); free(m.p); continue; }
     int pos= on? prompts_position(PG[i].btn,map,swap) : PG[i].btn;
     /* as the game draws it: off, unbound, or the button's own place in the Nintendo set or on a stick or the d-pad */
     if(!on || pos<0 || (pos==PG[i].btn && (fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12))){ put_cell(&c,NULL); continue; }
     Img m=icon(fam,pos,PG[i].kind,c.w,c.h); put_cell(&c,&m); free(m.p); } }
 /* main.c frametimer_poll, once a frame: cheap until something changes */
 void prompts_tick(void){
-  if(!g_opt_live_icons && g_applied_key<0) return;
+  int kb= g_opt_kb_icons && g_kb_last, on= g_opt_live_icons || kb;   /* keyboard keys (#94) also without live icons */
+  if(!on && g_applied_key<0) return;
   if(F.seen!=7) return;
-  if(!F.state){ if(!g_opt_live_icons || !font_load()) return; }
+  if(!F.state){ if(!on || !font_load()) return; }
   if(F.state<0) return;
-  if(!F.gva){ if(!F.locating && g_opt_live_icons && !F.located_said){ F.located_said=1; F.locating=1; plat_thread(locate_thread,NULL,256*1024); } return; }
+  if(!F.gva){ if(!F.locating && on && !F.located_said){ F.located_said=1; F.locating=1; plat_thread(locate_thread,NULL,256*1024); } return; }
   int map[16]; prompts_parse_map(g_opt_pad_map,map);
+  int kbk[16]; prompts_parse_kb(g_opt_kb_map,kbk);
   int fam=prompts_family(g_opt_button_icons,backend_pad_family_live(),&g_last_family), swap=g_opt_menu_swap && g_menu_swap_now;
-  int key= g_opt_live_icons? 1+fam*2+swap : 0; for(int i=0;i<16;i++) key=key*31+map[i]+1;
+  if(kb) fam=FAM_KEY;
+  unsigned uk= on? 1u+(unsigned)fam*2u+(unsigned)swap : 0u;
+  if(fam==FAM_KEY) for(int i=0;i<16;i++) uk=uk*257u+(unsigned)kbk[i]+1u; else for(int i=0;i<16;i++) uk=uk*31u+(unsigned)map[i]+1u;
+  int key=(int)(uk&0x7FFFFFFFu);
   if(key==g_applied_key) return;
   /* the game still holds the atlas where it was (it can reload its fonts) */
   if(!verify_at(F.gva,F.cur)){ LOG("button icons: the font atlas moved: looking for it again\n"); F.gva=0; F.located_said=0; memcpy(F.cur,F.sw,F.swn); g_applied_key=-1; return; }
-  apply(g_opt_live_icons,fam,map,swap);
-  { static int said; if(said<8){ said++; static const char* N[3]={"Nintendo","Xbox","PlayStation"};
-      LOG("button icons: %s%s%s\n",g_opt_live_icons? N[fam] : "the game's own",swap? ", A and B swapped (menu)" : "",g_opt_pad_map[0]? ", controller_map applied" : ""); } }
-  g_applied_key= g_opt_live_icons? key : -1; }
+  apply(on,fam,map,kbk,swap);
+  { static int said; if(said<8){ said++; static const char* N[4]={"Nintendo","Xbox","PlayStation","keyboard keys"};
+      LOG("button icons: %s%s%s\n",on? N[fam] : "the game's own",swap? ", A and B swapped (menu)" : "",
+          fam==FAM_KEY? (g_opt_kb_map[0]? ", keyboard_map applied" : "") : g_opt_pad_map[0]? ", controller_map applied" : ""); } }
+  g_applied_key= on? key : -1; }
 unsigned prompts_generation(void){ return A.gen; }
 /* the icon for console button btn as a w x h straight RGBA picture, drawn like the font's cells (a disc for + and -),
    for the prompts the runtime draws itself ("Hold - to skip", gpu_gl.c and snxvk hdr.c). 0 = draw the game's own */
 int prompts_icon_rgba(int btn, int w, int h, u8* out){
   if(!A.on || F.state<=0 || btn<0 || btn>15) return 0;
+  if(A.fam==FAM_KEY){ int vk=kb_key(btn,A.kb,A.swap); if(!vk) return 0;
+    Img k=keycap(vk,w,h); for(int i=0;i<w*h*4;i++) out[i]=(u8)(clampf(k.p[i])*255.0f+0.5f); free(k.p); return 1; }
   int map[16]; memcpy(map,A.map,sizeof map); int fam=A.fam, pos=prompts_position(btn,map,A.swap);
   if(pos<0 || (pos==btn && (fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12))) return 0;
   int kind= btn<4? K_FACE : btn<6? K_STICK : btn<10? K_TAB : btn<12? K_PM_CIRCLE : K_DPAD;

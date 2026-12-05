@@ -575,6 +575,9 @@ void video_poll(void){
   i32 lx=axis(k,40,42), ly=axis(k,43,41), rx=axis(k,44,46), ry=axis(k,47,45);
   pad_poll(&b,&lx,&ly,&rx,&ry);
   u64 phys=b; i32 plx=lx, ply=ly; b&=~(1ull<<30);
+  { extern void prompts_input_seen(int); extern int g_opt_mouse_aim;   /* the device in use, for the prompts' keys or buttons (#94) */
+    if((k&0xFF000000FFFFull) || (g_opt_mouse_aim && g_mbtn)) prompts_input_seen(1);
+    else if((phys&0xFFFF) || abs(lx)>12000 || abs(ly)>12000 || abs(rx)>12000 || abs(ry)>12000) prompts_input_seen(0); }
   b=swr_pad_remap(b)|(k&0xFFFFull);
   /* stick-as-button bits 16..23 */
   if(lx<-16000) b|=1ull<<16; if(ly>16000) b|=1ull<<17; if(lx>16000) b|=1ull<<18; if(ly<-16000) b|=1ull<<19;

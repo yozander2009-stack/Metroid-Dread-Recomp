@@ -19,6 +19,14 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
 - **Live button icons**: prompts follow the connected controller and the remapped buttons, no icon pack needed
   ([#114], [#116]).
 
+### Keyboard and mouse
+- **Keyboard keys in the game's prompts**: while you play with the keyboard or mouse, the button prompts show your keys
+  (Controls > Keyboard) instead of controller buttons; a controller button switches them back. On by default
+  (Controls > Show keyboard keys in prompts) ([#94]).
+
+### Fixed
+- The mouse cursor shows in the Esc / F1 menu in fullscreen ([#99]).
+
 ## 0.6.1 (2026-12-04)
 
 ### New
@@ -182,7 +190,9 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
 [#91]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/91
 [#93]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/93
 [#86]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/86
+[#94]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/94
 [#95]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/95
+[#99]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/99
 [#103]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/103
 [#104]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/104
 [#105]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/105

@@ -82,10 +82,11 @@ Current release: **0.6.1** (2026-12-04).
 | ✅ | Stick snap-back filter that catches fast bounces ([#54]) |
 | ✅ | Menus fully usable with a controller (side-by-side buttons, wrap-around, ZL/ZR pages, RETURN TO GAME) |
 | ✅ | Mouse buttons in the key map ([#95]) |
-| ⬜ | Keyboard key prompts on screen instead of controller buttons ([#94]) |
+| ✅ | In-game menu no longer closes at once after dropping into the game ([#91], since 0.6.0) |
+| ✅ | Keyboard key prompts on screen instead of controller buttons ([#94]) |
+| ✅ | Mouse cursor in the Esc / F1 menu in fullscreen ([#99]) |
 | ⬜ | Xbox / PlayStation icon packs with the Chinese game text ([#97]) |
 | ⬜ | Switch 2 Pro Controller on Linux without re-plugging ([#64]) |
-| ⬜ | In-game menu closing at once after dropping into the game ([#91]) |
 
 ### Platforms and setup
 | | |
@@ -179,3 +180,4 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#95]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/95
 [#96]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/96
 [#97]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/97
+[#99]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/99
