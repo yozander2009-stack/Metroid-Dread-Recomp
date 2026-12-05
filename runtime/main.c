@@ -36,7 +36,8 @@ int g_opt_show_fps=0;
    presses + then - for the player (the game's own skip: + shows its prompt, - confirms; the DLL patch in code_141.c
    lets it work the first time). The prompt (gpu_gl.c skip_prompt_draw) shows "Hold (-) to skip" meanwhile.
    Dread v2.1.0 layout: cutscene manager = [[GOT 0x9CBF0F0]], its player at +88; on the player +116 = skippable,
-   +1200 = state (2 playing, 6 skipping) - read the way the game's can-skip check F_906E2A0 reads them */
+   +1200 = state (2 playing, 6 skipping) - read the way the game's can-skip check F_906E2A0 reads them.
+   skip_cutscenes=2: the same skip runs by itself as soon as a skippable cutscene or the story pages play */
 int g_opt_skip_cut=0;
 volatile int g_skip_prompt;            /* a skippable cutscene is playing */
 volatile float g_skip_hold;            /* 0..1 while - is held, 1 while the skip is sent */
@@ -63,6 +64,10 @@ u64 skip_hold_filter(u64 b){   /* Switch button bits: 10 = +, 11 = - */
   u64 now=plat_ns(); int can=cutscene_skippable_now(); g_skip_prompt=can;
   { static int pc=-1, pm; int m=(b&MINUS)!=0; if(can!=pc || m!=pm){ if(g_opt_skip_cut) LOG("cutscene: skippable %d, - %s\n",can,m? "down" : "up"); pc=can; pm=m; } }
   if(intro_req && can!=2){ intro_req=0; env_switch("SWR_SKIP_INTRO",0); }   /* the pages closed: request done */
+  if(g_opt_skip_cut==2 && can && !seq && !intro_req){   /* skip by itself: what a held - does, tried again after 1.5 s */
+    static u64 last; if(!last || now-last>1500000000ull){ last=now;
+      if(can==2){ intro_req=1; env_switch("SWR_SKIP_INTRO",1); LOG("cutscene: the story pages skip by themselves\n"); }
+      else { seq=now; LOG("cutscene: skips by itself\n"); } } }
   if(seq){ u64 el=now-seq; b&=~(PLUS|MINUS);   /* + for 120 ms, nothing, then - for 120 ms */
     if(el<120000000ull) b|=PLUS; else if(el>=240000000ull && el<360000000ull) b|=MINUS; else if(el>=480000000ull){ seq=0; done=1; }
     g_skip_hold=1; return b; }
@@ -392,7 +397,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"sharpening")){ extern int g_opt_sharp; g_opt_sharp=atoi(v); if(g_opt_sharp<0) g_opt_sharp=0; if(g_opt_sharp>100) g_opt_sharp=100; }   /* gpu_gl.c present pass, snxvk hdr.c */   /* FXAA: gpu_gl.c present pass, snxvk hdr.c */
     else if(!strcmp(k,"show_fps")) g_opt_show_fps=atoi(v)!=0;   /* FPS counter, live */
 #ifndef SWR_NO_SKIPCUT
-    else if(!strcmp(k,"skip_cutscenes")){ g_opt_skip_cut=atoi(v)!=0; env_switch("SWR_SKIP_CUTSCENES",g_opt_skip_cut); }   /* read by the game DLL (code_141.c F_906E2A0), live */
+    else if(!strcmp(k,"skip_cutscenes")){ g_opt_skip_cut=atoi(v); if(g_opt_skip_cut<0||g_opt_skip_cut>2) g_opt_skip_cut=1; env_switch("SWR_SKIP_CUTSCENES",g_opt_skip_cut!=0); }   /* read by the game DLL (code_141.c F_906E2A0), live */
 #endif
     else if(!strcmp(k,"videos_16x9")){ extern int g_opt_videos_169; g_opt_videos_169=atoi(v)!=0; }   /* host1x.c, live */
     else if(!strcmp(k,"anisotropy")){ g_opt_aniso=atoi(v); if(g_opt_aniso<0) g_opt_aniso=0; if(g_opt_aniso>16) g_opt_aniso=16; }
@@ -438,7 +443,7 @@ static const IniOpt INI_GRAPHICS[]={
   {"dynamic_resolution_min","0.6","Lowest internal resolution allowed by dynamic_resolution"},
   {"game_dynamic_resolution","0","1 = let the game lower its own resolution like on the console (0 = always full resolution)"},
 #ifndef SWR_NO_SKIPCUT
-  {"skip_cutscenes","0","1 = hold - (or + then -) to skip any cutscene the game lets you skip, even the first time; a prompt shows top left"},
+  {"skip_cutscenes","0","1 = hold - (or + then -) to skip any cutscene the game lets you skip, even the first time; a prompt shows top left.\n;   2 = they skip by themselves, and so do the story pages of a new game"},
 #endif
   {"show_fps","0","1 = FPS counter in the top-left corner (frames that reach the screen)"},
   {"antialiasing","0","1 = smooth jagged edges (FXAA on the final picture; OpenGL and native Vulkan). Not needed at\n;   resolution above 1 (the downscale already averages) or with DLAA"},

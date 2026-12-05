@@ -136,7 +136,7 @@ static void apply_env(const IniFile& ini) {
     env("SWR_SYNC_SHADERS", ini.get("wait_for_shaders", "1") == "1");
     env("SWR_LOADING_60", ini.get("loading_60fps", "1") == "1");
     env("SWR_CUTSCENES_60FPS", ini.get("cutscenes_60fps", "1") == "1");
-    env("SWR_SKIP_CUTSCENES", ini.get("skip_cutscenes", "0") == "1");
+    env("SWR_SKIP_CUTSCENES", atoi(ini.get("skip_cutscenes", "0").c_str()) != 0);
 }
 
 // ---------------------------------------------------------------- D3D11
