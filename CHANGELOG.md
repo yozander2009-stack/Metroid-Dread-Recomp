@@ -26,6 +26,10 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
 
 ### Fixed
 - The mouse cursor shows in the Esc / F1 menu in fullscreen ([#99]).
+- **Xbox and PlayStation button icons in every language**: the icon packs only cover the Latin font, so Chinese,
+  Japanese, Korean and Russian text and the Portuguese translation kept the Switch icons. The runtime now draws the
+  chosen pack's icons into the font those texts use ([#97], [#41]). Live button icons and keyboard keys also find
+  the right font in those languages.
 
 ## 0.6.1 (2026-12-04)
 
@@ -193,6 +197,8 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
 [#94]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/94
 [#95]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/95
 [#99]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/99
+[#97]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/97
+[#41]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/41
 [#103]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/103
 [#104]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/104
 [#105]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/105

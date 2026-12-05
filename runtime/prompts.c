@@ -134,7 +134,10 @@ static struct {
   short (*gl)[7]; u32 ngl;
   u32 (*tab)[2]; u32 ntab;
   volatile u64 gva; volatile int locating; int located_said;
+  volatile int reload;                         /* the language's own set arrived after another one was loaded */
 } F;
+#define NSET 8
+static struct { char pre[8]; char atlas[1200], font[1200], table[1200]; int seen; } S[NSET];   /* the font files per prefix */
 static u8* rd(const char* p, size_t* n){
   FILE* f=fopen(p,"rb"); if(!f) return NULL; fseek(f,0,SEEK_END); long l=ftell(f); fseek(f,0,SEEK_SET);
   u8* d= l>0? malloc((size_t)l) : NULL; if(d && fread(d,1,(size_t)l,f)!=(size_t)l){ free(d); d=NULL; } fclose(f); *n=(size_t)l; return d; }
@@ -147,9 +150,25 @@ void prompts_note_file(const char* path){
     static char said[16][64]; static int n; const char* b=strrchr(path,'/'); b= b? b+1 : path; int seen=0;
     for(int i=0;i<n;i++) if(!strncmp(said[i],b,63)) seen=1;
     if(!seen && n<16){ snprintf(said[n++],64,"%s",b); LOG("button icons: the game reads %s, a button picture the icons do not redraw\n",b); } }
-  if((k=ends(path,"_atlas.bctex")) && strstr(path,"fonts")){ if(strcmp(F.atlas,path)){ snprintf(F.atlas,sizeof F.atlas,"%s",path); F.seen|=1; } }
-  else if((k=ends(path,"_32.bfont"))){ if(strcmp(F.font,path)){ snprintf(F.font,sizeof F.font,"%s",path); F.seen|=2; } }
-  else if((k=ends(path,"_glyphtable.buct"))){ if(strcmp(F.table,path)){ snprintf(F.table,sizeof F.table,"%s",path); F.seen|=4; } } }
+  int bit= (k=ends(path,"_atlas.bctex")) && strstr(path,"fonts")? 1 : (k=ends(path,"_32.bfont"))? 2 : (k=ends(path,"_glyphtable.buct"))? 4 : 0;
+  if(!bit) return;
+  /* the three files of one language: every language also reads occ_ (Latin), and the order is not fixed, so a set is
+     kept per prefix (occ, chc, cht, jpn, kor, rus) and the language's own set wins over occ (#97: Chinese prompts come
+     from chc_32.bfont and chc_atlas.bctex; mixing the sets drew the icons into the wrong cells) */
+  const char* b=path+k; while(b>path && b[-1]!='/' && b[-1]!='\\') b--;
+  char pre[8]; size_t pl=(size_t)(path+k-b); if(pl>=sizeof pre) return; memcpy(pre,b,pl); pre[pl]=0;
+  int s=-1; for(int i=0;i<NSET && s<0;i++) if(!strcmp(S[i].pre,pre)) s=i;
+  for(int i=0;i<NSET && s<0;i++) if(!S[i].pre[0]) s=i;
+  if(s<0 || !pre[0]) return;
+  snprintf(S[s].pre,sizeof S[s].pre,"%s",pre);
+  snprintf(bit==1? S[s].atlas : bit==2? S[s].font : S[s].table,1200,"%s",path); S[s].seen|=bit;
+  int want=-1; for(int i=0;i<NSET;i++) if(S[i].pre[0] && strcmp(S[i].pre,"occ") && (S[i].seen&1)) want=i;
+  if(want<0) for(int i=0;i<NSET;i++) if(!strcmp(S[i].pre,"occ")) want=i;
+  if(want<0 || S[want].seen!=7) return;
+  if(F.seen==7 && !strcmp(F.atlas,S[want].atlas) && !strcmp(F.font,S[want].font) && !strcmp(F.table,S[want].table)) return;
+  if(F.state) F.reload=1;   /* prompts_tick loads the language's set instead */
+  snprintf(F.atlas,sizeof F.atlas,"%s",S[want].atlas); snprintf(F.font,sizeof F.font,"%s",S[want].font);
+  snprintf(F.table,sizeof F.table,"%s",S[want].table); F.seen=7; }
 static u32 ld32(const u8* p){ u32 v; memcpy(&v,p,4); return v; }
 static int font_load(void){
   if(F.state) return F.state>0;
@@ -405,9 +424,25 @@ static void apply(int on, int fam, const int map[16], const int kb[16], int swap
     /* as the game draws it: off, unbound, or the button's own place in the Nintendo set or on a stick or the d-pad */
     if(!on || pos<0 || (pos==PG[i].btn && (fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12))){ put_cell(&c,NULL); continue; }
     Img m=icon(fam,pos,PG[i].kind,c.w,c.h); put_cell(&c,&m); free(m.p); } }
+/* An icon pack (svc_fs.c icon_pack_apply) replaces occ_atlas.bctex only. When the game draws its prompts from another
+   atlas (Chinese, Japanese, Korean, Russian: GitHub #97) or from a translation's occ_atlas (the Portuguese pack, #41),
+   the pack's icons never show, so the runtime draws that pack's family into the atlas in use */
+char g_icon_pack_choice[8];   /* "xbox", "ps4", "ps5": the pack applied at start; "" = none */
+char g_icon_pack_dir[64];     /* its mod folder */
+static int pack_auto(void){
+  if(g_opt_live_icons || !g_icon_pack_choice[0] || F.seen!=7 || strstr(F.atlas,g_icon_pack_dir)) return 0;
+  static int said; if(!said){ said=1; const char* b=strrchr(F.atlas,'/'); b= b? b+1 : F.atlas;
+    const char* m=strstr(F.atlas,"mods/"); char mod[80]=""; if(m){ m+=5; size_t l=strcspn(m,"/\\"); if(l<60) snprintf(mod,sizeof mod," (mod %.*s)",(int)l,m); }
+    LOG("button icons: the game draws its prompts from %s%s, not from the icon pack: the runtime draws the %s icons\n",b,mod,g_icon_pack_choice); }
+  return 1; }
 /* main.c frametimer_poll, once a frame: cheap until something changes */
 void prompts_tick(void){
-  int kb= g_opt_kb_icons && g_kb_last, on= g_opt_live_icons || kb;   /* keyboard keys (#94) also without live icons */
+  int kb= g_opt_kb_icons && g_kb_last, pk=pack_auto(), on= g_opt_live_icons || kb || pk;   /* keyboard keys (#94) also without live icons */
+  if(F.reload && !F.locating){   /* another font set was loaded first: put its cells back, then load the language's */
+    F.reload=0;
+    if(F.state>0 && F.gva && g_applied_key>=0 && verify_at(F.gva,F.cur)){ int z[16]={0}; apply(0,FAM_NINTENDO,z,z,0); }
+    free(F.sw); free(F.cur); free(F.gl); free(F.tab); F.sw=F.cur=NULL; F.gl=NULL; F.tab=NULL; F.ngl=F.ntab=0;
+    F.state=0; F.gva=0; F.located_said=0; g_applied_key=-1; }
   if(!on && g_applied_key<0) return;
   if(F.seen!=7) return;
   if(!F.state){ if(!on || !font_load()) return; }
@@ -416,6 +451,7 @@ void prompts_tick(void){
   int map[16]; prompts_parse_map(g_opt_pad_map,map);
   int kbk[16]; prompts_parse_kb(g_opt_kb_map,kbk);
   int fam=prompts_family(g_opt_button_icons,backend_pad_family_live(),&g_last_family), swap=g_opt_menu_swap && g_menu_swap_now;
+  if(pk && !g_opt_live_icons){ int last=FAM_NINTENDO; fam=prompts_family(g_icon_pack_choice,0,&last); }   /* the pack's own */
   if(kb) fam=FAM_KEY;
   unsigned uk= on? 1u+(unsigned)fam*2u+(unsigned)swap : 0u;
   if(fam==FAM_KEY) for(int i=0;i<16;i++) uk=uk*257u+(unsigned)kbk[i]+1u; else for(int i=0;i<16;i++) uk=uk*31u+(unsigned)map[i]+1u;

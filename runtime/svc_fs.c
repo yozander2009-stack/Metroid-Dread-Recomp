@@ -227,7 +227,10 @@ static void icon_pack_apply(const char* root){
   else if(!strcmp(want,"ps5")){ order[0]=ICON_PACK[2]; order[1]=ICON_PACK[1]; }
   for(int i=0;i<3 && order[i];i++){ char p[1400]; snprintf(p,sizeof p,"%s/%s/romfs",root,order[i]);
     if(plat_is_dir(p)){ LOG("button icons: %s%s -> %s\n",g_opt_button_icons,fam>=0? (fam==1? " (Xbox / other controller)" : fam==2? " (DualShock 4)" : fam==3? " (DualSense)" : fam==4? " (Switch controller)" : " (no controller)") : "",order[i]);
-      romfs_apply_mod(root,order[i]); return; } }
+      romfs_apply_mod(root,order[i]);
+      /* prompts.c draws this family itself where the game's font atlas is not the pack's (#97 Chinese, #41 Portuguese) */
+      extern char g_icon_pack_choice[8], g_icon_pack_dir[64];
+      snprintf(g_icon_pack_choice,8,"%s",want); snprintf(g_icon_pack_dir,64,"%s",order[i]); return; } }
   LOG("button icons: %s%s -> the game's own%s\n",g_opt_button_icons,fam==0? " (no controller)" : fam==4? " (Switch controller)" : "",strcmp(want,"switch")? " (that icon pack is not installed)" : ""); }
 static void romfs_apply_mods(void){
   extern char g_datadir[]; char root[1200]; snprintf(root,sizeof root,"%smods",g_datadir);
