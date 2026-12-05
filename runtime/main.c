@@ -565,6 +565,8 @@ static const IniOpt INI_INPUT[]={
   {"toggle_buttons","","buttons that toggle instead of being held: one press holds the button down, the next lets it go.\n;   Comma-separated game buttons: a b x y l r zl zr lstick rstick (l = free aim). Empty = none. Opening a menu\n;   (the in-game menu, or the game's pause menu, map or a dialog) lets go of every held one"},
   {"stick_snapback","0","1 = ignore the left stick springing back past the centre for 60 ms after a release (no accidental turns)"},
   {"dpad_movement","0","1 = the D-pad also moves Samus (8-way, full tilt); the D-pad's own buttons move to the right stick"},
+  {"auto_repeat_buttons","","buttons that repeat while held: the game sees them pressed and let go auto_repeat_rate times a\n;   second, for prompts that ask for fast presses. Comma-separated game buttons: a b x y l r zl zr lstick rstick\n;   (y = shoot). Empty = none. Stops while a menu is open"},
+  {"auto_repeat_rate","10","auto_repeat_buttons: presses per second (2..15)"},
   {"deck_trackpad_rumble","0","1 = on a Steam Deck the trackpads also play the game's vibration frequencies, on top of the grip motors"},
   {NULL,NULL,NULL}};
 static const IniOpt INI_AUDIO[]={

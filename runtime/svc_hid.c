@@ -96,11 +96,27 @@ static u64 hold_toggle(u64 b){
   latched&= g_opt_toggle_btn;                   /* a button taken off the list lets go */
   prev=down;
   return (b & ~g_opt_toggle_btn) | latched; }
+/* [Input] auto_repeat_buttons and auto_repeat_rate: while one of these buttons is down the game sees it pressed and
+   let go auto_repeat_rate times a second, starting with a press, for prompts that ask for fast presses. It stops while
+   a menu is open (the in-game menu, or the game's own; main.c swr_game_menu): there the button passes through as held */
+static u64 g_opt_repeat_btn; static int g_opt_repeat_rate=10;
+static u64 auto_repeat(u64 b){
+  extern int ov_is_open(void), swr_game_menu(void); extern u64 plat_ns(void);
+  static u64 repeating, t0[10];
+  if(!g_opt_repeat_btn || ov_is_open() || swr_game_menu()){ repeating=0; return b; }
+  u64 now=plat_ns(), half=500000000ull/(u64)g_opt_repeat_rate;
+  for(int i=0;i<10;i++){ u64 m=1ull<<i;
+    if(!(g_opt_repeat_btn&m) || !(b&m)){ repeating&=~m; continue; }
+    if(!(repeating&m)){ repeating|=m; t0[i]=now; }   /* starts with a press */
+    if((now-t0[i])/half&1) b&=~m; }
+  return b; }
 /* ini keys of the controls above (main.c ini_apply hands them on). 1 = the key is one of them */
 int hid_ini(const char* k, const char* v){
   if(!strcmp(k,"stick_deadzone_right")){ g_opt_deadzone_r= *v? atoi(v) : -1; if(*v && g_opt_deadzone_r<0) g_opt_deadzone_r=0; if(g_opt_deadzone_r>30000) g_opt_deadzone_r=30000; }
   else if(!strcmp(k,"stick_sensitivity_right")){ g_opt_stick_sens_r= *v? atoi(v) : -1; if(*v && g_opt_stick_sens_r<25) g_opt_stick_sens_r=25; if(g_opt_stick_sens_r>300) g_opt_stick_sens_r=300; }
   else if(!strcmp(k,"toggle_buttons")) g_opt_toggle_btn=buttons_parse(v);
+  else if(!strcmp(k,"auto_repeat_buttons")) g_opt_repeat_btn=buttons_parse(v);
+  else if(!strcmp(k,"auto_repeat_rate")){ g_opt_repeat_rate=atoi(v); if(g_opt_repeat_rate<2) g_opt_repeat_rate=2; if(g_opt_repeat_rate>15) g_opt_repeat_rate=15; }
   else return 0;
   return 1; }
 /* test only: SWR_TEST_TRACE_PAD=1 logs player 1's state as the game gets it (buttons, left and right stick) on every
@@ -121,6 +137,7 @@ void hid_update(void){
   u64 btn=g_pad.buttons;
   if(g_opt_dpad_move) dpad_move(&btn,&lx,&ly,rx,ry);
   btn=hold_toggle(btn);
+  btn=auto_repeat(btn);
   /* sticks also set the stick-direction button bits, like hw */
   if(lx<-16000) btn|=1ull<<16; if(ly>16000) btn|=1ull<<17; if(lx>16000) btn|=1ull<<18; if(ly<-16000) btn|=1ull<<19;
   if(rx<-16000) btn|=1ull<<20; if(ry>16000) btn|=1ull<<21; if(rx>16000) btn|=1ull<<22; if(ry<-16000) btn|=1ull<<23;
