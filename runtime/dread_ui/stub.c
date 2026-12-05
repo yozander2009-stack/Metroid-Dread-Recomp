@@ -6,6 +6,7 @@ int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l, long long
 int ov_wndproc(void* h, unsigned m, unsigned long long w, long long l){ (void)h; (void)m; (void)w; (void)l; return 0; }
 int ov_is_open(void){ return 0; }
 int ov_pad(unsigned long long phys, int lx, int ly){ (void)phys; (void)lx; (void)ly; return 0; }
+unsigned long long ov_hold_filter(unsigned long long b){ return b; }   /* no hold prompts without the menu */
 void ov_gl_frame(void){}
 int ov_vk_frame(void* f){ (void)f; return 0; }   /* native Vulkan menu pass (snxvk ui.c): no menu in this build */
 /* no menu here: a second Esc within 2 seconds quits (#38) */

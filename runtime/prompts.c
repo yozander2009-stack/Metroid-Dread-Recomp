@@ -33,6 +33,7 @@ int g_opt_live_icons;   /* [Input] live_button_icons */
 int g_opt_kb_icons=1;
 static volatile int g_kb_last;   /* 1 = the keyboard or mouse sent input last, 0 = a controller (or nothing yet) */
 void prompts_input_seen(int kb){ g_kb_last= kb!=0; }   /* the backends' video_poll */
+int prompts_kb_last(void){ return g_kb_last; }   /* dread_ui/ov.cpp: hold prompts show the key */
 extern char g_opt_kb_map[];
 extern char g_opt_button_icons[], g_opt_pad_map[];
 extern int backend_pad_family_live(void);   /* 0 none, 1 Xbox or other, 2 DualShock 4, 3 DualSense, 4 Switch */

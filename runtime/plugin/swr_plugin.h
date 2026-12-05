@@ -62,7 +62,8 @@ extern "C" {
 #define SWR_PLUGIN_EXPORT __declspec(dllexport)
 #endif
 
-#define SWR_PLUGIN_API_VERSION 4   /* 2: on_key; 3: open_url, bug_report; 4: SwrUi page (tab sidebar), row_buttons, row_status, segmented */
+#define SWR_PLUGIN_API_VERSION 5   /* 2: on_key; 3: open_url, bug_report; 4: SwrUi page (tab sidebar), row_buttons, row_status, segmented;
+                                     5: SwrUi hold_prompt, ring */
 #define SWR_HAS(table, Type, field) ((table) && (table)->size >= offsetof(Type, field) + sizeof((table)->field))
 
 struct CPU;   /* cpu.h */
@@ -76,6 +77,10 @@ typedef struct SwrPad {
     uint64_t buttons;           /* nn::hid NpadButton bits */
     int32_t lx, ly, rx, ry;     /* sticks, -32767..32767 */
 } SwrPad;
+
+/* controller buttons (SwrUi.hold_prompt): Switch bit order, as SwrPad.buttons */
+enum { SWR_BTN_A = 0, SWR_BTN_B = 1, SWR_BTN_X = 2, SWR_BTN_Y = 3, SWR_BTN_LSTICK = 4, SWR_BTN_RSTICK = 5, SWR_BTN_L = 6, SWR_BTN_R = 7,
+       SWR_BTN_ZL = 8, SWR_BTN_ZR = 9, SWR_BTN_PLUS = 10, SWR_BTN_MINUS = 11, SWR_BTN_LEFT = 12, SWR_BTN_UP = 13, SWR_BTN_RIGHT = 14, SWR_BTN_DOWN = 15 };
 
 /* colours of the runtime's theme (SwrUi.color) */
 enum { SWR_COL_TEXT, SWR_COL_TEXT_DIM, SWR_COL_ACCENT /* red */, SWR_COL_ACCENT2 /* cyan */, SWR_COL_PANEL, SWR_COL_LINE,
@@ -132,6 +137,21 @@ typedef struct SwrUi {
     void (*row_status)(const char* label, const char* text, uint32_t dot);   /* row_text with a coloured dot (0 = none) */
     /* a segmented switch (HOST | JOIN): *value is the selected index; returns 1 when the player changed it */
     int  (*segmented)(const char* id, const char* label, int* value, const char* const* names, int n);
+    /* (added in API 5, check with SWR_HAS(ui, SwrUi, hold_prompt)) HUD and menu tabs.
+       hold_prompt: a question the player answers by holding a button, drawn at the bottom centre like a notice (notices
+       move up above it), with the button's glyph where the text says {button} (or after the text): the controller's
+       button, or its keyboard_map key while the keyboard is in use, inside a ring that fills while it is held.
+         if (ui->hold_prompt("swap-2", "Anarqz wants to play as Blue. Hold {button} to accept", SWR_BTN_MINUS, 1.0f, 15.0f) == 1) swap();
+       Call it every frame while it should show, with the same id; stop calling it and it is gone (in the next frame).
+       Returns 0 while waiting, then once 1 (held for hold_seconds) or -1 (timeout_seconds passed; 0 = no timeout);
+       after that it is not drawn and returns 0 while you keep calling with that id: a new prompt needs a frame without
+       the call, or a new id. A button already down when it appears must be let go and pressed again. While it shows,
+       the game does not get that button (a tap does not open the map), nor after it is accepted until it is released.
+       Several at once: the oldest shows, the others return 0 and wait (their timeouts count from their first call).
+       In the F1 menu the controller's button is watched (the keyboard drives the menu itself).
+       ring: a HUD primitive, an arc from 12 o'clock clockwise for fraction 0..1 of a circle (0xAABBGGRR) */
+    int  (*hold_prompt)(const char* id, const char* text, int button, float hold_seconds, float timeout_seconds);
+    void (*ring)(float x, float y, float radius, float fraction, uint32_t col, float thickness);
 } SwrUi;
 
 typedef void (*SwrUiFn)(const SwrUi* ui, void* user);

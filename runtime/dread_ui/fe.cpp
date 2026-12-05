@@ -51,8 +51,9 @@ extern char** environ;
 
 using namespace ui;
 #include "../plugin/swr_plugin.h"   // SWR_INPUT_* (the on-screen keyboard test)
+void ov_hold_test_draw(float W, float H, const char* text, int btn, float frac);
 void osk_input_was_pad(bool pad); void osk_frame_begin(); int osk_field(const char* label, char* buf, int cap, int filter, bool open, bool hud);
-void osk_nav(bool up, bool down, bool left, bool right, const bool act[ui::NAV_COUNT], int page); void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
+void osk_nav(bool up, bool down, bool left, bool right, const bool act[ui::NAV_COUNT], int page, int face); void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
 namespace fe {
 
 // ---------------------------------------------------------------- state
@@ -1328,6 +1329,8 @@ static void handle_nav() {
 // tests (SWR_FE_OSK_TEST=text|number|hostport): the in-game menu's on-screen keyboard (osk.cpp) over this screen, for
 // screenshots; SWR_FE_OSK_MOVES="frame:dir,..." (u d l r a = confirm) drives it like a controller
 static void osk_test() {
+    { static const char* ht = g_test ? getenv("SWR_FE_HOLD_TEST") : nullptr;   // a hold prompt (ov.cpp), ring at that fraction
+      if (ht) { ImGuiIO& io = ImGui::GetIO(); ov_hold_test_draw(io.DisplaySize.x, io.DisplaySize.y, "Anarqz wants to play as Blue. Hold {button} to accept", 11, (float)atof(ht)); } }
     static const char* ot = g_test ? getenv("SWR_FE_OSK_TEST") : nullptr; if (!ot) return;
     static char buf[64]; static bool init;
     int filt = !strcmp(ot, "number") ? SWR_INPUT_NUMBER : !strcmp(ot, "hostport") ? SWR_INPUT_HOSTPORT : SWR_INPUT_ANY;
@@ -1336,14 +1339,14 @@ static void osk_test() {
     bool mv[5] = {}; const char* s = getenv("SWR_FE_OSK_MOVES");
     for (const char* p = s ? s : ""; *p;) { char* e; long fr = strtol(p, &e, 10); if (*e != ':') break; char d = e[1]; if (fr == g_frame_no) { const char* k = strchr("udlra", d); if (k) mv[k - "udlra"] = true; } p = e + 2; if (*p == ',') p++; }
     bool act[NAV_COUNT] = {}; act[NAV_CONFIRM] = mv[4];
-    osk_nav(mv[0], mv[1], mv[2], mv[3], act, 0);
+    osk_nav(mv[0], mv[1], mv[2], mv[3], act, 0, 0);
     ImGui::SetNextWindowPos({0, 0}); ImGui::Begin("##osktestw", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings);
     ImGui::InvisibleButton("##osktest", {1, 1});
     osk_field(filt == SWR_INPUT_NUMBER ? "Port" : filt == SWR_INPUT_HOSTPORT ? "Server address (ip:port)" : "Player name", buf, filt == SWR_INPUT_ANY ? 24 : 40, filt, g_frame_no == 3, false);
     ImGui::End();
     ImGuiIO& io = ImGui::GetIO();
     osk_draw(io.DisplaySize.x, io.DisplaySize.y, [](ImVec2 pos) {
-        std::vector<std::pair<int, const char*>> pr = {{g_nav.bind[NAV_CONFIRM], "Type"}, {g_nav.bind[NAV_PREV], "Delete"}, {g_nav.bind[NAV_NEXT], "Space"}, {8, "Shift"}, {9, "Symbols"}, {g_nav.bind[NAV_PLAY], "Done"}, {g_nav.bind[NAV_BACK], "Close"}};
+        std::vector<std::pair<int, const char*>> pr = {{g_nav.bind[NAV_CONFIRM], "Type"}, {3, "Delete"}, {2, "Space"}, {g_nav.bind[NAV_PREV], ""}, {g_nav.bind[NAV_NEXT], "Cursor"}, {8, "Shift"}, {9, "Symbols"}, {g_nav.bind[NAV_PLAY], "Done"}, {g_nav.bind[NAV_BACK], "Leave"}};
         prompt_bar(pr, prompt_resolve(g_prompts, g_pad.name.c_str()), pos, ImGui::GetForegroundDrawList()); });
 }// ---------------------------------------------------------------- RecompLauncher (recomplauncher.com, recomplauncher.json)
 // Started from it (RECOMPLAUNCHER=1): the player already pressed Play there, so a set-up game starts at once instead of

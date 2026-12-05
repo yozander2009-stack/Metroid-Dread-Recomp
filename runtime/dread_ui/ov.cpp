@@ -23,6 +23,7 @@
 #include <map>
 #include <algorithm>
 #include <functional>
+#include <atomic>
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "imgui_impl_opengl3.h"
@@ -31,7 +32,7 @@
 void osk_input_was_pad(bool pad);                       // osk.cpp: the menu's on-screen keyboard
 bool osk_pad_last(); bool osk_open(); bool osk_open_for(ImGuiID id);
 int osk_field(const char* label, char* buf, int cap, int filter, bool open, bool hud);
-void osk_frame_begin(); void osk_nav(bool up, bool down, bool left, bool right, const bool act[ui::NAV_COUNT], int page);
+void osk_frame_begin(); void osk_nav(bool up, bool down, bool left, bool right, const bool act[ui::NAV_COUNT], int page, int face);
 bool osk_key(ImGuiKey key); bool osk_char(unsigned c); void osk_mouse(float x, float y, int button, int down);
 void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
 
@@ -44,6 +45,8 @@ static int backend_gpu_amd(void) { return 0; }
 extern "C" { int rando_scan(void); const char* rando_name(int); const char* rando_running(void); const char* rando_chosen(void); int rando_choose(const char*); void rando_restart(void); }   // runtime svc_fs.c / svc_launcher.c
 extern "C" { int plugin_tab_count(void); const char* plugin_tab_title(int); void plugin_tab_draw(int, const SwrUi*); int plugin_hud_count(void);
              void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); int plugin_key(int); }   // runtime plugin/plugin.c
+extern "C" { int prompts_kb_last(void); void prompts_parse_kb(const char*, int[16]); void prompts_parse_map(const char*, int[16]); int prompts_position(int, const int[16], int);
+             void prompts_key_label(int, char[8]); int backend_pad_family_live(void); extern char g_opt_kb_map[]; extern char g_opt_pad_map[]; }   // runtime prompts.c, main.c (hold prompts' glyphs)
 extern "C" { int amiibo_count(void); const char* amiibo_name(int); const char* amiibo_status(void); int amiibo_place(int); const char* amiibo_dir(void); void amiibo_rescan(void); }   // runtime amiibo.c
 
 extern "C" {
@@ -74,7 +77,7 @@ struct Shared {
     std::vector<Ev> ev;
     bool want_toggle = false;                     // F1 from the window thread
     volatile bool open = false;                   // visible / taking input
-    bool up = false, down = false, left = false, right = false, act[NAV_COUNT] = {};
+    bool up = false, down = false, left = false, right = false, act[NAV_COUNT] = {}; int face = 0;   // face: the left / top face buttons' presses (on-screen keyboard)
     int rep = 0, page = 0;                        // the held direction's repeat count (slider speed-up), ZL/ZR paging
     std::map<std::string, std::string> vals;      // snapshot of the settings (main thread), updated by the menu
     int bind[NAV_COUNT] = {1, 0, 6, 7, 10}; bool nav_on = true; PromptStyle prompts = PROMPT_AUTO;
@@ -182,12 +185,10 @@ int s_row_input(const char* id, const char* label, char* buf, int n, int filter)
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(0, 0, 0, 0));
     ImGui::SetNextItemWidth(b.x - a.x - S(20));
     bool enter = ImGui::InputText(id, buf, (size_t)n, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCharFilter, swr_filter, (void*)(intptr_t)filter);
-    // a stop for the controller's up / down; reaching it (or confirm on it) opens the on-screen keyboard (osk.cpp)
+    // a stop for the controller's up / down; confirm on it opens the on-screen keyboard (osk.cpp)
     ImGuiID fid = ImGui::GetItemID(); nav_item(true);
     bool act = ImGui::IsItemActive(), hov = ImGui::IsItemHovered(), foc = ImGui::IsItemFocused() && !act;
-    static ImGuiID last_focus; bool arrived = false;
-    if (!osk_open()) { arrived = foc && last_focus != fid; if (foc) last_focus = fid; else if (last_focus == fid) last_focus = 0; }
-    int k = osk_field(label, buf, n, filter, osk_pad_last() && !act && (arrived || (foc && g_row.confirm)), false);
+    int k = osk_field(label, buf, n, filter, osk_pad_last() && !act && foc && g_row.confirm, false);   // the focus alone does not open it
     ImGui::PopStyleColor(3);
     if (foc) { dl->AddRectFilledMultiColor({p.x, p.y}, {p.x + w, p.y + h}, IM_COL32(64, 214, 255, 46), IM_COL32(64, 214, 255, 6), IM_COL32(64, 214, 255, 6), IM_COL32(64, 214, 255, 46));
                dl->AddRectFilled({p.x, p.y}, {p.x + S(4), p.y + h}, C_RED); }
@@ -228,8 +229,8 @@ int s_input_line(const char* id, float x, float y, float w, char* buf, int n, in
     ImGuiID fid = ImGui::GetItemID();
     int k = osk_field("Message", buf, n, SWR_INPUT_ANY, ImGui::IsItemActivated() && osk_pad_last(), true);   // with a controller: the on-screen keyboard
     if (k) ImGui::ClearActiveID();
-    bool esc = (!enter && ImGui::IsItemDeactivated() && !osk_open_for(fid)) || k < 0;   // Esc, or a click elsewhere: the line is given up
-    enter = enter || k > 0;
+    bool esc = (!enter && ImGui::IsItemDeactivated() && !osk_open_for(fid) && k != 2) || k < 0;   // Esc, or a click elsewhere: the line is given up
+    enter = enter || k == 1;   // 2 (B on the keyboard): the field closes, its text stays for later
     ImGui::PopStyleColor(3);
     ImGui::End();
     return enter ? 1 : esc ? -1 : 0;
@@ -289,6 +290,105 @@ int s_segmented(const char* id, const char* label, int* value, const char* const
     if (p >= 0 && value && p != *value) { *value = p; return 1; }
     return 0;
 }
+// ---------------------------------------------------------------- hold prompts (SwrUi.hold_prompt, API 5)
+// "Anarqz wants to play as Blue. Hold (-) to accept": a panel like a notice with the button's glyph (the controller's,
+// or the key keyboard_map gives it while the keyboard is in use) and a ring that fills while the button is held.
+// The plugin calls hold_prompt every frame while it should show (GL thread); the main thread's ov_hold_filter watches
+// the button in the input the game is about to get, takes it from the game while a prompt shows (and after, until it
+// is released) and decides when it was held long enough. One prompt is active at a time: the oldest; the others wait.
+struct HoldP {
+    std::string id, text; int btn = 11; float hold_s = 1, timeout_s = 0;
+    double t_first = 0, t_seen = 0, held_since = 0;
+    int need_release = -1;   // -1 not seen yet by the filter; 1 the button was already down when it appeared
+    int result = 0; bool reported = false; float frac = 0;
+};
+std::mutex g_hm; std::vector<HoldP> g_holds;
+unsigned long long g_hold_after;          // main thread: bits kept from the game until released (a prompt just resolved)
+std::atomic<unsigned long long> g_menu_phys{0};   // ov_pad: the controller while the menu has it (the prompt in the F1 menu)
+float g_notice_lift;                      // GL thread: the hold prompt's height this frame (notices go above it)
+
+HoldP* hold_active() {   // the oldest one still waiting (g_hm held)
+    HoldP* a = nullptr;
+    for (auto& h : g_holds) if (!h.result && (!a || h.t_first < a->t_first)) a = &h;
+    return a;
+}
+void hold_expire(double now) { g_holds.erase(std::remove_if(g_holds.begin(), g_holds.end(), [&](const HoldP& h) { return now - h.t_seen > 0.3; }), g_holds.end()); }
+
+// the glyph of console button btn (Switch bit order) at c: a keycap while the keyboard is in use, else the controller's
+// button; returns its width
+float button_glyph(ImDrawList* dl, ImVec2 c, float r, int btn, float alpha) {
+    if (prompts_kb_last()) {
+        int key[16]; prompts_parse_kb(g_opt_kb_map, key); int vk = btn >= 0 && btn < 16 ? key[btn] : 0;
+        char lab[8] = ""; if (vk) prompts_key_label(vk, lab);
+        if (vk == 37) strcpy(lab, "<"); else if (vk == 38) strcpy(lab, "^"); else if (vk == 39) strcpy(lab, ">"); else if (vk == 40) strcpy(lab, "v");
+        if (vk) {
+            float fs = r * 1.15f; ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, lab);
+            float w = std::max(r * 2, ts.x + r * 0.9f), h = r * 2;
+            ImU32 a8 = (ImU32)(255 * alpha) << 24;
+            chamfer_rect(dl, {c.x - w / 2, c.y - h / 2}, {c.x + w / 2, c.y + h / 2}, r * 0.35f, IM_COL32(30, 40, 60, 0) | a8, (IM_COL32(225, 232, 242, 0) | a8), 1.5f);
+            dl->AddText(ImGui::GetFont(), fs, {c.x - ts.x / 2, c.y - ts.y / 2}, IM_COL32(240, 244, 250, 0) | a8, lab);
+            return w;
+        }
+    }
+    int map[16]; prompts_parse_map(g_opt_pad_map, map); int pos = prompts_position(btn, map, 0); if (pos < 0) pos = btn;
+    int fam = backend_pad_family_live();
+    PromptStyle st = g_q.prompts != PROMPT_AUTO ? g_q.prompts : fam == 2 || fam == 3 ? PROMPT_PS : fam == 4 ? PROMPT_NINTENDO : PROMPT_XBOX;
+    draw_prompt(dl, c, r, pos, st);
+    return r * 2;
+}
+// a ring from 12 o'clock, clockwise, fraction 0..1
+void ring_arc(ImDrawList* dl, ImVec2 c, float r, float frac, ImU32 col, float th) {
+    if (frac <= 0) return; if (frac > 1) frac = 1;
+    const float a0 = -IM_PI / 2; int n = std::max(8, (int)(64 * frac));
+    dl->PathArcTo(c, r, a0, a0 + frac * 2 * IM_PI, n); dl->PathStroke(col, frac >= 1 ? ImDrawFlags_Closed : 0, th);
+}
+void hold_draw(float W, float H, const std::string& text, int btn, float frac, double age) {
+    ImDrawList* dl = ImGui::GetForegroundDrawList(); float fs = S(24), r = S(13), rr = S(26);   // the ring clears the widest glyphs (View, Share, keycaps)
+    float a = (float)std::min(1.0, age / 0.2);
+    std::string pre = text, post; size_t at = text.find("{button}");
+    if (at != std::string::npos) { pre = text.substr(0, at); post = text.substr(at + 8); }
+    ImFont* f = ImGui::GetFont();
+    float wpre = f->CalcTextSizeA(fs, FLT_MAX, 0, pre.c_str()).x, wpost = f->CalcTextSizeA(fs, FLT_MAX, 0, post.c_str()).x;
+    float gw = rr * 2 + S(6);   // the glyph with its ring
+    float tw = wpre + gw + wpost + (at == std::string::npos ? S(14) : 0);
+    float pw = tw + S(64), ph = std::max(fs, rr * 2) + S(26), x = (W - pw) / 2, y1 = H - S(150) + (1 - a) * S(12), y0 = y1 - ph;
+    ImU32 A8 = (ImU32)(255 * a) << 24;
+    chamfer_rect(dl, {x, y0}, {x + pw, y1}, S(10), IM_COL32(5, 10, 19, 0) | ((ImU32)(240 * a) << 24), (C_CYAN & 0xFFFFFF) | ((ImU32)(210 * a) << 24), 1);
+    dl->AddRectFilled({x, y0}, {x + S(4), y1}, (C_RED & 0xFFFFFF) | A8);
+    if (frac > 0) dl->AddRectFilled({x + S(4), y1 - S(3)}, {x + S(4) + (pw - S(4)) * std::min(frac, 1.0f), y1}, (C_CYAN & 0xFFFFFF) | A8);   // the same progress along the bottom edge
+    float cy = (y0 + y1) / 2, tx = x + S(32), ty = cy - fs / 2 - S(1);
+    dl->AddText(f, fs, {tx, ty}, (C_TEXT & 0xFFFFFF) | A8, pre.c_str()); tx += wpre;
+    if (at == std::string::npos) tx += S(14);
+    ImVec2 gc(tx + gw / 2, cy);
+    float pulse = frac > 0 ? 1 : 0.55f + 0.45f * (float)(0.5 + 0.5 * sin(ImGui::GetTime() * 4));
+    dl->AddCircle(gc, rr, IM_COL32(64, 214, 255, (int)(60 * a * pulse)), 48, S(3));
+    button_glyph(dl, gc, r, btn, a);
+    ring_arc(dl, gc, rr, frac, frac >= 1 ? (C_OK & 0xFFFFFF) | A8 : (C_CYAN & 0xFFFFFF) | A8, S(3.5f));
+    tx += gw;
+    dl->AddText(f, fs, {tx, ty}, (C_TEXT & 0xFFFFFF) | A8, post.c_str());
+    g_notice_lift = ph + S(10);
+}
+void notice_lift_reset() { g_notice_lift = 0; }
+int s_hold_prompt(const char* id, const char* text, int button, float hold_s, float timeout_s) {
+    if (!id) return 0;
+    std::string txt; int btn; float frac; double age; ImGuiIO& io = ImGui::GetIO();
+    {
+        std::lock_guard<std::mutex> l(g_hm); double now = now_s(); hold_expire(now);
+        HoldP* h = nullptr; for (auto& e : g_holds) if (e.id == id) h = &e;
+        if (!h) { HoldP n; n.id = id; n.t_first = now; g_holds.push_back(n); h = &g_holds.back(); }
+        h->t_seen = now; h->text = text ? text : ""; h->btn = button >= 0 && button < 16 ? button : 11;
+        h->hold_s = hold_s > 0.05f ? hold_s : 0.05f; h->timeout_s = timeout_s;
+        if (h->result) { if (h->reported) return 0; h->reported = true; return h->result; }
+        if (hold_active() != h) return 0;   // another prompt is showing: this one waits its turn
+        if (timeout_s > 0 && now - h->t_first >= timeout_s) { h->result = -1; h->reported = true; return -1; }
+        txt = h->text; btn = h->btn; frac = h->frac; age = now - h->t_first;
+    }
+    hold_draw(io.DisplaySize.x, io.DisplaySize.y, txt, btn, frac, age);
+    return 0;
+}
+void s_ring(float x, float y, float radius, float fraction, uint32_t col, float thickness) {
+    ImDrawList* dl = ImGui::GetForegroundDrawList(); ring_arc(dl, {x, y}, radius, fraction, col, thickness > 0 ? thickness : 2);
+}
 SwrUi swr_ui(float W, float H) {
     SwrUi u; memset(&u, 0, sizeof u);
     u.size = sizeof u; u.width = W; u.height = H; u.scale = S(1.0f);
@@ -297,6 +397,7 @@ SwrUi swr_ui(float W, float H) {
     u.color = s_color; u.rect = s_rect; u.rect_line = s_rect_line; u.chamfer = s_chamfer; u.text = s_text; u.text_size = s_text_size;
     u.input_line = s_input_line; u.text_up = s_text_up;
     u.page = s_page; u.row_buttons = s_row_buttons; u.row_status = s_row_status; u.segmented = s_segmented;
+    u.hold_prompt = s_hold_prompt; u.ring = s_ring;
     return u;
 }
 
@@ -307,7 +408,7 @@ bool notices_active() { std::lock_guard<std::mutex> l(g_nm); return !g_notices.e
 void draw_notices(float W, float H) {
     std::vector<Notice> v; double now = now_s();
     { std::lock_guard<std::mutex> l(g_nm); g_notices.erase(std::remove_if(g_notices.begin(), g_notices.end(), [&](const Notice& n) { return now - n.t0 > n.secs; }), g_notices.end()); v = g_notices; }
-    ImDrawList* dl = ImGui::GetForegroundDrawList(); float fs = S(24), y = H - S(150);
+    ImDrawList* dl = ImGui::GetForegroundDrawList(); float fs = S(24), y = H - S(150) - g_notice_lift; g_notice_lift = 0;   // above a hold prompt
     for (int i = (int)v.size() - 1; i >= 0; i--) {
         double age = now - v[i].t0; float a = (float)std::min(1.0, std::min(age / 0.2, (v[i].secs - age) / 0.5)); if (a < 0) a = 0;
         ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, v[i].text.c_str());
@@ -556,6 +657,7 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     static unsigned long long held_at_open;
     { Lock k; if (toggle) { if (!g_q.open) { g_q.m.unlock(); snapshot_settings(); g_q.m.lock(); g_q.open = true; held_at_open = phys; backend_release_keys(); logf_(1, "menu: opened at frame %d\n", g_frames); } else g_q.open = false; } open = g_q.open; }
     held_at_open &= phys; phys &= ~held_at_open;
+    g_menu_phys = phys;
     if (open || osk_open()) {   // the menu, or the on-screen keyboard of a HUD field (chat), has the controller
         g_latch = true; g_open_seen = true;
         { Lock k; memcpy(g_nav.bind, g_q.bind, sizeof g_nav.bind); g_nav.enabled = g_q.nav_on; }
@@ -565,6 +667,7 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
         g_q.up |= g_nav.up; g_q.down |= g_nav.down; g_q.left |= g_nav.left; g_q.right |= g_nav.right;
         g_q.rep = g_nav.rep; if (g_nav.page) g_q.page = g_nav.page;
         for (int i = 0; i < NAV_COUNT; i++) g_q.act[i] |= g_nav.act[i];
+        { static unsigned long long fprev; unsigned long long fp = phys & ~fprev; fprev = phys; g_q.face |= (int)(fp >> 3 & 1) | (int)(fp >> 2 & 1) << 1; }   // left (X) / top (Y) face buttons
         if (g_nav.any_pad) g_q.pad_used = true;
         return 1;
     }
@@ -572,6 +675,28 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     if (g_latch && g_open_seen) { g_open_seen = false; logf_(1, "menu: closed at frame %d\n", g_frames); }
     if (g_latch) { if (phys & ~(1ull << 30)) return 1; g_latch = false; logf_(1, "menu: controller back to the game at frame %d (all buttons released)\n", g_frames); }   // closed: wait for every button to be released
     return 0;
+}
+
+// hold prompts: the input the game is about to get (backends, after the menu and before plugins_input). b: Switch
+// button bits. While a prompt shows, its button is the prompt's, not the game's; once it resolves the button stays
+// away from the game until released (holding - to accept must not open the map afterwards)
+extern "C" unsigned long long ov_hold_filter(unsigned long long b) {
+    std::lock_guard<std::mutex> l(g_hm); double now = now_s(); hold_expire(now);
+    bool menu = ov_is_open();
+    g_hold_after &= menu ? 0 : b; b &= ~g_hold_after;
+    HoldP* h = hold_active(); if (!h) return b;
+    unsigned long long bit = 1ull << h->btn;
+    bool down;
+    if (menu) { int map[16]; prompts_parse_map(g_opt_pad_map, map); int pos = prompts_position(h->btn, map, 0); down = pos >= 0 && (g_menu_phys >> pos & 1); }
+    else down = (b & bit) != 0;
+    b &= ~bit;
+    if (h->need_release < 0) h->need_release = down;   // already held when it appeared (for the map, say): a new press counts
+    if (h->need_release) { if (!down) h->need_release = 0; h->frac = 0; return b; }
+    if (!down) { h->held_since = 0; h->frac = std::max(0.0f, h->frac - 0.08f); return b; }   // let go early: the ring empties
+    if (!h->held_since) h->held_since = now - h->frac * h->hold_s;
+    h->frac = (float)((now - h->held_since) / h->hold_s);
+    if (h->frac >= 1) { h->frac = 1; h->result = 1; if (!menu) g_hold_after |= bit; logf_(1, "hold prompt '%s': accepted\n", h->id.c_str()); }
+    return b;
 }
 
 // ---------------------------------------------------------------- GL thread (glq.c, before the swap)
@@ -594,22 +719,22 @@ static void test_window_shot() {
 
 // the on-screen keyboard's button hints (osk.cpp), from the player's menu bindings
 void osk_prompts(ImVec2 pos) {
-    if (!osk_pad_last()) { ImGui::GetForegroundDrawList()->AddText(pos, C_DIM, "Type on the keyboard.   Enter: done   Esc: close   Mouse: click a key"); return; }
-    std::vector<std::pair<int, const char*>> pr = {{g_q.bind[NAV_CONFIRM], "Type"}, {g_q.bind[NAV_PREV], "Delete"}, {g_q.bind[NAV_NEXT], "Space"}};
+    if (!osk_pad_last()) { ImGui::GetForegroundDrawList()->AddText(pos, C_DIM, "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"); return; }
+    std::vector<std::pair<int, const char*>> pr = {{g_q.bind[NAV_CONFIRM], "Type"}, {3, "Delete"}, {2, "Space"}, {g_q.bind[NAV_PREV], ""}, {g_q.bind[NAV_NEXT], "Cursor"}};
     bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_q.bind[i] == 8) zl = false; if (g_q.bind[i] == 9) zr = false; }
     if (zl) pr.push_back({8, "Shift"});
     if (zr) pr.push_back({9, "Symbols"});
-    pr.push_back({g_q.bind[NAV_PLAY], "Done"}); pr.push_back({g_q.bind[NAV_BACK], "Close"});
+    pr.push_back({g_q.bind[NAV_PLAY], "Done"}); pr.push_back({g_q.bind[NAV_BACK], "Leave"});
     prompt_bar(pr, prompt_resolve(g_q.prompts, ""), pos, ImGui::GetForegroundDrawList());
 }
 /* one menu frame up to ImGui::Render, for either renderer: false = closed (nothing to draw). vk: native Vulkan draws
    the result (ov_vk_frame below), else ImGui's OpenGL3 backend */
 static bool ov_begin(int w, int h, bool vk) {
-    bool open; std::vector<Ev> ev; bool up, down, left, right, act[NAV_COUNT]; int rep, page;
+    bool open; std::vector<Ev> ev; bool up, down, left, right, act[NAV_COUNT]; int rep, page, face;
     {
         Lock k; open = g_q.open; ev.swap(g_q.ev);
-        up = g_q.up; down = g_q.down; left = g_q.left; right = g_q.right; memcpy(act, g_q.act, sizeof act); rep = g_q.rep; page = g_q.page;
-        g_q.up = g_q.down = g_q.left = g_q.right = false; memset(g_q.act, 0, sizeof g_q.act); g_q.page = 0;
+        up = g_q.up; down = g_q.down; left = g_q.left; right = g_q.right; memcpy(act, g_q.act, sizeof act); rep = g_q.rep; page = g_q.page; face = g_q.face;
+        g_q.up = g_q.down = g_q.left = g_q.right = false; memset(g_q.act, 0, sizeof g_q.act); g_q.page = 0; g_q.face = 0;
         if (open && !g_ready) {}   // first open below
         if (open && g_vals.empty()) g_vals = g_q.vals;
     }
@@ -662,7 +787,7 @@ static bool ov_begin(int w, int h, bool vk) {
     if (!vk) ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
     osk_frame_begin();
-    if (osk_open()) { osk_nav(up, down, left, right, act, page); up = down = left = right = false; memset(act, 0, sizeof act); page = 0; }   // the keyboard has the controller
+    if (osk_open()) { osk_nav(up, down, left, right, act, page, face); up = down = left = right = false; memset(act, 0, sizeof act); page = 0; }   // the keyboard has the controller
     if (hud) {
         SwrUi u = swr_ui((float)w, (float)h); plugin_hud_draw(&u);
         osk_draw((float)w, (float)h, osk_prompts);
@@ -786,3 +911,7 @@ extern "C" int ov_vk_frame(OvVkFrame* f) {
           g_vt.data(), (int)g_vt.size()};
     return 1;
 }
+
+// test only (fe.cpp SWR_FE_HOLD_TEST): a hold prompt drawn over the launcher, for screenshots
+void ov_hold_test_draw(float W, float H, const char* text, int btn, float frac) { hold_draw(W, H, text, btn, frac, 1.0); notice_lift_reset(); }
+

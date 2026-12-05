@@ -9,7 +9,7 @@ FILES = ['imgui.cpp', 'imgui_draw.cpp', 'imgui_tables.cpp', 'imgui_widgets.cpp',
          'backends/imgui_impl_win32.cpp', 'backends/imgui_impl_opengl3.cpp', 'backends/imgui_impl_dx11.cpp']
 HEADERS = ['imgui.h', 'imconfig.h', 'imgui_internal.h', 'imstb_rectpack.h', 'imstb_textedit.h', 'imstb_truetype.h',
            'backends/imgui_impl_win32.h', 'backends/imgui_impl_opengl3.h', 'backends/imgui_impl_dx11.h', 'backends/imgui_impl_opengl3_loader.h', 'LICENSE.txt']
-CF = ['-O2', '-w', '-fno-exceptions', '-fno-rtti', '-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS',
+CF = ['-O2', '-w', '-fno-exceptions', '-fno-rtti', '-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS', '-DIM_ASSERT(_EXPR)=((void)0)',   # no assert dialogs for players
       '-DIMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS', '-DIMGUI_IMPL_WIN32_DISABLE_GAMEPAD', '-I' + SRC]   # controllers: our own reader
 
 def cc(job):
