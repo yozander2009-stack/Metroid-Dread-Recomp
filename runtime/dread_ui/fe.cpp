@@ -1042,6 +1042,7 @@ static void page_advanced() {
 #endif
     section("DIAGNOSTICS"); draw_opt("log"); draw_opt("diag"); draw_opt("profile");
     section("START-UP");
+    draw_opt("continue");
     { bool v = getb("skip_launcher"); if (row_bool("##skip", "Start the game directly (skip this screen)", &v)) set("skip_launcher", v ? "1" : "0");
 #ifdef _WIN32
       help_text("Hold Shift while starting the game to see this screen again."); }
