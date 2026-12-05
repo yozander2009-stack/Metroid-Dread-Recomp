@@ -1,4 +1,5 @@
-/* plugin.c - loads code mods (swr_plugin.h): <data>/mods/<mod>/plugin/*.dll of every enabled mod, in load order, and
+/* plugin.c - loads code mods (swr_plugin.h): <data>/mods/<mod>/plugin/*.dll (Windows) or *.so (Linux) of every
+   enabled mod, in load order, and
    gives each its own SwrPluginApi. Menu tabs, the HUD and notices are drawn by dread_ui/ov.cpp (plugin_ui_* below);
    guest hooks are woven into the game code by setup (dread/plugin_hooks.py) and filled here. */
 #include "../rt.h"
@@ -120,6 +121,7 @@ static void api_on_key(SwrKeyFn fn, void* u) { add_cb(g_key_cb, &g_nkey, (void*)
 extern void ov_notice(const char* text, float seconds);   /* dread_ui/ov.cpp (stub.c without the front end) */
 extern int ov_is_open(void);
 static int api_menu_is_open(void) { return ov_is_open(); }
+extern int backend_window_focused(void);   /* each backend_*.c: 1 while the game's window has the focus */
 
 /* ---------------------------------------------------------------- loading */
 static int enabled_mods(const char* root, char names[][128], int max) {
@@ -169,6 +171,7 @@ static void load_one(const char* root, const char* mod, const char* file) {
     a->menu_tab = api_menu_tab; a->hud = api_hud; a->notice = ov_notice; a->hud_keyboard = api_hud_keyboard; a->menu_is_open = api_menu_is_open;
     a->on_key = api_on_key;
     a->open_url = fe_open_url; a->bug_report = SLOTS[k].bug;
+    a->window_focused = backend_window_focused;
     p->lib = h; g_npl++;
     const char* msg = NULL;
     int r = init(a, SWR_PLUGIN_API_VERSION, &msg);

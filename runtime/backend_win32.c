@@ -769,3 +769,6 @@ void frontend_frame(void){
 }
 
 int backend_glq_ok(void){ return 1; }   /* GL calls go through glq */
+
+/* plugin API window_focused (plugin.c): the app is active (WM_ACTIVATEAPP) */
+int backend_window_focused(void){ return g_app_active; }

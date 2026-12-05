@@ -290,3 +290,6 @@ int backend_pad_family_live(void){ return 0; }   /* live button icons (prompts.c
 
 /* no controller rumble of its own here: nothing to stop at exit (main.c / plat.c call it on every exit path, #93) */
 void rumble_stop_all(void){}
+
+/* plugin API window_focused (plugin.c): one window, always in front */
+int backend_window_focused(void){ return 1; }
