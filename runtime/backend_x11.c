@@ -451,7 +451,7 @@ static void key_down(XKeyEvent* e){
   switch(k){
     case XK_Escape: if(once){ extern void ov_escape(void); ov_escape(); } return;   /* menu, not an instant quit (#38) */
     case XK_F11: if(once) set_fullscreen(!g_fullscreen); return;
-    case XK_Tab: case XK_ISO_Left_Tab: if(once){ extern volatile int g_ff_presses; g_ff_presses++; } return;   /* fast forward toggle (fast_forward=1) */
+    case XK_Tab: case XK_ISO_Left_Tab: { extern volatile int g_ff_key_held; g_ff_key_held=1; } if(once){ extern volatile int g_ff_presses; g_ff_presses++; } return;   /* fast forward toggle (fast_forward=1) */
     case XK_F3: if(once) g_shot_req=1; return;
     case XK_F7: if(once) LOG("F7 video recording is only available on Windows\n"); return;
     case XK_F8: if(once){ extern volatile int g_shot8_req; g_shot8_req=1; } return;
@@ -559,7 +559,8 @@ void video_poll(void){
   cursor_sync();
   while(XPending(dpy)){ XEvent e; XNextEvent(dpy,&e);
     if(e.type==KeyPress) key_down(&e.xkey);
-    else if(e.type==KeyRelease){ KeySym k=XLookupKeysym(&e.xkey,0); key_once(k,0); keys_held&=~keymap(k); if(ov_is_open()) ov_input_key(ovk_from_keysym(k),0); }
+    else if(e.type==KeyRelease){ KeySym k=XLookupKeysym(&e.xkey,0); key_once(k,0);
+      if(k==XK_Tab || k==XK_ISO_Left_Tab){ extern volatile int g_ff_key_held; g_ff_key_held=0; } keys_held&=~keymap(k); if(ov_is_open()) ov_input_key(ovk_from_keysym(k),0); }
     else if(e.type==MotionNotify){ ov_input_mouse((float)e.xmotion.x,(float)e.xmotion.y);
       if(!xi_opcode){ if(g_mlast){ g_mdx+=e.xmotion.x-g_mlx; g_mdy+=e.xmotion.y-g_mly; } g_mlx=e.xmotion.x; g_mly=e.xmotion.y; g_mlast=1;
         { static int said; if(!said && (g_mdx || g_mdy)){ said=1; LOG("input: first mouse movement seen (cursor)\n"); } } } }
