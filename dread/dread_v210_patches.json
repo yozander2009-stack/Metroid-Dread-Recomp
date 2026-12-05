@@ -542,6 +542,86 @@
     ]
    ]
   },
+  "code_096.c": {
+   "pristine": "320ec4bce55f02b1c53f67893f2e1820e6819a781b3dbb024757a2c2f65ad5a6",
+   "result": "79880dce3213e920bfd343a4a760b7ea01c4a2cfdb972c7b151434972cf19268",
+   "hunks": [
+    [
+     1,
+     1,
+     [
+      "/* SWR GUI shape (aspect=window): F_8B2156C composes a GUI object world transform (out x1/x19) from its parent",
+      "   world (x0/x20) and its own properties (x2): +0x08/+0x0C position, +0x10 angle, +0x14/+0x18 size, +0x1C/+0x20 scale,",
+      "   in fractions of the screen. A window shape other than 16:9 stretches every piece. With swr_gui_shape set (the",
+      "   runtime sets it for aspect=window only), a piece placed directly on a parent that spans the screen on the stretched",
+      "   axis keeps its 16:9 pixel size and stays at the edge (or centre) it sits nearest: its position maps about that",
+      "   anchor A by A + (x - A) k and its size by k (16:9 over the base aspect, or the inverse for taller windows). Its",
+      "   children follow: their offset from it and their size take the same k. The factor of each world struct is kept in a",
+      "   table here, not in game memory. Scale is left alone: labels draw their glyphs from it and already keep their shape.",
+      "   A piece that spans the axis itself (backdrop, fade, band) keeps covering it */",
+      "SWR_EXPORT volatile int swr_gui_shape;",
+      "typedef struct { f32 f, off, A; u32 has, t, ex; } SwrGs;",
+      "static u64 swr_gs_key[65536]; static SwrGs swr_gs_v[65536]; static u32 swr_gs_now;",
+      "static SwrGs* swr_gs_slot(u64 a, int make){   /* open addressing; when full, the entry touched longest ago goes */",
+      "  u64 h=((a>>3)*0x9E3779B97F4A7C15ull)>>48; u64 old=h; u32 ot=0xFFFFFFFFu;",
+      "  for(int i=0;i<32;i++){ u64 j=(h+i)&65535; if(swr_gs_key[j]==a){ swr_gs_v[j].t=swr_gs_now; return &swr_gs_v[j]; }",
+      "    if(!swr_gs_key[j]){ if(!make) return 0; old=j; ot=0; break; }",
+      "    if(swr_gs_v[j].t<ot){ ot=swr_gs_v[j].t; old=j; } }",
+      "  if(!make) return 0;",
+      "  swr_gs_key[old]=a; swr_gs_v[old].f=1.0f; swr_gs_v[old].off=0.0f; swr_gs_v[old].A=0.0f; swr_gs_v[old].ex=0; swr_gs_v[old].has=0; swr_gs_v[old].t=swr_gs_now; return &swr_gs_v[old]; }",
+      "static u64 swr_gs_upar; static f32 swr_gs_uf; static int swr_gs_uax;",
+      "static int swr_gs_axis(CPU* RESTRICT c, float* k){   /* -1: nothing to do */",
+      "  u8* const M=c->mem;",
+      "  if(!swr_gui_shape) return -1;",
+      "  u32 bw=RD32(0x9A20E18ull), bh=RD32(0x9A20E1Cull); if(!bw || !bh) return -1;",
+      "  float a=(float)bw/(float)bh, r=16.0f/9.0f, q=a/r; if(q>0.99f && q<1.01f) return -1;",
+      "  *k= a>r? r/a : a/r; return a>r? 0 : 1; }",
+      "/* entry: the game composes the child from its parent's world size (anchors RightX/CenterX, pivots). Give it the",
+      "   parent's own size for that, so the child's offset comes out as the game lays it out; the exit maps it */",
+      "static void swr_gui_shape_enter(CPU* RESTRICT c){",
+      "  u8* const M=c->mem; float k; int ax=swr_gs_axis(c,&k); swr_gs_upar=0; if(ax<0) return;",
+      "  if(c->x[30]==0x91F1E14ull) return;   /* glyphs of a label: laid out in pixels, they keep the label's own frame */",
+      "  u64 par=c->x[0]; SwrGs* ps=swr_gs_slot(par,0); if(!ps || !(ps->f>0.0f && ps->f<1.0f)) return;",
+      "  f32* s=(f32*)MP(par+0x14+4*ax); *s=(*s)/ps->f; swr_gs_upar=par; swr_gs_uf=ps->f; swr_gs_uax=ax; }",
+      "static void swr_gui_shape_fix(CPU* RESTRICT c, u64 par, u64 out, int pos){",
+      "  u8* const M=c->mem;",
+      "  if(swr_gs_upar==par && par){ f32* s=(f32*)MP(par+0x14+4*swr_gs_uax); *s=(*s)*swr_gs_uf; swr_gs_upar=0; }",
+      "  float k; int ax=swr_gs_axis(c,&k); if(ax<0) return;",
+      "  int glyph= RD64(c->x[31]+0x38)==0x91F1E14ull;",
+      "  f32* op=(f32*)MP(out+8+4*ax); f32* os=(f32*)MP(out+0x14+4*ax); float osc=*(f32*)MP(out+0x1C+4*ax);",
+      "  SwrGs* ps=swr_gs_slot(par,0); float pf= ps && ps->f>0.0f && ps->f<1.0f? ps->f : 1.0f;",
+      "  float pp=*(f32*)MP(par+8+4*ax), pw=(*(f32*)MP(par+0x14+4*ax))*(*(f32*)MP(par+0x1C+4*ax)), w=(*os)*osc;",
+      "  if(glyph) return;",
+      "  swr_gs_now++; SwrGs* g=swr_gs_slot(out,1);",
+      "  if(pos || !g->has){ g->off=*op-pp; g->has=1; }   /* the game's own offset from its parent, kept for the frames it does not recompute it */",
+      "  float x=pp+g->off, f=1.0f, A=0.0f;",
+      "  if(g->ex){ if(ps && pf<1.0f) ps->ex=1; }   /* left as the game lays it out, and so is the piece it belongs to */",
+      "  else if(pf<1.0f){ x=pp+g->off*pf; f=pf; A=ps->A; }",
+      "  else if(pp>-0.002f && pp<0.002f && pw>0.98f && w<0.98f){ float cen=x+w*0.5f; A= cen<1.0f/3.0f? 0.0f : cen>2.0f/3.0f? 1.0f : 0.5f;",
+      "    x=A+(x-A)*k; f=k; }",
+      "  *op=x; g->f=f; g->A=A; *os=(*os)*f;",
+      "  }",
+      "/* for code_154.c: the minimap draws its view from its GUI object's properties, not from the world transform mapped",
+      "   here, so that object (and the piece it belongs to) keeps the game's own layout: stretched, but under its frame */",
+      "void swr_gs_exempt(u64 world){ swr_gs_now++; SwrGs* g=swr_gs_slot(world,1); if(g) g->ex=1; }"
+     ]
+    ],
+    [
+     727,
+     727,
+     [
+      " swr_gui_shape_enter(c);   /* SWR GUI shape */"
+     ]
+    ],
+    [
+     809,
+     809,
+     [
+      " swr_gui_shape_fix(c,c->x[20],c->x[19],(int)(c->x[23]&1));   /* SWR GUI shape */"
+     ]
+    ]
+   ]
+  },
   "code_097.c": {
    "pristine": "f28dcb754fa4f22454d0c765b19674dec0970fcfe419dffa51918b7385f34ba8",
    "result": "4e8172b68d99c8a31614a11e55026362a515bd1f1c0ebccaff3083ee5aa3df44",
@@ -719,8 +799,21 @@
   },
   "code_154.c": {
    "pristine": "64bcbf7ee0b0fcc6b042888bad3ec0c4bbd32c8690832de1b41171cd8d2fbe8d",
-   "result": "e3fd1317e0799e459dfafe3f965495fca25735eb18e4f8e33a2cec8bc57dc065",
+   "result": "ac68276e18f95ee6461ef170cc170afa713e3930f19760484ff27145cfa91fab",
    "hunks": [
+    [
+     1,
+     1,
+     [
+      "/* SWR GUI shape: F_91E6404 sizes and places the minimap's own view from its GUI object's properties (object",
+      "   +0x78), not from the world transform (object +0x38) that the code_096.c patch maps; the view's position is set",
+      "   again later (not found). So that object is left out of the patch: the minimap keeps the game's own, stretched,",
+      "   layout and stays under its frame */",
+      "void swr_gs_exempt(u64 world); extern volatile int swr_gui_shape;",
+      "static void swr_mm_enter(CPU* RESTRICT c){",
+      "  u8* const M=c->mem; if(!swr_gui_shape) return; u64 p=RD64(c->x[0]+0x2C8); if(!p) return; u64 obj=RD64(p+0x10); if(obj) swr_gs_exempt(obj+0x38); }"
+     ]
+    ],
     [
      565,
      565,
@@ -774,6 +867,13 @@
      15656,
      [
       " if(UNLIKELY(swr_continue_slot >= 0 && (u32)swr_continue_step < 2)) swr_continue_tick(c);   /* SWR continue */"
+     ]
+    ],
+    [
+     28144,
+     28144,
+     [
+      " swr_mm_enter(c);   /* SWR GUI shape */"
      ]
     ],
     [
