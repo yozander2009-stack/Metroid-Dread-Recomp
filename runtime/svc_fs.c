@@ -217,6 +217,7 @@ static void lang_pack_apply(const char* root){
   if(!plat_is_dir(p)){ LOG("language: Portuguese, but the translation is not installed: English text\n"); return; }
   LOG("language: Portuguese (Brazil), fan translation by JumpmanClub Brasil\n"); romfs_apply_mod(root,PT_PACK); }
 static void icon_pack_apply(const char* root){
+  extern int g_opt_live_icons; if(g_opt_live_icons){ LOG("button icons: drawn by the runtime (live_button_icons=1): no icon pack\n"); return; }
   extern char g_opt_button_icons[]; extern int backend_pad_family(void);
   const char* want=g_opt_button_icons; int fam=-1;
   if(!strcmp(want,"auto")){ fam=backend_pad_family(); want= fam==1? "xbox" : fam==2? "ps4" : fam==3? "ps5" : "switch"; }
@@ -226,7 +227,10 @@ static void icon_pack_apply(const char* root){
   else if(!strcmp(want,"ps5")){ order[0]=ICON_PACK[2]; order[1]=ICON_PACK[1]; }
   for(int i=0;i<3 && order[i];i++){ char p[1400]; snprintf(p,sizeof p,"%s/%s/romfs",root,order[i]);
     if(plat_is_dir(p)){ LOG("button icons: %s%s -> %s\n",g_opt_button_icons,fam>=0? (fam==1? " (Xbox / other controller)" : fam==2? " (DualShock 4)" : fam==3? " (DualSense)" : fam==4? " (Switch controller)" : " (no controller)") : "",order[i]);
-      romfs_apply_mod(root,order[i]); return; } }
+      romfs_apply_mod(root,order[i]);
+      /* prompts.c draws this family itself where the game's font atlas is not the pack's (#97 Chinese, #41 Portuguese) */
+      extern char g_icon_pack_choice[8], g_icon_pack_dir[64];
+      snprintf(g_icon_pack_choice,8,"%s",want); snprintf(g_icon_pack_dir,64,"%s",order[i]); return; } }
   LOG("button icons: %s%s -> the game's own%s\n",g_opt_button_icons,fam==0? " (no controller)" : fam==4? " (Switch controller)" : "",strcmp(want,"switch")? " (that icon pack is not installed)" : ""); }
 static void romfs_apply_mods(void){
   extern char g_datadir[]; char root[1200]; snprintf(root,sizeof root,"%smods",g_datadir);
@@ -418,6 +422,7 @@ int romfs_read(u64 off, void* dst, u64 size){
         LOG("romfs: %s can't be %s: the game got zeros in its place\n",f->path+g_romdir_len,file->f? "read" : "opened");}
     rf_release(file);
     glyph_inf(f->path,off-f->off,d,n);   /* the infinity sign for the infinite-ammo HUD */
+    { extern void prompts_note_file(const char*); prompts_note_file(f->path); }   /* live button icons (prompts.c) */
     d+=n; off+=n; size-=n;
   }
   u64 elapsed=plat_ns()-begin;__atomic_add_fetch(&g_fs_read_ns,elapsed,__ATOMIC_RELAXED);

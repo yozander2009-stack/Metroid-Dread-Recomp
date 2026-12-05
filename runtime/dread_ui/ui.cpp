@@ -284,6 +284,22 @@ void section(const char* title) {
 
 static void note_text(const char* s, ImU32 col);
 void help_text(const char* s) { note_text(s, C_DIM); }
+
+bool row_button_list(const char* id, std::string& list) {
+    static const char* const N[][2] = {{"a", "A"}, {"b", "B (jump)"}, {"x", "X"}, {"y", "Y (shoot)"}, {"l", "L (free aim)"}, {"r", "R (missiles)"},
+                                       {"zl", "ZL"}, {"zr", "ZR"}, {"lstick", "Left stick click"}, {"rstick", "Right stick click"}};
+    const int n = (int)(sizeof N / sizeof N[0]); bool on[sizeof N / sizeof N[0]] = {}, ch = false;
+    for (size_t p = 0; p <= list.size();) {
+        size_t e = list.find(',', p); if (e == std::string::npos) e = list.size();
+        std::string t = list.substr(p, e - p); t.erase(0, t.find_first_not_of(' ')); t.erase(t.find_last_not_of(' ') + 1);
+        for (char& c : t) if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        for (int i = 0; i < n; i++) if (t == N[i][0]) on[i] = true;
+        p = e + 1;
+    }
+    for (int i = 0; i < n; i++) if (row_bool(fmt("%s%d", id, i).c_str(), N[i][1], &on[i])) ch = true;
+    if (ch) { list.clear(); for (int i = 0; i < n; i++) if (on[i]) { if (!list.empty()) list += ","; list += N[i][0]; } }
+    return ch;
+}
 void warn_text(const char* s) { note_text(s, C_RED_HI); }
 static void note_text(const char* s, ImU32 col) {
     ImGui::Indent(S(18)); ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col));
@@ -631,6 +647,11 @@ static std::vector<Opt> build_options() {
       "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL, and Native Vulkan after a restart.");
     C("sharpening", "Graphics", "Graphics", "Sharpening", LIVE_YES, "0", {{"0", "Off"}, {"25", "Low"}, {"50", "Medium"}, {"75", "High"}, {"100", "Maximum"}},
       "Sharpens the final picture. Helps when the game looks soft, most at 1\xC3\x97 resolution.");
+    C("colour_filter", "Graphics", "Graphics", "Colour filter", LIVE_YES, "off", {{"off", "Off"}, {"protanopia", "Protanopia (red-blind)"}, {"deuteranopia", "Deuteranopia (green-blind)"}, {"tritanopia", "Tritanopia (blue-blind)"}},
+      "Shifts the colours your eyes confuse toward ones they tell apart. The game's picture only: menus stay as they are.");
+    I("brightness", "Graphics", "Graphics", "Brightness", LIVE_YES, "100", 50, 150, 5, "100 is the game as drawn. Higher lifts dark areas; black and white stay as they are.");
+    I("contrast", "Graphics", "Graphics", "Contrast", LIVE_YES, "100", 50, 150, 5, "100 is the game as drawn. Black and white stay as they are.");
+    B("flash_damping", "Graphics", "Graphics", "Flash damping", LIVE_YES, "0", "Limits full-screen flashes and sudden bright scenes: the picture brightens gradually. Small lights and shots stay as they are.");
     C("anisotropy", "Graphics", "Graphics", "Anisotropic filtering", LIVE_RESTART, "0", {{"0", "Game default"}, {"2", "2\xC3\x97"}, {"4", "4\xC3\x97"}, {"8", "8\xC3\x97"}, {"16", "16\xC3\x97"}},
       "Sharper floors and walls at an angle.");
     B("shadows", "Graphics", "Graphics", "Shadows", LIVE_YES, "1", "");
@@ -652,7 +673,9 @@ static std::vector<Opt> build_options() {
     B("show_fps", "Graphics", "Gameplay", "FPS counter", LIVE_YES, "0", "Shows the frames per second that reach the screen, in the top-left corner.");
     B("loading_60fps", "Launcher", "Gameplay", "60 FPS elevators and loading screens", LIVE_YES, "1", "The game draws them at 30.");
 #ifndef SWR_NO_SKIPCUT
-    B("skip_cutscenes", "Gameplay", "Gameplay", "Skip any cutscene", LIVE_YES, "0", "Hold - to skip a cutscene, even the first time you see it. A prompt shows in the top-left corner while you can.");
+    C("skip_cutscenes", "Gameplay", "Gameplay", "Skip any cutscene", LIVE_YES, "0", {{"0", "Off"}, {"1", "Hold -"}, {"2", "By themselves"}},
+      "Hold -: hold - to skip a cutscene, even the first time you see it. A prompt shows in the top-left corner while you can. "
+      "By themselves: every cutscene the game lets you skip, and the story pages of a new game, skip without a button.");
 #endif
     B("cutscenes_60fps", "Launcher", "Gameplay", "Cutscenes at the frame-rate limit (theboy181)", LIVE_YES, "1", "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS.");
     B("fast_loading", "Performance", "Gameplay", "Fast loading", LIVE_YES, "0", "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load).");
@@ -660,6 +683,10 @@ static std::vector<Opt> build_options() {
     I("fast_forward_speed", "Performance", "Gameplay", "Fast-forward speed", LIVE_YES, "3", 2, 8, 1, "");
     // Audio
     I("volume", "Audio", "Audio", "Master volume", LIVE_YES, "100", 0, 200, 5, "");
+    I("music_volume", "Audio", "Audio", "Music", LIVE_YES, "100", 0, 100, 5, "Area, boss and title music and cutscene scores. Off: no music; sound effects, ambience and voices keep their level.");
+    I("fanfare_volume", "Audio", "Audio", "Fanfares", LIVE_YES, "100", 0, 100, 5, "The short jingles when you find an item or an upgrade.");
+    I("ambience_volume", "Audio", "Audio", "Ambience", LIVE_YES, "100", 0, 100, 5, "Room sounds: wind, machines, water, creatures in the background.");
+    I("effects_volume", "Audio", "Audio", "Effects and voices", LIVE_YES, "100", 0, 100, 5, "Everything else: Samus, weapons, enemies, voices and menu sounds.");
     B("audio_surround_downmix", "Performance", "Audio", "Mix all six surround channels into stereo", LIVE_YES, "0", "");
     // Controls
     B("mouse_aim", "Input", "Controls", "Mouse free aim", LIVE_YES, "1",
@@ -669,9 +696,13 @@ static std::vector<Opt> build_options() {
     I("mouse_sensitivity", "Input", "Controls", "Mouse aim sensitivity", LIVE_YES, "100", 25, 400, 5, "Percent: higher turns the aim with less mouse movement.");
     C("button_icons", "Input", "Controls", "Button icons", LIVE_RESTART, "auto",
       {{"auto", "Automatic"}, {"switch", "Switch (original)"}, {"xbox", "Xbox"}, {"ps4", "PlayStation 4"}, {"ps5", "PlayStation 5"}},
-      "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals.");
-    C("audio_channels", "Audio", "Audio", "Speakers", LIVE_RESTART, "stereo", {{"stereo", "Stereo"}, {"5.1", "5.1 surround"}},
-      "5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down.");
+      "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals. In Chinese, Japanese, Korean, Russian and the Portuguese translation the packs don't reach the text, so the same icons are drawn as with Draw the button icons live.");
+    B("live_button_icons", "Input", "Controls", "Draw the button icons live", LIVE_YES, "0",
+      "The runtime redraws the game's own button icons as you play, with no icon pack: Automatic follows the controller in use and switches when you change controllers, and every prompt shows the button that now does the action (Game buttons, Confirm / back in menus). Unknown controllers get Xbox icons.");
+    B("keyboard_icons", "Input", "Controls", "Show keyboard keys in prompts", LIVE_YES, "1",
+      "While you play with the keyboard or mouse, the game's button prompts show the keys you set (Keyboard) instead of controller buttons. Pressing a controller button brings its icons back.");
+    C("audio_channels", "Audio", "Audio", "Speakers", LIVE_RESTART, "stereo", {{"stereo", "Stereo"}, {"mono", "Mono"}, {"5.1", "5.1 surround"}},
+      "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down.");
     C("menu_buttons", "Input", "Controls", "Confirm / back in menus", LIVE_YES, "game", {{"game", "As in the game"}, {"swap", "Swapped (A = bottom)"}},
       "Swapped: in the game's menus (pause, map, options, dialogs, title) A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same.");
     C("controller_api", "Input", "Controls", "Controller support", LIVE_RESTART, "auto", {{"auto", "Automatic"}, {"sdl", "SDL2"}, {"xinput", "XInput"}},
@@ -679,10 +710,15 @@ static std::vector<Opt> build_options() {
     I("controller_index", "Input", "Controls", "Player 1 controller", LIVE_YES, "0", 0, 8, 1, "0 = any connected controller.", false);
     I("stick_deadzone", "Input", "Controls", "Stick dead zone", LIVE_YES, "7000", 0, 20000, 500, "");
     I("stick_sensitivity", "Input", "Controls", "Stick sensitivity", LIVE_YES, "100", 25, 300, 5, "Percent. Above 100 the sticks reach full tilt sooner; below 100 they move more finely.");
+    I("stick_deadzone_right", "Input", "Controls", "Right stick dead zone", LIVE_YES, "", -500, 20000, 500, "Same as left stick: Stick dead zone sets both sticks. Any other value: the right stick's own, and Stick dead zone sets the left stick only.");
+    o.back().empty_label = "Same as left stick";
+    I("stick_sensitivity_right", "Input", "Controls", "Right stick sensitivity", LIVE_YES, "", 20, 300, 5, "Same as left stick: Stick sensitivity sets both sticks. Any other value: the right stick's own, and Stick sensitivity sets the left stick only.");
+    o.back().empty_label = "Same as left stick";
     B("stick_snapback", "Input", "Controls", "Ignore stick snap-back", LIVE_YES, "0", "When you let go of the left stick it can spring past the centre for a moment, which turns Samus around. On: that bounce is ignored for 60 ms after a release.");
     B("dpad_movement", "Input", "Controls", "Move with the D-pad", LIVE_YES, "0", "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick.");
     I("rumble", "Input", "Controls", "Rumble strength", LIVE_YES, "100", 0, 200, 10, "0 = off. Up to 200% boosts soft effects.");
     B("hd_rumble", "Input", "Controls", "HD rumble", LIVE_RESTART, "1", "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch.");
+    I("auto_repeat_rate", "Input", "Controls", "Auto-repeat speed", LIVE_YES, "10", 2, 15, 1, "Presses per second while an auto-repeat button is held.");
     B("deck_trackpad_rumble", "Input", "Controls", "Steam Deck trackpad rumble", LIVE_RESTART, "0", "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble.");
     // Advanced
     B("wait_for_shaders", "Launcher", "Advanced", "Wait for new shaders", LIVE_RESTART, "1", "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in.");
@@ -700,6 +736,7 @@ static std::vector<Opt> build_options() {
     C("menu_shortcut", "Launcher", "Controls", "In-game menu button", LIVE_YES, "home", {{"home", "Home / Guide / PS"}, {"minus_plus", "- and + together"}, {"l3_r3", "L3 + R3 held 1 s"}},
       "F1 on the keyboard always opens the menu.");
     B("skip_launcher", "Launcher", "Advanced", "Start the game directly (skip the Play screen)", LIVE_YES, "0", "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again.");
+    B("continue", "Launcher", "Advanced", "Start in the newest save", LIVE_RESTART, "0", "The game starts in the file you saved last, without the title or a menu.");
     return o;
 }
 const std::vector<Opt>& options() { static std::vector<Opt> o = build_options(); return o; }

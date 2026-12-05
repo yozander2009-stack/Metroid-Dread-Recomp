@@ -67,7 +67,7 @@ static void astc_init(void) {
         fatal("vulkan: cannot create the ASTC pipeline layout");
     VkShaderModuleCreateInfo mi = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = astc_spv_size, .pCode = astc_spv};
-    if (!VK_OK(vkCreateShaderModule(g_vk.dev, &mi, NULL, &g_astc_module)))
+    if (!VK_OK(vk_create_module(g_vk.dev, &mi, NULL, &g_astc_module)))
         fatal("vulkan: cannot load the ASTC shader");
     /* Kept for the device lifetime, like the other internal pipelines. All uses
        are on g_vk.gfx, under vk_lock(), even when uploads originate in compute. */

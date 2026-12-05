@@ -54,7 +54,7 @@ static void vic_init(void) {
     const VkShaderModuleCreateInfo* mis[2] = {&mi, &mi_unaligned};
     for (int i = 0; i < 2; i++) {
         VkShaderModule module;
-        if (!VK_OK(vkCreateShaderModule(g_vk.dev, mis[i], NULL, &module))) fatal("vulkan: cannot load the VIC shader");
+        if (!VK_OK(vk_create_module(g_vk.dev, mis[i], NULL, &module))) fatal("vulkan: cannot load the VIC shader");
         VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
                                           .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
                                                     .stage = VK_SHADER_STAGE_COMPUTE_BIT,

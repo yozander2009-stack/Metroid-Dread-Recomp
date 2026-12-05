@@ -136,6 +136,18 @@ static void sdl_load(void){
 static int sdl_family(int i){
   int t= sdl_gctype? sdl_gctype(i) : 0;   /* SDL_GameControllerType: 1/2 Xbox, 3 PS3, 4 PS4, 5 Switch Pro, 7 PS5, 11-13 Joy-Con */
   return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
+static int g_live_family;   /* the kind of the SDL pad that last sent input (sdl_poll), 0 before any */
+/* live button icons (prompts.c): the pad that last sent input, else player 1's; XInput pads are Xbox */
+int backend_pad_family_live(void){
+  if(g_live_family) return g_live_family;
+  if(sdl_ok && sdl_npad && sdl_gcgettype){ int t=sdl_gcgettype(sdl_pad[0]); return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
+  if(xget){ XST s; if(xget(0,&s)==0) return 1; }
+  return 0; }
+/* a pad with a button down or a stick out of its dead zone is the one that last sent input (live button icons) */
+static void pad_seen(SDLGC g){
+  int on=0; for(int k=0;k<15 && !on;k++) on=sdl_gcbutton(g,k);
+  for(int k=0;k<6 && !on;k++) on= abs(sdl_gcaxis(g,k))>12000;
+  if(on){ int t= sdl_gcgettype? sdl_gcgettype(g) : 0; g_live_family= t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; } }
 int backend_pad_family(void){
   extern int g_opt_ctrl_index; sdl_load(); xinput_load();
   if(sdl_ok){ sdl_pump(); int n=sdl_numjoy(), k=0;
@@ -151,9 +163,10 @@ static void sdl_scan(void){
     else { sdl_pad[sdl_npad++]=g; LOG("input: controller %d connected: %s\n",sdl_npad,sdl_gcname(g)? sdl_gcname(g) : "?"); } } }
 /* stick_deadzone (main.c), round: a stick inside it reads 0, outside it is rescaled from the dead zone's edge to full,
    in its own direction. Per axis it was a cross: aiming near an axis snapped onto it, and diagonals came in late
-   (GitHub #20) */
-static void stick_dz(i32* x, i32* y){
-  extern int g_opt_deadzone; float dzv=(float)g_opt_deadzone, fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
+   (GitHub #20). The right stick uses stick_deadzone_right when it is set (svc_hid.c) */
+static void stick_dz(i32* x, i32* y, int right){
+  extern int g_opt_deadzone, g_opt_deadzone_r; int dz= right && g_opt_deadzone_r>=0? g_opt_deadzone_r : g_opt_deadzone;
+  float dzv=(float)dz, fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
   if(m<=dzv || m<1.0f){ *x=*y=0; return; }
   float out=(m-dzv)/(32767.0f-dzv); if(out>1.0f) out=1.0f;
   float k=out*32767.0f/m; *x=(i32)lrintf(fx*k); *y=(i32)lrintf(fy*k); }
@@ -164,7 +177,7 @@ static int sdl_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   sdl_gcupdate();
   extern int g_opt_ctrl_index, g_opt_deadzone;
   int first= g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0, last= g_opt_ctrl_index>0? g_opt_ctrl_index : sdl_npad;
-  for(int i=first;i<last && i<sdl_npad;i++){ SDLGC g=sdl_pad[i];
+  for(int i=first;i<last && i<sdl_npad;i++){ SDLGC g=sdl_pad[i]; pad_seen(g);
     /* SDL: 0 A(south) 1 B(east) 2 X(west) 3 Y(north) 4 back 5 guide 6 start 7 lstick 8 rstick 9 lb 10 rb 11 up 12 down 13 left 14 right */
     if(sdl_gcbutton(g,1)) *b|=1<<0; if(sdl_gcbutton(g,0)) *b|=1<<1; if(sdl_gcbutton(g,3)) *b|=1<<2; if(sdl_gcbutton(g,2)) *b|=1<<3;
     if(sdl_gcbutton(g,7)) *b|=1<<4; if(sdl_gcbutton(g,8)) *b|=1<<5; if(sdl_gcbutton(g,9)) *b|=1<<6; if(sdl_gcbutton(g,10)) *b|=1<<7;
@@ -173,10 +186,14 @@ static int sdl_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
     if(sdl_gcbutton(g,13)) *b|=1<<12; if(sdl_gcbutton(g,11)) *b|=1<<13; if(sdl_gcbutton(g,14)) *b|=1<<14; if(sdl_gcbutton(g,12)) *b|=1<<15;
     i32 ax=sdl_gcaxis(g,0), ay=-(i32)sdl_gcaxis(g,1), bx=sdl_gcaxis(g,2), by=-(i32)sdl_gcaxis(g,3);
     if(ay<-32767) ay=-32767; if(ay>32767) ay=32767; if(by<-32767) by=-32767; if(by>32767) by=32767;   /* SDL y is down-positive */
-    stick_dz(&ax,&ay); stick_dz(&bx,&by);
+    stick_dz(&ax,&ay,0); stick_dz(&bx,&by,1);
     if(!*lx && !*ly){ *lx=ax; *ly=ay; } if(!*rx && !*ry){ *rx=bx; *ry=by; } }
   return 1; }
 
+/* Windows sets the cursor on the next mouse move: set it now (wndproc's WM_SETCURSOR rules), so it shows or hides at once */
+static void cursor_refresh(HWND h){
+  POINT p; RECT c; if(!h || !GetCursorPos(&p) || WindowFromPoint(p)!=h) return;
+  ScreenToClient(h,&p); GetClientRect(h,&c); if(PtInRect(&c,p)) SendMessageA(h,WM_SETCURSOR,(WPARAM)h,MAKELPARAM(HTCLIENT,WM_MOUSEMOVE)); }
 static void set_fullscreen(int on){
   DWORD st=GetWindowLong(g_hwnd,GWL_STYLE);
   if(on && !g_fullscreen){
@@ -184,16 +201,21 @@ static void set_fullscreen(int on){
     if(GetWindowPlacement(g_hwnd,&g_wp) && GetMonitorInfo(MonitorFromWindow(g_hwnd,MONITOR_DEFAULTTOPRIMARY),&mi)){
       SetWindowLong(g_hwnd,GWL_STYLE,st&~WS_OVERLAPPEDWINDOW);
       SetWindowPos(g_hwnd,HWND_TOP,mi.rcMonitor.left,mi.rcMonitor.top,mi.rcMonitor.right-mi.rcMonitor.left,mi.rcMonitor.bottom-mi.rcMonitor.top,SWP_NOOWNERZORDER|SWP_FRAMECHANGED); }
-    ShowCursor(FALSE); g_fullscreen=1;
+    g_fullscreen=1;
   } else if(!on && g_fullscreen){
     SetWindowLong(g_hwnd,GWL_STYLE,st|WS_OVERLAPPEDWINDOW); SetWindowPlacement(g_hwnd,&g_wp);
     SetWindowPos(g_hwnd,NULL,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOOWNERZORDER|SWP_FRAMECHANGED);
-    ShowCursor(TRUE); g_fullscreen=0; }
+    g_fullscreen=0; }
+  /* The cursor is hidden only by WM_SETCURSOR (fullscreen, mouse free aim) and shown there while the in-game menu is
+     open. ShowCursor(FALSE) used to hide it here too: its counter then stayed below 0, which hides any cursor, so the
+     menu's arrow never appeared in fullscreen (GitHub #99) */
+  cursor_refresh(g_hwnd);
 }
 
 /* fullscreen on/off from any thread (in-game menu, settings): done on the window thread */
-/* the front end (same thread as the window) switches fullscreen with the game's own code, cursor kept visible */
-void backend_fe_fullscreen(int on){ if((on!=0)==(g_fullscreen!=0)) return; set_fullscreen(on); if(on) ShowCursor(TRUE); }
+/* the front end (same thread as the window) switches fullscreen with the game's own code; its cursor stays visible
+   (fe_wndproc handles the window then, not the WM_SETCURSOR rules below) */
+void backend_fe_fullscreen(int on){ if((on!=0)==(g_fullscreen!=0)) return; set_fullscreen(on); }
 void backend_set_fullscreen(int on){ if(g_hwnd) PostMessageA(g_hwnd,WM_APP+11,(WPARAM)(on!=0),0); }
 int backend_is_fullscreen(void){ return g_fullscreen; }
 void backend_release_keys(void){ keys_held=0; keys_tapped=0; }
@@ -288,6 +310,11 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
   if(m==WM_SIZE){ g_ww=LOWORD(l); g_wh=HIWORD(l); if(g_ww<1) g_ww=1; if(g_wh<1) g_wh=1; }
   if(g_fe_mode){ long long r=0; if(fe_wndproc(h,m,w,l,&r)) return (LRESULT)r; return DefWindowProcA(h,m,w,l); }
   if(m==WM_APP+11){ set_fullscreen((int)w); return 0; }
+  if(m==WM_APP+12){   /* video_poll: the in-game menu opened (w=1) or closed: free the cursor for it, then aim again */
+    extern int g_opt_mouse_aim, g_opt_mouse_toggle;
+    if(w){ ClipCursor(NULL); if(GetCapture()==h) ReleaseCapture(); }
+    else if(g_opt_mouse_aim && g_opt_mouse_toggle && g_aim_on && GetForegroundWindow()==h){ RECT c; GetClientRect(h,&c); MapWindowPoints(h,NULL,(POINT*)&c,2); ClipCursor(&c); }
+    cursor_refresh(h); return 0; }
   if(!(m==WM_KEYDOWN && w==VK_F11) && !(m==WM_SYSKEYDOWN && w==VK_RETURN) && ov_wndproc(h,m,w,l)) return 0;
   switch(m){
   case WM_CLOSE: LOG("window: closed by the user or the system\n"); g_quit=1; return 0;
@@ -396,7 +423,6 @@ static void win_thread(void* arg){
   if(arg){   /* front end first, in this window; the game continues in it after Play */
     g_fe_mode=1; g_fe_result=fe_run(g_hwnd); g_fe_mode=0;
     if(g_fe_result){ SetEvent(g_fe_done); return; }   /* the process ends */
-    if(g_fullscreen) ShowCursor(FALSE);   /* the front end kept the cursor visible in fullscreen */
     SetEvent(g_fe_done); WaitForSingleObject(g_video_go,INFINITE);
     { /* The front end drew with a D3D11 flip-model swapchain. Once DXGI has had such a swapchain on a window, OpenGL
          and Vulkan presents to that window never reach the screen (MEASURED 2026-10-22: after Play the Play screen
@@ -406,7 +432,7 @@ static void win_thread(void* arg){
       if(fs) wp=g_wp; else GetWindowPlacement(old,&wp);   /* fullscreen: the windowed placement it was entered from */
       HWND nw=CreateWindowA("MetroidDreadWnd",g_title,WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,720,NULL,NULL,hi,NULL);
       if(nw){ g_fe_hwnd=old; g_hwnd=nw;
-        if(fs){ wp.showCmd=SW_HIDE; SetWindowPlacement(nw,&wp); g_fullscreen=0; ShowCursor(TRUE); set_fullscreen(1); }   /* as F11 does: borderless over the monitor, g_wp saved */
+        if(fs){ wp.showCmd=SW_HIDE; SetWindowPlacement(nw,&wp); g_fullscreen=0; set_fullscreen(1); }   /* as F11 does: borderless over the monitor, g_wp saved */
         else SetWindowPlacement(nw,&wp);   /* normal or maximized, as the player left it */
         ShowWindow(nw,SW_SHOW); SetForegroundWindow(nw);
         ShowWindow(old,SW_HIDE); DestroyWindow(old);
@@ -563,7 +589,8 @@ static void test_input_apply(u64*b,i32*lx,i32*ly,i32*rx,i32*ry){
   { static int done; const char*se; if(!done&&(se=getenv("SWR_TEST_SETENV"))&&*se){ u32 at=(u32)strtoul(se,NULL,10); const char*kv=strchr(se,':');   /* test only: "FRAME:NAME=VALUE" sets an env var at that guest frame */
       if(!kv){done=1;} else if(frame>=at){ char k[64]; const char*eq=strchr(kv+1,'='); if(eq&&eq-kv-1<64){ memcpy(k,kv+1,eq-kv-1); k[eq-kv-1]=0; SetEnvironmentVariableA(k,eq+1); { char pe[200]; snprintf(pe,sizeof pe,"%s=%s",k,eq+1); _putenv(pe); } LOG("test: frame %u set %s=%s\n",frame,k,eq+1); } done=1; } } }
   if(test_replay){u64 pos=frame; if(test_ms){ if(!test_clock_start) test_clock_start=plat_ns(); pos=(plat_ns()-test_clock_start)/1000000ull; }
-    while(test_i+1<test_n&&test_inputs[test_i+1].frame<=pos)test_i++;TestInput*v=&test_inputs[test_i];*b=v->buttons;*lx=v->lx;*ly=v->ly;*rx=v->rx;*ry=v->ry;}
+    while(test_i+1<test_n&&test_inputs[test_i+1].frame<=pos)test_i++;TestInput*v=&test_inputs[test_i];*b=v->buttons;*lx=v->lx;*ly=v->ly;*rx=v->rx;*ry=v->ry;
+    { static int raw=-1; if(raw<0) raw= getenv("SWR_TEST_PAD_RAW")!=NULL; if(raw){ stick_dz(lx,ly,0); stick_dz(rx,ry,1); } } }   /* test only: the replayed sticks as a controller's readings, through its dead zones */
   if(test_record&&(!test_recorded||*b!=test_previous.buttons||*lx!=test_previous.lx||*ly!=test_previous.ly||*rx!=test_previous.rx||*ry!=test_previous.ry)){
     { static int rms=-1; if(rms<0) rms=getenv("SWR_TEST_RECORD_MS")!=NULL;
       if(rms) frame= test_clock_start? (u32)((plat_ns()-test_clock_start)/1000000ull) : 0; }
@@ -629,12 +656,15 @@ void video_poll(void){
       if(g->bLeftTrigger>60) b|=1<<8; if(g->bRightTrigger>60) b|=1<<9;
       if(x&0x0010) b|=1<<10; if(x&0x0020) b|=1<<11;
       if(x&0x0004) b|=1<<12; if(x&0x0001) b|=1<<13; if(x&0x0008) b|=1<<14; if(x&0x0002) b|=1<<15;
-      if(!lx&&!ly){ lx=g->sThumbLX; ly=g->sThumbLY; stick_dz(&lx,&ly); } if(!rx&&!ry){ rx=g->sThumbRX; ry=g->sThumbRY; stick_dz(&rx,&ry); }
+      if(!lx&&!ly){ lx=g->sThumbLX; ly=g->sThumbLY; stick_dz(&lx,&ly,0); } if(!rx&&!ry){ rx=g->sThumbRX; ry=g->sThumbRY; stick_dz(&rx,&ry,1); }
       { static int xseen; if(!xseen && x){ xseen=1; LOG("input: first button press seen through XInput (pad %lu)\n",(unsigned long)i); } }
       g_xpad=(int)i;
       break; }
   }
   u64 phys=b; i32 plx=lx, ply=ly; b&=~PAD_HOME;
+  { extern void prompts_input_seen(int); extern int g_opt_mouse_aim;   /* the device in use, for the prompts' keys or buttons (#94) */
+    if((k&0xFF000000FFFFull) || (g_opt_mouse_aim && g_mbtn)) prompts_input_seen(1);
+    else if((phys&0xFFFF) || abs(lx)>12000 || abs(ly)>12000 || abs(rx)>12000 || abs(ry)>12000) prompts_input_seen(0); }
   b=swr_pad_remap(b)|(k&0xFFFFull);
   /* stick-as-button bits 16..23 */
   if(lx<-16000) b|=1ull<<16; if(ly>16000) b|=1ull<<17; if(lx>16000) b|=1ull<<18; if(ly<-16000) b|=1ull<<19;
@@ -647,8 +677,10 @@ void video_poll(void){
   if(test_replay){ phys=b; plx=lx; ply=ly; }   /* tests drive the menu with the replayed buttons */
   { extern int ov_pad(unsigned long long phys, int lx, int ly);   /* dread_ui/ov.cpp: 1 = the menu has the controller */
     if(!g_app_active && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
-  if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; } }
-  if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else InterlockedExchange(&g_mtap,0);   /* the menu uses the mouse itself while open */
+    if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; } }
+  if(!ov_is_open()) mouse_apply(&b,&lx,&ly);
+  else { InterlockedExchange(&g_mtap,0); InterlockedExchange(&g_mdx,0); InterlockedExchange(&g_mdy,0); }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
+  { static int was; int o=ov_is_open(); if(o!=was){ was=o; if(g_hwnd) PostMessageA(g_hwnd,WM_APP+12,(WPARAM)o,0); } }   /* cursor for the menu (#99) */
   { /* rumble (svc_hid.c hid_rumble_get) to the pads input comes from: on a change, else refreshed every 100 ms
        (SDL's rumble runs for the duration given, so it stops by itself when the game stops sending) */
     extern void hid_rumble_get(float*,float*); float lo, hi; hid_rumble_get(&lo,&hi);

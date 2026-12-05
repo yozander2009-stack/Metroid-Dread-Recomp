@@ -85,8 +85,10 @@ static void flash(const std::string& s) { g_flash = s; g_flash_t = ImGui::GetTim
 static void go(Page p) { if (p != g_page) { g_page = p; g_page_changed = true; } }
 
 // ---------------------------------------------------------------- settings access
-static std::string get(const char* k) { const Opt* o = find_option(k); return g_ini.get(k, o ? o->def : ""); }
-static void set(const char* k, const std::string& v) { const Opt* o = find_option(k); g_ini.set(o ? o->section : "Launcher", k, v); g_ini_dirty = true; }
+extern "C" const char* settings_cli(const char* k);   // main.c: this launch's --key=value, or NULL
+extern "C" void settings_cli_drop(const char* k);
+static std::string get(const char* k) { if (const char* v = settings_cli(k)) return v; const Opt* o = find_option(k); return g_ini.get(k, o ? o->def : ""); }
+static void set(const char* k, const std::string& v) { settings_cli_drop(k); const Opt* o = find_option(k); g_ini.set(o ? o->section : "Launcher", k, v); g_ini_dirty = true; }
 static bool getb(const char* k) { return get(k) == "1"; }
 
 static bool draw_opt(const char* key, const char* tag = nullptr) {
@@ -100,10 +102,13 @@ static bool draw_opt(const char* key, const char* tag = nullptr) {
         for (int i = 0; i < (int)o->choices.size(); i++) { items.push_back(o->choices[i].label); if (cur == o->choices[i].value) idx = i; }
         if (row_choice(id.c_str(), o->label, &idx, items, tag)) { set(key, o->choices[idx].value); ch = true; } break; }
     case OPT_FLOAT: case OPT_INT: {
-        float v = (float)atof(cur.c_str()); std::string t = o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%.2f", v);
-        if (!strcmp(key, "volume") || !strcmp(key, "rumble")) t = (int)v == 0 ? "Off" : fmt("%d%%", (int)lroundf(v));
-        if (!strcmp(key, "stick_deadzone")) t = fmt("%d%%", (int)(v * 100 / 32767));
-        if (row_slider(id.c_str(), o->label, &v, o->lo, o->hi, o->step, t.c_str(), tag)) { set(key, o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%g", roundf(v * 100) / 100)); ch = true; }
+        bool empty = o->empty_label && cur.empty();
+        float v = empty ? o->lo : (float)atof(cur.c_str()); std::string t = o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%.2f", v);
+        if (!strcmp(key, "volume") || !strcmp(key, "music_volume") || !strcmp(key, "fanfare_volume") || !strcmp(key, "ambience_volume") || !strcmp(key, "effects_volume") || !strcmp(key, "rumble")) t = (int)v == 0 ? "Off" : fmt("%d%%", (int)lroundf(v));
+        if (!strcmp(key, "stick_deadzone") || !strcmp(key, "stick_deadzone_right")) t = fmt("%d%%", (int)(v * 100 / 32767));
+        if (empty) t = o->empty_label;
+        if (row_slider(id.c_str(), o->label, &v, o->lo, o->hi, o->step, t.c_str(), tag)) {
+            set(key, o->empty_label && v <= o->lo ? "" : o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%g", roundf(v * 100) / 100)); ch = true; }
         break; }
     }
     if (o->help && *o->help) help_text(o->help);
@@ -136,7 +141,7 @@ static void apply_env(const IniFile& ini) {
     env("SWR_SYNC_SHADERS", ini.get("wait_for_shaders", "1") == "1");
     env("SWR_LOADING_60", ini.get("loading_60fps", "1") == "1");
     env("SWR_CUTSCENES_60FPS", ini.get("cutscenes_60fps", "1") == "1");
-    env("SWR_SKIP_CUTSCENES", ini.get("skip_cutscenes", "0") == "1");
+    env("SWR_SKIP_CUTSCENES", atoi(ini.get("skip_cutscenes", "0").c_str()) != 0);
 }
 
 // ---------------------------------------------------------------- D3D11
@@ -651,6 +656,7 @@ static void page_graphics() {
     draw_opt("sharpening");
     section("LIGHTING AND SHADOWS"); draw_opt("shadows"); draw_opt("shadow_resolution"); draw_opt("ambient_occlusion"); draw_opt("bloom_quality");
     section("TEXTURES"); draw_opt("anisotropy");
+    section("ACCESSIBILITY"); draw_opt("colour_filter"); draw_opt("brightness"); draw_opt("contrast"); draw_opt("flash_damping");
 }
 
 static void page_gameplay() {
@@ -782,6 +788,7 @@ static void page_cheats() {
 static void page_audio() {
     page_title("AUDIO", "");
     section("SOUND"); draw_opt("volume"); draw_opt("audio_channels"); draw_opt("audio_surround_downmix");
+    section("MIX"); draw_opt("music_volume"); draw_opt("fanfare_volume"); draw_opt("ambience_volume"); draw_opt("effects_volume");
 }
 
 static const char* const GAME_BUTTONS[17] = {"A", "B", "X", "Y", "Left stick click", "Right stick click", "L", "R", "ZL", "ZR", "+ (pause)", "- (map)",
@@ -889,6 +896,8 @@ static void page_controls() {
     }
     section("BUTTON ICONS");
     draw_opt("button_icons");
+    draw_opt("live_button_icons");
+    draw_opt("keyboard_icons");
     for (int i = 0; i < 3; i++) {
         const IconPack& k = ICON_PACKS[i];
         bool have = icon_pack_installed(i);
@@ -900,7 +909,7 @@ static void page_controls() {
     }
     help_text("Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start.");
     section("STICKS");
-    draw_opt("stick_deadzone"); draw_opt("stick_sensitivity"); draw_opt("stick_snapback"); draw_opt("dpad_movement");
+    draw_opt("stick_deadzone"); draw_opt("stick_sensitivity"); draw_opt("stick_deadzone_right"); draw_opt("stick_sensitivity_right"); draw_opt("stick_snapback"); draw_opt("dpad_movement");
     section("RUMBLE");
     draw_opt("rumble"); draw_opt("hd_rumble"); draw_opt("deck_trackpad_rumble");
 #ifdef _WIN32
@@ -908,6 +917,13 @@ static void page_controls() {
 #else
     if (row_button("##rt", "Test rumble", "PULSE")) { pads_rumble(atoi(get("rumble").c_str())); g_rumble_off = ImGui::GetTime() + 0.3; }
 #endif
+    section("HOLD TO TOGGLE");
+    { std::string l = get("toggle_buttons"); if (row_button_list("##tg", l)) set("toggle_buttons", l); }
+    help_text("On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it.");
+    section("AUTO-REPEAT");
+    { std::string l = get("auto_repeat_buttons"); if (row_button_list("##ar", l)) set("auto_repeat_buttons", l); }
+    draw_opt("auto_repeat_rate");
+    help_text("On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open (the game's pause menu, map or a dialog, or the in-game menu).");
     section("GAME BUTTONS");
     draw_opt("menu_buttons");
     help_text("Physical position on your controller \xE2\x86\x92 the button Metroid Dread receives. Applies in the game right away. Keyboard and sticks are unchanged.");
@@ -1056,6 +1072,7 @@ static void page_advanced() {
 #endif
     section("DIAGNOSTICS"); draw_opt("log"); draw_opt("diag"); draw_opt("profile");
     section("START-UP");
+    draw_opt("continue");
     { bool v = getb("skip_launcher"); if (row_bool("##skip", "Start the game directly (skip this screen)", &v)) set("skip_launcher", v ? "1" : "0");
 #ifdef _WIN32
       help_text("Hold Shift while starting the game to see this screen again."); }
@@ -1419,7 +1436,8 @@ extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const c
     IniFile ini; ini.load(P.ini);
     bool play = g_amd_test != 0;   // AMD test mode: straight into the game
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--play")) play = true;
-    bool skip = (play || ini.get("skip_launcher", "0") == "1") && !(GetAsyncKeyState(VK_SHIFT) & 0x8000);
+    const char* sl = settings_cli("skip_launcher");
+    bool skip = (play || (sl ? std::string(sl) : ini.get("skip_launcher", "0")) == "1") && !(GetAsyncKeyState(VK_SHIFT) & 0x8000);
     GameCheck g = check_installed();
     if (!g.code_ok || !g.data_ok) return 1;   // setup first, whatever was asked
     if (skip && !g_amd_test && code_needs_rebuild()) { g_rebuild_on_start = true; return 1; }   // never old game code: rebuild, then play
@@ -1680,7 +1698,8 @@ extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const c
     IniFile ini; ini.load(P.ini);
     bool play = g_amd_test != 0, launcher = false;   // AMD test mode: straight into the game
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--play")) play = true; if (!strcmp(argv[i], "--launcher")) launcher = true; }
-    bool skip = (play || ini.get("skip_launcher", "0") == "1") && !launcher;   // --launcher: the Play screen even when it is skipped
+    const char* sl = settings_cli("skip_launcher");
+    bool skip = (play || (sl ? std::string(sl) : ini.get("skip_launcher", "0")) == "1") && !launcher;   // --launcher: the Play screen even when it is skipped
     GameCheck g = check_installed();
     if (!g.code_ok || !g.data_ok) return 1;   // setup first, whatever was asked
     if (skip && !g_amd_test && code_needs_rebuild()) { g_rebuild_on_start = true; return 1; }   // never old game code: rebuild, then play

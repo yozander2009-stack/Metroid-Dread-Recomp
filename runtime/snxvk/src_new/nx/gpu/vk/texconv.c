@@ -38,7 +38,7 @@ static void tc_init(void) {
     VkShaderModuleCreateInfo mi = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = texconv_spv_size, .pCode = texconv_spv};
     VkShaderModule module;
-    if (!VK_OK(vkCreateShaderModule(g_vk.dev, &mi, NULL, &module)))
+    if (!VK_OK(vk_create_module(g_vk.dev, &mi, NULL, &module)))
         fatal("vulkan: cannot load the texture conversion shader");
     VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
                                       .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
