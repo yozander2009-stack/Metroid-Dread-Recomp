@@ -345,11 +345,15 @@ void snxvk_tick(int tick){   /* frontend loop, 60 Hz */
   if(!g_snxvk_on) return;
   if(tick%300==0) SNXR_SAVE(0); }   /* it writes after a quiet stretch */
 void snxvk_exit(void){ if(g_snxvk_on) SNXR_SAVE(1); }
+/* aspect=window wrote the game's base render size after the renderer started (loader.c): its resolution cap again */
+extern void snxv_swr_vk_res_recap(void);
+void snxvk_res_recap(void){ if(g_snxvk_on) snxv_swr_vk_res_recap(); }
 
 #else   /* built without the library: the option is ignored */
 void snxvk_ini_dyn_vi(const char* v){ (void)v; }
 void snxvk_ini(const char* v){ if(!strcmp(v,"vulkan_native")) WARN("renderer=vulkan_native: this build has no native Vulkan renderer (runtime/snxvk/libsnxvk.a): using OpenGL\n"); }
 void snxvk_gpu_init(void){}
+void snxvk_res_recap(void){}
 int snxvk_start(void){ return 0; }
 void snxvk_submit(const void* e, u32 n, u32 c, u32 i, u32 wi, u32 wv, u32 p){ (void)e;(void)n;(void)c;(void)i;(void)wi;(void)wv;(void)p; }
 void snxvk_kick(void){}

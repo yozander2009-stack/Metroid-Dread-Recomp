@@ -342,6 +342,9 @@ static int vic_story_video(const char* p){ return p && (strstr(p,"/video/prologu
 static int vic_pillarbox(u8** py, u8** puv, u32* pw, u32* ph, u32 sw, u32 sh){
   extern u32 g_vi_buf_w, g_vi_buf_h; if(!g_vi_buf_w || !g_vi_buf_h) return 0;
   float a=(float)g_vi_buf_w/(float)g_vi_buf_h, b=16.0f/9.0f, k= a>b? b/a : a/b;
+  /* aspect=window: a taller picture keeps the base's width, and the game already shows the video across that width with
+     bars above and below; a second box would shrink it (to 1/3 of the width in a 9:16 window). Only a wider one needs it */
+  { extern int g_aspect_window; if(g_aspect_window && a<b) return 0; }
   if(k>0.98f || sw<64 || sh<64) return 0;
   u32 iw=((u32)((float)sw*k+0.5f))&~1u, ih=((u32)((float)sh*k+0.5f))&~1u, ox=((sw-iw)/2)&~1u, oy=((sh-ih)/2)&~1u;
   u8 *ry=NULL, *ruv=NULL; vic_resample(*py,*puv,*pw,*ph,iw,ih,&ry,&ruv); if(!ry) return 0;

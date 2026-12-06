@@ -550,6 +550,7 @@ void backend_gl_swap(void){ if(vkp.on) vkp_swap(); else SwapBuffers(g_hdc); }
 int backend_gl_worker_current(void){ return g_wctx && wglMakeCurrent(g_hdc,g_wctx); }
 
 void backend_window_size(int* w, int* h){ *w=g_ww; *h=g_wh; }
+void backend_window_settle(void){}   /* the size is known once the window exists */
 
 void video_present_rgba(const u32* px, int w, int h, int stride){ extern void gpu_gl_present_cpu(const u32*,int,int,int); gpu_gl_present_cpu(px,w,h,stride); }
 
