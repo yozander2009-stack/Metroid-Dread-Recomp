@@ -153,7 +153,8 @@ void tab_content(int t) {
 #ifndef SWR_NO_SKIPCUT
             opt_row("skip_cutscenes");
 #endif
-            opt_row("fast_loading"); opt_row("fast_forward"); if (val("fast_forward") == "1") opt_row("fast_forward_speed");
+            opt_row("fast_loading"); opt_row("fast_forward"); if (val("fast_forward") == "1") { opt_row("fast_forward_speed"); opt_row("fast_forward_hold"); }
+            opt_row("game_speed");
             { static int seen = -100, nseeds; if (g_frames - seen > 30) { amiibo_rescan(); nseeds = rando_scan(); } seen = g_frames;   // re-read the folders each time the menu opens
                 if (nseeds > 0) {   // Randovania: the seed is applied when the game starts, so a change here takes a restart
                     section("RANDOVANIA");

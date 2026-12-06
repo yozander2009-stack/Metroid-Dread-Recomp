@@ -650,7 +650,8 @@ static void page_gameplay() {
     draw_opt("skip_cutscenes");
 #endif
    
-    draw_opt("fast_loading"); draw_opt("fast_forward"); if (getb("fast_forward")) draw_opt("fast_forward_speed");
+    draw_opt("fast_loading"); draw_opt("fast_forward"); if (getb("fast_forward")) { draw_opt("fast_forward_speed"); draw_opt("fast_forward_hold"); }
+    draw_opt("game_speed");
 }
 
 // ---------------------------------------------------------------- cheats (fe.h). The runtime's cheats.c parses the files, so the
