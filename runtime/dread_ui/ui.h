@@ -44,6 +44,9 @@ private:
     unsigned long long prev = 0; int dir = 0, pdir = 0, ppage = 0; double next_rep = 0, next_page = 0, reset_t0 = 0;
     bool pm_chord = false;   // + and - were held together: no action from them (the reset gesture)
 };
+// Confirm and Back are the game's own (one layout for the game and both menus): the positions that do A and B in the
+// game's menus, from controller_map and menu_buttons=swap. Previous / next / play bound to one of them are unbound (-1)
+void nav_game_layout(int b[NAV_COUNT], int menu_swap, const char* controller_map);
 std::string bindings_to_string(const int b[NAV_COUNT]);
 bool bindings_from_string(const char* s, int b[NAV_COUNT]);
 
