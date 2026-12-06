@@ -54,6 +54,7 @@ using namespace ui;
 void ov_hold_test_draw(float W, float H, const char* text, int btn, float frac);
 void osk_input_was_pad(bool pad); void osk_frame_begin(); int osk_field(const char* label, char* buf, int cap, int filter, bool open, bool hud);
 void osk_nav(bool up, bool down, bool left, bool right, const bool act[ui::NAV_COUNT], int page, int face); void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
+bool osk_open();   // osk.cpp (global)
 namespace fe {
 
 // ---------------------------------------------------------------- state
@@ -70,6 +71,7 @@ enum Page { PG_SETUP, PG_PLAY, PG_DISPLAY, PG_GRAPHICS, PG_GAMEPLAY, PG_AUDIO, P
 static const char* const PAGE_NAMES[PG_COUNT] = {"SETUP", "PLAY", "DISPLAY", "GRAPHICS", "GAMEPLAY", "AUDIO", "CONTROLS", "MODS", "CHEATS", "ADVANCED", "CREDITS"};
 static Page g_page = PG_PLAY; static bool g_page_changed = true;
 static Nav g_nav; static PadState g_pad; static PromptStyle g_prompts = PROMPT_AUTO;
+static int g_rs_ry;   // the right stick's up/down this frame (0 in the background)
 static std::string get(const char* k);
 // the prompts' style: the icons the game will show (as prompts.c / svc_fs.c icon_pack_apply pick them), so the Play
 // screen, the in-game menu and the game look alike. Without live icons the Xbox / PlayStation ones need their icon pack
@@ -1332,6 +1334,7 @@ static void handle_nav() {
     if (g_nav.reset_hold(now, phys)) { set("launcher_bindings", bindings_to_string(g_nav.bind)); set("launcher_nav", "1"); flash("Menu buttons reset to the defaults"); }
     nav_game_layout(g_nav.bind, get("menu_buttons") == "swap", get("controller_map").c_str());   // confirm / back: the game's, as in the in-game menu
     g_nav.update(phys, fg ? g_pad.lx : 0, fg ? g_pad.ly : 0, now);
+    g_rs_ry = fg && g_nav.enabled ? g_pad.ry : 0;
     g_nav.feed_imgui(io);
     g_row.pad_left = g_nav.left || ImGui::IsKeyPressed(ImGuiKey_LeftArrow);
     g_row.pad_right = g_nav.right || ImGui::IsKeyPressed(ImGuiKey_RightArrow);
@@ -1680,6 +1683,7 @@ extern "C" int fe_run(void* hwnd) {
         handle_nav();
         frame(); osk_test();
         nav_after(g_nav.down ? 1 : g_nav.up ? -1 : 0, g_nav.left, g_nav.right, g_nav.page);
+        if (!osk_open()) nav_scroll(nav_stick_scroll(g_rs_ry, ImGui::GetIO().DeltaTime));   // the right stick scrolls the pane
         ImGui::Render();
         const float clear[4] = {0.015f, 0.027f, 0.05f, 1};
         g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr); g_ctx->ClearRenderTargetView(g_rtv, clear);
@@ -1704,6 +1708,7 @@ extern "C" int fe_run(void* hwnd) {
 // ---------------------------------------------------------------- Linux host (backend_x11.c backend_frontend)
 // An X11 window with an OpenGL 3 context for ImGui's OpenGL3 renderer, input fed to ImGui here. On Play it closes and
 // fe_run returns: the game then opens its own window and GL context (video_init), as on Windows after Direct3D.
+bool osk_open();   // osk.cpp (global)
 namespace fe {
 static Display* x_dpy; static Window x_win; static GLXContext x_ctx; static Atom x_wm_delete, x_state, x_fs; static int x_fs_on, x_w = 1280, x_h = 800;
 
@@ -1908,6 +1913,7 @@ extern "C" int fe_run(void*) {
         handle_nav();
         frame(); osk_test();
         nav_after(g_nav.down ? 1 : g_nav.up ? -1 : 0, g_nav.left, g_nav.right, g_nav.page);
+        if (!osk_open()) nav_scroll(nav_stick_scroll(g_rs_ry, ImGui::GetIO().DeltaTime));   // the right stick scrolls the pane
         ImGui::Render();
         glViewport(0, 0, x_w, x_h); glClearColor(0.015f, 0.027f, 0.05f, 1); glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

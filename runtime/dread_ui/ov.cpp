@@ -762,6 +762,8 @@ extern "C" int ov_wndproc(void* h, unsigned m, unsigned long long w, long long l
 #endif
 
 // ---------------------------------------------------------------- main thread (video_poll)
+static volatile int g_rs_ry;   // the right stick's up/down (backends, input thread), for nav_scroll on the GL thread
+extern "C" void ov_pad_rs(int ry) { g_rs_ry = ry; }
 extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     double now = now_s();
     bool toggle = false;
@@ -935,6 +937,7 @@ static bool ov_begin(int w, int h, bool vk) {
     if (pg_paged(g_tab) && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) g_pg_step = io.KeyShift ? -1 : 1;   // keyboard: Tab / Shift+Tab
     draw_menu((float)w, (float)h, ImGui::GetTime());
     if (!g_rev.active) nav_after(down ? 1 : up ? -1 : 0, left, right, page);   // the controller (keyboard arrows use ImGui's own nav)
+    if (!g_rev.active && !osk_open()) nav_scroll(nav_stick_scroll(g_rs_ry, io.DeltaTime));   // the right stick scrolls the pane
     osk_draw((float)w, (float)h, osk_prompts);
     draw_notices((float)w, (float)h);
     ImGui::Render();
