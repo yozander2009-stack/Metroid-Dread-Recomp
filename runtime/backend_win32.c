@@ -12,6 +12,7 @@
 #include <mmsystem.h>  /* timeBeginPeriod (windows.h leaves it out with WIN32_LEAN_AND_MEAN) */
 
 static HWND g_hwnd; static HDC g_hdc; static HGLRC g_ctx, g_wctx;
+static volatile int g_app_active=1;   /* WM_ACTIVATEAPP: the in-game menu takes the controller only while the window is active */
 static HWND g_glwnd; static int g_want_vk;   /* renderer=vulkan: GL renders on the hidden g_glwnd, Vulkan presents on g_hwnd */
 static volatile int g_ww=1280, g_wh=720; static u64 keys_held,keys_tapped;static int test_tap_sample; static int g_fullscreen=0, g_want_fs=1;
 static WINDOWPLACEMENT g_wp={sizeof(WINDOWPLACEMENT)};
@@ -49,8 +50,15 @@ static void backend_status_win(const char* s){ if(!g_hwnd) return; char* c=NULL;
 void backend_ff_status(int on, int speed){ if(g_hwnd) PostMessageA(g_hwnd,WM_APP+9,(WPARAM)on,(LPARAM)speed); }
 int video_has_gl(void){ return 1; }
 
+int g_crash_report_wanted;   /* the player chose to report the crash: fatal() starts --crash-report after the log is written (main.c) */
 void win_fatal_box(const char* msg){ extern int g_amd_test; if(g_amd_test || getenv("SWR_TEST_SCRIPT") || getenv("SWR_NO_FATAL_BOX")) return;   /* test runs: the game closes by itself (the .log has the message) */
-  MessageBoxA(g_hwnd,msg,"Metroid Dread",MB_OK|MB_ICONERROR); }
+#ifdef SWR_HAVE_FRONTEND
+  char m[4700]; snprintf(m,sizeof m,"%s\n\nPlease report it on GitHub so it can be fixed.\n\nYes: the logs are packed into a zip, its folder opens, and a new GitHub issue opens in your browser with what is known filled in; drag the zip into it.\nNo: just close the game.",msg);
+  if(MessageBoxA(g_hwnd,m,"Metroid Dread - the game stopped",MB_YESNO|MB_ICONERROR|MB_SETFOREGROUND)==IDYES) g_crash_report_wanted=1;
+#else
+  MessageBoxA(g_hwnd,msg,"Metroid Dread",MB_OK|MB_ICONERROR);
+#endif
+}
 
 /* 1 when the game's graphics card is an AMD Radeon (PCI vendor 1002; the GPU, not the CPU): the main display is on an
    AMD card and no NVIDIA card is in the PC (a Ryzen CPU's built-in Radeon next to a GeForce, as in hybrid laptops, is
@@ -353,7 +361,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
     keys_held|=keymap(w);if(test_tap_sample)keys_tapped|=keymap(w); return 0;
   case WM_SYSKEYUP: case WM_KEYUP: keys_held&=~keymap(w); return 0;
   case WM_ACTIVATEAPP: { extern volatile int g_rumble_mute;   /* in the background the pad stays still (#93) */
-      if(w) InterlockedAnd((volatile LONG*)&g_rumble_mute,~1); else InterlockedOr((volatile LONG*)&g_rumble_mute,1); }
+      if(w) InterlockedAnd((volatile LONG*)&g_rumble_mute,~1); else InterlockedOr((volatile LONG*)&g_rumble_mute,1);
+      g_app_active=w?1:0; }
     return DefWindowProcA(h,m,w,l);
   case WM_KILLFOCUS: keys_held=0;keys_tapped=0; InterlockedExchange(&g_mbtn,0); InterlockedExchange(&g_mtap,0); InterlockedExchange(&g_aim_on,0); ClipCursor(NULL); ReleaseCapture(); return 0;
   case WM_APP+8: { char t[300]; if(w) snprintf(t,sizeof t,"%s  |  RECORDING (F7 to stop)",g_title); else snprintf(t,sizeof t,"%s  |  Video saved in the recordings folder",g_title); SetWindowTextA(h,t); return 0; }
@@ -380,7 +389,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
         else if(g_opt_mouse_toggle? g_aim_on : down){ RECT c; GetClientRect(h,&c); MapWindowPoints(h,NULL,(POINT*)&c,2); ClipCursor(&c); }   /* aiming: the cursor stays in */
         else ClipCursor(NULL); }
       return (m==WM_XBUTTONDOWN||m==WM_XBUTTONUP)? TRUE : 0; }
-  case WM_SETCURSOR: if(LOWORD(l)==HTCLIENT && ov_is_open()){ SetCursor(LoadCursor(NULL,IDC_ARROW)); return TRUE; }
+  case WM_SETCURSOR: { extern int ov_wants_cursor(void); if(LOWORD(l)==HTCLIENT && ov_wants_cursor()){ SetCursor(LoadCursor(NULL,IDC_ARROW)); return TRUE; } }
     { extern int g_opt_mouse_aim; if(g_opt_mouse_aim && LOWORD(l)==HTCLIENT){ SetCursor(NULL); return TRUE; } }   /* free aim: no cursor over the game */
     if(g_fullscreen && LOWORD(l)==HTCLIENT){ SetCursor(NULL); return TRUE; } break;
   }
@@ -672,9 +681,10 @@ void video_poll(void){
     while(*p){ u64 t=strtoull(p,(char**)&p,10); if(*p!=':') break; p++; u64 m=strtoull(p,(char**)&p,16); if(el>=t && el<t+300){ b|=m; if(m&(1ull<<16))lx=-32767; if(m&(1ull<<18))lx=32767; if(m&(1ull<<17))ly=32767; if(m&(1ull<<19))ly=-32767; if(m&(1ull<<20))rx=-32767; if(m&(1ull<<22))rx=32767; if(m&(1ull<<21))ry=32767; if(m&(1ull<<23))ry=-32767; } if(*p==',') p++; } }
   test_input_apply(&b,&lx,&ly,&rx,&ry);
   { extern u64 swr_menu_buttons(u64); b=swr_menu_buttons(b); }   /* menu_buttons=swap (main.c), after the test replay like a player's own presses */
-  { extern volatile u64 g_cheat_keys; g_cheat_keys=b; }   /* cheats.c keypress conditions */
   if(test_replay){ phys=b; plx=lx; ply=ly; }   /* tests drive the menu with the replayed buttons */
   { extern int ov_pad(unsigned long long phys, int lx, int ly);   /* dread_ui/ov.cpp: 1 = the menu has the controller */
+    if(!g_app_active && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
+    { extern void ov_pad_rs(int ry); ov_pad_rs(g_app_active || test_replay ? ry : 0); }   /* the right stick scrolls the menu's panes */
     if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; } }
   if(!ov_is_open()) mouse_apply(&b,&lx,&ly);
   else { InterlockedExchange(&g_mtap,0); InterlockedExchange(&g_mdx,0); InterlockedExchange(&g_mdy,0); }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
@@ -696,7 +706,11 @@ void video_poll(void){
       if(xset && g_xpad>=0){ XVIB v={ulo,uhi}; xset((DWORD)g_xpad,&v); } } }
   { static int reg; if(!reg && sdl_ok){ reg=1; extern void rumble_stop_all(void); atexit(rumble_stop_all); } }
   { extern u64 skip_hold_filter(u64); if(!ov_is_open()) b=skip_hold_filter(b); }   /* main.c: hold - to skip a cutscene */
+  { extern unsigned long long ov_hold_filter(unsigned long long); b=ov_hold_filter(b); }   /* dread_ui/ov.cpp: a plugin's "hold (-) to accept" takes its button */
+  { extern int plugins_input(PadState*);   /* plugin/plugin.c: code mods filter or take the input (a chat line open) */
+    PadState t={b,lx,ly,rx,ry,0,0,0}; if(plugins_input(&t)){ b=0; lx=ly=rx=ry=0; } else { b=t.buttons; lx=t.lx; ly=t.ly; rx=t.rx; ry=t.ry; } }
   g_pad.buttons=b; g_pad.lx=lx; g_pad.ly=ly; g_pad.rx=rx; g_pad.ry=ry;
+  { extern volatile u64 g_cheat_keys; g_cheat_keys=b; }   /* cheats.c keypress conditions: the buttons the game gets, after every filter (menu, plugins, a window in the background) */
 }
 
 /* Every pad's motors off, now and for good: the game is closing (normal exit, a fatal error, a crash, atexit). A pad
@@ -756,3 +770,6 @@ void frontend_frame(void){
 }
 
 int backend_glq_ok(void){ return 1; }   /* GL calls go through glq */
+
+/* plugin API window_focused (plugin.c): the app is active (WM_ACTIVATEAPP) */
+int backend_window_focused(void){ return g_app_active; }

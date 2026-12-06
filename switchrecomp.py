@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 import nxloader, codegen, metroid_perf
 
 RT = os.path.join(HERE, 'runtime')
-RUNTIME_SRC = ['plat', 'mem', 'kernel', 'ipc', 'svc_core', 'svc_hid', 'svc_fs', 'svc_vi', 'nvdrv', 'gpu', 'gpu_engines',
+RUNTIME_SRC = ['plat', 'mem', 'kernel', 'ipc', 'svc_core', 'svc_hid', 'svc_fs', 'svc_vi', 'nvdrv', 'gpu', 'gpu_engines', 'plugin/plugin',
                'gpu_3d', 'loader', 'main', 'audio', 'svc_launcher', 'cheats', 'rumble_hd', 'amiibo', 'prompts']
 ABI = 1
 # portable compilers next to us: tcc\, the GCC package (gcc\), w64devkit
@@ -266,6 +266,15 @@ def runtime_path(target_win, backend):
                                                            '.exe' if target_win else ''))
 
 
+def crt_has(cc, sym):
+    """True if the compiler's UCRT import library defines sym (newer mingw-w64 has __intrinsic_setjmpex itself)."""
+    lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(cc))), 'x86_64-w64-mingw32', 'lib', 'libucrt.a')
+    try:
+        with open(lib, 'rb') as f: return sym in f.read()
+    except OSError:
+        return False
+
+
 def build_runtime(cc, out, target_win, backend, say, opt='2'):
     if is_tcc(cc):
         # bcn, SPIRV-Cross and OpenH264 are C++
@@ -302,12 +311,12 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     # Metroid Dread front end + in-game menu (Dear ImGui, runtime/dread_ui); prebuilt by work-profiler/build_imgui.py
     imgui = os.path.join(RT, 'imgui', 'libimgui.a')
     frontend = os.path.isfile(imgui) and target_win and backend == 'win32' and not os.environ.get('SWR_NO_FRONTEND')
-    if frontend: srcs += [os.path.join(RT, 'dread_ui', f) for f in ('ui.cpp', 'fe.cpp', 'fe_sys.cpp', 'fe_steam.cpp', 'fe_update.cpp', 'ov.cpp')]
+    if frontend: srcs += [os.path.join(RT, 'dread_ui', f) for f in ('ui.cpp', 'fe.cpp', 'fe_sys.cpp', 'fe_steam.cpp', 'fe_update.cpp', 'fe_mods.cpp', 'ov.cpp', 'osk.cpp')]
     # Linux (X11): the in-game menu from ImGui's sources (runtime/imgui/src, copied there by build_imgui.py), no Play screen
     overlay = not frontend and backend == 'x11' and os.path.isfile(os.path.join(RT, 'imgui', 'src', 'imgui.cpp')) and not os.environ.get('SWR_NO_FRONTEND')
     # and the Play screen / setup in its own X11 window (fe.cpp + fe_sys_linux.cpp); SWR_NO_LINUX_FRONTEND=1 leaves it out
     lx_frontend = overlay and not os.environ.get('SWR_NO_LINUX_FRONTEND')
-    if overlay: srcs += [os.path.join(RT, 'dread_ui', f) for f in ('ui.cpp', 'ov.cpp') + (('fe.cpp', 'fe_sys_linux.cpp', 'fe_steam.cpp', 'fe_update_linux.cpp') if lx_frontend else ('stub_fe.c',))] + [os.path.join(RT, 'imgui', 'src', f) for f in ('imgui.cpp', 'imgui_draw.cpp', 'imgui_tables.cpp', 'imgui_widgets.cpp', 'imgui_impl_opengl3.cpp')]
+    if overlay: srcs += [os.path.join(RT, 'dread_ui', f) for f in ('ui.cpp', 'ov.cpp', 'osk.cpp') + (('fe.cpp', 'fe_sys_linux.cpp', 'fe_steam.cpp', 'fe_update_linux.cpp', 'fe_mods.cpp') if lx_frontend else ('stub_fe.c',))] + [os.path.join(RT, 'imgui', 'src', f) for f in ('imgui.cpp', 'imgui_draw.cpp', 'imgui_tables.cpp', 'imgui_widgets.cpp', 'imgui_impl_opengl3.cpp')]
     elif gl and not frontend: srcs += [os.path.join(RT, 'dread_ui', 'stub.c')]
     # renderer=vulkan_native: ScarletNX's GPU front end + Vulkan renderer (GPL-3.0), prebuilt by work-profiler/build_snxvk.py
     snxvk = os.path.join(RT, 'snxvk', 'libsnxvk_new.a')   # ScarletNX main 112db409 (work-profiler/build_snxvk2.py)
@@ -324,14 +333,17 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
         tag = os.path.basename(snxvk)[len('libsnxvk_'):].split('.')[0].replace('_nodlss', '').replace('_linux', '')
         acc = os.path.join(RT, 'snxvk', 'src_' + tag, 'nx', 'gpu', 'vk', 'swr_settings.c')
         if os.path.isfile(acc) and 'swr_r_start' in open(acc, encoding='utf-8', errors='replace').read(): cmd += ['-DSWR_SNXVK_V2']
-    if frontend: cmd += ['-DSWR_HAVE_FRONTEND', '-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS', '-I', os.path.join(RT, 'imgui'), imgui]
-    if overlay: cmd += ['-DSWR_HAVE_OVERLAY', '-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS', '-I', os.path.join(RT, 'imgui')]
+    # IM_ASSERT off, as in libimgui.a (work-profiler/build_imgui.py): a failed ImGui check must never show players a CRT dialog
+    if frontend: cmd += ['-DSWR_HAVE_FRONTEND', '-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS', '-DIM_ASSERT(_EXPR)=((void)0)', '-I', os.path.join(RT, 'imgui'), imgui]
+    if overlay: cmd += ['-DSWR_HAVE_OVERLAY', '-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS', '-DIM_ASSERT(_EXPR)=((void)0)', '-I', os.path.join(RT, 'imgui')]
     if overlay and lx_frontend: cmd += ['-DSWR_HAVE_FRONTEND']
     if spvc: cmd += [spvc]
     if h264: cmd += [os.path.join(oh, 'libdecoder.a'), os.path.join(oh, 'libcommon.a')]
     if vp9:
         cmd += [os.path.join(vp, 'libvpx.a')]
-        if target_win: cmd += ['-Wl,--defsym,__intrinsic_setjmpex=_setjmpex']   # libvpx's UCRT setjmp entry is the MSVCRT setjmpex entry.
+        if target_win:   # libvpx was built against another CRT's setjmp entries: alias the ones this CRT lacks
+            if not crt_has(cc, b'__intrinsic_setjmpex'): cmd += ['-Wl,--defsym,__intrinsic_setjmpex=_setjmpex']
+            if not crt_has(cc, b'\x00_setjmp\x00'): cmd += ['-Wl,--defsym,_setjmp=__intrinsic_setjmpex']   # same (jmp_buf, frame) entry on x64
     if spvc or h264 or snxvk or frontend or overlay:
         # static on Linux too, so the runtime doesn't depend on the libstdc++ version of the distro
         cmd += ['-lstdc++'] if target_win else ['-Wl,-Bstatic', '-lstdc++', '-Wl,-Bdynamic', '-static-libgcc']

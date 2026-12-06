@@ -86,6 +86,7 @@ void fatal(const char* fmt, ...){
 #endif
   log_flush(); fflush(NULL);
   { extern void amd_test_report(void); amd_test_report(); }   /* AMD test mode: the report (main.c) */
+  { extern void crash_report_launch(void); crash_report_launch(); }   /* the player chose to report it (win_fatal_box) */
   _exit(1);
 }
 

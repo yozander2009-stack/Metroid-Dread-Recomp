@@ -33,6 +33,7 @@ int g_opt_live_icons;   /* [Input] live_button_icons */
 int g_opt_kb_icons=1;
 static volatile int g_kb_last;   /* 1 = the keyboard or mouse sent input last, 0 = a controller (or nothing yet) */
 void prompts_input_seen(int kb){ g_kb_last= kb!=0; }   /* the backends' video_poll */
+int prompts_kb_last(void){ return g_kb_last; }   /* dread_ui/ov.cpp: hold prompts show the key */
 extern char g_opt_kb_map[];
 extern char g_opt_button_icons[], g_opt_pad_map[];
 extern int backend_pad_family_live(void);   /* 0 none, 1 Xbox or other, 2 DualShock 4, 3 DualSense, 4 Switch */
@@ -435,6 +436,13 @@ static int pack_auto(void){
     const char* m=strstr(F.atlas,"mods/"); char mod[80]=""; if(m){ m+=5; size_t l=strcspn(m,"/\\"); if(l<60) snprintf(mod,sizeof mod," (mod %.*s)",(int)l,m); }
     LOG("button icons: the game draws its prompts from %s%s, not from the icon pack: the runtime draws the %s icons\n",b,mod,g_icon_pack_choice); }
   return 1; }
+/* the family of the controller icons the game shows now (0 Nintendo, 1 Xbox, 2 PlayStation), for the in-game menu's
+   prompts (dread_ui/ov.cpp): live icons follow button_icons and the pad, else the icon pack applied at start, else the
+   game's own. Any thread (reads only) */
+int prompts_game_family(void){
+  if(g_opt_live_icons){ int last=g_last_family; return prompts_family(g_opt_button_icons,backend_pad_family_live(),&last); }
+  if(g_icon_pack_choice[0]){ int last=FAM_NINTENDO; return prompts_family(g_icon_pack_choice,0,&last); }
+  return FAM_NINTENDO; }
 /* main.c frametimer_poll, once a frame: cheap until something changes */
 void prompts_tick(void){
   int kb= g_opt_kb_icons && g_kb_last, pk=pack_auto(), on= g_opt_live_icons || kb || pk;   /* keyboard keys (#94) also without live icons */

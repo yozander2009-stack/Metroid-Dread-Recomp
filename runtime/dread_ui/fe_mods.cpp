@@ -1,0 +1,419 @@
+// Front end: a mod's own manifest (<data>/mods/<folder>/mod.json) and what the MODS page does with it.
+//
+//   "repo": "owner/name"            its GitHub repository: update check, What's New, About, Found a bug?
+//   "asset": "Mod-{version}.zip"    the release file to install ({version} = the tag without a leading v)
+//   "changelog": "CHANGELOG.md"     path in the repository (raw.githubusercontent.com/<repo>/HEAD/<path>); else the release notes
+//   "keep": ["settings.ini", ...]   never replaced by an update (settings.ini and *.log are always kept)
+//   "logs": ["mymod*.log"]          packed by Found a bug? with the game's own logs
+//   "options": [{"key","type":"bool|choice|text","label","help","default","choices":[...]}]   written to <mod>/settings.ini
+//   "author", "license", "description", "title", "version"
+//
+// The update check asks GitHub's API for the repository's latest release once per folder per run (an unauthenticated
+// client gets 60 requests an hour). Installing downloads the asset, unpacks it in the temp folder, checks that it is a
+// mod (mod.json at its root or inside one top folder), then copies it over the mod's folder. The front end runs before
+// the game, so the mod's plugin DLLs are not loaded by this process; on Windows a file another running copy of the game
+// holds is found before anything is replaced. Files the previous update installed and the new one no longer has are
+// removed (.mod_files lists them), so an old plugin DLL is not loaded next to its replacement.
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+#include "fe.h"
+#include <cstdio>
+#include <cstring>
+#include <cctype>
+#include <algorithm>
+#include <filesystem>
+#include <mutex>
+#include <thread>
+#include <chrono>
+
+namespace fs = std::filesystem;
+
+namespace fe {
+
+const char* const RECOMP_REPO = "anarqz/Metroid-Dread-Recomp";
+
+std::string url_encode(const std::string& s) {
+    std::string o; char b[4];
+    for (unsigned char c : s) { if (isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~') o += (char)c; else { snprintf(b, sizeof b, "%%%02X", c); o += b; } }
+    return o;
+}
+
+// ---------------------------------------------------------------- a small JSON reader (mod.json, GitHub's release answer)
+struct Json {
+    enum T { NUL, BOOL, NUM, STR, ARR, OBJ } t = NUL;
+    std::string s; double n = 0; bool b = false; std::vector<Json> a; std::vector<std::pair<std::string, Json>> o;
+    const Json& operator[](const char* k) const { static Json none; if (t == OBJ) for (auto& kv : o) if (kv.first == k) return kv.second; return none; }
+    std::string str(const char* def = "") const { return t == STR ? s : t == NUM ? (n == (long long)n ? std::to_string((long long)n) : std::to_string(n)) : t == BOOL ? (b ? "1" : "0") : std::string(def); }
+};
+struct JsonParser {
+    const char* p; const char* e; int depth = 0;
+    void ws() { while (p < e && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) p++; }
+    static void utf8_put(std::string& o, unsigned c) {
+        if (c < 0x80) o += (char)c; else if (c < 0x800) { o += (char)(0xC0 | c >> 6); o += (char)(0x80 | (c & 63)); }
+        else if (c < 0x10000) { o += (char)(0xE0 | c >> 12); o += (char)(0x80 | (c >> 6 & 63)); o += (char)(0x80 | (c & 63)); }
+        else { o += (char)(0xF0 | c >> 18); o += (char)(0x80 | (c >> 12 & 63)); o += (char)(0x80 | (c >> 6 & 63)); o += (char)(0x80 | (c & 63)); }
+    }
+    bool hex4(unsigned& v) { if (e - p < 4) return false; v = 0; for (int i = 0; i < 4; i++) { char c = *p++; v <<= 4; if (c >= '0' && c <= '9') v |= c - '0'; else if (c >= 'a' && c <= 'f') v |= c - 'a' + 10; else if (c >= 'A' && c <= 'F') v |= c - 'A' + 10; else return false; } return true; }
+    bool string(std::string& o) {
+        if (p >= e || *p != '"') return false; p++;
+        while (p < e && *p != '"') {
+            if (*p != '\\') { o += *p++; continue; }
+            if (++p >= e) return false; char c = *p++;
+            switch (c) { case 'n': o += '\n'; break; case 't': o += '\t'; break; case 'r': o += '\r'; break; case 'b': o += '\b'; break; case 'f': o += '\f'; break;
+                case 'u': { unsigned v; if (!hex4(v)) return false;
+                    if (v >= 0xD800 && v < 0xDC00 && e - p >= 6 && p[0] == '\\' && p[1] == 'u') { p += 2; unsigned w; if (!hex4(w)) return false; v = 0x10000 + ((v - 0xD800) << 10) + (w - 0xDC00); }
+                    utf8_put(o, v); break; }
+                default: o += c; }
+        }
+        if (p >= e) return false; p++; return true;
+    }
+    bool value(Json& v) {
+        ws(); if (p >= e || ++depth > 64) return false;
+        bool ok = true;
+        if (*p == '{') { v.t = Json::OBJ; p++; ws(); if (p < e && *p == '}') p++;
+            else for (;;) { ws(); std::string k; if (!string(k)) { ok = false; break; } ws(); if (p >= e || *p != ':') { ok = false; break; } p++;
+                Json x; if (!value(x)) { ok = false; break; } v.o.emplace_back(k, std::move(x)); ws();
+                if (p < e && *p == ',') { p++; continue; } if (p < e && *p == '}') { p++; break; } ok = false; break; } }
+        else if (*p == '[') { v.t = Json::ARR; p++; ws(); if (p < e && *p == ']') p++;
+            else for (;;) { Json x; if (!value(x)) { ok = false; break; } v.a.push_back(std::move(x)); ws();
+                if (p < e && *p == ',') { p++; continue; } if (p < e && *p == ']') { p++; break; } ok = false; break; } }
+        else if (*p == '"') { v.t = Json::STR; ok = string(v.s); }
+        else if (!strncmp(p, "true", std::min<size_t>(4, e - p)) && e - p >= 4) { v.t = Json::BOOL; v.b = true; p += 4; }
+        else if (!strncmp(p, "false", std::min<size_t>(5, e - p)) && e - p >= 5) { v.t = Json::BOOL; p += 5; }
+        else if (!strncmp(p, "null", std::min<size_t>(4, e - p)) && e - p >= 4) { p += 4; }
+        else { char* q; std::string num(p, std::min<size_t>(64, e - p)); v.n = strtod(num.c_str(), &q); if (q == num.c_str()) ok = false; else { v.t = Json::NUM; p += q - num.c_str(); } }
+        depth--; return ok;
+    }
+};
+static bool json_parse(const std::string& s, Json& out) {
+    JsonParser jp{s.data(), s.data() + s.size()};
+    if (s.size() >= 3 && (unsigned char)s[0] == 0xEF && (unsigned char)s[1] == 0xBB && (unsigned char)s[2] == 0xBF) jp.p += 3;   // a BOM (Notepad)
+    return jp.value(out);
+}
+
+// ---------------------------------------------------------------- manifest
+static fs::path fsp(const std::string& s) { return fs::u8path(s); }
+static std::string fss(const fs::path& p) { return p.u8string(); }
+static std::string lower(std::string s) { for (auto& c : s) c = (char)tolower((unsigned char)c); return s; }
+static std::string slashes(std::string s) { for (auto& c : s) if (c == '\\') c = '/'; return s; }
+static bool wild(const char* pat, const char* s) {   // * and ?, case ignored
+    if (!*pat) return !*s;
+    if (*pat == '*') { for (const char* t = s;; t++) { if (wild(pat + 1, t)) return true; if (!*t) return false; } }
+    return *s && (*pat == '?' || tolower((unsigned char)*pat) == tolower((unsigned char)*s)) && wild(pat + 1, s + 1);
+}
+static bool matches(const std::vector<std::string>& pats, const std::string& rel) {   // a pattern with a / matches the path, else the file name
+    std::string r = slashes(rel), base = r.substr(r.find_last_of('/') + 1);
+    for (auto& p : pats) { std::string q = slashes(p); if (wild(q.c_str(), q.find('/') != std::string::npos ? r.c_str() : base.c_str())) return true; }
+    return false;
+}
+static bool repo_ok(const std::string& r) {   // owner/name: GitHub's characters only (it goes into URLs)
+    size_t s = r.find('/'); if (s == std::string::npos || s == 0 || s + 1 >= r.size() || r.find('/', s + 1) != std::string::npos) return false;
+    for (char c : r) if (!(isalnum((unsigned char)c) || c == '-' || c == '_' || c == '.' || c == '/')) return false;
+    return r.find("..") == std::string::npos;
+}
+
+// the hook points the installed mods declare, as setup.ok "hooks" records those woven into the game code
+// (dread/plugin_hooks.py fingerprint): "mod/name:kind@ADDR;" per hook, mods sorted, hooks in file order. Only these make
+// the game code stale: a mod's other mod.json changes (version, options, text) need no rebuild.
+static std::string fp_part(const std::string& s) {   // one '_' per character outside [A-Za-z0-9_.-], as Python's: so per UTF-8 sequence, not per byte
+    std::string o;
+    for (unsigned char c : s) { if ((c & 0xC0) == 0x80) continue; o += (c < 128 && (isalnum(c) || c == '_' || c == '-' || c == '.')) ? (char)c : '_'; }
+    return o;
+}
+std::string mod_hooks_fingerprint() {
+    std::vector<std::string> names; for (auto& m : mods_list()) names.push_back(m.name);
+    std::sort(names.begin(), names.end());
+    std::string out;
+    for (auto& n : names) {
+        std::string t = read_text(join(join(mods_dir(), n), "mod.json"));
+        if (t.find("\"hooks\"") == std::string::npos) continue;
+        Json j; if (!json_parse(t, j) || j.t != Json::OBJ) { out += fp_part(n) + "/!;"; continue; }   // setup will say what is wrong
+        const Json& hs = j["hooks"]; if (hs.t != Json::ARR) continue;
+        for (auto& h : hs.a) {
+            std::string kind = h["kind"].t == Json::STR ? h["kind"].s : "label";
+            unsigned long long at = h["at"].t == Json::STR ? strtoull(h["at"].s.c_str(), nullptr, 16) : h["at"].t == Json::NUM ? (unsigned long long)h["at"].n : 0;
+            char a[24]; snprintf(a, sizeof a, "%llX", at);
+            out += fp_part(n) + "/" + fp_part(h["name"].s) + ":" + kind + "@" + a + ";";
+        }
+    }
+    return out;
+}
+
+ModInfo mod_info(const std::string& folder) {
+    ModInfo m; m.folder = folder; m.dir = join(mods_dir(), folder); m.title = folder;
+    std::string t = read_text(join(m.dir, "mod.json")); Json j;
+    if (t.empty() || !json_parse(t, j) || j.t != Json::OBJ) return m;
+    m.manifest = true;
+    auto s = [&](const char* k, std::string& out) { if (j[k].t == Json::STR && !j[k].s.empty()) out = j[k].s; };
+    s("title", m.title); s("version", m.version); s("description", m.description); s("author", m.author); s("license", m.license);
+    s("repo", m.repo); s("asset", m.asset); s("changelog", m.changelog);
+    if (!repo_ok(m.repo)) m.repo.clear();
+    if (m.changelog.empty()) m.changelog = "CHANGELOG.md";
+    if (m.changelog.find("..") != std::string::npos) m.changelog = "CHANGELOG.md";
+    for (auto& x : j["keep"].a) if (x.t == Json::STR) m.keep.push_back(x.s);
+    for (auto& x : j["logs"].a) if (x.t == Json::STR) m.logs.push_back(x.s);
+    for (auto& x : j["options"].a) {
+        if (x.t != Json::OBJ) continue; ModOption o;
+        o.key = x["key"].str(); o.type = lower(x["type"].str("bool")); o.label = x["label"].str(); o.help = x["help"].str(); o.def = x["default"].str();
+        for (auto& c : x["choices"].a) o.choices.push_back(c.str());
+        bool key_ok = !o.key.empty() && o.key.size() < 64; for (char c : o.key) if (!(isalnum((unsigned char)c) || c == '_' || c == '-' || c == '.')) key_ok = false;
+        if (!key_ok || (o.type != "bool" && o.type != "choice" && o.type != "text") || (o.type == "choice" && o.choices.empty())) continue;
+        if (o.label.empty()) o.label = o.key;
+        m.options.push_back(o);
+    }
+    return m;
+}
+
+// <mod>/settings.ini: key=value lines, the same file the plugin API's setting_get reads (plugin.c set_load)
+static std::vector<std::string> ini_lines(const std::string& path) {
+    std::vector<std::string> ls; std::string t = read_text(path); size_t i = 0;
+    while (i < t.size()) { size_t e = t.find('\n', i); if (e == std::string::npos) e = t.size(); std::string l = t.substr(i, e - i); if (!l.empty() && l.back() == '\r') l.pop_back(); ls.push_back(l); i = e + 1; }
+    return ls;
+}
+static bool ini_key_of(const std::string& l, std::string& k, std::string& v) {
+    size_t eq = l.find('='); if (eq == std::string::npos || l.empty() || l[0] == '#' || l[0] == ';') return false;
+    k = l.substr(0, eq); v = l.substr(eq + 1);
+    auto trim = [](std::string& x) { while (!x.empty() && (x.back() == ' ' || x.back() == '\t')) x.pop_back(); size_t a = x.find_first_not_of(" \t"); x = a == std::string::npos ? "" : x.substr(a); };
+    trim(k); trim(v); return true;
+}
+std::string mod_option_get(const ModInfo& m, const ModOption& o) {
+    for (auto& l : ini_lines(join(m.dir, "settings.ini"))) { std::string k, v; if (ini_key_of(l, k, v) && k == o.key) return v; }
+    return o.def;
+}
+void mod_option_set(const ModInfo& m, const std::string& key, const std::string& value) {
+    std::string path = join(m.dir, "settings.ini"); auto ls = ini_lines(path); bool done = false;
+    for (auto& l : ls) { std::string k, v; if (ini_key_of(l, k, v) && k == key) { l = key + "=" + value; done = true; } }
+    if (!done) ls.push_back(key + "=" + value);
+    std::string out; for (auto& l : ls) { out += l; out += "\n"; }
+    write_text(path, out);
+}
+
+// ---------------------------------------------------------------- update state, one per folder
+struct ModUp { ModUpdate pub; std::string tag, asset_url; bool checked = false; };
+static std::mutex g_mu; static std::map<std::string, ModUp> g_up;
+ModUpdate mod_update_state(const std::string& folder) { std::lock_guard<std::mutex> l(g_mu); auto it = g_up.find(folder); return it == g_up.end() ? ModUpdate() : it->second.pub; }
+static void up_set(const std::string& folder, ModUpStage st, const std::string& err = "") { std::lock_guard<std::mutex> l(g_mu); g_up[folder].pub.stage = st; g_up[folder].pub.error = err; }
+
+static std::string strip_v(std::string v) { if (!v.empty() && (v[0] == 'v' || v[0] == 'V')) v.erase(0, 1); return v; }
+// semver precedence: 0.2.0-rc.1 < 0.2.0-rc.2 < 0.2.0 < 0.2.1 (build metadata after + ignored)
+static std::vector<std::string> split(const std::string& s, char c) { std::vector<std::string> r; size_t i = 0; for (;;) { size_t e = s.find(c, i); r.push_back(s.substr(i, e - i)); if (e == std::string::npos) return r; i = e + 1; } }
+static bool numeric(const std::string& s) { return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) { return isdigit((unsigned char)c); }); }
+static int vcmp(const std::string& a, const std::string& b) {
+    auto parts = [](const std::string& v, std::string& core, std::string& pre) { std::string x = strip_v(v); x = x.substr(0, x.find('+')); size_t d = x.find('-'); core = x.substr(0, d); pre = d == std::string::npos ? "" : x.substr(d + 1); };
+    std::string ca, pa, cb, pb; parts(a, ca, pa); parts(b, cb, pb);
+    auto na = split(ca, '.'), nb = split(cb, '.');
+    for (size_t i = 0; i < std::max(na.size(), nb.size()); i++) { long x = i < na.size() ? atol(na[i].c_str()) : 0, y = i < nb.size() ? atol(nb[i].c_str()) : 0; if (x != y) return x < y ? -1 : 1; }
+    if (pa.empty() != pb.empty()) return pa.empty() ? 1 : -1;   // a pre-release is older than its release
+    auto ia = split(pa, '.'), ib = split(pb, '.');
+    for (size_t i = 0; i < std::min(ia.size(), ib.size()); i++) {
+        bool xn = numeric(ia[i]), yn = numeric(ib[i]);
+        if (xn && yn) { long x = atol(ia[i].c_str()), y = atol(ib[i].c_str()); if (x != y) return x < y ? -1 : 1; }
+        else if (xn != yn) return xn ? -1 : 1;
+        else if (ia[i] != ib[i]) return ia[i] < ib[i] ? -1 : 1;
+    }
+    return ia.size() == ib.size() ? 0 : ia.size() < ib.size() ? -1 : 1;
+}
+static std::string expand_asset(const std::string& pat, const std::string& tag) {
+    std::string r = pat, v = strip_v(tag); size_t i;
+    while ((i = r.find("{version}")) != std::string::npos) r.replace(i, 9, v);
+    while ((i = r.find("{tag}")) != std::string::npos) r.replace(i, 5, tag);
+    return r;
+}
+static std::string api_base() { const char* e = getenv("SWR_MOD_API_URL"); return e && *e ? e : "https://api.github.com"; }   // tests: a local server
+
+// update channel: the mod's own "update_channel" option (Alpha: release candidates too); a mod without one: Stable
+std::string mod_channel(const ModInfo& m) {
+    for (auto& o : m.options) if (o.key == "update_channel") { std::string v = lower(mod_option_get(m, o)); return v == "alpha" ? "Alpha" : "Stable"; }
+    return "Stable";
+}
+
+static void check_thread(std::string folder) {
+    ModInfo m = mod_info(folder);
+    { std::lock_guard<std::mutex> l(g_mu); g_up[folder].pub.channel = mod_channel(m); }
+    if (m.repo.empty()) { up_set(folder, MU_IDLE); return; }
+    std::string body, err;
+    // the latest release, nothing else. Stable: GitHub's latest (pre-releases left out). Alpha: the newest release of all,
+    // a release candidate included (the first one /releases lists)
+    bool alpha = mod_channel(m) == "Alpha";
+    if (!http_fetch(api_base() + "/repos/" + m.repo + (alpha ? "/releases" : "/releases/latest"), &body, "", &err)) {
+        up_set(folder, MU_ERROR, err.find("no update information") != std::string::npos ? (alpha ? "No release on GitHub yet" : "No stable release on GitHub yet (Alpha also gets release candidates)") : "Update check failed: " + err); return; }
+    Json doc; if (!json_parse(body, doc) || (doc.t != Json::OBJ && doc.t != Json::ARR)) { up_set(folder, MU_ERROR, "Update check failed: GitHub's answer was not understood"); return; }
+    if (doc.t == Json::ARR && doc.a.empty()) { up_set(folder, MU_ERROR, "No release on GitHub yet"); return; }
+    const Json& j = doc.t == Json::ARR ? doc.a[0] : doc;
+    if (j.t != Json::OBJ || j["tag_name"].t != Json::STR) { up_set(folder, MU_ERROR, "Update check failed: GitHub's answer was not understood"); return; }
+    std::string tag = j["tag_name"].s, want = m.asset.empty() ? "" : expand_asset(m.asset, tag), url;
+    for (auto& a : j["assets"].a) {
+        std::string n = a["name"].str(), u = a["browser_download_url"].str();
+        if (u.rfind("https://", 0) != 0) continue;
+        if (want.empty() ? lower(n).size() > 4 && lower(n).compare(n.size() - 4, 4, ".zip") == 0 : n == want) { url = u; break; }
+    }
+    std::lock_guard<std::mutex> l(g_mu); ModUp& u = g_up[folder];
+    u.tag = tag; u.asset_url = url; u.pub.latest = strip_v(tag); u.pub.notes = j["body"].str(); u.pub.error.clear();
+    if (m.version.empty() || vcmp(m.version, tag) < 0) {
+        if (url.empty()) { u.pub.stage = MU_ERROR; u.pub.error = "Version " + strip_v(tag) + " is out, but its release has no " + (want.empty() ? std::string(".zip") : want); }
+        else u.pub.stage = MU_AVAILABLE;
+    } else u.pub.stage = MU_CURRENT;
+}
+void mod_update_check(const std::string& folder, bool force) {
+    { std::lock_guard<std::mutex> l(g_mu); ModUp& u = g_up[folder];
+      if ((u.checked && !force) || u.pub.stage == MU_CHECKING || u.pub.stage == MU_INSTALLING) return;
+      u.checked = true; u.pub.stage = MU_CHECKING; }
+    std::thread(check_thread, folder).detach();
+}
+
+static void changelog_thread(std::string folder) {
+    ModInfo m = mod_info(folder); std::string body, err; bool ok = false;
+    if (!m.repo.empty()) {
+        const char* e = getenv("SWR_MOD_RAW_URL");
+        std::string base = e && *e ? e : "https://raw.githubusercontent.com";
+        ok = http_fetch(base + "/" + m.repo + "/HEAD/" + m.changelog, &body, "", &err) && !body.empty();
+    }
+    std::lock_guard<std::mutex> l(g_mu); ModUp& u = g_up[folder];
+    if (ok) { u.pub.changelog_text = body; u.pub.changelog = 2; }
+    else if (!u.pub.notes.empty()) { u.pub.changelog_text = "## " + u.pub.latest + "\n" + u.pub.notes; u.pub.changelog = 2; }
+    else { u.pub.changelog_text = m.repo.empty() ? "This mod names no GitHub repository." : "The changelog could not be loaded (" + err + ")."; u.pub.changelog = 3; }
+}
+void mod_changelog_load(const std::string& folder) {
+    { std::lock_guard<std::mutex> l(g_mu); ModUp& u = g_up[folder]; if (u.pub.changelog == 1 || u.pub.changelog == 2) return; u.pub.changelog = 1; }
+    std::thread(changelog_thread, folder).detach();
+}
+
+// ---------------------------------------------------------------- installing an update
+static std::string temp_dir(const std::string& tag) {
+    std::error_code ec; fs::path t = fs::temp_directory_path(ec); if (ec) t = fsp(mods_dir());
+    return fss(t / fsp("dreadmod-" + tag + "-" + now_stamp()));
+}
+static bool in_use(const std::string& path) {   // another running copy of the game holds the file (a plugin DLL)
+#ifdef _WIN32
+    HANDLE h = CreateFileW(wide(path).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_SHARING_VIOLATION || GetLastError() == ERROR_LOCK_VIOLATION;
+    CloseHandle(h);
+#else
+    (void)path;
+#endif
+    return false;
+}
+// libstdc++'s fs::copy_file(overwrite_existing) fails with "File exists" on Windows: the bytes through read_text / write_text
+static bool copy_one(const std::string& src, const std::string& dst) {
+    std::error_code ec; fs::create_directories(fsp(dst).parent_path(), ec);
+    if (!file_exists(src)) return false;
+    std::string d = read_text(src); if ((long long)d.size() != file_size(src)) return false;
+    return write_text(dst, d) && file_size(dst) == (long long)d.size();
+}
+static std::vector<std::string> files_below(const std::string& root) { std::vector<std::string> r; walk_files(root, [&](const std::string& f) { r.push_back(slashes(f)); }); return r; }
+
+static bool install(const std::string& folder, std::string* err) {
+    ModInfo m = mod_info(folder); std::string url, tag;
+    { std::lock_guard<std::mutex> l(g_mu); url = g_up[folder].asset_url; tag = g_up[folder].tag; }
+    if (url.empty()) { *err = "No update to install."; return false; }
+    std::string tmp = temp_dir(folder), pkg = join(tmp, "package.zip"), x = join(tmp, "x");
+    std::error_code ec; fs::create_directories(fsp(tmp), ec);
+    struct Clean { std::string d; ~Clean() { std::error_code e; fs::remove_all(fs::u8path(d), e); } } clean{tmp};
+    if (!http_fetch(url, nullptr, pkg, err)) { *err = "Download failed: " + *err; return false; }
+    if (!zip_extract(pkg, x, err)) return false;
+    // the mod is the zip's root, or the one folder it holds
+    std::string root = x;
+    if (!file_exists(join(root, "mod.json"))) {
+        std::vector<fs::path> dirs; bool files = false;
+        for (auto& e : fs::directory_iterator(fsp(x), ec)) { if (e.is_directory()) dirs.push_back(e.path()); else files = true; }
+        if (dirs.size() == 1 && !files) root = fss(dirs[0]);
+    }
+    if (!file_exists(join(root, "mod.json"))) { *err = "The download is not a mod (no mod.json in it): nothing was changed."; return false; }
+    { Json j; if (!json_parse(read_text(join(root, "mod.json")), j) || j.t != Json::OBJ) { *err = "The download's mod.json cannot be read: nothing was changed."; return false; } }
+    std::vector<std::string> keep = m.keep; keep.push_back("settings.ini"); keep.push_back("*.log");
+    std::vector<std::string> nf = files_below(root);
+    for (auto& f : nf) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = "The game is running (" + f + " is in use). Close every copy of the game, then try again."; return false; } }
+    std::vector<std::string> old; for (auto& l : ini_lines(join(m.dir, ".mod_files"))) if (!l.empty()) old.push_back(slashes(l));
+    for (auto& f : old) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = "The game is running (" + f + " is in use). Close every copy of the game, then try again."; return false; } }
+    // replaced files are copied aside first and put back if a copy fails half way
+    std::string bak = join(tmp, "backup"); std::vector<std::string> done;
+    auto restore = [&] { for (auto& f : done) { std::error_code e; if (file_exists(join(bak, f))) copy_one(join(bak, f), join(m.dir, f)); else fs::remove(fsp(join(m.dir, f)), e); } };
+    for (auto& f : nf) {
+        std::string d = join(m.dir, f);
+        if (matches(keep, f) && file_exists(d)) continue;
+        if (f == ".mod_files") continue;
+        if (file_exists(d) && !copy_one(d, join(bak, f))) { restore(); *err = "Could not back up " + f + ": nothing was changed."; return false; }
+        done.push_back(f);
+        if (!copy_one(join(root, f), d)) { restore(); *err = "Could not write " + f + ": the old version was put back."; return false; }
+    }
+    // what the previous update installed and this one no longer has
+    for (auto& f : old) if (!matches(keep, f) && std::find(nf.begin(), nf.end(), f) == nf.end()) { std::error_code e; fs::remove(fsp(join(m.dir, f)), e); }
+    std::string list; for (auto& f : nf) if (!matches(keep, f)) list += f + "\n";
+    write_text(join(m.dir, ".mod_files"), list);
+    (void)tag; return true;
+}
+void mod_update_install(const std::string& folder) {
+    { std::lock_guard<std::mutex> l(g_mu); ModUp& u = g_up[folder]; if (u.pub.stage != MU_AVAILABLE && u.pub.stage != MU_ERROR) return; if (u.asset_url.empty()) return; u.pub.stage = MU_INSTALLING; u.pub.error.clear(); }
+    std::thread([folder] { std::string err; bool ok = install(folder, &err); up_set(folder, ok ? MU_INSTALLED : MU_ERROR, err); }).detach();
+}
+
+// ---------------------------------------------------------------- Found a bug?
+bool mod_bug_report(const ModInfo& m, const std::string& system_info, std::string* zip, std::string* url, std::string* err) {
+    std::vector<std::pair<std::string, std::string>> files; std::string head = system_info;
+    head += "mod " + m.folder + "\ntitle " + m.title + "\nversion " + (m.version.empty() ? "?" : m.version) + "\n";
+    for (auto& o : m.options) head += "option " + o.key + "=" + mod_option_get(m, o) + "\n";
+    files.push_back({"system.txt", head});
+    int logs = 0;
+    walk_files(m.dir, [&](const std::string& rel) {
+        std::string r = slashes(rel);
+        if (r == "mod.json" || r == "settings.ini" || (!m.logs.empty() && matches(m.logs, r))) {
+            std::string d = read_text(join(m.dir, rel)); if (d.size() > (64u << 20)) d = d.substr(d.size() - (64u << 20));   // the end of a huge log
+            files.push_back({"mod/" + r, d}); if (r != "mod.json" && r != "settings.ini") logs++; }
+    });
+    const std::string n = P.exename;
+    for (const std::string f : {n + ".log", n + ".previous.log", std::string("setup.log"), n + ".ini", std::string("update.txt"), std::string("performance.txt"), std::string("threads.txt")}) {
+        std::string p = join(P.exedir, f); if (file_exists(p)) files.push_back({"game/" + f, read_text(p)}); }
+    make_dirs(reports_dir());
+    std::string path = join(reports_dir(), m.folder + "-bugreport-" + now_stamp() + ".zip");
+    if (!zip_write(path, files)) { if (err) *err = "Could not write " + path; return false; }
+    if (zip) *zip = path;
+    if (url) {
+        std::string fname = path.substr(path.find_last_of("\\/") + 1);
+        std::string body = "**Mod:** " + m.title + " " + m.version + "\n" + "**Game:** " + installed_version() + "\n\n"
+                           "### What happened?\n\n\n### What did you expect?\n\n\n### Steps to reproduce\n1. \n\n"
+                           "### Logs\nPlease drag **" + fname + "** (the folder with it just opened) into this box.\n";
+        *url = m.repo.empty() ? "" : "https://github.com/" + m.repo + "/issues/new?title=" + url_encode("[Bug] ") + "&body=" + url_encode(body);
+    }
+    (void)logs; return true;
+}
+
+// ---------------------------------------------------------------- the game crashed (main.c starts this program again with --crash-report)
+// The crash's lines from the .log (from the last "*** Crash" or "FATAL:"), the logs packed, and an issue on this build's repository
+bool crash_report_issue(const std::string& system_info, std::string* zip, std::string* url, std::string* summary, std::string* err) {
+    std::string log, crash; size_t at = std::string::npos;
+    for (const char* ext : {".log", ".previous.log"}) {   // the reporter's own first log line moves the crashed run's to .previous.log
+        log = read_text(join(P.exedir, P.exename + ext));
+        at = log.rfind("*** Crash"); if (at == std::string::npos) at = log.rfind("*** Shutdown"); if (at == std::string::npos) at = log.rfind("FATAL:");
+        if (at != std::string::npos) break;
+    }
+    if (at != std::string::npos) { crash = log.substr(at, 1500); size_t f = crash.find("FATAL:", 1); if (f != std::string::npos) crash = crash.substr(0, crash.find('\n', f)); }
+    std::string first = crash.substr(0, crash.find('\n')); while (!first.empty() && (first.back() == '\r' || first.back() == ' ')) first.pop_back();
+    for (const char* t : {"*** ", " ***"}) { size_t i; while ((i = first.find(t)) != std::string::npos) first.erase(i, 4); }
+    if (summary) *summary = first.empty() ? "The game closed with an error." : first;
+    if (!make_report(system_info + (crash.empty() ? "" : "\r\ncrash:\r\n" + crash + "\r\n"), zip, err)) return false;
+    std::string fname = zip->substr(zip->find_last_of("\\/") + 1);
+    std::string mods; for (auto& m : mods_list()) if (m.enabled) { ModInfo mi = mod_info(m.name); mods += "- " + mi.title + (mi.version.empty() ? "" : " " + mi.version) + "\n"; }
+    std::string body = "### What were you doing when it crashed?\n\n\n### Crash\n```\n" + crash.substr(0, 800) + "\n```\n\n### System\n```\n" + system_info + "```\n" +
+                       (mods.empty() ? "" : "### Mods\n" + mods + "\n") +
+                       "### Logs\nPlease drag **" + fname + "** (the folder with it just opened) into this box.\n";
+    if (url) *url = std::string("https://github.com/") + RECOMP_REPO + "/issues/new?title=" + url_encode("Crash: " + first.substr(0, 120)) + "&body=" + url_encode(body);
+    return true;
+}
+
+} // namespace fe
+
+// ---------------------------------------------------------------- plugin API v3 (plugin.c): the same, for a mod's own in-game tab
+using namespace fe;
+extern "C" void fe_open_url(const char* url) { if (url) open_url(url); }
+extern "C" int fe_mod_bug_report(const char* folder, const char* title, char* out, int n) {
+    if (!folder || !*folder || P.exedir.empty()) return 0;
+    ModInfo m = mod_info(folder); std::string zip, url, err;
+    if (!mod_bug_report(m, "game " + installed_version() + "\nfrom the in-game menu\n", &zip, &url, &err)) return 0;
+    if (title && *title && !url.empty()) { size_t t = url.find("title="); if (t != std::string::npos) url.replace(t + 6, url.find('&', t) - t - 6, url_encode(title)); }
+    open_in_explorer(reports_dir());
+    if (!url.empty()) open_url(url);
+    if (out && n > 0) { snprintf(out, (size_t)n, "%s", zip.c_str()); }
+    return 1;
+}
