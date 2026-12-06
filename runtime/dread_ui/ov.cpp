@@ -164,7 +164,10 @@ int swr_filter(ImGuiInputTextCallbackData* d) {
     if (f == SWR_INPUT_NUMBER) return ((ch >= '0' && ch <= '9') || ch == '.' || ch == '-') ? 0 : 1;
     return 0;
 }
-ImDrawList* swr_dl() { return ImGui::GetForegroundDrawList(); }
+extern int g_pg_tab;
+// where SwrUi's drawing goes: over the game on the HUD; in a menu tab (API 7) into the tab's window, so it scrolls and
+// is clipped with the rows (row_canvas gives it a place)
+ImDrawList* swr_dl() { return g_pg_tab >= 0 ? ImGui::GetWindowDrawList() : ImGui::GetForegroundDrawList(); }
 void s_section(const char* t) { section(t); }
 int s_row_bool(const char* id, const char* label, int* v, const char* tag) { bool b = *v != 0; bool r = row_bool(id, label, &b, tag); *v = b ? 1 : 0; return r; }
 int s_row_choice(const char* id, const char* label, int* idx, const char* const* items, int n, const char* tag) {
@@ -240,13 +243,21 @@ int s_input_line(const char* id, float x, float y, float w, char* buf, int n, in
 // The entries are not navigation stops (left / right change values on rows): ZL / ZR or Tab / Shift+Tab switch pages
 float g_W = 1, g_H = 1;   // this frame's screen size (tab_content has no arguments)
 SwrUi swr_ui(float W, float H);
-struct PgState { int sel = 0, count = 0, last_count = 0, pending = -1; };
+struct PgState {
+    int sel = 0, count = 0, last_count = 0, pending = -1;
+    // API 7: def (page_default) is shown until the player picks a page (chosen); open (menu_open) is shown once
+    std::string def, open; int pending_def = -1; bool chosen = false;
+    std::vector<std::string> ids, last_ids;   // this frame's and last frame's page ids, in call order
+};
 std::map<int, PgState> g_pg;
 int g_pg_tab = -1, g_pg_step = 0; bool g_pg_child = false; ImVec2 g_pg_origin; float g_pg_h = 0;
 bool pg_paged(int tab) { auto it = g_pg.find(tab); return it != g_pg.end() && it->second.last_count > 0; }
 int s_page(const char* id, const char* title, uint32_t dot) {
     if (g_pg_tab < 0) return 1;   // not in a menu tab (the HUD): everything draws
     PgState& s = g_pg[g_pg_tab]; int k = s.count++;
+    s.ids.push_back(id ? id : "");
+    if (id && !s.open.empty() && s.open == id) { s.open.clear(); if (s.sel != k) s.pending = k; }   // menu_open: from the next frame
+    else if (id && !s.chosen && !s.def.empty() && s.def == id && s.sel != k) s.pending_def = k;    // page_default, first frame
     if (g_pg_child) { ImGui::EndChild(); g_pg_child = false; }
     float sw = S(250), eh = S(46), gap = S(6);
     ImVec2 a(g_pg_origin.x, g_pg_origin.y + k * (eh + gap)), b(a.x + sw, a.y + eh);
@@ -269,17 +280,32 @@ int s_page(const char* id, const char* title, uint32_t dot) {
 // a plugin's tab: its sidebar state around plugin_tab_draw
 void plugin_tab(int t, int i) {
     PgState& s = g_pg[t];
-    if (s.pending >= 0) { s.sel = s.pending; s.pending = -1; g_focus_first = true; }
-    if (g_pg_step && s.last_count > 0) { s.sel = (s.sel + g_pg_step + s.last_count) % s.last_count; g_focus_first = true; }
+    if (!s.open.empty()) {   // menu_open: a page seen last frame is shown now (else s_page shows it from the next frame)
+        auto it = std::find(s.last_ids.begin(), s.last_ids.end(), s.open);
+        if (it != s.last_ids.end()) { s.pending = (int)(it - s.last_ids.begin()); s.open.clear(); }
+    }
+    if (s.pending >= 0) { if (s.pending != s.sel) g_focus_first = true; s.sel = s.pending; s.pending = -1; s.chosen = true; s.pending_def = -1; }
+    else if (s.pending_def >= 0 && !s.chosen) { s.sel = s.pending_def; g_focus_first = true; }
+    s.pending_def = -1;
+    if (g_pg_step && s.last_count > 0) { s.sel = (s.sel + g_pg_step + s.last_count) % s.last_count; g_focus_first = true; s.chosen = true; }
     g_pg_step = 0;
     if (s.last_count > 0 && s.sel >= s.last_count) s.sel = 0;
-    s.count = 0; g_pg_tab = t; g_pg_child = false;
+    s.count = 0; s.ids.clear(); g_pg_tab = t; g_pg_child = false;
     g_pg_origin = ImGui::GetCursorScreenPos(); g_pg_h = ImGui::GetContentRegionAvail().y - S(4);
     SwrUi u = swr_ui(g_W, g_H); plugin_tab_draw(i, &u);
     if (g_pg_child) { ImGui::EndChild(); g_pg_child = false; }
     if (s.count) { ImGui::SetCursorScreenPos(g_pg_origin); ImGui::Dummy({1, std::max(g_pg_h, s.count * S(52))}); }   // the body's extent: no outer scrolling
     if (s.count && s.sel >= s.count) s.sel = 0;
-    s.last_count = s.count; g_pg_tab = -1;
+    s.last_count = s.count; s.last_ids = s.ids; g_pg_tab = -1;
+}
+// SwrUi.page_default (API 7): the page a tab shows until the player picks one. Called before the page() calls, a page
+// seen last frame is shown in this one; else s_page switches to it for the next frame
+void s_page_default(const char* id) {
+    if (g_pg_tab < 0 || !id) return;
+    PgState& s = g_pg[g_pg_tab]; s.def = id;
+    if (s.chosen || s.count) return;
+    auto it = std::find(s.last_ids.begin(), s.last_ids.end(), s.def);
+    if (it != s.last_ids.end() && s.sel != (int)(it - s.last_ids.begin())) { s.sel = (int)(it - s.last_ids.begin()); g_focus_first = true; }
 }
 int s_row_buttons(const char* id, const char* label, const char* const* b, int n, const char* detail) {
     std::vector<std::string> v; for (int i = 0; i < n; i++) v.push_back(b && b[i] ? b[i] : ""); return row_buttons(id, label ? label : "", v, detail); }
@@ -389,6 +415,84 @@ int s_hold_prompt(const char* id, const char* text, int button, float hold_s, fl
 void s_ring(float x, float y, float radius, float fraction, uint32_t col, float thickness) {
     ImDrawList* dl = ImGui::GetForegroundDrawList(); ring_arc(dl, {x, y}, radius, fraction, col, thickness > 0 ? thickness : 2);
 }
+// ---------------------------------------------------------------- images (SwrPluginApi.image_create, SwrUi.image, API 7)
+// A plugin hands RGBA pixels from any thread; the GL thread makes them an ImGui user texture before the next frame
+// (ImGui::RegisterUserTexture): the OpenGL backend and the Vulkan path (vk_textures) upload them like the font atlas.
+// The pixels are kept, so the texture can be made again for a new ImGui context.
+struct PlugImg { ImTextureData* tex = nullptr; std::vector<unsigned char> px; int w = 0, h = 0; bool free_req = false; };
+std::mutex g_im; std::map<int, PlugImg> g_imgs; int g_img_next = 1; ImGuiContext* g_img_ctx;
+void images_update() {   // GL thread, before NewFrame (registered textures join that frame's list)
+    std::lock_guard<std::mutex> l(g_im);
+    if (g_img_ctx != ImGui::GetCurrentContext()) { for (auto& e : g_imgs) e.second.tex = nullptr; g_img_ctx = ImGui::GetCurrentContext(); }   // a new context: made again
+    for (auto it = g_imgs.begin(); it != g_imgs.end();) {
+        PlugImg& m = it->second;
+        if (m.free_req) {
+            if (!m.tex) { it = g_imgs.erase(it); continue; }
+            if (m.tex->Status == ImTextureStatus_Destroyed || m.tex->Status == ImTextureStatus_WantCreate) {   // gone, or never uploaded
+                ImGui::UnregisterUserTexture(m.tex); IM_DELETE(m.tex); it = g_imgs.erase(it); continue;
+            }
+            if (m.tex->Status != ImTextureStatus_WantDestroy) {   // the backend frees it (a user texture never counts unused frames itself)
+                m.tex->WantDestroyNextFrame = true; m.tex->Status = ImTextureStatus_WantDestroy; m.tex->UnusedFrames = 1; }
+        } else if (!m.tex) {
+            ImTextureData* t = IM_NEW(ImTextureData)(); t->Create(ImTextureFormat_RGBA32, m.w, m.h);
+            memcpy(t->Pixels, m.px.data(), m.px.size()); t->UseColors = true;
+            t->UsedRect.w = t->UpdateRect.w = (unsigned short)m.w; t->UsedRect.h = t->UpdateRect.h = (unsigned short)m.h;
+            ImGui::RegisterUserTexture(t); m.tex = t;
+        }
+        ++it;
+    }
+}
+ImTextureData* image_tex(int id, int* w, int* h) {   // GL thread: the texture to draw, or null
+    std::lock_guard<std::mutex> l(g_im); auto it = g_imgs.find(id);
+    if (it == g_imgs.end() || it->second.free_req || !it->second.tex) return nullptr;
+    if (w) *w = it->second.w; if (h) *h = it->second.h;
+    return it->second.tex;
+}
+void s_image(int id, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, uint32_t tint) {
+    ImTextureData* t = image_tex(id, nullptr, nullptr); if (!t) return;
+    swr_dl()->AddImage(t->GetTexRef(), {x0, y0}, {x1, y1}, {u0, v0}, {u1, v1}, tint ? tint : IM_COL32_WHITE);
+}
+// the image across the row's width, height px tall (0: its own aspect). cover: cropped to fill; else letterboxed
+void s_row_image(int id, float height, int cover) {
+    int iw = 0, ih = 0; ImTextureData* t = image_tex(id, &iw, &ih);
+    float w = ImGui::GetContentRegionAvail().x; if (w < 1) w = 1;
+    float h = height > 0 ? height : t && iw > 0 ? w * ih / iw : 0;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    if (t && h > 0 && iw > 0 && ih > 0) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        float ra = w / h, ri = (float)iw / ih;
+        if (cover) {   // crop the image's long side
+            ImVec2 uv0(0, 0), uv1(1, 1);
+            if (ri > ra) { float k = ra / ri; uv0.x = (1 - k) / 2; uv1.x = 1 - uv0.x; } else { float k = ri / ra; uv0.y = (1 - k) / 2; uv1.y = 1 - uv0.y; }
+            dl->AddImage(t->GetTexRef(), p, {p.x + w, p.y + h}, uv0, uv1);
+        } else {       // fit inside, centred
+            float dw = ri > ra ? w : h * ri, dh = ri > ra ? w / ri : h;
+            ImVec2 a(p.x + (w - dw) / 2, p.y + (h - dh) / 2);
+            dl->AddImage(t->GetTexRef(), a, {a.x + dw, a.y + dh});
+        }
+    }
+    ImGui::Dummy({w, h > 0 ? h : 1});
+}
+// a full-width area height px tall for the plugin's own drawing (image, rect, text ... in screen pixels): out = x0, y0, x1,
+// y1. Returns 1 when any of it is on screen. Not a focus stop
+int s_row_canvas(const char* id, float height, float* out) {
+    (void)id;
+    float w = ImGui::GetContentRegionAvail().x; if (w < 1) w = 1; float h = height > 1 ? height : 1;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    if (out) { out[0] = p.x; out[1] = p.y; out[2] = p.x + w; out[3] = p.y + h; }
+    ImGui::Dummy({w, h});
+    return ImGui::IsRectVisible(p, {p.x + w, p.y + h}) ? 1 : 0;
+}
+// SwrPluginApi.menu_open (any thread): open the F1 menu, on a plugin tab and page when named. Applied on the GL thread
+std::mutex g_mo; bool g_mo_req; std::string g_mo_tab, g_mo_page;
+void menu_open_apply() {   // GL thread, the menu open
+    std::string tab, pg;
+    { std::lock_guard<std::mutex> l(g_mo); if (!g_mo_req) return; g_mo_req = false; tab = g_mo_tab; pg = g_mo_page; }
+    if (tab.empty()) return;
+    for (int i = 0; i < plugin_tab_count(); i++)
+        if (tab == plugin_tab_title(i)) { g_tab = NBUILTIN + i; g_tab_changed = true; if (!pg.empty()) g_pg[g_tab].open = pg; break; }
+}
+
 SwrUi swr_ui(float W, float H) {
     SwrUi u; memset(&u, 0, sizeof u);
     u.size = sizeof u; u.width = W; u.height = H; u.scale = S(1.0f);
@@ -398,6 +502,7 @@ SwrUi swr_ui(float W, float H) {
     u.input_line = s_input_line; u.text_up = s_text_up;
     u.page = s_page; u.row_buttons = s_row_buttons; u.row_status = s_row_status; u.segmented = s_segmented;
     u.hold_prompt = s_hold_prompt; u.ring = s_ring;
+    u.image = s_image; u.row_image = s_row_image; u.row_canvas = s_row_canvas; u.page_default = s_page_default;
     return u;
 }
 
@@ -785,6 +890,7 @@ static bool ov_begin(int w, int h, bool vk) {
     }
     float sc = std::max(std::min(0.85f, w / 1500.0f), std::max(0.55f, std::min(2.2f, std::min(h / 1080.0f, w / 1700.0f))));   /* 720p: readable (#48) */ if (fabsf(sc - g_scale) > 0.01f) apply_style(sc);
     if (!vk) ImGui_ImplOpenGL3_NewFrame();
+    images_update();   // plugin images made or freed since the last frame (API 7)
     ImGui::NewFrame();
     osk_frame_begin();
     if (osk_open()) { osk_nav(up, down, left, right, act, page, face); up = down = left = right = false; memset(act, 0, sizeof act); page = 0; }   // the keyboard has the controller
@@ -804,6 +910,7 @@ static bool ov_begin(int w, int h, bool vk) {
     if (close) { if (g_rev.active) revert_display(); else { Lock k; g_q.open = false; } }
     if (act[NAV_PREV] || ImGui::IsKeyPressed(ImGuiKey_PageUp)) { g_tab = (g_tab + ntabs() - 1) % ntabs(); g_tab_changed = true; }
     if (act[NAV_NEXT] || ImGui::IsKeyPressed(ImGuiKey_PageDown)) { g_tab = (g_tab + 1) % ntabs(); g_tab_changed = true; }
+    menu_open_apply();   // a plugin's menu_open: its tab (and page)
     if (pg_paged(g_tab)) {   // a plugin tab with pages: ZL / ZR and Tab / Shift+Tab switch them (SwrUi.page)
         if (page) { g_pg_step = page; page = 0; }
         else if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) g_pg_step = io.KeyShift ? -1 : 1;
@@ -856,7 +963,7 @@ typedef struct { float w, h; const void* vtx; int nvtx; const unsigned short* id
 int ov_vk_frame(OvVkFrame* f);
 }
 namespace {
-const int OV_VK_SLOTS = 8;   // ImGui keeps one atlas (rarely two): slots 1..8, 0 = none
+const int OV_VK_SLOTS = 24;   // ImGui's atlas (rarely two) and the plugins' images (SwrPluginApi.image_create): slots 1..24, 0 = none; OV_SLOTS in snxvk vk/ui.c
 std::vector<ImDrawVert> g_vv; std::vector<ImDrawIdx> g_vi; std::vector<OvVkCmd> g_vc; std::vector<OvVkTex> g_vt;
 std::vector<unsigned char> g_vpx[OV_VK_SLOTS + 1]; bool g_vslot_used[OV_VK_SLOTS + 1];
 void vk_textures(ImDrawData* dd) {
@@ -910,6 +1017,18 @@ extern "C" int ov_vk_frame(OvVkFrame* f) {
     *f = {(float)w, (float)h, g_vv.data(), (int)g_vv.size(), g_vi.data(), (int)g_vi.size(), g_vc.data(), (int)g_vc.size(),
           g_vt.data(), (int)g_vt.size()};
     return 1;
+}
+
+// ---------------------------------------------------------------- SwrPluginApi entries (plugin.c), any thread
+extern "C" int ov_image_create(const unsigned char* rgba, int w, int h) {
+    if (!rgba || w <= 0 || h <= 0 || w > 4096 || h > 4096) return 0;
+    PlugImg m; m.w = w; m.h = h; m.px.assign(rgba, rgba + (size_t)w * h * 4);
+    std::lock_guard<std::mutex> l(g_im); int id = g_img_next++; g_imgs[id] = std::move(m); return id;
+}
+extern "C" void ov_image_free(int id) { std::lock_guard<std::mutex> l(g_im); auto it = g_imgs.find(id); if (it != g_imgs.end()) it->second.free_req = true; }
+extern "C" void ov_menu_open(const char* tab, const char* page) {
+    { std::lock_guard<std::mutex> l(g_mo); g_mo_req = true; g_mo_tab = tab ? tab : ""; g_mo_page = page ? page : ""; }
+    Lock k; if (!g_q.open) g_q.want_toggle = true;   // ov_pad opens it (as the menu shortcut does)
 }
 
 // test only (fe.cpp SWR_FE_HOLD_TEST): a hold prompt drawn over the launcher, for screenshots

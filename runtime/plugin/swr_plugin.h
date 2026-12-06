@@ -74,8 +74,9 @@ extern "C" {
 #define SWR_PLUGIN_EXPORT SWR_EXPORT_ATTR
 #endif
 
-#define SWR_PLUGIN_API_VERSION 6   /* 2: on_key; 3: open_url, bug_report; 4: SwrUi page (tab sidebar), row_buttons, row_status, segmented;
-                                     5: SwrUi hold_prompt, ring; 6: window_focused */
+#define SWR_PLUGIN_API_VERSION 7   /* 2: on_key; 3: open_url, bug_report; 4: SwrUi page (tab sidebar), row_buttons, row_status, segmented;
+                                     5: SwrUi hold_prompt, ring; 6: window_focused; 7: image_create, image_free, menu_open,
+                                     SwrUi image, row_image, row_canvas, page_default */
 #define SWR_HAS(table, Type, field) ((table) && (table)->size >= offsetof(Type, field) + sizeof((table)->field))
 
 struct CPU;   /* cpu.h */
@@ -164,6 +165,26 @@ typedef struct SwrUi {
        ring: a HUD primitive, an arc from 12 o'clock clockwise for fraction 0..1 of a circle (0xAABBGGRR) */
     int  (*hold_prompt)(const char* id, const char* text, int button, float hold_seconds, float timeout_seconds);
     void (*ring)(float x, float y, float radius, float fraction, uint32_t col, float thickness);
+    /* (added in API 7, check with SWR_HAS(ui, SwrUi, image)) images made with SwrPluginApi.image_create.
+       Since API 7 the drawing calls (rect, text, image, chamfer ...) draw into the menu tab when called from a tab's
+       callback, so they scroll and are clipped with its rows (before: over everything); on the HUD nothing changed.
+       image: the part u0,v0 .. u1,v1 (0..1) of the image into the screen rectangle x0,y0 .. x1,y1, multiplied by tint
+       (0xAABBGGRR; 0 = white, as drawn): tint's alpha fades it (a pulse). HUD and menu tabs. An id that is not (yet)
+       made, or freed, draws nothing. */
+    void (*image)(int id, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, uint32_t tint);
+    /* menu tabs: a row as wide as the tab, height px tall (0 = the image's own aspect at that width), not a focus stop.
+       cover = 1: the image fills the row, cropped at its long side (a banner background); 0: it fits inside, centred */
+    void (*row_image)(int id, float height, int cover);
+    /* menu tabs: a full-width area height px tall for your own drawing, not a focus stop. out[4] = x0, y0, x1, y1 of it in
+       screen pixels; draw into it with image, rect, text ... right after (they are clipped to the tab). Returns 1 when
+       any of it is on screen.
+         float r[4]; if (ui->row_canvas("invite", 220 * ui->scale, r)) {
+             ui->image(bg, r[0], r[1], r[2], r[3], 0, 0, 1, 1, 0);  ...logo, heading... }
+         if (ui->row_button("discord", "Join the Discord server", "OPEN", 1)) api->open_url("https://discord.gg/...");
+       page_default: the page (SwrUi.page id) the tab shows until the player picks another; call it before the page()
+       calls. Without it the first page shows */
+    int  (*row_canvas)(const char* id, float height, float* out);
+    void (*page_default)(const char* id);
 } SwrUi;
 
 typedef void (*SwrUiFn)(const SwrUi* ui, void* user);
@@ -222,6 +243,18 @@ typedef struct SwrPluginApi {
        controller and the keyboard: an on_input filter can hold back the one in the background. Systems with one
        window and no focus (Android, headless) always answer 1. Any thread */
     int (*window_focused)(void);
+    /* version 7 (check with SWR_HAS(api, SwrPluginApi, image_create)): images for SwrUi.image / row_image.
+       image_create: w x h pixels, 4 bytes each, R G B A in that order, rows top to bottom, alpha not premultiplied (as
+       stb_image gives a PNG with 4 channels). The pixels are copied: free yours after. Returns the image's id (> 0), or
+       0 when w or h is not 1..4096. Any thread; it can be drawn from the next menu or HUD frame. Keep the number of
+       images small (a few banners and icons: every one is a texture on the GPU).
+       image_free: the id is gone (drawing it draws nothing). Any thread */
+    int  (*image_create)(const uint8_t* rgba, int w, int h);
+    void (*image_free)(int id);
+    /* opens the F1 menu (when closed) on the menu tab with this title (SwrPluginApi.menu_tab), and on its page with
+       this SwrUi.page id when not NULL; NULL tab = only open the menu. For a first-time welcome, not unasked during
+       play: the menu pauses the player's game. Any thread */
+    void (*menu_open)(const char* tab_title, const char* page_id);
 } SwrPluginApi;
 
 typedef int (*SwrPluginInit)(const SwrPluginApi* api, uint32_t api_version, const char** message);
