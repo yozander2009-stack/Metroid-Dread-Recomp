@@ -32,7 +32,8 @@ SETUP_FORMAT = 1
 
 def hooked_mods(data):
     """mods whose mod.json declares guest hooks (dread/plugin_hooks.py), sorted, and their mod.json paths. The front end
-    lists them the same way (a mod.json with "hooks" in it: fe.cpp hooked_mods_now) and rebuilds when the list changes"""
+    lists them the same way (a mod.json with "hooks" in it: fe.cpp hooked_mods_now) and rebuilds when the list changes
+    (or when their hook points change: setup.ok "hooks", plugin_hooks.fingerprint)"""
     names, paths = [], []
     root = os.path.join(data, 'mods')
     if os.path.isdir(root):
@@ -48,8 +49,8 @@ def hooked_mods(data):
 
 def recompiler_inputs(extra=()):
     """every file of the recompiler the game code is made from (not the compilers or Python), relative to HERE with '/',
-    and its SHA-256. The front end compares them with what is installed now (fe_update*.cpp code_stale). extra: more
-    files (hooked mods' mod.json), stored relative to HERE too"""
+    and its SHA-256. The front end compares them with what is installed now (fe.cpp code_patches_stale). extra: more
+    files, stored relative to HERE too (mods' mod.json are not inputs: only their hook points count, setup.ok "hooks")"""
     rels = [n for n in os.listdir(HERE) if n.endswith('.py')]
     d = os.path.join(HERE, 'dread')
     if os.path.isdir(d):
@@ -531,9 +532,11 @@ def main():
               'patches_sha256': hashlib.sha256(open(PATCHES, 'rb').read()).hexdigest(),
               # and when any file the game code is made from differs (fe_update*.cpp code_stale): an update, a package
               # unpacked over this one, an update stopped half way. Missing in setup.ok files of 0.6.0 and older
-              'inputs': recompiler_inputs(hooked_mods(data)[1]),
+              'inputs': recompiler_inputs(),
               # plugin mods with guest hooks woven into this code (fe.cpp hooked_mods_now)
-              'hooked_mods': ','.join(hooked_mods(data)[0])}
+              'hooked_mods': ','.join(hooked_mods(data)[0]),
+              # and the hook points themselves (only these: a mod's other mod.json changes need no rebuild)
+              'hooks': plugin_hooks.fingerprint(hooks)}
         tmp = os.path.join(data, 'setup.ok.tmp')
         with open(tmp, 'w') as f:
             json.dump(ok, f, indent=1)

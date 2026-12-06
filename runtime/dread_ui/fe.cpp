@@ -381,10 +381,10 @@ static std::string hooked_mods_now() {
 bool code_patches_stale() {
     static std::string last, last_hooked; static int last_gen = -1; static bool stale = false; static double hooked_t = -10;
     std::string ok = read_text(P.setup_ok); int gen = update_generation();
-    static std::string hooked; double now = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0;
-    if (now - hooked_t > 2 || now < hooked_t) { hooked = hooked_mods_now(); hooked_t = now; }   // a mod imported or removed meanwhile
-    if (ok == last && gen == last_gen && hooked == last_hooked) return stale;   // checked again when setup.ok, an update or the mods change
-    last = ok; last_gen = gen; last_hooked = hooked;
+    static std::string hooked, hookfp, last_hookfp; double now = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0;
+    if (now - hooked_t > 2 || now < hooked_t) { hooked = hooked_mods_now(); hookfp = mod_hooks_fingerprint(); hooked_t = now; }   // a mod imported, removed or updated meanwhile
+    if (ok == last && gen == last_gen && hooked == last_hooked && hookfp == last_hookfp) return stale;   // checked again when setup.ok, an update or the mods change
+    last = ok; last_gen = gen; last_hooked = hooked; last_hookfp = hookfp;
     if (ok.empty() || !file_exists(P.code)) return stale = false;   // no setup yet: setup handles it
     size_t ds = ok.find("\"dll_size\"");
     if (ds != std::string::npos) { size_t c = ok.find(':', ds); if (c != std::string::npos && atoll(ok.c_str() + c + 1) != file_size(P.code)) return stale = true; }
@@ -402,11 +402,20 @@ bool code_patches_stale() {
         if (sha256_file(join(P.recompiler, rel)) != sha) return stale = true;
         p = v1 + 1;
     }
-    {   // a plugin mod with guest hooks added or removed since the code was built (a changed one: its mod.json is in inputs)
+    {   // a plugin mod with guest hooks added or removed since the code was built
         std::string want; size_t hk = ok.find("\"hooked_mods\"");
         if (hk != std::string::npos) { size_t q0 = ok.find('"', ok.find(':', hk)), q1 = q0 == std::string::npos ? q0 : ok.find('"', q0 + 1);
             if (q1 != std::string::npos) want = ok.substr(q0 + 1, q1 - q0 - 1); }
         if (want != hooked) return stale = true;
+    }
+    {   // or one whose hook points changed (setup.ok "hooks", dread/plugin_hooks.py fingerprint). Only the hook points:
+        // a mod's other mod.json changes (its version, options, text) need no rebuild. A setup.ok without "hooks" (older
+        // recompiler) listed the whole mod.json in inputs instead, checked above.
+        size_t hk = ok.find("\"hooks\"");
+        if (hk != std::string::npos) {
+            size_t q0 = ok.find('"', ok.find(':', hk)), q1 = q0 == std::string::npos ? q0 : ok.find('"', q0 + 1);
+            if (q1 == std::string::npos || ok.substr(q0 + 1, q1 - q0 - 1) != hookfp) return stale = true;
+        }
     }
     return stale = false;
 }
