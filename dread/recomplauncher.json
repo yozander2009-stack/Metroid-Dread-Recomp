@@ -167,7 +167,7 @@
     {
       "id": "aspect",
       "label": "Picture shape",
-      "help": "16:10 suits the Steam Deck. 21:9 is experimental.",
+      "help": "16:10 suits the Steam Deck. 21:9 is experimental. Window fills any window shape; restart after resizing.",
       "choices": [
         {
           "label": "16:9",
@@ -185,6 +185,12 @@
           "label": "21:9",
           "set": {
             "Display/aspect": "21:9"
+          }
+        },
+        {
+          "label": "Window",
+          "set": {
+            "Display/aspect": "window"
           }
         }
       ],
