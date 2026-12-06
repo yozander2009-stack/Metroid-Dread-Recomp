@@ -21,6 +21,8 @@ void backend_ini(const char* k, const char* v){
 int video_has_gl(void){ return 0; }
 
 void video_init(const char* t){ (void)t; pm_init(&g_hl); g_start=plat_ns(); }
+void backend_window_size(int* w, int* h){ *w=0; *h=0; }   /* no window: aspect=window keeps the base (loader.c) */
+void backend_window_settle(void){}
 
 static void save_ppm(const char* path){
   if(!g_last) return; FILE* f=fopen(path,"wb"); if(!f) return; fprintf(f,"P6\n%d %d\n255\n",g_lw,g_lh);
