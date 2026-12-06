@@ -590,6 +590,7 @@ void video_poll(void){
   { extern u64 swr_menu_buttons(u64); b=swr_menu_buttons(b); }   /* menu_buttons=swap (main.c), after the test replay like a player's own presses */
   if(test_replay){ phys=b; plx=lx; ply=ly; }   /* tests drive the menu with the replayed buttons */
   if(!g_focus && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
+  { extern void ov_pad_rs(int ry); ov_pad_rs(g_focus || test_replay ? ry : 0); }   /* the right stick scrolls the menu's panes */
   if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; }   /* the menu has the controller (and the game neutral input) */
   if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else { g_mtap=0; g_mdx=g_mdy=0; }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
   { static int was; int o=ov_is_open(); if(o!=was){ was=o; extern int g_opt_mouse_aim, g_opt_mouse_toggle;   /* the pointer is free for the menu (#99), then aims again */

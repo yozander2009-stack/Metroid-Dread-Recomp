@@ -363,6 +363,38 @@ static void nav_focus(const NavItem* best) {
     ImRect v = best->r; v.Min.y -= S(70); v.Max.y += S(70);
     ImGui::ScrollToRect(best->w, v, ImGuiScrollFlags_KeepVisibleEdgeY);
 }
+// The right stick scrolls the pane with the focus (or under the mouse) by dy pixels (+ = down); after the frame, like
+// nav_after. A focused row that scrolls out of view hands the focus to the nearest row still in view, so up / down go
+// on from what the player sees
+void nav_scroll(float dy) {
+    if (dy == 0) return;
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const NavItem* cur = nav_cur();
+    ImGuiWindow* w = cur ? cur->w : g.HoveredWindow ? g.HoveredWindow : g.NavWindow;
+    while (w && w->ScrollMax.y <= 0 && (w->Flags & ImGuiWindowFlags_ChildWindow)) w = w->ParentWindow;   // a pane that scrolls
+    if (!w || w->ScrollMax.y <= 0) return;
+    float y = ImClamp(w->Scroll.y + dy, 0.0f, w->ScrollMax.y); dy = y - w->Scroll.y;
+    if (dy == 0) return;
+    ImGui::SetScrollY(w, y);
+    if (!cur || cur->w != w) return;
+    ImRect clip = w->InnerClipRect; ImRect r = cur->r; r.Translate({0, -dy});
+    if (r.Min.y >= clip.Min.y && r.Max.y <= clip.Max.y) return;
+    const NavItem* best = nullptr; float bd = 1e30f;
+    for (auto& it : g_nav_items) {
+        if (it.w != w) continue;
+        ImRect q = it.r; q.Translate({0, -dy});
+        if (q.Min.y < clip.Min.y || q.Max.y > clip.Max.y) continue;
+        float d = fabsf((q.Min.y + q.Max.y) / 2 - (r.Min.y + r.Max.y) / 2);
+        if (d < bd) { bd = d; best = &it; }
+    }
+    if (!best) return;
+    ImGui::SetFocusID(best->id, w); w->NavRectRel[0] = ImGui::WindowRectAbsToRel(w, best->r);   // no ScrollToRect: the stick scrolls
+}
+float nav_stick_scroll(int ry, float dt) {   // ry: the right stick's up (+) / down (-), -32767..32767 -> pixels (+ = down)
+    if (ry > -8000 && ry < 8000) return 0;
+    float v = (ry - (ry > 0 ? 8000 : -8000)) / 24767.0f; v = ImClamp(v, -1.0f, 1.0f);
+    return -v * fabsf(v) * S(2000) * dt;   // up to 2000 px/s at 1080p, gentle near the centre
+}
 // how far apart two items are sideways: 0 when they overlap; among overlapping ones the left-most wins (a full-width row
 // above RETURN TO GAME / QUIT GAME goes to RETURN TO GAME)
 static float nav_dx(const NavItem* a, const NavItem& b) {

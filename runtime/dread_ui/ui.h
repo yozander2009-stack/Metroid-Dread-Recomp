@@ -88,6 +88,9 @@ void nav_item(bool value = false);   // value: the item uses left/right itself (
 // and page (ZL -1 / ZR +1: a screenful of rows). The ends wrap around
 void nav_move(int dir);
 void nav_after(int vdir, bool left, bool right, int page);
+// the right stick: nav_stick_scroll turns its up/down into pixels this frame, nav_scroll scrolls the focused pane by them
+float nav_stick_scroll(int ry, float dt);
+void nav_scroll(float dy);
 extern bool g_focus_first;   // the next row / big button takes the focus (a page or tab just opened)
 // accel: step multiplier for sliders while a direction is held (1, then 4, then 10)
 struct RowCtx { bool pad_left = false, pad_right = false; bool confirm = false; int accel = 1; };
