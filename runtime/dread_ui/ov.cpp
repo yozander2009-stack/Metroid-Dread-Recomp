@@ -46,7 +46,7 @@ extern "C" { int rando_scan(void); const char* rando_name(int); const char* rand
 extern "C" { int plugin_tab_count(void); const char* plugin_tab_title(int); void plugin_tab_draw(int, const SwrUi*); int plugin_hud_count(void);
              void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); int plugin_key(int); }   // runtime plugin/plugin.c
 extern "C" { int prompts_kb_last(void); void prompts_parse_kb(const char*, int[16]); void prompts_parse_map(const char*, int[16]); int prompts_position(int, const int[16], int);
-             void prompts_key_label(int, char[8]); int backend_pad_family_live(void); extern char g_opt_kb_map[]; extern char g_opt_pad_map[]; }   // runtime prompts.c, main.c (hold prompts' glyphs)
+             void prompts_key_label(int, char[8]); int backend_pad_family_live(void); int prompts_game_family(void); extern int g_opt_menu_swap; extern char g_opt_kb_map[]; extern char g_opt_pad_map[]; }   // runtime prompts.c, main.c (hold prompts' glyphs)
 extern "C" { int amiibo_count(void); const char* amiibo_name(int); const char* amiibo_status(void); int amiibo_place(int); const char* amiibo_dir(void); void amiibo_rescan(void); }   // runtime amiibo.c
 
 extern "C" {
@@ -168,6 +168,23 @@ extern int g_pg_tab;
 // where SwrUi's drawing goes: over the game on the HUD; in a menu tab (API 7) into the tab's window, so it scrolls and
 // is clipped with the rows (row_canvas gives it a place)
 ImDrawList* swr_dl() { return g_pg_tab >= 0 ? ImGui::GetWindowDrawList() : ImGui::GetForegroundDrawList(); }
+// the PromptStyle of the icons the game shows now (prompts.c): the menu's prompts look like the game's
+PromptStyle game_style() { int f = prompts_game_family(); return f == 1 ? PROMPT_XBOX : f == 2 ? PROMPT_PS : PROMPT_NINTENDO; }
+// SwrUi.disabled (API 7): the rows after disabled(1) are greyed out, take no focus and no presses, until disabled(0),
+// the next page() or the end of the tab. Drawing in that span is dimmed afterwards (its vertices' alpha)
+static bool g_dis; static int g_dis_vtx; static ImDrawList* g_dis_dl;
+void dis_end() {
+    if (!g_dis) return;
+    ImGui::PopItemFlag(); g_dis = false;
+    ImDrawList* dl = ImGui::GetWindowDrawList(); if (dl != g_dis_dl) return;
+    for (int i = g_dis_vtx; i < dl->VtxBuffer.Size; i++) { ImU32& c = dl->VtxBuffer[i].col; c = (c & ~IM_COL32_A_MASK) | (((c >> IM_COL32_A_SHIFT & 0xFF) * 2 / 5) << IM_COL32_A_SHIFT); }
+}
+void s_disabled(int on) {
+    if (g_pg_tab < 0) return;   // the HUD has no rows
+    if (!on) { dis_end(); return; }
+    if (g_dis) return;
+    ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true); g_dis = true; g_dis_dl = ImGui::GetWindowDrawList(); g_dis_vtx = g_dis_dl->VtxBuffer.Size;
+}
 void s_section(const char* t) { section(t); }
 int s_row_bool(const char* id, const char* label, int* v, const char* tag) { bool b = *v != 0; bool r = row_bool(id, label, &b, tag); *v = b ? 1 : 0; return r; }
 int s_row_choice(const char* id, const char* label, int* idx, const char* const* items, int n, const char* tag) {
@@ -258,6 +275,7 @@ int s_page(const char* id, const char* title, uint32_t dot) {
     s.ids.push_back(id ? id : "");
     if (id && !s.open.empty() && s.open == id) { s.open.clear(); if (s.sel != k) s.pending = k; }   // menu_open: from the next frame
     else if (id && !s.chosen && !s.def.empty() && s.def == id && s.sel != k) s.pending_def = k;    // page_default, first frame
+    dis_end();   // a page's rows start enabled
     if (g_pg_child) { ImGui::EndChild(); g_pg_child = false; }
     float sw = S(250), eh = S(46), gap = S(6);
     ImVec2 a(g_pg_origin.x, g_pg_origin.y + k * (eh + gap)), b(a.x + sw, a.y + eh);
@@ -293,6 +311,7 @@ void plugin_tab(int t, int i) {
     s.count = 0; s.ids.clear(); g_pg_tab = t; g_pg_child = false;
     g_pg_origin = ImGui::GetCursorScreenPos(); g_pg_h = ImGui::GetContentRegionAvail().y - S(4);
     SwrUi u = swr_ui(g_W, g_H); plugin_tab_draw(i, &u);
+    dis_end();
     if (g_pg_child) { ImGui::EndChild(); g_pg_child = false; }
     if (s.count) { ImGui::SetCursorScreenPos(g_pg_origin); ImGui::Dummy({1, std::max(g_pg_h, s.count * S(52))}); }   // the body's extent: no outer scrolling
     if (s.count && s.sel >= s.count) s.sel = 0;
@@ -357,9 +376,7 @@ float button_glyph(ImDrawList* dl, ImVec2 c, float r, int btn, float alpha) {
         }
     }
     int map[16]; prompts_parse_map(g_opt_pad_map, map); int pos = prompts_position(btn, map, 0); if (pos < 0) pos = btn;
-    int fam = backend_pad_family_live();
-    PromptStyle st = g_q.prompts != PROMPT_AUTO ? g_q.prompts : fam == 2 || fam == 3 ? PROMPT_PS : fam == 4 ? PROMPT_NINTENDO : PROMPT_XBOX;
-    draw_prompt(dl, c, r, pos, st);
+    draw_prompt(dl, c, r, pos, game_style());
     return r * 2;
 }
 // a ring from 12 o'clock, clockwise, fraction 0..1
@@ -502,7 +519,7 @@ SwrUi swr_ui(float W, float H) {
     u.input_line = s_input_line; u.text_up = s_text_up;
     u.page = s_page; u.row_buttons = s_row_buttons; u.row_status = s_row_status; u.segmented = s_segmented;
     u.hold_prompt = s_hold_prompt; u.ring = s_ring;
-    u.image = s_image; u.row_image = s_row_image; u.row_canvas = s_row_canvas; u.page_default = s_page_default;
+    u.image = s_image; u.row_image = s_row_image; u.row_canvas = s_row_canvas; u.page_default = s_page_default; u.disabled = s_disabled;
     return u;
 }
 
@@ -636,10 +653,10 @@ void draw_menu(float W, float H, double t) {
     ImGui::SameLine(0, S(14));
     if (big_button("##quit", g_quit_confirm ? "QUIT: SURE?" : "QUIT GAME", {S(200), S(48)}, false)) { if (g_quit_confirm) backend_request_quit(); g_quit_confirm = true; }
     if (g_q.pad_used) {
-        PromptStyle st = prompt_resolve(g_q.prompts, "");
-        std::vector<std::pair<int, const char*>> pr = {{g_q.bind[NAV_CONFIRM], "Select"}, {g_q.bind[NAV_PLAY], "Return to game"}, {g_q.bind[NAV_PREV], ""}, {g_q.bind[NAV_NEXT], "Tab"}};
+        PromptStyle st = game_style(); bool pgd = pg_paged(g_tab);
+        std::vector<std::pair<int, const char*>> pr = {{g_q.bind[NAV_CONFIRM], "Select"}, {g_q.bind[NAV_PLAY], "Return to game"}, {g_q.bind[NAV_PREV], ""}, {g_q.bind[NAV_NEXT], pgd ? "Page / tab" : "Tab"}};
         bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_q.bind[i] == 8) zl = false; if (g_q.bind[i] == 9) zr = false; }
-        if (zl && zr) { pr.push_back({8, ""}); pr.push_back({9, pg_paged(g_tab) ? "Section" : "Page"}); }
+        if (zl && zr) { pr.push_back({8, ""}); pr.push_back({9, "Scroll"}); }
         prompt_bar(pr, st, {f.x + S(500), f.y + S(10)});
     } else dl->AddText({f.x + S(500), f.y + S(14)}, C_DIM, pg_paged(g_tab) ? "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game" : "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game");
     ImGui::End();
@@ -765,7 +782,7 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     g_menu_phys = phys;
     if (open || osk_open()) {   // the menu, or the on-screen keyboard of a HUD field (chat), has the controller
         g_latch = true; g_open_seen = true;
-        { Lock k; memcpy(g_nav.bind, g_q.bind, sizeof g_nav.bind); g_nav.enabled = g_q.nav_on; }
+        { Lock k; nav_game_layout(g_q.bind, g_opt_menu_swap, g_opt_pad_map); memcpy(g_nav.bind, g_q.bind, sizeof g_nav.bind); g_nav.enabled = g_q.nav_on; }   // confirm / back: the game's
         if (g_nav.reset_hold(now, phys)) settings_queue("launcher_bindings", "1,0,6,7,10");
         g_nav.update(phys & ~(1ull << 30), lx, ly, now);
         Lock k;   // edges accumulate until the GL thread takes them
@@ -830,7 +847,7 @@ void osk_prompts(ImVec2 pos) {
     if (zl) pr.push_back({8, "Shift"});
     if (zr) pr.push_back({9, "Symbols"});
     pr.push_back({g_q.bind[NAV_PLAY], "Done"}); pr.push_back({g_q.bind[NAV_BACK], "Leave"});
-    prompt_bar(pr, prompt_resolve(g_q.prompts, ""), pos, ImGui::GetForegroundDrawList());
+    prompt_bar(pr, game_style(), pos, ImGui::GetForegroundDrawList());
 }
 /* one menu frame up to ImGui::Render, for either renderer: false = closed (nothing to draw). vk: native Vulkan draws
    the result (ov_vk_frame below), else ImGui's OpenGL3 backend */
@@ -908,13 +925,14 @@ static bool ov_begin(int w, int h, bool vk) {
     // Back, or + (the Play button) = return to the game; a held Esc closes once, never by key repeat
     bool close = act[NAV_BACK] || act[NAV_PLAY] || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
     if (close) { if (g_rev.active) revert_display(); else { Lock k; g_q.open = false; } }
-    if (act[NAV_PREV] || ImGui::IsKeyPressed(ImGuiKey_PageUp)) { g_tab = (g_tab + ntabs() - 1) % ntabs(); g_tab_changed = true; }
-    if (act[NAV_NEXT] || ImGui::IsKeyPressed(ImGuiKey_PageDown)) { g_tab = (g_tab + 1) % ntabs(); g_tab_changed = true; }
+    // L / R: the tabs, as the Play screen's pages. In a plugin tab with pages (SwrUi.page) they go through its pages
+    // first, as the Play screen's sidebar, and on to the next tab after its last page (the previous one before its first)
+    int lr = act[NAV_PREV] ? -1 : act[NAV_NEXT] ? 1 : 0;
+    if (lr && pg_paged(g_tab)) { PgState& s = g_pg[g_tab]; int n = s.sel + lr; if (n >= 0 && n < s.last_count) { g_pg_step = lr; lr = 0; } }
+    if (lr < 0 || ImGui::IsKeyPressed(ImGuiKey_PageUp)) { g_tab = (g_tab + ntabs() - 1) % ntabs(); g_tab_changed = true; }
+    if (lr > 0 || ImGui::IsKeyPressed(ImGuiKey_PageDown)) { g_tab = (g_tab + 1) % ntabs(); g_tab_changed = true; }
     menu_open_apply();   // a plugin's menu_open: its tab (and page)
-    if (pg_paged(g_tab)) {   // a plugin tab with pages: ZL / ZR and Tab / Shift+Tab switch them (SwrUi.page)
-        if (page) { g_pg_step = page; page = 0; }
-        else if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) g_pg_step = io.KeyShift ? -1 : 1;
-    }
+    if (pg_paged(g_tab) && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) g_pg_step = io.KeyShift ? -1 : 1;   // keyboard: Tab / Shift+Tab
     draw_menu((float)w, (float)h, ImGui::GetTime());
     if (!g_rev.active) nav_after(down ? 1 : up ? -1 : 0, left, right, page);   // the controller (keyboard arrows use ImGui's own nav)
     osk_draw((float)w, (float)h, osk_prompts);

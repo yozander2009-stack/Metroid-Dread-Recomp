@@ -76,7 +76,7 @@ extern "C" {
 
 #define SWR_PLUGIN_API_VERSION 7   /* 2: on_key; 3: open_url, bug_report; 4: SwrUi page (tab sidebar), row_buttons, row_status, segmented;
                                      5: SwrUi hold_prompt, ring; 6: window_focused; 7: image_create, image_free, menu_open,
-                                     SwrUi image, row_image, row_canvas, page_default */
+                                     SwrUi image, row_image, row_canvas, page_default, disabled */
 #define SWR_HAS(table, Type, field) ((table) && (table)->size >= offsetof(Type, field) + sizeof((table)->field))
 
 struct CPU;   /* cpu.h */
@@ -139,7 +139,8 @@ typedef struct SwrUi {
        page: a sidebar entry on the left of the tab, in call order. Returns 1 for the page being shown: draw its rows then,
        until the next page() call. dot: a small coloured circle on the entry (0xAABBGGRR, e.g. color(SWR_COL_GOOD)),
        0 = none. The selection is kept per tab; a tab that never calls page() looks as before. Mouse: click an entry.
-       Controller: ZL / ZR switch pages (instead of scrolling a screenful); keyboard: Tab / Shift+Tab. Each page scrolls
+       Controller: L / R (LB / RB) go through the pages like the Play screen's sidebar, and on to the next / previous
+       tab past the last / first page (API 7; before: ZL / ZR); ZL / ZR scroll. Keyboard: Tab / Shift+Tab. Each page scrolls
        on its own and its first row takes the focus when it opens.
          if (ui->page("player", "Player", 0)) { ...rows... }
          if (ui->page("conn", "Connection", online ? ui->color(SWR_COL_GOOD) : ui->color(SWR_COL_TEXT_DIM))) { ... } */
@@ -185,6 +186,10 @@ typedef struct SwrUi {
        calls. Without it the first page shows */
     int  (*row_canvas)(const char* id, float height, float* out);
     void (*page_default)(const char* id);
+    /* (added in API 7, check with SWR_HAS(ui, SwrUi, disabled)) disabled(1): the rows after it are greyed out and
+       take no focus, no presses and no clicks (the controller skips them), until disabled(0), the next page() call or
+       the end of the tab's callback. Drawing calls in that span are dimmed too. Menu tabs only (nothing on the HUD) */
+    void (*disabled)(int on);
 } SwrUi;
 
 typedef void (*SwrUiFn)(const SwrUi* ui, void* user);

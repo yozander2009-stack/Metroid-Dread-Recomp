@@ -90,12 +90,22 @@ const char* const POSITION_NAMES[16] = {"Right face button", "Bottom face button
     "Left stick click", "Right stick click", "Left shoulder", "Right shoulder", "Left trigger", "Right trigger",
     "Start / +", "Back / -", "D-pad left", "D-pad up", "D-pad right", "D-pad down"};
 
-bool Nav::valid() const {
+bool Nav::valid() const {   // previous / next / play may be unbound (-1): nav_game_layout took their button
     for (int i = 0; i < NAV_COUNT; i++) {
-        if (bind[i] < 0 || bind[i] > 11) return false;
-        for (int j = 0; j < i; j++) if (bind[i] == bind[j]) return false;
+        if (bind[i] < (i < NAV_PREV ? 0 : -1) || bind[i] > 11) return false;
+        for (int j = 0; j < i; j++) if (bind[i] >= 0 && bind[i] == bind[j]) return false;
     }
     return true;
+}
+
+extern "C" { void prompts_parse_map(const char*, int[16]); int prompts_position(int, const int[16], int); }   // runtime prompts.c
+void nav_game_layout(int b[NAV_COUNT], int menu_swap, const char* controller_map) {
+    int map[16]; prompts_parse_map(controller_map, map);
+    int c = prompts_position(0, map, menu_swap), k = prompts_position(1, map, menu_swap);   // the game's A and B (swapped: B and A)
+    if (c < 0 || c > 11) c = menu_swap ? 1 : 0;
+    if (k < 0 || k > 11 || k == c) k = c == 0 ? 1 : 0;
+    b[NAV_CONFIRM] = c; b[NAV_BACK] = k;
+    for (int i = NAV_PREV; i < NAV_COUNT; i++) if (b[i] == c || b[i] == k) b[i] = (NAV_DEFAULT[i] != c && NAV_DEFAULT[i] != k) ? NAV_DEFAULT[i] : -1;
 }
 
 void Nav::update(unsigned long long phys, int lx, int ly, double now) {
@@ -203,6 +213,7 @@ void draw_prompt(ImDrawList* dl, ImVec2 c, float r, int pos, PromptStyle style) 
 float prompt_bar(const std::vector<std::pair<int, const char*>>& items, PromptStyle style, ImVec2 p, ImDrawList* dl) {
     if (!dl) dl = ImGui::GetWindowDrawList(); float x = p.x, r = S(13);
     for (auto& it : items) {
+        if (it.first < 0 || it.first > 15) continue;   // an unbound action (nav_game_layout)
         draw_prompt(dl, {x + r, p.y + r}, r, it.first, style); x += r * 2 + S(8);
         dl->AddText({x, p.y + r - ImGui::GetFontSize() / 2}, C_TEXT, it.second);
         x += *it.second ? ImGui::CalcTextSize(it.second).x + S(26) : -S(4);   // no label: the next prompt right beside it (ZL ZR Page)
@@ -335,7 +346,8 @@ bool ui_button(const char* id, ImVec2 size, int flags) {
     ImGui::PushID(n); bool c = ImGui::InvisibleButton(id, size, flags); ImGui::PopID();   // its own ID: stable while the order is
     return c;
 }
-void nav_item(bool value) { g_nav_items.push_back({ImGui::GetItemID(), ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::GetCurrentWindow(), value}); }
+static bool item_disabled() { return (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0; }   // SwrUi.disabled
+void nav_item(bool value) { if (item_disabled()) return; g_nav_items.push_back({ImGui::GetItemID(), ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::GetCurrentWindow(), value}); }
 int nav_accel(int rep) { return rep >= 20 ? 10 : rep >= 8 ? 4 : 1; }
 static const NavItem* nav_cur() {
     ImGuiContext& g = *ImGui::GetCurrentContext();
@@ -419,7 +431,7 @@ void nav_after(int vdir, bool left, bool right, int page) {
 
 // a page or tab just opened: its first row (or big button) takes the focus, so the controller starts there
 static void take_focus_if_first() {
-    if (!g_focus_first) return;
+    if (!g_focus_first || item_disabled()) return;   // a disabled row passes the focus on to the next one
     g_focus_first = false;
     ImGuiWindow* w = ImGui::GetCurrentWindow(); ImGui::FocusWindow(w); ImGui::SetFocusID(ImGui::GetItemID(), w);
     ImGui::GetCurrentContext()->NavCursorVisible = true;
@@ -431,7 +443,8 @@ static bool row_begin(const char* id, const char* label, const char* tag, ImRect
     ImVec2 p = ImGui::GetCursorScreenPos();
     clicked = ui_button(id, {w, h});
     take_focus_if_first(); nav_item(value);
-    focused = ImGui::IsItemFocused(); bool hovered = ImGui::IsItemHovered();
+    bool dis = item_disabled();   // greyed out: no focus, no hover, no presses
+    focused = !dis && ImGui::IsItemFocused(); bool hovered = !dis && ImGui::IsItemHovered(); if (dis) clicked = false;
     r = ImRect(p, {p.x + w, p.y + h});
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (focused || hovered) {
@@ -612,7 +625,7 @@ void row_text(const char* label, const char* value, ImU32 col) {
 
 bool big_button(const char* id, const char* label, ImVec2 size, bool primary) {
     ImVec2 p = ImGui::GetCursorScreenPos();
-    bool c = ui_button(id, size); take_focus_if_first(); nav_item(); bool f = ImGui::IsItemFocused(), h = ImGui::IsItemHovered();
+    bool c = ui_button(id, size); take_focus_if_first(); nav_item(); bool dis = item_disabled(); bool f = !dis && ImGui::IsItemFocused(), h = !dis && ImGui::IsItemHovered(); if (dis) c = false;
     ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 b(p.x + size.x, p.y + size.y);
     ImU32 fill = primary ? (f || h ? C_RED_HI : C_RED) : (f || h ? IM_COL32(28, 52, 84, 255) : IM_COL32(16, 30, 50, 255));
     chamfer_rect(dl, p, b, size.y * 0.28f, fill, f ? IM_COL32(255, 255, 255, 255) : (primary ? 0 : C_LINE), f ? S(2) : 1);
