@@ -672,7 +672,7 @@
   },
   "code_150.c": {
    "pristine": "e653615f19899bde6a851c9f0f616f0993e957b3fb9894f4542bcf4aac79d464",
-   "result": "f4fd9df341b5c3280c499c98666c0366dd42b0c56ab69eb767fcf1aad13b9a0e",
+   "result": "4e196e5be02ba7ae09d04354479c36c9eb864b08ff4d9bf22afb175bb50c7056",
    "hunks": [
     [
      10102,
@@ -682,13 +682,16 @@
       "/* SWR cheats: is this life component Samus's? Found as the game finds her (F_8DF1788 on the game object, life at +448) */",
       "static int swr_samus_life(u8* const M, u64 life){",
       "  u64 g=RD64(RD64(164360192+136)), t= g? RD64(g+10680) : 0, p= t? RD64(t+16) : 0;",
-      "  return p && RD64(p+448)==life; }"
+      "  return p && RD64(p+448)==life; }",
+      "/* SWR damage_taken (runtime/cheats.c): percent of the damage Samus takes, 100 = the game's own */",
+      "SWR_EXPORT volatile int swr_damage_pct=100;"
      ]
     ],
     [
      10154,
      10155,
      [
+      " if(UNLIKELY(swr_damage_pct!=100) && swr_samus_life(M,c->x[20])) SETS(0,c->v[0].f[0]*(f32)swr_damage_pct*0.01f);   /* SWR damage_taken: Samus's hit scaled */",
       " SETS(0,(UNLIKELY(swr_cheats&8u) && swr_samus_life(M,c->x[20]))? c->v[1].f[0] : c->v[1].f[0]-c->v[0].f[0]);   /* SWR cheats: Samus's energy doesn't go down */"
      ]
     ]

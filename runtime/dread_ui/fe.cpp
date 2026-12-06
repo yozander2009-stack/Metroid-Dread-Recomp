@@ -740,6 +740,7 @@ static void page_cheats() {
                "Changes apply when the game starts, and the in-game menu (F1) switches them while you play.");
     static std::vector<CheatEntry> ch; if (g_focus_first || ch.empty()) ch = cheats_list();
     bool changed = false, files = false;
+    section("DAMAGE"); draw_opt("damage_taken");
     section("BUILT-IN");
     for (size_t i = 0; i < ch.size(); i++) {
         if (!ch[i].builtin) { files = true; continue; }

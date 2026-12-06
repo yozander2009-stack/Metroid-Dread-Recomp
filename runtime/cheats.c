@@ -48,6 +48,11 @@ static const struct { u32 off, word, bit; } KNOWN[]={
   {0x1160484,0x2D4A8008,0} };                                   /* "health restore code": the game's own instruction */
 #define NKNOWN ((int)(sizeof KNOWN/sizeof *KNOWN))
 static volatile unsigned* g_swr_cheats;   /* the patched game code's swr_cheats; NULL = game code made before the patches */
+/* Damage taken ([Cheats] damage_taken = 50 | 100 | 200 | 400): the percent of each hit's damage Samus takes. A game patch
+   (code_150.c F_916546C, the spot Infinite HP uses) reads swr_damage_pct; 100 = the game's own. Set every frame, so it
+   applies live; game code made before the patch has no swr_damage_pct and the setting does nothing */
+static volatile int* g_swr_damage; static int g_damage_pct=100;
+void cheats_damage_ini(const char* v){ int p=atoi(v); g_damage_pct= (p==50||p==200||p==400)? p : 100; }
 static u32 g_fbits;   /* this tick: the game patches that cheat files' known code patches ask for */
 static int known_word(u64 off, u32 word){ for(int j=0;j<NKNOWN;j++) if(KNOWN[j].off==off && KNOWN[j].word==word) return j; return -1; }
 static u32 known_bits_at(u64 off){ u32 b=0; for(int j=0;j<NKNOWN;j++) if(KNOWN[j].off==off) b|=KNOWN[j].bit; return b; }
@@ -261,7 +266,8 @@ void cheats_init(void){
   char bid[17]; for(int k=0;k<8;k++) snprintf(bid+k*2,3,"%02X",main_mi->build_id[k]);
   snprintf(g_dir,sizeof g_dir,"%scheats",g_datadir);
   snprintf(g_enabled_path,sizeof g_enabled_path,"%s/enabled.txt",g_dir);
-  { extern void* g_code_mod; if(g_code_mod) g_swr_cheats=(volatile unsigned*)plat_dl_sym(g_code_mod,"swr_cheats"); }
+  { extern void* g_code_mod; if(g_code_mod) g_swr_cheats=(volatile unsigned*)plat_dl_sym(g_code_mod,"swr_cheats");
+    if(g_code_mod) g_swr_damage=(volatile int*)plat_dl_sym(g_code_mod,"swr_damage_pct"); }
   g_ch=calloc(CH_MAX,sizeof *g_ch); if(!g_ch) return;
   for(int k=0;k<NBUILTIN;k++){   /* game-patch ones only with game code that has the patches */
     if(BUILTIN[k].bits && !g_swr_cheats) continue;
@@ -342,6 +348,7 @@ static void freecam_tick(void){
   if(g_pad.buttons&0x10) off[2]-=ry*sp; else { off[0]+=rx*sp; off[1]+=ry*sp; } }
 
 void cheats_tick(void){
+  if(g_swr_damage && *g_swr_damage!=g_damage_pct){ *g_swr_damage=g_damage_pct; LOG("cheats: damage taken %d%%\n",g_damage_pct); }
   if(!g_nch) return;
   freecam_tick();
   static u64 next, check; u64 now=plat_ns(); if(now<next) return; next=now+83333333ull;
