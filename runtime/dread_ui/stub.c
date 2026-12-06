@@ -14,3 +14,7 @@ void backend_request_quit(void); extern void (*g_backend_status)(const char*); u
 void ov_escape(void){ static unsigned long long last; unsigned long long now=plat_ns(); if(last && now-last<2000000000ull){ backend_request_quit(); return; } last=now; if(g_backend_status) g_backend_status("Press Esc again to quit"); }
 void ov_notice(const char* text, float seconds){ (void)text; (void)seconds; }   /* plugin notices: no menu, nothing drawn */
 int ov_wants_cursor(void){ return 0; }
+/* plugin API 7: no menu, so no images and no menu to open */
+int ov_image_create(const unsigned char* rgba, int w, int h){ (void)rgba; (void)w; (void)h; return 0; }
+void ov_image_free(int id){ (void)id; }
+void ov_menu_open(const char* tab, const char* page){ (void)tab; (void)page; }

@@ -122,6 +122,10 @@ extern void ov_notice(const char* text, float seconds);   /* dread_ui/ov.cpp (st
 extern int ov_is_open(void);
 static int api_menu_is_open(void) { return ov_is_open(); }
 extern int backend_window_focused(void);   /* each backend_*.c: 1 while the game's window has the focus */
+extern int ov_image_create(const unsigned char* rgba, int w, int h);   /* dread_ui/ov.cpp (stub.c: none) */
+extern void ov_image_free(int id);
+extern void ov_menu_open(const char* tab, const char* page);
+static int api_image_create(const uint8_t* rgba, int w, int h) { return ov_image_create(rgba, w, h); }
 
 /* ---------------------------------------------------------------- loading */
 static int enabled_mods(const char* root, char names[][128], int max) {
@@ -172,6 +176,7 @@ static void load_one(const char* root, const char* mod, const char* file) {
     a->on_key = api_on_key;
     a->open_url = fe_open_url; a->bug_report = SLOTS[k].bug;
     a->window_focused = backend_window_focused;
+    a->image_create = api_image_create; a->image_free = ov_image_free; a->menu_open = ov_menu_open;
     p->lib = h; g_npl++;
     const char* msg = NULL;
     int r = init(a, SWR_PLUGIN_API_VERSION, &msg);
