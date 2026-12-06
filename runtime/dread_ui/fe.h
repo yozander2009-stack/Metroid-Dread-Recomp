@@ -133,6 +133,7 @@ struct ModInfo {
     bool manifest = false;   // mod.json was found and read
 };
 ModInfo mod_info(const std::string& folder);
+std::string mod_hooks_fingerprint();   // the installed mods' hook points, as setup.ok "hooks" records them (fe_mods.cpp)
 std::string mod_option_get(const ModInfo& m, const ModOption& o);           // <mod>/settings.ini, else the default
 void mod_option_set(const ModInfo& m, const std::string& key, const std::string& value);
 enum ModUpStage { MU_IDLE, MU_CHECKING, MU_CURRENT, MU_AVAILABLE, MU_INSTALLING, MU_INSTALLED, MU_ERROR };

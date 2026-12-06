@@ -69,6 +69,17 @@ def key(hooks):
     return json.dumps(hooks, sort_keys=True).encode()
 
 
+def _fp_part(s):
+    return ''.join(c if c.isascii() and (c.isalnum() or c in '_-.') else '_' for c in s)
+
+
+def fingerprint(hooks):
+    """the hook points woven into the game code, as setup.ok "hooks" records them: "mod/name:kind@ADDR;" for each hook
+    of collect(). The front end makes the same string from the installed mods (fe_mods.cpp mod_hooks_fingerprint) and
+    rebuilds only when it differs: a mod's other mod.json changes (version, options, text) need no rebuild"""
+    return ''.join('%s/%s:%s@%X;' % (_fp_part(h['mod']), _fp_part(h['name']), h['kind'], h['at']) for h in hooks)
+
+
 def _weave(text, index, h):
     """returns (text, matches)"""
     if h['kind'] == 'label':

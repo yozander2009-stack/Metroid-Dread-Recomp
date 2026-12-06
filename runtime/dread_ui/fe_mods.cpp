@@ -114,6 +114,33 @@ static bool repo_ok(const std::string& r) {   // owner/name: GitHub's characters
     return r.find("..") == std::string::npos;
 }
 
+// the hook points the installed mods declare, as setup.ok "hooks" records those woven into the game code
+// (dread/plugin_hooks.py fingerprint): "mod/name:kind@ADDR;" per hook, mods sorted, hooks in file order. Only these make
+// the game code stale: a mod's other mod.json changes (version, options, text) need no rebuild.
+static std::string fp_part(const std::string& s) {   // one '_' per character outside [A-Za-z0-9_.-], as Python's: so per UTF-8 sequence, not per byte
+    std::string o;
+    for (unsigned char c : s) { if ((c & 0xC0) == 0x80) continue; o += (c < 128 && (isalnum(c) || c == '_' || c == '-' || c == '.')) ? (char)c : '_'; }
+    return o;
+}
+std::string mod_hooks_fingerprint() {
+    std::vector<std::string> names; for (auto& m : mods_list()) names.push_back(m.name);
+    std::sort(names.begin(), names.end());
+    std::string out;
+    for (auto& n : names) {
+        std::string t = read_text(join(join(mods_dir(), n), "mod.json"));
+        if (t.find("\"hooks\"") == std::string::npos) continue;
+        Json j; if (!json_parse(t, j) || j.t != Json::OBJ) { out += fp_part(n) + "/!;"; continue; }   // setup will say what is wrong
+        const Json& hs = j["hooks"]; if (hs.t != Json::ARR) continue;
+        for (auto& h : hs.a) {
+            std::string kind = h["kind"].t == Json::STR ? h["kind"].s : "label";
+            unsigned long long at = h["at"].t == Json::STR ? strtoull(h["at"].s.c_str(), nullptr, 16) : h["at"].t == Json::NUM ? (unsigned long long)h["at"].n : 0;
+            char a[24]; snprintf(a, sizeof a, "%llX", at);
+            out += fp_part(n) + "/" + fp_part(h["name"].s) + ":" + kind + "@" + a + ";";
+        }
+    }
+    return out;
+}
+
 ModInfo mod_info(const std::string& folder) {
     ModInfo m; m.folder = folder; m.dir = join(mods_dir(), folder); m.title = folder;
     std::string t = read_text(join(m.dir, "mod.json")); Json j;
