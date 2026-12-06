@@ -48,8 +48,9 @@ cp "$RUNTIME" "$A/usr/bin/metroid-dread"
 cp "$W/dread/pipeline_recipes_shipped.bin" "$W/dread/pipeline_recipes_layouts.bin" "$A/usr/share/metroid-dread/"   # Native Vulkan's pipeline list (AppRun)
 # the recompiler, laid out as dread_setup.py expects it (as in the Windows release's recompiler folder)
 cp "$W"/{switchrecomp,codegen,a64,nxloader,metroid_perf}.py "$W/dread/dread_setup.py" "$R/"
-cp "$W/dread/dread_v210_patches.json" "$W/dread/romfs_v210.manifest" "$W/dread/randovania.py" "$R/dread/"
+cp "$W/dread/dread_v210_patches.json" "$W/dread/romfs_v210.manifest" "$W/dread/randovania.py" "$W/dread/plugin_hooks.py" "$R/dread/"
 cp "$W/runtime/cpu.h" "$W/runtime/cpu_helpers.c" "$R/runtime/"
+mkdir -p "$R/runtime/plugin"; cp "$W/runtime/plugin/swr_plugin.h" "$R/runtime/plugin/"   # code mods build against it (as on Windows)
 cp "$W/linux/lx_compat.h" "$R/linux/"
 LIC="$A/usr/share/metroid-dread/licenses"
 cp "$W/LICENSE.txt" "$LIC/LICENSE-SwitchRecomp.txt"; cp "$W/NOTICE.txt" "$W/LICENSE-GPL-3.0.txt" "$LIC/"
@@ -101,8 +102,8 @@ printf 'unsigned long GetEnvironmentVariableA(const char*,char*,unsigned long);\
 CL_BIN="$R/clang/bin/clang"
 "$CL_BIN" -O2 -fPIC -fvisibility=hidden -I "$R/runtime" -include "$R/linux/lx_compat.h" -c "$T/t.c" -o "$T/c.o"
 "$CL_BIN" -shared -o "$T/c.so" "$T/c.o" -lm -ldl
-"$R/python/bin/python3" -I -c "import hashlib, json, zipfile, concurrent.futures, argparse, struct; import sys; sys.path.insert(0, '$R'); import switchrecomp"
-rm -rf "$T" "$R/__pycache__"
+"$R/python/bin/python3" -I -c "import hashlib, json, zipfile, concurrent.futures, argparse, struct; import sys; sys.path.insert(0, '$R'); import switchrecomp; from dread import plugin_hooks, randovania"   # what dread_setup.py imports
+rm -rf "$T" "$R/__pycache__" "$R/dread/__pycache__"
 
 # the updater's record of this build: version, release tag, and a hash over the recompiler (not GCC or Python), whose
 # change means the game code must be rebuilt after an update
