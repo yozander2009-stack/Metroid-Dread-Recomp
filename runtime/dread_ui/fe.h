@@ -88,6 +88,7 @@ std::vector<Mod> mods_list();
 void mods_write(const std::vector<Mod>& m);
 bool mod_import_folder(const std::string& src, const std::string& name, std::string* err);
 bool mod_import_zip(const std::string& zip, std::string* err);
+int mod_import_code(const std::string& src, const std::string& name, std::string* err);   // a mod with a mod.json: 1 installed, 0 failed (err), -1 not one (fe_mods.cpp)
 // the Brazilian Portuguese fan translation (JumpmanClub Brasil): installed as the mod svc_fs.c applies with language 9
 extern const char* const PT_PACK_NAME;
 extern const char* const PT_PACK_URL;

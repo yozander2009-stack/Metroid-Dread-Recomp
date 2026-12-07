@@ -3,6 +3,7 @@
 //   "repo": "owner/name"            its GitHub repository: update check, What's New, About, Found a bug?
 //   "asset": "Mod-{version}.zip"    the release file to install ({version} = the tag without a leading v)
 //   "changelog": "CHANGELOG.md"     path in the repository (raw.githubusercontent.com/<repo>/HEAD/<path>); else the release notes
+//   "folder": "mymod"               the folder in <data>/mods/ that importing its zip or folder installs it in
 //   "keep": ["settings.ini", ...]   never replaced by an update (settings.ini and *.log are always kept)
 //   "logs": ["mymod*.log"]          packed by Found a bug? with the game's own logs
 //   "options": [{"key","type":"bool|choice|text","label","help","default","choices":[...]}]   written to <mod>/settings.ini
@@ -304,6 +305,17 @@ static bool copy_one(const std::string& src, const std::string& dst) {
 }
 static std::vector<std::string> files_below(const std::string& root) { std::vector<std::string> r; walk_files(root, [&](const std::string& f) { r.push_back(slashes(f)); }); return r; }
 
+// the mod in an unpacked package: the folder itself, or the one folder it holds, with a mod.json; "" if there is none
+static std::string package_root(const std::string& x) {
+    if (file_exists(join(x, "mod.json"))) return x;
+    std::error_code ec; std::vector<fs::path> dirs; bool files = false;
+    for (auto& e : fs::directory_iterator(fsp(x), ec)) { if (e.is_directory()) dirs.push_back(e.path()); else files = true; }
+    if (dirs.size() == 1 && !files && file_exists(join(fss(dirs[0]), "mod.json"))) return fss(dirs[0]);
+    return "";
+}
+// copies the mod at root over <mods>/<m.folder>: files the mod keeps (settings, logs) stay, files the last install put
+// there and this one no longer has go, and a copy that fails half way puts the old files back. tmp: a scratch folder
+static bool install_tree(const ModInfo& m, const std::string& root, const std::string& tmp, std::string* err);
 static bool install(const std::string& folder, std::string* err) {
     ModInfo m = mod_info(folder); std::string url, tag;
     { std::lock_guard<std::mutex> l(g_mu); url = g_up[folder].asset_url; tag = g_up[folder].tag; }
@@ -313,15 +325,12 @@ static bool install(const std::string& folder, std::string* err) {
     struct Clean { std::string d; ~Clean() { std::error_code e; fs::remove_all(fs::u8path(d), e); } } clean{tmp};
     if (!http_fetch(url, nullptr, pkg, err)) { *err = "Download failed: " + *err; return false; }
     if (!zip_extract(pkg, x, err)) return false;
-    // the mod is the zip's root, or the one folder it holds
-    std::string root = x;
-    if (!file_exists(join(root, "mod.json"))) {
-        std::vector<fs::path> dirs; bool files = false;
-        for (auto& e : fs::directory_iterator(fsp(x), ec)) { if (e.is_directory()) dirs.push_back(e.path()); else files = true; }
-        if (dirs.size() == 1 && !files) root = fss(dirs[0]);
-    }
-    if (!file_exists(join(root, "mod.json"))) { *err = "The download is not a mod (no mod.json in it): nothing was changed."; return false; }
+    std::string root = package_root(x);
+    if (root.empty()) { *err = "The download is not a mod (no mod.json in it): nothing was changed."; return false; }
     { Json j; if (!json_parse(read_text(join(root, "mod.json")), j) || j.t != Json::OBJ) { *err = "The download's mod.json cannot be read: nothing was changed."; return false; } }
+    (void)tag; return install_tree(m, root, tmp, err);
+}
+static bool install_tree(const ModInfo& m, const std::string& root, const std::string& tmp, std::string* err) {
     std::vector<std::string> keep = m.keep; keep.push_back("settings.ini"); keep.push_back("*.log");
     std::vector<std::string> nf = files_below(root);
     for (auto& f : nf) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = "The game is running (" + f + " is in use). Close every copy of the game, then try again."; return false; } }
@@ -342,7 +351,49 @@ static bool install(const std::string& folder, std::string* err) {
     for (auto& f : old) if (!matches(keep, f) && std::find(nf.begin(), nf.end(), f) == nf.end()) { std::error_code e; fs::remove(fsp(join(m.dir, f)), e); }
     std::string list; for (auto& f : nf) if (!matches(keep, f)) list += f + "\n";
     write_text(join(m.dir, ".mod_files"), list);
-    (void)tag; return true;
+    return true;
+}
+
+// importing a mod with a mod.json (a code mod: plugin/*.dll, plugin/*.so, and whatever else it carries, a romfs too).
+// Its folder name is what its hooks, settings and updates go by, so a new import of a mod already here updates that
+// folder (same GitHub repo in mod.json); a new one goes in mod.json's "folder", else is named after its plugin
+// (plugin/coop.dll -> "coop"), else after the package's one top folder, else after the zip without its version.
+int mod_import_code(const std::string& src, const std::string& name, std::string* err) {
+    std::string unused; if (!err) err = &unused;
+    std::string root = package_root(src);
+    if (root.empty()) return -1;
+    Json j; if (!json_parse(read_text(join(root, "mod.json")), j) || j.t != Json::OBJ) { *err = "This mod's mod.json cannot be read: nothing was installed."; return 0; }
+    std::string repo = j["repo"].t == Json::STR ? j["repo"].s : "";
+    std::string folder;
+    if (repo_ok(repo)) for (auto& x : mods_list()) if (lower(mod_info(x.name).repo) == lower(repo)) { folder = x.name; break; }
+    if (folder.empty() && j["folder"].t == Json::STR) folder = j["folder"].s;   // the mod's own choice
+    if (folder.empty()) {
+        std::error_code ec; std::vector<std::string> stems;
+        for (auto& e : fs::directory_iterator(fsp(join(root, "plugin")), ec)) {
+            std::string ext = lower(fss(e.path().extension()));
+            if (e.is_regular_file() && (ext == ".dll" || ext == ".so")) { std::string s = fss(e.path().stem()); if (std::find(stems.begin(), stems.end(), s) == stems.end()) stems.push_back(s); }
+        }
+        if (stems.size() == 1) folder = stems[0];
+        else if (root != src) folder = fss(fsp(root).filename());
+        else {
+            folder = name;   // "MetroidCoop-0.2.0-rc.6", "MetroidCoop_v2" -> "MetroidCoop": cut at the version
+            for (size_t i = 1; i + 1 < folder.size(); i++) {
+                if (folder[i] != '-' && folder[i] != '_' && folder[i] != ' ') continue;
+                size_t k = i + 1; if ((folder[k] == 'v' || folder[k] == 'V') && k + 1 < folder.size()) k++;
+                if (isdigit((unsigned char)folder[k])) { folder.erase(i); break; }
+            }
+        }
+    }
+    bool safe = !folder.empty() && folder != "." && folder != ".." && folder.find_first_of("\\/:*?\"<>|") == std::string::npos;
+    if (!safe) { *err = "This mod's folder name can't be used: nothing was installed."; return 0; }
+    std::string dir = join(mods_dir(), folder);
+    if (mod_is_seed(folder)) { *err = "A Randovania seed already uses the folder '" + folder + "'. Remove it first."; return 0; }
+    std::error_code ec; fs::create_directories(fsp(dir), ec);
+    std::string tmp = temp_dir("import"); fs::create_directories(fsp(tmp), ec);
+    struct Clean { std::string d; ~Clean() { std::error_code e; fs::remove_all(fs::u8path(d), e); } } clean{tmp};
+    if (!install_tree(mod_info(folder), root, tmp, err)) return 0;
+    auto ms = mods_list(); mods_write(ms);
+    return 1;
 }
 void mod_update_install(const std::string& folder) {
     { std::lock_guard<std::mutex> l(g_mu); ModUp& u = g_up[folder]; if (u.pub.stage != MU_AVAILABLE && u.pub.stage != MU_ERROR) return; if (u.asset_url.empty()) return; u.pub.stage = MU_INSTALLING; u.pub.error.clear(); }

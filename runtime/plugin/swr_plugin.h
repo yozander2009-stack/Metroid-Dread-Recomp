@@ -43,6 +43,8 @@
      "repo": "owner/name"                   its GitHub repository: update check, WHAT'S NEW, ABOUT, FOUND A BUG?
      "asset": "MyMod-{version}.zip"         the release file an update installs ({version} = the tag without a "v")
      "changelog": "CHANGELOG.md"            WHAT'S NEW: this file of the repository, else the release's notes
+     "folder": "mymod"                      the folder under mods/ that MODS > import (zip or folder) installs it in;
+                                            without it: the plugin's name (plugin/mymod.dll), else the zip's name
      "keep": ["seen.txt"]                   never replaced by an update (settings.ini and *.log always are kept)
      "logs": ["mymod*.log"]                 what FOUND A BUG? packs with the game's logs
      "options": [{"key": "debug", "type": "bool", "label": "Debug mode", "help": "...", "default": "0"},

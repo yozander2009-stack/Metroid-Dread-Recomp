@@ -412,6 +412,8 @@ static void clean_randovania_stage(const std::string& path) { remove_tree(path);
 #include "fe_randovania.inc"
 
 bool mod_import_folder(const std::string& src, const std::string& name, std::string* err) {
+    int code = mod_import_code(src, name, err);   // a mod with a mod.json (a code mod) goes in whole
+    if (code >= 0) return code == 1;
     std::string rf = find_romfs(src);
     std::string patch;
     if (!randovania_import_info(src, rf, patch, err)) return false;

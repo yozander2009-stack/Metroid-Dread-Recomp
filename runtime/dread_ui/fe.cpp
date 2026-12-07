@@ -1137,10 +1137,10 @@ static void page_mods() {
     std::string err;
     if (row_button("##az", "Add a .zip", "CHOOSE")) { std::string z = pick_file(g_hwnd, "Choose a mod or texture pack (.zip)", L"Zip archive", L"*.zip");
         if (!z.empty()) { flash("Extracting..."); if (mod_import_zip(z, &err)) flash("Mod installed"); else flash(err); g_mods = mods_list(); } }
-    if (row_button("##af", "Add a folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, "Choose a mod folder (with romfs inside)");
+    if (row_button("##af", "Add a folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, "Choose a mod folder (with romfs or mod.json inside)");
         if (!d.empty()) { std::string n = d.substr(d.find_last_of("\\/") + 1); if (mod_import_folder(d, n, &err)) flash("Mod installed"); else flash(err); g_mods = mods_list(); } }
     if (row_button("##om", "Open the mods folder", "OPEN")) { make_dirs(mods_dir()); open_in_explorer(mods_dir()); }
-    help_text("A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS. Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised.");
+    help_text("A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised.");
 }
 
 static FILE* ufopen(const std::string& p, const char* m) {
@@ -1461,6 +1461,12 @@ static void test_tick() {
         std::string err; bool ok = pt_pack_import(getenv("SWR_FE_PT_IMPORT"), &err);
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
         if (f) { fprintf(f, "pt_import ok=%d installed=%d err=%s\n", ok, pt_pack_installed(), err.c_str()); fclose(f); }
+        g_quit = true;
+    }
+    if (getenv("SWR_FE_MOD_IMPORT") && g_frame_no == 30) {   // MODS > Add a .zip with that zip; writes the result and the mods' order, quits
+        std::string err; bool ok = mod_import_zip(getenv("SWR_FE_MOD_IMPORT"), &err);
+        const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
+        if (f) { fprintf(f, "mod_import ok=%d err=%s mods=", ok, err.c_str()); for (auto& m : mods_list()) fprintf(f, "%s%s,", m.enabled ? "" : "-", m.name.c_str()); fprintf(f, "\n"); fclose(f); }
         g_quit = true;
     }
     if ((getenv("SWR_FE_CHEAT_IMPORT") || getenv("SWR_FE_CHEAT_ON")) && g_frame_no == 30) {   // Cheats page: imports a file or folder as
