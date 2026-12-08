@@ -66,12 +66,18 @@ void Paths::init(const char* dir, const char* name) {
     // absolute: setup runs in the recompiler's folder, and gets this folder as its --out
     char b[4096]; const char* d = dir && *dir ? dir : ".";
     exedir = realpath(d, b) ? b : d;
-    exe = join(exedir, exename); ini = join(exedir, exename + ".ini"); data = join(exedir, exename + "_data");
-    code = join(exedir, exename + "_code.so"); build = join(exedir, exename + "_build");
+    // each kind of file where it always was, unless a flag or variable moved it (main.c paths.inc)
+    auto kind = [&](int k, const std::string& def) { return path_set(k) ? std::string(path_dir(k)) : def; };
+    game = kind(0, exedir);
+    exe = join(exedir, exename); ini = join(kind(2, exedir), exename + ".ini"); data = join(game, exename + "_data");
+    code = join(game, exename + "_code.so"); build = join(game, exename + "_build");
     // the recompiler (Python scripts, patches, GCC): the AppImage passes its own copy, a build from source has it next to the game
     const char* r = getenv("SWR_RECOMPILER"); recompiler = r && *r ? r : join(exedir, "recompiler");
     setup_ok = join(data, "setup.ok");
     appdata = join(data_home(), "MetroidDreadRecomp");
+    saves = kind(1, join(data, "save")); cache = kind(3, exedir); logs = kind(4, exedir);
+    cheats = path_set(2) ? join(path_dir(2), "cheats") : join(data, "cheats");
+    captures = path_set(4) ? join(logs, "captures") : join(exedir, "captures");
 }
 
 // ---------------------------------------------------------------- INI (the same line-preserving editor as fe_sys.cpp)
@@ -249,7 +255,7 @@ std::string recompiler_python() { std::string p = join(P.recompiler, "python/bin
 
 static void reader(SetupJob* jp, int rd, pid_t pid) {
     SetupJob& j = *jp; std::string buf; char b[4096]; ssize_t n;
-    FILE* lf = fopen(join(P.exedir, "setup.log").c_str(), "ab");
+    FILE* lf = fopen(join(P.logs, "setup.log").c_str(), "ab");
     while ((n = read(rd, b, sizeof b)) > 0) {
         buf.append(b, (size_t)n); size_t e;
         while ((e = buf.find('\n')) != std::string::npos) {
@@ -280,11 +286,12 @@ bool setup_start(SetupJob& j) {
     if (!file_exists(script)) script = join(P.recompiler, "dread/dread_setup.py");   // SWR_RECOMPILER pointing at the repository
     if (!file_exists(script)) { j.failed = true; j.error = "The recompiler is missing: expected " + script + "."; return false; }
     if (py == "python3" && !on_path("python3")) { j.failed = true; j.error = "Python 3 was not found: install python3, or use the AppImage (it brings its own)."; return false; }
-    std::vector<std::string> argv = {py, "-I", "-u", script, "--out", P.exedir, "--name", P.exename, "--base", j.base};
+    make_dirs(P.game);   // a game folder set by --game-dir may not exist yet
+    std::vector<std::string> argv = {py, "-I", "-u", script, "--out", P.game, "--name", P.exename, "--base", j.base};
     if (!j.update.empty()) { argv.push_back("--update"); argv.push_back(j.update); }
     int fd[2]; if (pipe(fd)) return false;
     j.log.clear(); j.error.clear(); j.pct = 0; j.done = j.failed = j.cancelled = false; j.running = true; j.stage = "Starting"; j.message = "";
-    { FILE* f = fopen(join(P.exedir, "setup.log").c_str(), "ab"); if (f) { fprintf(f, "\n===== setup %s =====\n", now_stamp().c_str()); fclose(f); } }
+    { FILE* f = fopen(join(P.logs, "setup.log").c_str(), "ab"); if (f) { fprintf(f, "\n===== setup %s =====\n", now_stamp().c_str()); fclose(f); } }
     pid_t pid = fork();
     if (pid == 0) {
         // its own process group, so cancel ends python and every gcc it started; below normal priority, as on Windows
@@ -327,7 +334,7 @@ static std::string stored_zip(std::vector<ZipEntry>& es) {
 }
 std::string backups_dir() { return join(P.appdata, "save-backups"); }
 bool backup_saves(std::string* out, std::string* err) {
-    std::string src = join(P.data, "save");
+    std::string src = P.saves;
     if (!dir_exists(src)) { if (err) *err = "No saves yet."; return false; }
     std::vector<ZipEntry> es; long long before = dir_size(src);
     walk(src, "", [&](const std::string& r, bool dir, long long) { if (dir) return; ZipEntry e; e.name = "save/" + r; e.data = read_text(join(src, r)); es.push_back(e); });
@@ -351,12 +358,12 @@ std::string cpu_name() {
     std::string n = s.substr(p + 1, s.find('\n', p) - p - 1);
     while (!n.empty() && n[0] == ' ') n.erase(0, 1); while (!n.empty() && n.back() == ' ') n.pop_back(); return n;
 }
-std::string reports_dir() { return join(P.exedir, "reports"); }
+std::string reports_dir() { return join(P.logs, "reports"); }
 bool make_report(const std::string& info, std::string* out, std::string* err) {
     std::vector<ZipEntry> es; ZipEntry i; i.name = "system.txt"; i.data = info; es.push_back(i);
     const std::string n = P.exename;
     const std::string files[] = {n + ".log", n + ".previous.log", "performance.txt", "threads.txt", "setup.log", n + ".ini"};
-    for (auto& f : files) { std::string p = join(P.exedir, f); if (!file_exists(p)) continue; ZipEntry e; e.name = f; e.data = read_text(p); es.push_back(e); }
+    for (auto& f : files) { std::string p = f == n + ".ini" ? P.ini : join(P.logs, f); if (!file_exists(p)) continue; ZipEntry e; e.name = f; e.data = read_text(p); es.push_back(e); }
     if (es.size() < 2) { if (err) *err = "There are no logs yet. Start the game once, then try again."; return false; }
     make_dirs(reports_dir());
     std::string path = join(reports_dir(), "Metroid-Dread-report-" + now_stamp() + ".zip");
@@ -446,7 +453,7 @@ bool pt_pack_import(const std::string& src, std::string* err) {
     if (!pt_pack_installed()) { if (err) *err = "That isn't the Metroid Dread translation: no system/localization/us_english.txt inside."; recycle(join(mods_dir(), PT_PACK_NAME)); return false; }
     return true;
 }
-std::string cheats_dir() { return join(P.data, "cheats"); }
+std::string cheats_dir() { return P.cheats; }
 std::string game_build_id() {
     FILE* f = fopen(join(P.data, "exefs/main").c_str(), "rb"); if (!f) return "";
     unsigned char b[0x48]; size_t n = fread(b, 1, sizeof b, f); fclose(f); if (n < 0x48 || memcmp(b, "NSO0", 4)) return "";

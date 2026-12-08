@@ -340,7 +340,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
     if(w==VK_TAB){ if(!(l & (1L<<30))){ extern volatile int g_ff_presses; g_ff_presses++; } return 0; }   /* fast forward toggle (fast_forward=1) */
     if(w==VK_F8){ extern volatile int g_shot8_req; g_shot8_req=1; return 0; }
     if(w==VK_F5){ extern void gpu_gl_dump_rts(void); extern void kernel_dump_threads(void); extern __thread FILE* g_log_redirect;
-      CreateDirectoryA("captures",NULL); FILE* f=fopen("captures/threads.txt","w");   /* written next to the trace */
+      path_mkdir(SP_LOGS,"captures"); char tp[400]; snprintf(tp,sizeof tp,"%scaptures/threads.txt",path_cwd(SP_LOGS)); FILE* f=fopen(tp,"w");   /* written next to the trace */
       if(f){ g_log_redirect=f; kernel_dump_threads(); g_log_redirect=NULL; fclose(f); }
       kernel_dump_threads(); gpu_gl_dump_rts(); return 0; }
     if(w==VK_F4){ if(l & (1L<<30)) return 0;
@@ -748,8 +748,8 @@ void frontend_frame(void){
       log_flush();fflush(NULL);ExitProcess(0);}
   }
 
-  if(g_shot_req){ g_shot_req=0; char p[MAX_PATH]; SYSTEMTIME t; GetLocalTime(&t); CreateDirectoryA("captures",NULL);
-    snprintf(p,sizeof p,"captures/screenshot_%04d%02d%02d_%02d%02d%02d",t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond); gpu_gl_screenshot(p); }
+  if(g_shot_req){ g_shot_req=0; char p[400]; SYSTEMTIME t; GetLocalTime(&t); path_mkdir(SP_LOGS,"captures");
+    snprintf(p,sizeof p,"%scaptures/screenshot_%04d%02d%02d_%02d%02d%02d",path_cwd(SP_LOGS),t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond); gpu_gl_screenshot(p); }
   if(g_seconds && plat_ns()-g_start>=(u64)g_seconds*1000000000ull){
     u64 h=gpu_gl_screenshot(g_shot[0]? g_shot : NULL); fprintf(stderr,"\nframes=%d hash=%016llx\n",g_frames,(unsigned long long)h);
     extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); ExitProcess(0); }

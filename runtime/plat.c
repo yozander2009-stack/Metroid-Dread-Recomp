@@ -25,7 +25,7 @@ static void log_emit(const char* q, u32 n){
   for(u32 at=0; at+4<=n;){ u32 h; memcpy(&h,q+at,4); at+=4; u32 L=h&0xFFFF, pre=(h>>16)&0x7FFF;
     if(!g_logf){ char p[1200], q[1220]; const char* n=g_exename[0]?g_exename:"switchrecomp";
       /* keep the last run's log (a crash report needs it; the player restarts the game to send it) */
-      snprintf(p,sizeof p,"%s%s.log",g_exedir,n); snprintf(q,sizeof q,"%s%s.previous.log",g_exedir,n); remove(q); rename(p,q);
+      path_in(p,sizeof p,SP_LOGS,g_exedir,"%s.log",n); path_in(q,sizeof q,SP_LOGS,g_exedir,"%s.previous.log",n); remove(q); rename(p,q);
       g_logf=fopen(p,"w"); }
     if(g_logf) fwrite(q+at,1,L,g_logf);
     if(h>>31){ fwrite(q+at+pre,1,L-pre,stderr);
@@ -449,7 +449,8 @@ static unsigned __stdcall prof_thread(void* a){ (void)a;
 
 void plat_prof_start(int boot){
   if(!g_mod || !g_mod->nentries) return;
-  g_pboot=boot; if(boot) g_pfile="startup.txt"; const char*output=getenv("SWR_PROFILE_PATH");if(output&&output[0])g_pfile=output;
+  { static char pf[1200]; snprintf(pf,sizeof pf,"%s%s",path_cwd(SP_LOGS),boot? "startup.txt" : "profile.txt"); g_pfile=pf; }
+  g_pboot=boot; const char*output=getenv("SWR_PROFILE_PATH");if(output&&output[0])g_pfile=output;
   g_npe=g_mod->nentries; g_pe=malloc(sizeof(PEnt)*g_npe); g_pcnt=calloc(g_npe,4); g_plo=~0ull; g_phi=0;
   for(u32 i=0;i<g_npe;i++){ g_pe[i].host=(u64)(uintptr_t)g_mod->entry_fn[i]; g_pe[i].idx=i; if(g_pe[i].host<g_plo) g_plo=g_pe[i].host; if(g_pe[i].host>g_phi) g_phi=g_pe[i].host; }
   qsort(g_pe,g_npe,sizeof(PEnt),pe_cmp);

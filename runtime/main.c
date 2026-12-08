@@ -23,6 +23,7 @@ const SwrModule* g_mod;
 GuestFn* g_disp;
 GuestFn swr_interp_entry;
 char g_datadir[1024], g_exename[256], g_exedir[1024];
+#include "paths.inc"   /* where each kind of file lives: game, saves, settings, cache, logs, runtime */
 volatile int g_quit;
 int g_frames;
 int g_opt_video_async_retire=0,g_opt_video_avx2=0,g_opt_video_block_copy=0;
@@ -69,7 +70,7 @@ int g_opt_continue=0;
 static volatile int* g_cont_slot; static volatile int* g_cont_step; static u64 g_cont_t0; static int g_cont_seen;
 static int continue_newest_slot(void){
   int best=-1; long long bt=0; char base[1300]; extern const char* rando_running(void); const char* seed=rando_running();
-  if(seed[0]) snprintf(base,sizeof base,"%ssave/randovania/%s/user",g_datadir,seed); else snprintf(base,sizeof base,"%ssave/user",g_datadir);
+  if(seed[0]) snprintf(base,sizeof base,"%srandovania/%s/user",path_dir(SP_SAVES),seed); else snprintf(base,sizeof base,"%suser",path_dir(SP_SAVES));
   for(int s=0;s<3;s++){ static const char* const F[]={"pkprfl.bmssv","common.bmssv","samus.bmssv"};
     for(int i=0;i<3;i++){ char p[1400]; struct stat st; snprintf(p,sizeof p,"%s/profile%d/%s",base,s,F[i]);
       if(!stat(p,&st) && (best<0 || (long long)st.st_mtime>bt)){ best=s; bt=(long long)st.st_mtime; } } }
@@ -638,9 +639,19 @@ static void cli_help(void){
          "  --play          start the game without the Play screen\n"
          "  --launcher      show the Play screen even with skip_launcher=1\n"
          "  -v              log everything (as log=2)\n"
-         "  --help          this list\n\n"
+         "  --help          this list\n"
+         "  --paths         print the folder of each kind of file, and why, then exit\n\n"
+         "Folders, for this launch (each also as a variable: SWR_GAME_DIR, SWR_SAVES_DIR, ...; a flag wins):\n"
+         "  --game-dir=DIR      the game files: %s_code and %s_data/ (setup writes them there)\n"
+         "  --saves-dir=DIR     the saves, in the game's own layout (what %s_data/save holds)\n"
+         "  --settings-dir=DIR  %s.ini and cheats/\n"
+         "  --cache-dir=DIR     shader caches (shader_cache/, vulkan_native/)\n"
+         "  --logs-dir=DIR      the log, threads.txt, performance.txt, captures/\n"
+         "  --runtime-dir=DIR   the lock that keeps a second copy from starting\n"
+         "  --user-dir=DIR      every kind but the game files, each in DIR/<kind> (SWR_USER_DIR)\n"
+         "  Unset, a kind stays where it always was (next to the program, or in %s_data).\n\n"
          "Settings for this launch only: --key=value with any key below. The .ini keeps its own values; a setting you\n"
-         "change in game is saved as usual. The values are those of %s.ini:\n",g_exename,g_exename);
+         "change in game is saved as usual. The values are those of %s.ini:\n",g_exename,g_exename,g_exename,g_exename,g_exename,g_exename,g_exename);
   for(int s=0;INI_SECS[s].title;s++){ int any=0;
     for(const IniOpt* o=INI_SECS[s].o;o->key;o++){ if(!cli_flag(o->key)) continue;
       if(!any){ printf("\n[%s]\n",INI_SECS[s].title); any=1; }
@@ -652,7 +663,7 @@ static void cli_help(void){
 static int cli_parse(int argc, char** argv){
   for(int i=1;i<argc;i++){
     if(!strcmp(argv[i],"--help") || !strcmp(argv[i],"-h")){ cli_help(); return -1; }
-    if(strncmp(argv[i],"--",2) || !strchr(argv[i],'=')) continue;
+    if(strncmp(argv[i],"--",2) || !strchr(argv[i],'=') || path_flag(argv[i])) continue;
     char k[64]; const char* opt=argv[i]+2; const char* e=strchr(opt,'='); size_t n=(size_t)(e-opt); if(n>=sizeof k) n=sizeof k-1;
     memcpy(k,opt,n); k[n]=0; const char* v=e+1; const char* kn=ini_norm(k);
     if(!cli_flag(kn)){ if(!cli_listed(CLI_TEST,kn)) fprintf(stderr,"%s: --%s is not a setting (--help lists them); ignored\n",g_exename,k); continue; }
@@ -930,11 +941,11 @@ static int load_code(void){
   if(swr_module_static){ g_mod=swr_module_static(); return g_mod? 0 : -1; }
   char p[1200];
 #if defined(_WIN32)
-  snprintf(p,sizeof p,"%s%s_code.dll",g_exedir,g_exename);
+  path_in(p,sizeof p,SP_GAME,g_exedir,"%s_code.dll",g_exename);
 #elif defined(__ANDROID__)
   snprintf(p,sizeof p,"lib%s_code.so",g_exename);   /* lives in the apk's lib dir */
 #else
-  snprintf(p,sizeof p,"%s%s_code.so",g_exedir,g_exename);
+  path_in(p,sizeof p,SP_GAME,g_exedir,"%s_code.so",g_exename);
 #endif
   void* h=plat_dl_open(p);
   if(!h){
@@ -1175,6 +1186,7 @@ static void split_path(const char* argv0){
 int swr_main(int argc, char** argv){
   split_path(argv[0]);
   { int rc=cli_parse(argc,argv); if(rc) _exit(rc<0? 0 : rc); }
+  { int rc=paths_init(argc,argv); if(rc) _exit(rc<0? 0 : rc); }   /* --paths prints them and exits */
 #if defined(SWR_HAVE_FRONTEND)
   if(g_amd_test){
     for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--amd-report")){ extern int fe_amd_report(const char*); fe_amd_report(g_exedir); _exit(0); }
@@ -1203,19 +1215,20 @@ int swr_main(int argc, char** argv){
 #endif
   if(g_renamed_from[0]) LOG("files: this program (%s) uses Metroid Dread's settings, saves and game code\n",g_renamed_from);
   char ini[1400];
-  snprintf(ini,sizeof ini,"%s%s.ini",g_exedir,g_exename);
+  path_in(ini,sizeof ini,SP_SETTINGS,g_exedir,"%s.ini",g_exename);
   { /* one copy per install: two would share the saves (a double click on a Linux desktop icon starts two). An update's
        restart overlaps the old process for a moment, so the lock is tried for 3 s. The system frees it at exit, crash included */
     int got=0;
 #ifdef _WIN32
-    char name[300]="Local\\SwitchRecompGame"; u32 hash=2166136261u; for(const char* c=g_exedir;*c;c++) hash=(hash^(u8)*c)*16777619u; snprintf(name+strlen(name),32,"%08x",hash);
+    char name[300]="Local\\SwitchRecompGame"; u32 hash=2166136261u; for(const char* c=path_dir(SP_RUNTIME);*c;c++) hash=(hash^(u8)*c)*16777619u; snprintf(name+strlen(name),32,"%08x",hash);
     for(int k=0;k<30 && !got;k++){ HANDLE h=CreateMutexA(NULL,TRUE,name); if(h && GetLastError()!=ERROR_ALREADY_EXISTS) got=1; else { if(h) CloseHandle(h); plat_sleep_ns(100000000); } }
 #else
-    char lk[1300]; snprintf(lk,sizeof lk,"%s%s.lock",g_exedir,g_exename); int fd=open(lk,O_CREAT|O_RDWR|O_CLOEXEC,0644);
+    char lk[1300]; path_in(lk,sizeof lk,SP_RUNTIME,g_exedir,"%s.lock",g_exename); int fd=open(lk,O_CREAT|O_RDWR|O_CLOEXEC,0644);
     for(int k=0;k<30 && !got && fd>=0;k++){ if(!flock(fd,LOCK_EX|LOCK_NB)) got=1; else plat_sleep_ns(100000000); }
     if(fd<0) got=1;
 #endif
     if(!got){ fprintf(stderr,"%s is already running.\n",g_exename); _exit(0); } }   /* no log: it would replace the running copy's */
+  paths_log();   /* the log's first lines: where each kind of file is, and why */
   pm_init(&g_setq_lock); g_setq_init=1;
 #if defined(SWR_HAVE_FRONTEND)
   { /* Play screen / first-run setup in the game window (dread_ui/fe.cpp; on Linux its own window); returns 0 = start the game, 1 = quit */
@@ -1234,7 +1247,7 @@ int swr_main(int argc, char** argv){
     if((!getenv("SWR_TEST_SCRIPT") && !getenv("SWR_TEST_EXIT_FRAME")) || getenv("SWR_TEST_LAUNCHER"))   /* SWR_TEST_LAUNCHER=1: tests that start like a player */
       for(int i=0;i<3;i++) if(!getenv(L[i][1]) && atoi(ini_get(L[i][0],L[i][2]))) env_switch(L[i][1],1); }
   /* settings from the command line were applied with the saved ones (ini_open, cli_apply); the rest are test options */
-  for(int i=1;i<argc;i++){ if(!strcmp(argv[i],"-v")) g_verbose=2; else if(!strncmp(argv[i],"--",2) && strchr(argv[i],'=')){ char k[256]; const char* opt=argv[i]+2; const char* e=strchr(opt,'='); size_t key_len=(size_t)(e-opt); if(key_len>=sizeof k) continue; memcpy(k,opt,key_len); k[key_len]=0; const char* value=e+1; if(!cli_flag(ini_norm(k))) backend_ini(k,value); } else if(!strcmp(argv[i],"--continue")) g_opt_continue=1; }
+  for(int i=1;i<argc;i++){ if(!strcmp(argv[i],"-v")) g_verbose=2; else if(!strncmp(argv[i],"--",2) && strchr(argv[i],'=')){ char k[256]; const char* opt=argv[i]+2; const char* e=strchr(opt,'='); size_t key_len=(size_t)(e-opt); if(key_len>=sizeof k) continue; memcpy(k,opt,key_len); k[key_len]=0; const char* value=e+1; if(!cli_flag(ini_norm(k)) && !path_flag(argv[i])) backend_ini(k,value); } else if(!strcmp(argv[i],"--continue")) g_opt_continue=1; }
   for(int i=0;i<g_cli_n;i++) LOG("settings: %s=%s for this launch (saved: %s)\n",g_cli_k[i],g_cli_v[i],ini_saved(g_cli_k[i],"default"));
 #ifdef _WIN32
   { /* AMD graphics: Native Vulkan, unless the player chose OpenGL or Vulkan output anyway (the Play screen and the menu
@@ -1245,8 +1258,7 @@ int swr_main(int argc, char** argv){
       backend_ini("renderer","vulkan_native");
       LOG("renderer: AMD graphics card: Native Vulkan (OpenGL crashes in AMD's driver on many PCs; choosing OpenGL on the Play screen uses it anyway)\n"); } }
 #endif
-  snprintf(g_datadir,sizeof g_datadir,"%s%s_data/",g_exedir,g_exename);
-  snprintf(g_hints_path,sizeof g_hints_path,"%s%s.hints",g_exedir,g_exename);
+  path_in(g_hints_path,sizeof g_hints_path,SP_CACHE,g_exedir,"%s.hints",g_exename);   /* g_datadir: paths_init */
   pm_init(&g_hint_lock); pm_init(&g_flock);
   plat_install_crash_handler();
   g_t0=plat_ns(); g_t0_ticks=plat_ticks_raw();
@@ -1283,7 +1295,7 @@ int swr_main(int argc, char** argv){
     game_fxaa_sync();
     { extern void snxvk_tick(int); snxvk_tick(tick); }   /* native Vulkan: saves its pipeline cache every 5 s */
     /* dump thread states to threads.txt every 15s, useful when something hangs */
-    if(tick%900==0){ extern __thread FILE* g_log_redirect; extern void kernel_dump_threads(void); char p[1200]; snprintf(p,sizeof p,"%sthreads.txt",g_exedir);
+    if(tick%900==0){ extern __thread FILE* g_log_redirect; extern void kernel_dump_threads(void); char p[1200]; path_in(p,sizeof p,SP_LOGS,g_exedir,"threads.txt");
       FILE* f=fopen(p,"w"); if(f){ fprintf(f,"second %d, frames %d\n",tick/60,g_frames); g_log_redirect=f; kernel_dump_threads(); g_log_redirect=NULL; fclose(f); } }
     /* auto diag only with diag=1, F5 always works */
     { extern int g_opt_diag; if(g_opt_diag && (tick==60*20 || tick==60*40)){ extern void gpu_gl_dump_rts(void); gpu_gl_dump_rts(); } }

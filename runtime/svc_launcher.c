@@ -35,7 +35,7 @@ static u8* slurp(const char* p, u64* n){
   FILE* f=fopen(p,"rb"); if(!f) return NULL; fseek(f,0,SEEK_END); long s=ftell(f); fseek(f,0,SEEK_SET);
   if(s<=0){ fclose(f); return NULL; } u8* d=malloc((size_t)s); if(fread(d,1,(size_t)s,f)!=(size_t)s){ free(d); d=NULL; } fclose(f); *n=(u64)s; return d; }
 
-static void played_path(char* p, size_t n){ snprintf(p,n,"%slauncher_played.txt",g_exedir); }
+static void played_path(char* p, size_t n){ path_in(p,n,SP_SETTINGS,g_exedir,"launcher_played.txt"); }
 
 static i64 played_get(const char* name){
   char p[1200]; played_path(p,sizeof p); FILE* f=fopen(p,"r"); if(!f) return 0;

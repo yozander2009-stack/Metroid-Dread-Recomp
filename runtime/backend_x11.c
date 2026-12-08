@@ -456,7 +456,7 @@ static void key_down(XKeyEvent* e){
     case XK_F7: if(once) LOG("F7 video recording is only available on Windows\n"); return;
     case XK_F8: if(once){ extern volatile int g_shot8_req; g_shot8_req=1; } return;
     case XK_F5: if(once){ extern void gpu_gl_dump_rts(void); extern void kernel_dump_threads(void); extern __thread FILE* g_log_redirect;
-        plat_mkdir("captures"); FILE* f=fopen("captures/threads.txt","w");   /* written next to the trace */
+        path_mkdir(SP_LOGS,"captures"); char tp[400]; snprintf(tp,sizeof tp,"%scaptures/threads.txt",path_cwd(SP_LOGS)); FILE* f=fopen(tp,"w");   /* written next to the trace */
         if(f){ g_log_redirect=f; kernel_dump_threads(); g_log_redirect=NULL; fclose(f); }
         kernel_dump_threads(); gpu_gl_dump_rts(); } return;
     case XK_F4: if(once){   /* 60 and back to the player's own cap, this session only (as backend_win32.c, GitHub #20) */
@@ -603,8 +603,8 @@ void video_poll(void){
 void frontend_frame(void){
   extern u64 gpu_gl_screenshot(const char* path);
   test_frame_hooks();
-  if(g_shot_req){ g_shot_req=0; char p[300]; time_t now=time(NULL); struct tm t; localtime_r(&now,&t); plat_mkdir("captures");
-    snprintf(p,sizeof p,"captures/screenshot_%04d%02d%02d_%02d%02d%02d",t.tm_year+1900,t.tm_mon+1,t.tm_mday,t.tm_hour,t.tm_min,t.tm_sec); gpu_gl_screenshot(p); }
+  if(g_shot_req){ g_shot_req=0; char p[300]; time_t now=time(NULL); struct tm t; localtime_r(&now,&t); path_mkdir(SP_LOGS,"captures");
+    snprintf(p,sizeof p,"%scaptures/screenshot_%04d%02d%02d_%02d%02d%02d",path_cwd(SP_LOGS),t.tm_year+1900,t.tm_mon+1,t.tm_mday,t.tm_hour,t.tm_min,t.tm_sec); gpu_gl_screenshot(p); }
   u64 el=plat_ns()-g_start;
   if((g_maxframes>=0 && g_frames>=g_maxframes) || (g_seconds && el>=(u64)g_seconds*1000000000ull)){
     u64 h=gpu_gl_screenshot(g_shot[0]? g_shot : NULL);
