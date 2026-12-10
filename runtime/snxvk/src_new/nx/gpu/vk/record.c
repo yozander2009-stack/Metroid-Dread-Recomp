@@ -11,6 +11,7 @@
    else has to happen after the queued commands are recorded and submitted waits for the ring to drain
    (vk_rec_sync): a new command buffer from the frame's pool, a device wait. Waits on the graphics timeline need
    none, as a timeline value can be waited for before its submission. */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "common/utilities/common.h"
@@ -46,6 +47,17 @@ static PMutex g_m;
 static PCond g_cv;
 
 void plat_diag_role(const char*); /* SWR: thread names for crash reports */
+/* SWR: the last packets the recording thread made, newest at (g_rec_last_n - 1) & 7, and the descriptor writes of the
+   last new set: a crash in the driver on this thread (GitHub #131, RADV) then names the Vulkan call (the packet's
+   function, its address in the program) and what it was given. One store per packet */
+static RecFn volatile g_rec_last[8];
+static volatile u32 g_rec_last_n;
+static const void* volatile g_rec_last_set; /* NewSetArgs of the set being written, NULL after */
+static u32 vk_rec_last(void* fns[8]) {
+    u32 n = g_rec_last_n, k = n < 8 ? n : 8;
+    for (u32 i = 0; i < k; i++) fns[i] = (void*)g_rec_last[(n - 1 - i) & 7];
+    return k;
+}
 static void rec_thread(void* arg) {
     plat_diag_role("vk-record");
     u64 tail = 0;
@@ -70,7 +82,11 @@ static void rec_thread(void* arg) {
         SNX_ZONE(z_rec, "vk record");
         while (tail != head) {
             const RecHdr* h = (const RecHdr*)(g_ring + (tail & (REC_CAP - 1)));
-            if (h->fn) h->fn(h + 1);
+            if (h->fn) {
+                g_rec_last[g_rec_last_n & 7] = h->fn;
+                g_rec_last_n = g_rec_last_n + 1;
+                h->fn(h + 1);
+            }
             tail += h->size;
             records++;
         }
@@ -1074,7 +1090,55 @@ static void new_set_run(const void* p) {
         w[i].pTexelBufferView = (const void*)info;
         info += REC_AL(write_info_size(&w[i]));
     }
+    g_rec_last_set = p; /* SWR: for vk_rec_crash_note */
     if (x->n) vkUpdateDescriptorSets(g_vk.dev, x->n, w, 0, NULL);
+    g_rec_last_set = NULL;
+}
+/* SWR: called by the runtime's crash report. Packet functions are printed as offsets from rec_thread, so the build's own
+   symbols (nm) name them: draw_indexed_run, vb_run, new_set_run (vkUpdateDescriptorSets), ... */
+void vk_rec_crash_note(void) {
+    void* f[8];
+    u32 k = g_rec > 0 ? vk_rec_last(f) : 0;
+    if (!k) return;
+    WARN("  Vulkan recording thread, the last commands it made (newest first, offsets from rec_thread %p):\n",
+         (void*)(uintptr_t)rec_thread);
+    for (u32 i = 0; i < k; i++)
+        WARN("    %s%llx%s\n", (uintptr_t)f[i] >= (uintptr_t)rec_thread ? "+" : "-",
+             (unsigned long long)((uintptr_t)f[i] >= (uintptr_t)rec_thread ? (uintptr_t)f[i] - (uintptr_t)rec_thread
+                                                                           : (uintptr_t)rec_thread - (uintptr_t)f[i]),
+             f[i] == (void*)(uintptr_t)new_set_run ? "  (writing a new descriptor set: vkUpdateDescriptorSets)" : "");
+    const NewSetArgs* x = g_rec_last_set;
+    if (!x) return;
+    const VkWriteDescriptorSet* w = (const void*)((const u8*)x + REC_AL(sizeof *x));
+    for (u32 i = 0; i < x->n && i < 64; i++) {
+        char b[512];
+        int o = snprintf(b, sizeof b, "    write %u: binding %u, element %u, type %d, count %u", i, w[i].dstBinding,
+                         w[i].dstArrayElement, (int)w[i].descriptorType, w[i].descriptorCount);
+        for (u32 j = 0; j < w[i].descriptorCount && j < 4 && o > 0 && o < (int)sizeof b; j++) {
+            switch (w[i].descriptorType) {
+                case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
+                case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
+                case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:
+                case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC:
+                    o += snprintf(b + o, sizeof b - (size_t)o, ", buffer %llx +%llx size %llx",
+                                  (unsigned long long)(uintptr_t)w[i].pBufferInfo[j].buffer,
+                                  (unsigned long long)w[i].pBufferInfo[j].offset,
+                                  (unsigned long long)w[i].pBufferInfo[j].range);
+                    break;
+                case VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER:
+                case VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER:
+                    o += snprintf(b + o, sizeof b - (size_t)o, ", buffer view %llx",
+                                  (unsigned long long)(uintptr_t)w[i].pTexelBufferView[j]);
+                    break;
+                default:
+                    o += snprintf(b + o, sizeof b - (size_t)o, ", view %llx sampler %llx layout %d",
+                                  (unsigned long long)(uintptr_t)w[i].pImageInfo[j].imageView,
+                                  (unsigned long long)(uintptr_t)w[i].pImageInfo[j].sampler,
+                                  (int)w[i].pImageInfo[j].imageLayout);
+            }
+        }
+        WARN("%s\n", b);
+    }
 }
 VkDescriptorSet vk_rec_new_set(VkDescriptorSetLayout layout, u32 n, const VkWriteDescriptorSet* w) {
     u64 size = REC_AL(sizeof(NewSetArgs)) + REC_AL(n * sizeof *w);

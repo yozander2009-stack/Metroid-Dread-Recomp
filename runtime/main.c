@@ -360,6 +360,7 @@ void crash_report(void* host_pc, void* fault, int sig){
   else { extern const char* plat_diag_role_get(void); const char* r=plat_diag_role_get(); logf_(0,"  runtime thread: %s\n", r? r : "unnamed"); }
 #endif
   { extern void glq_crash_note(void); glq_crash_note(); }
+  { extern void snxvk_crash_note(void); snxvk_crash_note(); }
   save_hints();
   fatal("The game crashed (invalid memory access). See the .log.");
 }
@@ -468,6 +469,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"aspect") && *v){ extern int g_opt_ultrawide;   /* aspect=16:9|21:9|16:10|32:9|window; overrides ultrawide= in any order */
       aspect_given=1; g_opt_ultrawide= !strcmp(v,"21:9")? 1 : !strcmp(v,"16:10")? 2 : !strcmp(v,"window")? 3 : !strcmp(v,"32:9")? 4 : 0; }
     else if(!strcmp(k,"vk_dynamic_vertex_input")){ extern void snxvk_ini_dyn_vi(const char*); snxvk_ini_dyn_vi(v); }   /* auto|0|1, snxvk_glue.c */
+    else if(!strcmp(k,"vk_recording_thread") || !strcmp(k,"vk_gpu_markers")){ extern void snxvk_ini_switch(const char*,const char*); snxvk_ini_switch(k,v); }   /* 1 (default) | 0, snxvk_glue.c (#131 tests) */
     else if(!strcmp(k,"dlss")){ extern int snxvk_dlss_mode; snxvk_dlss_mode=atoi(v); }   /* native Vulkan: snxvk dlss.c; OpenGL: dlss_gl.c + gpu_gl.c dlg_* */
     else if(!strcmp(k,"texture_threads")){ g_opt_tex_threads=atoi(v); if(g_opt_tex_threads<0) g_opt_tex_threads=0; if(g_opt_tex_threads>16) g_opt_tex_threads=16; }
     else if(!strcmp(k,"fast_forward")) g_opt_ff=atoi(v);

@@ -219,6 +219,10 @@ void snxvk_ini(const char* v){
    (set there, after the Play screen, which drops SWR_* variables) */
 static char g_dyn_vi[8];
 void snxvk_ini_dyn_vi(const char* v){ snprintf(g_dyn_vi,sizeof g_dyn_vi,"%s",v? v : ""); }
+/* [Graphics] vk_recording_thread = 1 (default) | 0: the frame's commands made on the GPU thread itself, and vk_gpu_markers =
+   1 (default) | 0: no AMD buffer markers / NVIDIA checkpoints. Both for tests of a driver crash (#131, #45), restart */
+static int g_ini_rec=1, g_ini_markers=1;
+void snxvk_ini_switch(const char* k, const char* v){ int on= atoi(v)!=0; if(!strcmp(k,"vk_recording_thread")) g_ini_rec=on; else g_ini_markers=on; }
 
 /* device.c: the device was lost early with dynamic vertex input left off by auto (AMD): the next start uses it.
    Called on the way to fatal(): only a small file write */
@@ -247,10 +251,11 @@ int snxvk_start(void){
     extern float g_opt_resf; extern int g_opt_shadows, g_opt_aniso, g_opt_hdr;
     extern int reshade_vk_layer_installed(void);   /* TAA and AO go through the thread's ring (dlss.c); ReShade's layer keeps it off */
     int rs= reshade_vk_layer_installed();
-    int rec= !(snxvk_dlss_mode>0 || g_opt_hdr || rs) && !getenv("SWR_SNXVK_NO_RECORD_THREAD");
+    int rec= !(snxvk_dlss_mode>0 || g_opt_hdr || rs) && !getenv("SWR_SNXVK_NO_RECORD_THREAD") && g_ini_rec;
     snxv_swr_settings_set(g_opt_resf,g_opt_shadows,snxvk_opt_vsync,g_opt_aniso,rec);
     { extern void snxv_swr_settings_quality(int,int); extern int g_opt_shadow_res, g_opt_bloom_hq; snxv_swr_settings_quality(g_opt_shadow_res,g_opt_bloom_hq); }
-    LOG("vulkan_native: command recording thread %s\n",rec? "on" : rs? "off (ReShade's Vulkan layer is installed: the depth copy records directly)" : "off (DLSS or HDR output records directly)");
+    LOG("vulkan_native: command recording thread %s\n",rec? "on" : !g_ini_rec? "off (vk_recording_thread=0)" : rs? "off (ReShade's Vulkan layer is installed: the depth copy records directly)" : "off (DLSS or HDR output records directly)");
+    if(!g_ini_markers && !getenv("SWR_VK_NO_MARKERS")){ plat_setenv("SWR_VK_NO_MARKERS","1"); LOG("vulkan_native: GPU markers off (vk_gpu_markers=0)\n"); }   /* device.c reads it */
     /* prebuild_shaders: the game's shaders translated in the background at start, and the pipeline recipes made from
        them (pipeline.c rc_merge); SWR_VK_NO_PREPARE=1 = off (tests) */
     { extern void snxv_swr_settings_prepare(int); extern int g_opt_prebuild;
@@ -350,9 +355,11 @@ void snxvk_exit(void){ if(g_snxvk_on) SNXR_SAVE(1); }
 /* aspect=window wrote the game's base render size after the renderer started (loader.c): its resolution cap again */
 extern void snxv_swr_vk_res_recap(void);
 void snxvk_res_recap(void){ if(g_snxvk_on) snxv_swr_vk_res_recap(); }
+void snxvk_crash_note(void){ extern void snxv_vk_rec_crash_note(void); if(g_snxvk_on) snxv_vk_rec_crash_note(); }   /* main.c crash_report: the recording thread's last Vulkan calls (#131) */
 
 #else   /* built without the library: the option is ignored */
 void snxvk_ini_dyn_vi(const char* v){ (void)v; }
+void snxvk_ini_switch(const char* k, const char* v){ (void)k; (void)v; }
 void snxvk_ini(const char* v){ if(!strcmp(v,"vulkan_native")) WARN("renderer=vulkan_native: this build has no native Vulkan renderer (runtime/snxvk/libsnxvk.a): using OpenGL\n"); }
 void snxvk_gpu_init(void){}
 void snxvk_res_recap(void){}
@@ -369,4 +376,5 @@ int snxvk_pacing(void){ return 0; }
 u64 snxvk_screenshot(const char* p){ (void)p; return 0; }
 void snxvk_tick(int t){ (void)t; }
 void snxvk_exit(void){}
+void snxvk_crash_note(void){}
 #endif
