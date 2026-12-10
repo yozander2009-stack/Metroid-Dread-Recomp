@@ -6,6 +6,7 @@
    loop (window, input, vsync). */
 #include "rt.h"
 #include <sys/stat.h>
+#include <ctype.h>
 #ifndef _WIN32
 #include <fcntl.h>
 #include <sys/file.h>

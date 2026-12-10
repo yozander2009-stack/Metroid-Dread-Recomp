@@ -5,6 +5,7 @@
    moved by the shader, between the staged bytes and linear rows in a device-local scratch buffer that copies to
    and from images take. One pipeline serves both directions; it is made on first use and kept for the device's
    lifetime, like the other internal pipelines. Uses are on g_vk.gfx, under vk_lock() */
+#include <stdlib.h> /* getenv */
 #include "nx/gpu/vk/vk.h"
 #include "nx/gpu/texture/blocklinear_spv.h" /* compiled from blocklinear.comp by the build (cmake/glsl.cmake) */
 #include "nx/runtime/platform/log.h"

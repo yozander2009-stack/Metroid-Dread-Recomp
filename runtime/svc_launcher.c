@@ -6,6 +6,7 @@
    A game is any NAME_code.dll (.so on Linux) with its NAME.exe next to it, in the launcher's folder
    or in games/. Launching starts the game and sets SWR_LAUNCHER, so the game reopens the launcher
    when it quits. */
+#define _GNU_SOURCE /* posix_spawn_file_actions_addchdir_np (glibc declares it only for _GNU_SOURCE) */
 #include "rt.h"
 #include <sys/stat.h>
 #if defined(_WIN32)
