@@ -1323,6 +1323,15 @@ uint32_t spv_emit_derivative(SpvEmitter* e, uint32_t f32_type, uint32_t value, i
     return id;
 }
 
+uint32_t spv_emit_derivative_fine(SpvEmitter* e, uint32_t f32_type, uint32_t value, int y_axis) {
+    uint32_t id = spv_emit_id(e);
+    instruction(&e->functions, y_axis ? 211 : 210, 4); /* OpDPdyFine, OpDPdxFine */
+    put(&e->functions, f32_type);
+    put(&e->functions, id);
+    put(&e->functions, value);
+    return id;
+}
+
 uint32_t spv_emit_glsl_unary(SpvEmitter* e, uint32_t f32_type, uint32_t import, SpvGlsl450Op op, uint32_t value) {
     uint32_t id = spv_emit_id(e);
     instruction(&e->functions, SPV_OP_EXT_INST, 6);

@@ -527,6 +527,8 @@ uint32_t spv_emit_bool_binary(SpvEmitter* e, uint32_t bool_type, uint32_t op, ui
 uint32_t spv_emit_fdiv(SpvEmitter* e, uint32_t f32_type, uint32_t left, uint32_t right);
 uint32_t spv_emit_fnegate(SpvEmitter* e, uint32_t f32_type, uint32_t value);
 uint32_t spv_emit_derivative(SpvEmitter* e, uint32_t f32_type, uint32_t value, int y_axis);
+/* SWR: OpDPdxFine / OpDPdyFine (capability DerivativeControl, 51) */
+uint32_t spv_emit_derivative_fine(SpvEmitter* e, uint32_t f32_type, uint32_t value, int y_axis);
 uint32_t spv_emit_glsl_unary(SpvEmitter* e, uint32_t f32_type, uint32_t import, SpvGlsl450Op op, uint32_t value);
 uint32_t spv_emit_glsl_binary(SpvEmitter* e, uint32_t f32_type, uint32_t import, SpvGlsl450Op op, uint32_t left,
                               uint32_t right);

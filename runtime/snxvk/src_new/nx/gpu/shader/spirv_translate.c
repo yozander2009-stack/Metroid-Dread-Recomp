@@ -64,6 +64,8 @@ typedef struct {
     /* SWR backport of upstream d48364cc: a fragment program with loops counts the back-edges a lane took in this
        Function variable (0: none); helper_loop_exit reads it */
     u32 helper_rounds;
+    /* SWR (#127): the flow loop's iterations, which every lane still in the loop counts together (quad_lowest) */
+    u32 quad_round;
     u32 branch_cond; /* with structured flow, the condition of the branch that ends the block, 0 for always */
     u32 branch_target; /* and the word a BRX that ends it goes to */
 } DirectCtx;
@@ -79,6 +81,7 @@ u32 g_shader_quad_programs; /* SWR: fragment programs translated with quad SHFL 
 int g_shader_tessellation = 1;
 int g_shader_clock_scopes;
 int g_shader_maximal_reconvergence;
+int g_shader_helper_follow;
 
 /* the Function variable of a register, predicate or flag (z, s, c, o) */
 static u32 var_of(const DirectCtx* c, u32 v) {
@@ -734,6 +737,59 @@ static u32 helper_loop_exit(DirectCtx* c) {
     u32 over = spv_emit_u_less(&c->emit, c->bool_type, spv_emit_constant_u32(&c->emit, c->u32_type, HELPER_LOOP_ROUNDS),
                                rounds);
     return cc_and(c, over, spv_emit_is_helper(&c->emit, c->bool_type));
+}
+/* SWR (#127, #102): the subgroup's lowest pc as the other lanes of this helper's quad have it. The flow loop runs
+   the lanes at the subgroup's lowest pc (subgroup minimum), but a helper lane may be inactive for subgroup arithmetic,
+   so it ran at its own pc: it reached a block with a derivative, an implicit-LOD sample or a quad SHFL before or after
+   the quad's lanes that draw, and they read its value from another block. The pixels of quads on a triangle's edge
+   (the ones with helpers) came out wrong: dots and lines along the edges, on AMD's Vega driver without maximal
+   reconvergence (Samus's suit, a dotted line across a minimap room). Helpers take part in derivatives on every
+   device: each lane publishes the lowest pc + 1 (0 for a helper) and the loop iteration, and a fine derivative in x,
+   in y and in both gives the three other lanes' values exactly (whole numbers below 2^24). A lane whose iteration
+   differs (it has left the loop) doesn't count. No drawing lane in the quad: the helper keeps its own pc. A helper
+   that never matches still leaves after HELPER_LOOP_ROUNDS */
+static u32 quad_other(DirectCtx* c, u32 v, u32 odd, int y) {
+    u32 d = spv_emit_derivative_fine(&c->emit, c->f32_type, v, y);
+    u32 plus = spv_emit_fadd(&c->emit, c->f32_type, v, d);
+    spv_emit_no_contraction(&c->emit, plus);
+    u32 minus = spv_emit_fadd(&c->emit, c->f32_type, v, spv_emit_fnegate(&c->emit, c->f32_type, d));
+    spv_emit_no_contraction(&c->emit, minus);
+    return spv_emit_select(&c->emit, c->f32_type, odd, minus, plus); /* the odd column / row's other lane is before it */
+}
+static u32 quad_lowest(DirectCtx* c, u32 lowest, u32 selector, u32 helper, u32 fragcoord, u32 vec4) {
+    u32 one = spv_emit_constant_u32(&c->emit, c->u32_type, 1);
+    u32 round = spv_emit_load(&c->emit, c->u32_type, c->quad_round);
+    spv_emit_store(&c->emit, c->quad_round, spv_emit_iadd_u32(&c->emit, c->u32_type, round, one));
+    u32 a = spv_emit_convert_u_to_f(&c->emit, c->f32_type,
+                                    spv_emit_select(&c->emit, c->u32_type, helper, c->zero,
+                                                    spv_emit_iadd_u32(&c->emit, c->u32_type, lowest, one)));
+    u32 r = spv_emit_convert_u_to_f(
+        &c->emit, c->f32_type,
+        spv_emit_bitwise_and_u32(&c->emit, c->u32_type, round, spv_emit_constant_u32(&c->emit, c->u32_type, 0xfffff)));
+    u32 coord = spv_emit_load(&c->emit, vec4, fragcoord), odd[2];
+    for (int k = 0; k < 2; k++) /* FragCoord is the pixel's centre: its whole part's low bit is the lane's column / row */
+        odd[k] = spv_emit_i_not_equal(
+            &c->emit, c->bool_type,
+            spv_emit_bitwise_and_u32(
+                &c->emit, c->u32_type,
+                spv_emit_convert_f_to_u(&c->emit, c->u32_type, spv_emit_vec4_extract(&c->emit, c->f32_type, coord, k)),
+                one),
+            c->zero);
+    u32 ah = quad_other(c, a, odd[0], 0), rh = quad_other(c, r, odd[0], 0);
+    u32 others[3][2] = {{ah, rh},
+                        {quad_other(c, a, odd[1], 1), quad_other(c, r, odd[1], 1)},
+                        {quad_other(c, ah, odd[1], 1), quad_other(c, rh, odd[1], 1)}};
+    u32 zero_f = spv_emit_constant_f32(&c->emit, c->f32_type, 0.0f), best = zero_f;
+    for (int k = 0; k < 3; k++) {
+        u32 same = spv_emit_fcompare(&c->emit, c->bool_type, 2, others[k][1], r); /* ordered equal */
+        best = spv_emit_glsl_binary(&c->emit, c->f32_type, c->glsl, SPV_GLSL_F_MAX, best,
+                                    spv_emit_select(&c->emit, c->f32_type, same, others[k][0], zero_f));
+    }
+    u32 found = spv_emit_fcompare(&c->emit, c->bool_type, 4, best, zero_f); /* ordered greater */
+    return spv_emit_select(&c->emit, c->u32_type, found,
+                           spv_emit_isub_u32(&c->emit, c->u32_type,
+                                             spv_emit_convert_f_to_u(&c->emit, c->u32_type, best), one),
+                           selector);
 }
 static u32 cc_xor(DirectCtx* c, u32 x, u32 y) { return spv_emit_bool_binary(&c->emit, c->bool_type, 2, x, y); }
 static u32 cc_test(DirectCtx* c, u32 code) {
@@ -4489,6 +4545,8 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
        different iterations, and VOTE, SHFL and BAR would see part of the warp. Each iteration runs only the lanes
        at the subgroup's lowest pc, as the hardware reconverges: lanes ahead wait for the others to reach them. */
     converge = has_flow && can_subgroup && (needs_subgroup || has_barrier || needs_derivatives);
+    /* SWR (#127): helpers follow their quad in the flow loop (quad_lowest), which needs the pixel's position */
+    if (stage == ST_FS && converge && g_shader_helper_follow) needs_fragcoord = 1;
     /* FTZ per instruction: without the execution mode, or with it where some FADD, FMUL or FFMA keeps subnormals (the
        mode is the whole module's). Never on a device that flushes by itself, which also flushes those that keep them:
        the flush would change no bit */
@@ -5257,6 +5315,15 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
         pc = spv_emit_function_variable_init(&c->emit, reg_ptr, spv_emit_constant_u32(&c->emit, c->u32_type, 11));
     if (structure && structure->uses_flag) se.flag = spv_emit_function_variable_init(&c->emit, reg_ptr, c->zero);
     c->discarded = has_flow && stage == ST_FS ? spv_emit_function_variable_init(&c->emit, pred_ptr, c->false_value) : 0;
+    c->quad_round = 0; /* SWR (#127): quad_lowest's iteration count */
+    if (has_flow && !structure && converge && stage == ST_FS && g_shader_helper_follow && fragcoord) {
+        c->quad_round = spv_emit_function_variable_init(&c->emit, reg_ptr, c->zero);
+        spv_emit_capability(&c->emit, 51); /* DerivativeControl */
+        static int said;
+        if (!said++)
+            LOG("vulkan: no maximal reconvergence: helper lanes keep step with their quad in fragment programs that "
+                "branch\n");
+    }
     { /* SWR backport d48364cc: a fragment program with loops counts the back-edges a lane takes (helper_loop_exit) */
         int loops = has_flow && !structure;
         for (u32 k = 0; structure && k < structure->nscopes && !loops; k++) loops = structure->scope[k].loop;
@@ -5310,9 +5377,12 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
             u32 lowest = spv_emit_subgroup_umin_u32(&c->emit, c->u32_type, selector);
             /* Helper lanes may be inactive for subgroup arithmetic. Their minimum may be undefined; they must
                continue at their own pc so they can still provide derivative values to their quad. */
-            if (stage == ST_FS)
-                lowest = spv_emit_select(&c->emit, c->u32_type, spv_emit_is_helper(&c->emit, c->bool_type), selector,
-                                         lowest);
+            if (stage == ST_FS) {
+                u32 helper = spv_emit_is_helper(&c->emit, c->bool_type);
+                /* SWR (#127): or at the pc their quad's drawing lanes run (quad_lowest) */
+                u32 own = c->quad_round ? quad_lowest(c, lowest, selector, helper, fragcoord, vec4) : selector;
+                lowest = spv_emit_select(&c->emit, c->u32_type, helper, own, lowest);
+            }
             lowest = spv_emit_select(&c->emit, c->u32_type, spv_emit_u_less(&c->emit, c->bool_type, selector, lowest),
                                      selector, lowest);
             selector =

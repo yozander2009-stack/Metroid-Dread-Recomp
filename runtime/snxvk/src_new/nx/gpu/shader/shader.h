@@ -152,6 +152,10 @@ extern int g_shader_clock_scopes;
 /* VK_KHR_shader_maximal_reconvergence: a structured program's lanes reconverge where its constructs merge, so one
    whose lanes must reconverge (subgroup operations, barriers, derivatives) takes structured control flow too */
 extern int g_shader_maximal_reconvergence;
+/* SWR (#127, #102): in the flow loop of a fragment program that must reconverge, helper lanes run when their quad's
+   other lanes do (spirv_translate.c quad_lowest), instead of at their own pace. On where the device has no maximal
+   reconvergence (device.c) */
+extern int g_shader_helper_follow;
 /* in clip_enable: a later stage before rasterization (tessellation or geometry) follows, and the last one applies
    the depth mode and the clip distances */
 #define SNX_SH_NOT_LAST (1u << 31)

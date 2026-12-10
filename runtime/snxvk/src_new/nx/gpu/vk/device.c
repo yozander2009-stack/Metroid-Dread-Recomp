@@ -652,7 +652,15 @@ static int create_device(void) {
     g_vk.has_feedback_dynamic =
         g_vk.has_feedback && has_feedback_dynamic && qloop_dyn.attachmentFeedbackLoopDynamicState;
     g_vk.has_local_read = g_vk.has_feedback && g_vk.has_local_read && qlocal.dynamicRenderingLocalRead;
-    g_shader_maximal_reconvergence = has_reconvergence && qreconv.shaderMaximalReconvergence;
+    /* SWR: SWR_VK_NO_MAX_RECONV=1 (tests) leaves it out, as on a driver without it (AMD's Vega driver, #127) */
+    g_shader_maximal_reconvergence =
+        has_reconvergence && qreconv.shaderMaximalReconvergence && !getenv("SWR_VK_NO_MAX_RECONV");
+    /* SWR (#127): helper lanes follow their quad in the flow loop where the device can't reconverge structured flow.
+       SWR_VK_HELPER_FOLLOW=0 / 1 (tests) */
+    {
+        const char* hf = getenv("SWR_VK_HELPER_FOLLOW");
+        g_shader_helper_follow = hf && *hf ? *hf != '0' : !g_shader_maximal_reconvergence;
+    }
     g_shader_clock_scopes =
         has_shader_clock ? (qclock.shaderSubgroupClock ? 1 : 0) | (qclock.shaderDeviceClock ? 2 : 0) : 0;
     g_vk.has_divisor = g_vk.has_divisor && fdiv.vertexAttributeInstanceRateDivisor;
