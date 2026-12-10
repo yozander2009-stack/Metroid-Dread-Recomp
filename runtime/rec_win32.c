@@ -15,6 +15,35 @@
 #include <stdio.h>
 #include "rt.h"
 
+/* Media Foundation is loaded at run time, only when a recording starts. The EXE used to import mfplat.dll and
+   mfreadwrite.dll directly, so on Windows 10/11 N and KN editions without the Media Feature Pack (no Media Foundation)
+   Windows refused to start the game at all ("MFPlat.DLL was not found"). Now only F7 recording is unavailable there. */
+typedef HRESULT (WINAPI *PF_MFStartup)(ULONG,DWORD); typedef HRESULT (WINAPI *PF_MFShutdown)(void);
+typedef HRESULT (WINAPI *PF_MFCreateAttributes)(IMFAttributes**,UINT32); typedef HRESULT (WINAPI *PF_MFCreateMediaType)(IMFMediaType**);
+typedef HRESULT (WINAPI *PF_MFCreateMemoryBuffer)(DWORD,IMFMediaBuffer**); typedef HRESULT (WINAPI *PF_MFCreateSample)(IMFSample**);
+typedef HRESULT (WINAPI *PF_MFCreateSinkWriterFromURL)(LPCWSTR,IMFByteStream*,IMFAttributes*,IMFSinkWriter**);
+static PF_MFStartup p_MFStartup; static PF_MFShutdown p_MFShutdown; static PF_MFCreateAttributes p_MFCreateAttributes;
+static PF_MFCreateMediaType p_MFCreateMediaType; static PF_MFCreateMemoryBuffer p_MFCreateMemoryBuffer; static PF_MFCreateSample p_MFCreateSample;
+static PF_MFCreateSinkWriterFromURL p_MFCreateSinkWriterFromURL;
+static int mf_load(void){
+  static int r=-1; if(r>=0) return r; r=0;
+  HMODULE p=LoadLibraryA("mfplat.dll"), w=LoadLibraryA("mfreadwrite.dll");
+  if(p && w){
+    p_MFStartup=(PF_MFStartup)(void*)GetProcAddress(p,"MFStartup"); p_MFShutdown=(PF_MFShutdown)(void*)GetProcAddress(p,"MFShutdown");
+    p_MFCreateAttributes=(PF_MFCreateAttributes)(void*)GetProcAddress(p,"MFCreateAttributes"); p_MFCreateMediaType=(PF_MFCreateMediaType)(void*)GetProcAddress(p,"MFCreateMediaType");
+    p_MFCreateMemoryBuffer=(PF_MFCreateMemoryBuffer)(void*)GetProcAddress(p,"MFCreateMemoryBuffer"); p_MFCreateSample=(PF_MFCreateSample)(void*)GetProcAddress(p,"MFCreateSample");
+    p_MFCreateSinkWriterFromURL=(PF_MFCreateSinkWriterFromURL)(void*)GetProcAddress(w,"MFCreateSinkWriterFromURL");
+    r= p_MFStartup && p_MFShutdown && p_MFCreateAttributes && p_MFCreateMediaType && p_MFCreateMemoryBuffer && p_MFCreateSample && p_MFCreateSinkWriterFromURL; }
+  if(!r) WARN("recorder: Media Foundation is not installed (Windows N/KN edition without the Media Feature Pack): no recording\n");
+  return r; }
+#define MFStartup p_MFStartup
+#define MFShutdown p_MFShutdown
+#define MFCreateAttributes p_MFCreateAttributes
+#define MFCreateMediaType p_MFCreateMediaType
+#define MFCreateMemoryBuffer p_MFCreateMemoryBuffer
+#define MFCreateSample p_MFCreateSample
+#define MFCreateSinkWriterFromURL p_MFCreateSinkWriterFromURL
+
 /* big queue, never drop. Dropped frames left holes that some players refused to play
    (laggy parts push several repeated frames at once) */
 #define RQ 64
@@ -89,6 +118,7 @@ int rec_open(const wchar_t* path, int w, int h, int fps){
   if(g_th || g_raw) return 0;
   g_w=w; g_h=h; g_fps=fps; wcsncpy(g_path,path,MAX_PATH-1);
   if(getenv("SWR_REC_RAW")){ wchar_t p2[MAX_PATH]; _snwprintf(p2,MAX_PATH,L"%ls.nv12",path); g_raw=_wfopen(p2,L"wb"); g_frames_in=0; return g_raw!=NULL; }
+  if(!mf_load()) return 0;
   /* ~0.12 bpp, 1080p60 ends up around 15 Mb/s */
   double br=(double)w*h*fps*0.12; if(br<8e6) br=8e6; if(br>40e6) br=40e6; g_bitrate=(u32)br;
   g_qh=g_qt=0; g_frames_in=g_frames_drop=0; g_run=1; g_ok=0;
