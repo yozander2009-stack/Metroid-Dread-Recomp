@@ -46,6 +46,9 @@ def collect(data_dir):
         hooks = spec.get('hooks') or []
         if not isinstance(hooks, list):
             raise HookError('The mod "%s": "hooks" in mod.json must be a list.' % mod)
+        if hooks and not _NAME.match(mod):   # the folder name goes into the generated C code (swr_hook_names)
+            raise HookError('The mod folder "%s" has hooks, so its name may only use letters, digits, "_", "-" and "." '
+                            '(at most 48). Rename the folder.' % mod)
         seen = set()
         for h in hooks:
             name, kind, at = h.get('name'), h.get('kind', 'label'), h.get('at')

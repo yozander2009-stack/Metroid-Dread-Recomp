@@ -401,6 +401,10 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
             }
         }
     }
+    if (j["hooks"].t == Json::ARR && !j["hooks"].a.empty()) {   // a mod with hooks: its folder name goes into the game code (dread/plugin_hooks.py)
+        for (auto& c : folder) if (!(isalnum((unsigned char)c) || c == '_' || c == '-' || c == '.')) c = '_';
+        if (folder.size() > 48) folder.resize(48);
+    }
     bool safe = !folder.empty() && folder != "." && folder != ".." && folder.find_first_of("\\/:*?\"<>|") == std::string::npos;
     if (!safe) { *err = "This mod's folder name can't be used: nothing was installed."; return 0; }
     std::string dir = join(mods_dir(), folder);
