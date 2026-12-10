@@ -147,14 +147,27 @@ static void apply_env(const IniFile& ini) {
 // ---------------------------------------------------------------- D3D11
 #ifdef _WIN32
 static void make_rtv() { ID3D11Texture2D* bb; g_sc->GetBuffer(0, IID_PPV_ARGS(&bb)); g_dev->CreateRenderTargetView(bb, nullptr, &g_rtv); bb->Release(); }
+// The Play screen presents with the BitBlt model (DXGI_SWAP_EFFECT_DISCARD), not a flip model. Once a flip-model
+// swapchain has been on a window, OpenGL and Vulkan presents to that window never show (MEASURED 2026-10-22), so the
+// game used to get a second window after PLAY: the Play screen vanished, a new window appeared, fullscreen was entered
+// again and focus moved. With the BitBlt model the game keeps this window (backend_win32.c win_thread, fe_used_flip).
+// SWR_FE_FLIP=1 = the old flip model (and the second window). A failing model falls back to the other one, then WARP.
+static int g_flip_used;
+extern "C" int fe_used_flip(void) { return g_flip_used; }
+extern "C" void logf_(int lvl, const char* f, ...);   // plat.c
 static bool d3d_init() {
-    DXGI_SWAP_CHAIN_DESC sd = {}; sd.BufferCount = 2; sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    sd.OutputWindow = g_hwnd; sd.SampleDesc.Count = 1; sd.Windowed = TRUE; sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    const bool flip_first = getenv("SWR_FE_FLIP") != nullptr;
     D3D_FEATURE_LEVEL fl; const D3D_FEATURE_LEVEL want[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0};
-    HRESULT hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, want, 2, D3D11_SDK_VERSION, &sd, &g_sc, &g_dev, &fl, &g_ctx);
-    if (hr == DXGI_ERROR_UNSUPPORTED) hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, want, 2, D3D11_SDK_VERSION, &sd, &g_sc, &g_dev, &fl, &g_ctx);
-    if (FAILED(hr)) return false;
-    make_rtv(); return true;
+    for (int i = 0; i < 2; i++) {
+        const bool flip = (i == 0) == flip_first;
+        DXGI_SWAP_CHAIN_DESC sd = {}; sd.BufferCount = flip ? 2 : 1; sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        sd.OutputWindow = g_hwnd; sd.SampleDesc.Count = 1; sd.Windowed = TRUE; sd.SwapEffect = flip ? DXGI_SWAP_EFFECT_FLIP_DISCARD : DXGI_SWAP_EFFECT_DISCARD;
+        HRESULT hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, want, 2, D3D11_SDK_VERSION, &sd, &g_sc, &g_dev, &fl, &g_ctx);
+        if (FAILED(hr)) hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, want, 2, D3D11_SDK_VERSION, &sd, &g_sc, &g_dev, &fl, &g_ctx);
+        if (FAILED(hr)) { logf_(1, "front end: Direct3D 11 %s swapchain failed (0x%08lx)\n", flip ? "flip-model" : "BitBlt", (unsigned long)hr); continue; }
+        g_flip_used = flip; make_rtv(); return true;
+    }
+    return false;
 }
 static void d3d_shutdown() {
     if (g_ctx) { g_ctx->ClearState(); g_ctx->Flush(); }
@@ -1464,8 +1477,9 @@ extern "C" int fe_run(void* hwnd) {
     RECT r = {0, 0, ww, wh}; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     SetWindowPos(g_hwnd, nullptr, wa.left + ((wa.right - wa.left) - (r.right - r.left)) / 2, wa.top + ((wa.bottom - wa.top) - (r.bottom - r.top)) / 2, r.right - r.left, r.bottom - r.top, SWP_NOZORDER);
     SetWindowTextW(g_hwnd, L"Metroid Dread");
-    ShowWindow(g_hwnd, SW_SHOW); UpdateWindow(g_hwnd);
+    // fullscreen before the first show: it used to appear as a window and jump to fullscreen a moment later
     if (g_ini.get("fullscreen", "1") == "1") backend_fe_fullscreen(1);
+    ShowWindow(g_hwnd, SW_SHOW); UpdateWindow(g_hwnd);
     if (!d3d_init()) { MessageBoxW(g_hwnd, L"Direct3D 11 is not available: the Play screen can't open. The game will start directly.", L"Metroid Dread", MB_OK | MB_ICONWARNING); apply_env(g_ini); return 0; }
     IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGuiIO& io = ImGui::GetIO(); io.ConfigDebugHighlightIdConflicts = false;   /* no programmer popups for players */
     io.IniFilename = nullptr; io.LogFilename = nullptr;

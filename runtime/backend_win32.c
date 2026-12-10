@@ -103,7 +103,9 @@ static HMODULE g_sdl_h;
 static void* sdl_sym(const char* n){ return g_sdl_h? (void*)GetProcAddress(g_sdl_h,n) : NULL; }   /* rumble_hd.c */
 static void sdl_load(void){
   static int done; if(done) return; done=1;   /* also called early by backend_pad_family */
-  extern int g_opt_ctrl_api; if(g_opt_ctrl_api==2) return;
+  extern int g_opt_ctrl_api;
+  if(g_opt_ctrl_api==2){   /* XInput only: the Play screen leaves SDL running (fe_sys.cpp pads_shutdown): stop it */
+    HMODULE m=GetModuleHandleA("SDL2.dll"); void (*q)(void)= m? (void(*)(void))(void*)GetProcAddress(m,"SDL_Quit") : NULL; if(q) q(); return; }
   extern char g_exedir[]; char p[1200]; snprintf(p,sizeof p,"%sSDL2.dll",g_exedir);
   HMODULE h=LoadLibraryA(p); if(!h) h=LoadLibraryA("SDL2.dll");
   if(!h){ if(g_opt_ctrl_api==1) LOG("input: controller_api=sdl but SDL2.dll was not found next to the game\n"); return; }
@@ -305,7 +307,7 @@ extern int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l, lo
 extern int ov_wndproc(void* h, unsigned m, unsigned long long w, long long l);   /* dread_ui/ov.cpp: 1 = the menu took it */
 extern int ov_is_open(void);
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
-  if(h==g_fe_hwnd) return DefWindowProcA(h,m,w,l);
+  if(h==g_fe_hwnd){ if(m==WM_CLOSE) return 0; return DefWindowProcA(h,m,w,l); }   /* retired or waiting for the game: closing it would leave the game without a window */
   if(m==WM_SIZE){ g_ww=LOWORD(l); g_wh=HIWORD(l); if(g_ww<1) g_ww=1; if(g_wh<1) g_wh=1; }
   if(g_fe_mode){ long long r=0; if(fe_wndproc(h,m,w,l,&r)) return (LRESULT)r; return DefWindowProcA(h,m,w,l); }
   if(m==WM_APP+11){ set_fullscreen((int)w); return 0; }
@@ -418,6 +420,11 @@ static void win_thread(void* arg){
   g_hwnd=CreateWindowA("MetroidDreadWnd",g_title,WS_OVERLAPPEDWINDOW|(arg? 0 : WS_VISIBLE),wx,wy,r.right-r.left,r.bottom-r.top,NULL,NULL,hi,NULL); }
   { typedef UINT (WINAPI *GDFW)(HWND); GDFW gd=(GDFW)(void*)GetProcAddress(GetModuleHandleA("user32.dll"),"GetDpiForWindow");
     if(gd && g_hwnd) LOG("display: Windows scaling %u%% (the game works in real pixels)\n",gd(g_hwnd)*100/96); }
+  { /* players' logs never said which Windows they ran (Windows 10 reports could not be told apart): RtlGetVersion
+       gives the real build, GetVersionEx would answer for an unmanifested Windows 8 */
+    typedef struct { ULONG sz, major, minor, build, plat; WCHAR sp[128]; } OSV; typedef LONG (WINAPI *RGV)(OSV*);
+    HMODULE nt=GetModuleHandleA("ntdll.dll"); RGV rgv= nt? (RGV)(void*)GetProcAddress(nt,"RtlGetVersion") : NULL; OSV v; memset(&v,0,sizeof v); v.sz=sizeof v;
+    if(rgv && rgv(&v)==0) LOG("system: Windows %s (%lu.%lu build %lu)\n",v.major==10 && v.build>=22000? "11" : v.major==10? "10" : "older than 10",v.major,v.minor,v.build); }
   if(arg){   /* front end first, in this window; the game continues in it after Play */
     g_fe_mode=1; g_fe_result=fe_run(g_hwnd); g_fe_mode=0;
     if(g_fe_result){ SetEvent(g_fe_done); return; }   /* the process ends */
@@ -430,7 +437,11 @@ static void win_thread(void* arg){
       if(r==WAIT_OBJECT_0) break;
       MSG pm; while(PeekMessageA(&pm,NULL,0,0,PM_REMOVE)){ if(pm.message!=WM_QUIT){ TranslateMessage(&pm); DispatchMessageA(&pm); } } }
     g_fe_hwnd=NULL;
-    { /* The front end drew with a D3D11 flip-model swapchain. Once DXGI has had such a swapchain on a window, OpenGL
+    extern int fe_used_flip(void);   /* dread_ui/fe.cpp: the Play screen presented with a flip model (SWR_FE_FLIP=1 or fallback) */
+    if(!fe_used_flip()){   /* BitBlt model or no Direct3D: the game keeps this window, its size and fullscreen state */
+      RECT cr; GetClientRect(g_hwnd,&cr); g_ww=cr.right>0? cr.right : 1; g_wh=cr.bottom>0? cr.bottom : 1;
+      LOG("window: the game continues in the Play screen's window (%dx%d%s)\n",g_ww,g_wh,g_fullscreen? ", fullscreen" : ""); }
+    else { /* The front end drew with a D3D11 flip-model swapchain. Once DXGI has had such a swapchain on a window, OpenGL
          and Vulkan presents to that window never reach the screen (MEASURED 2026-10-22: after Play the Play screen
          stayed up while the game ran, OpenGL and Vulkan, windowed and fullscreen). The game gets a new window in the
          same place, size and fullscreen state; the front end's goes. g_wp keeps the windowed placement for F11 */

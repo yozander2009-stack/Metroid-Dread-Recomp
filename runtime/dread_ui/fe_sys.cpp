@@ -578,7 +578,10 @@ void pads_init() {
 }
 void pads_shutdown() {
     pads_rumble_off();
-    if (s_ok) { for (int i = 0; i < s_n; i++) s_close(s_pad[i]); s_n = 0; s_quit(); s_ok = false; }   // the game starts SDL again with its own state
+    // SDL stays initialised: the game (backend_win32.c sdl_load) loads the same SDL2.dll with the same hints, so its
+    // SDL_Init only counts up instead of looking for every controller again. That search took 22 s on one player's PC
+    // (field log, issue #127: between "npdm" and "input: SDL2"), with the Play screen frozen. SWR_FE_SDL_QUIT=1 = old.
+    if (s_ok) { for (int i = 0; i < s_n; i++) s_close(s_pad[i]); s_n = 0; if (getenv("SWR_FE_SDL_QUIT")) s_quit(); s_ok = false; }
 }
 bool pads_sdl_loaded() { return s_ok; }
 static void sdl_rescan() {
