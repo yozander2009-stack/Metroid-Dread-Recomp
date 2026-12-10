@@ -130,6 +130,7 @@ bool http_fetch(const std::string& url, std::string* body, const std::string& pa
 bool zip_write(const std::string& path, const std::vector<std::pair<std::string, std::string>>& files);    // fe_sys(_linux).cpp: stored zip of {name, bytes}
 bool zip_extract(const std::string& zip, const std::string& dir, std::string* err);                       // fe_sys(_linux).cpp: names that leave dir are refused
 void open_url(const std::string& url);   // https:// only, in the browser
+bool ask_yes_no(const std::string& title, const std::string& text);   // a Yes / No question (No is the default); false when it cannot be asked
 std::string url_encode(const std::string& s);
 
 // ---------------------------------------------------------------- a mod's mod.json: updates from its GitHub releases, options, bug reports (fe_mods.cpp)

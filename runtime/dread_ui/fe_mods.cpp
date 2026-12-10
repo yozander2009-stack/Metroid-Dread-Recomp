@@ -363,6 +363,23 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
     std::string root = package_root(src);
     if (root.empty()) return -1;
     Json j; if (!json_parse(read_text(join(root, "mod.json")), j) || j.t != Json::OBJ) { *err = "This mod's mod.json cannot be read: nothing was installed."; return 0; }
+    {   // program code (a plugin, anything that runs): only with the player's yes, named file by file
+        std::vector<std::string> native; std::error_code ec;
+        for (auto it = fs::recursive_directory_iterator(fsp(root), ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            std::string ext = lower(fss(it->path().extension()));
+            if (it->is_regular_file(ec) && (ext == ".dll" || ext == ".so" || ext == ".exe")) native.push_back(slashes(fss(fs::relative(it->path(), fsp(root), ec))));
+        }
+        if (!native.empty()) {
+            std::string list; for (size_t i = 0; i < native.size() && i < 8; i++) list += "    " + native[i] + "\n";
+            if (native.size() > 8) list += "    and " + std::to_string(native.size() - 8) + " more\n";
+            std::string title = j["title"].t == Json::STR && !j["title"].s.empty() ? j["title"].s : name;
+            std::string q = "\"" + title + "\" contains program code that runs inside the game, with the same access to this PC as the game itself:\n\n" + list +
+                            "\nInstall it only if you trust where it came from.\n\nInstall this mod?";
+            const char* t = getenv("SWR_FE_NATIVE_ANSWER");   // tests (SWR_FE_TEST): 0 = no, else yes; no dialog
+            bool yes = getenv("SWR_FE_TEST") ? !(t && !strcmp(t, "0")) : ask_yes_no("Metroid Dread - a mod with program code", q);
+            if (!yes) { *err = "Not installed: this mod contains program code."; return 0; }
+        }
+    }
     std::string repo = j["repo"].t == Json::STR ? j["repo"].s : "";
     std::string folder;
     if (repo_ok(repo)) for (auto& x : mods_list()) if (lower(mod_info(x.name).repo) == lower(repo)) { folder = x.name; break; }

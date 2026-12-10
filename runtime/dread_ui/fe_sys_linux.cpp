@@ -343,6 +343,13 @@ bool zip_extract(const std::string& zip, const std::string& dir, std::string* er
     return code == 0;
 }
 void open_url(const std::string& url) { if (url.rfind("https://", 0) == 0) run_detached({"xdg-open", url}); }
+bool ask_yes_no(const std::string& title, const std::string& text) {   // zenity or kdialog, as the file pickers; neither: not asked = No
+    int code = -1;
+    if (on_path("zenity")) run_capture({"zenity", "--question", "--default-cancel", "--title=" + title, "--text=" + text, "--no-markup"}, &code);
+    else if (on_path("kdialog")) run_capture({"kdialog", "--title", title, "--warningyesno", text}, &code);
+    else fprintf(stderr, "front end: no dialog to ask \"%s\" (install zenity or kdialog)\n", title.c_str());
+    return code == 0;
+}
 std::string backups_dir() { return join(P.appdata, "save-backups"); }
 bool backup_saves(std::string* out, std::string* err) {
     std::string src = P.saves;

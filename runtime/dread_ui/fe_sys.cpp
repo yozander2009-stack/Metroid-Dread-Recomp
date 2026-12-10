@@ -367,6 +367,9 @@ bool zip_extract(const std::string& zip, const std::string& dir, std::string* er
     return code == 0;
 }
 void open_url(const std::string& url) { if (url.rfind("https://", 0) == 0) ShellExecuteW(nullptr, L"open", wide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+bool ask_yes_no(const std::string& title, const std::string& text) {
+    return MessageBoxW(GetActiveWindow(), wide(text).c_str(), wide(title).c_str(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND) == IDYES;
+}
 std::string backups_dir() { return join(P.appdata, "save-backups"); }
 bool backup_saves(std::string* out, std::string* err) {
     std::string src = P.saves;
