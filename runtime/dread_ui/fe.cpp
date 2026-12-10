@@ -901,6 +901,15 @@ static void kb_assign(int vk) {
     g_kb_capture = -1;
 }
 
+// a pack added by hand keeps its download's name (switch_to_ps4_layout_v1, #134): its letters and digits, lower case,
+// start with the pack's name's. svc_fs.c icon_pack_family applies the same rule when the game starts
+int icon_pack_family(const char* name) {
+    static const char* const KEY[] = {"switchtoxboxlayout", "switchtops4layout", "switchtops5layout"};
+    std::string k; for (const char* s = name; *s && k.size() < 63; s++) if (isalnum((unsigned char)*s)) k += (char)tolower((unsigned char)*s);
+    for (int i = 0; i < 3; i++) if (k.rfind(KEY[i], 0) == 0) return i;
+    return -1;
+}
+
 static void page_controls() {
 #ifdef _WIN32
     page_title("CONTROLS", "Pair Bluetooth controllers in Windows Settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, "
@@ -1145,7 +1154,7 @@ static void page_mods() {
     bool ch = false;
     for (int i = 0; i < (int)g_mods.size(); i++) {
         Mod& m = g_mods[i]; bool en = m.enabled;
-        bool icons = false; for (int k = 0; k < 3; k++) if (m.name == ICON_PACKS[k].name) icons = true;
+        bool icons = icon_pack_family(m.name.c_str()) >= 0;
         if (icons) { row_text(m.name.c_str(), "Button icons: chosen under Controls", C_DIM); continue; }
         if (m.name == PT_PACK_NAME) { row_text(m.name.c_str(), "Portuguese text: applies with Display > Language > Portuguese", C_DIM); continue; }
         const ModInfo& mi = info_of(m.name);

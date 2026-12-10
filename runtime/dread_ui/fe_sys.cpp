@@ -539,7 +539,13 @@ void dlss_get_start() {
     HANDLE h = CreateThread(nullptr, 0, dlss_thread, nullptr, 0, nullptr);
     if (h) CloseHandle(h); else { g_dlss_msg = "could not start the download"; InterlockedExchange(&g_dlss_state, 3); }
 }
-bool icon_pack_installed(int i) { return dir_exists(join(join(mods_dir(), ICON_PACKS[i].name), "romfs")); }
+// installed under its own name (GET) or under another one of the same pack (added by hand: switch_to_ps4_layout_v1, #134)
+bool icon_pack_installed(int i) {
+    std::string d = mods_dir(); if (dir_exists(join(join(d, ICON_PACKS[i].name), "romfs"))) return true;
+    bool have = false; WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(wide(join(d, "*")).c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) { do { if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && icon_pack_family(utf8(fd.cFileName).c_str()) == i) have = true; } while (!have && FindNextFileW(h, &fd)); FindClose(h); }
+    return have;
+}
 bool icon_pack_get(int i, std::string* err) {
     wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
     std::string dir = join(utf8(tmp), "dreadicons_" + now_stamp()); make_dirs(dir);

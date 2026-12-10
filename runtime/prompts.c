@@ -23,6 +23,7 @@
 #include <math.h>
 #ifndef _WIN32
 #include <sys/uio.h>
+#include <errno.h>
 #endif
 
 int g_opt_live_icons;   /* [Input] live_button_icons */
@@ -367,7 +368,18 @@ static int safe_read(const u8* p, u8* d, size_t n){
 #ifdef _WIN32
   SIZE_T got=0; return ReadProcessMemory(GetCurrentProcess(),p,d,n,&got) && got==n? 0 : -1;
 #else
-  struct iovec l={d,n}, r={(void*)p,n}; return process_vm_readv(getpid(),&l,1,&r,1,0)==(ssize_t)n? 0 : -1;
+  static int no_vm;   /* process_vm_readv refused (a sandbox's seccomp filter, an old kernel): through a pipe instead */
+  if(!no_vm){ struct iovec l={d,n}, r={(void*)p,n}; ssize_t got=process_vm_readv(getpid(),&l,1,&r,1,0);
+    if(got==(ssize_t)n) return 0;
+    if(got>=0 || (errno!=ENOSYS && errno!=EPERM)) return -1;
+    no_vm=1; LOG("button icons: process_vm_readv: %s; guest memory is read through a pipe\n",strerror(errno)); }
+  /* write() from memory that isn't mapped fails with EFAULT instead of a fault; only the locating thread reads */
+  static int fd[2]={-1,-1}; if(fd[0]<0 && pipe(fd)){ fd[0]=-1; return -1; }
+  while(n){ size_t k= n<4096? n : 4096; ssize_t w=write(fd[1],p,k);
+    if(w>0){ size_t got=0; while(got<(size_t)w){ ssize_t r=read(fd[0],d+got,(size_t)w-got); if(r<=0) return -1; got+=(size_t)r; } }
+    if(w!=(ssize_t)k) return -1;
+    p+=k; d+=k; n-=k; }
+  return 0;
 #endif
 }
 static int verify_at(u64 gva, const u8* want){   /* 64 blocks spread over the atlas, and every button cell's first */

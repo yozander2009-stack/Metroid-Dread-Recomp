@@ -417,7 +417,7 @@ static std::string find_romfs(const std::string& root) {
     std::string c[] = {join(root, "romfs"), join(root, std::string("atmosphere/contents/") + id + "/romfs"), join(root, std::string("atmosphere/titles/") + id + "/romfs"),
                        join(root, std::string("contents/") + id + "/romfs"), join(root, std::string(id) + "/romfs")};
     for (auto& x : c) if (dir_exists(x)) return x;
-    std::string found; walk(root, "", [&](const std::string& r, bool dir, long long) { if (found.empty() && dir) { size_t s = r.find_last_of('/'); std::string leaf = s == std::string::npos ? r : r.substr(s + 1); if (leaf == "romfs") found = join(root, r); } });
+    std::string found; walk(root, "", [&](const std::string& r, bool dir, long long) { if (found.empty() && dir) { size_t s = r.find_last_of('/'); std::string leaf = s == std::string::npos ? r : r.substr(s + 1); if (!strcasecmp(leaf.c_str(), "romfs")) found = join(root, r); } });
     if (!found.empty()) return found;
     for (const char* d : {"packs", "textures", "system", "gui", "sounds", "actors"}) if (dir_exists(join(root, d))) return root;
     return {};
@@ -500,10 +500,42 @@ const IconPack ICON_PACKS[3] = {
     {"Switch to PS4 Layout", "PlayStation 4", "Nova77", "https://gamebanana.com/dl/680684"},
     {"Switch to PS5 Layout", "PlayStation 5", "xSeRosiSx", "https://gamebanana.com/dl/681751"},
 };
-bool icon_pack_installed(int i) { return dir_exists(join(join(mods_dir(), ICON_PACKS[i].name), "romfs")); }
-bool icon_pack_get(int i, std::string* err) {   // some packs are .rar: the Linux build has no extractor for them yet
-    if (err) *err = std::string("Download it from ") + ICON_PACKS[i].url + " and add it with Mods > Add.";
-    open_in_explorer(ICON_PACKS[i].url); return false;
+// installed under its own name (GET) or under another one of the same pack (added by hand: switch_to_ps4_layout_v1, #134)
+bool icon_pack_installed(int i) {
+    std::string d = mods_dir(); bool have = dir_exists(join(join(d, ICON_PACKS[i].name), "romfs"));
+    if (DIR* dd = have ? nullptr : opendir(d.c_str())) {
+        while (dirent* e = readdir(dd)) if (icon_pack_family(e->d_name) == i && dir_exists(join(d, e->d_name))) { have = true; break; }
+        closedir(dd); }
+    return have;
+}
+// GET (#134): downloads the pack with curl and unpacks it with whichever extractor the system has (bsdtar reads zip and
+// rar, as Windows' tar.exe does; 7-Zip; unrar; Python's zipfile for zip). Each refuses paths that leave the target folder
+bool icon_pack_get(int i, std::string* err) {
+    const char* t = getenv("TMPDIR"); std::string dir = join(t && *t ? t : "/tmp", "dreadicons_" + now_stamp()); make_dirs(dir);
+    std::string arc = join(dir, "pack.bin"), out = join(dir, "x"); make_dirs(out);
+    int code = -1; run_capture({"curl", "-fsSL", "--proto", "=https", "--retry", "2", "--connect-timeout", "15", "--max-filesize", "268435456", "-o", arc, ICON_PACKS[i].url}, &code);
+    if (code != 0) {
+        if (err) *err = code == 127 ? "curl is not installed: download the pack from GameBanana and add it with Mods > Add." : "Download failed: check the internet connection.";
+        if (code == 127) open_in_explorer(ICON_PACKS[i].url);
+        remove_tree(dir); return false; }
+    char magic[4] = {0}; if (FILE* f = fopen(arc.c_str(), "rb")) { size_t n = fread(magic, 1, 4, f); (void)n; fclose(f); }
+    bool rar = !memcmp(magic, "Rar!", 4), zip = magic[0] == 'P' && magic[1] == 'K';
+    std::vector<std::vector<std::string>> tries;
+    if (on_path("bsdtar")) tries.push_back({"bsdtar", "-xf", arc, "-C", out});
+    for (const char* z : {"7z", "7zz", "7za"}) if (on_path(z)) { tries.push_back({z, "x", "-y", "-o" + out, arc}); break; }
+    if (rar && on_path("unrar")) tries.push_back({"unrar", "x", "-o+", "-y", arc, out + "/"});
+    if (zip) tries.push_back({recompiler_python(), "-I", "-m", "zipfile", "-e", arc, out});
+    bool ok = false;
+    for (auto& a : tries) { code = -1; run_capture(a, &code); if (code == 0) { ok = true; break; } remove_tree(out); make_dirs(out); }
+    if (!ok) {
+        bool rar_tool = false; for (auto& a : tries) if (a[0] != recompiler_python()) rar_tool = true;
+        if (err) *err = rar && !rar_tool
+            ? std::string("This pack is a .rar: install bsdtar (libarchive), 7-Zip or unrar, then press GET again.")
+            : std::string("The download could not be extracted.");
+        remove_tree(dir); return false; }
+    ok = mod_import_folder(out, ICON_PACKS[i].name, err);
+    remove_tree(dir);
+    return ok;
 }
 bool mod_remove(const std::string& name) {
     bool ok = recycle(join(mods_dir(), name));

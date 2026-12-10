@@ -116,7 +116,8 @@ bool cheat_import(const std::string& txt_or_folder, std::string* err, int* added
 // button-icon packs (Controls > Button icons): fixed folder names the runtime picks from (svc_fs.c)
 struct IconPack { const char* name; const char* label; const char* author; const char* url; };
 extern const IconPack ICON_PACKS[3];
-bool icon_pack_installed(int i);
+bool icon_pack_installed(int i);   // under its own name or another one of the same pack
+int icon_pack_family(const char* name);   // which ICON_PACKS entry a mod folder is (-1: none); same rule as svc_fs.c
 bool icon_pack_get(int i, std::string* err);   // downloads it from GameBanana and installs it
 // NVIDIA DLSS: nvngx_dlss.dll is NVIDIA's and is not part of this release; fetched from NVIDIA after the player accepts NVIDIA's licence
 extern const char* DLSS_LICENSE_URL;

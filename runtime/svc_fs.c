@@ -86,8 +86,25 @@ static int rf_cmp(const void* a, const void* b){ const RFile* x=a,*y=b; return x
    model/text/sound replacements). Load order: <data>/mods/load_order.txt, one mod folder per line,
    first line = lowest priority, lines starting with '#' or '-' are disabled. Without that file every
    mod folder is applied in alphabetical order. */
-static int find_child_dir(int di, const char* name){ for(int c=dn[di].first_child;c>=0;c=dn[c].next_sib) if(!strcmp(dn[c].name,name)) return c; return -1; }
-static int find_file_in(int di, const char* name){ for(int f=dn[di].first_file;f>=0;f=fn[f].next_sib) if(!strcmp(fn[f].name,name)) return f; return -1; }
+static int ci_eq(const char* a, const char* b){ for(;*a && tolower((u8)*a)==tolower((u8)*b);a++,b++){} return !*a && !*b; }
+/* the exact name first, then the same name in another case: mods made on Windows (#134) may write Textures/ for textures/,
+   which Windows' file system matches and Linux' does not */
+static int find_child_dir(int di, const char* name){
+  for(int c=dn[di].first_child;c>=0;c=dn[c].next_sib) if(!strcmp(dn[c].name,name)) return c;
+  for(int c=dn[di].first_child;c>=0;c=dn[c].next_sib) if(ci_eq(dn[c].name,name)) return c;
+  return -1; }
+static int find_file_in(int di, const char* name){
+  for(int f=dn[di].first_file;f>=0;f=fn[f].next_sib) if(!strcmp(fn[f].name,name)) return f;
+  for(int f=dn[di].first_file;f>=0;f=fn[f].next_sib) if(ci_eq(fn[f].name,name)) return f;
+  return -1; }
+/* a mod's romfs folder, romfs/ or RomFS/ etc. (the Switch layout's name; Windows matches any case, Linux didn't: #134) */
+static int mod_romfs(const char* root, const char* name, char* p, size_t n){
+  if(snprintf(p,n,"%s/%s/romfs",root,name)>=(int)n) return 0;
+  if(plat_is_dir(p)) return 1;
+  char m[1400]; if(snprintf(m,sizeof m,"%s/%s",root,name)>=(int)sizeof m) return 0;
+  PDir d; if(plat_dir_open(&d,m)) return 0;
+  int ok=0; while(!ok && plat_dir_next(&d)) if(d.is_dir && ci_eq(d.name,"romfs")) ok= snprintf(p,n,"%s/%s",m,d.name)<(int)n;
+  plat_dir_close(&d); return ok; }
 static int g_mod_replaced, g_mod_added;
 static void overlay_scan(const char* host, int di){
   PDir d; if(plat_dir_open(&d,host)) return;
@@ -196,8 +213,8 @@ int rando_choose(const char* want){
   return 0; }
 
 static void romfs_apply_mod(const char* root, const char* name){
-  char p[1400]; snprintf(p,sizeof p,"%s/%s/romfs",root,name);
-  if(!plat_is_dir(p)) return;
+  char p[1400];
+  if(!mod_romfs(root,name,p,sizeof p)) return;
   { char a[1500], m[1500];   /* a seed imported as a plain mod by an older version (randovania_patch.h) */
     if(snprintf(a,sizeof a,"%s/" SWR_RANDOVANIA_ACTORS,p)<(int)sizeof a && plat_is_dir(a)
        && snprintf(m,sizeof m,"%s/%s/%s",root,name,SWR_RANDOVANIA_MARKER)<(int)sizeof m){
@@ -211,7 +228,25 @@ static void romfs_apply_mod(const char* root, const char* name){
    by load_order.txt, and last, so they win. auto asks the backend which controller is connected (backend_pad_family:
    1 Xbox and everything else, Steam Deck included; 2 DualShock 4; 3 DualSense; 4 Switch controllers; 0 none) */
 static const char* const ICON_PACK[]={"Switch to XBOX Layout","Switch to PS4 Layout","Switch to PS5 Layout"};
-static int icon_pack(const char* name){ for(int i=0;i<3;i++) if(!strcmp(name,ICON_PACK[i])) return 1; return 0; }
+/* which pack a mod folder is (0 Xbox, 1 PS4, 2 PS5, -1 none): its letters and digits, lower case, start with the pack's
+   name's. A download added by hand keeps its archive's name, such as switch_to_ps4_layout_v1 (#134: the Linux Play
+   screen's GET only opens the download page), and is the same pack (dread_ui/fe.cpp icon_pack_family: same rule) */
+static int icon_pack_family(const char* name){
+  static const char* const KEY[]={"switchtoxboxlayout","switchtops4layout","switchtops5layout"};
+  char k[64]; size_t j=0; for(const char* s=name;*s && j<sizeof k-1;s++) if(isalnum((u8)*s)) k[j++]=(char)tolower((u8)*s); k[j]=0;
+  for(int i=0;i<3;i++) if(!strncmp(k,KEY[i],strlen(KEY[i]))) return i;
+  return -1; }
+static int icon_pack(const char* name){ return icon_pack_family(name)>=0; }
+/* the folder of pack fam: its own name, else the first one (alphabetical) of that pack by another name */
+static int icon_pack_dir(const char* root, int fam, char* out, size_t n){
+  char p[1400]; if(mod_romfs(root,ICON_PACK[fam],p,sizeof p)){ snprintf(out,n,"%s",ICON_PACK[fam]); return 1; }
+  PDir d; if(plat_dir_open(&d,root)) return 0;
+  char best[256]=""; while(plat_dir_next(&d))
+    if(d.is_dir && strlen(d.name)<sizeof best && icon_pack_family(d.name)==fam && (!best[0] || strcmp(d.name,best)<0) && mod_romfs(root,d.name,p,sizeof p))
+      snprintf(best,sizeof best,"%s",d.name);
+  plat_dir_close(&d);
+  if(!best[0]) return 0;
+  snprintf(out,n,"%s",best); return 1; }
 /* The Brazilian Portuguese fan translation by JumpmanClub Brasil (GitHub issue #15): it replaces the English text, the
    Game Over pictures and the font atlas (accented letters), so it applies only with language 9 (Portuguese; the game
    is given English, svc_core.c game_lang), and after the icon packs, whose atlas would drop the accents otherwise */
@@ -219,24 +254,24 @@ static const char* const PT_PACK="Portuguese (Brazil) - JumpmanClub Brasil";
 static int lang_pack(const char* name){ return !strcmp(name,PT_PACK); }
 static void lang_pack_apply(const char* root){
   extern int g_opt_lang; if(g_opt_lang!=9 && g_opt_lang!=17) return;
-  char p[1400]; snprintf(p,sizeof p,"%s/%s/romfs",root,PT_PACK);
-  if(!plat_is_dir(p)){ LOG("language: Portuguese, but the translation is not installed: English text\n"); return; }
+  char p[1400];
+  if(!mod_romfs(root,PT_PACK,p,sizeof p)){ LOG("language: Portuguese, but the translation is not installed: English text\n"); return; }
   LOG("language: Portuguese (Brazil), fan translation by JumpmanClub Brasil\n"); romfs_apply_mod(root,PT_PACK); }
 static void icon_pack_apply(const char* root){
   extern int g_opt_live_icons; if(g_opt_live_icons){ LOG("button icons: drawn by the runtime (live_button_icons=1): no icon pack\n"); return; }
   extern char g_opt_button_icons[]; extern int backend_pad_family(void);
   const char* want=g_opt_button_icons; int fam=-1;
   if(!strcmp(want,"auto")){ fam=backend_pad_family(); want= fam==1? "xbox" : fam==2? "ps4" : fam==3? "ps5" : "switch"; }
-  const char* order[3]={NULL,NULL,NULL};   /* the pack for the choice, then a PlayStation stand-in */
-  if(!strcmp(want,"xbox")) order[0]=ICON_PACK[0];
-  else if(!strcmp(want,"ps4")){ order[0]=ICON_PACK[1]; order[1]=ICON_PACK[2]; }
-  else if(!strcmp(want,"ps5")){ order[0]=ICON_PACK[2]; order[1]=ICON_PACK[1]; }
-  for(int i=0;i<3 && order[i];i++){ char p[1400]; snprintf(p,sizeof p,"%s/%s/romfs",root,order[i]);
-    if(plat_is_dir(p)){ LOG("button icons: %s%s -> %s\n",g_opt_button_icons,fam>=0? (fam==1? " (Xbox / other controller)" : fam==2? " (DualShock 4)" : fam==3? " (DualSense)" : fam==4? " (Switch controller)" : " (no controller)") : "",order[i]);
-      romfs_apply_mod(root,order[i]);
+  int order[3]={-1,-1,-1};   /* the pack for the choice, then a PlayStation stand-in */
+  if(!strcmp(want,"xbox")) order[0]=0;
+  else if(!strcmp(want,"ps4")){ order[0]=1; order[1]=2; }
+  else if(!strcmp(want,"ps5")){ order[0]=2; order[1]=1; }
+  for(int i=0;i<3 && order[i]>=0;i++){ char dir[256];
+    if(icon_pack_dir(root,order[i],dir,sizeof dir)){ LOG("button icons: %s%s -> %s\n",g_opt_button_icons,fam>=0? (fam==1? " (Xbox / other controller)" : fam==2? " (DualShock 4)" : fam==3? " (DualSense)" : fam==4? " (Switch controller)" : " (no controller)") : "",dir);
+      romfs_apply_mod(root,dir);
       /* prompts.c draws this family itself where the game's font atlas is not the pack's (#97 Chinese, #41 Portuguese) */
       extern char g_icon_pack_choice[8], g_icon_pack_dir[64];
-      snprintf(g_icon_pack_choice,8,"%s",want); snprintf(g_icon_pack_dir,64,"%s",order[i]); return; } }
+      snprintf(g_icon_pack_choice,8,"%s",want); snprintf(g_icon_pack_dir,64,"%s",dir); return; } }
   LOG("button icons: %s%s -> the game's own%s\n",g_opt_button_icons,fam==0? " (no controller)" : fam==4? " (Switch controller)" : "",strcmp(want,"switch")? " (that icon pack is not installed)" : ""); }
 static void romfs_apply_mods(void){
   extern char g_datadir[]; char root[1200]; snprintf(root,sizeof root,"%smods",g_datadir);
