@@ -556,13 +556,11 @@ static int (*s_init)(unsigned); static void (*s_quit)(void); static int (*s_hint
 static int (*s_isgc)(int); static GC (*s_open)(int); static void (*s_close)(GC); static const char* (*s_name_i)(int);
 static unsigned char (*s_btn)(GC, int); static short (*s_axis)(GC, int); static void (*s_update)(void); static void (*s_pump)(void);
 static int (*s_rumble)(GC, unsigned short, unsigned short, unsigned); static int (*s_attached)(GC);
-static HMODULE s_mod; static bool s_ok; static GC s_pad[8]; static int s_n; static DWORD s_scan;
-void pads_init() {
-    const char* xs[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
-    for (int i = 0; i < 3 && !xget; i++) { HMODULE h = LoadLibraryA(xs[i]); if (h) { xget = (XGet)GetProcAddress(h, "XInputGetState"); xset = (XSet)GetProcAddress(h, "XInputSetState"); if (i < 2) xget_ex = (XGet)GetProcAddress(h, (LPCSTR)(size_t)100); } }
-    s_mod = LoadLibraryW(wide(join(P.exedir, "SDL2.dll")).c_str());
-    if (!s_mod) return;
-#define L(v, n) *(FARPROC*)&v = GetProcAddress(s_mod, n); if (!v) return;
+static HMODULE s_mod; static volatile bool s_ok; static GC s_pad[8]; static int s_n; static DWORD s_scan;
+static HANDLE s_init_th;   // SDL starts on its own thread: see pads_init
+extern "C" void logf_(int lvl, const char* f, ...);   // plat.c
+static DWORD WINAPI sdl_start(LPVOID) {
+#define L(v, n) *(FARPROC*)&v = GetProcAddress(s_mod, n); if (!v) return 0;
     L(s_init, "SDL_Init") L(s_quit, "SDL_Quit") L(s_hint, "SDL_SetHint") L(s_num, "SDL_NumJoysticks") L(s_isgc, "SDL_IsGameController") L(s_open, "SDL_GameControllerOpen")
     L(s_close, "SDL_GameControllerClose") L(s_name_i, "SDL_GameControllerNameForIndex") L(s_btn, "SDL_GameControllerGetButton") L(s_axis, "SDL_GameControllerGetAxis")
     L(s_update, "SDL_GameControllerUpdate") L(s_pump, "SDL_PumpEvents") L(s_attached, "SDL_GameControllerGetAttached")
@@ -574,9 +572,35 @@ void pads_init() {
         {"SDL_JOYSTICK_HIDAPI_SWITCH", "1"}, {"SDL_JOYSTICK_HIDAPI_JOY_CONS", "1"}, {"SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS", "1"},
         {"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"}, {"SDL_JOYSTICK_RAWINPUT", "0"}, {"SDL_JOYSTICK_THREAD", "1"}};
     for (auto& h : hints) s_hint(h[0], h[1]);
-    s_ok = s_init(0x00002000u | 0x00000200u) == 0;
+    DWORD t0 = GetTickCount();
+    bool ok = s_init(0x00002000u | 0x00000200u) == 0;
+    DWORD ms = GetTickCount() - t0; if (ms > 1000) logf_(1, "front end: controllers (SDL) took %lu ms to start\n", (unsigned long)ms);
+    MemoryBarrier(); s_ok = ok;
+    return 0;
+}
+// SDL_Init looks for every controller (DirectInput, HID). On some PCs that takes many seconds (22 s in one player's
+// log), and it ran on the window's thread right after the Play screen appeared: Windows showed the window as
+// "Not responding" until it finished (owner's second PC). It runs on its own thread now; pads show up when it is done.
+void pads_init() {
+    const char* xs[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
+    for (int i = 0; i < 3 && !xget; i++) { HMODULE h = LoadLibraryA(xs[i]); if (h) { xget = (XGet)GetProcAddress(h, "XInputGetState"); xset = (XSet)GetProcAddress(h, "XInputSetState"); if (i < 2) xget_ex = (XGet)GetProcAddress(h, (LPCSTR)(size_t)100); } }
+    s_mod = LoadLibraryW(wide(join(P.exedir, "SDL2.dll")).c_str());
+    if (!s_mod) return;
+    s_init_th = CreateThread(nullptr, 0, sdl_start, nullptr, 0, nullptr);
+    if (!s_init_th) sdl_start(nullptr);
+}
+// waits for the SDL start before the game uses SDL (two SDL_Init at once are not safe), answering the window meanwhile
+static void sdl_start_wait() {
+    if (!s_init_th) return;
+    for (;;) {
+        DWORD r = MsgWaitForMultipleObjects(1, &s_init_th, FALSE, INFINITE, QS_ALLINPUT);
+        if (r == WAIT_OBJECT_0) break;
+        MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message != WM_QUIT) { TranslateMessage(&m); DispatchMessageW(&m); } }
+    }
+    CloseHandle(s_init_th); s_init_th = nullptr;
 }
 void pads_shutdown() {
+    sdl_start_wait();
     pads_rumble_off();
     // SDL stays initialised: the game (backend_win32.c sdl_load) loads the same SDL2.dll with the same hints, so its
     // SDL_Init only counts up instead of looking for every controller again. That search took 22 s on one player's PC

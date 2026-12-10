@@ -478,6 +478,7 @@ void video_init(const char* title){
   test_tap_sample=getenv("SWR_AUTOMATION_INPUT")!=NULL;
   snprintf(g_title,sizeof g_title,"%s",title);
   xinput_load(); sdl_load(); timeBeginPeriod(1);
+  { const char* d=getenv("SWR_TEST_PLAY_DELAY_MS"); if(d && g_win_started) Sleep((DWORD)atoi(d)); }   /* test: a slow start after PLAY (the Play screen window must keep answering) */
   if(!g_win_started){ g_ready=CreateEventA(NULL,TRUE,FALSE,NULL); _beginthread(win_thread,1<<20,NULL); }
   else SetEvent(g_video_go);   /* the front end ran in the window: continue there */
   WaitForSingleObject(g_ready,INFINITE);
