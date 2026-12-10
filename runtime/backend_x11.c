@@ -474,7 +474,7 @@ static void key_down(XKeyEvent* e){
         static int cap=-1; if(cap<0) cap= g_opt_fps==1? 0 : g_opt_fps;
         if(g_opt_fps==1) g_opt_fps=cap; else { cap=g_opt_fps; g_opt_fps=1; }
         char t[300]; if(g_opt_fps==0) snprintf(t,sizeof t,"%s  |  FPS limit: unlimited",g_title); else snprintf(t,sizeof t,"%s  |  FPS limit: %d",g_title,g_opt_fps==1? 60 : g_opt_fps);
-        set_title(t); } return;
+        set_title(t); LOG("settings: F4 fps_limit=%d (not saved)\n",g_opt_fps); } return;
   }
   keys_held|=keymap(k); }
 
