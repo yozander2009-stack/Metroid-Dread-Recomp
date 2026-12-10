@@ -46,7 +46,7 @@ extern "C" { int rando_scan(void); const char* rando_name(int); const char* rand
 extern "C" { int plugin_tab_count(void); const char* plugin_tab_title(int); void plugin_tab_draw(int, const SwrUi*); int plugin_hud_count(void);
              void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); int plugin_key(int); }   // runtime plugin/plugin.c
 extern "C" { int prompts_kb_last(void); void prompts_parse_kb(const char*, int[16]); void prompts_parse_map(const char*, int[16]); int prompts_position(int, const int[16], int);
-             void prompts_key_label(int, char[8]); int backend_pad_family_live(void); int prompts_game_family(void); extern int g_opt_menu_swap; extern char g_opt_kb_map[]; extern char g_opt_pad_map[]; }   // runtime prompts.c, main.c (hold prompts' glyphs)
+             void prompts_key_label(int, char[8]); int backend_pad_family_live(void); int prompts_game_family(void); extern int g_opt_menu_swap, g_opt_remap_in_menus; extern char g_opt_kb_map[]; extern char g_opt_pad_map[]; }   // runtime prompts.c, main.c (hold prompts' glyphs)
 extern "C" { int amiibo_count(void); const char* amiibo_name(int); const char* amiibo_status(void); int amiibo_place(int); const char* amiibo_dir(void); void amiibo_rescan(void); }   // runtime amiibo.c
 
 extern "C" {
@@ -123,7 +123,7 @@ void opt_row(const char* key) {
     switch (o->type) {
     case OPT_BOOL: { bool v = cur == "1"; if (row_bool(id.c_str(), o->label, &v, tag)) commit(v ? "1" : "0"); break; }
     case OPT_CHOICE: { std::vector<std::string> items; int idx = 0;
-        for (int i = 0; i < (int)o->choices.size(); i++) { items.push_back(o->choices[i].label); if (cur == o->choices[i].value) idx = i; }
+        for (int i = 0; i < (int)o->choices.size(); i++) { items.push_back(choice_label(*o, i)); if (cur == o->choices[i].value) idx = i; }
         if (row_choice(id.c_str(), o->label, &idx, items, tag)) commit(o->choices[idx].value); break; }
     default: {
         bool empty = o->empty_label && cur.empty();
@@ -555,7 +555,7 @@ void tab_content(int t) {
     case 0: section("SCREEN"); opt_row("fullscreen"); opt_row("docked"); opt_row("aspect"); if (val("aspect") != "16:9" && !val("aspect").empty()) opt_row("videos_16x9");
             section("RESOLUTION"); opt_row("resolution"); res_preset_row(); opt_row("dynamic_resolution"); if (val("dynamic_resolution") == "1") opt_row("dynamic_resolution_min");
             opt_row("game_dynamic_resolution");
-            section("LANGUAGE"); opt_row("language"); break;
+            section("LANGUAGE"); opt_row("language"); opt_row("ui_language"); break;
     case 1: section("RENDERER"); { std::string was = val("renderer"); opt_row("renderer");
                 if (backend_gpu_amd()) { std::string now = val("renderer"); if (now != was) change("amd_opengl", now == "vulkan_native" ? "0" : "1");
                     if (now != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."); } }
@@ -580,13 +580,13 @@ void tab_content(int t) {
                     if (ch != run) {
                         if (row_button("##ovrrs", "Restart the game now to use it", "RESTART", true)) rando_restart();
                         warn_text("Progress since the last save is lost. Each seed plays on its own save files.");
-                    } else help_text(run.empty() ? "Playing without a Randovania seed (normal save files)." : fmt("Playing seed %s on its own save files.", run.c_str()).c_str());
+                    } else help_text(run.empty() ? "Playing without a Randovania seed (normal save files)." : fmt(T("Playing seed %s on its own save files."), run.c_str()).c_str());
                 }
                 section("AMIIBO");
                 for (int i = 0; i < amiibo_count(); i++) if (row_button(fmt("##ovam%d", i).c_str(), amiibo_name(i), "SCAN")) amiibo_place(i);
                 const char* st = amiibo_status();
                 help_text(*st ? st : amiibo_count() ? "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
-                                                   : fmt("Put amiibo dumps (.bin) in %s", amiibo_dir()).c_str()); }
+                                                   : fmt(T("Put amiibo dumps (.bin) in %s"), amiibo_dir()).c_str()); }
             section("STARTUP"); opt_row("continue"); opt_row("skip_launcher");   // #83: on a Steam Deck there is no Shift to get back to the Play screen
             help_text(val("skip_launcher") == "1" ? "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
                                                   : "The next start opens the Play screen (updates, rebuilds, all settings)."); break;
@@ -599,6 +599,7 @@ void tab_content(int t) {
             help_text("On: one press holds the button down, the next lets it go. Opening a menu lets go of it.");
             section("AUTO-REPEAT"); { std::string l = val("auto_repeat_buttons"); if (row_button_list("##o_ar", l)) change("auto_repeat_buttons", l); } opt_row("auto_repeat_rate");
             help_text("On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open.");
+            opt_row("remap_in_menus");
             section("MOUSE"); opt_row("mouse_aim"); if (val("mouse_aim") == "1") { opt_row("mouse_aim_toggle"); opt_row("mouse_sensitivity"); }
             help_text("Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."); break;
     case 5: { int nb = 0, nf = 0;   // built-in ones come first in the list
@@ -634,15 +635,15 @@ void draw_menu(float W, float H, double t) {
     ImGui::Begin("##ov", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings);
     ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 p = ImGui::GetCursorScreenPos();
     // header + tabs
-    dl->AddText(ImGui::GetFont(), S(30), p, C_TEXT, "MENU");
-    float tx = p.x + S(140);
+    dl->AddText(ImGui::GetFont(), S(30), p, C_TEXT, T("MENU"));
+    float tx = p.x + std::max(S(140), ImGui::GetFont()->CalcTextSizeA(S(30), FLT_MAX, 0, T("MENU")).x + S(30));
     g_W = W; g_H = H;
     for (int i = 0; i < ntabs(); i++) {
-        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(S(19), FLT_MAX, 0, tab_name(i)); ImVec2 a(tx, p.y + S(6)), b(tx + ts.x + S(28), p.y + S(40));
+        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(S(19), FLT_MAX, 0, T(tab_name(i))); ImVec2 a(tx, p.y + S(6)), b(tx + ts.x + S(28), p.y + S(40));
         ImGui::SetCursorScreenPos(a); if (ui_button(fmt("##tab%d", i).c_str(), {b.x - a.x, b.y - a.y}, ImGuiButtonFlags_None)) { g_tab = i; g_tab_changed = true; }
         bool sel = g_tab == i;
         if (sel) chamfer_rect(dl, a, b, S(6), IM_COL32(226, 30, 44, 200), 0); else if (ImGui::IsItemHovered()) chamfer_rect(dl, a, b, S(6), IM_COL32(64, 214, 255, 30), 0);
-        dl->AddText(ImGui::GetFont(), S(19), {a.x + S(14), a.y + S(7)}, sel ? IM_COL32(255, 255, 255, 255) : C_DIM, tab_name(i));
+        dl->AddText(ImGui::GetFont(), S(19), {a.x + S(14), a.y + S(7)}, sel ? IM_COL32(255, 255, 255, 255) : C_DIM, T(tab_name(i)));
         tx = b.x + S(6);
     }
     ImGui::SetCursorScreenPos({p.x, p.y + S(60)});
@@ -662,7 +663,7 @@ void draw_menu(float W, float H, double t) {
         bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_q.bind[i] == 8) zl = false; if (g_q.bind[i] == 9) zr = false; }
         if (zl && zr) { pr.push_back({8, ""}); pr.push_back({9, "Scroll"}); }
         prompt_bar(pr, st, {f.x + S(500), f.y + S(10)});
-    } else dl->AddText({f.x + S(500), f.y + S(14)}, C_DIM, pg_paged(g_tab) ? "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game" : "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game");
+    } else dl->AddText({f.x + S(500), f.y + S(14)}, C_DIM, T(pg_paged(g_tab) ? "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game" : "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"));
     ImGui::End();
     // keep-or-revert for display changes
     if (g_rev.active) {
@@ -673,8 +674,8 @@ void draw_menu(float W, float H, double t) {
             ImGui::SetNextWindowPos(a); ImGui::SetNextWindowSize({dw, dh}); ImGui::SetNextWindowBgAlpha(0);
             ImGui::Begin("##rev", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
             ImDrawList* d2 = ImGui::GetWindowDrawList(); chamfer_rect(d2, a, {a.x + dw, a.y + dh}, S(12), IM_COL32(8, 16, 30, 245), C_CYAN, 1.5f);
-            d2->AddText({a.x + S(24), a.y + S(20)}, C_TEXT, "Keep these display settings?");
-            d2->AddText({a.x + S(24), a.y + S(52)}, C_DIM, fmt("They change back in %d s unless you keep them.", (int)ceil(left)).c_str());
+            d2->AddText({a.x + S(24), a.y + S(20)}, C_TEXT, T("Keep these display settings?"));
+            d2->AddText({a.x + S(24), a.y + S(52)}, C_DIM, fmt(T("They change back in %d s unless you keep them."), (int)ceil(left)).c_str());
             ImGui::SetCursorScreenPos({a.x + S(24), a.y + S(96)});
             if (big_button("##keep", "KEEP", {S(180), S(48)})) g_rev.active = false;
             ImGui::SameLine(0, S(14));
@@ -688,6 +689,7 @@ void snapshot_settings() {   // main thread
     Lock l; g_q.vals.clear();
     for (auto& o : options()) g_q.vals[o.key] = settings_get(o.key, o.def);
     for (const char* k : {"launcher_bindings", "launcher_nav", "launcher_prompts", "renderer", "controller_map", "toggle_buttons", "auto_repeat_buttons"}) g_q.vals[k] = settings_get(k, "");
+    if (g_q.vals["remap_in_menus"].empty()) g_q.vals["remap_in_menus"] = "1";   // main.c: empty = 1 (installs that remapped before the setting)
     bindings_from_string(settings_get("launcher_bindings", "1,0,6,7,10"), g_q.bind);
     g_q.nav_on = strcmp(settings_get("launcher_nav", "1"), "0") != 0; g_q.prompts = prompt_style_from(settings_get("launcher_prompts", "auto"));
     g_q.game_layout = !strcmp(settings_get("menu_game_layout", "0"), "1");
@@ -789,7 +791,7 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     g_menu_phys = phys;
     if (open || osk_open()) {   // the menu, or the on-screen keyboard of a HUD field (chat), has the controller
         g_latch = true; g_open_seen = true;
-        { Lock k; if (g_q.game_layout) nav_game_layout(g_q.bind, g_opt_menu_swap, g_opt_pad_map); memcpy(g_nav.bind, g_q.bind, sizeof g_nav.bind); g_nav.enabled = g_q.nav_on; }   // confirm / back: the game's
+        { Lock k; if (g_q.game_layout) nav_game_layout(g_q.bind, g_opt_menu_swap, g_opt_remap_in_menus ? g_opt_pad_map : ""); memcpy(g_nav.bind, g_q.bind, sizeof g_nav.bind); g_nav.enabled = g_q.nav_on; }   // confirm / back: the game's
         if (g_nav.reset_hold(now, phys)) settings_queue("launcher_bindings", "1,0,6,7,10");
         g_nav.update(phys & ~(1ull << 30), lx, ly, now);
         Lock k;   // edges accumulate until the GL thread takes them
@@ -882,6 +884,7 @@ static bool ov_begin(int w, int h, bool vk) {
         // #78: the key-up of the Esc that closed the menu last time never reached it (closed menus get no keys), so ImGui
         // still held Esc and its key repeat "pressed" it on the first frame: the menu closed again at once
         if (ImGui::GetCurrentContext()) ImGui::GetIO().ClearInputKeys(); }
+    lang_set(val("ui_language").c_str(), val("language").c_str());   // the Play screen's choice; Display > Language changes it at once
     if (!g_ready) {
         IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGuiIO& io = ImGui::GetIO(); io.ConfigDebugHighlightIdConflicts = false;   /* no programmer popups for players */
         io.IniFilename = nullptr; io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad; io.BackendFlags |= ImGuiBackendFlags_HasGamepad;

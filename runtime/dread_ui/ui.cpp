@@ -6,6 +6,9 @@
 #else
 #include <strings.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #define _stricmp strcasecmp
 #endif
 #include <cmath>
@@ -29,11 +32,122 @@ std::string fmt(const char* f, ...) {
     char b[2048]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); return b;
 }
 
+// ---------------------------------------------------------------- UI language
+struct LangEntry { unsigned h; const char* s; };
+#include "lang_tables.inc"
+static UiLang g_lang = LANG_EN, g_lang_req = LANG_EN;
+static const char* const LANG_CODES[LANG_COUNT] = {"en", "ja", "fr", "de", "it", "es", "es_419", "zh_hans", "ko", "nl", "pt_br", "ru", "zh_hant"};
+static const char* const LANG_NATIVE[LANG_COUNT] = {"English", "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", "Fran\xC3\xA7" "ais", "Deutsch", "Italiano",
+    "Espa\xC3\xB1ol", "Espa\xC3\xB1ol (Latinoam\xC3\xA9rica)", "\xE7\xAE\x80\xE4\xBD\x93\xE4\xB8\xAD\xE6\x96\x87", "\xED\x95\x9C\xEA\xB5\xAD\xEC\x96\xB4",
+    "Nederlands", "Portugu\xC3\xAAs (Brasil)", "\xD0\xA0\xD1\x83\xD1\x81\xD1\x81\xD0\xBA\xD0\xB8\xD0\xB9", "\xE7\xB9\x81\xE9\xAB\x94\xE4\xB8\xAD\xE6\x96\x87"};
+// what a language is called when no font has its script: in the UI language, as far as that one can show it
+static const char* lang_english_name(UiLang l) {
+    switch (l) { case LANG_JA: return T("Japanese"); case LANG_KO: return T("Korean"); case LANG_ZH_HANS: return T("Chinese (Simplified)");
+                 case LANG_ZH_HANT: return T("Chinese (Traditional)"); default: return LANG_NATIVE[l]; }
+}
+
+static unsigned fnv1a(const char* s) { unsigned h = 0x811C9DC5u; for (; *s; s++) h = (h ^ (unsigned char)*s) * 0x01000193u; return h; }
+const char* T(const char* en) {
+    if (!en || !*en || g_lang == LANG_EN) return en;
+    const LangEntry* e = LANG_TABLES[g_lang - 1].e; int lo = 0, hi = LANG_TABLES[g_lang - 1].n - 1; unsigned h = fnv1a(en);
+    while (lo <= hi) { int m = (lo + hi) / 2; if (e[m].h == h) return e[m].s; if (e[m].h < h) lo = m + 1; else hi = m - 1; }
+    return en;
+}
+std::string T(const std::string& en) { const char* t = T(en.c_str()); return t == en.c_str() ? en : std::string(t); }
+
+UiLang lang_from_game(int g) {
+    static const UiLang M[18] = {LANG_JA, LANG_EN, LANG_FR, LANG_DE, LANG_IT, LANG_ES, LANG_ZH_HANS, LANG_KO, LANG_NL, LANG_PT_BR, LANG_RU,
+                                 LANG_ZH_HANT, LANG_EN, LANG_FR, LANG_ES_419, LANG_ZH_HANS, LANG_ZH_HANT, LANG_PT_BR};   // 13 = French (Canada)
+    return g >= 0 && g < 18 ? M[g] : LANG_EN;
+}
+const char* lang_code(UiLang l) { return l >= 0 && l < LANG_COUNT ? LANG_CODES[l] : "en"; }
+UiLang lang_current() { return g_lang; }
+UiLang lang_requested() { return g_lang_req; }
+const char* lang_native_name(UiLang l) { if (l < 0 || l >= LANG_COUNT) l = LANG_EN; return lang_font_available(l) ? LANG_NATIVE[l] : lang_english_name(l); }
+void lang_set(const char* ui, const char* game) {
+    UiLang r = LANG_EN;
+    if (!ui || !*ui || !strcmp(ui, "auto")) r = lang_from_game(game && *game ? atoi(game) : 1);
+    else for (int i = 0; i < LANG_COUNT; i++) if (!strcmp(ui, LANG_CODES[i])) r = (UiLang)i;
+    g_lang_req = r; g_lang = lang_font_available(r) ? r : LANG_EN;
+}
+
+// The system fonts that have a language's script (none is shipped). Chinese, Japanese and Korean need one; the others
+// are Latin or Cyrillic, which the body font or Segoe UI / Noto Sans / DejaVu have. The font files are mapped, not read:
+// a CJK font is 10-20 MB and only the glyphs drawn are touched.
+struct FontFile { const char* path; int index; };
+static std::vector<FontFile> cjk_fonts(UiLang l) {
+#ifdef _WIN32
+    switch (l) {
+    case LANG_ZH_HANS: return {{"msyh.ttc", 0}, {"simhei.ttf", 0}, {"simsun.ttc", 0}};
+    case LANG_ZH_HANT: return {{"msjh.ttc", 0}, {"mingliu.ttc", 0}};
+    case LANG_JA: return {{"YuGothM.ttc", 0}, {"meiryo.ttc", 0}, {"msgothic.ttc", 0}};
+    case LANG_KO: return {{"malgun.ttf", 0}, {"gulim.ttc", 0}};
+    default: return {};
+    }
+#else   // Noto Sans CJK .ttc: 0 JP, 1 KR, 2 SC, 3 TC (Arch / SteamOS noto-fonts-cjk, Debian / Ubuntu fonts-noto-cjk, Fedora)
+    int i = l == LANG_JA ? 0 : l == LANG_KO ? 1 : l == LANG_ZH_HANS ? 2 : l == LANG_ZH_HANT ? 3 : -1;
+    if (i < 0) return {};
+    static const char* const S[4] = {"JP", "KR", "SC", "TC"}; static const char* const s[4] = {"jp", "kr", "sc", "tc"};
+    std::vector<FontFile> v;
+    for (const char* d : {"/usr/share/fonts/noto-cjk/", "/usr/share/fonts/opentype/noto/", "/usr/share/fonts/google-noto-cjk/", "/usr/share/fonts/noto/", "/usr/share/fonts/OTF/"})
+        v.push_back({strdup((std::string(d) + "NotoSansCJK-Regular.ttc").c_str()), i});
+    for (const char* d : {"/usr/share/fonts/noto-cjk/", "/usr/share/fonts/opentype/noto/", "/usr/share/fonts/noto/", "/usr/share/fonts/OTF/"}) {
+        v.push_back({strdup((std::string(d) + "NotoSansCJK" + s[i] + "-Regular.otf").c_str()), 0});
+        v.push_back({strdup((std::string(d) + "NotoSans" + S[i] + "-Regular.otf").c_str()), 0});
+    }
+    if (l != LANG_KO) for (const char* p : {"/usr/share/fonts/wenquanyi/wqy-microhei/wqy-microhei.ttc", "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+                                            "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf", "/usr/share/fonts/droid/DroidSansFallbackFull.ttf"}) v.push_back({p, 0});
+    return v;
+#endif
+}
+static std::string font_dir() {
+#ifdef _WIN32
+    char win[MAX_PATH]; GetWindowsDirectoryA(win, MAX_PATH); return std::string(win) + "\\Fonts\\";
+#else
+    return "";
+#endif
+}
+static bool font_exists(const std::string& p) {
+#ifdef _WIN32
+    return GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES;
+#else
+    return access(p.c_str(), R_OK) == 0;
+#endif
+}
+static const FontFile* cjk_font(UiLang l) {   // the first installed one, cached
+    static std::vector<FontFile> v[LANG_COUNT]; static int done[LANG_COUNT], found[LANG_COUNT];
+    if (l < 0 || l >= LANG_COUNT) return nullptr;
+    if (!done[l]) { done[l] = 1; found[l] = -1; v[l] = cjk_fonts(l);
+        for (int i = 0; i < (int)v[l].size(); i++) if (font_exists(font_dir() + v[l][i].path)) { found[l] = i; break; } }
+    return found[l] >= 0 ? &v[l][found[l]] : nullptr;
+}
+bool lang_font_available(UiLang l) { return !(l == LANG_JA || l == LANG_KO || l == LANG_ZH_HANS || l == LANG_ZH_HANT) || cjk_font(l); }
+// the whole file mapped read-only for the program's life (ImGui keeps the pointer; FontDataOwnedByAtlas = false)
+static void* map_font(const std::string& p, int* size) {
+#ifdef _WIN32
+    HANDLE f = CreateFileA(p.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); if (f == INVALID_HANDLE_VALUE) return nullptr;
+    LARGE_INTEGER sz; if (!GetFileSizeEx(f, &sz) || sz.QuadPart <= 0 || sz.QuadPart > 0x7FFFFFFF) { CloseHandle(f); return nullptr; }
+    HANDLE m = CreateFileMappingA(f, nullptr, PAGE_READONLY, 0, 0, nullptr); CloseHandle(f); if (!m) return nullptr;
+    void* d = MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0); CloseHandle(m);
+    *size = (int)sz.QuadPart; return d;
+#else
+    int fd = open(p.c_str(), O_RDONLY); if (fd < 0) return nullptr;
+    struct stat st; if (fstat(fd, &st) || st.st_size <= 0 || st.st_size > 0x7FFFFFFF) { close(fd); return nullptr; }
+    void* d = mmap(nullptr, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0); close(fd);
+    if (d == MAP_FAILED) return nullptr;
+    *size = (int)st.st_size; return d;
+#endif
+}
+static void merge_font_file(ImGuiIO& io, const std::string& p, int index) {
+    int size = 0; void* d = map_font(p, &size); if (!d) return;
+    ImFontConfig m; m.MergeMode = true; m.FontNo = index; m.FontDataOwnedByAtlas = false; m.OversampleH = 1;
+    io.Fonts->AddFontFromMemoryTTF(d, size, 20.0f, &m);
+}
+
 void load_fonts(ImGuiIO& io) {
     ImFontConfig cfg; cfg.OversampleH = 2;
 #ifdef _WIN32
-    char win[MAX_PATH]; GetWindowsDirectoryA(win, MAX_PATH);
-    std::string dir = std::string(win) + "\\Fonts\\";
+    std::string dir = font_dir();
     const char* names[] = {"bahnschrift.ttf", "segoeui.ttf", "arial.ttf"};
     auto exists = [](const std::string& p) { return GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES; };
 #else   /* the system's fonts (SteamOS has Noto and DejaVu) */
@@ -57,6 +171,18 @@ void load_fonts(ImGuiIO& io) {
 #else   // DejaVu has the arrows and shapes Noto Sans lacks (the Play screen's "CHANGE ▸")
     for (const char* sym : {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"})
         if (exists(sym)) { ImFontConfig m; m.MergeMode = true; io.Fonts->AddFontFromFileTTF(sym, 20.0f, &m); break; }
+#endif
+    // Chinese, Japanese and Korean from the system's fonts, the UI language's first (Chinese and Japanese draw the same
+    // characters differently), then the others for the language list's own names; Cyrillic for Russian if the body
+    // font lacks it (Segoe UI; on Linux Noto Sans / DejaVu above have it)
+    UiLang order[5] = {g_lang_req, LANG_ZH_HANS, LANG_JA, LANG_ZH_HANT, LANG_KO};
+    for (int i = 0; i < 5; i++) {
+        bool dup = false; for (int j = 0; j < i; j++) if (order[j] == order[i]) dup = true;
+        const FontFile* f = dup ? nullptr : cjk_font(order[i]);
+        if (f) merge_font_file(io, font_dir() + f->path, f->index);
+    }
+#ifdef _WIN32
+    { std::string seg = dir + "segoeui.ttf"; if (exists(seg)) merge_font_file(io, seg, 0); }
 #endif
     g_fonts.head = g_fonts.body;
 }
@@ -215,8 +341,9 @@ float prompt_bar(const std::vector<std::pair<int, const char*>>& items, PromptSt
     for (auto& it : items) {
         if (it.first < 0 || it.first > 15) continue;   // an unbound action (nav_game_layout)
         draw_prompt(dl, {x + r, p.y + r}, r, it.first, style); x += r * 2 + S(8);
-        dl->AddText({x, p.y + r - ImGui::GetFontSize() / 2}, C_TEXT, it.second);
-        x += *it.second ? ImGui::CalcTextSize(it.second).x + S(26) : -S(4);   // no label: the next prompt right beside it (ZL ZR Page)
+        const char* lb = T(it.second);
+        dl->AddText({x, p.y + r - ImGui::GetFontSize() / 2}, C_TEXT, lb);
+        x += *lb ? ImGui::CalcTextSize(lb).x + S(26) : -S(4);   // no label: the next prompt right beside it (ZL ZR Page)
     }
     return x - p.x;
 }
@@ -258,21 +385,23 @@ void background(ImDrawList* dl, ImVec2 a, ImVec2 b, float t, bool translucent) {
 
 static void spaced_text(ImDrawList* dl, ImVec2 p, float size, ImU32 col, const char* s, float spacing, bool bold) {
     ImFont* f = ImGui::GetFont();
-    for (const char* c = s; *c; c++) {
-        char ch[2] = {*c, 0};
-        dl->AddText(f, size, p, col, ch);
-        if (bold) dl->AddText(f, size, {p.x + size * 0.03f, p.y}, col, ch);
-        p.x += f->CalcTextSizeA(size, FLT_MAX, 0, ch).x + spacing;
+    for (const char* c = s; *c;) {   // one character at a time (UTF-8: CJK and accented letters are several bytes)
+        unsigned cp; int n = ImTextCharFromUtf8(&cp, c, nullptr); if (n <= 0) n = 1;
+        std::string ch(c, (size_t)n); c += n;
+        dl->AddText(f, size, p, col, ch.c_str());
+        if (bold) dl->AddText(f, size, {p.x + size * 0.03f, p.y}, col, ch.c_str());
+        p.x += f->CalcTextSizeA(size, FLT_MAX, 0, ch.c_str()).x + (cp >= 0x2E80 ? spacing * 0.3f : spacing);   // CJK: already wide
     }
 }
 
 void logo(ImDrawList* dl, ImVec2 pos, float size, bool tag) {
     spaced_text(dl, pos, size, C_TEXT, "METROID", size * 0.10f, true);
     spaced_text(dl, {pos.x, pos.y + size * 0.95f}, size * 1.25f, C_RED, "DREAD", size * 0.14f, true);
-    if (tag) spaced_text(dl, {pos.x + size * 0.04f, pos.y + size * 2.35f}, size * 0.30f, C_CYAN, "RECOMPILED FOR PC", size * 0.08f, false);
+    if (tag) spaced_text(dl, {pos.x + size * 0.04f, pos.y + size * 2.35f}, size * 0.30f, C_CYAN, T("RECOMPILED FOR PC"), size * 0.08f, false);
 }
 
 void page_title(const char* title, const char* sub) {
+    title = T(title); sub = T(sub);
     ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 p = ImGui::GetCursorScreenPos();
     float fs = S(40);
     spaced_text(dl, p, fs, C_TEXT, title, S(3), true);
@@ -284,6 +413,7 @@ void page_title(const char* title, const char* sub) {
 }
 
 void section(const char* title) {
+    title = T(title);
     ImGui::Dummy({1, S(10)});
     ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 p = ImGui::GetCursorScreenPos();
     float w = ImGui::GetContentRegionAvail().x;
@@ -307,12 +437,13 @@ bool row_button_list(const char* id, std::string& list) {
         for (int i = 0; i < n; i++) if (t == N[i][0]) on[i] = true;
         p = e + 1;
     }
-    for (int i = 0; i < n; i++) if (row_bool(fmt("%s%d", id, i).c_str(), N[i][1], &on[i])) ch = true;
+    for (int i = 0; i < n; i++) if (row_bool(fmt("%s%d", id, i).c_str(), T(N[i][1]), &on[i])) ch = true;
     if (ch) { list.clear(); for (int i = 0; i < n; i++) if (on[i]) { if (!list.empty()) list += ","; list += N[i][0]; } }
     return ch;
 }
 void warn_text(const char* s) { note_text(s, C_RED_HI); }
 static void note_text(const char* s, ImU32 col) {
+    s = T(s);
     ImGui::Indent(S(18)); ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col));
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - S(18));
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.86f); ImGui::TextUnformatted(s); ImGui::PopFont();
@@ -472,7 +603,7 @@ static void take_focus_if_first() {
 // one option row: returns its rect; focus drawn here
 static bool row_begin(const char* id, const char* label, const char* tag, ImRect& r, bool& focused, bool& clicked, float h = 0, bool value = true) {
     float w = ImGui::GetContentRegionAvail().x; if (h <= 0) h = S(48);
-    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImVec2 p = ImGui::GetCursorScreenPos(); label = T(label); tag = T(tag);
     clicked = ui_button(id, {w, h});
     take_focus_if_first(); nav_item(value);
     bool dis = item_disabled();   // greyed out: no focus, no hover, no presses
@@ -516,7 +647,7 @@ bool row_bool(const char* id, const char* label, bool* v, const char* tag) {
     dl->AddRect(a, {a.x + sw, a.y + sh}, *v ? C_RED_HI : C_LINE, sh / 2, 0, 1);
     float kx = *v ? a.x + sw - sh / 2 : a.x + sh / 2;
     dl->AddCircleFilled({kx, a.y + sh / 2}, sh / 2 - S(3), *v ? IM_COL32(255, 255, 255, 255) : C_DIM);
-    const char* t = *v ? "ON" : "OFF"; ImVec2 ts = ImGui::CalcTextSize(t);
+    const char* t = T(*v ? "ON" : "OFF"); ImVec2 ts = ImGui::CalcTextSize(t);
     dl->AddText({a.x - ts.x - S(12), r.Min.y + (h - ts.y) / 2}, *v ? C_CYAN : C_DIM, t);
     return ch;
 }
@@ -530,7 +661,7 @@ bool row_choice(const char* id, const char* label, int* idx, const std::vector<s
     if (c) { float mx = ImGui::GetIO().MousePos.x; float x0 = r.Max.x - S(16) - wv;
              if (mx < x0 + wv / 2) *idx = (*idx - 1 + n) % n; else *idx = (*idx + 1) % n; ch = true; }
     if (*idx < 0 || *idx >= n) *idx = 0;
-    arrows_value(ImGui::GetWindowDrawList(), r, items[*idx].c_str(), f, wv);
+    arrows_value(ImGui::GetWindowDrawList(), r, T(items[*idx].c_str()), f, wv);
     return ch;
 }
 
@@ -548,6 +679,7 @@ bool row_slider(const char* id, const char* label, float* v, float lo, float hi,
     }
     if (*v < lo) *v = lo; if (*v > hi) *v = hi;
     if (*v != old) ch = true;
+    text = T(text);
     float t = (*v - lo) / (hi - lo);
     chamfer_rect(dl, a, b, S(6), IM_COL32(12, 22, 38, 255), f ? C_CYAN : C_LINE, 1);
     ImVec2 fb(a.x + (b.x - a.x) * t, b.y);
@@ -562,7 +694,7 @@ bool row_slider(const char* id, const char* label, float* v, float lo, float hi,
 bool row_button(const char* id, const char* label, const char* value, bool primary) {
     ImRect r; bool f, c; row_begin(id, label, nullptr, r, f, c, 0, false);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const char* t = value ? value : "SELECT"; ImVec2 ts = ImGui::CalcTextSize(t);
+    const char* t = T(value ? value : "SELECT"); ImVec2 ts = ImGui::CalcTextSize(t);
     ImVec2 a(r.Max.x - S(16) - ts.x - S(28), r.Min.y + S(9)), b(r.Max.x - S(16), r.Max.y - S(9));
     chamfer_rect(dl, a, b, S(5), primary ? IM_COL32(226, 30, 44, f ? 255 : 200) : IM_COL32(20, 36, 58, 255), f ? C_CYAN : C_LINE, 1);
     dl->AddText({a.x + S(14), (a.y + b.y) / 2 - ts.y / 2}, IM_COL32(255, 255, 255, 255), t);
@@ -570,7 +702,7 @@ bool row_button(const char* id, const char* label, const char* value, bool prima
 }
 
 int row_chips(const char* id, const char* label, const std::vector<std::string>& items, int active, const char* tag) {
-    ImRect r; bool f, c; row_begin(id, label, tag, r, f, c);
+    ImRect r; bool f, c; row_begin(id, label, tag, r, f, c); label = T(label); tag = T(tag);
     int n = (int)items.size(); if (n == 0) return -1;
     int pick = -1;
     if (f && g_row.pad_left) pick = active < 0 ? n - 1 : (active - 1 + n) % n;
@@ -585,8 +717,8 @@ int row_chips(const char* id, const char* label, const std::vector<std::string>&
         if (c && mx >= a.x && mx < b.x + gap) pick = i;
         bool on = i == active;
         chamfer_rect(dl, a, b, S(5), on ? IM_COL32(226, 30, 44, f ? 255 : 210) : IM_COL32(20, 36, 58, 255), on ? C_RED_HI : (f ? C_CYAN_DIM : C_LINE), 1);
-        ImVec2 ts = ImGui::CalcTextSize(items[i].c_str());
-        dl->AddText({(a.x + b.x) / 2 - ts.x / 2, (a.y + b.y) / 2 - ts.y / 2}, on ? IM_COL32(255, 255, 255, 255) : C_TEXT, items[i].c_str());
+        const char* it = T(items[i].c_str()); ImVec2 ts = ImGui::CalcTextSize(it);
+        dl->AddText({(a.x + b.x) / 2 - ts.x / 2, (a.y + b.y) / 2 - ts.y / 2}, on ? IM_COL32(255, 255, 255, 255) : C_TEXT, it);
     }
     return pick;
 }
@@ -647,6 +779,7 @@ int res_preset_index(const std::vector<ResPreset>& v, float scale) {
 }
 
 void row_text(const char* label, const char* value, ImU32 col) {
+    label = T(label); value = T(value);
     float w = ImGui::GetContentRegionAvail().x, h = S(40); ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::Dummy({w, h});
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -662,7 +795,9 @@ bool big_button(const char* id, const char* label, ImVec2 size, bool primary) {
     ImU32 fill = primary ? (f || h ? C_RED_HI : C_RED) : (f || h ? IM_COL32(28, 52, 84, 255) : IM_COL32(16, 30, 50, 255));
     chamfer_rect(dl, p, b, size.y * 0.28f, fill, f ? IM_COL32(255, 255, 255, 255) : (primary ? 0 : C_LINE), f ? S(2) : 1);
     if (f) chamfer_rect(dl, {p.x - S(4), p.y - S(4)}, {b.x + S(4), b.y + S(4)}, size.y * 0.3f, 0, C_CYAN_DIM, S(1.5f));
+    label = T(label);
     float fs = std::min(size.y * 0.42f, S(30)); ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, label);
+    if (ts.x > size.x - S(24)) { fs *= (size.x - S(24)) / ts.x; ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, label); }   // longer translations
     dl->AddText(ImGui::GetFont(), fs, {p.x + size.x / 2 - ts.x / 2, p.y + size.y / 2 - ts.y / 2}, IM_COL32(255, 255, 255, 255), label);
     return c || (f && g_row.confirm);
 }
@@ -679,7 +814,7 @@ void progress_bar(float frac, ImVec2 size, const char* text) {
     for (float x = p.x - size.y + fmodf(t * 60, size.y * 2); x < fb.x; x += size.y * 2)   // moving stripes
         dl->AddQuadFilled({x, b.y}, {x + size.y, p.y}, {x + size.y * 1.6f, p.y}, {x + size.y * 0.6f, b.y}, IM_COL32(255, 255, 255, 28));
     dl->PopClipRect();
-    ImVec2 ts = ImGui::CalcTextSize(text);
+    text = T(text); ImVec2 ts = ImGui::CalcTextSize(text);
     dl->AddText({p.x + size.x / 2 - ts.x / 2 + 1, p.y + size.y / 2 - ts.y / 2 + 1}, IM_COL32(0, 0, 0, 220), text);
     dl->AddText({p.x + size.x / 2 - ts.x / 2, p.y + size.y / 2 - ts.y / 2}, IM_COL32(255, 255, 255, 255), text);
 }
@@ -721,7 +856,12 @@ static std::vector<Opt> build_options() {
       "Off: they fill the screen and lose their top and bottom (the sides at 16:10).");
     C("language", "Display", "Display", "Language", LIVE_RESTART, "1", {{"0", "Japanese"}, {"1", "English (US)"}, {"2", "French"}, {"3", "German"},
       {"4", "Italian"}, {"5", "Spanish"}, {"6", "Chinese"}, {"7", "Korean"}, {"8", "Dutch"}, {"9", "Portuguese (Brazil): fan translation"}, {"10", "Russian"},
-      {"11", "Taiwanese"}, {"12", "English (UK)"}, {"13", "French (Canada)"}, {"14", "Spanish (Latin America)"}}, "");
+      {"11", "Taiwanese"}, {"12", "English (UK)"}, {"13", "French (Canada)"}, {"14", "Spanish (Latin America)"}}, "");   // shown as each language's own name (choice_label)
+    C("ui_language", "Launcher", "Display", "Menu language", LIVE_YES, "auto", {{"auto", "Same as the game"}, {"en", "en"}, {"ja", "ja"}, {"fr", "fr"},
+      {"de", "de"}, {"it", "it"}, {"es", "es"}, {"es_419", "es_419"}, {"zh_hans", "zh_hans"}, {"zh_hant", "zh_hant"}, {"ko", "ko"}, {"nl", "nl"},
+      {"pt_br", "pt_br"}, {"ru", "ru"}},
+      "The language of the Play screen and the in-game menu (F1). Chinese, Japanese and Korean need a font for them on this PC "
+      "(Windows has them; on Linux, Noto Sans CJK); without one the menus stay in English.");
     // Graphics
     F("resolution", "Graphics", "Graphics", "Internal resolution", LIVE_GL, "1", 0.25f, 9.6f, 0.05f,
       "The game's 3D resolution. Above your screen's size it is averaged down (smoother edges, no shimmer).");
@@ -804,6 +944,9 @@ static std::vector<Opt> build_options() {
       "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down.");
     C("menu_buttons", "Input", "Controls", "Confirm / back in menus", LIVE_YES, "game", {{"game", "As in the game"}, {"swap", "Swapped (A = bottom)"}},
       "Swapped: in the game's menus (pause, map, options, dialogs, title) A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same.");
+    B("remap_in_menus", "Input", "Controls", "Remapped buttons in menus too", LIVE_YES, "0",
+      "Off: in the game's menus (pause, map, dialogs, title) the right and bottom buttons stay Confirm and Back, whatever the "
+      "gameplay buttons are set to (Confirm / back in menus decides which is which). On: menus use your remapped buttons too.");
     C("controller_api", "Input", "Controls", "Controller support", LIVE_RESTART, "auto", {{"auto", "Automatic"}, {"sdl", "SDL2"}, {"xinput", "XInput"}},
       "Automatic: SDL2 (Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL2.dll is next to the game, else XInput.");
     I("controller_index", "Input", "Controls", "Player 1 controller", LIVE_YES, "0", 0, 8, 1, "0 = any connected controller.", false);
@@ -837,6 +980,17 @@ static std::vector<Opt> build_options() {
     B("skip_launcher", "Launcher", "Advanced", "Start the game directly (skip the Play screen)", LIVE_YES, "0", "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again.");
     B("continue", "Launcher", "Advanced", "Start in the newest save", LIVE_RESTART, "0", "The game starts in the file you saved last, without the title or a menu.");
     return o;
+}
+std::string choice_label(const Opt& o, int i) {
+    const char* v = o.choices[i].value;
+    if (!strcmp(o.key, "language")) {   // each language by its own name, so a player who can't read the current one finds theirs
+        int g = atoi(v); UiLang l = lang_from_game(g); std::string n = lang_native_name(l);
+        if (g == 1) return n + " (US)"; if (g == 12) return n + " (UK)"; if (g == 2) return n + " (France)"; if (g == 13) return n + " (Canada)";
+        if (g == 5) return n + " (EspaÃ±" "a)"; if (g == 9) return n + " â " + T("fan translation");
+        return n;
+    }
+    if (!strcmp(o.key, "ui_language") && strcmp(v, "auto")) { for (int l = 0; l < LANG_COUNT; l++) if (!strcmp(v, lang_code((UiLang)l))) return lang_native_name((UiLang)l); }
+    return T(o.choices[i].label);
 }
 const std::vector<Opt>& options() { static std::vector<Opt> o = build_options(); return o; }
 const Opt* find_option(const char* key) { for (auto& o : options()) if (!strcmp(o.key, key)) return &o; return nullptr; }

@@ -12,10 +12,28 @@ namespace ui {
 extern const ImU32 C_BG0, C_BG1, C_PANEL, C_PANEL_HI, C_LINE, C_CYAN, C_CYAN_DIM, C_RED, C_RED_HI, C_TEXT,
     C_DIM, C_OK, C_WARN, C_BAD;
 
+// ---------------------------------------------------------------- UI language (#123, #128)
+// The UI's English texts are the keys: T("Fullscreen") is that text in the UI language, or the English when it has no
+// translation. The tables (lang_tables.inc) come from lang/*.po via lang/lang_tool.py. The widgets below translate
+// their labels themselves; texts built with fmt() translate the format: fmt(T("Version %s is available"), v).
+enum UiLang { LANG_EN, LANG_JA, LANG_FR, LANG_DE, LANG_IT, LANG_ES, LANG_ES_419, LANG_ZH_HANS, LANG_KO, LANG_NL, LANG_PT_BR,
+              LANG_RU, LANG_ZH_HANT, LANG_COUNT };
+const char* T(const char* en);
+std::string T(const std::string& en);
+// ui_language: "auto" (or empty) follows the game's language (the "language" setting, 0..17), else a UiLang code
+// ("en", "zh_hans", ...). A language whose script no installed font has (Chinese, Japanese, Korean) falls back to English.
+void lang_set(const char* ui_language, const char* game_language);
+UiLang lang_current();
+UiLang lang_requested();                 // before the font fallback
+const char* lang_code(UiLang l);
+const char* lang_native_name(UiLang l);  // "简体中文"; the English name when no font has its script
+UiLang lang_from_game(int game_language);
+bool lang_font_available(UiLang l);
+
 // ---------------------------------------------------------------- fonts / style
 struct Fonts { ImFont* body = nullptr; ImFont* head = nullptr; };
 extern Fonts g_fonts;
-void load_fonts(ImGuiIO& io);
+void load_fonts(ImGuiIO& io);   // call lang_set first: its script's system font is merged first (Chinese / Japanese glyph shapes)
 void apply_style(float scale);
 float S(float px);            // px at 1080p -> current scale
 extern float g_scale;
@@ -72,6 +90,7 @@ struct Opt {
     const char* empty_label = nullptr;   // OPT_INT / OPT_FLOAT: the lowest step stands for an empty value, shown as this
 };
 const std::vector<Opt>& options();
+std::string choice_label(const Opt& o, int i);   // a choice as shown: translated; languages by their own names
 const Opt* find_option(const char* key);
 
 // ---------------------------------------------------------------- row widgets (console-style option rows)

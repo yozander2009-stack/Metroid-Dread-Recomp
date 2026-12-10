@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 extern char g_opt_pad_map[128];
+extern int g_opt_remap_in_menus; extern volatile int g_pad_menu_now;   /* main.c */
+int swr_game_menu(void); void swr_pad_menu_map(const int map[16], int out[16]);
 /* Physical Switch-position bits 0..15 -> guest bits. Empty/malformed = identity.
    Read once per poll, not per button. Never remap keyboard, replay or analog axes. */
 static unsigned long long swr_pad_remap(unsigned long long buttons){
@@ -19,8 +21,13 @@ static unsigned long long swr_pad_remap(unsigned long long buttons){
     if(!ok)for(int i=0;i<16;i++)map[i]=i;
     memcpy(previous,g_opt_pad_map,sizeof previous);previous[127]=0;ready=1;
   }
+  /* #129: in the game's menus (remap_in_menus=0) the right and bottom buttons stay A and B. Checked only while no
+     button is held, so a press never changes meaning halfway */
+  if(!(buttons&65535ull)) g_pad_menu_now= !g_opt_remap_in_menus && swr_game_menu();
+  const int* m=map; int mm[16];
+  if(g_pad_menu_now){ swr_pad_menu_map(map,mm); m=mm; }
   unsigned long long out=buttons&~65535ull;
-  for(int i=0;i<16;i++)if((buttons&(1ull<<i))&&map[i]>=0)out|=1ull<<map[i];
+  for(int i=0;i<16;i++)if((buttons&(1ull<<i))&&m[i]>=0)out|=1ull<<m[i];
   return out;
 }
 #endif

@@ -76,6 +76,8 @@ static std::string get(const char* k);
 // [Launcher] menu_game_layout=1 (default 0): Confirm / Back and the prompts follow the game (below); 0: launcher_bindings
 // and launcher_prompts, as before
 static bool game_layout() { return get("menu_game_layout") == "1"; }
+// the controller_map the game's menus use: none with remap_in_menus=0 (#129: A and B stay on the right and bottom buttons there)
+static std::string menu_pad_map() { return get("remap_in_menus") == "0" ? std::string() : get("controller_map"); }
 static void nav_restore() {   // launcher_bindings as saved (an unbound or broken entry: the defaults)
     int b[NAV_COUNT]; memcpy(b, NAV_DEFAULT, sizeof b); bindings_from_string(get("launcher_bindings").c_str(), b);
     memcpy(g_nav.bind, b, sizeof b);
@@ -107,7 +109,7 @@ static std::vector<Mod> g_mods; static int g_mod_sel = -1;
 static int g_old_bind[NAV_COUNT];
 static int g_frame_no; static bool g_test; static unsigned long long test_input();   // test hooks, below
 
-static void flash(const std::string& s) { g_flash = s; g_flash_t = ImGui::GetTime(); }
+static void flash(const std::string& s) { g_flash = T(s); g_flash_t = ImGui::GetTime(); }   // whole messages are translated here; built ones with T() on their format
 static std::string g_mod_page;   // MODS: the folder whose own page is open (page_mod_options); empty: the list
 static void go(Page p) { if (p != g_page) { g_page = p; g_page_changed = true; g_mod_page.clear(); } }
 
@@ -126,7 +128,7 @@ static bool draw_opt(const char* key, const char* tag = nullptr) {
     case OPT_BOOL: { bool v = cur == "1"; if (row_bool(id.c_str(), o->label, &v, tag)) { set(key, v ? "1" : "0"); ch = true; } break; }
     case OPT_CHOICE: {
         std::vector<std::string> items; int idx = 0;
-        for (int i = 0; i < (int)o->choices.size(); i++) { items.push_back(o->choices[i].label); if (cur == o->choices[i].value) idx = i; }
+        for (int i = 0; i < (int)o->choices.size(); i++) { items.push_back(choice_label(*o, i)); if (cur == o->choices[i].value) idx = i; }
         if (row_choice(id.c_str(), o->label, &idx, items, tag)) { set(key, o->choices[idx].value); ch = true; } break; }
     case OPT_FLOAT: case OPT_INT: {
         bool empty = o->empty_label && cur.empty();
@@ -227,12 +229,12 @@ static void resolution_rows(bool live_tag) {
     int idx = res_preset_index(pre, v); if (idx < 0 && fabsf(v - nat) < 0.001f) idx = (int)pre.size();
     int pick = row_chips("##respre", "Preset", items, idx);
     if (pick >= 0) set("resolution", fmt("%g", pick < (int)pre.size() ? pre[pick].scale : nat));
-    help_text(fmt("Presets set the picture height (4K = 2160 lines). SCREEN = your screen's height, %s. Above your screen it is averaged down (smoother edges, no shimmer).", res_text(native_scale(), docked, asp.c_str()).c_str()).c_str());
+    help_text(fmt(T("Presets set the picture height (4K = 2160 lines). SCREEN = your screen's height, %s. Above your screen it is averaged down (smoother edges, no shimmer)."), res_text(native_scale(), docked, asp.c_str()).c_str()).c_str());
 }
 
 static void controller_status_card() {
     section("CONTROLLER");
-    std::string n = g_pad.name.empty() ? "No controller detected (keyboard and mouse work)" : g_pad.name + " \xE2\x80\x94 connected";
+    std::string n = g_pad.name.empty() ? std::string(T("No controller detected (keyboard and mouse work)")) : fmt(T("%s \xE2\x80\x94 connected"), g_pad.name.c_str());
     row_text("Player 1", n.c_str(), g_pad.name.empty() ? C_DIM : C_OK);
     if (row_button("##ctlcfg", "Controller settings", "CONFIGURE")) go(PG_CONTROLS);
 }
@@ -279,11 +281,11 @@ static Rec recommend() {
         if (backend_gpu_amd()) r.renderer = "vulkan_native";   // AMD's OpenGL driver crashes on many PCs
 #endif
     }
-    r.summary = fmt("Resolution %s, %s, picture %s, anisotropic filtering %s\xC3\x97%s, %s, fullscreen.",
+    r.summary = fmt(T("Resolution %s, %s, picture %s, anisotropic filtering %s\xC3\x97%s, %s, fullscreen."),
                     res_text(r.res, true, r.asp.c_str()).c_str(), r.fps == "1" ? "60 FPS" : (r.fps + " FPS").c_str(), r.asp.c_str(), r.af.c_str(),
-                    r.sharp != "0" ? ", light sharpening" : "", r.renderer == "vulkan_native" ? "Native Vulkan (smoothest at high frame rates)" : "OpenGL");
-    if (g_hw.ram_gb && g_hw.ram_gb < 8) r.note = fmt("This PC has %d GB of memory; the game needs about 4 GB, so 8 GB is recommended. Close other programs before playing.", g_hw.ram_gb);
-    else if (g_hw.rtx) r.note = "Optional: Graphics > NVIDIA DLAA (GET) gives the cleanest edges on RTX cards.";
+                    r.sharp != "0" ? T(", light sharpening") : "", r.renderer == "vulkan_native" ? T("Native Vulkan (smoothest at high frame rates)") : "OpenGL");
+    if (g_hw.ram_gb && g_hw.ram_gb < 8) r.note = fmt(T("This PC has %d GB of memory; the game needs about 4 GB, so 8 GB is recommended. Close other programs before playing."), g_hw.ram_gb);
+    else if (g_hw.rtx) r.note = T("Optional: Graphics > NVIDIA DLAA (GET) gives the cleanest edges on RTX cards.");
     return r;
 }
 static void apply_rec(const Rec& r) {
@@ -291,10 +293,11 @@ static void apply_rec(const Rec& r) {
     set("anisotropy", r.af); set("sharpening", r.sharp); set("sleep_waits", "1"); set("texture_threads", "0"); set("prebuild_shaders", "1"); set("loading_60fps", "1");
     set("auto_set", "1");
 }
-static std::string hw_line() {
+static std::string hw_line(bool tr = true) {   // tr = false: English, for problem reports
     if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; }
-    return fmt("%s%s  \xC2\xB7  %d\xC3\x97%d at %d Hz  \xC2\xB7  %d CPU threads%s", g_hw.gpu.c_str(), g_hw.integrated ? " (integrated)" : "", g_hw.w, g_hw.h, g_hw.hz, g_hw.cores,
-               g_hw.ram_gb ? fmt("  \xC2\xB7  %d GB memory", g_hw.ram_gb).c_str() : "");
+    auto t = [&](const char* s) { return tr ? T(s) : s; };
+    return fmt(t("%s%s  \xC2\xB7  %d\xC3\x97%d at %d Hz  \xC2\xB7  %d CPU threads%s"), g_hw.gpu.c_str(), g_hw.integrated ? t(" (integrated)") : "", g_hw.w, g_hw.h, g_hw.hz, g_hw.cores,
+               g_hw.ram_gb ? fmt(t("  \xC2\xB7  %d GB memory"), g_hw.ram_gb).c_str() : "");
 }
 
 // ---------------------------------------------------------------- setup screens
@@ -316,16 +319,16 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
     ImGui::SetCursorScreenPos({x0, a.y + S(230)});
     ImGui::BeginChild("##sbody", {colw, b.y - a.y - S(330)}, 0, ImGuiWindowFlags_NoBackground);
     if (g_ss == SS_WELCOME) {
-        page_title("FIRST-TIME SETUP", fmt("This turns your own copy of Metroid Dread (version 2.1.0) into a native PC game. "
+        page_title("FIRST-TIME SETUP", fmt(T("This turns your own copy of Metroid Dread (version 2.1.0) into a native PC game. "
                    "Nothing from Nintendo is included: you provide the game files, and they are compiled on this PC with the bundled %s. "
-                   "It takes a few minutes and needs about 7 GB of free space here.", bundled_compiler()).c_str());
+                   "It takes a few minutes and needs about 7 GB of free space here."), bundled_compiler()).c_str());
         section("YOUR GAME FILES");
         std::string bl = g_base.empty() ? "CHOOSE" : g_base; if (bl.size() > 48) bl = "..." + bl.substr(bl.size() - 45);
-        if (row_button("##base", "Game folder (with exefs and romfs)", bl.c_str())) { std::string p = pick_folder(g_hwnd, "Choose your extracted Metroid Dread folder"); if (!p.empty()) { g_base = p; set("setup_base", p); } }
+        if (row_button("##base", "Game folder (with exefs and romfs)", bl.c_str())) { std::string p = pick_folder(g_hwnd, T("Choose your extracted Metroid Dread folder")); if (!p.empty()) { g_base = p; set("setup_base", p); } }
         help_text("Dump the game and its 2.1.0 update from your own Switch and extract them with the update applied (or use an emulator's Extract RomFS / Extract ExeFS with the update installed). "
                   "That gives the 2.1.0 ExeFS and an already merged RomFS. You can also pick a folder that has exefs and romfs directly.");
         std::string ul = g_update.empty() ? "OPTIONAL" : g_update; if (ul.size() > 48) ul = "..." + ul.substr(ul.size() - 45);
-        if (row_button("##upd", "Update folder (if extracted separately)", ul.c_str())) { std::string p = pick_folder(g_hwnd, "Choose the extracted 2.1.0 update folder"); g_update = p; set("setup_update", p); }
+        if (row_button("##upd", "Update folder (if extracted separately)", ul.c_str())) { std::string p = pick_folder(g_hwnd, T("Choose the extracted 2.1.0 update folder")); g_update = p; set("setup_update", p); }
         help_text("Only if your base game and the 2.1.0 update were extracted to separate folders. The update's ExeFS is used, and its RomFS files are "
                   "layered over the base game's. Every file is then checked against the 2.1.0 file list, so a partial or unmerged update is caught.");
         if (!g_old.empty()) {
@@ -333,9 +336,9 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
             const OldInstall& o = g_old[0];
             row_text("Found", o.exe.c_str());
             row_bool("##ms", "Settings (graphics, controls, launcher choices)", &g_mig_settings);
-            if (!o.saves.empty()) row_bool("##msv", fmt("Saves (%.1f KB, copied: the originals are only read)", o.save_bytes / 1024.0).c_str(), &g_mig_saves);
-            if (!o.mods.empty()) row_bool("##mm", fmt("Mods and texture packs (%.0f MB)", o.mods_bytes / 1048576.0).c_str(), &g_mig_mods);
-            if (o.cache_bytes) row_bool("##mc", fmt("Shader caches (%.0f MB, fewer first-time stutters)", o.cache_bytes / 1048576.0).c_str(), &g_mig_caches);
+            if (!o.saves.empty()) row_bool("##msv", fmt(T("Saves (%.1f KB, copied: the originals are only read)"), o.save_bytes / 1024.0).c_str(), &g_mig_saves);
+            if (!o.mods.empty()) row_bool("##mm", fmt(T("Mods and texture packs (%.0f MB)"), o.mods_bytes / 1048576.0).c_str(), &g_mig_mods);
+            if (o.cache_bytes) row_bool("##mc", fmt(T("Shader caches (%.0f MB, fewer first-time stutters)"), o.cache_bytes / 1048576.0).c_str(), &g_mig_caches);
         }
         ImGui::Dummy({1, S(16)});
         ImGui::BeginDisabled(g_base.empty());
@@ -357,7 +360,7 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
             if (!g_old.empty()) { MigrateResult m = migrate(g_old[0], g_mig_settings, g_mig_saves, g_mig_mods, g_mig_caches); g_mig_report = m.text; g_ini.load(P.ini); }
             if (g_first_install && !g_restart_after_setup && (g_old.empty() || !g_mig_settings) && g_ini.get("auto_set", "").empty()) {
                 Rec r = recommend(); apply_rec(r); g_ini.save(); g_ini_dirty = false;   // CONTINUE reloads the .ini from disk
-                g_mig_report += (g_mig_report.empty() ? "" : "\n") + std::string("Settings picked for this PC: ") + r.summary + " Change them any time, or use AUTO-SET on the Play screen.";
+                g_mig_report += (g_mig_report.empty() ? "" : "\n") + fmt(T("Settings picked for this PC: %s Change them any time, or use AUTO-SET on the Play screen."), r.summary.c_str());
             }
         }
         if (failed && !running && g_ss == SS_RUNNING) { g_ss = SS_FAILED; g_focus_first = true; }
@@ -366,9 +369,9 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
         double el = ImGui::GetTime() - g_job.t0;
         std::string bar = fmt("%.0f%%  \xE2\x80\x94  %s", pct, stage.c_str());
         progress_bar(g_ss == SS_DONE ? 1.0f : pct / 100.0f, {ImGui::GetContentRegionAvail().x, S(54)}, g_ss == SS_DONE ? "100%  \xE2\x80\x94  Done" : bar.c_str());
-        std::string eta = pct > 3 && running ? fmt("   \xC2\xB7   about %d min left", (int)ceil(el * (100 - pct) / pct / 60)) : "";
+        std::string eta = pct > 3 && running ? fmt(T("   \xC2\xB7   about %d min left"), (int)ceil(el * (100 - pct) / pct / 60)) : "";
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(C_DIM));
-        ImGui::Text("%s   \xC2\xB7   %d:%02d elapsed%s", msg.c_str(), (int)el / 60, (int)el % 60, eta.c_str()); ImGui::PopStyleColor();
+        ImGui::TextUnformatted(fmt(T("%s   \xC2\xB7   %d:%02d elapsed%s"), msg.c_str(), (int)el / 60, (int)el % 60, eta.c_str()).c_str()); ImGui::PopStyleColor();
         if (g_ss == SS_FAILED) {
             ImGui::Dummy({1, S(8)});
             ImVec2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x;
@@ -500,7 +503,7 @@ static void update_rows(bool banner) {
 }
 static void update_rows_body(bool banner) {
     UpdateState u = update_state();
-    std::string have = u.installed.empty() ? std::string("an older version") : u.installed;
+    std::string have = u.installed.empty() ? std::string(T("an older version")) : u.installed;
     if (code_patches_stale() && u.stage != UP_DOWNLOADING && u.stage != UP_REBUILD && u.stage != UP_INSTALLED) {
         if (row_button(banner ? "##updpb" : "##updp", "This version has game fixes your game code doesn't have yet (a few minutes)", "REBUILD", true)) start_rebuild(false);
         if (banner) return;
@@ -508,18 +511,18 @@ static void update_rows_body(bool banner) {
     switch (u.stage) {
     case UP_AVAILABLE:
         if (u.manual) {   // a release this updater can't install: its page, never half an install
-            if (row_button("##upd", fmt("Version %s is available: download it from its page (this version can't install it by itself)", u.latest.c_str()).c_str(), "OPEN", true)) open_in_explorer(update_notes_url());
+            if (row_button("##upd", fmt(T("Version %s is available: download it from its page (this version can't install it by itself)"), u.latest.c_str()).c_str(), "OPEN", true)) open_in_explorer(update_notes_url());
             break;
         }
         if (u.repair) {   // same version, files missing or damaged
-            if (row_button("##upd", fmt("%d game files are missing or damaged: get them again", u.repair).c_str(), "REPAIR", true)) update_install_async();
+            if (row_button("##upd", fmt(T("%d game files are missing or damaged: get them again"), u.repair).c_str(), "REPAIR", true)) update_install_async();
             break;
         }
         if (u.compiler) {   // same version, only the bundled Clang is missing (installs updated from 0.5.0 or older)
-            if (row_button("##upd", fmt("Get the faster game compiler (Clang, %lld MB): the game code is then rebuilt with it, ~6%% faster in heavy scenes", u.extra_mb).c_str(), "GET", true)) update_install_async();
+            if (row_button("##upd", fmt(T("Get the faster game compiler (Clang, %lld MB): the game code is then rebuilt with it, ~6%% faster in heavy scenes"), u.extra_mb).c_str(), "GET", true)) update_install_async();
             break;
         }
-        if (row_button("##upd", fmt("Version %s is available (you have %s)", u.latest.c_str(), have.c_str()).c_str(), "UPDATE", true)) update_install_async();
+        if (row_button("##upd", fmt(T("Version %s is available (you have %s)"), u.latest.c_str(), have.c_str()).c_str(), "UPDATE", true)) update_install_async();
         if (row_button("##updn", "What's new in it", "OPEN")) open_in_explorer(update_notes_url());
         if (!banner) help_text("Only the files that changed are downloaded, each one is checked before anything is replaced, and the "
                                "replaced files are kept so you can go back. Your saves and settings are not touched.");
@@ -528,16 +531,16 @@ static void update_rows_body(bool banner) {
         progress_bar(u.pct / 100.0f, {ImGui::GetContentRegionAvail().x, S(40)}, fmt("%s  —  %.0f%%", u.what.c_str(), u.pct).c_str());
         break;
     case UP_INSTALLED:
-        if (u.restart) { if (row_button("##updr", fmt("Version %s is installed. Restart to use it", u.installed.c_str()).c_str(), "RESTART", true)) { g_do_restart = true; g_quit = true; } }
-        else if (!banner) row_text("Update", fmt("Version %s is installed (%d files)", u.installed.c_str(), u.files).c_str(), C_OK);
+        if (u.restart) { if (row_button("##updr", fmt(T("Version %s is installed. Restart to use it"), u.installed.c_str()).c_str(), "RESTART", true)) { g_do_restart = true; g_quit = true; } }
+        else if (!banner) row_text("Update", fmt(T("Version %s is installed (%d files)"), u.installed.c_str(), u.files).c_str(), C_OK);
         break;
     case UP_REBUILD:
-        if (row_button("##updb", fmt("Version %s is installed. The game code must be rebuilt (a few minutes)", u.installed.c_str()).c_str(), "REBUILD", true)) start_rebuild(u.restart);
+        if (row_button("##updb", fmt(T("Version %s is installed. The game code must be rebuilt (a few minutes)"), u.installed.c_str()).c_str(), "REBUILD", true)) start_rebuild(u.restart);
         break;
     case UP_ERROR: if (!banner) row_text("Update", u.error.c_str(), C_WARN); break;
     case UP_CHECKING: if (!banner) row_text("Update", "Checking..."); break;
-    case UP_CURRENT: if (!banner) row_text("Version", fmt("%s (the newest)", u.installed.c_str()).c_str(), C_OK); break;
-    default: if (!banner) row_text("Version", u.resumed ? fmt("%s (an update that was stopped was finished at this start)", have.c_str()).c_str() : have.c_str()); break;
+    case UP_CURRENT: if (!banner) row_text("Version", fmt(T("%s (the newest)"), u.installed.c_str()).c_str(), C_OK); break;
+    default: if (!banner) row_text("Version", u.resumed ? fmt(T("%s (an update that was stopped was finished at this start)"), have.c_str()).c_str() : have.c_str()); break;
     }
 }
 
@@ -551,14 +554,14 @@ static void report_problem() {
     if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; }
     if (g_ini_dirty) { g_ini.save(); g_ini_dirty = false; }
     std::string ver = installed_version(), cpu = cpu_name(), rn = get("renderer");
-    std::string info = fmt("version %s\r\nrenderer %s\r\ngpu %s\r\ncpu %s\r\n%s\r\n", ver.c_str(), rn.c_str(), g_hw.gpu.c_str(), cpu.c_str(), hw_line().c_str());
+    std::string info = fmt("version %s\r\nrenderer %s\r\ngpu %s\r\ncpu %s\r\n%s\r\n", ver.c_str(), rn.c_str(), g_hw.gpu.c_str(), cpu.c_str(), hw_line(false).c_str());
     std::string zip, err;
     if (!make_report(info, &zip, &err)) { flash(err); return; }
     if (!g_test) open_in_explorer(reports_dir());
     std::string url = "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/new?template=bug_report.yml&version=" + url_enc(ver) +
                       "&gpu=" + url_enc(g_hw.gpu) + "&cpu=" + url_enc(cpu) + (g_hw.ram_gb ? "&ram=" + url_enc(fmt("%d GB", g_hw.ram_gb)) : std::string());
     if (g_test) g_report_url = url; else open_in_explorer(url);
-    flash("Logs packed: " + zip + ". Drag it into the bug report.");
+    flash(fmt(T("Logs packed: %s. Drag it into the bug report."), zip.c_str()));
 }
 
 static void page_play() {
@@ -568,7 +571,7 @@ static void page_play() {
     GameCheck g = check_installed();
     bool ready = g.code_ok && g.data_ok, rb = ready && code_needs_rebuild();
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(ready && !rb ? C_OK : C_WARN));
-    ImGui::TextUnformatted(!ready ? g.summary.c_str() : rb ? "NEW GAME FIXES: PLAY BUILDS THEM IN FIRST (A FEW MINUTES)" : "READY"); ImGui::PopStyleColor();
+    ImGui::TextUnformatted(!ready ? g.summary.c_str() : T(rb ? "NEW GAME FIXES: PLAY BUILDS THEM IN FIRST (A FEW MINUTES)" : "READY")); ImGui::PopStyleColor();
     ImGui::Dummy({1, S(8)});
     if (big_button("##play", "PLAY", {S(420), S(86)})) play_or_rebuild();
     ImGui::Dummy({1, S(14)});
@@ -580,34 +583,34 @@ static void page_play() {
     // three tiles
     float w = ImGui::GetContentRegionAvail().x, tw = (w - S(24)) / 3, th = S(108);
     std::string rn = get("renderer"); const char* rl = rn == "vulkan" ? "Vulkan output" : rn == "vulkan_native" ? "Native Vulkan" : "OpenGL";
-    std::string rr = rl; if (rn != "vulkan" && getb("dlss")) rr += " + DLAA";
+    std::string rr = T(rl); if (rn != "vulkan" && getb("dlss")) rr += " + DLAA";
     float rs = (float)atof(get("resolution").c_str()); if (rs <= 0) rs = 1;
-    std::string fl = get("fps_limit"); std::string ft = fl == "0" ? "Unlimited" : (fl == "1" || fl.empty()) ? "60 FPS" : fl + " FPS";
-    struct T { const char* id; const char* title; std::string value; Page page; } tiles[3] = {
+    std::string fl = get("fps_limit"); std::string ft = fl == "0" ? T("Unlimited") : (fl == "1" || fl.empty()) ? "60 FPS" : fl + " FPS";
+    struct Tile { const char* id; const char* title; std::string value; Page page; } tiles[3] = {
         {"##t1", "RENDERER", rr, PG_GRAPHICS}, {"##t2", "RESOLUTION", res_text(rs, getb("docked"), get("aspect").c_str()), PG_DISPLAY}, {"##t3", "FPS TARGET", ft, PG_GAMEPLAY}};
     for (int i = 0; i < 3; i++) {
         if (i) ImGui::SameLine(0, S(12));
         ImVec2 q = ImGui::GetCursorScreenPos();
         bool c = ui_button(tiles[i].id, {tw, th}); nav_item(); bool f = ImGui::IsItemFocused(), h = ImGui::IsItemHovered();
         chamfer_rect(dl, q, {q.x + tw, q.y + th}, S(10), f || h ? C_PANEL_HI : C_PANEL, f ? C_CYAN : C_LINE, f ? S(2) : 1);
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.75f, {q.x + S(16), q.y + S(14)}, C_DIM, tiles[i].title);
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.75f, {q.x + S(16), q.y + S(14)}, C_DIM, T(tiles[i].title));
         dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.15f, {q.x + S(16), q.y + S(44)}, C_TEXT, tiles[i].value.c_str());
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.7f, {q.x + S(16), q.y + th - S(26)}, f ? C_RED : C_CYAN_DIM, "CHANGE  \xE2\x96\xB8");
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.7f, {q.x + S(16), q.y + th - S(26)}, f ? C_RED : C_CYAN_DIM, T("CHANGE  \xE2\x96\xB8"));
         if (c || (f && g_row.confirm)) go(tiles[i].page);
     }
     section("BEST SETTINGS FOR THIS PC");
     {
         Rec r = recommend();
         row_text("Detected", hw_line().c_str());
-        if (row_button("##auto", "Not sure what to pick? Choose the best settings for this PC", "AUTO-SET", true)) { apply_rec(r); flash("Settings picked for this PC: " + r.summary); }
-        help_text((r.summary + " Anything can still be changed afterwards.").c_str());
+        if (row_button("##auto", "Not sure what to pick? Choose the best settings for this PC", "AUTO-SET", true)) { apply_rec(r); flash(fmt(T("Settings picked for this PC: %s"), r.summary.c_str())); }
+        help_text((r.summary + T(" Anything can still be changed afterwards.")).c_str());
         if (!r.note.empty()) help_text(r.note.c_str());
     }
     controller_status_card();
     section("SAVES");
     bool have = dir_exists(P.saves);
     row_text("Save data", have ? "Every slot is backed up together. Close the game first." : "No saves yet.");
-    if (row_button("##bk", "Back up saves now", "BACK UP")) { std::string z, e; if (backup_saves(&z, &e)) flash("Saves backed up: " + z); else flash("Backup failed: " + e); }
+    if (row_button("##bk", "Back up saves now", "BACK UP")) { std::string z, e; if (backup_saves(&z, &e)) flash(fmt(T("Saves backed up: %s"), z.c_str())); else flash(fmt(T("Backup failed: %s"), e.c_str())); }
     if (row_button("##ob", "Open backups folder", "OPEN")) { make_dirs(backups_dir()); open_in_explorer(backups_dir()); }
     if (row_button("##os", "Open saves folder", "OPEN")) { if (have) open_in_explorer(P.saves); else flash("No saves yet."); }
     section("STEAM");
@@ -651,7 +654,7 @@ static void page_display() {
     section("RESOLUTION"); resolution_rows(false);
     draw_opt("dynamic_resolution"); if (getb("dynamic_resolution")) draw_opt("dynamic_resolution_min");
     draw_opt("game_dynamic_resolution");
-    section("LANGUAGE"); draw_opt("language");
+    section("LANGUAGE"); draw_opt("language"); draw_opt("ui_language");
     if (get("language") == "9") {   // the fan translation, installed by the player (svc_fs.c applies it)
         std::string err;
         if (pt_pack_installed()) row_text("Portuguese text", "Installed: the JumpmanClub Brasil fan translation", C_OK);
@@ -662,9 +665,9 @@ static void page_display() {
 #else
             open_in_explorer(PT_PACK_URL);   // xdg-open (fe_sys_linux.cpp)
 #endif
-        if (row_button("##ptzip", "Add the downloaded .zip", "CHOOSE")) { std::string z = pick_file(g_hwnd, "Choose the translation (.zip)", L"Zip archive", L"*.zip");
+        if (row_button("##ptzip", "Add the downloaded .zip", "CHOOSE")) { std::string z = pick_file(g_hwnd, T("Choose the translation (.zip)"), L"Zip archive", L"*.zip");
             if (!z.empty()) { flash("Installing..."); if (pt_pack_import(z, &err)) flash("Portuguese translation installed"); else flash(err); } }
-        if (row_button("##ptdir", "Add the extracted folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, "Choose the extracted translation folder");
+        if (row_button("##ptdir", "Add the extracted folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, T("Choose the extracted translation folder"));
             if (!d.empty()) { if (pt_pack_import(d, &err)) flash("Portuguese translation installed"); else flash(err); } }
         help_text("Metroid Dread has no Portuguese of its own: this is the fan translation by JumpmanClub Brasil (MrVtR, CaninosVermelhos, "
                   "Davi Prado, hhgo cb, EsaanAlencar). It applies at the next game start. With it on, button symbols inside text "
@@ -778,15 +781,15 @@ static int cheat_import_one(const std::string& src, const std::string& bid, std:
     std::string name = src.substr(src.find_last_of("\\/") + 1);
     if (!txt_name(name)) { *err = "Pick a cheat .txt file"; return -1; }
     if (lower(name) == "enabled.txt") { *err = "That name is used by the game: rename the file first"; return -1; }
-    if (other_version(name, bid)) { *err = "These cheats are for another version of the game (yours is " + bid + ", version 2.1.0)"; return -1; }
+    if (other_version(name, bid)) { *err = fmt(T("These cheats are for another version of the game (yours is %s, version 2.1.0)"), bid.c_str()); return -1; }
     std::string t = read_text(src); CheatScan s;
-    if (cheats_text_scan(t.data(), t.size(), 0, cheat_scan_cb, &s) == 0 || s.words == 0) { *err = name + " has no cheats in it ([name] lines with codes)"; return -1; }
+    if (cheats_text_scan(t.data(), t.size(), 0, cheat_scan_cb, &s) == 0 || s.words == 0) { *err = fmt(T("%s has no cheats in it ([name] lines with codes)"), name.c_str()); return -1; }
     std::string d = cheats_dir(), stem = name.substr(0, name.size() - 4), dst; make_dirs(d);
     for (int k = 1; k < 1000 && dst.empty(); k++) {
         std::string p = join(d, k == 1 ? name : stem + " (" + std::to_string(k) + ").txt");
         if (!file_exists(p)) dst = p; else if (read_text(p) == t) return 0;
     }
-    if (dst.empty() || !write_text(dst, t)) { *err = "Could not copy " + name; return -1; }
+    if (dst.empty() || !write_text(dst, t)) { *err = fmt(T("Could not copy %s"), name.c_str()); return -1; }
     return 1;
 }
 bool cheat_import(const std::string& src, std::string* err, int* added) {
@@ -827,14 +830,14 @@ static void page_cheats() {
     section("ADD");
     std::string err; int added = 0;
     if (row_button("##chadd", "Add a cheat file (.txt)", "CHOOSE")) {
-        std::string f = pick_file(g_hwnd, "Choose a cheat file", L"Cheats", L"*.txt");
+        std::string f = pick_file(g_hwnd, T("Choose a cheat file"), L"Cheats", L"*.txt");
         if (!f.empty()) { if (cheat_import(f, &err, &added)) { ch = cheats_list(); flash(added ? "Cheat file added" : "That cheat file is already there"); } else flash(err); } }
     if (row_button("##chfold", "Add a folder of cheat files", "CHOOSE")) {
-        std::string d = pick_folder(g_hwnd, "Choose a folder with cheat files (.txt)");
-        if (!d.empty()) { if (cheat_import(d, &err, &added)) { ch = cheats_list(); flash(added ? fmt("%d cheat file%s added", added, added == 1 ? "" : "s") : "Those cheat files are already there"); } else flash(err); } }
+        std::string d = pick_folder(g_hwnd, T("Choose a folder with cheat files (.txt)"));
+        if (!d.empty()) { if (cheat_import(d, &err, &added)) { ch = cheats_list(); flash(added == 1 ? std::string(T("1 cheat file added")) : added ? fmt(T("%d cheat files added"), added) : std::string(T("Those cheat files are already there"))); } else flash(err); } }
     if (row_button("##chdir", "Open the cheats folder", "OPEN")) { make_dirs(cheats_dir()); open_in_explorer(cheats_dir()); }
-    help_text(fmt("Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped "
-                  "(this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included.", game_build_id().c_str()).c_str());
+    help_text(fmt(T("Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped "
+                  "(this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."), game_build_id().c_str()).c_str());
 }
 
 static void page_audio() {
@@ -843,14 +846,53 @@ static void page_audio() {
     section("MIX"); draw_opt("music_volume"); draw_opt("fanfare_volume"); draw_opt("ambience_volume"); draw_opt("effects_volume");
 }
 
-static const char* const GAME_BUTTONS[17] = {"A", "B", "X", "Y", "Left stick click", "Right stick click", "L", "R", "ZL", "ZR", "+ (pause)", "- (map)",
-    "D-pad left", "D-pad up", "D-pad right", "D-pad down", "Disabled"};
+// The game's buttons by what they do (names as in the game's own texts: GUI_CONTROLS_LABEL_*, GUI_SAMUSMENU_DESCR_*)
+static const char* const BUTTON_ACTIONS[16] = {"A (Flash Shift)", "B (Jump)", "X (Melee Counter)", "Y (Shoot)", "L3 (Speed Booster)",
+    "R3 (Phantom Cloak)", "L (Free Aim)", "R (Missile Mode)", "ZL (Slide / Morph Ball)", "ZR (Grapple Beam)", "+ (Map)", "- (Options)",
+    "D-pad left (bigger minimap)", "D-pad up", "D-pad right (Pulse Radar)", "D-pad down"};
 // keyboard_map (main.c, backend_win32.c / backend_x11.c keymap): 24 actions, each up to two Windows key codes (X11 keys
-// are turned into them by x11_vk.h)
+// are turned into them by x11_vk.h); the first 16 are the game's buttons
 static const char KB_DEFAULT[] = "88+32,90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";
-static const char* const KB_ACTIONS[24] = {"A", "B (jump)", "X", "Y (shoot)", "Left stick click", "Right stick click", "L (free aim)", "R (missiles)", "ZL", "ZR",
-    "+ (pause)", "- (map)", "D-pad left", "D-pad up", "D-pad right", "D-pad down", "Move left", "Move up", "Move right", "Move down",
+static const char* const KB_ACTIONS[24] = {BUTTON_ACTIONS[0], BUTTON_ACTIONS[1], BUTTON_ACTIONS[2], BUTTON_ACTIONS[3], BUTTON_ACTIONS[4], BUTTON_ACTIONS[5],
+    BUTTON_ACTIONS[6], BUTTON_ACTIONS[7], BUTTON_ACTIONS[8], BUTTON_ACTIONS[9], BUTTON_ACTIONS[10], BUTTON_ACTIONS[11], BUTTON_ACTIONS[12], BUTTON_ACTIONS[13],
+    BUTTON_ACTIONS[14], BUTTON_ACTIONS[15], "Move left", "Move up", "Move right", "Move down",
     "Right stick left", "Right stick up", "Right stick right", "Right stick down"};
+// controller_map (main.c, pad_remap.h): 16 numbers, map[physical position] = the game button it sends (-1 none); empty =
+// each position sends its own. Controls > Game buttons (#129) shows it per action and binds by pressing the button
+static int g_pad_capture = -1;   // the game button (action) waiting for a controller press, -1 = none
+static double g_pad_capture_t; static unsigned long long g_pad_capture_prev; static bool g_pad_release_wait;
+static void pad_map_parse(const std::string& s, int map[16]) {
+    int m[16]; bool ok = !s.empty(); const char* p = s.c_str();
+    for (int i = 0; i < 16 && ok; i++) { char* e; long n = strtol(p, &e, 10); if (e == p || n < -1 || n > 15 || (i < 15 ? *e != ',' : *e != 0)) { ok = false; break; } m[i] = (int)n; p = e + (i < 15); }
+    for (int i = 0; i < 16; i++) map[i] = ok ? m[i] : i;
+}
+static void pad_map_save(const int map[16]) {
+    bool id = true; for (int i = 0; i < 16; i++) if (map[i] != i) id = false;
+    std::string v; if (!id) for (int i = 0; i < 16; i++) { if (i) v += ","; v += std::to_string(map[i]); }
+    set("controller_map", v);
+}
+// a physical position as the player's controller labels it
+static std::string pos_name(int p, PromptStyle st) {
+    static const char* const XB[12] = {"B", "A", "Y", "X", "LS", "RS", "LB", "RB", "LT", "RT", "Menu", "View"};
+    static const char* const NT[12] = {"A", "B", "X", "Y", "L3", "R3", "L", "R", "ZL", "ZR", "+", "-"};
+    static const char* const PS[12] = {"Circle", "Cross", "Triangle", "Square", "L3", "R3", "L1", "R1", "L2", "R2", "Options", "Create"};
+    if (p >= 12 || st == PROMPT_POSITIONS) return T(POSITION_NAMES[p]);
+    if (st == PROMPT_PS) return T(PS[p]);
+    return st == PROMPT_NINTENDO ? NT[p] : XB[p];
+}
+// physical position q now does game button btn; the game button q did moves to the position btn leaves (a button does one thing)
+static void pad_assign(int btn, int q) {
+    int map[16]; pad_map_parse(get("controller_map"), map);
+    int old = map[q], from = -1;
+    if (old == btn) { flash("Not changed"); return; }
+    for (int p = 0; p < 16; p++) if (p != q && map[p] == btn) { from = p; break; }
+    map[q] = btn; if (from >= 0) map[from] = old;
+    pad_map_save(map);
+    PromptStyle st = prompt_resolve(g_prompts, g_pad.name.c_str());
+    if (old >= 0 && from >= 0) flash(fmt(T("%s = %s (%s moved to %s)"), T(BUTTON_ACTIONS[btn]), pos_name(q, st).c_str(), T(BUTTON_ACTIONS[old]), pos_name(from, st).c_str()));
+    else if (old >= 0) flash(fmt(T("%s = %s (%s has no button now)"), T(BUTTON_ACTIONS[btn]), pos_name(q, st).c_str(), T(BUTTON_ACTIONS[old])));
+    else flash(fmt("%s = %s", T(BUTTON_ACTIONS[btn]), pos_name(q, st).c_str()));
+}
 static int g_kb_capture = -1;   // the action waiting for a key press, -1 = none
 static void kb_parse(const std::string& m, int k[24][2]) {
     for (int pass = 0; pass < 2; pass++) {
@@ -870,20 +912,20 @@ static std::string kb_string(int k[24][2]) {
 }
 // mouse buttons have Windows key codes too (#95): keyboard_map stores them like keys, on Linux as well
 static const char* mouse_name(int vk) {
-    switch (vk) { case 1: return "Left mouse button"; case 2: return "Right mouse button"; case 4: return "Middle mouse button";
-                  case 5: return "Mouse button 4 (back)"; case 6: return "Mouse button 5 (forward)"; }
+    switch (vk) { case 1: return T("Left mouse button"); case 2: return T("Right mouse button"); case 4: return T("Middle mouse button");
+                  case 5: return T("Mouse button 4 (back)"); case 6: return T("Mouse button 5 (forward)"); }
     return nullptr;
 }
 #ifdef _WIN32
 static std::string key_name(int vk) {
     if (const char* mn = mouse_name(vk)) return mn;
-    switch (vk) { case 0: return "-"; case VK_SPACE: return "Space"; case VK_RETURN: return "Enter"; case VK_BACK: return "Backspace";
-        case VK_LEFT: return "Left arrow"; case VK_RIGHT: return "Right arrow"; case VK_UP: return "Up arrow"; case VK_DOWN: return "Down arrow";
-        case VK_SHIFT: return "Shift"; case VK_CONTROL: return "Ctrl"; case VK_MENU: return "Alt"; }
+    switch (vk) { case 0: return "-"; case VK_SPACE: return T("Space"); case VK_RETURN: return T("Enter"); case VK_BACK: return T("Backspace");
+        case VK_LEFT: return T("Left arrow"); case VK_RIGHT: return T("Right arrow"); case VK_UP: return T("Up arrow"); case VK_DOWN: return T("Down arrow");
+        case VK_SHIFT: return T("Shift"); case VK_CONTROL: return "Ctrl"; case VK_MENU: return "Alt"; }
     UINT sc = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC); LONG lp = (LONG)(sc << 16);
     if (vk == VK_INSERT || vk == VK_DELETE || vk == VK_HOME || vk == VK_END || vk == VK_PRIOR || vk == VK_NEXT || vk == VK_DIVIDE) lp |= 1 << 24;
-    char b[64]; if (sc && GetKeyNameTextA(lp, b, sizeof b) > 0) return b;
-    return fmt("Key %d", vk);
+    wchar_t b[64]; if (sc && GetKeyNameTextW(lp, b, 64) > 0) return utf8(b);   // UTF-8, in Windows' language
+    return fmt(T("Key %d"), vk);
 }
 static bool kb_reserved(int vk) { return vk == VK_ESCAPE || vk == VK_TAB || (vk >= VK_F1 && vk <= VK_F24) || vk == VK_LWIN || vk == VK_RWIN; }
 #else
@@ -896,8 +938,8 @@ static void kb_assign(int vk) {
         k[i][j] = 0; if (j == 0) { k[i][0] = k[i][1]; k[i][1] = 0; } moved = KB_ACTIONS[i]; }
     k[g_kb_capture][0] = vk; k[g_kb_capture][1] = 0;
     std::string v = kb_string(k); set("keyboard_map", v == KB_DEFAULT ? "" : v);
-    flash(moved.empty() ? fmt("%s = %s", KB_ACTIONS[g_kb_capture], key_name(vk).c_str())
-                        : fmt("%s = %s (taken from %s)", KB_ACTIONS[g_kb_capture], key_name(vk).c_str(), moved.c_str()));
+    flash(moved.empty() ? fmt("%s = %s", T(KB_ACTIONS[g_kb_capture]), key_name(vk).c_str())
+                        : fmt(T("%s = %s (taken from %s)"), T(KB_ACTIONS[g_kb_capture]), key_name(vk).c_str(), T(moved.c_str())));
     g_kb_capture = -1;
 }
 
@@ -919,7 +961,7 @@ static void page_controls() {
     bool sdl = file_exists(join(P.exedir, "SDL2.dll"));
     row_text("SDL2", sdl ? "Installed next to the game" : "Not installed: only Xbox (XInput) controllers work", sdl ? C_OK : C_WARN);
     if (row_button("##sdl", "Use another SDL2.dll", "CHOOSE")) {
-        std::string f = pick_file(g_hwnd, "Choose SDL2.dll", L"SDL2", L"SDL2.dll");
+        std::string f = pick_file(g_hwnd, T("Choose SDL2.dll"), L"SDL2", L"SDL2.dll");
         if (!f.empty()) { if (CopyFileW(wide(f).c_str(), wide(join(P.exedir, "SDL2.dll")).c_str(), FALSE)) flash("SDL2.dll installed: restart the launcher to use it"); else flash("Copy failed"); }
     }
 #else   // controllers come from the system's SDL2 (backend_x11.c)
@@ -945,7 +987,7 @@ static void page_controls() {
       for (int i = 0; i < 2; i++) { ImVec2 c(q.x + S(90) + i * S(150), q.y + S(80)); float R = S(50);
           dl->AddCircle(c, R, C_DIM, 0, S(2)); float x = (i ? s.rx : s.lx) / 32767.0f, y = -(i ? s.ry : s.ly) / 32767.0f;
           dl->AddCircleFilled({c.x + x * R * 0.85f, c.y + y * R * 0.85f}, S(10), C_RED);
-          dl->AddText({c.x - S(20), q.y + h - S(30)}, C_DIM, i ? "R stick" : "L stick"); }
+          dl->AddText({c.x - S(20), q.y + h - S(30)}, C_DIM, T(i ? "R stick" : "L stick")); }
       for (int i = 0; i < 2; i++) { float v = (i ? s.rt : s.lt) / 32767.0f; ImVec2 b0(q.x + S(330) + i * S(46), q.y + S(30));
           dl->AddRect(b0, {b0.x + S(30), b0.y + S(100)}, C_DIM); dl->AddRectFilled({b0.x, b0.y + S(100) * (1 - v)}, {b0.x + S(30), b0.y + S(100)}, C_RED);
           dl->AddText({b0.x + S(2), q.y + h - S(30)}, C_DIM, i ? "ZR" : "ZL"); }
@@ -953,7 +995,7 @@ static void page_controls() {
       for (int b : {0, 1, 2, 3, 6, 7, 4, 5, 10, 11, 12, 13, 14, 15}) { bool on = (s.phys >> b) & 1;
           if (on) dl->AddCircleFilled({x, y}, S(19), IM_COL32(226, 30, 44, 120));
           draw_prompt(dl, {x, y}, S(15), b, st); x += S(50); if (x > q.x + w - S(40)) { x = q.x + S(450); y += S(50); } }
-      if (s.phys >> 30 & 1) dl->AddText({q.x + S(450), q.y + h - S(30)}, C_CYAN, "HOME / GUIDE pressed");
+      if (s.phys >> 30 & 1) dl->AddText({q.x + S(450), q.y + h - S(30)}, C_CYAN, T("HOME / GUIDE pressed"));
     }
     section("BUTTON ICONS");
     draw_opt("button_icons");
@@ -962,10 +1004,10 @@ static void page_controls() {
     for (int i = 0; i < 3; i++) {
         const IconPack& k = ICON_PACKS[i];
         bool have = icon_pack_installed(i);
-        if (have) row_text(fmt("%s icons", k.label).c_str(), fmt("Installed  (by %s)", k.author).c_str(), C_OK);
-        else if (row_button(fmt("##ip%d", i).c_str(), fmt("%s icons: not installed  (by %s, from GameBanana)", k.label, k.author).c_str(), "GET")) {
+        if (have) row_text(fmt(T("%s icons"), k.label).c_str(), fmt(T("Installed  (by %s)"), k.author).c_str(), C_OK);
+        else if (row_button(fmt("##ip%d", i).c_str(), fmt(T("%s icons: not installed  (by %s, from GameBanana)"), k.label, k.author).c_str(), "GET")) {
             flash("Downloading..."); std::string err;
-            if (icon_pack_get(i, &err)) flash(fmt("%s icons installed", k.label)); else flash(err);
+            if (icon_pack_get(i, &err)) flash(fmt(T("%s icons installed"), k.label)); else flash(err);
         }
     }
     help_text("Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start.");
@@ -986,18 +1028,28 @@ static void page_controls() {
     draw_opt("auto_repeat_rate");
     help_text("On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open (the game's pause menu, map or a dialog, or the in-game menu).");
     section("GAME BUTTONS");
-    draw_opt("menu_buttons");
-    help_text("Physical position on your controller \xE2\x86\x92 the button Metroid Dread receives. Applies in the game right away. Keyboard and sticks are unchanged.");
-    {
-        std::string m = get("controller_map"); int map[16]; for (int i = 0; i < 16; i++) map[i] = i;
-        if (!m.empty()) { const char* s = m.c_str(); for (int i = 0; i < 16; i++) { char* e; long v = strtol(s, &e, 10); if (e == s) break; map[i] = (int)v; s = *e == ',' ? e + 1 : e; } }
-        std::vector<std::string> items(GAME_BUTTONS, GAME_BUTTONS + 17); bool ch = false;
-        for (int i = 0; i < 16; i++) { int idx = map[i] < 0 ? 16 : map[i]; if (row_choice(fmt("##gm%d", i).c_str(), POSITION_NAMES[i], &idx, items)) { map[i] = idx == 16 ? -1 : idx; ch = true; } }
-        if (row_button("##gmd", "Default (Switch positions)", "APPLY")) { for (int i = 0; i < 16; i++) map[i] = i; ch = true; }
-        if (row_button("##gmx", "Match Xbox face letters (A bottom, B right)", "APPLY")) { int o[16] = {1, 0, 3, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}; memcpy(map, o, sizeof o); ch = true; }
-        if (ch) { bool id = true; for (int i = 0; i < 16; i++) if (map[i] != i) id = false;
-            std::string v; if (!id) for (int i = 0; i < 16; i++) { if (i) v += ","; v += std::to_string(map[i]); } set("controller_map", v); }
+    help_text("Press SET, then the controller button that should do that action. A button does one thing: the action it did "
+              "moves to the button the changed action leaves. Esc cancels. Applies in the game right away; the keyboard and the sticks are unchanged.");
+    {   // #129: by action (controller_map is still by physical position)
+        int map[16]; pad_map_parse(get("controller_map"), map);
+        PromptStyle st = prompt_resolve(g_prompts, g_pad.name.c_str());
+        static const int ORDER[16] = {1, 3, 2, 7, 6, 0, 8, 9, 4, 5, 10, 11, 12, 13, 14, 15};   // the most used first
+        for (int btn : ORDER) {
+            std::string where;
+            for (int p = 0; p < 16; p++) if (map[p] == btn) where += (where.empty() ? "" : T(" or ")) + pos_name(p, st);
+            if (g_pad_capture == btn) where = T("press a controller button...");
+            else if (where.empty()) where = T("no button");
+            if (row_button(fmt("##ga%d", btn).c_str(), fmt("%s:  %s", T(BUTTON_ACTIONS[btn]), where.c_str()).c_str(), g_pad_capture == btn ? "CANCEL" : "SET")) {
+                if (g_pad_capture == btn) g_pad_capture = -1;
+                else { g_pad_capture = btn; g_pad_capture_t = ImGui::GetTime(); g_pad_capture_prev = (g_pad.phys | test_input()) & 0xFFFF; }
+            }
+        }
+        if (row_button("##gmd", "Default buttons", "RESET")) { set("controller_map", ""); g_pad_capture = -1; flash("Controller buttons reset to the defaults"); }
+        if (row_button("##gmx", "Match Xbox face letters (A bottom, B right)", "APPLY")) { int o[16] = {1, 0, 3, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}; pad_map_save(o); }
     }
+    draw_opt("remap_in_menus");
+    draw_opt("menu_buttons");
+    help_text("With buttons changed here the game's button icons show your buttons (the same drawing as Draw the button icons live).");
     section("MENUS");
     draw_opt("menu_shortcut");
     { bool en = get("launcher_nav") != "0"; if (row_bool("##nav", "Navigate menus with a controller", &en)) { set("launcher_nav", en ? "1" : "0"); g_nav.enabled = en; } }
@@ -1009,7 +1061,7 @@ static void page_controls() {
     std::vector<std::string> pos(POSITION_NAMES, POSITION_NAMES + 12); if (gl) pos.push_back("None");
     int b[NAV_COUNT]; memcpy(b, g_nav.bind, sizeof b); bool ch = false;
     for (int i = gl ? NAV_PREV : 0; i < NAV_COUNT; i++) { int idx = b[i] < 0 ? (gl ? 12 : NAV_DEFAULT[i]) : b[i]; if (row_choice(fmt("##nb%d", i).c_str(), NAV_NAMES[i], &idx, pos)) { b[i] = idx == 12 ? -1 : idx; ch = true; } }
-    if (gl) nav_game_layout(b, get("menu_buttons") == "swap", get("controller_map").c_str());
+    if (gl) nav_game_layout(b, get("menu_buttons") == "swap", menu_pad_map().c_str());
     if (ch) { Nav t; memcpy(t.bind, b, sizeof b); if (t.valid()) { memcpy(g_nav.bind, b, sizeof b); set("launcher_bindings", bindings_to_string(b)); }
               else { memcpy(g_nav.bind, b, sizeof b); flash("Two actions share a button: pick a different one (not saved until each action has its own)"); } }
     if (row_button("##nr", "Reset menu buttons", "RESET")) { for (int i = 0; i < NAV_COUNT; i++) g_nav.bind[i] = NAV_DEFAULT[i]; set("launcher_bindings", bindings_to_string(g_nav.bind)); flash("Menu buttons reset"); }
@@ -1019,8 +1071,8 @@ static void page_controls() {
               "Esc, Tab and the F keys keep their jobs. A mouse button set here does that instead of its free-aim job below.");
     { int k[24][2]; kb_parse(get("keyboard_map"), k);
       for (int i = 0; i < 24; i++) {
-          std::string keys = g_kb_capture == i ? "press a key or mouse button..." : key_name(k[i][0]) + (k[i][1] ? " or " + key_name(k[i][1]) : "");
-          if (row_button(fmt("##kb%d", i).c_str(), fmt("%s:  %s", KB_ACTIONS[i], keys.c_str()).c_str(), g_kb_capture == i ? "CANCEL" : "SET"))
+          std::string keys = g_kb_capture == i ? std::string(T("press a key or mouse button...")) : key_name(k[i][0]) + (k[i][1] ? T(" or ") + key_name(k[i][1]) : "");
+          if (row_button(fmt("##kb%d", i).c_str(), fmt("%s:  %s", T(KB_ACTIONS[i]), keys.c_str()).c_str(), g_kb_capture == i ? "CANCEL" : "SET"))
               g_kb_capture = g_kb_capture == i ? -1 : i;
       }
       if (row_button("##kbr", "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)", "RESET")) { set("keyboard_map", ""); g_kb_capture = -1; flash("Keyboard reset to the default keys"); } }
@@ -1159,14 +1211,14 @@ static void page_mods() {
         if (m.name == PT_PACK_NAME) { row_text(m.name.c_str(), "Portuguese text: applies with Display > Language > Portuguese", C_DIM); continue; }
         const ModInfo& mi = info_of(m.name);
         std::string label = mi.manifest ? fmt("%s %s   (%s)", mi.title.c_str(), mi.version.c_str(), m.name.c_str())
-                                        : fmt("%s   (%d files, %.1f MB)", m.name.c_str(), m.files, m.bytes / 1048576.0);
+                                        : fmt(T("%s   (%d files, %.1f MB)"), m.name.c_str(), m.files, m.bytes / 1048576.0);
         if (row_bool(fmt("##mod%d", i).c_str(), label.c_str(), &en)) { m.enabled = en; ch = true;
             if (en && mod_is_seed(m.name)) for (int k = 0; k < (int)g_mods.size(); k++) if (k != i && mod_is_seed(g_mods[k].name)) g_mods[k].enabled = false; }
         if (ImGui::IsItemFocused()) g_mod_sel = i;
         if (mi.manifest) mod_update_rows(mi, i, false);
     }
     if (g_mod_sel >= 0 && g_mod_sel < (int)g_mods.size()) {
-        section(("SELECTED: " + g_mods[g_mod_sel].name).c_str());
+        section(fmt(T("SELECTED: %s"), g_mods[g_mod_sel].name.c_str()).c_str());
         if (info_of(g_mods[g_mod_sel].name).manifest && row_button("##mopt", "Options, updates, what's new, about, report a bug", "OPEN", true)) {
             g_mod_page = g_mods[g_mod_sel].name; g_focus_first = true; }
         if (row_button("##mu", "Move up (lower priority)", "UP") && g_mod_sel > 0) { std::swap(g_mods[g_mod_sel], g_mods[g_mod_sel - 1]); g_mod_sel--; ch = true; }
@@ -1176,9 +1228,9 @@ static void page_mods() {
     if (ch) mods_write(g_mods);
     section("ADD");
     std::string err;
-    if (row_button("##az", "Add a .zip", "CHOOSE")) { std::string z = pick_file(g_hwnd, "Choose a mod or texture pack (.zip)", L"Zip archive", L"*.zip");
+    if (row_button("##az", "Add a .zip", "CHOOSE")) { std::string z = pick_file(g_hwnd, T("Choose a mod or texture pack (.zip)"), L"Zip archive", L"*.zip");
         if (!z.empty()) { flash("Extracting..."); if (mod_import_zip(z, &err)) flash("Mod installed"); else flash(err); g_mods = mods_list(); } }
-    if (row_button("##af", "Add a folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, "Choose a mod folder (with romfs or mod.json inside)");
+    if (row_button("##af", "Add a folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, T("Choose a mod folder (with romfs or mod.json inside)"));
         if (!d.empty()) { std::string n = d.substr(d.find_last_of("\\/") + 1); if (mod_import_folder(d, n, &err)) flash("Mod installed"); else flash(err); g_mods = mods_list(); } }
     if (row_button("##om", "Open the mods folder", "OPEN")) { make_dirs(mods_dir()); open_in_explorer(mods_dir()); }
     help_text("A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised.");
@@ -1201,7 +1253,7 @@ static bool vk_cache_import(const std::string& src, std::string* msg) {
     size_t got = fread(h, 1, sizeof h, f);
     unsigned ver = h[8] | h[9] << 8 | h[10] << 16 | (unsigned)h[11] << 24;
     if (got != sizeof h || memcmp(h, "yuzucach", 8)) { fclose(f); *msg = "That isn't a yuzu-style pipeline cache (vulkan.bin)"; return false; }
-    if (ver != 5) { fclose(f); *msg = fmt("That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far", ver); return false; }
+    if (ver != 5) { fclose(f); *msg = fmt(T("That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far"), ver); return false; }
     std::string dir = join(P.cache, "vulkan_native");
     make_dirs(dir);
     FILE* o = ufopen(join(dir, "import_cache.bin"), "wb");
@@ -1221,8 +1273,8 @@ static void page_advanced() {
     {
         Rec r = recommend();
         row_text("Detected", hw_line().c_str());
-        help_text((r.summary + (r.renderer == "vulkan_native" ? " Also: docked, shaders saved as you play, 60 FPS loading screens."
-                                                              : " Also: docked, shaders built before playing, 60 FPS loading screens.")).c_str());
+        help_text((r.summary + T(r.renderer == "vulkan_native" ? " Also: docked, shaders saved as you play, 60 FPS loading screens."
+                                                                : " Also: docked, shaders built before playing, 60 FPS loading screens.")).c_str());
         if (row_button("##rec", "Apply the recommended settings", "APPLY", true)) { apply_rec(r); flash("Recommended settings applied"); }
         if (!r.note.empty()) help_text(r.note.c_str());
     }
@@ -1231,7 +1283,7 @@ static void page_advanced() {
               "You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only "
               "the list is used, the shaders always come from your game files.");
     if (row_button("##vkimp", "Import a yuzu pipeline cache (vulkan.bin)", "CHOOSE")) {
-        std::string f = pick_file(g_hwnd, "Choose a yuzu pipeline cache (vulkan.bin)", L"Pipeline cache", L"*.bin");
+        std::string f = pick_file(g_hwnd, T("Choose a yuzu pipeline cache (vulkan.bin)"), L"Pipeline cache", L"*.bin");
         if (!f.empty()) { std::string m; vk_cache_import(f, &m); flash(m); }
     }
     section("CPU"); draw_opt("sleep_waits"); draw_opt("texture_threads");
@@ -1302,17 +1354,20 @@ static void sidebar(ImVec2 a, ImVec2 b) {
         bool sel = g_page == p;
         if (sel) { dl->AddRectFilledMultiColor(r0, r1, IM_COL32(226, 30, 44, 70), IM_COL32(226, 30, 44, 0), IM_COL32(226, 30, 44, 0), IM_COL32(226, 30, 44, 70)); dl->AddRectFilled(r0, {r0.x + S(5), r1.y}, C_RED); }
         else if (h) dl->AddRectFilled(r0, r1, IM_COL32(64, 214, 255, 18));
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.95f, {a.x + S(34), y + (rh - ImGui::GetFontSize() * 0.95f) / 2}, sel ? IM_COL32(255, 255, 255, 255) : C_DIM, PAGE_NAMES[p]);
+        const char* pn = T(PAGE_NAMES[p]); float fs = ImGui::GetFontSize() * 0.95f, tw = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, pn).x;
+        if (tw > b.x - a.x - S(48)) fs *= (b.x - a.x - S(48)) / tw;   // a long translation: smaller, not cut off
+        dl->AddText(ImGui::GetFont(), fs, {a.x + S(34), y + (rh - fs) / 2}, sel ? IM_COL32(255, 255, 255, 255) : C_DIM, pn);
         if (c) go((Page)p);
         y += step;
     }
     dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.62f, {a.x + S(30), b.y - S(56)}, C_DIM, "SwitchRecomp by MZ Labs  \xC2\xB7  ImGui");
-    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.62f, {a.x + S(30), b.y - S(36)}, C_DIM, "Game version 2.1.0");
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.62f, {a.x + S(30), b.y - S(36)}, C_DIM, T("Game version 2.1.0"));
     ImGui::End();
 }
 
 static void frame() {
     ImGuiIO& io = ImGui::GetIO(); float W = io.DisplaySize.x, H = io.DisplaySize.y;
+    lang_set(get("ui_language").c_str(), get("language").c_str());   // changes at once with Display > Language / Menu language
     if (g_rebuild_on_start && g_page != PG_SETUP) { g_rebuild_on_start = false; g_auto_rebuild_tried = true; play_or_rebuild(); }
     update_auto();
     // small screens (720p, Steam Deck): the height term alone made the text tiny (#48); the pages scroll, so let the width decide
@@ -1353,7 +1408,7 @@ static void frame() {
             if (zl && zr) { it.push_back({8, ""}); it.push_back({9, "Scroll"}); }
             it.push_back({g_nav.bind[NAV_PLAY], "Play"}); }
         x += prompt_bar(it, st, {x, H - S(48)});
-    } else dl->AddText({x, H - S(46)}, C_DIM, "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen");
+    } else dl->AddText({x, H - S(46)}, C_DIM, T("Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"));
     if (!g_flash.empty() && ImGui::GetTime() - g_flash_t < 6) {
         ImVec2 ts = ImGui::CalcTextSize(g_flash.c_str()); dl->AddText({W - ts.x - S(30), H - S(46)}, C_CYAN, g_flash.c_str());
     }
@@ -1371,17 +1426,27 @@ static void handle_nav() {
 #endif
     g_pad = pads_read(api, atoi(get("controller_index").c_str()));
     unsigned long long phys = (fg ? g_pad.phys : 0) | test_input();
+    // Controls > Game buttons is waiting for a controller button (#129): the first new press binds it, and the menu
+    // sees no controller input until every button is let go again
+    bool capturing = g_pad_capture >= 0;
+    if (capturing) {
+        unsigned long long cur = phys & 0xFFFF, nw = cur & ~g_pad_capture_prev; g_pad_capture_prev = cur;
+        if (nw) { int q = 0; while (!(nw >> q & 1)) q++; pad_assign(g_pad_capture, q); g_pad_capture = -1; g_pad_release_wait = true; }
+        else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || now - g_pad_capture_t > 10) { g_pad_capture = -1; flash("Not changed"); }
+    }
+    if (g_pad_release_wait) { if (phys & 0xFFFF) capturing = true; else g_pad_release_wait = false; }
+    if (capturing) phys &= ~0xFFFFull;
     if (g_test && test_input()) g_pad.name = g_pad.name.empty() ? "Test pad" : g_pad.name;
     if (g_nav.reset_hold(now, phys)) { set("launcher_bindings", bindings_to_string(g_nav.bind)); set("launcher_nav", "1"); flash("Menu buttons reset to the defaults"); }
-    if (game_layout()) nav_game_layout(g_nav.bind, get("menu_buttons") == "swap", get("controller_map").c_str());   // confirm / back: the game's, as in the in-game menu
+    if (game_layout()) nav_game_layout(g_nav.bind, get("menu_buttons") == "swap", menu_pad_map().c_str());   // confirm / back: the game's, as in the in-game menu
     g_nav.update(phys, fg ? g_pad.lx : 0, fg ? g_pad.ly : 0, now);
     g_rs_ry = fg && g_nav.enabled ? g_pad.ry : 0;
     g_nav.feed_imgui(io);
     g_row.pad_left = g_nav.left || ImGui::IsKeyPressed(ImGuiKey_LeftArrow);
     g_row.pad_right = g_nav.right || ImGui::IsKeyPressed(ImGuiKey_RightArrow);
-    g_row.confirm = g_nav.act[NAV_CONFIRM];
+    g_row.confirm = g_nav.act[NAV_CONFIRM] && !capturing;
     g_row.accel = (g_nav.left || g_nav.right) ? nav_accel(g_nav.rep) : 1;
-    bool back = g_nav.act[NAV_BACK] || ImGui::IsKeyPressed(ImGuiKey_Escape);
+    bool back = !capturing && (g_nav.act[NAV_BACK] || ImGui::IsKeyPressed(ImGuiKey_Escape));
     if (g_page != PG_SETUP) {
         if (g_nav.act[NAV_PREV] || ImGui::IsKeyPressed(ImGuiKey_PageUp)) go((Page)(g_page <= PG_PLAY ? PG_ABOUT : g_page - 1));
         if (g_nav.act[NAV_NEXT] || ImGui::IsKeyPressed(ImGuiKey_PageDown)) go((Page)(g_page >= PG_ABOUT ? PG_PLAY : g_page + 1));
@@ -1614,6 +1679,10 @@ static void fe_prepare() {
     if (backend_gpu_amd() && g_ini.get("amd_opengl", "0") != "1" && g_ini.get("renderer", "opengl") != "vulkan_native") { set("renderer", "vulkan_native"); g_ini.save(); g_ini_dirty = false; }
 #endif
     if (g_ini.get("scene_defaults", "") == "") { set("cutscenes_60fps", "1"); set("scene_defaults", "1"); g_ini.save(); g_ini_dirty = false; }
+    // #129: menus keep A and B where they are (remap_in_menus=0), except for installs that already remapped buttons,
+    // which keep what they had (the runtime reads a missing key as 1)
+    if (g_ini.get("remap_in_menus", "") == "") { set("remap_in_menus", g_ini.get("controller_map", "").empty() ? "0" : "1"); g_ini.save(); g_ini_dirty = false; }
+    lang_set(get("ui_language").c_str(), get("language").c_str());   // before load_fonts: its script's font first
     bindings_from_string(g_ini.get("launcher_bindings", "1,0,6,7,10").c_str(), g_nav.bind); memcpy(g_old_bind, g_nav.bind, sizeof g_old_bind);
     g_nav.enabled = g_ini.get("launcher_nav", "1") != "0"; g_prompts = prompt_style_from(g_ini.get("launcher_prompts", "auto").c_str());
     GameCheck gc = check_installed(); g_page = (gc.code_ok && gc.data_ok) ? PG_PLAY : PG_SETUP; g_first_install = !gc.code_ok;
@@ -1701,7 +1770,7 @@ extern "C" int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l
     if (g_kb_capture >= 0 && (m == WM_KEYDOWN || m == WM_SYSKEYDOWN) && !(l & (1LL << 30))) {   // Controls > Keyboard: SET waits for a key
         int vk = (int)w;
         if (vk == VK_ESCAPE) { g_kb_capture = -1; flash("Not changed"); }
-        else if (kb_reserved(vk)) flash(fmt("%s is reserved: pick another key", key_name(vk).c_str()));
+        else if (kb_reserved(vk)) flash(fmt(T("%s is reserved: pick another key"), key_name(vk).c_str()));
         else if (vk > 0 && vk < 256) kb_assign(vk);
         *result = 0; return 1;
     }
@@ -1848,7 +1917,7 @@ static void x_events() {
                 int vk = x11_vk(XLookupKeysym(&e.xkey, 0));
                 if (vk == 27) { g_kb_capture = -1; flash("Not changed"); }
                 else if (!vk) flash("This key can't be used: pick another key");
-                else if (kb_reserved(vk)) flash(fmt("%s is reserved: pick another key", key_name(vk).c_str()));
+                else if (kb_reserved(vk)) flash(fmt(T("%s is reserved: pick another key"), key_name(vk).c_str()));
                 else kb_assign(vk);
                 break; }
             io.AddKeyEvent(ImGuiMod_Ctrl, (st & ControlMask) != 0); io.AddKeyEvent(ImGuiMod_Shift, (st & ShiftMask) != 0); io.AddKeyEvent(ImGuiMod_Alt, (st & Mod1Mask) != 0);

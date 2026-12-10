@@ -1,0 +1,147 @@
+# Literals lang_tool.py extract finds that players never see translated: ini sections, proper names, key and button
+# names, credits names. One per line, as in a .po msgid without the quotes.
+Display
+Graphics
+Performance
+Gameplay
+Launcher
+Audio
+Input
+Controls
+Advanced
+Recording
+Debug
+Cheats
+B
+A
+Y
+X
+LS
+RS
+LB
+RB
+LT
+RT
+Menu
+View
+L
+R
+ZL
+ZR
+L1
+R1
+L2
+R2
+Opt
+Share
+L3
+R3
+E
+S
+N
+W
+C
+METROID
+DREAD
+4K
+5K
+8K
+OpenGL
+SDL2
+XInput
+Xbox
+PlayStation
+PlayStation 4
+PlayStation 5
+Nintendo
+Clang
+GCC
+F1
+F7
+Tab
+Esc
+Ctrl
+Alt
+STEAM
+AMIIBO
+RANDOVANIA
+CPU
+Metroid Dread
+Metroid Dread - AMD test
+MetroidDread
+XRRGetMonitors
+XRRFreeMonitors
+XRRGetScreenInfo
+XRRConfigCurrentRate
+XRRFreeScreenConfigInfo
+glXQueryCurrentRendererIntegerMESA
+WM_DELETE_WINDOW
+_NET_WM_STATE
+_NET_WM_STATE_FULLSCREEN
+glXCreateContextAttribsARB
+glXSwapIntervalEXT
+glXSwapIntervalMESA
+#version 150
+/select,\"
+&gpu=
+&cpu=
+&ram=
+%%%02X
+%02X
+%s%s
+.TXT
+OpenGL, calls on the GPU thread (SWR_NO_GLQ)
+Test pad
+Claude (Anthropic)
+SwitchRecomp by MZ Labs
+ScarletNX contributors
+Krydar, Nova77, xSeRosiSx
+Xelu's FREE Controller Prompts
+Smashicons - Flaticon
+JumpmanClub Brasil
+Open Dread Rando (Randovania)
+Dear ImGui by Omar Cornut
+SDL2 (Sam Lantinga and contributors)
+zlib (Jean-loup Gailly, Mark Adler)
+libvpx (WebM project)
+OpenH264 (Cisco)
+Clang / LLVM (llvm-mingw on Windows)
+GCC, binutils, MinGW-w64, Python
+Ryujinx and yuzu projects
+SwitchRecomp by MZ Labs  ·  ImGui
+W A S D / I J K L
+A B X Y
+X  Z  C  V
+L R ZL ZR
+Q  E  1  3
+L3 / R3
+Shift / F
+Enter / Backspace
+Thank you for testing!\n\nThis run tested 
+. The test report is saved here:\n
+Japanese
+English (US)
+French
+German
+Italian
+Spanish
+Chinese
+Korean
+Dutch
+Portuguese (Brazil): fan translation
+Russian
+Taiwanese
+English (UK)
+French (Canada)
+Spanish (Latin America)
+ infinite HP
+ infinite missiles
+ infinite power bombs
+ E.M.M.I. break-free
+ infinite Aeion
+ free camera
+ none
+ (master code)
+ (patches game code: that part does nothing)
+ (its code patch runs as a built-in game patch)
+built-in: 

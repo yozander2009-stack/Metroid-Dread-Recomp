@@ -402,6 +402,7 @@ static void ini_apply(const char* k, const char* v){
     if(!strcmp(k,"docked")) g_opt_docked=atoi(v);
     else if(!strcmp(k,"controller_map")){ snprintf(g_opt_pad_map,sizeof g_opt_pad_map,"%s",v); }
     else if(!strcmp(k,"menu_buttons")){ extern int g_opt_menu_swap; g_opt_menu_swap= !strcmp(v,"swap"); }
+    else if(!strcmp(k,"remap_in_menus")){ extern int g_opt_remap_in_menus; g_opt_remap_in_menus= *v? atoi(v)!=0 : 1; }
     else if(!strcmp(k,"keyboard_map")){ snprintf(g_opt_kb_map,sizeof g_opt_kb_map,"%s",v); }
     else if(!strcmp(k,"mouse_aim")) g_opt_mouse_aim=atoi(v)!=0;
     else if(!strcmp(k,"mouse_aim_toggle")) g_opt_mouse_toggle=atoi(v)!=0;
@@ -574,6 +575,7 @@ static const IniOpt INI_FG[]={
   {NULL,NULL,NULL}};
 static const IniOpt INI_INPUT[]={
   {"controller_map","","16 comma-separated button destinations (0..15, -1 disabled); empty = default. Keyboard and sticks unchanged."},
+  {"remap_in_menus","","1 = the game's menus use controller_map too; 0 = in menus the right and bottom buttons stay A and B\n;   (menu_buttons decides which is which). Empty = 1, as for installs that remapped buttons before this setting"},
   {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title and file select): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
   {"keyboard_map","","keyboard keys for A B X Y L3 R3 L R ZL ZR + - D-pad left up right down, then left stick left up right\n;   down and right stick left up right down: 24 comma-separated Windows key codes, two keys joined by + (88+32),\n;   0 = none. Empty = default (the Play screen's Controls page sets it)"},
   {"mouse_aim","1","1 = mouse free aim: hold the right mouse button (the game's L, free aim) and move the mouse to aim\n;   in any direction; left click shoots (Y), middle click arms missiles (R). The cursor hides over the game"},
@@ -1123,6 +1125,14 @@ static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(vo
    Game Over), MEASURED over the regression route (menu2). The swap only changes while neither A nor B is held, so a
    press never turns into the other button halfway. Called by the backends before the test replay. */
 int g_opt_menu_swap;
+int g_opt_remap_in_menus=1;   /* #129: 0 = A and B stay on the right and bottom buttons in menus (pad_remap.h) */
+volatile int g_pad_menu_now; /* pad_remap.h: the menu map is in use now (prompts.c shows its buttons) */
+/* the controller_map used in a menu when remap_in_menus=0: the right and bottom positions send A and B, and positions
+   that sent A or B in play send what those two positions send in play */
+void swr_pad_menu_map(const int map[16], int out[16]){
+  for(int i=0;i<16;i++) out[i]=map[i];
+  for(int p=2;p<16;p++){ if(map[p]==0) out[p]=map[0]; else if(map[p]==1) out[p]=map[1]; }
+  out[0]=0; out[1]=1; }
 int swr_game_menu(void){   /* 1 = the game shows a menu (above); svc_hid.c's toggled and repeated buttons stop there too */
   u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
   return !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0; }

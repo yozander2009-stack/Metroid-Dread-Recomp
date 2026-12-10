@@ -457,7 +457,11 @@ int prompts_game_family(void){
   return FAM_NINTENDO; }
 /* main.c frametimer_poll, once a frame: cheap until something changes */
 void prompts_tick(void){
-  int kb= g_opt_kb_icons && g_kb_last, pk=pack_auto(), on= g_opt_live_icons || kb || pk;   /* keyboard keys (#94) also without live icons */
+  int map[16]; prompts_parse_map(g_opt_pad_map,map);
+  /* changed game buttons (#129): the game's own icons and the packs would show the wrong buttons, so they are drawn live */
+  int remapped=0; for(int i=0;i<16;i++) if(map[i]!=i) remapped=1;
+  int live= g_opt_live_icons || remapped;
+  int kb= g_opt_kb_icons && g_kb_last, pk=pack_auto(), on= live || kb || pk;   /* keyboard keys (#94) also without live icons */
   if(F.reload && !F.locating){   /* another font set was loaded first: put its cells back, then load the language's */
     F.reload=0;
     if(F.state>0 && F.gva && g_applied_key>=0 && verify_at(F.gva,F.cur)){ int z[16]={0}; apply(0,FAM_NINTENDO,z,z,0); }
@@ -468,10 +472,11 @@ void prompts_tick(void){
   if(!F.state){ if(!on || !font_load()) return; }
   if(F.state<0) return;
   if(!F.gva){ if(!F.locating && on && !F.located_said){ F.located_said=1; F.locating=1; plat_thread(locate_thread,NULL,256*1024); } return; }
-  int map[16]; prompts_parse_map(g_opt_pad_map,map);
+  { extern volatile int g_pad_menu_now; extern void swr_pad_menu_map(const int map[16], int out[16]);   /* main.c: a menu's A and B (remap_in_menus=0) */
+    if(g_pad_menu_now){ int mm[16]; swr_pad_menu_map(map,mm); memcpy(map,mm,sizeof mm); } }
   int kbk[16]; prompts_parse_kb(g_opt_kb_map,kbk);
   int fam=prompts_family(g_opt_button_icons,backend_pad_family_live(),&g_last_family), swap=g_opt_menu_swap && g_menu_swap_now;
-  if(pk && !g_opt_live_icons){ int last=FAM_NINTENDO; fam=prompts_family(g_icon_pack_choice,0,&last); }   /* the pack's own */
+  if(pk && !live){ int last=FAM_NINTENDO; fam=prompts_family(g_icon_pack_choice,0,&last); }   /* the pack's own */
   if(kb) fam=FAM_KEY;
   unsigned uk= on? 1u+(unsigned)fam*2u+(unsigned)swap : 0u;
   if(fam==FAM_KEY) for(int i=0;i<16;i++) uk=uk*257u+(unsigned)kbk[i]+1u; else for(int i=0;i<16;i++) uk=uk*31u+(unsigned)map[i]+1u;
