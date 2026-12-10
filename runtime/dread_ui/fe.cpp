@@ -73,9 +73,17 @@ static Page g_page = PG_PLAY; static bool g_page_changed = true;
 static Nav g_nav; static PadState g_pad; static PromptStyle g_prompts = PROMPT_AUTO;
 static int g_rs_ry;   // the right stick's up/down this frame (0 in the background)
 static std::string get(const char* k);
+// [Launcher] menu_game_layout=1 (default 0): Confirm / Back and the prompts follow the game (below); 0: launcher_bindings
+// and launcher_prompts, as before
+static bool game_layout() { return get("menu_game_layout") == "1"; }
+static void nav_restore() {   // launcher_bindings as saved (an unbound or broken entry: the defaults)
+    int b[NAV_COUNT]; memcpy(b, NAV_DEFAULT, sizeof b); bindings_from_string(get("launcher_bindings").c_str(), b);
+    memcpy(g_nav.bind, b, sizeof b);
+}
 // the prompts' style: the icons the game will show (as prompts.c / svc_fs.c icon_pack_apply pick them), so the Play
 // screen, the in-game menu and the game look alike. Without live icons the Xbox / PlayStation ones need their icon pack
 static PromptStyle fe_style(const std::string& pad_name) {
+    if (!game_layout()) return prompt_resolve(g_prompts, pad_name.c_str());
     std::string ic = get("button_icons");
     PromptStyle s = ic == "xbox" ? PROMPT_XBOX : (ic == "ps4" || ic == "ps5") ? PROMPT_PS : ic == "switch" ? PROMPT_NINTENDO : prompt_resolve(PROMPT_AUTO, pad_name.c_str());
     if (get("live_button_icons") == "1" || s == PROMPT_NINTENDO) return s;
@@ -984,11 +992,15 @@ static void page_controls() {
     section("MENUS");
     draw_opt("menu_shortcut");
     { bool en = get("launcher_nav") != "0"; if (row_bool("##nav", "Navigate menus with a controller", &en)) { set("launcher_nav", en ? "1" : "0"); g_nav.enabled = en; } }
-    help_text("Menus use the game's layout: Confirm and Back are the buttons that confirm and go back in the game's menus (Game buttons and Confirm / back in menus above), and the prompts show the game's button icons (Button icons).");
-    std::vector<std::string> pos(POSITION_NAMES, POSITION_NAMES + 12); pos.push_back("None");
+    bool gl = game_layout();
+    { bool v = gl; if (row_bool("##ngl", "Menus use the game's buttons", &v)) { set("menu_game_layout", v ? "1" : "0"); gl = v; if (!v) nav_restore(); } }
+    if (gl) help_text("Confirm and Back are the buttons that confirm and go back in the game's menus (Game buttons and Confirm / back in menus above), and the prompts show the game's button icons (Button icons).");
+    else { std::vector<std::string> st = {"Automatic", "Xbox", "PlayStation", "Nintendo", "Positions"}; int idx = (int)prompt_style_from(get("launcher_prompts").c_str());
+      if (row_choice("##ps", "Button prompts", &idx, st)) { set("launcher_prompts", prompt_style_key((PromptStyle)idx)); g_prompts = (PromptStyle)idx; } }
+    std::vector<std::string> pos(POSITION_NAMES, POSITION_NAMES + 12); if (gl) pos.push_back("None");
     int b[NAV_COUNT]; memcpy(b, g_nav.bind, sizeof b); bool ch = false;
-    for (int i = NAV_PREV; i < NAV_COUNT; i++) { int idx = b[i] < 0 ? 12 : b[i]; if (row_choice(fmt("##nb%d", i).c_str(), NAV_NAMES[i], &idx, pos)) { b[i] = idx == 12 ? -1 : idx; ch = true; } }
-    nav_game_layout(b, get("menu_buttons") == "swap", get("controller_map").c_str());
+    for (int i = gl ? NAV_PREV : 0; i < NAV_COUNT; i++) { int idx = b[i] < 0 ? (gl ? 12 : NAV_DEFAULT[i]) : b[i]; if (row_choice(fmt("##nb%d", i).c_str(), NAV_NAMES[i], &idx, pos)) { b[i] = idx == 12 ? -1 : idx; ch = true; } }
+    if (gl) nav_game_layout(b, get("menu_buttons") == "swap", get("controller_map").c_str());
     if (ch) { Nav t; memcpy(t.bind, b, sizeof b); if (t.valid()) { memcpy(g_nav.bind, b, sizeof b); set("launcher_bindings", bindings_to_string(b)); }
               else { memcpy(g_nav.bind, b, sizeof b); flash("Two actions share a button: pick a different one (not saved until each action has its own)"); } }
     if (row_button("##nr", "Reset menu buttons", "RESET")) { for (int i = 0; i < NAV_COUNT; i++) g_nav.bind[i] = NAV_DEFAULT[i]; set("launcher_bindings", bindings_to_string(g_nav.bind)); flash("Menu buttons reset"); }
@@ -1347,7 +1359,7 @@ static void handle_nav() {
     unsigned long long phys = (fg ? g_pad.phys : 0) | test_input();
     if (g_test && test_input()) g_pad.name = g_pad.name.empty() ? "Test pad" : g_pad.name;
     if (g_nav.reset_hold(now, phys)) { set("launcher_bindings", bindings_to_string(g_nav.bind)); set("launcher_nav", "1"); flash("Menu buttons reset to the defaults"); }
-    nav_game_layout(g_nav.bind, get("menu_buttons") == "swap", get("controller_map").c_str());   // confirm / back: the game's, as in the in-game menu
+    if (game_layout()) nav_game_layout(g_nav.bind, get("menu_buttons") == "swap", get("controller_map").c_str());   // confirm / back: the game's, as in the in-game menu
     g_nav.update(phys, fg ? g_pad.lx : 0, fg ? g_pad.ly : 0, now);
     g_rs_ry = fg && g_nav.enabled ? g_pad.ry : 0;
     g_nav.feed_imgui(io);

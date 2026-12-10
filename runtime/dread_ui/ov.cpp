@@ -80,7 +80,7 @@ struct Shared {
     bool up = false, down = false, left = false, right = false, act[NAV_COUNT] = {}; int face = 0;   // face: the left / top face buttons' presses (on-screen keyboard)
     int rep = 0, page = 0;                        // the held direction's repeat count (slider speed-up), ZL/ZR paging
     std::map<std::string, std::string> vals;      // snapshot of the settings (main thread), updated by the menu
-    int bind[NAV_COUNT] = {1, 0, 6, 7, 10}; bool nav_on = true; PromptStyle prompts = PROMPT_AUTO;
+    int bind[NAV_COUNT] = {1, 0, 6, 7, 10}; bool nav_on = true; PromptStyle prompts = PROMPT_AUTO; bool game_layout = false;   // [Launcher] menu_game_layout
     bool pad_used = false; std::string renderer;
 } g_q;
 struct Lock { Lock() { g_q.m.lock(); } ~Lock() { g_q.m.unlock(); } };
@@ -170,6 +170,8 @@ extern int g_pg_tab;
 ImDrawList* swr_dl() { return g_pg_tab >= 0 ? ImGui::GetWindowDrawList() : ImGui::GetForegroundDrawList(); }
 // the PromptStyle of the icons the game shows now (prompts.c): the menu's prompts look like the game's
 PromptStyle game_style() { int f = prompts_game_family(); return f == 1 ? PROMPT_XBOX : f == 2 ? PROMPT_PS : PROMPT_NINTENDO; }
+// the menu's own prompts: the game's icons with menu_game_layout=1, else launcher_prompts (as before)
+PromptStyle menu_style() { return g_q.game_layout ? game_style() : prompt_resolve(g_q.prompts, ""); }
 // SwrUi.disabled (API 7): the rows after disabled(1) are greyed out, take no focus and no presses, until disabled(0),
 // the next page() or the end of the tab. Drawing in that span is dimmed afterwards (its vertices' alpha)
 static bool g_dis; static int g_dis_vtx; static ImDrawList* g_dis_dl;
@@ -655,7 +657,7 @@ void draw_menu(float W, float H, double t) {
     ImGui::SameLine(0, S(14));
     if (big_button("##quit", g_quit_confirm ? "QUIT: SURE?" : "QUIT GAME", {S(200), S(48)}, false)) { if (g_quit_confirm) backend_request_quit(); g_quit_confirm = true; }
     if (g_q.pad_used) {
-        PromptStyle st = game_style(); bool pgd = pg_paged(g_tab);
+        PromptStyle st = menu_style(); bool pgd = pg_paged(g_tab);
         std::vector<std::pair<int, const char*>> pr = {{g_q.bind[NAV_CONFIRM], "Select"}, {g_q.bind[NAV_PLAY], "Return to game"}, {g_q.bind[NAV_PREV], ""}, {g_q.bind[NAV_NEXT], pgd ? "Page / tab" : "Tab"}};
         bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_q.bind[i] == 8) zl = false; if (g_q.bind[i] == 9) zr = false; }
         if (zl && zr) { pr.push_back({8, ""}); pr.push_back({9, "Scroll"}); }
@@ -688,6 +690,7 @@ void snapshot_settings() {   // main thread
     for (const char* k : {"launcher_bindings", "launcher_nav", "launcher_prompts", "renderer", "controller_map", "toggle_buttons", "auto_repeat_buttons"}) g_q.vals[k] = settings_get(k, "");
     bindings_from_string(settings_get("launcher_bindings", "1,0,6,7,10"), g_q.bind);
     g_q.nav_on = strcmp(settings_get("launcher_nav", "1"), "0") != 0; g_q.prompts = prompt_style_from(settings_get("launcher_prompts", "auto"));
+    g_q.game_layout = !strcmp(settings_get("menu_game_layout", "0"), "1");
     g_q.renderer = settings_get("renderer", "opengl");
     if (backend_gpu_amd() && strcmp(settings_get("amd_opengl", "0"), "1")) g_q.renderer = g_q.vals["renderer"] = "vulkan_native";   // what main.c started
 }
@@ -786,7 +789,7 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     g_menu_phys = phys;
     if (open || osk_open()) {   // the menu, or the on-screen keyboard of a HUD field (chat), has the controller
         g_latch = true; g_open_seen = true;
-        { Lock k; nav_game_layout(g_q.bind, g_opt_menu_swap, g_opt_pad_map); memcpy(g_nav.bind, g_q.bind, sizeof g_nav.bind); g_nav.enabled = g_q.nav_on; }   // confirm / back: the game's
+        { Lock k; if (g_q.game_layout) nav_game_layout(g_q.bind, g_opt_menu_swap, g_opt_pad_map); memcpy(g_nav.bind, g_q.bind, sizeof g_nav.bind); g_nav.enabled = g_q.nav_on; }   // confirm / back: the game's
         if (g_nav.reset_hold(now, phys)) settings_queue("launcher_bindings", "1,0,6,7,10");
         g_nav.update(phys & ~(1ull << 30), lx, ly, now);
         Lock k;   // edges accumulate until the GL thread takes them
@@ -851,7 +854,7 @@ void osk_prompts(ImVec2 pos) {
     if (zl) pr.push_back({8, "Shift"});
     if (zr) pr.push_back({9, "Symbols"});
     pr.push_back({g_q.bind[NAV_PLAY], "Done"}); pr.push_back({g_q.bind[NAV_BACK], "Leave"});
-    prompt_bar(pr, game_style(), pos, ImGui::GetForegroundDrawList());
+    prompt_bar(pr, menu_style(), pos, ImGui::GetForegroundDrawList());
 }
 /* one menu frame up to ImGui::Render, for either renderer: false = closed (nothing to draw). vk: native Vulkan draws
    the result (ov_vk_frame below), else ImGui's OpenGL3 backend */

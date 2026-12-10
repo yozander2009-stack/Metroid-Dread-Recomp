@@ -615,6 +615,7 @@ static const IniOpt INI_LAUNCHER[]={
   {"menu_shortcut","home","Controller button that opens the in-game menu (F1 on the keyboard always works):\n;   home = Home / Guide / PS button, minus_plus = - and + together, l3_r3 = both stick clicks held 1 second"},
   {"launcher_nav","1","1 = navigate the Play screen and menus with a controller"},
   {"launcher_prompts","auto","Button prompts: auto, xbox, playstation, nintendo, positions"},
+  {"menu_game_layout","0","1 = the Play screen and the in-game menu confirm / go back with the game's buttons and show its icons\n;   (controller_map, menu_buttons, button_icons); 0 = launcher_bindings and launcher_prompts"},
   {"launcher_bindings","1,0,6,7,10","Menu buttons by position (confirm, back, previous page, next page, play):\n;   0 right, 1 bottom, 2 top, 3 left face button, 6 L, 7 R, 10 +, 11 -"},
   {"migrated_from","","Where settings and saves were imported from on the first start (informational)"},
   {"setup_base","","The game folder used by the last setup (for Check game files and rebuild)"},
