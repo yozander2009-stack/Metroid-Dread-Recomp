@@ -30,6 +30,13 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
   Japanese, Korean and Russian text and the Portuguese translation kept the Switch icons. The runtime now draws the
   chosen pack's icons into the font those texts use ([#97], [#41]). Live button icons and keyboard keys also find
   the right font in those languages.
+- **The game starts on Windows N and KN editions**: Windows refused to open it without the Media Feature Pack. Only
+  F7 recording needs Media Foundation now.
+- **No more "Not responding" at start**: the controller search, which takes many seconds on some PCs, no longer
+  freezes the Play screen, and it no longer runs a second time after PLAY.
+- **One window from the Play screen to the game**: no second window, no second switch to fullscreen, focus stays.
+- **OpenGL start**: loading the shader cache before the game starts is limited to 4 seconds (it took 22-45 s with
+  AMD's OpenGL driver); the rest load when first used. The window title shows the progress.
 
 ## 0.6.1 (2026-12-04)
 
