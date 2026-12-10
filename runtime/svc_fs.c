@@ -120,18 +120,18 @@ static void randovania_mod(const char* root, const char* name){
   unsigned char bytes[SWR_RANDOVANIA_IPS_SIZE+1];
   size_t size=fread(bytes,1,sizeof bytes,f); int failed=ferror(f); fclose(f);
   if(failed || !swr_randovania_validate_ips(bytes,size))
-    fatal("Randovania mod '%s' has an unsupported or incomplete executable patch. Reimport a complete 2.1.0 PKG export.",name);
+    fatal("Randovania mod '%s' has an unsupported or incomplete executable patch. Import the seed again.",name);
   if(active) fatal("Enable only one Randovania seed at a time in Mods & Texture Packs.");
-  /* These require Exlaunch, which this compatibility implementation does not load. */
-  const char* unsupported[]={"romfs/replacements.json","romfs/RDVHASH","RDVHASH"};
-  for(unsigned i=0;i<sizeof unsupported/sizeof *unsupported;i++){
-    if(snprintf(path,sizeof path,"%s/%s/%s",root,name,unsupported[i])>=(int)sizeof path)
-      fatal("The Randovania mod path is too long.");
-    FILE* extra=fopen(path,"rb");
-    if(extra){ fclose(extra); fatal("Randovania requires a PKG export with unique save slots disabled (%s).",name); }
-  }
-  extern void loader_enable_randovania(void);
+  extern void loader_enable_randovania(void); extern int loader_randovania_replacements(const char*);
   loader_enable_randovania(); active=1; snprintf(g_rando_running,sizeof g_rando_running,"%s",name);
+  /* Exlaunch's two RomFS features. replacements.json (Randovania's Export Game output): the listed files are read
+     loose instead of from their .pkg (loader.c). RDVHASH (separate save slots) is not needed: every seed already
+     keeps its saves in save/randovania/<seed>. */
+  if(snprintf(path,sizeof path,"%s/%s/romfs/%s",root,name,SWR_RANDOVANIA_REPLACEMENTS)>=(int)sizeof path)
+    fatal("The Randovania mod path is too long.");
+  loader_randovania_replacements(path);
+  if(snprintf(path,sizeof path,"%s/%s/romfs/RDVHASH",root,name)<(int)sizeof path){
+    FILE* h=fopen(path,"rb"); if(h){ fclose(h); LOG("mods: %s has separate save slots (RDVHASH): its saves are in save/randovania/%s\n",name,name); } }
   LOG("mods: %s selected for Randovania compatibility\n",name);
 }
 

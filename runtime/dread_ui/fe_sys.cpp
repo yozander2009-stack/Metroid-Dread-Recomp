@@ -443,7 +443,7 @@ bool mod_import_folder(const std::string& src, const std::string& name, std::str
     std::string rf = find_romfs(src);
     std::string patch;
     if (!randovania_import_info(src, rf, patch, err)) return false;
-    if (rf.empty()) { if (err) *err = "No 'romfs' folder in this mod. Import a RomFS mod or a supported Randovania PKG export."; return false; }
+    if (rf.empty()) { if (err) *err = "No 'romfs' folder in this mod. Import a RomFS mod or a Randovania output folder."; return false; }
     const std::string target = join(mods_dir(), name);
     if (!patch.empty()) {
         if (!import_randovania(rf, patch, target, err)) return false;

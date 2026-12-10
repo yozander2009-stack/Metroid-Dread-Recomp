@@ -11,9 +11,10 @@
 #define SWR_RANDOVANIA_MARKER "randovania.ips"
 #define SWR_RANDOVANIA_IPS_SIZE 164
 
-static inline int swr_randovania_validate_ips(const unsigned char* data, size_t size) {
-    /* Only activate the native equivalents for the complete known 2.1.0
-       patch. These bytes are used for comparison, never written into .text. */
+/* The complete known 2.1.0 patch. Open Dread Rando writes the same bytes into every export, so the importer
+   uses this copy when an export has none (Randovania's Export Game output keeps it next to Exlaunch's subsdk9,
+   which is not imported). Used for comparison only, never written into .text. */
+static inline const unsigned char* swr_randovania_ips(void) {
     static const unsigned char supported[SWR_RANDOVANIA_IPS_SIZE] = {
         0x49,0x50,0x53,0x33,0x32,                         /* IPS32 */
         0x00,0xDA,0x74,0x80,0x00,0x08,0x81,0x41,0x00,0x90,0x21,0xB8,0x20,0x91,
@@ -30,7 +31,16 @@ static inline int swr_randovania_validate_ips(const unsigned char* data, size_t 
         0x00,0xAE,0x9E,0x70,0x00,0x04,0x02,0x7D,0x80,0x52,
         'E','E','O','F'
     };
-    return size == sizeof supported && memcmp(data, supported, size) == 0;
+    return supported;
 }
+
+static inline int swr_randovania_validate_ips(const unsigned char* data, size_t size) {
+    return size == SWR_RANDOVANIA_IPS_SIZE && memcmp(data, swr_randovania_ips(), size) == 0;
+}
+
+/* Randovania's Export Game output (Open Dread Rando "romfs" category) keeps changed files loose and lists them in
+   romfs/replacements.json. On a console, Exlaunch's subsdk9 makes the game read those paths as "rom:/<path>" instead of
+   from their .pkg; the recompiled game does the same through swr_randovania_path (svc_fs.c, dread/randovania.py). */
+#define SWR_RANDOVANIA_REPLACEMENTS "replacements.json"
 
 #endif

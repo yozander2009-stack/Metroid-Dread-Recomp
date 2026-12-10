@@ -20,7 +20,14 @@ import codegen
 MAIN_ID = bytes.fromhex('646761f643afebb379edd5e6a5151af2cef93dc1')
 MAIN_BASE = 0x8005000
 FLAG = 'swr_randovania_enabled'
-MARKER = '/* Randovania compatibility, revision 1 */'
+MARKER = '/* Randovania compatibility, revision 2 */'
+PATH_HOOK = 'swr_randovania_path'
+
+# open-dread-rando-exlaunch's depackager hooks CFilePathStrId's constructor (main+0x166C8 in 2.1.0) and replaces
+# the path argument (x1) of every file listed in romfs/replacements.json with "rom:/<path>", so the game reads the
+# loose RomFS file instead of the copy in its .pkg. The recompiled constructor gets the same entry: the runtime
+# (svc_fs.c) sets the exported pointer only while a seed with replacements.json is on.
+PATH_CTOR_OFFSET = 0x166C8
 
 # Upstream-authored replacements, offsets relative to main (not the NSO header).
 # The two BL encodings and lua_pushinteger call in DEBUG_WORDS are PC-relative.
@@ -127,6 +134,17 @@ def wrap_function(name, current, randomized):
     return normal + '\n' + changed + '\n' + wrapper
 
 
+def wrap_path_ctor(name, current):
+    """Exlaunch's ForceRomfs hook: a listed path (x1) becomes its "rom:/" copy before the constructor runs."""
+    declaration = 'void %s(CPU* RESTRICT c, u64 e){' % name
+    if not current.startswith(declaration):
+        raise PatchConflict('Unexpected generated declaration for ' + name)
+    normal = current.replace(declaration, 'static void %s_vanilla(CPU* RESTRICT c, u64 e){' % name, 1)
+    wrapper = ('%s\n if(%s && %s){ u64 r__=%s(c->x[1]); if(r__) c->x[1]=r__; }\n %s_vanilla(c,e);\n}'
+               % (declaration, FLAG, PATH_HOOK, PATH_HOOK, name))
+    return normal + '\n' + wrapper
+
+
 def apply(prog, build, files):
     """Patch fresh generated output after dread_setup.apply_patches; fail closed.
 
@@ -178,12 +196,25 @@ def apply(prog, build, files):
         sources[path] = sources[path][:match.start()] + wrapped + sources[path][match.end():]
         changed.add(path)
 
+    ctor = prog.funcs.get(main.base + PATH_CTOR_OFFSET)
+    if ctor is None or ctor.start != main.base + PATH_CTOR_OFFSET or ctor.start in affected:
+        raise ValueError('Expected the generated CFilePathStrId constructor at main+%X' % PATH_CTOR_OFFSET)
+    pattern = re.compile(r'^void ' + re.escape(ctor.name) + r'\(CPU\* RESTRICT c, u64 e\)\{\n.*?^\}', re.M | re.S)
+    matches = [(path, match) for path, source in sources.items() for match in pattern.finditer(source)]
+    if len(matches) != 1:
+        raise ValueError('Expected one generated body for ' + ctor.name)
+    path, match = matches[0]
+    sources[path] = sources[path][:match.start()] + wrap_path_ctor(ctor.name, match.group()) + sources[path][match.end():]
+    changed.add(path)
+
     for path in changed:
         # New debug-input calls may reference functions not previously used by this chunk.
         refs = sorted(set(re.findall(r'\bF_[0-9A-F]+\b', sources[path])))
         prototypes = ''.join('void %s(CPU* RESTRICT c, u64 e);\n' % name for name in refs)
-        sources[path] = sources[path].replace('#include "cpu.h"\n', '#include "cpu.h"\n' + MARKER + '\nextern unsigned ' + FLAG + ';\n' + prototypes, 1)
-    sources[module] += '\n' + MARKER + '\nSWR_EXPORT unsigned ' + FLAG + ' = 0;\n'
+        sources[path] = sources[path].replace('#include "cpu.h"\n', '#include "cpu.h"\n' + MARKER + '\nextern unsigned ' + FLAG
+                                              + ';\nextern u64 (*' + PATH_HOOK + ')(u64);\n' + prototypes, 1)
+    sources[module] += ('\n' + MARKER + '\nSWR_EXPORT unsigned ' + FLAG + ' = 0;\n'
+                        + 'SWR_EXPORT u64 (*' + PATH_HOOK + ')(u64) = 0;\n')
     changed.add(module)
     for path in changed:
         path.write_bytes(sources[path].replace('\n', endings[path]).encode('latin-1'))

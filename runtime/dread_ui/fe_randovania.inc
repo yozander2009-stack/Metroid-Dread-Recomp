@@ -1,36 +1,43 @@
 // Included by the two platform importers after their filesystem helpers.
+// A Randovania seed is recognised by Open Dread Rando's files: its 2.1.0 executable patch (.ips), RDVHASH, or the
+// randomizer_powerup actors every Open Dread Rando export adds. Both output layouts work: DreadRandovania/{romfs,exefs} (Export Game) and
+// contents/010093801237c000/romfs + exefs_patches (command-line PKG export). Only romfs is copied; the executable
+// patch is done by the rebuilt game code, so an export without the .ips gets the known 2.1.0 patch as its marker.
 static bool randovania_import_info(const std::string& root, const std::string& romfs,
                                    std::string& patch, std::string* err) {
     std::string path;
-    bool duplicate = false, older = false, needs_exlaunch = false;
+    bool duplicate = false, seed = false;
     walk(root, "", [&](const std::string& relative, bool dir, long long) {
+        std::string up = "/" + relative;
+        for (char& c : up) {
+            if (c == '\\') c = '/';
+            else if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+        }
+        if (up.find("/RANDOMIZER_POWERUP/") != std::string::npos) seed = true;
         if (dir) return;
-        const auto separator = relative.find_last_of("\\/");
-        std::string leaf = relative.substr(separator == std::string::npos ? 0 : separator + 1);
-        for (char& c : leaf) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+        const std::string leaf = up.substr(up.find_last_of('/') + 1);
         if (leaf == SWR_RANDOVANIA_BUILD_ID ".IPS" || leaf == "RANDOVANIA.IPS") {
             if (!path.empty()) duplicate = true;
             else path = join(root, relative);
-        } else if (leaf == "49161D9CCBC15DF944D0B6278A3C446C006B0BE8.IPS") {
-            older = true;
-        } else if (leaf == "REPLACEMENTS.JSON" || leaf == "RDVHASH" || leaf == "SUBSDK9") {
-            needs_exlaunch = true;
+        } else if (leaf == "RDVHASH") {
+            seed = true;
         }
+        // replacements.json and subsdk9 alone are not enough: other Exlaunch mods use them too.
     });
     auto fail = [&](const char* message) {
         if (err) *err = message;
         return false;
     };
+    if (path.empty() && !seed) return true;
+    if (duplicate) return fail("Multiple Randovania seeds found. Import one seed (one Randovania output folder) at a time.");
+    if (romfs.empty()) return fail("The Randovania export is missing its romfs folder. Import the whole output folder.");
     if (path.empty()) {
-        if (older) return fail("Randovania needs the executable patch for Metroid Dread 2.1.0. Import the complete PKG export.");
+        patch.assign(reinterpret_cast<const char*>(swr_randovania_ips()), SWR_RANDOVANIA_IPS_SIZE);
         return true;
     }
-    if (duplicate) return fail("Multiple Randovania executable patches found. Import one complete seed at a time.");
-    if (needs_exlaunch) return fail("Export a single-player Randovania PKG with unique save slots disabled.");
-    if (romfs.empty()) return fail("The Randovania export is missing its romfs folder.");
     if (file_size(path) == SWR_RANDOVANIA_IPS_SIZE) patch = read_text(path);
     if (!swr_randovania_validate_ips(reinterpret_cast<const unsigned char*>(patch.data()), patch.size()))
-        return fail("The Randovania executable patch is incomplete or unsupported. Import a complete 2.1.0 PKG export.");
+        return fail("The Randovania executable patch is incomplete or for another game version. Export the seed again for Metroid Dread 2.1.0.");
     return true;
 }
 

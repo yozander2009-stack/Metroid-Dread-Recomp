@@ -91,7 +91,7 @@ void loader_enable_randovania(void){
     fatal("Randovania requires the supported Metroid Dread 2.1.0 executable.");
   extern void* g_code_mod;
   unsigned* enabled=(unsigned*)plat_dl_sym(g_code_mod,"swr_randovania_enabled");
-  if(!enabled) fatal("Randovania needs rebuilt game code. Use Check game files and rebuild, then import the complete 2.1.0 PKG export.");
+  if(!enabled) fatal("Randovania needs rebuilt game code. Use Check game files and rebuild, then start again.");
   const u64 off=0x15D9780;
   const char original[]="IsInSTEAM_PC_FINAL_RETAIL";
   const char sentinel[]="HasRandomizerPatches";
@@ -99,8 +99,85 @@ void loader_enable_randovania(void){
     fatal("Randovania: the version sentinel does not match the verified 2.1.0 executable.");
   memcpy(GP(main->base+off),sentinel,sizeof sentinel);
   *enabled=1;
-  LOG("Randovania: enabled 2.1.0 PKG compatibility (Corpius, Aeion, controller input, door capacity, version sentinel)\n");
+  LOG("Randovania: enabled 2.1.0 compatibility (Corpius, Aeion, controller input, door capacity, version sentinel)\n");
 }
+
+/* Randovania's Export Game output: romfs/replacements.json lists the files the seed changed and keeps loose.
+   Exlaunch's depackager (open-dread-rando-exlaunch, ForceRomfs on CFilePathStrId's constructor) makes the game
+   read each listed path as "rom:/<path>" instead of from its .pkg. The recompiled constructor asks
+   swr_randovania_path (dread/randovania.py) for the same redirect. Entries: a path string ("rom:/" is added), or
+   an object {"path": "rom:/target"} used as given; a later entry for the same path wins, as in Exlaunch. */
+typedef struct { char* key; u64 target; } RandoPath;
+static RandoPath* g_rp; static u32 g_rp_mask, g_rp_n;
+static u64 rp_hash(const char* s, size_t n){ u64 h=1469598103934665603ull; for(size_t i=0;i<n;i++){ h^=(u8)s[i]; h*=1099511628211ull; } return h; }
+static u64 rando_path(u64 guest){
+  if(!guest) return 0;
+  const char* s=(const char*)GP(guest); size_t n=0;
+  while(n<1024 && s[n]) n++;
+  if(n==0 || n>=1024) return 0;
+  for(u32 i=(u32)rp_hash(s,n)&g_rp_mask;g_rp[i].key;i=(i+1)&g_rp_mask)
+    if(!strcmp(g_rp[i].key,s)) return g_rp[i].target;
+  return 0; }
+static const char* rj_ws(const char* p){ while(*p==' '||*p=='\t'||*p=='\r'||*p=='\n'||*p==',') p++; return p; }
+/* A JSON string at p (after its opening quote); the text goes to out (host memory). */
+static const char* rj_str(const char* p, char* out, size_t cap){
+  size_t n=0;
+  for(;*p && *p!='"';p++){
+    char ch=*p;
+    if(ch=='\\'){ p++; ch= *p=='n'? '\n' : *p=='t'? '\t' : *p; if(!*p || *p=='u') return NULL; }
+    if(n+1>=cap) return NULL;
+    out[n++]=ch; }
+  if(*p!='"') return NULL;
+  out[n]=0; return p+1; }
+int loader_randovania_replacements(const char* json_path){
+  FILE* f=fopen(json_path,"rb"); if(!f) return 0;
+  fseek(f,0,SEEK_END); long sz=ftell(f); fseek(f,0,SEEK_SET);
+  if(sz<=0 || sz>(64<<20)){ fclose(f); fatal("Randovania: %s is empty or too large.",json_path); }
+  char* j=(char*)malloc((size_t)sz+1); size_t got=fread(j,1,(size_t)sz,f); fclose(f); j[got]=0;
+  enum { MAXP=1024 };
+  char* keys=NULL; char* vals=NULL; size_t kn=0, vn=0, kcap=0, vcap=0; u32 count=0;
+  const char* p=strstr(j,"\"replacements\"");
+  if(p) p=strchr(p+14,'[');
+  if(!p) fatal("Randovania: %s has no \"replacements\" list.",json_path);
+  p=rj_ws(p+1);
+  char key[MAXP], val[MAXP+8];
+  while(*p && *p!=']'){
+    if(*p=='"'){ p=rj_str(p+1,key,MAXP); if(p){ snprintf(val,sizeof val,"rom:/%s",key); } }
+    else if(*p=='{'){
+      p=rj_ws(p+1);
+      if(*p=='"') p=rj_str(p+1,key,MAXP); else p=NULL;
+      if(p){ p=rj_ws(p); if(*p==':') p=rj_ws(p+1); else p=NULL; }
+      if(p && *p=='"') p=rj_str(p+1,val,sizeof val); else p=NULL;
+      if(p){ p=rj_ws(p); if(*p=='}') p++; else p=NULL; } }
+    else p=NULL;
+    if(!p) fatal("Randovania: %s is not a list of file paths.",json_path);
+    size_t kl=strlen(key)+1, vl=strlen(val)+1;
+    if(kn+kl>kcap){ kcap=(kcap+kl)*2; keys=(char*)realloc(keys,kcap); }
+    if(vn+vl>vcap){ vcap=(vcap+vl)*2; vals=(char*)realloc(vals,vcap); }
+    memcpy(keys+kn,key,kl); kn+=kl; memcpy(vals+vn,val,vl); vn+=vl; count++;
+    p=rj_ws(p); }
+  free(j);
+  if(!count){ free(keys); free(vals); return 0; }
+  /* The targets are read by the game: one guest block holds every "rom:/" string. */
+  u64 guest=kmem_alloc(vn,MS_NORMAL,PERM_R);
+  memcpy(GP(guest),vals,vn);
+  u32 cap=4; while(cap<count*2) cap<<=1;
+  g_rp=(RandoPath*)calloc(cap,sizeof *g_rp); g_rp_mask=cap-1; g_rp_n=0;
+  const char* k=keys; u64 v=guest;
+  for(u32 e=0;e<count;e++){
+    size_t kl=strlen(k);
+    u32 i=(u32)rp_hash(k,kl)&g_rp_mask;
+    while(g_rp[i].key && strcmp(g_rp[i].key,k)) i=(i+1)&g_rp_mask;
+    if(!g_rp[i].key){ g_rp[i].key=(char*)k; g_rp_n++; }
+    g_rp[i].target=v;   /* later entries win */
+    v+=strlen((const char*)GP(v))+1; k+=kl+1; }
+  free(vals);   /* keys stay: the table points into them */
+  extern void* g_code_mod;
+  u64 (**hook)(u64)=(u64(**)(u64))plat_dl_sym(g_code_mod,"swr_randovania_path");
+  if(!hook) fatal("This Randovania seed needs rebuilt game code. Use Check game files and rebuild, then start again.");
+  *hook=rando_path;
+  LOG("Randovania: %u files read loose from the seed's RomFS (replacements.json)\n",g_rp_n);
+  return (int)g_rp_n; }
 
 int loader_load(void){
   for(u32 i=0;i<g_mod->nmods;i++) if(load_one(&g_mod->mods[i])) return -1;
