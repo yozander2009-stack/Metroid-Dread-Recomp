@@ -66,6 +66,7 @@ typedef struct {
     u32 helper_rounds;
     /* SWR (#127): the flow loop's iterations, which every lane still in the loop counts together (quad_lowest) */
     u32 quad_round;
+    u32 quad_need, quad_low; /* the wave has a quad with a helper (set on the first iteration); quad_lowest's result */
     u32 branch_cond; /* with structured flow, the condition of the branch that ends the block, 0 for always */
     u32 branch_target; /* and the word a BRX that ends it goes to */
 } DirectCtx;
@@ -756,16 +757,15 @@ static u32 quad_other(DirectCtx* c, u32 v, u32 odd, int y) {
     spv_emit_no_contraction(&c->emit, minus);
     return spv_emit_select(&c->emit, c->f32_type, odd, minus, plus); /* the odd column / row's other lane is before it */
 }
-static u32 quad_lowest(DirectCtx* c, u32 lowest, u32 selector, u32 helper, u32 fragcoord, u32 vec4) {
+static u32 quad_lowest(DirectCtx* c, u32 lowest, u32 selector, u32 helper, u32 n, u32 fragcoord, u32 vec4) {
+    /* one value a lane: the iteration's low bits above the lowest pc + 1 (pbits wide), below 2^24 */
+    u32 pbits = 1;
+    while ((1u << pbits) <= n + 1 && pbits < 24) pbits++;
+    u32 rbits = 24 - pbits;
     u32 one = spv_emit_constant_u32(&c->emit, c->u32_type, 1);
+    u32 zero_f = spv_emit_constant_f32(&c->emit, c->f32_type, 0.0f);
     u32 round = spv_emit_load(&c->emit, c->u32_type, c->quad_round);
     spv_emit_store(&c->emit, c->quad_round, spv_emit_iadd_u32(&c->emit, c->u32_type, round, one));
-    u32 a = spv_emit_convert_u_to_f(&c->emit, c->f32_type,
-                                    spv_emit_select(&c->emit, c->u32_type, helper, c->zero,
-                                                    spv_emit_iadd_u32(&c->emit, c->u32_type, lowest, one)));
-    u32 r = spv_emit_convert_u_to_f(
-        &c->emit, c->f32_type,
-        spv_emit_bitwise_and_u32(&c->emit, c->u32_type, round, spv_emit_constant_u32(&c->emit, c->u32_type, 0xfffff)));
     u32 coord = spv_emit_load(&c->emit, vec4, fragcoord), odd[2];
     for (int k = 0; k < 2; k++) /* FragCoord is the pixel's centre: its whole part's low bit is the lane's column / row */
         odd[k] = spv_emit_i_not_equal(
@@ -775,21 +775,69 @@ static u32 quad_lowest(DirectCtx* c, u32 lowest, u32 selector, u32 helper, u32 f
                 spv_emit_convert_f_to_u(&c->emit, c->u32_type, spv_emit_vec4_extract(&c->emit, c->f32_type, coord, k)),
                 one),
             c->zero);
-    u32 ah = quad_other(c, a, odd[0], 0), rh = quad_other(c, r, odd[0], 0);
-    u32 others[3][2] = {{ah, rh},
-                        {quad_other(c, a, odd[1], 1), quad_other(c, r, odd[1], 1)},
-                        {quad_other(c, ah, odd[1], 1), quad_other(c, rh, odd[1], 1)}};
-    u32 zero_f = spv_emit_constant_f32(&c->emit, c->f32_type, 0.0f), best = zero_f;
-    for (int k = 0; k < 3; k++) {
-        u32 same = spv_emit_fcompare(&c->emit, c->bool_type, 2, others[k][1], r); /* ordered equal */
-        best = spv_emit_glsl_binary(&c->emit, c->f32_type, c->glsl, SPV_GLSL_F_MAX, best,
-                                    spv_emit_select(&c->emit, c->f32_type, same, others[k][0], zero_f));
+    /* the first iteration, which every lane runs: whether a quad of this wave has a helper. Its drawing lanes see it
+       through the same derivatives; the subgroup minimum over them makes it the whole wave's (a helper: always) */
+    u32 first = spv_emit_id(&c->emit), first_end = spv_emit_id(&c->emit);
+    spv_emit_selection_merge(&c->emit, first_end);
+    spv_emit_branch_conditional(&c->emit, spv_emit_i_equal(&c->emit, c->bool_type, round, c->zero), first, first_end);
+    spv_emit_label(&c->emit, first);
+    {
+        u32 h = spv_emit_convert_u_to_f(&c->emit, c->f32_type, spv_emit_select(&c->emit, c->u32_type, helper, one, c->zero));
+        u32 hh = quad_other(c, h, odd[0], 0);
+        u32 m = spv_emit_glsl_binary(&c->emit, c->f32_type, c->glsl, SPV_GLSL_F_MAX,
+                                     spv_emit_glsl_binary(&c->emit, c->f32_type, c->glsl, SPV_GLSL_F_MAX, hh,
+                                                          quad_other(c, h, odd[1], 1)),
+                                     quad_other(c, hh, odd[1], 1));
+        u32 has = spv_emit_fcompare(&c->emit, c->bool_type, 4, m, spv_emit_constant_f32(&c->emit, c->f32_type, 0.5f));
+        u32 none = spv_emit_subgroup_umin_u32(&c->emit, c->u32_type,
+                                              spv_emit_select(&c->emit, c->u32_type, has, c->zero, one));
+        spv_emit_store(&c->emit, c->quad_need,
+                       spv_emit_select(&c->emit, c->u32_type,
+                                       cc_or(c, helper, spv_emit_i_equal(&c->emit, c->bool_type, none, c->zero)), one,
+                                       c->zero));
     }
-    u32 found = spv_emit_fcompare(&c->emit, c->bool_type, 4, best, zero_f); /* ordered greater */
-    return spv_emit_select(&c->emit, c->u32_type, found,
-                           spv_emit_isub_u32(&c->emit, c->u32_type,
-                                             spv_emit_convert_f_to_u(&c->emit, c->u32_type, best), one),
-                           selector);
+    spv_emit_branch(&c->emit, first_end);
+    spv_emit_label(&c->emit, first_end);
+    spv_emit_store(&c->emit, c->quad_low, selector);
+    u32 work = spv_emit_id(&c->emit), work_end = spv_emit_id(&c->emit);
+    spv_emit_selection_merge(&c->emit, work_end);
+    spv_emit_branch_conditional(
+        &c->emit, spv_emit_i_not_equal(&c->emit, c->bool_type, spv_emit_load(&c->emit, c->u32_type, c->quad_need), c->zero),
+        work, work_end);
+    spv_emit_label(&c->emit, work);
+    {
+        u32 rlow = spv_emit_bitwise_and_u32(&c->emit, c->u32_type, round,
+                                            spv_emit_constant_u32(&c->emit, c->u32_type, (1u << rbits) - 1));
+        u32 shift = spv_emit_constant_u32(&c->emit, c->u32_type, pbits);
+        u32 mine = spv_emit_bitwise_or_u32(
+            &c->emit, c->u32_type, spv_emit_shift_left_u32(&c->emit, c->u32_type, rlow, shift),
+            spv_emit_select(&c->emit, c->u32_type, helper, c->zero, spv_emit_iadd_u32(&c->emit, c->u32_type, lowest, one)));
+        u32 v = spv_emit_convert_u_to_f(&c->emit, c->f32_type, mine);
+        u32 vh = quad_other(c, v, odd[0], 0);
+        u32 others[3] = {vh, quad_other(c, v, odd[1], 1), quad_other(c, vh, odd[1], 1)};
+        u32 pmask = spv_emit_constant_u32(&c->emit, c->u32_type, (1u << pbits) - 1), best = c->zero;
+        u32 top = spv_emit_constant_f32(&c->emit, c->f32_type, 16777216.0f);
+        for (int k = 0; k < 3; k++) {
+            /* a lane that left the loop holds an old value, or anything: a whole number in range on this iteration */
+            u32 ok = spv_emit_bool_binary(&c->emit, c->bool_type, 0,
+                                          spv_emit_fcompare(&c->emit, c->bool_type, 4, others[k], zero_f), /* > 0 */
+                                          spv_emit_fcompare(&c->emit, c->bool_type, 1, others[k], top));  /* < 2^24 */
+            u32 o = spv_emit_convert_f_to_u(&c->emit, c->u32_type, others[k]);
+            ok = spv_emit_bool_binary(&c->emit, c->bool_type, 0, ok,
+                                      spv_emit_i_equal(&c->emit, c->bool_type,
+                                                       spv_emit_shift_right_u32(&c->emit, c->u32_type, o, shift), rlow));
+            best = spv_emit_glsl_binary(&c->emit, c->u32_type, c->glsl, SPV_GLSL_U_MAX, best,
+                                        spv_emit_select(&c->emit, c->u32_type, ok,
+                                                        spv_emit_bitwise_and_u32(&c->emit, c->u32_type, o, pmask),
+                                                        c->zero));
+        }
+        spv_emit_store(&c->emit, c->quad_low,
+                       spv_emit_select(&c->emit, c->u32_type, spv_emit_i_not_equal(&c->emit, c->bool_type, best, c->zero),
+                                       spv_emit_isub_u32(&c->emit, c->u32_type, best, one), selector));
+    }
+    spv_emit_branch(&c->emit, work_end);
+    spv_emit_label(&c->emit, work_end);
+    return spv_emit_load(&c->emit, c->u32_type, c->quad_low);
 }
 static u32 cc_xor(DirectCtx* c, u32 x, u32 y) { return spv_emit_bool_binary(&c->emit, c->bool_type, 2, x, y); }
 static u32 cc_test(DirectCtx* c, u32 code) {
@@ -3525,7 +3573,8 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
     u32 wait_label = 0;
     int first_indexed[SH_INDEXED_TABLES] = {0}, indexed_count = 0, indexed_table[SH_MAXTEX] = {0}, k_indexed;
     int has_stack = 0, has_pexit = 0, has_conditional_exit = 0;
-    int needs_local = 0, needs_shared = 0, needs_subgroup = 0, needs_atomic_cas = 0, lane_used = 0, needs_quad = 0;
+    int needs_local = 0, needs_shared = 0, needs_subgroup = 0, needs_atomic_cas = 0, lane_used = 0, needs_quad = 0,
+        reads_lanes = 0; /* SWR (#127): SHFL, or FSWZADD whose lanes differ */
     int needs_gather_extended = 0;
     int fp32_flush = 0, fp32_preserve = 0;
     u32 out_reg = 0;
@@ -4522,6 +4571,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
         if (op->id == O_SHFL && stage == ST_FS && g_shader_quad && shfl_quad(insn[i], NULL)) needs_quad = 1;
         /* FSWZADD's lanes in a quad are the subgroup's, as SHFL's are, when they don't all do the same */
         if (op->id == O_FSWZADD && fswzadd_lanes(insn[i], B(insn[i], 28, 2)) != 15) needs_subgroup = 1;
+        if (op->id == O_SHFL || (op->id == O_FSWZADD && fswzadd_lanes(insn[i], B(insn[i], 28, 2)) != 15)) reads_lanes = 1;
         if (op->id == O_S2R && (B(insn[i], 20, 8) == 0 || (B(insn[i], 20, 8) >= 0x38 && B(insn[i], 20, 8) <= 0x3c)))
             lane_used = 1;
     }
@@ -4546,7 +4596,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
        at the subgroup's lowest pc, as the hardware reconverges: lanes ahead wait for the others to reach them. */
     converge = has_flow && can_subgroup && (needs_subgroup || has_barrier || needs_derivatives);
     /* SWR (#127): helpers follow their quad in the flow loop (quad_lowest), which needs the pixel's position */
-    if (stage == ST_FS && converge && g_shader_helper_follow) needs_fragcoord = 1;
+    if (stage == ST_FS && converge && reads_lanes && g_shader_helper_follow) needs_fragcoord = 1;
     /* FTZ per instruction: without the execution mode, or with it where some FADD, FMUL or FFMA keeps subnormals (the
        mode is the whole module's). Never on a device that flushes by itself, which also flushes those that keep them:
        the flush would change no bit */
@@ -5316,8 +5366,10 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
     if (structure && structure->uses_flag) se.flag = spv_emit_function_variable_init(&c->emit, reg_ptr, c->zero);
     c->discarded = has_flow && stage == ST_FS ? spv_emit_function_variable_init(&c->emit, pred_ptr, c->false_value) : 0;
     c->quad_round = 0; /* SWR (#127): quad_lowest's iteration count */
-    if (has_flow && !structure && converge && stage == ST_FS && g_shader_helper_follow && fragcoord) {
+    if (has_flow && !structure && converge && reads_lanes && stage == ST_FS && g_shader_helper_follow && fragcoord) {
         c->quad_round = spv_emit_function_variable_init(&c->emit, reg_ptr, c->zero);
+        c->quad_need = spv_emit_function_variable_init(&c->emit, reg_ptr, c->zero);
+        c->quad_low = spv_emit_function_variable_init(&c->emit, reg_ptr, c->zero);
         spv_emit_capability(&c->emit, 51); /* DerivativeControl */
         static int said;
         if (!said++)
@@ -5380,7 +5432,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
             if (stage == ST_FS) {
                 u32 helper = spv_emit_is_helper(&c->emit, c->bool_type);
                 /* SWR (#127): or at the pc their quad's drawing lanes run (quad_lowest) */
-                u32 own = c->quad_round ? quad_lowest(c, lowest, selector, helper, fragcoord, vec4) : selector;
+                u32 own = c->quad_round ? quad_lowest(c, lowest, selector, helper, n, fragcoord, vec4) : selector;
                 lowest = spv_emit_select(&c->emit, c->u32_type, helper, own, lowest);
             }
             lowest = spv_emit_select(&c->emit, c->u32_type, spv_emit_u_less(&c->emit, c->bool_type, selector, lowest),
