@@ -1300,6 +1300,24 @@ static void test_tick() {
         if (f) { fprintf(f, "steam r=%d msg=%s\n", r, m.c_str()); fclose(f); }
         g_quit = true;
     }
+    if (getenv("SWR_FE_MOD_IMPORT") && g_frame_no == 30) {   // Mods page ADD: a folder (named as the button names it) or a
+        // .zip, writes the result and each mod (name, on/off, seed), quits
+        std::string p = getenv("SWR_FE_MOD_IMPORT"), err; bool ok;
+        if (p.size() > 4 && (p.compare(p.size() - 4, 4, ".zip") == 0 || p.compare(p.size() - 4, 4, ".ZIP") == 0)) ok = mod_import_zip(p, &err);
+        else ok = mod_import_folder(p, p.substr(p.find_last_of("\\/") + 1), &err);
+        const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
+        if (f) {
+            fprintf(f, "mod_import ok=%d err=%s\n", ok, err.c_str());
+            for (auto& m : mods_list()) fprintf(f, "mod %s on=%d seed=%d\n", m.name.c_str(), m.enabled, mod_is_seed(m.name));
+            fclose(f);
+        }
+        g_quit = true;
+    }
+    if (getenv("SWR_FE_MOD_LIST") && g_frame_no == 30) {   // the Mods page's list as it reads it (older seeds get their marker), quits
+        const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
+        if (f) { for (auto& m : mods_list()) fprintf(f, "mod %s on=%d seed=%d\n", m.name.c_str(), m.enabled, mod_is_seed(m.name)); fclose(f); }
+        g_quit = true;
+    }
     if (getenv("SWR_FE_PT_IMPORT") && g_frame_no == 30) {   // installs the Portuguese translation from that path, writes the result, quits
         std::string err; bool ok = pt_pack_import(getenv("SWR_FE_PT_IMPORT"), &err);
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
