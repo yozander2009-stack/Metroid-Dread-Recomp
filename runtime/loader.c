@@ -107,7 +107,7 @@ void loader_enable_randovania(void){
    read each listed path as "rom:/<path>" instead of from its .pkg. The recompiled constructor asks
    swr_randovania_path (dread/randovania.py) for the same redirect. Entries: a path string ("rom:/" is added), or
    an object {"path": "rom:/target"} used as given; a later entry for the same path wins, as in Exlaunch. */
-typedef struct { char* key; u64 target; } RandoPath;
+typedef struct { char* key; u64 target; int seen; } RandoPath;
 static RandoPath* g_rp; static u32 g_rp_mask, g_rp_n;
 static u64 rp_hash(const char* s, size_t n){ u64 h=1469598103934665603ull; for(size_t i=0;i<n;i++){ h^=(u8)s[i]; h*=1099511628211ull; } return h; }
 static u64 rando_path(u64 guest){
@@ -116,7 +116,9 @@ static u64 rando_path(u64 guest){
   while(n<1024 && s[n]) n++;
   if(n==0 || n>=1024) return 0;
   for(u32 i=(u32)rp_hash(s,n)&g_rp_mask;g_rp[i].key;i=(i+1)&g_rp_mask)
-    if(!strcmp(g_rp[i].key,s)) return g_rp[i].target;
+    if(!strcmp(g_rp[i].key,s)){
+      if(!g_rp[i].seen){ g_rp[i].seen=1; LOG("Randovania: %s read from the seed (%s)\n",s,(const char*)GP(g_rp[i].target)); }
+      return g_rp[i].target; }
   return 0; }
 static const char* rj_ws(const char* p){ while(*p==' '||*p=='\t'||*p=='\r'||*p=='\n'||*p==',') p++; return p; }
 /* A JSON string at p (after its opening quote); the text goes to out (host memory). */
