@@ -4,12 +4,12 @@ Play a [Randovania](https://randovania.github.io/) randomizer seed for Metroid D
 patches come from [Open Dread Rando](https://github.com/randovania/open-dread-rando), Randovania's Metroid Dread
 patcher.
 
-Tested with Randovania 12.1.0 (Open Dread Rando 2.21.0) and Metroid Dread PC 0.6.1 on Windows. Single-player seeds
-only.
+Works with Randovania 12.x (Open Dread Rando 2.21). Single-player seeds only.
 
 ## What you need
 
-- Metroid Dread PC **0.6.0 or newer**, already set up with your own 2.1.0 copy.
+- Metroid Dread PC, already set up with your own 2.1.0 copy, in a version that has this guide's import (see
+  [CHANGELOG](../CHANGELOG.md)).
 - Randovania from its [releases page](https://github.com/randovania/randovania/releases): the Windows `.zip` or the
   Linux `.tar.gz`. Unpack it anywhere.
 - Your game's RomFS folder. The PC version keeps a copy:
@@ -18,49 +18,30 @@ only.
 
 Randovania only reads this folder; it writes the seed somewhere else.
 
-## Why not the Export Game button
-
-Randovania's **Export Game** button always makes a seed for the Exlaunch loader (`exefs/subsdk9` and
-`romfs/replacements.json`). The PC version can't load that and refuses it on import. Use Randovania's command line
-for the export instead (steps 3 and 4). It makes a complete-package (PKG) seed, which the PC version supports.
-
 ## Steps
 
 1. **Make a seed.** Start Randovania, pick Metroid Dread, choose a preset and generate a game.
-2. **Save it.** In the game window, click **Save Spoiler** (or **Save to file**) and save the `.rdvgame` file, for
-   example `C:\Rando\MySeed.rdvgame`.
-3. **Make the patch data.** Open a terminal in Randovania's folder (Windows: the folder with `randovania.exe`;
-   Steam Deck: Desktop Mode, Konsole) and run:
+2. **Export it.** In the game window, click **Export Game**.
+   - Input: the RomFS folder above.
+   - Output: a new, empty folder on this PC, named the way the seed should be called in the game, for example
+     `C:\Rando\MySeed`. If Randovania asks for a target (Atmosphere, Ryujinx, ...), any choice that writes to a
+     folder on this PC works.
+   - Export takes about a minute.
+3. **Import it.** Start Metroid Dread PC. On the Play screen open **Mods & Texture Packs** > **ADD** > **Add a
+   folder** > **CHOOSE** and pick the output folder from step 2 (`C:\Rando\MySeed`). A `.zip` of that folder works
+   too, with **Add a .zip**. On Linux the folder picker needs `zenity` or `kdialog` (SteamOS has `kdialog`).
+4. **Pick the seed.** The **RANDOVANIA** section shows **Seed: MySeed**. It is turned on right after the import.
+5. **Play.** Press **PLAY** and start a new file. The seed starts where Randovania says, with its starting items.
 
-   Windows:
-   ```bat
-   randovania.exe layout patcher-data --layout-file C:\Rando\MySeed.rdvgame --output C:\Rando\patcher.json
-   ```
-   Linux / Steam Deck:
-   ```bash
-   ./randovania layout patcher-data --layout-file ~/Rando/MySeed.rdvgame --output ~/Rando/patcher.json
-   ```
-4. **Export the seed.** Use a new, empty folder as the output and give it the name the seed should have in the game
-   (here `Dread-MySeed`). Leave out `--use-exlaunch`.
+The seed has its own saves in `Metroid Dread_data/save/randovania/MySeed`. Normal saves are not touched.
 
-   Windows:
-   ```bat
-   randovania.exe layout export-game --patcher-data C:\Rando\patcher.json dread --input-path "C:\Games\Metroid Dread\Metroid Dread_data\romfs" --output-path C:\Rando\Dread-MySeed --target-platform atmosphere
-   ```
-   Linux / Steam Deck:
-   ```bash
-   ./randovania layout export-game --patcher-data ~/Rando/patcher.json dread --input-path ~/.local/share/MetroidDreadRecomp/"Metroid Dread_data"/romfs --output-path ~/Rando/Dread-MySeed --target-platform atmosphere
-   ```
-   It takes about a minute and ends with `Done`. The folder now holds `contents/010093801237c000/romfs` (about
-   2 GB) and `exefs_patches/DreadRandovania` with two `.ips` files (`646761F6….ips` is the 2.1.0 one).
-5. **Import it.** Start Metroid Dread PC. On the Play screen open **Mods & Texture Packs** > **ADD** > **Add a
-   folder** > **CHOOSE** and pick the `Dread-MySeed` folder (a `.zip` of that folder works too, with **Add a .zip**).
-   On Linux the folder picker needs `zenity` or `kdialog` (SteamOS has `kdialog`).
-6. **Pick the seed.** The new **RANDOVANIA** section shows **Seed: Dread-MySeed**. It is turned on right after the
-   import.
-7. **Play.** Press **PLAY** and start a new file. The seed starts where Randovania says, with its starting items.
+The import takes what it needs from the export and leaves the rest:
 
-The seed has its own saves in `Metroid Dread_data/save/randovania/Dread-MySeed`. Normal saves are not touched.
+- Export Game's output (`DreadRandovania\romfs` and `DreadRandovania\exefs`, or `contents\010093801237c000\...`)
+  and Randovania's command-line PKG export (`randovania layout export-game`) both work.
+- `exefs` (Exlaunch's `subsdk9`, `main.npdm` and the `.ips` patch) is not copied. The PC version does the same
+  changes in its own rebuilt game code, and reads the files listed in `romfs\replacements.json` from the seed's
+  RomFS, as Exlaunch does on a Switch.
 
 ## Back to the normal game
 
@@ -75,19 +56,21 @@ One seed runs at a time. Import more seeds as more folders and switch between th
 
 | Message or problem | Fix |
 |---|---|
-| "Export a single-player Randovania PKG with unique save slots disabled." | The seed was made with the **Export Game** button, or with separate save slots on. Export it again with steps 3 and 4. |
-| "Randovania needs the executable patch for Metroid Dread 2.1.0." | The export is incomplete or for 1.0.0 only. Import the whole output folder, with `exefs_patches`. |
-| "The Randovania export is missing its romfs folder." | Same: import the whole output folder, not only `exefs_patches`. |
-| "Multiple Randovania executable patches found." | One seed per import. Use a new, empty output folder for each export. |
+| "The Randovania export is missing its romfs folder." | Import the whole output folder from step 2, not only a part of it. |
+| "Multiple Randovania seeds found." | One seed per import. Export each seed to its own new, empty folder. |
 | "A mod with this name already exists." | Remove the old one under **INSTALLED**, or export to a folder with another name. |
-| The seed doesn't show under **RANDOVANIA** | Update to 0.6.0 or newer. After an update, PLAY rebuilds the game code once by itself; **Advanced** > **Check game files and rebuild** does it by hand. |
-| Export fails reading the RomFS | `--input-path` must be the `romfs` folder itself (it holds `packs` and `system`). Dump and extract your own copy if it is missing. |
+| "The Randovania executable patch is incomplete or for another game version." | The export is damaged or not for 2.1.0. Export the seed again. |
+| "This Randovania seed needs rebuilt game code." | **Advanced** > **Check game files and rebuild**, then PLAY. After an update, PLAY does this once by itself. |
+| The seed doesn't show under **RANDOVANIA** | Update the PC version, then import the seed again. |
+| Export fails reading the RomFS | The input must be the `romfs` folder itself (it holds `packs` and `system`). Dump and extract your own copy if it is missing. |
 
-Not supported: multiworld, the auto tracker connection, separate save slots, and Exlaunch-only options (debug
-logging, skipping item pop-ups). The command-line export uses Randovania's default cosmetic options.
+Not supported: multiworld and the auto tracker connection (no Exlaunch network module). Exlaunch-only cosmetic
+options, such as debug logging and skipping item pop-ups, have no effect. Separate save slots are not needed: every
+seed already has its own save folder.
 
 ## Credits
 
-Randovania and Open Dread Rando are made by the [Randovania team](https://github.com/randovania) and contributors,
-under GPL-3.0. The PC version's Randovania support uses Open Dread Rando's 2.1.0 executable patch definitions; see
+Randovania, Open Dread Rando and open-dread-rando-exlaunch are made by the [Randovania team](https://github.com/randovania)
+and contributors (GPL-3.0; the Exlaunch module GPL-2.0). The PC version's Randovania support uses Open Dread Rando's
+2.1.0 executable patch definitions and follows the Exlaunch module's file redirection; no Exlaunch code is used. See
 [Credits](third-party.md).

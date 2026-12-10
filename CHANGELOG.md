@@ -25,6 +25,10 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
   (Controls > Show keyboard keys in prompts) ([#94]).
 
 ### Fixed
+- **Randovania's Export Game output imports directly** ([#117]): the folder Randovania's Export Game button writes
+  (or a zip of it) is a seed in Mods & Texture Packs. The files it lists in `replacements.json` are read from the
+  seed, as Randovania's Exlaunch module does on a Switch. Separate save slots no longer refuse the import. Installs
+  rebuild their game code once. Guide: [Randovania seeds](docs/RANDOVANIA.md).
 - The mouse cursor shows in the Esc / F1 menu in fullscreen ([#99]).
 - **Xbox and PlayStation button icons in every language**: the icon packs only cover the Latin font, so Chinese,
   Japanese, Korean and Russian text and the Portuguese translation kept the Switch icons. The runtime now draws the
@@ -219,3 +223,4 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
 [#113]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/113
 [#114]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/114
 [#116]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/116
+[#117]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/117
