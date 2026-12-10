@@ -2577,11 +2577,11 @@ msgstr "미사일과 파워 봄이 줄지 않습니다. HUD에는 무한대 기�
 
 #: cheats.c:18
 msgid "E.M.M.I. counter always succeeds"
-msgstr "E.M.M.I. 카운터 항상 성공"
+msgstr "EMMI 카운터 항상 성공"
 
 #: cheats.c:18
 msgid "An E.M.M.I. that catches Samus always lets her break free."
-msgstr "E.M.M.I.에게 잡혀도 사무스가 반드시 빠져나옵니다."
+msgstr "EMMI에게 잡혀도 사무스가 반드시 빠져나옵니다."
 
 #: cheats.c:19
 msgid "Infinite Aeion"

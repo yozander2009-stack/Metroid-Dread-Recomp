@@ -22,7 +22,14 @@ LANGS = [('ja', 'ja'), ('fr', 'fr'), ('de', 'de'), ('it', 'it'), ('es', 'es'), (
 ES_419 = [(r'\bmandos\b', 'controles'), (r'\bMandos\b', 'Controles'), (r'\bMANDOS\b', 'CONTROLES'),
           (r'\bmando\b', 'control'), (r'\bMando\b', 'Control'), (r'\bMANDO\b', 'CONTROL'),
           (r'\bvídeos\b', 'videos'), (r'\bvídeo\b', 'video'), (r'\bVídeos\b', 'Videos'), (r'\bVídeo\b', 'Video'),
-          (r'\bVÍDEOS\b', 'VIDEOS'), (r'\bVÍDEO\b', 'VIDEO'), (r'\bordenador\b', 'computadora'), (r'\barchivo de ajustes\b', 'archivo de configuración')]
+          (r'\bVÍDEOS\b', 'VIDEOS'), (r'\bVÍDEO\b', 'VIDEO'), (r'\bordenador\b', 'computadora'), (r'\barchivo de ajustes\b', 'archivo de configuración'),
+          (r'\bratón\b', 'mouse'), (r'\bRatón\b', 'Mouse'), (r'\bRATÓN\b', 'MOUSE'),
+          (r'\bpulsaciones\b', 'presiones'), (r'\bpulsación\b', 'presión'), (r'\bPULSACIÓN\b', 'PRESIÓN'),
+          (r'\bpulsar\b', 'presionar'), (r'\bPulsar\b', 'Presionar'), (r'\bpulsa\b', 'presiona'), (r'\bPulsa\b', 'Presiona'),
+          (r'\bpulsado\b', 'presionado'), (r'\bpulsada\b', 'presionada'), (r'\bpulse\b', 'presione'),
+          (r'\bañadir\b', 'agregar'), (r'\bAñadir\b', 'Agregar'), (r'\bAÑADIR\b', 'AGREGAR'), (r'\bañade\b', 'agrega'), (r'\bAñade\b', 'Agrega'),
+          (r'\bañadido\b', 'agregado'), (r'\bañadidos\b', 'agregados'), (r'\bañadas\b', 'agregues'), (r'\bañádelo\b', 'agrégalo'),
+          (r'\bIntro\b', 'Enter')]
 
 
 def fnv1a(b):

@@ -2577,11 +2577,11 @@ msgstr "導彈和重磅炸彈永不減少；HUD 會為它們顯示無限大符�
 
 #: cheats.c:18
 msgid "E.M.M.I. counter always succeeds"
-msgstr "E.M.M.I. 反擊必定成功"
+msgstr "EMMI 反擊必定成功"
 
 #: cheats.c:18
 msgid "An E.M.M.I. that catches Samus always lets her break free."
-msgstr "E.M.M.I. 抓住薩姆斯時，她一定能掙脫。"
+msgstr "EMMI 抓住薩姆斯時，她一定能掙脫。"
 
 #: cheats.c:19
 msgid "Infinite Aeion"

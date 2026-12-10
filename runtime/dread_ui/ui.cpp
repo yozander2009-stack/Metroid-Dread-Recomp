@@ -47,11 +47,16 @@ static const char* lang_english_name(UiLang l) {
 }
 
 static unsigned fnv1a(const char* s) { unsigned h = 0x811C9DC5u; for (; *s; s++) h = (h ^ (unsigned char)*s) * 0x01000193u; return h; }
+static const char* lang_find(UiLang l, unsigned h) {
+    const LangEntry* e = LANG_TABLES[l - 1].e; int lo = 0, hi = LANG_TABLES[l - 1].n - 1;
+    while (lo <= hi) { int m = (lo + hi) / 2; if (e[m].h == h) return e[m].s; if (e[m].h < h) lo = m + 1; else hi = m - 1; }
+    return nullptr;
+}
 const char* T(const char* en) {
     if (!en || !*en || g_lang == LANG_EN) return en;
-    const LangEntry* e = LANG_TABLES[g_lang - 1].e; int lo = 0, hi = LANG_TABLES[g_lang - 1].n - 1; unsigned h = fnv1a(en);
-    while (lo <= hi) { int m = (lo + hi) / 2; if (e[m].h == h) return e[m].s; if (e[m].h < h) lo = m + 1; else hi = m - 1; }
-    return en;
+    unsigned h = fnv1a(en); const char* t = lang_find(g_lang, h);
+    if (!t && g_lang == LANG_ES_419) t = lang_find(LANG_ES, h);   // Latin American Spanish holds only what differs from Spanish
+    return t ? t : en;
 }
 std::string T(const std::string& en) { const char* t = T(en.c_str()); return t == en.c_str() ? en : std::string(t); }
 
