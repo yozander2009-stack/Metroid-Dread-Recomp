@@ -33,7 +33,7 @@ namespace fs = std::filesystem;
 
 namespace fe {
 
-const char* const RECOMP_REPO = "anarqz/Metroid-Dread-Recomp";
+const char* const RECOMP_REPO = "yozander2009-stack/Metroid-Dread-Recomp";
 
 std::string url_encode(const std::string& s) {
     std::string o; char b[4];
