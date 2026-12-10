@@ -96,7 +96,7 @@ static bool json_parse(const std::string& s, Json& out) {
 
 // ---------------------------------------------------------------- manifest
 static fs::path fsp(const std::string& s) { return fs::u8path(s); }
-static std::string fss(const fs::path& p) { return p.u8string(); }
+static std::string fss(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }   // C++17 and C++20 (char8_t)
 static std::string lower(std::string s) { for (auto& c : s) c = (char)tolower((unsigned char)c); return s; }
 static std::string slashes(std::string s) { for (auto& c : s) if (c == '\\') c = '/'; return s; }
 static bool wild(const char* pat, const char* s) {   // * and ?, case ignored
