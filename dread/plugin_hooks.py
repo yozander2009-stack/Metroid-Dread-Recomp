@@ -102,7 +102,12 @@ def _weave(text, index, h):
 
 
 def apply(build, files, hooks, log):
-    """weave hooks into the generated files (paths), then add the tables to module.c"""
+    """weave hooks into the generated files (paths), then add the tables to module.c. No hooks: nothing is changed, so
+    the game code is the same as without plugin support (the runtime treats a code DLL without the tables as one with
+    no hooks: plugin.c pl_hook)"""
+    if not hooks:
+        log('Plugin hooks: none')
+        return
     module = next(f for f in files if os.path.basename(f) == 'module.c')
     found = [0] * len(hooks)
     if hooks:

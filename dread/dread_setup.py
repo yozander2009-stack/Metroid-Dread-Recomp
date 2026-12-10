@@ -418,8 +418,9 @@ def main():
         gen_marker = os.path.join(build, '.generated')
         gen_key = hashlib.sha1(open(os.path.join(ex_dst, 'main'), 'rb').read()[:0x100] + open(PATCHES, 'rb').read()
                                + open(os.path.join(HERE, 'codegen.py'), 'rb').read() + open(os.path.join(HERE, 'metroid_perf.py'), 'rb').read()
-                               + open(RANDOVANIA, 'rb').read() + open(plugin_hooks.__file__, 'rb').read()
-                               + plugin_hooks.key(hooks)).hexdigest()
+                               + open(RANDOVANIA, 'rb').read()
+                               # hooks only when a mod has some: without, the key (and the code) stay as before plugins
+                               + ((open(plugin_hooks.__file__, 'rb').read() + plugin_hooks.key(hooks)) if hooks else b'')).hexdigest()
         if os.path.isfile(gen_marker) and open(gen_marker).read().strip() == gen_key:
             log('Generated code already in place: kept')
             files = sorted(os.path.join(build, f) for f in os.listdir(build) if f.startswith('code_') and f.endswith('.c'))
