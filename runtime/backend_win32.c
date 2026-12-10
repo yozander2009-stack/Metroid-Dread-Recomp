@@ -421,7 +421,15 @@ static void win_thread(void* arg){
   if(arg){   /* front end first, in this window; the game continues in it after Play */
     g_fe_mode=1; g_fe_result=fe_run(g_hwnd); g_fe_mode=0;
     if(g_fe_result){ SetEvent(g_fe_done); return; }   /* the process ends */
-    SetEvent(g_fe_done); WaitForSingleObject(g_video_go,INFINITE);
+    SetEvent(g_fe_done);
+    /* main loads the game code, RomFS, mods and SDL before video_init (0.2 s usually, 25 s in one field log: SDL_Init
+       stalled 22 s). Without a message pump here the Play screen window froze and Windows marked it "Not responding"
+       after 5 s; players closed it. Pump while waiting; its messages go to DefWindowProc meanwhile. */
+    g_fe_hwnd=g_hwnd;
+    for(;;){ DWORD r=MsgWaitForMultipleObjects(1,&g_video_go,FALSE,INFINITE,QS_ALLINPUT);
+      if(r==WAIT_OBJECT_0) break;
+      MSG pm; while(PeekMessageA(&pm,NULL,0,0,PM_REMOVE)){ if(pm.message!=WM_QUIT){ TranslateMessage(&pm); DispatchMessageA(&pm); } } }
+    g_fe_hwnd=NULL;
     { /* The front end drew with a D3D11 flip-model swapchain. Once DXGI has had such a swapchain on a window, OpenGL
          and Vulkan presents to that window never reach the screen (MEASURED 2026-10-22: after Play the Play screen
          stayed up while the game ran, OpenGL and Vulkan, windowed and fullscreen). The game gets a new window in the
