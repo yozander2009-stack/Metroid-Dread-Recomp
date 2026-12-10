@@ -1,0 +1,2609 @@
+# zh_hant translation of the Metroid Dread PC Play screen and in-game menu.
+# Drafted with the game's own terms (romfs/system/localization); corrections are welcome.
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+
+#: ui.cpp:45
+msgid "Chinese (Simplified)"
+msgstr "簡體中文"
+
+#: ui.cpp:46
+msgid "Chinese (Traditional)"
+msgstr "繁體中文"
+
+#: ui.cpp:213
+msgid "Confirm"
+msgstr "確認"
+
+#: ui.cpp:213 fe.cpp:1214
+msgid "Back"
+msgstr "返回"
+
+#: ui.cpp:213
+msgid "Previous page"
+msgstr "上一頁"
+
+#: ui.cpp:213
+msgid "Next page"
+msgstr "下一頁"
+
+#: ui.cpp:213
+msgid "Play / home"
+msgstr "開始遊戲 / 首頁"
+
+#: ui.cpp:215
+msgid "Right face button"
+msgstr "右側按鈕"
+
+#: ui.cpp:215
+msgid "Bottom face button"
+msgstr "下側按鈕"
+
+#: ui.cpp:215
+msgid "Top face button"
+msgstr "上側按鈕"
+
+#: ui.cpp:215
+msgid "Left face button"
+msgstr "左側按鈕"
+
+#: ui.cpp:216 ui.cpp:420
+msgid "Left stick click"
+msgstr "按下左類比搖桿"
+
+#: ui.cpp:216 ui.cpp:420
+msgid "Right stick click"
+msgstr "按下右類比搖桿"
+
+#: ui.cpp:216
+msgid "Left shoulder"
+msgstr "左肩鍵"
+
+#: ui.cpp:216
+msgid "Right shoulder"
+msgstr "右肩鍵"
+
+#: ui.cpp:216
+msgid "Left trigger"
+msgstr "左扳機鍵"
+
+#: ui.cpp:216
+msgid "Right trigger"
+msgstr "右扳機鍵"
+
+#: ui.cpp:217
+msgid "Start / +"
+msgstr "開始 / +"
+
+#: ui.cpp:217
+msgid "Back / -"
+msgstr "返回 / -"
+
+#: ui.cpp:217
+msgid "D-pad left"
+msgstr "十字按鈕左"
+
+#: ui.cpp:217 fe.cpp:781
+msgid "D-pad up"
+msgstr "十字按鈕上"
+
+#: ui.cpp:217
+msgid "D-pad right"
+msgstr "十字按鈕右"
+
+#: ui.cpp:217 fe.cpp:781
+msgid "D-pad down"
+msgstr "十字按鈕下"
+
+#: ui.cpp:389
+msgid "RECOMPILED FOR PC"
+msgstr "PC 重新編譯版"
+
+#: ui.cpp:419
+msgid "B (jump)"
+msgstr "B（跳躍）"
+
+#: ui.cpp:419
+msgid "Y (shoot)"
+msgstr "Y（射擊）"
+
+#: ui.cpp:419
+msgid "L (free aim)"
+msgstr "L（自由瞄準）"
+
+#: ui.cpp:419
+msgid "R (missiles)"
+msgstr "R（導彈）"
+
+#: ui.cpp:605
+msgid "ON"
+msgstr "開"
+
+#: ui.cpp:605
+msgid "OFF"
+msgstr "關"
+
+#: ui.cpp:652
+msgid "SELECT"
+msgstr "選擇"
+
+#: ui.cpp:757
+msgid "Docked (TV) mode"
+msgstr "TV 模式（主機）"
+
+#: ui.cpp:757
+msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
+msgstr "TV 模式：遊戲以 1600×900 算繪。手提模式：1280×720。"
+
+#: ui.cpp:758 fe.cpp:1001 ov.cpp:199
+msgid "Fullscreen"
+msgstr "全螢幕"
+
+#: ui.cpp:758
+msgid "F11 or Alt+Enter also switches it."
+msgstr "也可以按 F11 或 Alt+Enter 切換。"
+
+#: ui.cpp:759
+msgid "Picture shape"
+msgstr "畫面比例"
+
+#: ui.cpp:759
+msgid "21:9 ultrawide"
+msgstr "21:9 超寬螢幕"
+
+#: ui.cpp:759
+msgid "32:9 super-ultrawide"
+msgstr "32:9 超級超寬螢幕"
+
+#: ui.cpp:760
+msgid "21:9 is theboy181's patch (commissioned by Nikorasu081); 16:10 uses the same spot for 1440×900 (Steam Deck, 1920×1200). They need Docked mode and may cut off a little in some menus. 21:9 and 32:9 show more to the sides (Hor+), never a stretched or cropped picture; past a room's edge the game draws nothing, so the extra width can show black there."
+msgstr "21:9 使用 theboy181 的修補（由 Nikorasu081 委託製作）；16:10 在同一位置改為 1440×900（Steam Deck、1920×1200）。它們需要 TV 模式，部分選單的邊緣可能會被稍微裁掉。21:9 和 32:9 會在兩側顯示更多內容（Hor+），畫面不會被拉伸或裁切；超出房間邊緣的地方遊戲不會繪製，因此多出來的寬度在那裡可能顯示為黑色。"
+
+#: ui.cpp:763
+msgid "Story videos at 16:9"
+msgstr "劇情影片維持 16:9"
+
+#: ui.cpp:764
+msgid "With a 21:9, 32:9 or 16:10 picture the prologue, flashback and ending videos keep their 16:9 shape, with black bars. Off: they fill the screen and lose their top and bottom (the sides at 16:10)."
+msgstr "使用 21:9、32:9 或 16:10 畫面時，序章、回憶和結局影片維持 16:9 比例並加上黑邊。關閉時：影片填滿螢幕，上下兩側（16:10 時為左右兩側）會被裁掉。"
+
+#: ui.cpp:766
+msgid "Language"
+msgstr "語言"
+
+#: ui.cpp:769
+msgid "Menu language"
+msgstr "選單語言"
+
+#: ui.cpp:769
+msgid "Same as the game"
+msgstr "與遊戲相同"
+
+#: ui.cpp:772
+msgid "The language of the Play screen and the in-game menu (F1). Chinese, Japanese and Korean need a font for them on this PC (Windows has them; on Linux, Noto Sans CJK); without one the menus stay in English."
+msgstr "「開始遊戲」畫面和遊戲內選單（F1）使用的語言。中文、日文和韓文需要這台電腦裝有對應的字型（Windows 內建；Linux 需要 Noto Sans CJK）；沒有字型時選單維持英文。"
+
+#: ui.cpp:775 fe.cpp:184
+msgid "Internal resolution"
+msgstr "內部解析度"
+
+#: ui.cpp:776
+msgid "The game's 3D resolution. Above your screen's size it is averaged down (smoother edges, no shimmer)."
+msgstr "遊戲的 3D 解析度。高於螢幕解析度時會縮小取平均（邊緣更平滑，不會閃爍）。"
+
+#: ui.cpp:777
+msgid "Renderer"
+msgstr "算繪器"
+
+#: ui.cpp:779 fe.cpp:516
+msgid "Vulkan output"
+msgstr "Vulkan 輸出"
+
+#: ui.cpp:781 fe.cpp:516 fe.cpp:1459
+msgid "Native Vulkan"
+msgstr "原生 Vulkan"
+
+#: ui.cpp:782
+msgid "Native Vulkan: ScarletNX's Vulkan renderer draws everything; smoothest at high frame rates. OpenGL: best on older graphics cards (Native Vulkan builds its shaders the first time it sees them). Vulkan output: OpenGL draws, Vulkan presents."
+msgstr "原生 Vulkan：由 ScarletNX 的 Vulkan 算繪器繪製所有畫面，高影格率時最流暢。OpenGL：最適合較舊的顯示卡（原生 Vulkan 在第一次遇到著色器時才編譯）。Vulkan 輸出：由 OpenGL 繪製，Vulkan 負責顯示。"
+
+#: ui.cpp:784
+msgid "Anti-aliasing (FXAA)"
+msgstr "反鋸齒（FXAA）"
+
+#: ui.cpp:784
+msgid "Smooths jagged edges on the final picture. Not needed above 1× resolution."
+msgstr "平滑最終畫面上的鋸齒。解析度高於 1× 時不需要。"
+
+#: ui.cpp:785
+msgid "Temporal anti-aliasing (TAA)"
+msgstr "時間性反鋸齒（TAA）"
+
+#: ui.cpp:785
+msgid "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA runs."
+msgstr "利用先前的影格平滑邊緣和閃爍。適用於 OpenGL 和原生 Vulkan。DLAA 執行時不使用。"
+
+#: ui.cpp:786
+msgid "Ambient occlusion (XeGTAO)"
+msgstr "環境光遮蔽（XeGTAO）"
+
+#: ui.cpp:786 ui.cpp:788 ui.cpp:790
+msgid "Off"
+msgstr "關"
+
+#: ui.cpp:786 ui.cpp:788
+msgid "Low"
+msgstr "低"
+
+#: ui.cpp:786 ui.cpp:788
+msgid "Medium"
+msgstr "中"
+
+#: ui.cpp:786 ui.cpp:788
+msgid "High"
+msgstr "高"
+
+#: ui.cpp:787
+msgid "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL, and Native Vulkan after a restart."
+msgstr "Intel XeGTAO：在角落、縫隙和物體接觸處加入柔和的陰影。OpenGL 立即生效，原生 Vulkan 需重新啟動。"
+
+#: ui.cpp:788
+msgid "Sharpening"
+msgstr "銳利化"
+
+#: ui.cpp:788
+msgid "Maximum"
+msgstr "最高"
+
+#: ui.cpp:789
+msgid "Sharpens the final picture. Helps when the game looks soft, most at 1× resolution."
+msgstr "讓最終畫面更銳利。遊戲看起來模糊時有幫助，在 1× 解析度時效果最明顯。"
+
+#: ui.cpp:790
+msgid "Colour filter"
+msgstr "色彩濾鏡"
+
+#: ui.cpp:790
+msgid "Protanopia (red-blind)"
+msgstr "紅色盲（Protanopia）"
+
+#: ui.cpp:790
+msgid "Deuteranopia (green-blind)"
+msgstr "綠色盲（Deuteranopia）"
+
+#: ui.cpp:790
+msgid "Tritanopia (blue-blind)"
+msgstr "藍色盲（Tritanopia）"
+
+#: ui.cpp:791
+msgid "Shifts the colours your eyes confuse toward ones they tell apart. The game's picture only: menus stay as they are."
+msgstr "把眼睛容易混淆的顏色調整為能夠分辨的顏色。只作用於遊戲畫面，選單維持不變。"
+
+#: ui.cpp:792
+msgid "Brightness"
+msgstr "亮度"
+
+#: ui.cpp:792
+msgid "100 is the game as drawn. Higher lifts dark areas; black and white stay as they are."
+msgstr "100 為遊戲原始畫面。數值越高，暗處越亮；純黑和純白維持不變。"
+
+#: ui.cpp:793
+msgid "Contrast"
+msgstr "對比"
+
+#: ui.cpp:793
+msgid "100 is the game as drawn. Black and white stay as they are."
+msgstr "100 為遊戲原始畫面。純黑和純白維持不變。"
+
+#: ui.cpp:794
+msgid "Flash damping"
+msgstr "閃光抑制"
+
+#: ui.cpp:794
+msgid "Limits full-screen flashes and sudden bright scenes: the picture brightens gradually. Small lights and shots stay as they are."
+msgstr "限制全螢幕閃光和突然變亮的場景：畫面會逐漸變亮。小光源和射擊效果維持不變。"
+
+#: ui.cpp:795
+msgid "Anisotropic filtering"
+msgstr "非等向性過濾"
+
+#: ui.cpp:795
+msgid "Game default"
+msgstr "遊戲預設"
+
+#: ui.cpp:796
+msgid "Sharper floors and walls at an angle."
+msgstr "傾斜的地面和牆面更清晰。"
+
+#: ui.cpp:797
+msgid "Shadows"
+msgstr "陰影"
+
+#: ui.cpp:798
+msgid "Shadow resolution"
+msgstr "陰影解析度"
+
+#: ui.cpp:798 ui.cpp:800
+msgid "Game"
+msgstr "遊戲原樣"
+
+#: ui.cpp:799
+msgid "Sharper shadow edges. On top of the resolution scale; 4× needs a strong graphics card."
+msgstr "陰影邊緣更清晰。在解析度倍數之上再疊加；4× 需要效能較強的顯示卡。"
+
+#: ui.cpp:800
+msgid "Bloom and lens flares"
+msgstr "光暈和鏡頭耀光"
+
+#: ui.cpp:800
+msgid "Smooth"
+msgstr "平滑"
+
+#: ui.cpp:801
+msgid "Smooth keeps the game's soft glow but spreads it over the screen with a cubic filter: no blocky steps at 2× resolution and above. Off removes the glow."
+msgstr "「平滑」保留遊戲柔和的光暈，但以三次內插濾波擴散到畫面上：在 2× 以上的解析度不會出現塊狀階梯。「關」會移除光暈。"
+
+#: ui.cpp:802
+msgid "Dynamic resolution"
+msgstr "動態解析度"
+
+#: ui.cpp:802
+msgid "Lowers the resolution when the graphics card can't keep up."
+msgstr "顯示卡跟不上時降低解析度。"
+
+#: ui.cpp:803
+msgid "Lowest dynamic resolution"
+msgstr "動態解析度下限"
+
+#: ui.cpp:804
+msgid "Game's own dynamic resolution"
+msgstr "遊戲內建的動態解析度"
+
+#: ui.cpp:804
+msgid "Let the game lower its own resolution like on the console."
+msgstr "讓遊戲像在主機上一樣自行降低解析度。"
+
+#: ui.cpp:805
+msgid "HDR output (experimental)"
+msgstr "HDR 輸出（實驗性）"
+
+#: ui.cpp:805
+msgid "Native Vulkan only, with \"Use HDR\" on in Windows display settings."
+msgstr "僅限原生 Vulkan，並需要在 Windows 顯示器設定中開啟「使用 HDR」。"
+
+#: ui.cpp:806
+msgid "HDR paper white (nits)"
+msgstr "HDR 紙白亮度（尼特）"
+
+#: ui.cpp:807
+msgid "NVIDIA DLAA"
+msgstr "NVIDIA DLAA"
+
+#: ui.cpp:807
+msgid "OpenGL or Native Vulkan, RTX cards. The Play screen's Graphics page downloads NVIDIA's DLSS."
+msgstr "OpenGL 或原生 Vulkan，RTX 顯示卡。「開始遊戲」畫面的「圖形」頁面可下載 NVIDIA 的 DLSS。"
+
+#: ui.cpp:809
+msgid "Frame rate"
+msgstr "影格率"
+
+#: ui.cpp:809
+msgid "30 FPS (saves battery)"
+msgstr "30 FPS（省電）"
+
+#: ui.cpp:809
+msgid "40 FPS (saves battery; even on a 40 or 120 Hz screen)"
+msgstr "40 FPS（省電；在 40 或 120 Hz 螢幕上才均勻）"
+
+#: ui.cpp:809
+msgid "60 FPS (console)"
+msgstr "60 FPS（與主機相同）"
+
+#: ui.cpp:809 fe.cpp:519
+msgid "Unlimited"
+msgstr "不限制"
+
+#: ui.cpp:810
+msgid "Dread's engine uses real elapsed time, so the game keeps its speed at any cap your PC holds steadily. Slow-motion moments run at 60. 30 and 40 save battery on handhelds; 40 looks even only on a screen running at 40 or 120 Hz."
+msgstr "Dread 的引擎依實際經過的時間運作，因此只要電腦能穩定達到所設上限，遊戲速度就維持不變。慢動作場景以 60 FPS 執行。30 和 40 在掌上型裝置上可以省電；40 只有在 40 或 120 Hz 的螢幕上看起來才均勻。"
+
+#: ui.cpp:812
+msgid "Force VSync"
+msgstr "強制垂直同步"
+
+#: ui.cpp:812
+msgid "Can lower FPS a lot on slow PCs."
+msgstr "在較慢的電腦上可能會大幅降低 FPS。"
+
+#: ui.cpp:813
+msgid "FPS counter"
+msgstr "FPS 計數器"
+
+#: ui.cpp:813
+msgid "Shows the frames per second that reach the screen, in the top-left corner."
+msgstr "在左上角顯示實際送到螢幕的每秒影格數。"
+
+#: ui.cpp:814
+msgid "60 FPS elevators and loading screens"
+msgstr "60 FPS 電梯和讀取畫面"
+
+#: ui.cpp:814
+msgid "The game draws them at 30."
+msgstr "遊戲原本以 30 FPS 繪製它們。"
+
+#: ui.cpp:816
+msgid "Skip any cutscene"
+msgstr "略過任何過場動畫"
+
+#: ui.cpp:816
+msgid "Hold -"
+msgstr "按住 -"
+
+#: ui.cpp:816
+msgid "By themselves"
+msgstr "自動略過"
+
+#: ui.cpp:817
+msgid "Hold -: hold - to skip a cutscene, even the first time you see it. A prompt shows in the top-left corner while you can. By themselves: every cutscene the game lets you skip, and the story pages of a new game, skip without a button."
+msgstr "按住 -：按住 - 即可略過過場動畫，即使是第一次觀看。可以略過時，左上角會顯示提示。自動略過：遊戲允許略過的所有過場動畫，以及新遊戲開頭的劇情頁面，都會自動略過，不需按鍵。"
+
+#: ui.cpp:820
+msgid "Cutscenes at the frame-rate limit (theboy181)"
+msgstr "過場動畫以影格率上限播放（theboy181）"
+
+#: ui.cpp:820
+msgid "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS."
+msgstr "移植自 theboy181 的 60fps 修補：過場動畫每個影格都顯示新畫面。關閉時：使用遊戲原本的 30 FPS。"
+
+#: ui.cpp:821
+msgid "Fast loading"
+msgstr "快速讀取"
+
+#: ui.cpp:821
+msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
+msgstr "縮短遊戲讀取時固定的 60 毫秒停頓（第一次讀取約快 1 秒）。"
+
+#: ui.cpp:822
+msgid "Fast-forward toggle (Tab or L3+R3)"
+msgstr "快轉開關（Tab 或 L3+R3）"
+
+#: ui.cpp:822
+msgid "For elevator and train rides. Don't leave it on during play."
+msgstr "用於搭乘電梯和列車。遊玩時不要一直開著。"
+
+#: ui.cpp:823
+msgid "Fast-forward speed"
+msgstr "快轉速度"
+
+#: ui.cpp:825
+msgid "Master volume"
+msgstr "主音量"
+
+#: ui.cpp:826
+msgid "Music"
+msgstr "音樂"
+
+#: ui.cpp:826
+msgid "Area, boss and title music and cutscene scores. Off: no music; sound effects, ambience and voices keep their level."
+msgstr "區域、頭目和標題音樂，以及過場配樂。關閉：沒有音樂；音效、環境音和語音音量不變。"
+
+#: ui.cpp:827
+msgid "Fanfares"
+msgstr "取得音效"
+
+#: ui.cpp:827
+msgid "The short jingles when you find an item or an upgrade."
+msgstr "取得道具或強化時的短樂曲。"
+
+#: ui.cpp:828
+msgid "Ambience"
+msgstr "環境音"
+
+#: ui.cpp:828
+msgid "Room sounds: wind, machines, water, creatures in the background."
+msgstr "房間裡的聲音：風聲、機械、水流、背景中的生物。"
+
+#: ui.cpp:829
+msgid "Effects and voices"
+msgstr "音效和語音"
+
+#: ui.cpp:829
+msgid "Everything else: Samus, weapons, enemies, voices and menu sounds."
+msgstr "其餘所有聲音：薩姆斯、武器、敵人、語音和選單音效。"
+
+#: ui.cpp:830
+msgid "Mix all six surround channels into stereo"
+msgstr "將六個環繞聲道混合為立體聲"
+
+#: ui.cpp:832
+msgid "Mouse free aim"
+msgstr "滑鼠自由瞄準"
+
+#: ui.cpp:833
+msgid "Hold the right mouse button and move the mouse to aim in any direction. Left click shoots, middle click arms missiles."
+msgstr "按住滑鼠右鍵並移動滑鼠即可朝任意方向瞄準。左鍵射擊，中鍵準備導彈。"
+
+#: ui.cpp:834
+msgid "Aim button toggles (touchpads)"
+msgstr "瞄準鍵切換模式（觸控板）"
+
+#: ui.cpp:835
+msgid "A right click turns free aim on, the next one off, so a touchpad aims with one finger and taps to shoot."
+msgstr "按一下右鍵開啟自由瞄準，再按一下關閉，這樣使用觸控板時用一根手指就能瞄準，輕點即可射擊。"
+
+#: ui.cpp:836
+msgid "Mouse aim sensitivity"
+msgstr "滑鼠瞄準靈敏度"
+
+#: ui.cpp:836
+msgid "Percent: higher turns the aim with less mouse movement."
+msgstr "百分比：數值越高，移動較少的滑鼠距離就能轉動瞄準。"
+
+#: ui.cpp:837
+msgid "Button icons"
+msgstr "按鈕圖示"
+
+#: ui.cpp:838 ui.cpp:851 ui.cpp:872
+msgid "Automatic"
+msgstr "自動"
+
+#: ui.cpp:838
+msgid "Switch (original)"
+msgstr "Switch（原版）"
+
+#: ui.cpp:839
+msgid "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals. In Chinese, Japanese, Korean, Russian and the Portuguese translation the packs don't reach the text, so the same icons are drawn as with Draw the button icons live."
+msgstr "自動：依遊戲啟動時連接的控制器決定。Xbox 控制器和 Steam Deck 顯示 Xbox 圖示，DualShock 4 顯示 PS4 圖示，DualSense 顯示 PS5 圖示，Switch 控制器顯示原版圖示。在中文、日文、韓文、俄文和葡萄牙文翻譯中，圖示包無法作用於文字，因此會像「即時繪製按鈕圖示」一樣繪製相同的圖示。"
+
+#: ui.cpp:840
+msgid "Draw the button icons live"
+msgstr "即時繪製按鈕圖示"
+
+#: ui.cpp:841
+msgid "The runtime redraws the game's own button icons as you play, with no icon pack: Automatic follows the controller in use and switches when you change controllers, and every prompt shows the button that now does the action (Game buttons, Confirm / back in menus). Unknown controllers get Xbox icons."
+msgstr "遊玩時由執行環境重新繪製遊戲本身的按鈕圖示，不需要圖示包：「自動」會跟隨正在使用的控制器，並在你更換控制器時切換；每個提示都會顯示目前執行該動作的按鈕（遊戲按鈕、選單中的確認 / 返回）。未知的控制器顯示 Xbox 圖示。"
+
+#: ui.cpp:842
+msgid "Show keyboard keys in prompts"
+msgstr "在提示中顯示鍵盤按鍵"
+
+#: ui.cpp:843
+msgid "While you play with the keyboard or mouse, the game's button prompts show the keys you set (Keyboard) instead of controller buttons. Pressing a controller button brings its icons back."
+msgstr "使用鍵盤或滑鼠遊玩時，遊戲的按鈕提示會顯示你設定的按鍵（鍵盤），而不是控制器按鈕。按下控制器按鈕後會恢復控制器圖示。"
+
+#: ui.cpp:844
+msgid "Speakers"
+msgstr "喇叭"
+
+#: ui.cpp:844
+msgid "Stereo"
+msgstr "立體聲"
+
+#: ui.cpp:844
+msgid "Mono"
+msgstr "單聲道"
+
+#: ui.cpp:844
+msgid "5.1 surround"
+msgstr "5.1 環繞音效"
+
+#: ui.cpp:845
+msgid "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down."
+msgstr "單聲道：左右兩側都播放完整的混音，適合單耳或單一喇叭。5.1：遊戲本身的環繞混音（前置、中置、重低音、後置）會輸出到你的 5.1 喇叭或擴大機。在立體聲喇叭上由 Windows 自動降混。"
+
+#: ui.cpp:846
+msgid "Confirm / back in menus"
+msgstr "選單中的確認 / 返回"
+
+#: ui.cpp:846
+msgid "As in the game"
+msgstr "與遊戲相同"
+
+#: ui.cpp:846
+msgid "Swapped (A = bottom)"
+msgstr "交換（A = 下側）"
+
+#: ui.cpp:847
+msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
+msgstr "交換：在遊戲選單中（暫停、地圖、選項、對話框、標題畫面）A 和 B 互換位置，像 Xbox 和 PlayStation 一樣以下側按鈕確認。遊戲操作的按鈕維持不變。"
+
+#: ui.cpp:848
+msgid "Remapped buttons in menus too"
+msgstr "選單中也使用重新對應的按鈕"
+
+#: ui.cpp:849
+msgid "Off: in the game's menus (pause, map, dialogs, title) the right and bottom buttons stay Confirm and Back, whatever the gameplay buttons are set to (Confirm / back in menus decides which is which). On: menus use your remapped buttons too."
+msgstr "關閉：在遊戲選單中（暫停、地圖、對話框、標題畫面），右側和下側按鈕一律是確認和返回，無論遊戲操作按鈕如何設定（由「選單中的確認 / 返回」決定哪個是哪個）。開啟：選單也使用你重新對應的按鈕。"
+
+#: ui.cpp:851
+msgid "Controller support"
+msgstr "控制器支援"
+
+#: ui.cpp:852
+msgid "Automatic: SDL2 (Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL2.dll is next to the game, else XInput."
+msgstr "自動：遊戲旁邊有 SDL2.dll 時使用 SDL2（Switch Pro、Joy-Con、DualShock 4、DualSense、8BitDo、Xbox），否則使用 XInput。"
+
+#: ui.cpp:853
+msgid "Player 1 controller"
+msgstr "玩家 1 控制器"
+
+#: ui.cpp:853
+msgid "0 = any connected controller."
+msgstr "0 = 任何已連接的控制器。"
+
+#: ui.cpp:854
+msgid "Stick dead zone"
+msgstr "搖桿無效區"
+
+#: ui.cpp:855
+msgid "Stick sensitivity"
+msgstr "搖桿靈敏度"
+
+#: ui.cpp:855
+msgid "Percent. Above 100 the sticks reach full tilt sooner; below 100 they move more finely."
+msgstr "百分比。高於 100 時搖桿較快達到最大幅度；低於 100 時操控更細膩。"
+
+#: ui.cpp:856
+msgid "Right stick dead zone"
+msgstr "右搖桿無效區"
+
+#: ui.cpp:856
+msgid "Same as left stick: Stick dead zone sets both sticks. Any other value: the right stick's own, and Stick dead zone sets the left stick only."
+msgstr "與左搖桿相同：「搖桿無效區」同時設定兩支搖桿。其他數值：右搖桿使用自己的數值，「搖桿無效區」只設定左搖桿。"
+
+#: ui.cpp:857 ui.cpp:859
+msgid "Same as left stick"
+msgstr "與左搖桿相同"
+
+#: ui.cpp:858
+msgid "Right stick sensitivity"
+msgstr "右搖桿靈敏度"
+
+#: ui.cpp:858
+msgid "Same as left stick: Stick sensitivity sets both sticks. Any other value: the right stick's own, and Stick sensitivity sets the left stick only."
+msgstr "與左搖桿相同：「搖桿靈敏度」同時設定兩支搖桿。其他數值：右搖桿使用自己的數值，「搖桿靈敏度」只設定左搖桿。"
+
+#: ui.cpp:860
+msgid "Ignore stick snap-back"
+msgstr "忽略搖桿回彈"
+
+#: ui.cpp:860
+msgid "When you let go of the left stick it can spring past the centre for a moment, which turns Samus around. On: that bounce is ignored for 60 ms after a release."
+msgstr "放開左搖桿時，搖桿可能會瞬間彈過中心，讓薩姆斯轉身。開啟：放開後 60 毫秒內忽略這種回彈。"
+
+#: ui.cpp:861
+msgid "Move with the D-pad"
+msgstr "用十字按鈕移動"
+
+#: ui.cpp:861
+msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
+msgstr "開啟：十字按鈕也能移動薩姆斯（精確的 8 方向移動；左搖桿仍可使用），十字按鈕原本的功能改由右搖桿執行。"
+
+#: ui.cpp:862
+msgid "Rumble strength"
+msgstr "震動強度"
+
+#: ui.cpp:862
+msgid "0 = off. Up to 200% boosts soft effects."
+msgstr "0 = 關閉。最高 200% 可加強輕微的震動效果。"
+
+#: ui.cpp:863
+msgid "HD rumble"
+msgstr "HD 震動"
+
+#: ui.cpp:863
+msgid "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch."
+msgstr "Switch Pro 控制器、Joy-Con 和 DualSense 會像在 Switch 上一樣，分左右播放遊戲本身的震動。"
+
+#: ui.cpp:864
+msgid "Auto-repeat speed"
+msgstr "連發速度"
+
+#: ui.cpp:864
+msgid "Presses per second while an auto-repeat button is held."
+msgstr "按住連發按鈕時每秒按下的次數。"
+
+#: ui.cpp:865
+msgid "Steam Deck trackpad rumble"
+msgstr "Steam Deck 觸控板震動"
+
+#: ui.cpp:865
+msgid "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble."
+msgstr "在 Steam Deck 上，除了握把的一般震動之外，觸控板也會播放遊戲的震動頻率。"
+
+#: ui.cpp:867
+msgid "Wait for new shaders"
+msgstr "等待新的著色器"
+
+#: ui.cpp:867
+msgid "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in."
+msgstr "開啟：不會缺少物件，某個效果第一次出現時會短暫停頓。關閉：不會停頓，但物件可能會突然出現。"
+
+#: ui.cpp:868
+msgid "Build all shaders before playing"
+msgstr "遊玩前編譯所有著色器"
+
+#: ui.cpp:869
+msgid "OpenGL: the first start after an update or driver change takes up to about 30 s. Native Vulkan: the game's shaders are prepared in the background while the title screen plays, so the first session stutters much less."
+msgstr "OpenGL：更新或更換驅動程式後第一次啟動最多需要約 30 秒。原生 Vulkan：在標題畫面播放時於背景準備遊戲的著色器，第一次遊玩的停頓會少很多。"
+
+#: ui.cpp:870
+msgid "Compile shaders at low priority"
+msgstr "以低優先順序編譯著色器"
+
+#: ui.cpp:871
+msgid "Sleep instead of spinning while waiting for the driver"
+msgstr "等待驅動程式時休眠而不空轉"
+
+#: ui.cpp:871
+msgid "Frees CPU time on 2-4 core PCs."
+msgstr "在 2-4 核心的電腦上可以釋放 CPU 時間。"
+
+#: ui.cpp:872
+msgid "Texture unpacking threads"
+msgstr "材質解包執行緒"
+
+#: ui.cpp:873
+msgid "Memory the game sees"
+msgstr "遊戲可用的記憶體"
+
+#: ui.cpp:873
+msgid "Larger values only help heavily modded games."
+msgstr "較大的數值只對大量使用模組的遊戲有幫助。"
+
+#: ui.cpp:874
+msgid "Smooth F7 recordings"
+msgstr "平滑的 F7 錄影"
+
+#: ui.cpp:874
+msgid "Slow motion while recording if the PC can't keep up; the video plays at normal speed."
+msgstr "電腦跟不上時，錄影期間會放慢遊戲，錄出的影片以正常速度播放。"
+
+#: ui.cpp:875
+msgid "Recording FPS"
+msgstr "錄影 FPS"
+
+#: ui.cpp:876
+msgid "Log detail"
+msgstr "記錄檔詳細程度"
+
+#: ui.cpp:876
+msgid "Normal"
+msgstr "一般"
+
+#: ui.cpp:876
+msgid "Everything (slow)"
+msgstr "全部（較慢）"
+
+#: ui.cpp:877
+msgid "Automatic diagnostic dumps"
+msgstr "自動診斷傾印"
+
+#: ui.cpp:878
+msgid "CPU profiler (profile.txt every 10 s)"
+msgstr "CPU 效能分析（每 10 秒寫入 profile.txt）"
+
+#: ui.cpp:879
+msgid "In-game menu button"
+msgstr "遊戲內選單按鈕"
+
+#: ui.cpp:879
+msgid "Home / Guide / PS"
+msgstr "Home / Guide / PS"
+
+#: ui.cpp:879
+msgid "- and + together"
+msgstr "同時按 - 和 +"
+
+#: ui.cpp:879
+msgid "L3 + R3 held 1 s"
+msgstr "按住 L3 + R3 1 秒"
+
+#: ui.cpp:880
+msgid "F1 on the keyboard always opens the menu."
+msgstr "鍵盤上的 F1 一律可以開啟選單。"
+
+#: ui.cpp:881
+msgid "Start the game directly (skip the Play screen)"
+msgstr "直接啟動遊戲（略過「開始遊戲」畫面）"
+
+#: ui.cpp:881
+msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
+msgstr "啟動時按住 Shift，或在遊戲內選單中關閉此項（遊戲 > 啟動），即可再次看到「開始遊戲」畫面。"
+
+#: ui.cpp:882
+msgid "Start in the newest save"
+msgstr "從最新的存檔開始"
+
+#: ui.cpp:882
+msgid "The game starts in the file you saved last, without the title or a menu."
+msgstr "遊戲直接從你最後儲存的檔案開始，不經過標題畫面和選單。"
+
+#: ui.cpp:890
+msgid "fan translation"
+msgstr "粉絲翻譯"
+
+#: fe.cpp:66 fe.cpp:1121
+msgid "SETUP"
+msgstr "安裝"
+
+#: fe.cpp:66 fe.cpp:507
+msgid "PLAY"
+msgstr "開始遊戲"
+
+#: fe.cpp:66 fe.cpp:576 ov.cpp:83
+msgid "DISPLAY"
+msgstr "顯示"
+
+#: fe.cpp:66 fe.cpp:610 ov.cpp:83
+msgid "GRAPHICS"
+msgstr "圖形"
+
+#: fe.cpp:66 fe.cpp:647 ov.cpp:83
+msgid "GAMEPLAY"
+msgstr "遊戲"
+
+#: fe.cpp:66 fe.cpp:773 ov.cpp:83
+msgid "AUDIO"
+msgstr "音訊"
+
+#: fe.cpp:66 fe.cpp:877 fe.cpp:888
+msgid "CONTROLS"
+msgstr "操作"
+
+#: fe.cpp:66
+msgid "MODS"
+msgstr "模組"
+
+#: fe.cpp:66 fe.cpp:739 ov.cpp:83
+msgid "CHEATS"
+msgstr "金手指"
+
+#: fe.cpp:66 fe.cpp:1081
+msgid "ADVANCED"
+msgstr "進階"
+
+#: fe.cpp:66 fe.cpp:1125
+msgid "CREDITS"
+msgstr "製作人員"
+
+#: fe.cpp:184
+msgid "LIVE"
+msgstr "即時"
+
+#: fe.cpp:186 fe.cpp:577 ov.cpp:139
+msgid "SCREEN"
+msgstr "螢幕"
+
+#: fe.cpp:188 ov.cpp:132
+msgid "Preset"
+msgstr "預設組合"
+
+#: fe.cpp:190
+msgid "Presets set the picture height (4K = 2160 lines). SCREEN = your screen's height, %s. Above your screen it is averaged down (smoother edges, no shimmer)."
+msgstr "預設組合設定畫面高度（4K = 2160 行）。「螢幕」= 你的螢幕高度，%s。高於螢幕解析度時會縮小取平均（邊緣更平滑，不會閃爍）。"
+
+#: fe.cpp:194 fe.cpp:879 fe.cpp:890
+msgid "CONTROLLER"
+msgstr "控制器"
+
+#: fe.cpp:195
+msgid "No controller detected (keyboard and mouse work)"
+msgstr "未偵測到控制器（鍵盤和滑鼠可用）"
+
+#: fe.cpp:195
+msgid "%s — connected"
+msgstr "%s — 已連接"
+
+#: fe.cpp:196
+msgid "Player 1"
+msgstr "玩家 1"
+
+#: fe.cpp:197
+msgid "Controller settings"
+msgstr "控制器設定"
+
+#: fe.cpp:197
+msgid "CONFIGURE"
+msgstr "設定"
+
+#: fe.cpp:242
+msgid "Resolution %s, %s, picture %s, anisotropic filtering %s×%s, %s, fullscreen."
+msgstr "解析度 %s，%s，畫面 %s，非等向性過濾 %s×%s，%s，全螢幕。"
+
+#: fe.cpp:244
+msgid ", light sharpening"
+msgstr "，輕度銳利化"
+
+#: fe.cpp:244
+msgid "Native Vulkan (smoothest at high frame rates)"
+msgstr "原生 Vulkan（高影格率時最流暢）"
+
+#: fe.cpp:245
+msgid "This PC has %d GB of memory; the game needs about 4 GB, so 8 GB is recommended. Close other programs before playing."
+msgstr "這台電腦有 %d GB 記憶體；遊戲需要約 4 GB，建議 8 GB。遊玩前請關閉其他程式。"
+
+#: fe.cpp:246
+msgid "Optional: Graphics > NVIDIA DLAA (GET) gives the cleanest edges on RTX cards."
+msgstr "選用：圖形 > NVIDIA DLAA（取得）可在 RTX 顯示卡上得到最乾淨的邊緣。"
+
+#: fe.cpp:257
+msgid "%s%s  ·  %d×%d at %d Hz  ·  %d CPU threads%s"
+msgstr "%s%s  ·  %d×%d，%d Hz  ·  %d 個 CPU 執行緒%s"
+
+#: fe.cpp:257
+msgid " (integrated)"
+msgstr "（內建顯示晶片）"
+
+#: fe.cpp:258
+msgid "  ·  %d GB memory"
+msgstr "  ·  %d GB 記憶體"
+
+#: fe.cpp:280
+msgid "FIRST-TIME SETUP"
+msgstr "首次安裝"
+
+#: fe.cpp:280
+msgid "This turns your own copy of Metroid Dread (version 2.1.0) into a native PC game. Nothing from Nintendo is included: you provide the game files, and they are compiled on this PC with the bundled %s. It takes a few minutes and needs about 7 GB of free space here."
+msgstr "這會把你自己的《密特羅德 生存恐懼》（2.1.0 版）變成原生 PC 遊戲。其中不包含任何任天堂的內容：遊戲檔案由你提供，並在這台電腦上以隨附的 %s 編譯。需要幾分鐘，並需要此處約 7 GB 的可用空間。"
+
+#: fe.cpp:283
+msgid "YOUR GAME FILES"
+msgstr "你的遊戲檔案"
+
+#: fe.cpp:284 fe.cpp:599 fe.cpp:601
+msgid "CHOOSE"
+msgstr "選擇"
+
+#: fe.cpp:285
+msgid "Game folder (with exefs and romfs)"
+msgstr "遊戲資料夾（包含 exefs 和 romfs）"
+
+#: fe.cpp:285
+msgid "Choose your extracted Metroid Dread folder"
+msgstr "選擇你解出的《密特羅德 生存恐懼》資料夾"
+
+#: fe.cpp:286
+msgid "Dump the game and its 2.1.0 update from your own Switch and extract them with the update applied (or use an emulator's Extract RomFS / Extract ExeFS with the update installed). That gives the 2.1.0 ExeFS and an already merged RomFS. You can also pick a folder that has exefs and romfs directly."
+msgstr "從你自己的 Switch 傾印遊戲及其 2.1.0 更新，並在套用更新後解出（或在模擬器中安裝更新後使用「解出 RomFS / 解出 ExeFS」）。這樣會得到 2.1.0 的 ExeFS 和已合併的 RomFS。也可以直接選擇包含 exefs 和 romfs 的資料夾。"
+
+#: fe.cpp:288
+msgid "OPTIONAL"
+msgstr "選用"
+
+#: fe.cpp:289
+msgid "Update folder (if extracted separately)"
+msgstr "更新資料夾（若另外解出）"
+
+#: fe.cpp:289
+msgid "Choose the extracted 2.1.0 update folder"
+msgstr "選擇解出的 2.1.0 更新資料夾"
+
+#: fe.cpp:290
+msgid "Only if your base game and the 2.1.0 update were extracted to separate folders. The update's ExeFS is used, and its RomFS files are layered over the base game's. Every file is then checked against the 2.1.0 file list, so a partial or unmerged update is caught."
+msgstr "只有本體和 2.1.0 更新解出到不同資料夾時才需要。會使用更新的 ExeFS，並將其 RomFS 檔案疊加到本體上。之後每個檔案都會與 2.1.0 的檔案清單核對，因此不完整或未合併的更新會被發現。"
+
+#: fe.cpp:293
+msgid "BRING OVER FROM YOUR EXISTING INSTALLATION"
+msgstr "從現有安裝匯入"
+
+#: fe.cpp:295
+msgid "Found"
+msgstr "已找到"
+
+#: fe.cpp:296
+msgid "Settings (graphics, controls, launcher choices)"
+msgstr "設定（圖形、操作、啟動器選項）"
+
+#: fe.cpp:297
+msgid "Saves (%.1f KB, copied: the originals are only read)"
+msgstr "存檔（%.1f KB，複製：原始檔案只讀取不修改）"
+
+#: fe.cpp:298
+msgid "Mods and texture packs (%.0f MB)"
+msgstr "模組和材質包（%.0f MB）"
+
+#: fe.cpp:299
+msgid "Shader caches (%.0f MB, fewer first-time stutters)"
+msgstr "著色器快取（%.0f MB，減少首次停頓）"
+
+#: fe.cpp:303
+msgid "START SETUP"
+msgstr "開始安裝"
+
+#: fe.cpp:321
+msgid "Settings picked for this PC: %s Change them any time, or use AUTO-SET on the Play screen."
+msgstr "已為這台電腦選擇設定：%s 隨時可以變更，也可以在「開始遊戲」畫面使用「自動設定」。"
+
+#: fe.cpp:325
+msgid "SETUP COMPLETE"
+msgstr "安裝完成"
+
+#: fe.cpp:325
+msgid "SETUP STOPPED"
+msgstr "安裝已停止"
+
+#: fe.cpp:325
+msgid "BUILDING METROID DREAD"
+msgstr "正在建置《密特羅德 生存恐懼》"
+
+#: fe.cpp:326
+msgid "You can leave this running. Everything is kept if it stops: Retry continues where it left off."
+msgstr "可以讓它在背景執行。即使中斷，所有進度都會保留：「重試」會從中斷處繼續。"
+
+#: fe.cpp:329
+msgid "100%  —  Done"
+msgstr "100%  —  完成"
+
+#: fe.cpp:330
+msgid "   ·   about %d min left"
+msgstr "   ·   約剩 %d 分鐘"
+
+#: fe.cpp:332
+msgid "%s   ·   %d:%02d elapsed%s"
+msgstr "%s   ·   已用 %d:%02d%s"
+
+#: fe.cpp:341
+msgid "Try again (continues where it stopped)"
+msgstr "重試（從中斷處繼續）"
+
+#: fe.cpp:341
+msgid "RETRY"
+msgstr "重試"
+
+#: fe.cpp:342
+msgid "Choose other game files"
+msgstr "選擇其他遊戲檔案"
+
+#: fe.cpp:342
+msgid "BACK"
+msgstr "返回"
+
+#: fe.cpp:343
+msgid "Open the full log (setup.log)"
+msgstr "開啟完整記錄檔（setup.log）"
+
+#: fe.cpp:343 fe.cpp:445 fe.cpp:457
+msgid "OPEN"
+msgstr "開啟"
+
+#: fe.cpp:346
+msgid "The game code was rebuilt for this version"
+msgstr "遊戲程式碼已為此版本重新建置"
+
+#: fe.cpp:349 fe.cpp:465 ov.cpp:164
+msgid "RESTART"
+msgstr "重新啟動"
+
+#: fe.cpp:349
+msgid "CONTINUE"
+msgstr "繼續"
+
+#: fe.cpp:352
+msgid "Stop setup (you can continue it later)"
+msgstr "停止安裝（之後可以繼續）"
+
+#: fe.cpp:352 fe.cpp:962 fe.cpp:991
+msgid "CANCEL"
+msgstr "取消"
+
+#: fe.cpp:354
+msgid "LOG"
+msgstr "記錄檔"
+
+#: fe.cpp:437
+msgid "an older version"
+msgstr "舊版本"
+
+#: fe.cpp:439
+msgid "This version has game fixes your game code doesn't have yet (a few minutes)"
+msgstr "此版本包含你的遊戲程式碼尚未有的遊戲修正（需要幾分鐘）"
+
+#: fe.cpp:439 fe.cpp:469
+msgid "REBUILD"
+msgstr "重新建置"
+
+#: fe.cpp:445
+msgid "Version %s is available: download it from its page (this version can't install it by itself)"
+msgstr "版本 %s 已推出：請從其頁面下載（此版本無法自行安裝）"
+
+#: fe.cpp:449
+msgid "%d game files are missing or damaged: get them again"
+msgstr "%d 個遊戲檔案遺失或損毀：重新取得"
+
+#: fe.cpp:449
+msgid "REPAIR"
+msgstr "修復"
+
+#: fe.cpp:453
+msgid "Get the faster game compiler (Clang, %lld MB): the game code is then rebuilt with it, ~6%% faster in heavy scenes"
+msgstr "取得更快的遊戲編譯器（Clang，%lld MB）：之後會用它重新建置遊戲程式碼，在繁重場景中約快 6%%"
+
+#: fe.cpp:453 fe.cpp:633 fe.cpp:928
+msgid "GET"
+msgstr "取得"
+
+#: fe.cpp:456
+msgid "Version %s is available (you have %s)"
+msgstr "版本 %s 已推出（目前為 %s）"
+
+#: fe.cpp:456
+msgid "UPDATE"
+msgstr "更新"
+
+#: fe.cpp:457
+msgid "What's new in it"
+msgstr "更新內容"
+
+#: fe.cpp:458
+msgid "Only the files that changed are downloaded, each one is checked before anything is replaced, and the replaced files are kept so you can go back. Your saves and settings are not touched."
+msgstr "只下載有變更的檔案，取代前會逐一檢查，被取代的檔案會保留以便還原。你的存檔和設定不會被變更。"
+
+#: fe.cpp:465
+msgid "Version %s is installed. Restart to use it"
+msgstr "版本 %s 已安裝。重新啟動即可使用"
+
+#: fe.cpp:466 fe.cpp:471 fe.cpp:472
+msgid "Update"
+msgstr "更新"
+
+#: fe.cpp:466
+msgid "Version %s is installed (%d files)"
+msgstr "版本 %s 已安裝（%d 個檔案）"
+
+#: fe.cpp:469
+msgid "Version %s is installed. The game code must be rebuilt (a few minutes)"
+msgstr "版本 %s 已安裝。需要重新建置遊戲程式碼（需要幾分鐘）"
+
+#: fe.cpp:472
+msgid "Checking..."
+msgstr "正在檢查..."
+
+#: fe.cpp:473 fe.cpp:474
+msgid "Version"
+msgstr "版本"
+
+#: fe.cpp:473
+msgid "%s (the newest)"
+msgstr "%s（最新）"
+
+#: fe.cpp:474
+msgid "%s (an update that was stopped was finished at this start)"
+msgstr "%s（本次啟動時完成了先前中斷的更新）"
+
+#: fe.cpp:495
+msgid "Logs packed: %s. Drag it into the bug report."
+msgstr "記錄檔已打包：%s。請將它拖曳到問題回報中。"
+
+#: fe.cpp:505
+msgid "NEW GAME FIXES: PLAY BUILDS THEM IN FIRST (A FEW MINUTES)"
+msgstr "新的遊戲修正：開始遊戲前會先建置（需要幾分鐘）"
+
+#: fe.cpp:505
+msgid "READY"
+msgstr "就緒"
+
+#: fe.cpp:521 fe.cpp:611 ov.cpp:143
+msgid "RENDERER"
+msgstr "算繪器"
+
+#: fe.cpp:521 fe.cpp:585 ov.cpp:140
+msgid "RESOLUTION"
+msgstr "解析度"
+
+#: fe.cpp:521
+msgid "FPS TARGET"
+msgstr "目標影格率"
+
+#: fe.cpp:529
+msgid "CHANGE  ▸"
+msgstr "變更  ▸"
+
+#: fe.cpp:532
+msgid "BEST SETTINGS FOR THIS PC"
+msgstr "適合這台電腦的最佳設定"
+
+#: fe.cpp:535 fe.cpp:1085
+msgid "Detected"
+msgstr "偵測到"
+
+#: fe.cpp:536
+msgid "Not sure what to pick? Choose the best settings for this PC"
+msgstr "不知道該怎麼選？為這台電腦選擇最佳設定"
+
+#: fe.cpp:536
+msgid "AUTO-SET"
+msgstr "自動設定"
+
+#: fe.cpp:536
+msgid "Settings picked for this PC: %s"
+msgstr "已為這台電腦選擇設定：%s"
+
+#: fe.cpp:537
+msgid " Anything can still be changed afterwards."
+msgstr " 之後仍可隨時變更。"
+
+#: fe.cpp:541
+msgid "SAVES"
+msgstr "存檔"
+
+#: fe.cpp:543
+msgid "Save data"
+msgstr "存檔資料"
+
+#: fe.cpp:543
+msgid "Every slot is backed up together. Close the game first."
+msgstr "所有存檔欄位會一起備份。請先關閉遊戲。"
+
+#: fe.cpp:543 fe.cpp:546
+msgid "No saves yet."
+msgstr "還沒有存檔。"
+
+#: fe.cpp:544
+msgid "Back up saves now"
+msgstr "立即備份存檔"
+
+#: fe.cpp:544
+msgid "BACK UP"
+msgstr "備份"
+
+#: fe.cpp:544
+msgid "Saves backed up: %s"
+msgstr "存檔已備份：%s"
+
+#: fe.cpp:544
+msgid "Backup failed: %s"
+msgstr "備份失敗：%s"
+
+#: fe.cpp:545
+msgid "Open backups folder"
+msgstr "開啟備份資料夾"
+
+#: fe.cpp:546
+msgid "Open saves folder"
+msgstr "開啟存檔資料夾"
+
+#: fe.cpp:548
+msgid "Add Metroid Dread to Steam as a non-Steam game"
+msgstr "將《密特羅德 生存恐懼》以非 Steam 遊戲加入 Steam"
+
+#: fe.cpp:548 fe.cpp:759 fe.cpp:1041
+msgid "ADD"
+msgstr "加入"
+
+#: fe.cpp:551
+msgid "Uses this game's icon. Steam is closed and started again if it's running."
+msgstr "使用本遊戲的圖示。若 Steam 正在執行，會先關閉再重新啟動。"
+
+#: fe.cpp:553
+msgid "Starts this AppImage (or run.sh) from Steam. Steam is closed and started again if it's running: on a Steam Deck, add it from Desktop Mode."
+msgstr "從 Steam 啟動此 AppImage（或 run.sh）。若 Steam 正在執行，會先關閉再重新啟動：在 Steam Deck 上，請在桌面模式中加入。"
+
+#: fe.cpp:555
+msgid "UPDATES"
+msgstr "更新"
+
+#: fe.cpp:557
+msgid "Check for a new version now"
+msgstr "立即檢查新版本"
+
+#: fe.cpp:557
+msgid "CHECK"
+msgstr "檢查"
+
+#: fe.cpp:558
+msgid "Check for a new version when this screen opens"
+msgstr "開啟此畫面時檢查新版本"
+
+#: fe.cpp:559
+msgid "Go back to the version before the last update"
+msgstr "回到上次更新之前的版本"
+
+#: fe.cpp:559
+msgid "UNDO"
+msgstr "復原"
+
+#: fe.cpp:562
+msgid "Updates come from this project's GitHub releases page and only replace this game's own files."
+msgstr "更新來自本專案在 GitHub 的發佈頁面，只會取代本遊戲自己的檔案。"
+
+#: fe.cpp:563
+msgid "PROBLEMS"
+msgstr "問題"
+
+#: fe.cpp:564
+msgid "Report a problem: pack the logs and open the bug report page"
+msgstr "回報問題：打包記錄檔並開啟問題回報頁面"
+
+#: fe.cpp:564
+msgid "REPORT"
+msgstr "回報"
+
+#: fe.cpp:566
+msgid "The zip has this game's logs and settings, nothing else (no saves, no game files). Logs show your Windows user name in folder paths. Drag the zip into the report."
+msgstr "壓縮檔裡只有本遊戲的記錄檔和設定，沒有其他內容（沒有存檔，沒有遊戲檔案）。記錄檔的資料夾路徑中會出現你的 Windows 使用者名稱。請將壓縮檔拖曳到回報中。"
+
+#: fe.cpp:568
+msgid "The zip has this game's logs and settings, nothing else (no saves, no game files). Logs show your user name in folder paths. Drag the zip into the report."
+msgstr "壓縮檔裡只有本遊戲的記錄檔和設定，沒有其他內容（沒有存檔，沒有遊戲檔案）。記錄檔的資料夾路徑中會出現你的使用者名稱。請將壓縮檔拖曳到回報中。"
+
+#: fe.cpp:570
+msgid "FOLDERS"
+msgstr "資料夾"
+
+#: fe.cpp:571
+msgid "Game folder"
+msgstr "遊戲資料夾"
+
+#: fe.cpp:572
+msgid "Screenshots and recordings"
+msgstr "螢幕截圖和錄影"
+
+#: fe.cpp:576
+msgid "Screen, resolution and language."
+msgstr "螢幕、解析度和語言。"
+
+#: fe.cpp:582
+msgid "Docked mode switched on: the picture shape only applies there"
+msgstr "已開啟 TV 模式：畫面比例只在此模式下生效"
+
+#: fe.cpp:588 ov.cpp:142
+msgid "LANGUAGE"
+msgstr "語言"
+
+#: fe.cpp:591 fe.cpp:592
+msgid "Portuguese text"
+msgstr "葡萄牙文文字"
+
+#: fe.cpp:591
+msgid "Installed: the JumpmanClub Brasil fan translation"
+msgstr "已安裝：JumpmanClub Brasil 的粉絲翻譯"
+
+#: fe.cpp:592
+msgid "Not installed yet: the game shows English until you add it"
+msgstr "尚未安裝：加入之前遊戲顯示英文"
+
+#: fe.cpp:593
+msgid "Download the translation from JumpmanClub Brasil's website"
+msgstr "從 JumpmanClub Brasil 的網站下載翻譯"
+
+#: fe.cpp:599
+msgid "Add the downloaded .zip"
+msgstr "加入下載的 .zip"
+
+#: fe.cpp:599
+msgid "Choose the translation (.zip)"
+msgstr "選擇翻譯（.zip）"
+
+#: fe.cpp:599 fe.cpp:1043
+msgid "Zip archive"
+msgstr "Zip 壓縮檔"
+
+#: fe.cpp:600
+msgid "Installing..."
+msgstr "正在安裝..."
+
+#: fe.cpp:600 fe.cpp:602
+msgid "Portuguese translation installed"
+msgstr "葡萄牙文翻譯已安裝"
+
+#: fe.cpp:601
+msgid "Add the extracted folder"
+msgstr "加入解壓縮後的資料夾"
+
+#: fe.cpp:601
+msgid "Choose the extracted translation folder"
+msgstr "選擇解壓縮後的翻譯資料夾"
+
+#: fe.cpp:603
+msgid "Metroid Dread has no Portuguese of its own: this is the fan translation by JumpmanClub Brasil (MrVtR, CaninosVermelhos, Davi Prado, hhgo cb, EsaanAlencar). It applies at the next game start. With it on, button symbols inside text stay Switch-style: the translation and the icon packs change the same font texture."
+msgstr "《密特羅德 生存恐懼》本身沒有葡萄牙文：這是 JumpmanClub Brasil（MrVtR、CaninosVermelhos、Davi Prado、hhgo cb、EsaanAlencar）製作的粉絲翻譯。下次啟動遊戲時生效。開啟後，文字中的按鈕符號維持 Switch 樣式：翻譯和圖示包修改的是同一張字型材質。"
+
+#: fe.cpp:610
+msgid "Renderer and image quality. The resolution is on the Display page."
+msgstr "算繪器和畫質。解析度在「顯示」頁面。"
+
+#: fe.cpp:615
+msgid "AMD graphics card: OpenGL (and Vulkan output, which draws with OpenGL) crashes in AMD's driver on many PCs. Native Vulkan is recommended."
+msgstr "AMD 顯示卡：OpenGL（以及使用 OpenGL 繪製的 Vulkan 輸出）在許多電腦上會在 AMD 驅動程式中當機。建議使用原生 Vulkan。"
+
+#: fe.cpp:618
+msgid "EXPERIMENTAL"
+msgstr "實驗性"
+
+#: fe.cpp:619 ov.cpp:147
+msgid "ANTI-ALIASING AND SHARPNESS"
+msgstr "反鋸齒和銳利度"
+
+#: fe.cpp:627 fe.cpp:630 fe.cpp:633
+msgid "NVIDIA DLAA anti-aliasing"
+msgstr "NVIDIA DLAA 反鋸齒"
+
+#: fe.cpp:628
+msgid "Cleaner edges than TAA, from NVIDIA's DLSS (RTX cards). Applies at the next start."
+msgstr "邊緣比 TAA 更乾淨，來自 NVIDIA 的 DLSS（RTX 顯示卡）。下次啟動時生效。"
+
+#: fe.cpp:630
+msgid "DOWNLOADING..."
+msgstr "正在下載..."
+
+#: fe.cpp:631
+msgid "Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done."
+msgstr "正在從 NVIDIA 取得 DLSS（59 MB）。下載完成後會自動開啟。"
+
+#: fe.cpp:634
+msgid "NVIDIA's licence for DLSS"
+msgstr "NVIDIA 的 DLSS 授權條款"
+
+#: fe.cpp:634
+msgid "READ"
+msgstr "閱讀"
+
+#: fe.cpp:635
+msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
+msgstr "在 RTX 顯示卡上邊緣比 TAA 更乾淨。DLSS 屬於 NVIDIA，不是本遊戲的一部分：「取得」會從 NVIDIA 下載它（59 MB）並開啟 DLAA。按下「取得」即表示你接受 NVIDIA 的相關授權條款（閱讀）。"
+
+#: fe.cpp:641 ov.cpp:148
+msgid "LIGHTING AND SHADOWS"
+msgstr "光照和陰影"
+
+#: fe.cpp:642 ov.cpp:149
+msgid "TEXTURES"
+msgstr "材質"
+
+#: fe.cpp:643 ov.cpp:150
+msgid "ACCESSIBILITY"
+msgstr "協助工具"
+
+#: fe.cpp:647
+msgid "Frame rate, cinematics and loading."
+msgstr "影格率、過場動畫和讀取。"
+
+#: fe.cpp:648 ov.cpp:151
+msgid "FRAME RATE"
+msgstr "影格率"
+
+#: fe.cpp:649 ov.cpp:152
+msgid "CUTSCENES AND LOADING"
+msgstr "過場動畫和讀取"
+
+#: fe.cpp:712
+msgid "Pick a cheat .txt file"
+msgstr "請選擇一個金手指 .txt 檔案"
+
+#: fe.cpp:713
+msgid "That name is used by the game: rename the file first"
+msgstr "這個名稱已被遊戲使用：請先重新命名檔案"
+
+#: fe.cpp:714
+msgid "These cheats are for another version of the game (yours is %s, version 2.1.0)"
+msgstr "這些金手指適用於遊戲的其他版本（你的是 %s，版本 2.1.0）"
+
+#: fe.cpp:716
+msgid "%s has no cheats in it ([name] lines with codes)"
+msgstr "%s 中沒有金手指（帶有代碼的 [名稱] 行）"
+
+#: fe.cpp:722
+msgid "Could not copy %s"
+msgstr "無法複製 %s"
+
+#: fe.cpp:732
+msgid "No cheat .txt files in that folder"
+msgstr "該資料夾中沒有金手指 .txt 檔案"
+
+#: fe.cpp:739
+msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
+msgstr "內建金手指是專為此 PC 版製作的。適用於 2.1.0 版的 Atmosphere 金手指檔案（.txt）在修改數值（能量、導彈、道具）時有效；修改遊戲程式碼的金手指在這裡沒有效果，除非該修補屬於內建金手指之一。變更會在遊戲啟動時生效，遊玩時可在遊戲內選單（F1）中切換。"
+
+#: fe.cpp:744 ov.cpp:191
+msgid "BUILT-IN"
+msgstr "內建"
+
+#: fe.cpp:750
+msgid "FROM CHEAT FILES"
+msgstr "來自金手指檔案"
+
+#: fe.cpp:751
+msgid "Cheat files"
+msgstr "金手指檔案"
+
+#: fe.cpp:751
+msgid "None yet: add a file or folder below."
+msgstr "還沒有：請在下方加入檔案或資料夾。"
+
+#: fe.cpp:754 ov.cpp:193
+msgid "PATCHES GAME CODE: NO EFFECT"
+msgstr "修改遊戲程式碼：無效"
+
+#: fe.cpp:754
+msgid "AS A BUILT-IN CHEAT"
+msgstr "作為內建金手指"
+
+#: fe.cpp:755
+msgid "Master code: patches game code, no effect"
+msgstr "主代碼：修改遊戲程式碼，無效"
+
+#: fe.cpp:755
+msgid "Always on (master code)"
+msgstr "一律開啟（主代碼）"
+
+#: fe.cpp:758
+msgid "Cheats saved"
+msgstr "金手指已儲存"
+
+#: fe.cpp:761
+msgid "Add a cheat file (.txt)"
+msgstr "加入金手指檔案（.txt）"
+
+#: fe.cpp:762
+msgid "Choose a cheat file"
+msgstr "選擇金手指檔案"
+
+#: fe.cpp:763
+msgid "Cheat file added"
+msgstr "金手指檔案已加入"
+
+#: fe.cpp:763
+msgid "That cheat file is already there"
+msgstr "該金手指檔案已存在"
+
+#: fe.cpp:764
+msgid "Add a folder of cheat files"
+msgstr "加入包含金手指檔案的資料夾"
+
+#: fe.cpp:765
+msgid "Choose a folder with cheat files (.txt)"
+msgstr "選擇包含金手指檔案（.txt）的資料夾"
+
+#: fe.cpp:766
+msgid "1 cheat file added"
+msgstr "已加入 1 個金手指檔案"
+
+#: fe.cpp:766
+msgid "%d cheat files added"
+msgstr "已加入 %d 個金手指檔案"
+
+#: fe.cpp:766
+msgid "Those cheat files are already there"
+msgstr "這些金手指檔案已存在"
+
+#: fe.cpp:767
+msgid "Open the cheats folder"
+msgstr "開啟金手指資料夾"
+
+#: fe.cpp:768
+msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
+msgstr "金手指檔案使用 Atmosphere 的格式：一行 [名稱]，後接其代碼。以其他版本的組建 ID 命名的檔案會被略過（此版本為 %s）。加入資料夾時會搜尋其中的 .txt 檔案，包括 Atmosphere 和 Yuzu 的金手指資料夾。"
+
+#: fe.cpp:774 ov.cpp:176
+msgid "SOUND"
+msgstr "聲音"
+
+#: fe.cpp:775 ov.cpp:177
+msgid "MIX"
+msgstr "混音"
+
+#: fe.cpp:779
+msgid "A (Flash Shift)"
+msgstr "A（閃光轉移）"
+
+#: fe.cpp:779
+msgid "B (Jump)"
+msgstr "B（跳躍）"
+
+#: fe.cpp:779
+msgid "X (Melee Counter)"
+msgstr "X（近戰反擊）"
+
+#: fe.cpp:779
+msgid "Y (Shoot)"
+msgstr "Y（射擊）"
+
+#: fe.cpp:779
+msgid "L3 (Speed Booster)"
+msgstr "L3（加速器）"
+
+#: fe.cpp:780
+msgid "R3 (Phantom Cloak)"
+msgstr "R3（幻影斗篷）"
+
+#: fe.cpp:780
+msgid "L (Free Aim)"
+msgstr "L（自由瞄準）"
+
+#: fe.cpp:780
+msgid "R (Missile Mode)"
+msgstr "R（導彈模式）"
+
+#: fe.cpp:780
+msgid "ZL (Slide / Morph Ball)"
+msgstr "ZL（滑行 / 變形球）"
+
+#: fe.cpp:780
+msgid "ZR (Grapple Beam)"
+msgstr "ZR（抓鉤光束）"
+
+#: fe.cpp:780
+msgid "+ (Map)"
+msgstr "+（地圖）"
+
+#: fe.cpp:780
+msgid "- (Options)"
+msgstr "-（選項）"
+
+#: fe.cpp:781
+msgid "D-pad left (bigger minimap)"
+msgstr "十字按鈕左（展開迷你地圖）"
+
+#: fe.cpp:781
+msgid "D-pad right (Pulse Radar)"
+msgstr "十字按鈕右（脈衝雷達）"
+
+#: fe.cpp:787
+msgid "Move left"
+msgstr "向左移動"
+
+#: fe.cpp:787
+msgid "Move up"
+msgstr "向上移動"
+
+#: fe.cpp:787
+msgid "Move right"
+msgstr "向右移動"
+
+#: fe.cpp:787
+msgid "Move down"
+msgstr "向下移動"
+
+#: fe.cpp:788
+msgid "Right stick left"
+msgstr "右搖桿左"
+
+#: fe.cpp:788
+msgid "Right stick up"
+msgstr "右搖桿上"
+
+#: fe.cpp:788
+msgid "Right stick right"
+msgstr "右搖桿右"
+
+#: fe.cpp:788
+msgid "Right stick down"
+msgstr "右搖桿下"
+
+#: fe.cpp:807
+msgid "Circle"
+msgstr "圓圈"
+
+#: fe.cpp:807
+msgid "Cross"
+msgstr "叉叉"
+
+#: fe.cpp:807
+msgid "Triangle"
+msgstr "三角形"
+
+#: fe.cpp:807
+msgid "Square"
+msgstr "方塊"
+
+#: fe.cpp:807
+msgid "Options"
+msgstr "選項"
+
+#: fe.cpp:807
+msgid "Create"
+msgstr "建立"
+
+#: fe.cpp:816 fe.cpp:1245 fe.cpp:1499
+msgid "Not changed"
+msgstr "未變更"
+
+#: fe.cpp:821
+msgid "%s = %s (%s moved to %s)"
+msgstr "%s = %s（%s 移到 %s）"
+
+#: fe.cpp:822
+msgid "%s = %s (%s has no button now)"
+msgstr "%s = %s（%s 現在沒有按鈕）"
+
+#: fe.cpp:844 fe.cpp:1002
+msgid "Left mouse button"
+msgstr "滑鼠左鍵"
+
+#: fe.cpp:844
+msgid "Right mouse button"
+msgstr "滑鼠右鍵"
+
+#: fe.cpp:844 fe.cpp:1002
+msgid "Middle mouse button"
+msgstr "滑鼠中鍵"
+
+#: fe.cpp:845
+msgid "Mouse button 4 (back)"
+msgstr "滑鼠按鍵 4（上一頁）"
+
+#: fe.cpp:845
+msgid "Mouse button 5 (forward)"
+msgstr "滑鼠按鍵 5（下一頁）"
+
+#: fe.cpp:851
+msgid "Space"
+msgstr "空白鍵"
+
+#: fe.cpp:851
+msgid "Enter"
+msgstr "Enter"
+
+#: fe.cpp:851
+msgid "Backspace"
+msgstr "Backspace"
+
+#: fe.cpp:852
+msgid "Left arrow"
+msgstr "左方向鍵"
+
+#: fe.cpp:852
+msgid "Right arrow"
+msgstr "右方向鍵"
+
+#: fe.cpp:852
+msgid "Up arrow"
+msgstr "上方向鍵"
+
+#: fe.cpp:852
+msgid "Down arrow"
+msgstr "下方向鍵"
+
+#: fe.cpp:853
+msgid "Shift"
+msgstr "Shift"
+
+#: fe.cpp:857
+msgid "Key %d"
+msgstr "按鍵 %d"
+
+#: fe.cpp:871
+msgid "%s = %s (taken from %s)"
+msgstr "%s = %s（取自 %s）"
+
+#: fe.cpp:877
+msgid "Pair Bluetooth controllers in Windows Settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and Xbox controllers over USB or Bluetooth."
+msgstr "請先在 Windows 設定中配對藍牙控制器。使用 SDL2 時，遊戲支援透過 USB 或藍牙連接的 Switch Pro、Joy-Con、DualShock 4、DualSense、8BitDo 和 Xbox 控制器。"
+
+#: fe.cpp:882
+msgid "Installed next to the game"
+msgstr "已安裝在遊戲旁邊"
+
+#: fe.cpp:882
+msgid "Not installed: only Xbox (XInput) controllers work"
+msgstr "未安裝：只有 Xbox（XInput）控制器可用"
+
+#: fe.cpp:883
+msgid "Use another SDL2.dll"
+msgstr "使用其他 SDL2.dll"
+
+#: fe.cpp:884
+msgid "Choose SDL2.dll"
+msgstr "選擇 SDL2.dll"
+
+#: fe.cpp:885
+msgid "SDL2.dll installed: restart the launcher to use it"
+msgstr "SDL2.dll 已安裝：重新啟動啟動器後生效"
+
+#: fe.cpp:885
+msgid "Copy failed"
+msgstr "複製失敗"
+
+#: fe.cpp:888
+msgid "Pair Bluetooth controllers in your desktop's settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox and Steam Deck controls over USB or Bluetooth."
+msgstr "請先在桌面環境的設定中配對藍牙控制器。使用 SDL2 時，遊戲支援透過 USB 或藍牙連接的 Switch Pro、Joy-Con、DualShock 4、DualSense、8BitDo、Xbox 控制器和 Steam Deck 的操作按鈕。"
+
+#: fe.cpp:891
+msgid "Found on this system"
+msgstr "已在本系統中找到"
+
+#: fe.cpp:891
+msgid "Not found: install SDL2 (libSDL2-2.0.so.0) for controllers"
+msgstr "找不到：請安裝 SDL2（libSDL2-2.0.so.0）以使用控制器"
+
+#: fe.cpp:893
+msgid "PLAYER 1"
+msgstr "玩家 1"
+
+#: fe.cpp:896
+msgid "Any connected controller"
+msgstr "任何已連接的控制器"
+
+#: fe.cpp:896 fe.cpp:899
+msgid "SELECTED"
+msgstr "已選擇"
+
+#: fe.cpp:896 fe.cpp:899
+msgid "USE"
+msgstr "使用"
+
+#: fe.cpp:901
+msgid "Connected"
+msgstr "已連接"
+
+#: fe.cpp:901
+msgid "No controller found. Connect or pair one."
+msgstr "找不到控制器。請連接或配對一個控制器。"
+
+#: fe.cpp:903
+msgid "LIVE TEST"
+msgstr "即時測試"
+
+#: fe.cpp:910
+msgid "R stick"
+msgstr "右搖桿"
+
+#: fe.cpp:910
+msgid "L stick"
+msgstr "左搖桿"
+
+#: fe.cpp:918
+msgid "HOME / GUIDE pressed"
+msgstr "已按下 HOME / GUIDE"
+
+#: fe.cpp:920
+msgid "BUTTON ICONS"
+msgstr "按鈕圖示"
+
+#: fe.cpp:927
+msgid "%s icons"
+msgstr "%s 圖示"
+
+#: fe.cpp:927
+msgid "Installed  (by %s)"
+msgstr "已安裝（作者：%s）"
+
+#: fe.cpp:928
+msgid "%s icons: not installed  (by %s, from GameBanana)"
+msgstr "%s 圖示：未安裝（作者：%s，來自 GameBanana）"
+
+#: fe.cpp:929
+msgid "Downloading..."
+msgstr "正在下載..."
+
+#: fe.cpp:930
+msgid "%s icons installed"
+msgstr "%s 圖示已安裝"
+
+#: fe.cpp:933
+msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
+msgstr "圖示包是來自 gamebanana.com 的社群模組，只有按下「取得」時才會下載。下次啟動遊戲時生效。"
+
+#: fe.cpp:934 ov.cpp:179
+msgid "STICKS"
+msgstr "搖桿"
+
+#: fe.cpp:936 ov.cpp:180
+msgid "RUMBLE"
+msgstr "震動"
+
+#: fe.cpp:939 fe.cpp:941
+msgid "Test rumble"
+msgstr "測試震動"
+
+#: fe.cpp:939 fe.cpp:941
+msgid "PULSE"
+msgstr "震動"
+
+#: fe.cpp:943 ov.cpp:181
+msgid "HOLD TO TOGGLE"
+msgstr "按一下保持"
+
+#: fe.cpp:945
+msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
+msgstr "開啟：按一下會保持按住該按鈕，再按一下放開。開啟選單（遊戲的暫停選單、地圖或對話框，或遊戲內選單）時會自動放開。"
+
+#: fe.cpp:946 ov.cpp:183
+msgid "AUTO-REPEAT"
+msgstr "連發"
+
+#: fe.cpp:949
+msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open (the game's pause menu, map or a dialog, or the in-game menu)."
+msgstr "開啟：按住時會反覆按下該按鈕，用於要求快速連按的提示。選單開啟時（遊戲的暫停選單、地圖或對話框，或遊戲內選單）停止連發。"
+
+#: fe.cpp:950
+msgid "GAME BUTTONS"
+msgstr "遊戲按鈕"
+
+#: fe.cpp:951
+msgid "Press SET, then the controller button that should do that action. A button does one thing: the action it did moves to the button the changed action leaves. Esc cancels. Applies in the game right away; the keyboard and the sticks are unchanged."
+msgstr "按「設定」，然後按下要執行該動作的控制器按鈕。一個按鈕只做一件事：被取代的動作會移到該動作原本的按鈕上。按 Esc 取消。立即在遊戲中生效；鍵盤和搖桿不受影響。"
+
+#: fe.cpp:959 fe.cpp:990
+msgid " or "
+msgstr " 或"
+
+#: fe.cpp:960
+msgid "press a controller button..."
+msgstr "請按下控制器按鈕..."
+
+#: fe.cpp:961
+msgid "no button"
+msgstr "無按鈕"
+
+#: fe.cpp:962 fe.cpp:991
+msgid "SET"
+msgstr "設定"
+
+#: fe.cpp:967
+msgid "Default buttons"
+msgstr "預設按鈕"
+
+#: fe.cpp:967 fe.cpp:983 fe.cpp:994
+msgid "RESET"
+msgstr "重設"
+
+#: fe.cpp:967
+msgid "Controller buttons reset to the defaults"
+msgstr "控制器按鈕已恢復預設"
+
+#: fe.cpp:968
+msgid "Match Xbox face letters (A bottom, B right)"
+msgstr "依 Xbox 面板字母排列（A 在下，B 在右）"
+
+#: fe.cpp:968 fe.cpp:1088
+msgid "APPLY"
+msgstr "套用"
+
+#: fe.cpp:972
+msgid "With buttons changed here the game's button icons show your buttons (the same drawing as Draw the button icons live)."
+msgstr "在這裡變更按鈕後，遊戲的按鈕圖示會顯示你的按鈕（與「即時繪製按鈕圖示」相同的繪製方式）。"
+
+#: fe.cpp:973
+msgid "MENUS"
+msgstr "選單"
+
+#: fe.cpp:975
+msgid "Navigate menus with a controller"
+msgstr "以控制器操作選單"
+
+#: fe.cpp:976
+msgid "Positions"
+msgstr "位置"
+
+#: fe.cpp:977
+msgid "Button prompts"
+msgstr "按鈕提示"
+
+#: fe.cpp:982
+msgid "Two actions share a button: pick a different one (not saved until each action has its own)"
+msgstr "兩個動作使用了同一個按鈕：請選擇另一個（在每個動作都有自己的按鈕之前不會儲存）"
+
+#: fe.cpp:983
+msgid "Reset menu buttons"
+msgstr "重設選單按鈕"
+
+#: fe.cpp:983
+msgid "Menu buttons reset"
+msgstr "選單按鈕已重設"
+
+#: fe.cpp:984
+msgid "Locked out? Hold + and - together for 3 seconds on any screen, or use the keyboard (arrows, Enter, Esc) or the mouse."
+msgstr "無法操作了嗎？在任何畫面同時按住 + 和 - 3 秒，或使用鍵盤（方向鍵、Enter、Esc）或滑鼠。"
+
+#: fe.cpp:985
+msgid "KEYBOARD AND MOUSE"
+msgstr "鍵盤和滑鼠"
+
+#: fe.cpp:986
+msgid "Press SET, then a key or a mouse button. A key does one thing: giving it to another action takes it from the old one. Esc cancels. Esc, Tab and the F keys keep their jobs. A mouse button set here does that instead of its free-aim job below."
+msgstr "按「設定」，然後按下一個按鍵或滑鼠按鍵。一個按鍵只做一件事：把它指派給另一個動作時，會從原本的動作中移除。按 Esc 取消。Esc、Tab 和 F 鍵維持原有功能。在這裡設定的滑鼠按鍵會執行該動作，不再執行下方的自由瞄準功能。"
+
+#: fe.cpp:990
+msgid "press a key or mouse button..."
+msgstr "請按下一個按鍵或滑鼠按鍵..."
+
+#: fe.cpp:994
+msgid "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)"
+msgstr "預設按鍵（WASD、X/空白鍵、Z、C、V、Shift、F、方向鍵）"
+
+#: fe.cpp:994
+msgid "Keyboard reset to the default keys"
+msgstr "鍵盤已恢復預設按鍵"
+
+#: fe.cpp:997 ov.cpp:199
+msgid "Screenshot"
+msgstr "螢幕截圖"
+
+#: fe.cpp:997
+msgid "F3 (F8 full resolution)"
+msgstr "F3（F8 為完整解析度）"
+
+#: fe.cpp:999 ov.cpp:199
+msgid "Record video"
+msgstr "錄製影片"
+
+#: fe.cpp:1001 ov.cpp:199
+msgid "F11 or Alt+Enter"
+msgstr "F11 或 Alt+Enter"
+
+#: fe.cpp:1001
+msgid "Fast forward"
+msgstr "快轉"
+
+#: fe.cpp:1001
+msgid "Quit"
+msgstr "結束"
+
+#: fe.cpp:1002
+msgid "Free aim (L)"
+msgstr "自由瞄準（L）"
+
+#: fe.cpp:1002
+msgid "Hold right mouse button, move the mouse"
+msgstr "按住滑鼠右鍵並移動滑鼠"
+
+#: fe.cpp:1002
+msgid "Shoot (Y)"
+msgstr "射擊（Y）"
+
+#: fe.cpp:1002
+msgid "Missiles (R)"
+msgstr "導彈（R）"
+
+#: fe.cpp:1007
+msgid "MODS & TEXTURE PACKS"
+msgstr "模組和材質包"
+
+#: fe.cpp:1007
+msgid "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. Changes apply on the next game start."
+msgstr "模組會取代遊戲檔案（RomFS）：材質包、模型、文字、聲音。兩個模組修改同一個檔案時，清單中較下方的優先。變更會在下次啟動遊戲時生效。"
+
+#: fe.cpp:1016 ov.cpp:162
+msgid "Seed"
+msgstr "種子"
+
+#: fe.cpp:1017
+msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's."
+msgstr "一次一個種子，在遊戲啟動時套用；遊戲內選單（遊戲）可以切換並重新啟動。每個種子都有自己的存檔檔案，與一般遊戲的存檔分開。"
+
+#: fe.cpp:1021
+msgid "INSTALLED"
+msgstr "已安裝"
+
+#: fe.cpp:1022
+msgid "Mods"
+msgstr "模組"
+
+#: fe.cpp:1022
+msgid "None installed yet."
+msgstr "還沒有安裝任何模組。"
+
+#: fe.cpp:1027
+msgid "Button icons: chosen under Controls"
+msgstr "按鈕圖示：在「操作」中選擇"
+
+#: fe.cpp:1028
+msgid "Portuguese text: applies with Display > Language > Portuguese"
+msgstr "葡萄牙文文字：在「顯示 > 語言 > 葡萄牙文」中生效"
+
+#: fe.cpp:1029
+msgid "%s   (%d files, %.1f MB)"
+msgstr "%s   （%d 個檔案，%.1f MB）"
+
+#: fe.cpp:1035
+msgid "SELECTED: %s"
+msgstr "已選擇：%s"
+
+#: fe.cpp:1036
+msgid "Move up (lower priority)"
+msgstr "上移（優先順序較低）"
+
+#: fe.cpp:1036
+msgid "UP"
+msgstr "上移"
+
+#: fe.cpp:1037
+msgid "Move down (higher priority)"
+msgstr "下移（優先順序較高）"
+
+#: fe.cpp:1037
+msgid "DOWN"
+msgstr "下移"
+
+#: fe.cpp:1038
+msgid "Remove (to the Recycle Bin)"
+msgstr "移除（移到資源回收筒）"
+
+#: fe.cpp:1038
+msgid "REMOVE"
+msgstr "移除"
+
+#: fe.cpp:1038
+msgid "Mod moved to the Recycle Bin"
+msgstr "模組已移到資源回收筒"
+
+#: fe.cpp:1043
+msgid "Add a .zip"
+msgstr "加入 .zip"
+
+#: fe.cpp:1043
+msgid "Choose a mod or texture pack (.zip)"
+msgstr "選擇模組或材質包（.zip）"
+
+#: fe.cpp:1044
+msgid "Extracting..."
+msgstr "正在解壓縮..."
+
+#: fe.cpp:1044 fe.cpp:1046
+msgid "Mod installed"
+msgstr "模組已安裝"
+
+#: fe.cpp:1045
+msgid "Add a folder"
+msgstr "加入資料夾"
+
+#: fe.cpp:1045
+msgid "Choose a mod folder (with romfs inside)"
+msgstr "選擇模組資料夾（其中包含 romfs）"
+
+#: fe.cpp:1047
+msgid "Open the mods folder"
+msgstr "開啟模組資料夾"
+
+#: fe.cpp:1048
+msgid "A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS. Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised."
+msgstr "模組是一個包含「romfs」的資料夾，結構與遊戲本身的 RomFS 相同。也能辨識 Atmosphere 結構的壓縮檔（atmosphere/contents/010093801237C000/romfs）。"
+
+#: fe.cpp:1061
+msgid "Couldn't open that file"
+msgstr "無法開啟該檔案"
+
+#: fe.cpp:1065
+msgid "That isn't a yuzu-style pipeline cache (vulkan.bin)"
+msgstr "這不是 yuzu 格式的管線快取（vulkan.bin）"
+
+#: fe.cpp:1066
+msgid "That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far"
+msgstr "該快取是格式 %u：目前只能讀取格式 5（yuzu，2021-2022）"
+
+#: fe.cpp:1070
+msgid "Couldn't write to the vulkan_native folder"
+msgstr "無法寫入 vulkan_native 資料夾"
+
+#: fe.cpp:1076
+msgid "Cache imported: Native Vulkan builds its pipelines at the next start"
+msgstr "快取已匯入：原生 Vulkan 會在下次啟動時建置這些管線"
+
+#: fe.cpp:1076
+msgid "Couldn't copy the cache"
+msgstr "無法複製快取"
+
+#: fe.cpp:1081
+msgid "Shaders, CPU, memory, diagnostics and recommendations."
+msgstr "著色器、CPU、記憶體、診斷和建議設定。"
+
+#: fe.cpp:1082
+msgid "RECOMMENDED FOR THIS PC"
+msgstr "建議給這台電腦的設定"
+
+#: fe.cpp:1086
+msgid " Also: docked, shaders saved as you play, 60 FPS loading screens."
+msgstr " 另外：TV 模式，邊玩邊儲存著色器，60 FPS 讀取畫面。"
+
+#: fe.cpp:1087
+msgid " Also: docked, shaders built before playing, 60 FPS loading screens."
+msgstr " 另外：TV 模式，遊玩前編譯著色器，60 FPS 讀取畫面。"
+
+#: fe.cpp:1088
+msgid "Apply the recommended settings"
+msgstr "套用建議設定"
+
+#: fe.cpp:1088
+msgid "Recommended settings applied"
+msgstr "已套用建議設定"
+
+#: fe.cpp:1091
+msgid "SHADERS"
+msgstr "著色器"
+
+#: fe.cpp:1092
+msgid "Native Vulkan comes with the game's pipelines listed, and builds them in the background at start. You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only the list is used, the shaders always come from your game files."
+msgstr "原生 Vulkan 內附遊戲管線的清單，並在啟動時於背景建置。你可以加入自己的 yuzu 管線快取（yuzu 著色器資料夾中《密特羅德 生存恐懼》的 vulkan.bin）：只會使用其中的清單，著色器一律來自你的遊戲檔案。"
+
+#: fe.cpp:1095
+msgid "Import a yuzu pipeline cache (vulkan.bin)"
+msgstr "匯入 yuzu 管線快取（vulkan.bin）"
+
+#: fe.cpp:1096
+msgid "Choose a yuzu pipeline cache (vulkan.bin)"
+msgstr "選擇 yuzu 管線快取（vulkan.bin）"
+
+#: fe.cpp:1096
+msgid "Pipeline cache"
+msgstr "管線快取"
+
+#: fe.cpp:1100
+msgid "MEMORY"
+msgstr "記憶體"
+
+#: fe.cpp:1102
+msgid "RECORDING (F7)"
+msgstr "錄影（F7）"
+
+#: fe.cpp:1104
+msgid "DIAGNOSTICS"
+msgstr "診斷"
+
+#: fe.cpp:1105
+msgid "START-UP"
+msgstr "啟動"
+
+#: fe.cpp:1107
+msgid "Start the game directly (skip this screen)"
+msgstr "直接啟動遊戲（略過此畫面）"
+
+#: fe.cpp:1109
+msgid "Hold Shift while starting the game to see this screen again."
+msgstr "啟動遊戲時按住 Shift 即可再次看到此畫面。"
+
+#: fe.cpp:1111
+msgid "Start the game with --launcher to see this screen again."
+msgstr "以 --launcher 啟動遊戲即可再次看到此畫面。"
+
+#: fe.cpp:1113
+msgid "FILES"
+msgstr "檔案"
+
+#: fe.cpp:1115
+msgid "Open the settings file in Notepad"
+msgstr "用記事本開啟設定檔"
+
+#: fe.cpp:1117
+msgid "Open the settings file in a text editor"
+msgstr "用文字編輯器開啟設定檔"
+
+#: fe.cpp:1120
+msgid "Open the setup log"
+msgstr "開啟安裝記錄檔"
+
+#: fe.cpp:1121
+msgid "Check game files and rebuild"
+msgstr "檢查遊戲檔案並重新建置"
+
+#: fe.cpp:1125
+msgid "Metroid Dread recompiled for PC. Metroid Dread is © Nintendo; this program contains none of its files and needs your own copy."
+msgstr "《密特羅德 生存恐懼》PC 重新編譯版。《密特羅德 生存恐懼》© Nintendo；本程式不包含其任何檔案，需要你自己的遊戲副本。"
+
+#: fe.cpp:1127
+msgid "Project lead: this Metroid Dread PC version, its testing and its direction."
+msgstr "專案負責人：這個《密特羅德 生存恐懼》PC 版本、它的測試和方向。"
+
+#: fe.cpp:1128
+msgid "AI pair programmer: runtime fixes and performance work, this front end and in-game menu, setup, the Linux build, testing and documentation."
+msgstr "AI 結對程式設計師：執行環境修正和效能改善、這個前端和遊戲內選單、安裝程式、Linux 版本、測試和文件。"
+
+#: fe.cpp:1129
+msgid "The static recompiler and runtime this build is made from (Apache-2.0). \"SwitchRecomp by MZ Labs\" credit and NOTICE kept."
+msgstr "建置本版本所用的靜態重新編譯器和執行環境（Apache-2.0）。保留了「SwitchRecomp by MZ Labs」署名和 NOTICE。"
+
+#: fe.cpp:1130
+msgid "Native Vulkan renderer: GPU front end, Maxwell to SPIR-V shader translation (GPL-3.0)."
+msgstr "原生 Vulkan 算繪器：GPU 前端，Maxwell 到 SPIR-V 的著色器轉換（GPL-3.0）。"
+
+#: fe.cpp:1131
+msgid "Button-icon mods: Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), downloaded from gamebanana.com when you choose them."
+msgstr "按鈕圖示模組：Switch to XBOX Layout（Krydar）、Switch to PS4 Layout（Nova77）、Switch to PS5 Layout（xSeRosiSx），在你選擇時從 gamebanana.com 下載。"
+
+#: fe.cpp:1132
+msgid "The PlayStation button art in those icon mods."
+msgstr "這些圖示模組中的 PlayStation 按鈕圖案。"
+
+#: fe.cpp:1133
+msgid "The program icon: Metroid icon created by Smashicons, flaticon.com/free-icons/metroid (Flaticon licence)."
+msgstr "程式圖示：Metroid 圖示由 Smashicons 製作，flaticon.com/free-icons/metroid（Flaticon 授權）。"
+
+#: fe.cpp:1134
+msgid "Brazilian Portuguese fan translation (jumpmanclubbrasil.com.br), which you add under Display > Language: MrVtR (Vitor Ribeiro), translator, romhacker and proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader."
+msgstr "巴西葡萄牙文粉絲翻譯（jumpmanclubbrasil.com.br），可在「顯示 > 語言」中加入：MrVtR（Vitor Ribeiro），翻譯、ROM 修改和校對；CaninosVermelhos（Philipe Rodrigues）、Davi Prado 和 hhgo cb，翻譯；EsaanAlencar，校對。"
+
+#: fe.cpp:1135
+msgid "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."
+msgstr "Randovania 種子所需的 2.1.0 執行檔修補定義，為本版本重新編譯（GPL-3.0；github.com/randovania/open-dread-rando）。"
+
+#: fe.cpp:1136
+msgid "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."
+msgstr "60 FPS 過場動畫、21:9 超寬螢幕和其他 Dread 修補（github.com/theboy181/switch-ptchtxt-mods）；21:9 由 Nikorasu081 委託製作。"
+
+#: fe.cpp:1137
+msgid "This interface (MIT)."
+msgstr "本介面（MIT）。"
+
+#: fe.cpp:1138
+msgid "Controller support (zlib licence)."
+msgstr "控制器支援（zlib 授權）。"
+
+#: fe.cpp:1139
+msgid "Fast game-data decompression (zlib licence)."
+msgstr "快速解壓縮遊戲資料（zlib 授權）。"
+
+#: fe.cpp:1140
+msgid "VP9 video playback (BSD)."
+msgstr "VP9 影片播放（BSD）。"
+
+#: fe.cpp:1141
+msgid "H.264 video decoding (BSD)."
+msgstr "H.264 影片解碼（BSD）。"
+
+#: fe.cpp:1142
+msgid "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."
+msgstr "安裝程式優先使用的隨附編譯器（Apache-2.0，附 LLVM 例外）。"
+
+#: fe.cpp:1143
+msgid "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."
+msgstr "安裝程式的備用 GCC 編譯器，以及執行安裝程式的 Python（GPL / 附執行階段例外的 LGPL、ZPL、PSF）。"
+
+#: fe.cpp:1144
+msgid "Public documentation of the Switch audio renderer and services, used as reference."
+msgstr "Switch 音訊算繪器和服務的公開文件，作為參考。"
+
+#: fe.cpp:1147
+msgid "LICENCES"
+msgstr "授權條款"
+
+#: fe.cpp:1147
+msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
+msgstr "完整的授權條款文字在遊戲旁邊的 licenses 資料夾中。以原生 Vulkan 算繪器建置時，執行環境採用 GPL-3.0；其原始碼隨發佈版本公開。"
+
+#: fe.cpp:1148
+msgid "Open the licenses folder"
+msgstr "開啟 licenses 資料夾"
+
+#: fe.cpp:1174
+msgid "Game version 2.1.0"
+msgstr "遊戲版本 2.1.0"
+
+#: fe.cpp:1214 ov.cpp:244
+msgid "Select"
+msgstr "選擇"
+
+#: fe.cpp:1214
+msgid "Change"
+msgstr "變更"
+
+#: fe.cpp:1216 ov.cpp:246
+msgid "Page"
+msgstr "翻頁"
+
+#: fe.cpp:1218
+msgid "Scroll"
+msgstr "捲動"
+
+#: fe.cpp:1219
+msgid "Play"
+msgstr "開始遊戲"
+
+#: fe.cpp:1221
+msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
+msgstr "方向鍵：移動   Enter：選擇   左 / 右：變更   Esc：返回   F11：全螢幕"
+
+#: fe.cpp:1250
+msgid "Menu buttons reset to the defaults"
+msgstr "選單按鈕已恢復預設"
+
+#: fe.cpp:1500 fe.cpp:1644
+msgid "%s is reserved: pick another key"
+msgstr "%s 是保留按鍵：請選擇其他按鍵"
+
+#: fe.cpp:1643
+msgid "This key can't be used: pick another key"
+msgstr "這個按鍵無法使用：請選擇其他按鍵"
+
+#: ov.cpp:83
+msgid "HELP"
+msgstr "說明"
+
+#: ov.cpp:100 ov.cpp:162
+msgid "NEXT START"
+msgstr "下次啟動"
+
+#: ov.cpp:145
+msgid "AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."
+msgstr "AMD 顯示卡：OpenGL（以及 Vulkan 輸出）在許多電腦上會在 AMD 驅動程式中當機。建議使用原生 Vulkan。"
+
+#: ov.cpp:164
+msgid "Restart the game now to use it"
+msgstr "立即重新啟動遊戲以使用"
+
+#: ov.cpp:165
+msgid "Progress since the last save is lost. Each seed plays on its own save files."
+msgstr "上次存檔之後的進度會遺失。每個種子都使用自己的存檔檔案。"
+
+#: ov.cpp:166
+msgid "Playing without a Randovania seed (normal save files)."
+msgstr "未使用 Randovania 種子（一般存檔檔案）。"
+
+#: ov.cpp:166
+msgid "Playing seed %s on its own save files."
+msgstr "正在以種子 %s 遊玩，使用其自己的存檔檔案。"
+
+#: ov.cpp:169
+msgid "SCAN"
+msgstr "掃描"
+
+#: ov.cpp:171
+msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
+msgstr "「掃描」會把 amiibo 放到讀取器上；遊戲要求 amiibo 時會讀取它。"
+
+#: ov.cpp:172
+msgid "Put amiibo dumps (.bin) in %s"
+msgstr "請將 amiibo 傾印檔（.bin）放到 %s"
+
+#: ov.cpp:173
+msgid "STARTUP"
+msgstr "啟動"
+
+#: ov.cpp:174
+msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
+msgstr "下次啟動會直接進入遊戲。關閉此項即可再次看到「開始遊戲」畫面（更新、重新建置、所有設定）。"
+
+#: ov.cpp:175
+msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
+msgstr "下次啟動會開啟「開始遊戲」畫面（更新、重新建置、所有設定）。"
+
+#: ov.cpp:182
+msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
+msgstr "開啟：按一下會保持按住該按鈕，再按一下放開。開啟選單時會自動放開。"
+
+#: ov.cpp:184
+msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
+msgstr "開啟：按住時會反覆按下該按鈕，用於要求快速連按的提示。選單開啟時停止連發。"
+
+#: ov.cpp:186
+msgid "MOUSE"
+msgstr "滑鼠"
+
+#: ov.cpp:187
+msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
+msgstr "控制器按鈕、鍵盤按鍵、滑鼠按鍵和選單操作在「開始遊戲」畫面的「操作」頁面中設定。"
+
+#: ov.cpp:191
+msgid "CHEAT FILES"
+msgstr "金手指檔案"
+
+#: ov.cpp:195
+msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
+msgstr "還沒有金手指。請在「開始遊戲」畫面的「金手指」頁面加入金手指檔案（Atmosphere 或 Yuzu 的 .txt）。"
+
+#: ov.cpp:196
+msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
+msgstr "金手指立即生效。金手指檔案在「開始遊戲」畫面的「金手指」頁面加入。"
+
+#: ov.cpp:198
+msgid "KEYS"
+msgstr "按鍵"
+
+#: ov.cpp:199
+msgid "F3 (F8: full resolution PNG)"
+msgstr "F3（F8：完整解析度 PNG）"
+
+#: ov.cpp:200
+msgid "Fast forward (if on)"
+msgstr "快轉（若已開啟）"
+
+#: ov.cpp:200
+msgid "Tab, or L3 + R3"
+msgstr "Tab，或 L3 + R3"
+
+#: ov.cpp:200
+msgid "Menu / quit"
+msgstr "選單 / 結束"
+
+#: ov.cpp:200
+msgid "Esc (quit: QUIT below)"
+msgstr "Esc（結束：下方的「結束遊戲」）"
+
+#: ov.cpp:200
+msgid "Move / aim"
+msgstr "移動 / 瞄準"
+
+#: ov.cpp:202
+msgid "Controller"
+msgstr "控制器"
+
+#: ov.cpp:202
+msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
+msgstr "上 / 下選擇行，左 / 右變更數值，ZL / ZR 翻頁，L / R 切換分頁，+ 返回遊戲"
+
+#: ov.cpp:204
+msgid "ABOUT"
+msgstr "關於"
+
+#: ov.cpp:204
+msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL2. Full credits on the Play screen."
+msgstr "《密特羅德 生存恐懼》PC 重新編譯版。SwitchRecomp by MZ Labs；原生 Vulkan 來自 ScarletNX；60 FPS 過場動畫來自 theboy181；Dear ImGui；SDL2。完整的製作人員名單在「開始遊戲」畫面。"
+
+#: ov.cpp:220 ov.cpp:221
+msgid "MENU"
+msgstr "選單"
+
+#: ov.cpp:239
+msgid "RETURN TO GAME"
+msgstr "返回遊戲"
+
+#: ov.cpp:241
+msgid "QUIT: SURE?"
+msgstr "確定結束？"
+
+#: ov.cpp:241
+msgid "QUIT GAME"
+msgstr "結束遊戲"
+
+#: ov.cpp:244
+msgid "Return to game"
+msgstr "返回遊戲"
+
+#: ov.cpp:248
+msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
+msgstr "方向鍵、Enter、左 / 右、PgUp / PgDn 切換分頁，Esc 返回遊戲"
+
+#: ov.cpp:259
+msgid "Keep these display settings?"
+msgstr "要保留這些顯示設定嗎？"
+
+#: ov.cpp:260
+msgid "They change back in %d s unless you keep them."
+msgstr "若不保留，它們將在 %d 秒後還原。"
+
+#: ov.cpp:262
+msgid "KEEP"
+msgstr "保留"
+
+#: ov.cpp:264
+msgid "REVERT"
+msgstr "還原"
+
+#: cheats.c:16
+msgid "Infinite HP"
+msgstr "無限生命"
+
+#: cheats.c:16
+msgid "Samus's energy never goes down; the HUD shows an infinity sign for it."
+msgstr "薩姆斯的能量永不減少；HUD 會為它顯示無限大符號。"
+
+#: cheats.c:17
+msgid "Infinite ammo"
+msgstr "無限彈藥"
+
+#: cheats.c:17
+msgid "Missiles and power bombs never go down; the HUD shows an infinity sign for them."
+msgstr "導彈和重磅炸彈永不減少；HUD 會為它們顯示無限大符號。"
+
+#: cheats.c:18
+msgid "E.M.M.I. counter always succeeds"
+msgstr "E.M.M.I. 反擊必定成功"
+
+#: cheats.c:18
+msgid "An E.M.M.I. that catches Samus always lets her break free."
+msgstr "E.M.M.I. 抓住薩姆斯時，她一定能掙脫。"
+
+#: cheats.c:19
+msgid "Infinite Aeion"
+msgstr "無限艾翁"
+
+#: cheats.c:19
+msgid "Phantom Cloak, Pulse Radar and Flash Shift never drain the Aeion gauge."
+msgstr "幻影斗篷、脈衝雷達和閃光轉移永不消耗艾翁量表。"
+
+#: cheats.c:20
+msgid "Free camera"
+msgstr "自由鏡頭"
+
+#: cheats.c:20
+msgid "The right stick moves the camera around (hold L3 and push up or down to move it closer or farther). Samus still plays as usual. Turn it off to bring the camera back."
+msgstr "右搖桿可以四處移動鏡頭（按住 L3 並向上或向下推可拉近或拉遠）。薩姆斯仍可正常操作。關閉即可讓鏡頭復位。"
+
+#: cheats.c:22
+msgid "Moon jump"
+msgstr "月球跳躍"
+
+#: cheats.c:22
+msgid "Hold the jump button and Samus keeps rising."
+msgstr "按住跳躍鍵，薩姆斯就會一直上升。"
+

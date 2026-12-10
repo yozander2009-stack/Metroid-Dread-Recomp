@@ -2,68 +2,12 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8\n"
 
-#: ui.cpp:40
-msgid "English"
-msgstr ""
-
-#: ui.cpp:40
-msgid "Français"
-msgstr ""
-
-#: ui.cpp:40
-msgid "Deutsch"
-msgstr ""
-
-#: ui.cpp:40
-msgid "Italiano"
-msgstr ""
-
-#: ui.cpp:41
-msgid "Español"
-msgstr ""
-
-#: ui.cpp:41
-msgid "Español (Latinoamérica)"
-msgstr ""
-
-#: ui.cpp:42
-msgid "Nederlands"
-msgstr ""
-
-#: ui.cpp:42
-msgid "Português (Brasil)"
-msgstr ""
-
 #: ui.cpp:45
 msgid "Chinese (Simplified)"
 msgstr ""
 
 #: ui.cpp:46
 msgid "Chinese (Traditional)"
-msgstr ""
-
-#: ui.cpp:90
-msgid "JP"
-msgstr ""
-
-#: ui.cpp:90
-msgid "KR"
-msgstr ""
-
-#: ui.cpp:90
-msgid "SC"
-msgstr ""
-
-#: ui.cpp:90
-msgid "TC"
-msgstr ""
-
-#: ui.cpp:95
-msgid "NotoSansCJK"
-msgstr ""
-
-#: ui.cpp:96
-msgid "NotoSans"
 msgstr ""
 
 #: ui.cpp:213
@@ -454,22 +398,6 @@ msgstr ""
 msgid "60 FPS (console)"
 msgstr ""
 
-#: ui.cpp:809
-msgid "90 FPS"
-msgstr ""
-
-#: ui.cpp:809
-msgid "120 FPS"
-msgstr ""
-
-#: ui.cpp:809
-msgid "144 FPS"
-msgstr ""
-
-#: ui.cpp:809
-msgid "240 FPS"
-msgstr ""
-
 #: ui.cpp:809 fe.cpp:519
 msgid "Unlimited"
 msgstr ""
@@ -819,18 +747,6 @@ msgid "Memory the game sees"
 msgstr ""
 
 #: ui.cpp:873
-msgid "4 GB"
-msgstr ""
-
-#: ui.cpp:873
-msgid "6 GB"
-msgstr ""
-
-#: ui.cpp:873
-msgid "8 GB"
-msgstr ""
-
-#: ui.cpp:873
 msgid "Larger values only help heavily modded games."
 msgstr ""
 
@@ -900,22 +816,6 @@ msgstr ""
 
 #: ui.cpp:882
 msgid "The game starts in the file you saved last, without the title or a menu."
-msgstr ""
-
-#: ui.cpp:889
-msgid " (US)"
-msgstr ""
-
-#: ui.cpp:889
-msgid " (UK)"
-msgstr ""
-
-#: ui.cpp:889
-msgid " (France)"
-msgstr ""
-
-#: ui.cpp:889
-msgid " (Canada)"
 msgstr ""
 
 #: ui.cpp:890
@@ -1012,14 +912,6 @@ msgstr ""
 
 #: fe.cpp:242
 msgid "Resolution %s, %s, picture %s, anisotropic filtering %s×%s, %s, fullscreen."
-msgstr ""
-
-#: fe.cpp:243 fe.cpp:519
-msgid "60 FPS"
-msgstr ""
-
-#: fe.cpp:243 fe.cpp:519
-msgid " FPS"
 msgstr ""
 
 #: fe.cpp:244
@@ -1292,10 +1184,6 @@ msgstr ""
 
 #: fe.cpp:505
 msgid "READY"
-msgstr ""
-
-#: fe.cpp:517
-msgid " + DLAA"
 msgstr ""
 
 #: fe.cpp:521 fe.cpp:611 ov.cpp:143
@@ -2502,32 +2390,12 @@ msgstr ""
 msgid "Menu buttons reset to the defaults"
 msgstr ""
 
-#: fe.cpp:1475 fe.cpp:1739
-msgid "The next start of the AMD test tests Native Vulkan again."
-msgstr ""
-
-#: fe.cpp:1475 fe.cpp:1739
-msgid "Please start the AMD test once more: the next run tests OpenGL."
-msgstr ""
-
 #: fe.cpp:1500 fe.cpp:1644
 msgid "%s is reserved: pick another key"
 msgstr ""
 
-#: fe.cpp:1512
-msgid "Setup is still running. Stop it? (You can continue it later.)"
-msgstr ""
-
-#: fe.cpp:1534
-msgid "Direct3D 11 is not available: the Play screen can't open. The game will start directly."
-msgstr ""
-
 #: fe.cpp:1643
 msgid "This key can't be used: pick another key"
-msgstr ""
-
-#: fe.cpp:1766
-msgid "#version 150"
 msgstr ""
 
 #: ov.cpp:83

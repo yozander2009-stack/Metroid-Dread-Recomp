@@ -986,7 +986,7 @@ std::string choice_label(const Opt& o, int i) {
     if (!strcmp(o.key, "language")) {   // each language by its own name, so a player who can't read the current one finds theirs
         int g = atoi(v); UiLang l = lang_from_game(g); std::string n = lang_native_name(l);
         if (g == 1) return n + " (US)"; if (g == 12) return n + " (UK)"; if (g == 2) return n + " (France)"; if (g == 13) return n + " (Canada)";
-        if (g == 5) return n + " (EspaÃ±" "a)"; if (g == 9) return n + " â " + T("fan translation");
+        if (g == 5) return n + " (Espa\xC3\xB1" "a)"; if (g == 9) return n + " \xE2\x80\x94 " + T("fan translation");
         return n;
     }
     if (!strcmp(o.key, "ui_language") && strcmp(v, "auto")) { for (int l = 0; l < LANG_COUNT; l++) if (!strcmp(v, lang_code((UiLang)l))) return lang_native_name((UiLang)l); }

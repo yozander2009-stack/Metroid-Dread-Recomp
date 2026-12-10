@@ -149,7 +149,7 @@ def catalog():
     if os.path.exists(ig):
         for l in open(ig, encoding='utf-8'):
             l = l.rstrip('\n')
-            if l and not l.startswith('#'): ignore.add(po_unquote(l))
+            if l and not (l == '#' or l.startswith('# ')): ignore.add(po_unquote(l))
     ids = []; refs = {}
     for p in SOURCES:
         for s, line in literals(p):
@@ -160,7 +160,7 @@ def catalog():
 
 
 def specs(s):
-    return re.findall(r'%[-+ #0]*\d*(?:\.\d+)?(?:ll|l|h|z)?[a-zA-Z%]', s)
+    return re.findall(r'%[-+#0]*\d*(?:\.\d+)?(?:ll|l|h|z)?[a-zA-Z%]', s)
 
 
 def cmd_extract():

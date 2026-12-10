@@ -145,3 +145,36 @@ Spanish (Latin America)
  (patches game code: that part does nothing)
  (its code patch runs as a built-in game patch)
 built-in: 
+English
+Français
+Deutsch
+Italiano
+Español
+Español (Latinoamérica)
+Nederlands
+Português (Brasil)
+JP
+KR
+SC
+TC
+NotoSansCJK
+NotoSans
+ (US)
+ (UK)
+ (France)
+ (Canada)
+ (España)
+60 FPS
+90 FPS
+120 FPS
+144 FPS
+240 FPS
+ FPS
+ + DLAA
+4 GB
+6 GB
+8 GB
+The next start of the AMD test tests Native Vulkan again.
+Please start the AMD test once more: the next run tests OpenGL.
+Setup is still running. Stop it? (You can continue it later.)
+Direct3D 11 is not available: the Play screen can't open. The game will start directly.
