@@ -1,0 +1,2609 @@
+# ko translation of the Metroid Dread PC Play screen and in-game menu.
+# Drafted with the game's own terms (romfs/system/localization); corrections are welcome.
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+
+#: ui.cpp:45
+msgid "Chinese (Simplified)"
+msgstr "중국어(간체)"
+
+#: ui.cpp:46
+msgid "Chinese (Traditional)"
+msgstr "중국어(번체)"
+
+#: ui.cpp:213
+msgid "Confirm"
+msgstr "확인"
+
+#: ui.cpp:213 fe.cpp:1214
+msgid "Back"
+msgstr "뒤로"
+
+#: ui.cpp:213
+msgid "Previous page"
+msgstr "이전 페이지"
+
+#: ui.cpp:213
+msgid "Next page"
+msgstr "다음 페이지"
+
+#: ui.cpp:213
+msgid "Play / home"
+msgstr "플레이 / 홈"
+
+#: ui.cpp:215
+msgid "Right face button"
+msgstr "오른쪽 버튼"
+
+#: ui.cpp:215
+msgid "Bottom face button"
+msgstr "아래쪽 버튼"
+
+#: ui.cpp:215
+msgid "Top face button"
+msgstr "위쪽 버튼"
+
+#: ui.cpp:215
+msgid "Left face button"
+msgstr "왼쪽 버튼"
+
+#: ui.cpp:216 ui.cpp:420
+msgid "Left stick click"
+msgstr "왼쪽 스틱 누르기"
+
+#: ui.cpp:216 ui.cpp:420
+msgid "Right stick click"
+msgstr "오른쪽 스틱 누르기"
+
+#: ui.cpp:216
+msgid "Left shoulder"
+msgstr "왼쪽 숄더"
+
+#: ui.cpp:216
+msgid "Right shoulder"
+msgstr "오른쪽 숄더"
+
+#: ui.cpp:216
+msgid "Left trigger"
+msgstr "왼쪽 트리거"
+
+#: ui.cpp:216
+msgid "Right trigger"
+msgstr "오른쪽 트리거"
+
+#: ui.cpp:217
+msgid "Start / +"
+msgstr "시작 / +"
+
+#: ui.cpp:217
+msgid "Back / -"
+msgstr "뒤로 / -"
+
+#: ui.cpp:217
+msgid "D-pad left"
+msgstr "방향 버튼 왼쪽"
+
+#: ui.cpp:217 fe.cpp:781
+msgid "D-pad up"
+msgstr "방향 버튼 위"
+
+#: ui.cpp:217
+msgid "D-pad right"
+msgstr "방향 버튼 오른쪽"
+
+#: ui.cpp:217 fe.cpp:781
+msgid "D-pad down"
+msgstr "방향 버튼 아래"
+
+#: ui.cpp:389
+msgid "RECOMPILED FOR PC"
+msgstr "PC용 리컴파일판"
+
+#: ui.cpp:419
+msgid "B (jump)"
+msgstr "B(점프)"
+
+#: ui.cpp:419
+msgid "Y (shoot)"
+msgstr "Y(사격)"
+
+#: ui.cpp:419
+msgid "L (free aim)"
+msgstr "L(프리 에임)"
+
+#: ui.cpp:419
+msgid "R (missiles)"
+msgstr "R(미사일)"
+
+#: ui.cpp:605
+msgid "ON"
+msgstr "켜기"
+
+#: ui.cpp:605
+msgid "OFF"
+msgstr "끄기"
+
+#: ui.cpp:652
+msgid "SELECT"
+msgstr "선택"
+
+#: ui.cpp:757
+msgid "Docked (TV) mode"
+msgstr "TV 모드"
+
+#: ui.cpp:757
+msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
+msgstr "TV 모드: 게임을 1600×900으로 렌더링합니다. 휴대 모드: 1280×720."
+
+#: ui.cpp:758 fe.cpp:1001 ov.cpp:199
+msgid "Fullscreen"
+msgstr "전체 화면"
+
+#: ui.cpp:758
+msgid "F11 or Alt+Enter also switches it."
+msgstr "F11 또는 Alt+Enter로도 전환할 수 있습니다."
+
+#: ui.cpp:759
+msgid "Picture shape"
+msgstr "화면 비율"
+
+#: ui.cpp:759
+msgid "21:9 ultrawide"
+msgstr "21:9 울트라와이드"
+
+#: ui.cpp:759
+msgid "32:9 super-ultrawide"
+msgstr "32:9 슈퍼 울트라와이드"
+
+#: ui.cpp:760
+msgid "21:9 is theboy181's patch (commissioned by Nikorasu081); 16:10 uses the same spot for 1440×900 (Steam Deck, 1920×1200). They need Docked mode and may cut off a little in some menus. 21:9 and 32:9 show more to the sides (Hor+), never a stretched or cropped picture; past a room's edge the game draws nothing, so the extra width can show black there."
+msgstr "21:9는 theboy181의 패치입니다(Nikorasu081의 의뢰로 제작). 16:10은 같은 위치를 1440×900으로 바꿉니다(Steam Deck, 1920×1200). 둘 다 TV 모드가 필요하며, 일부 메뉴에서는 가장자리가 조금 잘릴 수 있습니다. 21:9와 32:9는 좌우를 더 넓게 보여 주며(Hor+), 화면이 늘어나거나 잘리지 않습니다. 방의 가장자리 너머는 게임이 그리지 않으므로, 넓어진 부분이 검게 보일 수 있습니다."
+
+#: ui.cpp:763
+msgid "Story videos at 16:9"
+msgstr "스토리 영상을 16:9로 표시"
+
+#: ui.cpp:764
+msgid "With a 21:9, 32:9 or 16:10 picture the prologue, flashback and ending videos keep their 16:9 shape, with black bars. Off: they fill the screen and lose their top and bottom (the sides at 16:10)."
+msgstr "21:9, 32:9, 16:10 화면에서 프롤로그, 회상, 엔딩 영상을 16:9 비율 그대로 검은 띠와 함께 보여 줍니다. 끄면: 영상이 화면을 가득 채우고 위아래(16:10에서는 좌우)가 잘립니다."
+
+#: ui.cpp:766
+msgid "Language"
+msgstr "언어"
+
+#: ui.cpp:769
+msgid "Menu language"
+msgstr "메뉴 언어"
+
+#: ui.cpp:769
+msgid "Same as the game"
+msgstr "게임과 같음"
+
+#: ui.cpp:772
+msgid "The language of the Play screen and the in-game menu (F1). Chinese, Japanese and Korean need a font for them on this PC (Windows has them; on Linux, Noto Sans CJK); without one the menus stay in English."
+msgstr "플레이 화면과 게임 내 메뉴(F1)의 언어입니다. 중국어, 일본어, 한국어는 이 PC에 해당 글꼴이 있어야 합니다(Windows에는 기본으로 있으며, Linux에서는 Noto Sans CJK). 글꼴이 없으면 메뉴는 영어로 표시됩니다."
+
+#: ui.cpp:775 fe.cpp:184
+msgid "Internal resolution"
+msgstr "내부 해상도"
+
+#: ui.cpp:776
+msgid "The game's 3D resolution. Above your screen's size it is averaged down (smoother edges, no shimmer)."
+msgstr "게임의 3D 해상도입니다. 화면 크기를 넘는 부분은 평균을 내어 축소됩니다(가장자리가 매끄럽고 깜빡임이 없습니다)."
+
+#: ui.cpp:777
+msgid "Renderer"
+msgstr "렌더러"
+
+#: ui.cpp:779 fe.cpp:516
+msgid "Vulkan output"
+msgstr "Vulkan 출력"
+
+#: ui.cpp:781 fe.cpp:516 fe.cpp:1459
+msgid "Native Vulkan"
+msgstr "네이티브 Vulkan"
+
+#: ui.cpp:782
+msgid "Native Vulkan: ScarletNX's Vulkan renderer draws everything; smoothest at high frame rates. OpenGL: best on older graphics cards (Native Vulkan builds its shaders the first time it sees them). Vulkan output: OpenGL draws, Vulkan presents."
+msgstr "네이티브 Vulkan: ScarletNX의 Vulkan 렌더러가 모든 것을 그립니다. 높은 프레임 레이트에서 가장 부드럽습니다. OpenGL: 오래된 그래픽 카드에 가장 적합합니다(네이티브 Vulkan은 셰이더를 처음 만날 때 만듭니다). Vulkan 출력: OpenGL이 그리고 Vulkan이 표시합니다."
+
+#: ui.cpp:784
+msgid "Anti-aliasing (FXAA)"
+msgstr "안티에일리어싱(FXAA)"
+
+#: ui.cpp:784
+msgid "Smooths jagged edges on the final picture. Not needed above 1× resolution."
+msgstr "최종 화면의 계단 현상을 부드럽게 합니다. 1×보다 높은 해상도에서는 필요하지 않습니다."
+
+#: ui.cpp:785
+msgid "Temporal anti-aliasing (TAA)"
+msgstr "템포럴 안티에일리어싱(TAA)"
+
+#: ui.cpp:785
+msgid "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA runs."
+msgstr "이전 프레임을 사용해 가장자리와 깜빡임을 부드럽게 합니다. OpenGL과 네이티브 Vulkan. DLAA를 사용하는 동안에는 쓰이지 않습니다."
+
+#: ui.cpp:786
+msgid "Ambient occlusion (XeGTAO)"
+msgstr "앰비언트 오클루전(XeGTAO)"
+
+#: ui.cpp:786 ui.cpp:788 ui.cpp:790
+msgid "Off"
+msgstr "끄기"
+
+#: ui.cpp:786 ui.cpp:788
+msgid "Low"
+msgstr "낮음"
+
+#: ui.cpp:786 ui.cpp:788
+msgid "Medium"
+msgstr "중간"
+
+#: ui.cpp:786 ui.cpp:788
+msgid "High"
+msgstr "높음"
+
+#: ui.cpp:787
+msgid "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL, and Native Vulkan after a restart."
+msgstr "Intel XeGTAO: 모서리, 틈, 물체가 맞닿는 곳에 부드러운 그림자를 넣습니다. OpenGL, 그리고 재시작 후의 네이티브 Vulkan."
+
+#: ui.cpp:788
+msgid "Sharpening"
+msgstr "선명화"
+
+#: ui.cpp:788
+msgid "Maximum"
+msgstr "최대"
+
+#: ui.cpp:789
+msgid "Sharpens the final picture. Helps when the game looks soft, most at 1× resolution."
+msgstr "최종 화면을 선명하게 합니다. 게임이 흐릿해 보일 때 도움이 되며, 1× 해상도에서 가장 효과가 큽니다."
+
+#: ui.cpp:790
+msgid "Colour filter"
+msgstr "색상 필터"
+
+#: ui.cpp:790
+msgid "Protanopia (red-blind)"
+msgstr "적색맹(Protanopia)"
+
+#: ui.cpp:790
+msgid "Deuteranopia (green-blind)"
+msgstr "녹색맹(Deuteranopia)"
+
+#: ui.cpp:790
+msgid "Tritanopia (blue-blind)"
+msgstr "청색맹(Tritanopia)"
+
+#: ui.cpp:791
+msgid "Shifts the colours your eyes confuse toward ones they tell apart. The game's picture only: menus stay as they are."
+msgstr "눈이 헷갈리는 색을 구별할 수 있는 색으로 옮깁니다. 게임 화면에만 적용되며 메뉴는 그대로입니다."
+
+#: ui.cpp:792
+msgid "Brightness"
+msgstr "밝기"
+
+#: ui.cpp:792
+msgid "100 is the game as drawn. Higher lifts dark areas; black and white stay as they are."
+msgstr "100이 게임 본래의 화면입니다. 높이면 어두운 부분이 밝아지고, 검은색과 흰색은 그대로입니다."
+
+#: ui.cpp:793
+msgid "Contrast"
+msgstr "대비"
+
+#: ui.cpp:793
+msgid "100 is the game as drawn. Black and white stay as they are."
+msgstr "100이 게임 본래의 화면입니다. 검은색과 흰색은 그대로입니다."
+
+#: ui.cpp:794
+msgid "Flash damping"
+msgstr "섬광 완화"
+
+#: ui.cpp:794
+msgid "Limits full-screen flashes and sudden bright scenes: the picture brightens gradually. Small lights and shots stay as they are."
+msgstr "화면 전체의 섬광과 갑자기 밝아지는 장면을 억제해 화면이 서서히 밝아집니다. 작은 빛과 사격은 그대로입니다."
+
+#: ui.cpp:795
+msgid "Anisotropic filtering"
+msgstr "비등방성 필터링"
+
+#: ui.cpp:795
+msgid "Game default"
+msgstr "게임 기본값"
+
+#: ui.cpp:796
+msgid "Sharper floors and walls at an angle."
+msgstr "비스듬히 보이는 바닥과 벽이 더 선명해집니다."
+
+#: ui.cpp:797
+msgid "Shadows"
+msgstr "그림자"
+
+#: ui.cpp:798
+msgid "Shadow resolution"
+msgstr "그림자 해상도"
+
+#: ui.cpp:798 ui.cpp:800
+msgid "Game"
+msgstr "게임"
+
+#: ui.cpp:799
+msgid "Sharper shadow edges. On top of the resolution scale; 4× needs a strong graphics card."
+msgstr "그림자 가장자리가 더 선명해집니다. 해상도 배율에 추가로 적용되며, 4×에는 성능이 좋은 그래픽 카드가 필요합니다."
+
+#: ui.cpp:800
+msgid "Bloom and lens flares"
+msgstr "블룸과 렌즈 플레어"
+
+#: ui.cpp:800
+msgid "Smooth"
+msgstr "부드럽게"
+
+#: ui.cpp:801
+msgid "Smooth keeps the game's soft glow but spreads it over the screen with a cubic filter: no blocky steps at 2× resolution and above. Off removes the glow."
+msgstr "'부드럽게'는 게임의 부드러운 빛을 유지하면서 큐빅 필터로 화면에 퍼뜨립니다. 2× 이상의 해상도에서도 계단 모양이 생기지 않습니다. '끄기'는 빛을 없앱니다."
+
+#: ui.cpp:802
+msgid "Dynamic resolution"
+msgstr "동적 해상도"
+
+#: ui.cpp:802
+msgid "Lowers the resolution when the graphics card can't keep up."
+msgstr "그래픽 카드가 따라가지 못할 때 해상도를 낮춥니다."
+
+#: ui.cpp:803
+msgid "Lowest dynamic resolution"
+msgstr "동적 해상도 최저값"
+
+#: ui.cpp:804
+msgid "Game's own dynamic resolution"
+msgstr "게임 자체의 동적 해상도"
+
+#: ui.cpp:804
+msgid "Let the game lower its own resolution like on the console."
+msgstr "본체에서처럼 게임이 스스로 해상도를 낮추게 합니다."
+
+#: ui.cpp:805
+msgid "HDR output (experimental)"
+msgstr "HDR 출력(실험적)"
+
+#: ui.cpp:805
+msgid "Native Vulkan only, with \"Use HDR\" on in Windows display settings."
+msgstr "네이티브 Vulkan 전용이며, Windows 디스플레이 설정에서 'HDR 사용'을 켜야 합니다."
+
+#: ui.cpp:806
+msgid "HDR paper white (nits)"
+msgstr "HDR 기준 흰색(니트)"
+
+#: ui.cpp:807
+msgid "NVIDIA DLAA"
+msgstr "NVIDIA DLAA"
+
+#: ui.cpp:807
+msgid "OpenGL or Native Vulkan, RTX cards. The Play screen's Graphics page downloads NVIDIA's DLSS."
+msgstr "OpenGL 또는 네이티브 Vulkan, RTX 카드. 플레이 화면의 '그래픽' 페이지에서 NVIDIA의 DLSS를 내려받을 수 있습니다."
+
+#: ui.cpp:809
+msgid "Frame rate"
+msgstr "프레임 레이트"
+
+#: ui.cpp:809
+msgid "30 FPS (saves battery)"
+msgstr "30 FPS(배터리 절약)"
+
+#: ui.cpp:809
+msgid "40 FPS (saves battery; even on a 40 or 120 Hz screen)"
+msgstr "40 FPS(배터리 절약. 40Hz나 120Hz 화면에서만 고르게 보임)"
+
+#: ui.cpp:809
+msgid "60 FPS (console)"
+msgstr "60 FPS(본체와 같음)"
+
+#: ui.cpp:809 fe.cpp:519
+msgid "Unlimited"
+msgstr "제한 없음"
+
+#: ui.cpp:810
+msgid "Dread's engine uses real elapsed time, so the game keeps its speed at any cap your PC holds steadily. Slow-motion moments run at 60. 30 and 40 save battery on handhelds; 40 looks even only on a screen running at 40 or 120 Hz."
+msgstr "드레드의 엔진은 실제로 흐른 시간을 사용하므로, PC가 안정적으로 유지하는 상한이라면 어떤 상한에서도 게임 속도는 그대로입니다. 슬로 모션 장면은 60으로 동작합니다. 30과 40은 휴대용 기기의 배터리를 아낍니다. 40은 40Hz나 120Hz로 동작하는 화면에서만 고르게 보입니다."
+
+#: ui.cpp:812
+msgid "Force VSync"
+msgstr "수직 동기화 강제"
+
+#: ui.cpp:812
+msgid "Can lower FPS a lot on slow PCs."
+msgstr "느린 PC에서는 FPS가 크게 떨어질 수 있습니다."
+
+#: ui.cpp:813
+msgid "FPS counter"
+msgstr "FPS 표시"
+
+#: ui.cpp:813
+msgid "Shows the frames per second that reach the screen, in the top-left corner."
+msgstr "화면에 실제로 표시되는 초당 프레임 수를 왼쪽 위에 보여 줍니다."
+
+#: ui.cpp:814
+msgid "60 FPS elevators and loading screens"
+msgstr "60 FPS 엘리베이터와 로딩 화면"
+
+#: ui.cpp:814
+msgid "The game draws them at 30."
+msgstr "게임은 이 화면을 30으로 그립니다."
+
+#: ui.cpp:816
+msgid "Skip any cutscene"
+msgstr "모든 컷신 건너뛰기"
+
+#: ui.cpp:816
+msgid "Hold -"
+msgstr "- 길게 누르기"
+
+#: ui.cpp:816
+msgid "By themselves"
+msgstr "자동"
+
+#: ui.cpp:817
+msgid "Hold -: hold - to skip a cutscene, even the first time you see it. A prompt shows in the top-left corner while you can. By themselves: every cutscene the game lets you skip, and the story pages of a new game, skip without a button."
+msgstr "- 길게 누르기: -를 길게 누르면 처음 보는 컷신도 건너뛸 수 있습니다. 건너뛸 수 있는 동안 왼쪽 위에 안내가 표시됩니다. 자동: 게임이 건너뛰기를 허용하는 모든 컷신과 새 게임의 스토리 페이지가 버튼 없이 건너뛰어집니다."
+
+#: ui.cpp:820
+msgid "Cutscenes at the frame-rate limit (theboy181)"
+msgstr "컷신을 프레임 레이트 상한으로 재생(theboy181)"
+
+#: ui.cpp:820
+msgid "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS."
+msgstr "theboy181의 60fps 패치를 옮긴 것입니다. 컷신이 매 프레임 새 그림을 보여 줍니다. 끄면: 게임 본래의 30 FPS."
+
+#: ui.cpp:821
+msgid "Fast loading"
+msgstr "빠른 로딩"
+
+#: ui.cpp:821
+msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
+msgstr "로딩 중 게임이 넣는 고정된 60ms 대기를 줄입니다(첫 로딩이 약 1초 빨라집니다)."
+
+#: ui.cpp:822
+msgid "Fast-forward toggle (Tab or L3+R3)"
+msgstr "빨리 감기 전환(Tab 또는 L3+R3)"
+
+#: ui.cpp:822
+msgid "For elevator and train rides. Don't leave it on during play."
+msgstr "엘리베이터와 열차 이동용입니다. 플레이 중에는 켜 두지 마세요."
+
+#: ui.cpp:823
+msgid "Fast-forward speed"
+msgstr "빨리 감기 속도"
+
+#: ui.cpp:825
+msgid "Master volume"
+msgstr "마스터 볼륨"
+
+#: ui.cpp:826
+msgid "Music"
+msgstr "음악"
+
+#: ui.cpp:826
+msgid "Area, boss and title music and cutscene scores. Off: no music; sound effects, ambience and voices keep their level."
+msgstr "지역, 보스, 타이틀 음악과 컷신 음악입니다. 끄면: 음악 없음. 효과음, 환경음, 음성의 크기는 그대로입니다."
+
+#: ui.cpp:827
+msgid "Fanfares"
+msgstr "팡파르"
+
+#: ui.cpp:827
+msgid "The short jingles when you find an item or an upgrade."
+msgstr "아이템이나 업그레이드를 찾았을 때 나오는 짧은 음악입니다."
+
+#: ui.cpp:828
+msgid "Ambience"
+msgstr "환경음"
+
+#: ui.cpp:828
+msgid "Room sounds: wind, machines, water, creatures in the background."
+msgstr "방 안의 소리: 바람, 기계, 물, 배경의 생물."
+
+#: ui.cpp:829
+msgid "Effects and voices"
+msgstr "효과음과 음성"
+
+#: ui.cpp:829
+msgid "Everything else: Samus, weapons, enemies, voices and menu sounds."
+msgstr "그 밖의 모든 소리: 사무스, 무기, 적, 음성, 메뉴 소리."
+
+#: ui.cpp:830
+msgid "Mix all six surround channels into stereo"
+msgstr "6채널 서라운드를 스테레오로 합치기"
+
+#: ui.cpp:832
+msgid "Mouse free aim"
+msgstr "마우스 프리 에임"
+
+#: ui.cpp:833
+msgid "Hold the right mouse button and move the mouse to aim in any direction. Left click shoots, middle click arms missiles."
+msgstr "마우스 오른쪽 버튼을 누른 채 마우스를 움직이면 원하는 방향을 조준합니다. 왼쪽 클릭으로 사격하고, 가운데 클릭으로 미사일을 준비합니다."
+
+#: ui.cpp:834
+msgid "Aim button toggles (touchpads)"
+msgstr "조준 버튼을 전환식으로(터치패드)"
+
+#: ui.cpp:835
+msgid "A right click turns free aim on, the next one off, so a touchpad aims with one finger and taps to shoot."
+msgstr "오른쪽 클릭으로 프리 에임이 켜지고, 한 번 더 누르면 꺼집니다. 터치패드에서도 손가락 하나로 조준하고 탭으로 사격할 수 있습니다."
+
+#: ui.cpp:836
+msgid "Mouse aim sensitivity"
+msgstr "마우스 조준 감도"
+
+#: ui.cpp:836
+msgid "Percent: higher turns the aim with less mouse movement."
+msgstr "퍼센트입니다. 높을수록 마우스를 조금만 움직여도 조준이 돌아갑니다."
+
+#: ui.cpp:837
+msgid "Button icons"
+msgstr "버튼 아이콘"
+
+#: ui.cpp:838 ui.cpp:851 ui.cpp:872
+msgid "Automatic"
+msgstr "자동"
+
+#: ui.cpp:838
+msgid "Switch (original)"
+msgstr "Switch(원본)"
+
+#: ui.cpp:839
+msgid "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals. In Chinese, Japanese, Korean, Russian and the Portuguese translation the packs don't reach the text, so the same icons are drawn as with Draw the button icons live."
+msgstr "자동: 게임을 시작할 때 연결된 컨트롤러에 따릅니다. Xbox 컨트롤러와 Steam Deck은 Xbox 아이콘, DualShock 4는 PS4 아이콘, DualSense는 PS5 아이콘, Switch 컨트롤러는 원본 아이콘을 씁니다. 중국어, 일본어, 한국어, 러시아어와 포르투갈어 번역에서는 아이콘 팩이 문장 속까지 닿지 않으므로, '버튼 아이콘을 실시간으로 그리기'와 같은 아이콘을 그립니다."
+
+#: ui.cpp:840
+msgid "Draw the button icons live"
+msgstr "버튼 아이콘을 실시간으로 그리기"
+
+#: ui.cpp:841
+msgid "The runtime redraws the game's own button icons as you play, with no icon pack: Automatic follows the controller in use and switches when you change controllers, and every prompt shows the button that now does the action (Game buttons, Confirm / back in menus). Unknown controllers get Xbox icons."
+msgstr "아이콘 팩 없이, 게임 본래의 버튼 아이콘을 플레이 중에 다시 그립니다. '자동'은 사용 중인 컨트롤러를 따르고 컨트롤러를 바꾸면 전환되며, 모든 안내에 지금 그 동작을 하는 버튼이 표시됩니다(게임 버튼, 메뉴의 확인 / 뒤로). 알 수 없는 컨트롤러는 Xbox 아이콘을 씁니다."
+
+#: ui.cpp:842
+msgid "Show keyboard keys in prompts"
+msgstr "안내에 키보드 키 표시"
+
+#: ui.cpp:843
+msgid "While you play with the keyboard or mouse, the game's button prompts show the keys you set (Keyboard) instead of controller buttons. Pressing a controller button brings its icons back."
+msgstr "키보드나 마우스로 플레이하는 동안, 게임의 버튼 안내에 컨트롤러 버튼 대신 설정한 키(키보드)가 표시됩니다. 컨트롤러 버튼을 누르면 아이콘이 돌아옵니다."
+
+#: ui.cpp:844
+msgid "Speakers"
+msgstr "스피커"
+
+#: ui.cpp:844
+msgid "Stereo"
+msgstr "스테레오"
+
+#: ui.cpp:844
+msgid "Mono"
+msgstr "모노"
+
+#: ui.cpp:844
+msgid "5.1 surround"
+msgstr "5.1 서라운드"
+
+#: ui.cpp:845
+msgid "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down."
+msgstr "모노: 양쪽에서 전체 소리가 나옵니다. 한쪽 귀나 스피커 하나에 적합합니다. 5.1: 게임 본래의 서라운드(프런트, 센터, 서브우퍼, 리어)를 5.1 스피커나 리시버로 보냅니다. 스테레오 스피커에서는 Windows가 합쳐 줍니다."
+
+#: ui.cpp:846
+msgid "Confirm / back in menus"
+msgstr "메뉴의 확인 / 뒤로"
+
+#: ui.cpp:846
+msgid "As in the game"
+msgstr "게임 그대로"
+
+#: ui.cpp:846
+msgid "Swapped (A = bottom)"
+msgstr "바꾸기(A = 아래)"
+
+#: ui.cpp:847
+msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
+msgstr "바꾸기: 게임 메뉴(일시 정지, 맵, 옵션, 대화 상자, 타이틀)에서 A와 B가 자리를 바꿔, Xbox와 PlayStation처럼 아래쪽 버튼으로 확인합니다. 게임 플레이 버튼은 그대로입니다."
+
+#: ui.cpp:848
+msgid "Remapped buttons in menus too"
+msgstr "메뉴에서도 바꾼 버튼 사용"
+
+#: ui.cpp:849
+msgid "Off: in the game's menus (pause, map, dialogs, title) the right and bottom buttons stay Confirm and Back, whatever the gameplay buttons are set to (Confirm / back in menus decides which is which). On: menus use your remapped buttons too."
+msgstr "끄면: 게임 메뉴(일시 정지, 맵, 대화 상자, 타이틀)에서는 게임 플레이 버튼 설정과 상관없이 오른쪽과 아래쪽 버튼이 확인과 뒤로로 유지됩니다(어느 쪽이 무엇인지는 '메뉴의 확인 / 뒤로'가 정합니다). 켜면: 메뉴에서도 바꾼 버튼을 씁니다."
+
+#: ui.cpp:851
+msgid "Controller support"
+msgstr "컨트롤러 지원 방식"
+
+#: ui.cpp:852
+msgid "Automatic: SDL2 (Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL2.dll is next to the game, else XInput."
+msgstr "자동: 게임 옆에 SDL2.dll이 있으면 SDL2(Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox), 없으면 XInput."
+
+#: ui.cpp:853
+msgid "Player 1 controller"
+msgstr "플레이어 1 컨트롤러"
+
+#: ui.cpp:853
+msgid "0 = any connected controller."
+msgstr "0 = 연결된 아무 컨트롤러."
+
+#: ui.cpp:854
+msgid "Stick dead zone"
+msgstr "스틱 데드존"
+
+#: ui.cpp:855
+msgid "Stick sensitivity"
+msgstr "스틱 감도"
+
+#: ui.cpp:855
+msgid "Percent. Above 100 the sticks reach full tilt sooner; below 100 they move more finely."
+msgstr "퍼센트입니다. 100보다 높으면 스틱이 더 빨리 최대치에 닿고, 100보다 낮으면 더 세밀하게 움직입니다."
+
+#: ui.cpp:856
+msgid "Right stick dead zone"
+msgstr "오른쪽 스틱 데드존"
+
+#: ui.cpp:856
+msgid "Same as left stick: Stick dead zone sets both sticks. Any other value: the right stick's own, and Stick dead zone sets the left stick only."
+msgstr "왼쪽 스틱과 같음: '스틱 데드존'이 두 스틱 모두에 적용됩니다. 다른 값: 오른쪽 스틱 전용 값이 되고, '스틱 데드존'은 왼쪽 스틱에만 적용됩니다."
+
+#: ui.cpp:857 ui.cpp:859
+msgid "Same as left stick"
+msgstr "왼쪽 스틱과 같음"
+
+#: ui.cpp:858
+msgid "Right stick sensitivity"
+msgstr "오른쪽 스틱 감도"
+
+#: ui.cpp:858
+msgid "Same as left stick: Stick sensitivity sets both sticks. Any other value: the right stick's own, and Stick sensitivity sets the left stick only."
+msgstr "왼쪽 스틱과 같음: '스틱 감도'가 두 스틱 모두에 적용됩니다. 다른 값: 오른쪽 스틱 전용 값이 되고, '스틱 감도'는 왼쪽 스틱에만 적용됩니다."
+
+#: ui.cpp:860
+msgid "Ignore stick snap-back"
+msgstr "스틱 튕김 무시"
+
+#: ui.cpp:860
+msgid "When you let go of the left stick it can spring past the centre for a moment, which turns Samus around. On: that bounce is ignored for 60 ms after a release."
+msgstr "왼쪽 스틱을 놓으면 잠깐 중심을 지나 튕겨 사무스가 뒤돌 수 있습니다. 켜면: 놓은 뒤 60ms 동안 이 튕김을 무시합니다."
+
+#: ui.cpp:861
+msgid "Move with the D-pad"
+msgstr "방향 버튼으로 이동"
+
+#: ui.cpp:861
+msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
+msgstr "켜면: 방향 버튼으로도 사무스가 움직입니다(정확한 8방향 이동. 왼쪽 스틱도 그대로 쓸 수 있습니다). 방향 버튼 본래의 기능은 오른쪽 스틱으로 옮겨집니다."
+
+#: ui.cpp:862
+msgid "Rumble strength"
+msgstr "진동 세기"
+
+#: ui.cpp:862
+msgid "0 = off. Up to 200% boosts soft effects."
+msgstr "0 = 끄기. 200%까지 올리면 약한 진동이 강해집니다."
+
+#: ui.cpp:863
+msgid "HD rumble"
+msgstr "HD 진동"
+
+#: ui.cpp:863
+msgid "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch."
+msgstr "Switch Pro 컨트롤러, Joy-Con, DualSense가 Switch에서처럼 게임 본래의 진동을 좌우로 나누어 재현합니다."
+
+#: ui.cpp:864
+msgid "Auto-repeat speed"
+msgstr "연타 속도"
+
+#: ui.cpp:864
+msgid "Presses per second while an auto-repeat button is held."
+msgstr "연타 버튼을 누르고 있는 동안 초당 누르는 횟수입니다."
+
+#: ui.cpp:865
+msgid "Steam Deck trackpad rumble"
+msgstr "Steam Deck 트랙패드 진동"
+
+#: ui.cpp:865
+msgid "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble."
+msgstr "Steam Deck에서 일반 그립 진동에 더해 트랙패드도 게임의 진동 주파수를 재현합니다."
+
+#: ui.cpp:867
+msgid "Wait for new shaders"
+msgstr "새 셰이더 기다리기"
+
+#: ui.cpp:867
+msgid "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in."
+msgstr "켜면: 물체가 빠지지 않지만, 효과가 처음 나올 때 잠깐 멈춥니다. 끄면: 멈추지 않지만, 물체가 늦게 나타날 수 있습니다."
+
+#: ui.cpp:868
+msgid "Build all shaders before playing"
+msgstr "플레이 전에 모든 셰이더 만들기"
+
+#: ui.cpp:869
+msgid "OpenGL: the first start after an update or driver change takes up to about 30 s. Native Vulkan: the game's shaders are prepared in the background while the title screen plays, so the first session stutters much less."
+msgstr "OpenGL: 업데이트나 드라이버 변경 후 첫 시작에 최대 약 30초가 걸립니다. 네이티브 Vulkan: 타이틀 화면이 나오는 동안 백그라운드에서 셰이더를 준비하므로 첫 플레이의 끊김이 크게 줄어듭니다."
+
+#: ui.cpp:870
+msgid "Compile shaders at low priority"
+msgstr "셰이더를 낮은 우선순위로 컴파일"
+
+#: ui.cpp:871
+msgid "Sleep instead of spinning while waiting for the driver"
+msgstr "드라이버를 기다리는 동안 계속 확인하지 않고 쉬기"
+
+#: ui.cpp:871
+msgid "Frees CPU time on 2-4 core PCs."
+msgstr "2~4코어 PC에서 CPU 시간을 확보합니다."
+
+#: ui.cpp:872
+msgid "Texture unpacking threads"
+msgstr "텍스처 풀기 스레드 수"
+
+#: ui.cpp:873
+msgid "Memory the game sees"
+msgstr "게임이 쓸 수 있는 메모리"
+
+#: ui.cpp:873
+msgid "Larger values only help heavily modded games."
+msgstr "큰 값은 MOD를 많이 넣은 게임에서만 도움이 됩니다."
+
+#: ui.cpp:874
+msgid "Smooth F7 recordings"
+msgstr "F7 녹화를 부드럽게"
+
+#: ui.cpp:874
+msgid "Slow motion while recording if the PC can't keep up; the video plays at normal speed."
+msgstr "PC가 따라가지 못하면 녹화 중에 슬로 모션이 되고, 영상은 정상 속도로 재생됩니다."
+
+#: ui.cpp:875
+msgid "Recording FPS"
+msgstr "녹화 FPS"
+
+#: ui.cpp:876
+msgid "Log detail"
+msgstr "로그 상세도"
+
+#: ui.cpp:876
+msgid "Normal"
+msgstr "보통"
+
+#: ui.cpp:876
+msgid "Everything (slow)"
+msgstr "전부(느림)"
+
+#: ui.cpp:877
+msgid "Automatic diagnostic dumps"
+msgstr "자동 진단 덤프"
+
+#: ui.cpp:878
+msgid "CPU profiler (profile.txt every 10 s)"
+msgstr "CPU 프로파일러(10초마다 profile.txt)"
+
+#: ui.cpp:879
+msgid "In-game menu button"
+msgstr "게임 내 메뉴 버튼"
+
+#: ui.cpp:879
+msgid "Home / Guide / PS"
+msgstr "Home / Guide / PS"
+
+#: ui.cpp:879
+msgid "- and + together"
+msgstr "-와 +를 함께"
+
+#: ui.cpp:879
+msgid "L3 + R3 held 1 s"
+msgstr "L3 + R3를 1초 누르기"
+
+#: ui.cpp:880
+msgid "F1 on the keyboard always opens the menu."
+msgstr "키보드의 F1은 언제나 메뉴를 엽니다."
+
+#: ui.cpp:881
+msgid "Start the game directly (skip the Play screen)"
+msgstr "게임 바로 시작(플레이 화면 건너뛰기)"
+
+#: ui.cpp:881
+msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
+msgstr "시작할 때 Shift를 누르고 있거나, 게임 내 메뉴(게임 플레이 > 시작)에서 끄면 플레이 화면이 다시 나옵니다."
+
+#: ui.cpp:882
+msgid "Start in the newest save"
+msgstr "가장 최근 세이브로 시작"
+
+#: ui.cpp:882
+msgid "The game starts in the file you saved last, without the title or a menu."
+msgstr "타이틀이나 메뉴 없이 마지막으로 저장한 파일에서 게임을 시작합니다."
+
+#: ui.cpp:890
+msgid "fan translation"
+msgstr "팬 번역"
+
+#: fe.cpp:66 fe.cpp:1121
+msgid "SETUP"
+msgstr "설치"
+
+#: fe.cpp:66 fe.cpp:507
+msgid "PLAY"
+msgstr "플레이"
+
+#: fe.cpp:66 fe.cpp:576 ov.cpp:83
+msgid "DISPLAY"
+msgstr "화면"
+
+#: fe.cpp:66 fe.cpp:610 ov.cpp:83
+msgid "GRAPHICS"
+msgstr "그래픽"
+
+#: fe.cpp:66 fe.cpp:647 ov.cpp:83
+msgid "GAMEPLAY"
+msgstr "게임 플레이"
+
+#: fe.cpp:66 fe.cpp:773 ov.cpp:83
+msgid "AUDIO"
+msgstr "오디오"
+
+#: fe.cpp:66 fe.cpp:877 fe.cpp:888
+msgid "CONTROLS"
+msgstr "조작"
+
+#: fe.cpp:66
+msgid "MODS"
+msgstr "MOD"
+
+#: fe.cpp:66 fe.cpp:739 ov.cpp:83
+msgid "CHEATS"
+msgstr "치트"
+
+#: fe.cpp:66 fe.cpp:1081
+msgid "ADVANCED"
+msgstr "고급"
+
+#: fe.cpp:66 fe.cpp:1125
+msgid "CREDITS"
+msgstr "제작진"
+
+#: fe.cpp:184
+msgid "LIVE"
+msgstr "즉시 적용"
+
+#: fe.cpp:186 fe.cpp:577 ov.cpp:139
+msgid "SCREEN"
+msgstr "화면에 맞춤"
+
+#: fe.cpp:188 ov.cpp:132
+msgid "Preset"
+msgstr "프리셋"
+
+#: fe.cpp:190
+msgid "Presets set the picture height (4K = 2160 lines). SCREEN = your screen's height, %s. Above your screen it is averaged down (smoother edges, no shimmer)."
+msgstr "프리셋은 화면 높이를 정합니다(4K = 2160줄). '화면에 맞춤' = 사용 중인 화면의 높이, %s. 화면을 넘는 부분은 평균을 내어 축소됩니다(가장자리가 매끄럽고 깜빡임이 없습니다)."
+
+#: fe.cpp:194 fe.cpp:879 fe.cpp:890
+msgid "CONTROLLER"
+msgstr "컨트롤러"
+
+#: fe.cpp:195
+msgid "No controller detected (keyboard and mouse work)"
+msgstr "컨트롤러를 찾지 못했습니다(키보드와 마우스는 사용 가능)"
+
+#: fe.cpp:195
+msgid "%s — connected"
+msgstr "%s — 연결됨"
+
+#: fe.cpp:196
+msgid "Player 1"
+msgstr "플레이어 1"
+
+#: fe.cpp:197
+msgid "Controller settings"
+msgstr "컨트롤러 설정"
+
+#: fe.cpp:197
+msgid "CONFIGURE"
+msgstr "설정하기"
+
+#: fe.cpp:242
+msgid "Resolution %s, %s, picture %s, anisotropic filtering %s×%s, %s, fullscreen."
+msgstr "해상도 %s, %s, 화면 %s, 비등방성 필터링 %s×%s, %s, 전체 화면."
+
+#: fe.cpp:244
+msgid ", light sharpening"
+msgstr ", 약한 선명화"
+
+#: fe.cpp:244
+msgid "Native Vulkan (smoothest at high frame rates)"
+msgstr "네이티브 Vulkan(높은 프레임 레이트에서 가장 부드러움)"
+
+#: fe.cpp:245
+msgid "This PC has %d GB of memory; the game needs about 4 GB, so 8 GB is recommended. Close other programs before playing."
+msgstr "이 PC의 메모리는 %d GB입니다. 게임에 약 4 GB가 필요하므로 8 GB를 권장합니다. 플레이 전에 다른 프로그램을 닫아 주세요."
+
+#: fe.cpp:246
+msgid "Optional: Graphics > NVIDIA DLAA (GET) gives the cleanest edges on RTX cards."
+msgstr "선택: RTX 카드에서는 '그래픽 > NVIDIA DLAA(받기)'로 가장 깨끗한 가장자리를 얻을 수 있습니다."
+
+#: fe.cpp:257
+msgid "%s%s  ·  %d×%d at %d Hz  ·  %d CPU threads%s"
+msgstr "%s%s  ·  %d×%d, %d Hz  ·  CPU 스레드 %d개%s"
+
+#: fe.cpp:257
+msgid " (integrated)"
+msgstr "(내장 그래픽)"
+
+#: fe.cpp:258
+msgid "  ·  %d GB memory"
+msgstr "  ·  메모리 %d GB"
+
+#: fe.cpp:280
+msgid "FIRST-TIME SETUP"
+msgstr "첫 설치"
+
+#: fe.cpp:280
+msgid "This turns your own copy of Metroid Dread (version 2.1.0) into a native PC game. Nothing from Nintendo is included: you provide the game files, and they are compiled on this PC with the bundled %s. It takes a few minutes and needs about 7 GB of free space here."
+msgstr "가지고 계신 「메트로이드 드레드」(버전 2.1.0)를 PC에서 바로 실행되는 게임으로 만듭니다. Nintendo의 것은 아무것도 포함되어 있지 않습니다. 게임 파일은 직접 준비하며, 함께 제공되는 %s로 이 PC에서 컴파일합니다. 몇 분이 걸리고, 이곳에 약 7 GB의 여유 공간이 필요합니다."
+
+#: fe.cpp:283
+msgid "YOUR GAME FILES"
+msgstr "게임 파일"
+
+#: fe.cpp:284 fe.cpp:599 fe.cpp:601
+msgid "CHOOSE"
+msgstr "선택"
+
+#: fe.cpp:285
+msgid "Game folder (with exefs and romfs)"
+msgstr "게임 폴더(exefs와 romfs 포함)"
+
+#: fe.cpp:285
+msgid "Choose your extracted Metroid Dread folder"
+msgstr "추출한 「메트로이드 드레드」 폴더를 선택하세요"
+
+#: fe.cpp:286
+msgid "Dump the game and its 2.1.0 update from your own Switch and extract them with the update applied (or use an emulator's Extract RomFS / Extract ExeFS with the update installed). That gives the 2.1.0 ExeFS and an already merged RomFS. You can also pick a folder that has exefs and romfs directly."
+msgstr "본인의 Switch에서 게임과 2.1.0 업데이트를 덤프하고, 업데이트를 적용한 상태로 추출하세요(또는 에뮬레이터에 업데이트를 설치한 뒤 'RomFS 추출 / ExeFS 추출'을 사용하세요). 그러면 2.1.0 ExeFS와 이미 합쳐진 RomFS를 얻습니다. exefs와 romfs가 바로 들어 있는 폴더를 선택해도 됩니다."
+
+#: fe.cpp:288
+msgid "OPTIONAL"
+msgstr "선택 사항"
+
+#: fe.cpp:289
+msgid "Update folder (if extracted separately)"
+msgstr "업데이트 폴더(따로 추출한 경우)"
+
+#: fe.cpp:289
+msgid "Choose the extracted 2.1.0 update folder"
+msgstr "추출한 2.1.0 업데이트 폴더를 선택하세요"
+
+#: fe.cpp:290
+msgid "Only if your base game and the 2.1.0 update were extracted to separate folders. The update's ExeFS is used, and its RomFS files are layered over the base game's. Every file is then checked against the 2.1.0 file list, so a partial or unmerged update is caught."
+msgstr "본편과 2.1.0 업데이트를 서로 다른 폴더에 추출한 경우에만 사용합니다. 업데이트의 ExeFS를 쓰고, 그 RomFS 파일을 본편 위에 덮어씁니다. 그다음 모든 파일을 2.1.0 파일 목록과 대조하므로, 일부만 있거나 합쳐지지 않은 업데이트는 걸러집니다."
+
+#: fe.cpp:293
+msgid "BRING OVER FROM YOUR EXISTING INSTALLATION"
+msgstr "기존 설치에서 가져오기"
+
+#: fe.cpp:295
+msgid "Found"
+msgstr "찾음"
+
+#: fe.cpp:296
+msgid "Settings (graphics, controls, launcher choices)"
+msgstr "설정(그래픽, 조작, 런처 선택)"
+
+#: fe.cpp:297
+msgid "Saves (%.1f KB, copied: the originals are only read)"
+msgstr "세이브(%.1f KB, 복사: 원본은 읽기만 합니다)"
+
+#: fe.cpp:298
+msgid "Mods and texture packs (%.0f MB)"
+msgstr "MOD와 텍스처 팩(%.0f MB)"
+
+#: fe.cpp:299
+msgid "Shader caches (%.0f MB, fewer first-time stutters)"
+msgstr "셰이더 캐시(%.0f MB, 처음 끊김이 줄어듭니다)"
+
+#: fe.cpp:303
+msgid "START SETUP"
+msgstr "설치 시작"
+
+#: fe.cpp:321
+msgid "Settings picked for this PC: %s Change them any time, or use AUTO-SET on the Play screen."
+msgstr "이 PC에 맞는 설정을 골랐습니다: %s 언제든 바꿀 수 있으며, 플레이 화면의 '자동 설정'도 쓸 수 있습니다."
+
+#: fe.cpp:325
+msgid "SETUP COMPLETE"
+msgstr "설치 완료"
+
+#: fe.cpp:325
+msgid "SETUP STOPPED"
+msgstr "설치 중단됨"
+
+#: fe.cpp:325
+msgid "BUILDING METROID DREAD"
+msgstr "메트로이드 드레드 빌드 중"
+
+#: fe.cpp:326
+msgid "You can leave this running. Everything is kept if it stops: Retry continues where it left off."
+msgstr "이대로 두셔도 됩니다. 중단되어도 모두 남아 있으므로 '다시 시도'로 이어서 진행합니다."
+
+#: fe.cpp:329
+msgid "100%  —  Done"
+msgstr "100%  —  완료"
+
+#: fe.cpp:330
+msgid "   ·   about %d min left"
+msgstr "   ·   약 %d분 남음"
+
+#: fe.cpp:332
+msgid "%s   ·   %d:%02d elapsed%s"
+msgstr "%s   ·   %d:%02d 경과%s"
+
+#: fe.cpp:341
+msgid "Try again (continues where it stopped)"
+msgstr "다시 시도(중단된 곳부터)"
+
+#: fe.cpp:341
+msgid "RETRY"
+msgstr "다시 시도"
+
+#: fe.cpp:342
+msgid "Choose other game files"
+msgstr "다른 게임 파일 선택"
+
+#: fe.cpp:342
+msgid "BACK"
+msgstr "뒤로"
+
+#: fe.cpp:343
+msgid "Open the full log (setup.log)"
+msgstr "전체 로그 열기(setup.log)"
+
+#: fe.cpp:343 fe.cpp:445 fe.cpp:457
+msgid "OPEN"
+msgstr "열기"
+
+#: fe.cpp:346
+msgid "The game code was rebuilt for this version"
+msgstr "이 버전에 맞게 게임 코드를 다시 빌드했습니다"
+
+#: fe.cpp:349 fe.cpp:465 ov.cpp:164
+msgid "RESTART"
+msgstr "재시작"
+
+#: fe.cpp:349
+msgid "CONTINUE"
+msgstr "계속"
+
+#: fe.cpp:352
+msgid "Stop setup (you can continue it later)"
+msgstr "설치 중지(나중에 이어서 할 수 있음)"
+
+#: fe.cpp:352 fe.cpp:962 fe.cpp:991
+msgid "CANCEL"
+msgstr "취소"
+
+#: fe.cpp:354
+msgid "LOG"
+msgstr "로그"
+
+#: fe.cpp:437
+msgid "an older version"
+msgstr "이전 버전"
+
+#: fe.cpp:439
+msgid "This version has game fixes your game code doesn't have yet (a few minutes)"
+msgstr "이 버전에는 현재 게임 코드에 아직 없는 수정이 있습니다(몇 분 소요)"
+
+#: fe.cpp:439 fe.cpp:469
+msgid "REBUILD"
+msgstr "다시 빌드"
+
+#: fe.cpp:445
+msgid "Version %s is available: download it from its page (this version can't install it by itself)"
+msgstr "버전 %s이(가) 나왔습니다: 해당 페이지에서 내려받으세요(이 버전은 직접 설치할 수 없습니다)"
+
+#: fe.cpp:449
+msgid "%d game files are missing or damaged: get them again"
+msgstr "게임 파일 %d개가 없거나 손상되었습니다: 다시 받으세요"
+
+#: fe.cpp:449
+msgid "REPAIR"
+msgstr "복구"
+
+#: fe.cpp:453
+msgid "Get the faster game compiler (Clang, %lld MB): the game code is then rebuilt with it, ~6%% faster in heavy scenes"
+msgstr "더 빠른 게임 컴파일러 받기(Clang, %lld MB): 게임 코드를 이것으로 다시 빌드하며, 무거운 장면에서 약 6%% 빨라집니다"
+
+#: fe.cpp:453 fe.cpp:633 fe.cpp:928
+msgid "GET"
+msgstr "받기"
+
+#: fe.cpp:456
+msgid "Version %s is available (you have %s)"
+msgstr "버전 %s이(가) 나왔습니다(현재 %s)"
+
+#: fe.cpp:456
+msgid "UPDATE"
+msgstr "업데이트"
+
+#: fe.cpp:457
+msgid "What's new in it"
+msgstr "새로운 내용"
+
+#: fe.cpp:458
+msgid "Only the files that changed are downloaded, each one is checked before anything is replaced, and the replaced files are kept so you can go back. Your saves and settings are not touched."
+msgstr "바뀐 파일만 내려받고, 교체하기 전에 하나씩 확인하며, 교체된 파일은 보관해 되돌릴 수 있습니다. 세이브와 설정은 건드리지 않습니다."
+
+#: fe.cpp:465
+msgid "Version %s is installed. Restart to use it"
+msgstr "버전 %s을(를) 설치했습니다. 재시작하면 사용됩니다"
+
+#: fe.cpp:466 fe.cpp:471 fe.cpp:472
+msgid "Update"
+msgstr "업데이트"
+
+#: fe.cpp:466
+msgid "Version %s is installed (%d files)"
+msgstr "버전 %s을(를) 설치했습니다(파일 %d개)"
+
+#: fe.cpp:469
+msgid "Version %s is installed. The game code must be rebuilt (a few minutes)"
+msgstr "버전 %s을(를) 설치했습니다. 게임 코드를 다시 빌드해야 합니다(몇 분 소요)"
+
+#: fe.cpp:472
+msgid "Checking..."
+msgstr "확인 중..."
+
+#: fe.cpp:473 fe.cpp:474
+msgid "Version"
+msgstr "버전"
+
+#: fe.cpp:473
+msgid "%s (the newest)"
+msgstr "%s(최신)"
+
+#: fe.cpp:474
+msgid "%s (an update that was stopped was finished at this start)"
+msgstr "%s(중단된 업데이트를 이번 시작에서 마쳤습니다)"
+
+#: fe.cpp:495
+msgid "Logs packed: %s. Drag it into the bug report."
+msgstr "로그를 묶었습니다: %s. 버그 보고에 끌어다 놓으세요."
+
+#: fe.cpp:505
+msgid "NEW GAME FIXES: PLAY BUILDS THEM IN FIRST (A FEW MINUTES)"
+msgstr "새 게임 수정: 플레이 전에 먼저 빌드합니다(몇 분 소요)"
+
+#: fe.cpp:505
+msgid "READY"
+msgstr "준비 완료"
+
+#: fe.cpp:521 fe.cpp:611 ov.cpp:143
+msgid "RENDERER"
+msgstr "렌더러"
+
+#: fe.cpp:521 fe.cpp:585 ov.cpp:140
+msgid "RESOLUTION"
+msgstr "해상도"
+
+#: fe.cpp:521
+msgid "FPS TARGET"
+msgstr "목표 FPS"
+
+#: fe.cpp:529
+msgid "CHANGE  ▸"
+msgstr "변경  ▸"
+
+#: fe.cpp:532
+msgid "BEST SETTINGS FOR THIS PC"
+msgstr "이 PC에 가장 알맞은 설정"
+
+#: fe.cpp:535 fe.cpp:1085
+msgid "Detected"
+msgstr "감지됨"
+
+#: fe.cpp:536
+msgid "Not sure what to pick? Choose the best settings for this PC"
+msgstr "무엇을 고를지 모르겠다면? 이 PC에 가장 알맞은 설정 선택"
+
+#: fe.cpp:536
+msgid "AUTO-SET"
+msgstr "자동 설정"
+
+#: fe.cpp:536
+msgid "Settings picked for this PC: %s"
+msgstr "이 PC에 맞는 설정을 골랐습니다: %s"
+
+#: fe.cpp:537
+msgid " Anything can still be changed afterwards."
+msgstr " 나중에 언제든지 바꿀 수 있습니다."
+
+#: fe.cpp:541
+msgid "SAVES"
+msgstr "세이브"
+
+#: fe.cpp:543
+msgid "Save data"
+msgstr "세이브 데이터"
+
+#: fe.cpp:543
+msgid "Every slot is backed up together. Close the game first."
+msgstr "모든 슬롯을 함께 백업합니다. 먼저 게임을 종료하세요."
+
+#: fe.cpp:543 fe.cpp:546
+msgid "No saves yet."
+msgstr "아직 세이브가 없습니다."
+
+#: fe.cpp:544
+msgid "Back up saves now"
+msgstr "지금 세이브 백업"
+
+#: fe.cpp:544
+msgid "BACK UP"
+msgstr "백업"
+
+#: fe.cpp:544
+msgid "Saves backed up: %s"
+msgstr "세이브를 백업했습니다: %s"
+
+#: fe.cpp:544
+msgid "Backup failed: %s"
+msgstr "백업 실패: %s"
+
+#: fe.cpp:545
+msgid "Open backups folder"
+msgstr "백업 폴더 열기"
+
+#: fe.cpp:546
+msgid "Open saves folder"
+msgstr "세이브 폴더 열기"
+
+#: fe.cpp:548
+msgid "Add Metroid Dread to Steam as a non-Steam game"
+msgstr "「메트로이드 드레드」를 비 Steam 게임으로 Steam에 추가"
+
+#: fe.cpp:548 fe.cpp:759 fe.cpp:1041
+msgid "ADD"
+msgstr "추가"
+
+#: fe.cpp:551
+msgid "Uses this game's icon. Steam is closed and started again if it's running."
+msgstr "이 게임의 아이콘을 사용합니다. Steam이 실행 중이면 종료했다가 다시 시작합니다."
+
+#: fe.cpp:553
+msgid "Starts this AppImage (or run.sh) from Steam. Steam is closed and started again if it's running: on a Steam Deck, add it from Desktop Mode."
+msgstr "이 AppImage(또는 run.sh)를 Steam에서 실행합니다. Steam이 실행 중이면 종료했다가 다시 시작합니다. Steam Deck에서는 데스크톱 모드에서 추가하세요."
+
+#: fe.cpp:555
+msgid "UPDATES"
+msgstr "업데이트"
+
+#: fe.cpp:557
+msgid "Check for a new version now"
+msgstr "지금 새 버전 확인"
+
+#: fe.cpp:557
+msgid "CHECK"
+msgstr "확인"
+
+#: fe.cpp:558
+msgid "Check for a new version when this screen opens"
+msgstr "이 화면을 열 때 새 버전 확인"
+
+#: fe.cpp:559
+msgid "Go back to the version before the last update"
+msgstr "마지막 업데이트 이전 버전으로 되돌리기"
+
+#: fe.cpp:559
+msgid "UNDO"
+msgstr "되돌리기"
+
+#: fe.cpp:562
+msgid "Updates come from this project's GitHub releases page and only replace this game's own files."
+msgstr "업데이트는 이 프로젝트의 GitHub 릴리스 페이지에서 받으며, 이 게임 자체의 파일만 교체합니다."
+
+#: fe.cpp:563
+msgid "PROBLEMS"
+msgstr "문제"
+
+#: fe.cpp:564
+msgid "Report a problem: pack the logs and open the bug report page"
+msgstr "문제 보고: 로그를 묶고 버그 보고 페이지 열기"
+
+#: fe.cpp:564
+msgid "REPORT"
+msgstr "보고"
+
+#: fe.cpp:566
+msgid "The zip has this game's logs and settings, nothing else (no saves, no game files). Logs show your Windows user name in folder paths. Drag the zip into the report."
+msgstr "zip에는 이 게임의 로그와 설정만 들어 있습니다(세이브도, 게임 파일도 없습니다). 로그의 폴더 경로에 Windows 사용자 이름이 나옵니다. zip을 보고에 끌어다 놓으세요."
+
+#: fe.cpp:568
+msgid "The zip has this game's logs and settings, nothing else (no saves, no game files). Logs show your user name in folder paths. Drag the zip into the report."
+msgstr "zip에는 이 게임의 로그와 설정만 들어 있습니다(세이브도, 게임 파일도 없습니다). 로그의 폴더 경로에 사용자 이름이 나옵니다. zip을 보고에 끌어다 놓으세요."
+
+#: fe.cpp:570
+msgid "FOLDERS"
+msgstr "폴더"
+
+#: fe.cpp:571
+msgid "Game folder"
+msgstr "게임 폴더"
+
+#: fe.cpp:572
+msgid "Screenshots and recordings"
+msgstr "스크린샷과 녹화"
+
+#: fe.cpp:576
+msgid "Screen, resolution and language."
+msgstr "화면, 해상도, 언어."
+
+#: fe.cpp:582
+msgid "Docked mode switched on: the picture shape only applies there"
+msgstr "TV 모드를 켰습니다: 화면 비율은 TV 모드에서만 적용됩니다"
+
+#: fe.cpp:588 ov.cpp:142
+msgid "LANGUAGE"
+msgstr "언어"
+
+#: fe.cpp:591 fe.cpp:592
+msgid "Portuguese text"
+msgstr "포르투갈어 텍스트"
+
+#: fe.cpp:591
+msgid "Installed: the JumpmanClub Brasil fan translation"
+msgstr "설치됨: JumpmanClub Brasil 팬 번역"
+
+#: fe.cpp:592
+msgid "Not installed yet: the game shows English until you add it"
+msgstr "아직 설치되지 않음: 추가하기 전까지 게임은 영어로 표시됩니다"
+
+#: fe.cpp:593
+msgid "Download the translation from JumpmanClub Brasil's website"
+msgstr "JumpmanClub Brasil 웹사이트에서 번역 내려받기"
+
+#: fe.cpp:599
+msgid "Add the downloaded .zip"
+msgstr "내려받은 .zip 추가"
+
+#: fe.cpp:599
+msgid "Choose the translation (.zip)"
+msgstr "번역(.zip)을 선택하세요"
+
+#: fe.cpp:599 fe.cpp:1043
+msgid "Zip archive"
+msgstr "Zip 압축 파일"
+
+#: fe.cpp:600
+msgid "Installing..."
+msgstr "설치 중..."
+
+#: fe.cpp:600 fe.cpp:602
+msgid "Portuguese translation installed"
+msgstr "포르투갈어 번역을 설치했습니다"
+
+#: fe.cpp:601
+msgid "Add the extracted folder"
+msgstr "압축을 푼 폴더 추가"
+
+#: fe.cpp:601
+msgid "Choose the extracted translation folder"
+msgstr "압축을 푼 번역 폴더를 선택하세요"
+
+#: fe.cpp:603
+msgid "Metroid Dread has no Portuguese of its own: this is the fan translation by JumpmanClub Brasil (MrVtR, CaninosVermelhos, Davi Prado, hhgo cb, EsaanAlencar). It applies at the next game start. With it on, button symbols inside text stay Switch-style: the translation and the icon packs change the same font texture."
+msgstr "「메트로이드 드레드」에는 포르투갈어가 없습니다. 이것은 JumpmanClub Brasil(MrVtR, CaninosVermelhos, Davi Prado, hhgo cb, EsaanAlencar)의 팬 번역이며, 다음 게임 시작부터 적용됩니다. 켜져 있는 동안 문장 속 버튼 기호는 Switch 모양으로 남습니다. 번역과 아이콘 팩이 같은 글꼴 텍스처를 바꾸기 때문입니다."
+
+#: fe.cpp:610
+msgid "Renderer and image quality. The resolution is on the Display page."
+msgstr "렌더러와 화질. 해상도는 '화면' 페이지에 있습니다."
+
+#: fe.cpp:615
+msgid "AMD graphics card: OpenGL (and Vulkan output, which draws with OpenGL) crashes in AMD's driver on many PCs. Native Vulkan is recommended."
+msgstr "AMD 그래픽 카드: OpenGL(그리고 OpenGL로 그리는 Vulkan 출력)은 많은 PC에서 AMD 드라이버 안에서 충돌합니다. 네이티브 Vulkan을 권장합니다."
+
+#: fe.cpp:618
+msgid "EXPERIMENTAL"
+msgstr "실험적"
+
+#: fe.cpp:619 ov.cpp:147
+msgid "ANTI-ALIASING AND SHARPNESS"
+msgstr "안티에일리어싱과 선명도"
+
+#: fe.cpp:627 fe.cpp:630 fe.cpp:633
+msgid "NVIDIA DLAA anti-aliasing"
+msgstr "NVIDIA DLAA 안티에일리어싱"
+
+#: fe.cpp:628
+msgid "Cleaner edges than TAA, from NVIDIA's DLSS (RTX cards). Applies at the next start."
+msgstr "NVIDIA의 DLSS로 TAA보다 깨끗한 가장자리(RTX 카드). 다음 시작부터 적용됩니다."
+
+#: fe.cpp:630
+msgid "DOWNLOADING..."
+msgstr "내려받는 중..."
+
+#: fe.cpp:631
+msgid "Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done."
+msgstr "NVIDIA에서 DLSS(59 MB)를 받고 있습니다. 내려받기가 끝나면 켜집니다."
+
+#: fe.cpp:634
+msgid "NVIDIA's licence for DLSS"
+msgstr "NVIDIA의 DLSS 라이선스"
+
+#: fe.cpp:634
+msgid "READ"
+msgstr "읽기"
+
+#: fe.cpp:635
+msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
+msgstr "RTX 카드에서 TAA보다 깨끗한 가장자리를 얻습니다. DLSS는 NVIDIA의 것이며 이 게임에 포함되어 있지 않습니다. '받기'를 누르면 NVIDIA에서 내려받아(59 MB) DLAA를 켭니다. '받기'를 누르면 NVIDIA의 라이선스('읽기')에 동의하는 것입니다."
+
+#: fe.cpp:641 ov.cpp:148
+msgid "LIGHTING AND SHADOWS"
+msgstr "조명과 그림자"
+
+#: fe.cpp:642 ov.cpp:149
+msgid "TEXTURES"
+msgstr "텍스처"
+
+#: fe.cpp:643 ov.cpp:150
+msgid "ACCESSIBILITY"
+msgstr "접근성"
+
+#: fe.cpp:647
+msgid "Frame rate, cinematics and loading."
+msgstr "프레임 레이트, 컷신, 로딩."
+
+#: fe.cpp:648 ov.cpp:151
+msgid "FRAME RATE"
+msgstr "프레임 레이트"
+
+#: fe.cpp:649 ov.cpp:152
+msgid "CUTSCENES AND LOADING"
+msgstr "컷신과 로딩"
+
+#: fe.cpp:712
+msgid "Pick a cheat .txt file"
+msgstr "치트 .txt 파일을 선택하세요"
+
+#: fe.cpp:713
+msgid "That name is used by the game: rename the file first"
+msgstr "이 이름은 게임이 사용합니다: 먼저 파일 이름을 바꾸세요"
+
+#: fe.cpp:714
+msgid "These cheats are for another version of the game (yours is %s, version 2.1.0)"
+msgstr "이 치트는 게임의 다른 버전용입니다(사용 중인 것은 %s, 버전 2.1.0)"
+
+#: fe.cpp:716
+msgid "%s has no cheats in it ([name] lines with codes)"
+msgstr "%s에 치트가 없습니다(코드가 있는 [이름] 줄)"
+
+#: fe.cpp:722
+msgid "Could not copy %s"
+msgstr "%s을(를) 복사하지 못했습니다"
+
+#: fe.cpp:732
+msgid "No cheat .txt files in that folder"
+msgstr "그 폴더에 치트 .txt 파일이 없습니다"
+
+#: fe.cpp:739
+msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
+msgstr "내장 치트는 이 PC 버전을 위해 만들었습니다. 버전 2.1.0용 Atmosphere 치트 파일(.txt)은 값(에너지, 미사일, 아이템)을 바꾸는 것이라면 작동합니다. 게임 코드를 고치는 치트는 내장 치트 중 하나에 해당하지 않는 한 여기서 효과가 없습니다. 변경 사항은 게임을 시작할 때 적용되며, 플레이 중에는 게임 내 메뉴(F1)에서 켜고 끌 수 있습니다."
+
+#: fe.cpp:744 ov.cpp:191
+msgid "BUILT-IN"
+msgstr "내장"
+
+#: fe.cpp:750
+msgid "FROM CHEAT FILES"
+msgstr "치트 파일에서"
+
+#: fe.cpp:751
+msgid "Cheat files"
+msgstr "치트 파일"
+
+#: fe.cpp:751
+msgid "None yet: add a file or folder below."
+msgstr "아직 없음: 아래에서 파일이나 폴더를 추가하세요."
+
+#: fe.cpp:754 ov.cpp:193
+msgid "PATCHES GAME CODE: NO EFFECT"
+msgstr "게임 코드 수정: 효과 없음"
+
+#: fe.cpp:754
+msgid "AS A BUILT-IN CHEAT"
+msgstr "내장 치트로 작동"
+
+#: fe.cpp:755
+msgid "Master code: patches game code, no effect"
+msgstr "마스터 코드: 게임 코드를 고쳐 효과 없음"
+
+#: fe.cpp:755
+msgid "Always on (master code)"
+msgstr "항상 켜짐(마스터 코드)"
+
+#: fe.cpp:758
+msgid "Cheats saved"
+msgstr "치트를 저장했습니다"
+
+#: fe.cpp:761
+msgid "Add a cheat file (.txt)"
+msgstr "치트 파일(.txt) 추가"
+
+#: fe.cpp:762
+msgid "Choose a cheat file"
+msgstr "치트 파일을 선택하세요"
+
+#: fe.cpp:763
+msgid "Cheat file added"
+msgstr "치트 파일을 추가했습니다"
+
+#: fe.cpp:763
+msgid "That cheat file is already there"
+msgstr "그 치트 파일은 이미 있습니다"
+
+#: fe.cpp:764
+msgid "Add a folder of cheat files"
+msgstr "치트 파일 폴더 추가"
+
+#: fe.cpp:765
+msgid "Choose a folder with cheat files (.txt)"
+msgstr "치트 파일(.txt)이 있는 폴더를 선택하세요"
+
+#: fe.cpp:766
+msgid "1 cheat file added"
+msgstr "치트 파일 1개를 추가했습니다"
+
+#: fe.cpp:766
+msgid "%d cheat files added"
+msgstr "치트 파일 %d개를 추가했습니다"
+
+#: fe.cpp:766
+msgid "Those cheat files are already there"
+msgstr "그 치트 파일들은 이미 있습니다"
+
+#: fe.cpp:767
+msgid "Open the cheats folder"
+msgstr "치트 폴더 열기"
+
+#: fe.cpp:768
+msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
+msgstr "치트 파일은 Atmosphere 형식입니다: [이름] 줄 다음에 코드가 이어집니다. 다른 버전의 빌드 ID가 이름인 파일은 건너뜁니다(이 버전은 %s). 폴더를 고르면 Atmosphere와 Yuzu의 치트 폴더를 포함해 .txt 파일을 찾습니다."
+
+#: fe.cpp:774 ov.cpp:176
+msgid "SOUND"
+msgstr "사운드"
+
+#: fe.cpp:775 ov.cpp:177
+msgid "MIX"
+msgstr "믹스"
+
+#: fe.cpp:779
+msgid "A (Flash Shift)"
+msgstr "A(플래시 시프트)"
+
+#: fe.cpp:779
+msgid "B (Jump)"
+msgstr "B(점프)"
+
+#: fe.cpp:779
+msgid "X (Melee Counter)"
+msgstr "X(멜레이 카운터)"
+
+#: fe.cpp:779
+msgid "Y (Shoot)"
+msgstr "Y(사격)"
+
+#: fe.cpp:779
+msgid "L3 (Speed Booster)"
+msgstr "L3(스피드 부스터)"
+
+#: fe.cpp:780
+msgid "R3 (Phantom Cloak)"
+msgstr "R3(팬텀 클로크)"
+
+#: fe.cpp:780
+msgid "L (Free Aim)"
+msgstr "L(프리 에임)"
+
+#: fe.cpp:780
+msgid "R (Missile Mode)"
+msgstr "R(미사일 모드)"
+
+#: fe.cpp:780
+msgid "ZL (Slide / Morph Ball)"
+msgstr "ZL(슬라이딩 / 모프볼)"
+
+#: fe.cpp:780
+msgid "ZR (Grapple Beam)"
+msgstr "ZR(그래플 빔)"
+
+#: fe.cpp:780
+msgid "+ (Map)"
+msgstr "+(맵)"
+
+#: fe.cpp:780
+msgid "- (Options)"
+msgstr "-(옵션)"
+
+#: fe.cpp:781
+msgid "D-pad left (bigger minimap)"
+msgstr "방향 버튼 왼쪽(미니맵 확장)"
+
+#: fe.cpp:781
+msgid "D-pad right (Pulse Radar)"
+msgstr "방향 버튼 오른쪽(펄스 레이더)"
+
+#: fe.cpp:787
+msgid "Move left"
+msgstr "왼쪽으로 이동"
+
+#: fe.cpp:787
+msgid "Move up"
+msgstr "위로 이동"
+
+#: fe.cpp:787
+msgid "Move right"
+msgstr "오른쪽으로 이동"
+
+#: fe.cpp:787
+msgid "Move down"
+msgstr "아래로 이동"
+
+#: fe.cpp:788
+msgid "Right stick left"
+msgstr "오른쪽 스틱 왼쪽"
+
+#: fe.cpp:788
+msgid "Right stick up"
+msgstr "오른쪽 스틱 위"
+
+#: fe.cpp:788
+msgid "Right stick right"
+msgstr "오른쪽 스틱 오른쪽"
+
+#: fe.cpp:788
+msgid "Right stick down"
+msgstr "오른쪽 스틱 아래"
+
+#: fe.cpp:807
+msgid "Circle"
+msgstr "동그라미"
+
+#: fe.cpp:807
+msgid "Cross"
+msgstr "가위표"
+
+#: fe.cpp:807
+msgid "Triangle"
+msgstr "세모"
+
+#: fe.cpp:807
+msgid "Square"
+msgstr "네모"
+
+#: fe.cpp:807
+msgid "Options"
+msgstr "OPTIONS"
+
+#: fe.cpp:807
+msgid "Create"
+msgstr "만들기"
+
+#: fe.cpp:816 fe.cpp:1245 fe.cpp:1499
+msgid "Not changed"
+msgstr "바뀌지 않음"
+
+#: fe.cpp:821
+msgid "%s = %s (%s moved to %s)"
+msgstr "%s = %s(%s은(는) %s(으)로 이동)"
+
+#: fe.cpp:822
+msgid "%s = %s (%s has no button now)"
+msgstr "%s = %s(%s에는 이제 버튼이 없음)"
+
+#: fe.cpp:844 fe.cpp:1002
+msgid "Left mouse button"
+msgstr "마우스 왼쪽 버튼"
+
+#: fe.cpp:844
+msgid "Right mouse button"
+msgstr "마우스 오른쪽 버튼"
+
+#: fe.cpp:844 fe.cpp:1002
+msgid "Middle mouse button"
+msgstr "마우스 가운데 버튼"
+
+#: fe.cpp:845
+msgid "Mouse button 4 (back)"
+msgstr "마우스 버튼 4(뒤로)"
+
+#: fe.cpp:845
+msgid "Mouse button 5 (forward)"
+msgstr "마우스 버튼 5(앞으로)"
+
+#: fe.cpp:851
+msgid "Space"
+msgstr "스페이스"
+
+#: fe.cpp:851
+msgid "Enter"
+msgstr "Enter"
+
+#: fe.cpp:851
+msgid "Backspace"
+msgstr "Backspace"
+
+#: fe.cpp:852
+msgid "Left arrow"
+msgstr "왼쪽 화살표"
+
+#: fe.cpp:852
+msgid "Right arrow"
+msgstr "오른쪽 화살표"
+
+#: fe.cpp:852
+msgid "Up arrow"
+msgstr "위쪽 화살표"
+
+#: fe.cpp:852
+msgid "Down arrow"
+msgstr "아래쪽 화살표"
+
+#: fe.cpp:853
+msgid "Shift"
+msgstr "Shift"
+
+#: fe.cpp:857
+msgid "Key %d"
+msgstr "키 %d"
+
+#: fe.cpp:871
+msgid "%s = %s (taken from %s)"
+msgstr "%s = %s(%s에서 가져옴)"
+
+#: fe.cpp:877
+msgid "Pair Bluetooth controllers in Windows Settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and Xbox controllers over USB or Bluetooth."
+msgstr "Bluetooth 컨트롤러는 먼저 Windows 설정에서 페어링하세요. SDL2를 쓰면 USB나 Bluetooth로 연결한 Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox 컨트롤러를 지원합니다."
+
+#: fe.cpp:882
+msgid "Installed next to the game"
+msgstr "게임 옆에 설치됨"
+
+#: fe.cpp:882
+msgid "Not installed: only Xbox (XInput) controllers work"
+msgstr "설치되지 않음: Xbox(XInput) 컨트롤러만 작동합니다"
+
+#: fe.cpp:883
+msgid "Use another SDL2.dll"
+msgstr "다른 SDL2.dll 사용"
+
+#: fe.cpp:884
+msgid "Choose SDL2.dll"
+msgstr "SDL2.dll을 선택하세요"
+
+#: fe.cpp:885
+msgid "SDL2.dll installed: restart the launcher to use it"
+msgstr "SDL2.dll을 설치했습니다: 런처를 다시 시작하면 사용됩니다"
+
+#: fe.cpp:885
+msgid "Copy failed"
+msgstr "복사 실패"
+
+#: fe.cpp:888
+msgid "Pair Bluetooth controllers in your desktop's settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox and Steam Deck controls over USB or Bluetooth."
+msgstr "Bluetooth 컨트롤러는 먼저 데스크톱 설정에서 페어링하세요. SDL2를 쓰면 USB나 Bluetooth로 연결한 Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox 컨트롤러와 Steam Deck 조작을 지원합니다."
+
+#: fe.cpp:891
+msgid "Found on this system"
+msgstr "이 시스템에 있음"
+
+#: fe.cpp:891
+msgid "Not found: install SDL2 (libSDL2-2.0.so.0) for controllers"
+msgstr "없음: 컨트롤러를 쓰려면 SDL2(libSDL2-2.0.so.0)를 설치하세요"
+
+#: fe.cpp:893
+msgid "PLAYER 1"
+msgstr "플레이어 1"
+
+#: fe.cpp:896
+msgid "Any connected controller"
+msgstr "연결된 아무 컨트롤러"
+
+#: fe.cpp:896 fe.cpp:899
+msgid "SELECTED"
+msgstr "선택됨"
+
+#: fe.cpp:896 fe.cpp:899
+msgid "USE"
+msgstr "사용"
+
+#: fe.cpp:901
+msgid "Connected"
+msgstr "연결됨"
+
+#: fe.cpp:901
+msgid "No controller found. Connect or pair one."
+msgstr "컨트롤러가 없습니다. 연결하거나 페어링하세요."
+
+#: fe.cpp:903
+msgid "LIVE TEST"
+msgstr "입력 테스트"
+
+#: fe.cpp:910
+msgid "R stick"
+msgstr "오른쪽 스틱"
+
+#: fe.cpp:910
+msgid "L stick"
+msgstr "왼쪽 스틱"
+
+#: fe.cpp:918
+msgid "HOME / GUIDE pressed"
+msgstr "HOME / GUIDE 눌림"
+
+#: fe.cpp:920
+msgid "BUTTON ICONS"
+msgstr "버튼 아이콘"
+
+#: fe.cpp:927
+msgid "%s icons"
+msgstr "%s 아이콘"
+
+#: fe.cpp:927
+msgid "Installed  (by %s)"
+msgstr "설치됨(제작: %s)"
+
+#: fe.cpp:928
+msgid "%s icons: not installed  (by %s, from GameBanana)"
+msgstr "%s 아이콘: 설치되지 않음(제작: %s, GameBanana)"
+
+#: fe.cpp:929
+msgid "Downloading..."
+msgstr "내려받는 중..."
+
+#: fe.cpp:930
+msgid "%s icons installed"
+msgstr "%s 아이콘을 설치했습니다"
+
+#: fe.cpp:933
+msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
+msgstr "아이콘 팩은 gamebanana.com의 커뮤니티 MOD이며, '받기'를 누를 때만 내려받습니다. 다음 게임 시작부터 적용됩니다."
+
+#: fe.cpp:934 ov.cpp:179
+msgid "STICKS"
+msgstr "스틱"
+
+#: fe.cpp:936 ov.cpp:180
+msgid "RUMBLE"
+msgstr "진동"
+
+#: fe.cpp:939 fe.cpp:941
+msgid "Test rumble"
+msgstr "진동 테스트"
+
+#: fe.cpp:939 fe.cpp:941
+msgid "PULSE"
+msgstr "진동"
+
+#: fe.cpp:943 ov.cpp:181
+msgid "HOLD TO TOGGLE"
+msgstr "누를 때마다 전환"
+
+#: fe.cpp:945
+msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
+msgstr "켜면: 한 번 누르면 버튼이 눌린 상태로 유지되고, 다시 누르면 놓입니다. 메뉴(게임의 일시 정지 메뉴, 맵, 대화 상자 또는 게임 내 메뉴)를 열면 놓입니다."
+
+#: fe.cpp:946 ov.cpp:183
+msgid "AUTO-REPEAT"
+msgstr "연타"
+
+#: fe.cpp:949
+msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open (the game's pause menu, map or a dialog, or the in-game menu)."
+msgstr "켜면: 누르고 있는 동안 버튼이 계속 반복해서 눌리며, 빠른 연타를 요구하는 안내에 쓸 수 있습니다. 메뉴(게임의 일시 정지 메뉴, 맵, 대화 상자 또는 게임 내 메뉴)가 열려 있는 동안에는 멈춥니다."
+
+#: fe.cpp:950
+msgid "GAME BUTTONS"
+msgstr "게임 버튼"
+
+#: fe.cpp:951
+msgid "Press SET, then the controller button that should do that action. A button does one thing: the action it did moves to the button the changed action leaves. Esc cancels. Applies in the game right away; the keyboard and the sticks are unchanged."
+msgstr "'설정'을 누른 다음, 그 동작을 할 컨트롤러 버튼을 누르세요. 버튼 하나는 동작 하나만 합니다: 그 버튼이 하던 동작은 바꾼 동작이 비운 버튼으로 옮겨집니다. Esc로 취소합니다. 게임에 바로 적용되며, 키보드와 스틱은 바뀌지 않습니다."
+
+#: fe.cpp:959 fe.cpp:990
+msgid " or "
+msgstr " 또는"
+
+#: fe.cpp:960
+msgid "press a controller button..."
+msgstr "컨트롤러 버튼을 누르세요..."
+
+#: fe.cpp:961
+msgid "no button"
+msgstr "버튼 없음"
+
+#: fe.cpp:962 fe.cpp:991
+msgid "SET"
+msgstr "설정"
+
+#: fe.cpp:967
+msgid "Default buttons"
+msgstr "기본 버튼"
+
+#: fe.cpp:967 fe.cpp:983 fe.cpp:994
+msgid "RESET"
+msgstr "초기화"
+
+#: fe.cpp:967
+msgid "Controller buttons reset to the defaults"
+msgstr "컨트롤러 버튼을 기본값으로 되돌렸습니다"
+
+#: fe.cpp:968
+msgid "Match Xbox face letters (A bottom, B right)"
+msgstr "Xbox 글자 배치에 맞추기(A 아래, B 오른쪽)"
+
+#: fe.cpp:968 fe.cpp:1088
+msgid "APPLY"
+msgstr "적용"
+
+#: fe.cpp:972
+msgid "With buttons changed here the game's button icons show your buttons (the same drawing as Draw the button icons live)."
+msgstr "여기서 버튼을 바꾸면 게임의 버튼 아이콘에 바꾼 버튼이 표시됩니다('버튼 아이콘을 실시간으로 그리기'와 같은 방식)."
+
+#: fe.cpp:973
+msgid "MENUS"
+msgstr "메뉴"
+
+#: fe.cpp:975
+msgid "Navigate menus with a controller"
+msgstr "컨트롤러로 메뉴 조작"
+
+#: fe.cpp:976
+msgid "Positions"
+msgstr "위치"
+
+#: fe.cpp:977
+msgid "Button prompts"
+msgstr "버튼 안내"
+
+#: fe.cpp:982
+msgid "Two actions share a button: pick a different one (not saved until each action has its own)"
+msgstr "두 동작이 같은 버튼을 씁니다: 다른 버튼을 고르세요(모든 동작이 각자의 버튼을 가질 때까지 저장되지 않습니다)"
+
+#: fe.cpp:983
+msgid "Reset menu buttons"
+msgstr "메뉴 버튼 초기화"
+
+#: fe.cpp:983
+msgid "Menu buttons reset"
+msgstr "메뉴 버튼을 초기화했습니다"
+
+#: fe.cpp:984
+msgid "Locked out? Hold + and - together for 3 seconds on any screen, or use the keyboard (arrows, Enter, Esc) or the mouse."
+msgstr "조작이 안 되나요? 어느 화면에서든 +와 -를 함께 3초간 누르거나, 키보드(화살표, Enter, Esc)나 마우스를 쓰세요."
+
+#: fe.cpp:985
+msgid "KEYBOARD AND MOUSE"
+msgstr "키보드와 마우스"
+
+#: fe.cpp:986
+msgid "Press SET, then a key or a mouse button. A key does one thing: giving it to another action takes it from the old one. Esc cancels. Esc, Tab and the F keys keep their jobs. A mouse button set here does that instead of its free-aim job below."
+msgstr "'설정'을 누른 다음, 키나 마우스 버튼을 누르세요. 키 하나는 동작 하나만 합니다: 다른 동작에 주면 이전 동작에서는 빠집니다. Esc로 취소합니다. Esc, Tab, F 키는 원래 역할을 유지합니다. 여기서 설정한 마우스 버튼은 아래의 프리 에임용 역할 대신 그 동작을 합니다."
+
+#: fe.cpp:990
+msgid "press a key or mouse button..."
+msgstr "키나 마우스 버튼을 누르세요..."
+
+#: fe.cpp:994
+msgid "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)"
+msgstr "기본 키(WASD, X/스페이스, Z, C, V, Shift, F, 화살표)"
+
+#: fe.cpp:994
+msgid "Keyboard reset to the default keys"
+msgstr "키보드를 기본 키로 되돌렸습니다"
+
+#: fe.cpp:997 ov.cpp:199
+msgid "Screenshot"
+msgstr "스크린샷"
+
+#: fe.cpp:997
+msgid "F3 (F8 full resolution)"
+msgstr "F3(F8은 전체 해상도)"
+
+#: fe.cpp:999 ov.cpp:199
+msgid "Record video"
+msgstr "동영상 녹화"
+
+#: fe.cpp:1001 ov.cpp:199
+msgid "F11 or Alt+Enter"
+msgstr "F11 또는 Alt+Enter"
+
+#: fe.cpp:1001
+msgid "Fast forward"
+msgstr "빨리 감기"
+
+#: fe.cpp:1001
+msgid "Quit"
+msgstr "종료"
+
+#: fe.cpp:1002
+msgid "Free aim (L)"
+msgstr "프리 에임(L)"
+
+#: fe.cpp:1002
+msgid "Hold right mouse button, move the mouse"
+msgstr "마우스 오른쪽 버튼을 누른 채 마우스 움직이기"
+
+#: fe.cpp:1002
+msgid "Shoot (Y)"
+msgstr "사격(Y)"
+
+#: fe.cpp:1002
+msgid "Missiles (R)"
+msgstr "미사일(R)"
+
+#: fe.cpp:1007
+msgid "MODS & TEXTURE PACKS"
+msgstr "MOD와 텍스처 팩"
+
+#: fe.cpp:1007
+msgid "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. Changes apply on the next game start."
+msgstr "MOD는 게임 파일(RomFS)을 교체합니다: 텍스처 팩, 모델, 텍스트, 소리. 두 MOD가 같은 파일을 바꾸면 목록에서 아래에 있는 쪽이 우선합니다. 변경 사항은 다음 게임 시작부터 적용됩니다."
+
+#: fe.cpp:1016 ov.cpp:162
+msgid "Seed"
+msgstr "시드"
+
+#: fe.cpp:1017
+msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's."
+msgstr "한 번에 시드 하나를 게임 시작 시 적용합니다. 게임 내 메뉴(게임 플레이)에서 바꾸고 재시작할 수 있습니다. 시드마다 일반 게임과 별도의 세이브 파일을 씁니다."
+
+#: fe.cpp:1021
+msgid "INSTALLED"
+msgstr "설치됨"
+
+#: fe.cpp:1022
+msgid "Mods"
+msgstr "MOD"
+
+#: fe.cpp:1022
+msgid "None installed yet."
+msgstr "아직 설치된 것이 없습니다."
+
+#: fe.cpp:1027
+msgid "Button icons: chosen under Controls"
+msgstr "버튼 아이콘: '조작'에서 고릅니다"
+
+#: fe.cpp:1028
+msgid "Portuguese text: applies with Display > Language > Portuguese"
+msgstr "포르투갈어 텍스트: '화면 > 언어 > 포르투갈어'에서 적용됩니다"
+
+#: fe.cpp:1029
+msgid "%s   (%d files, %.1f MB)"
+msgstr "%s   (파일 %d개, %.1f MB)"
+
+#: fe.cpp:1035
+msgid "SELECTED: %s"
+msgstr "선택됨: %s"
+
+#: fe.cpp:1036
+msgid "Move up (lower priority)"
+msgstr "위로 이동(우선순위 낮아짐)"
+
+#: fe.cpp:1036
+msgid "UP"
+msgstr "위로"
+
+#: fe.cpp:1037
+msgid "Move down (higher priority)"
+msgstr "아래로 이동(우선순위 높아짐)"
+
+#: fe.cpp:1037
+msgid "DOWN"
+msgstr "아래로"
+
+#: fe.cpp:1038
+msgid "Remove (to the Recycle Bin)"
+msgstr "삭제(휴지통으로)"
+
+#: fe.cpp:1038
+msgid "REMOVE"
+msgstr "삭제"
+
+#: fe.cpp:1038
+msgid "Mod moved to the Recycle Bin"
+msgstr "MOD를 휴지통으로 옮겼습니다"
+
+#: fe.cpp:1043
+msgid "Add a .zip"
+msgstr ".zip 추가"
+
+#: fe.cpp:1043
+msgid "Choose a mod or texture pack (.zip)"
+msgstr "MOD나 텍스처 팩(.zip)을 선택하세요"
+
+#: fe.cpp:1044
+msgid "Extracting..."
+msgstr "압축 푸는 중..."
+
+#: fe.cpp:1044 fe.cpp:1046
+msgid "Mod installed"
+msgstr "MOD를 설치했습니다"
+
+#: fe.cpp:1045
+msgid "Add a folder"
+msgstr "폴더 추가"
+
+#: fe.cpp:1045
+msgid "Choose a mod folder (with romfs inside)"
+msgstr "MOD 폴더(안에 romfs가 있는 것)를 선택하세요"
+
+#: fe.cpp:1047
+msgid "Open the mods folder"
+msgstr "MOD 폴더 열기"
+
+#: fe.cpp:1048
+msgid "A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS. Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised."
+msgstr "MOD는 안에 'romfs'가 있는 폴더이며, 게임 본래의 RomFS와 같은 구조입니다. Atmosphere 형식의 zip(atmosphere/contents/010093801237C000/romfs)도 인식합니다."
+
+#: fe.cpp:1061
+msgid "Couldn't open that file"
+msgstr "그 파일을 열지 못했습니다"
+
+#: fe.cpp:1065
+msgid "That isn't a yuzu-style pipeline cache (vulkan.bin)"
+msgstr "yuzu 형식의 파이프라인 캐시(vulkan.bin)가 아닙니다"
+
+#: fe.cpp:1066
+msgid "That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far"
+msgstr "그 캐시는 형식 %u입니다: 지금은 형식 5(yuzu, 2021~2022)만 읽을 수 있습니다"
+
+#: fe.cpp:1070
+msgid "Couldn't write to the vulkan_native folder"
+msgstr "vulkan_native 폴더에 쓰지 못했습니다"
+
+#: fe.cpp:1076
+msgid "Cache imported: Native Vulkan builds its pipelines at the next start"
+msgstr "캐시를 가져왔습니다: 다음 시작 때 네이티브 Vulkan이 파이프라인을 만듭니다"
+
+#: fe.cpp:1076
+msgid "Couldn't copy the cache"
+msgstr "캐시를 복사하지 못했습니다"
+
+#: fe.cpp:1081
+msgid "Shaders, CPU, memory, diagnostics and recommendations."
+msgstr "셰이더, CPU, 메모리, 진단, 권장 설정."
+
+#: fe.cpp:1082
+msgid "RECOMMENDED FOR THIS PC"
+msgstr "이 PC에 권장하는 설정"
+
+#: fe.cpp:1086
+msgid " Also: docked, shaders saved as you play, 60 FPS loading screens."
+msgstr " 그 밖에: TV 모드, 플레이하면서 셰이더 저장, 60 FPS 로딩 화면."
+
+#: fe.cpp:1087
+msgid " Also: docked, shaders built before playing, 60 FPS loading screens."
+msgstr " 그 밖에: TV 모드, 플레이 전에 셰이더 만들기, 60 FPS 로딩 화면."
+
+#: fe.cpp:1088
+msgid "Apply the recommended settings"
+msgstr "권장 설정 적용"
+
+#: fe.cpp:1088
+msgid "Recommended settings applied"
+msgstr "권장 설정을 적용했습니다"
+
+#: fe.cpp:1091
+msgid "SHADERS"
+msgstr "셰이더"
+
+#: fe.cpp:1092
+msgid "Native Vulkan comes with the game's pipelines listed, and builds them in the background at start. You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only the list is used, the shaders always come from your game files."
+msgstr "네이티브 Vulkan에는 게임 파이프라인 목록이 들어 있으며, 시작할 때 백그라운드에서 만듭니다. yuzu 파이프라인 캐시(yuzu 셰이더 폴더에 있는 「메트로이드 드레드」의 vulkan.bin)를 추가할 수도 있습니다. 목록만 사용하며, 셰이더는 언제나 본인의 게임 파일에서 만들어집니다."
+
+#: fe.cpp:1095
+msgid "Import a yuzu pipeline cache (vulkan.bin)"
+msgstr "yuzu 파이프라인 캐시(vulkan.bin) 가져오기"
+
+#: fe.cpp:1096
+msgid "Choose a yuzu pipeline cache (vulkan.bin)"
+msgstr "yuzu 파이프라인 캐시(vulkan.bin)를 선택하세요"
+
+#: fe.cpp:1096
+msgid "Pipeline cache"
+msgstr "파이프라인 캐시"
+
+#: fe.cpp:1100
+msgid "MEMORY"
+msgstr "메모리"
+
+#: fe.cpp:1102
+msgid "RECORDING (F7)"
+msgstr "녹화(F7)"
+
+#: fe.cpp:1104
+msgid "DIAGNOSTICS"
+msgstr "진단"
+
+#: fe.cpp:1105
+msgid "START-UP"
+msgstr "시작"
+
+#: fe.cpp:1107
+msgid "Start the game directly (skip this screen)"
+msgstr "게임 바로 시작(이 화면 건너뛰기)"
+
+#: fe.cpp:1109
+msgid "Hold Shift while starting the game to see this screen again."
+msgstr "게임을 시작할 때 Shift를 누르고 있으면 이 화면이 다시 나옵니다."
+
+#: fe.cpp:1111
+msgid "Start the game with --launcher to see this screen again."
+msgstr "--launcher로 게임을 시작하면 이 화면이 다시 나옵니다."
+
+#: fe.cpp:1113
+msgid "FILES"
+msgstr "파일"
+
+#: fe.cpp:1115
+msgid "Open the settings file in Notepad"
+msgstr "설정 파일을 메모장으로 열기"
+
+#: fe.cpp:1117
+msgid "Open the settings file in a text editor"
+msgstr "설정 파일을 텍스트 편집기로 열기"
+
+#: fe.cpp:1120
+msgid "Open the setup log"
+msgstr "설치 로그 열기"
+
+#: fe.cpp:1121
+msgid "Check game files and rebuild"
+msgstr "게임 파일 확인 후 다시 빌드"
+
+#: fe.cpp:1125
+msgid "Metroid Dread recompiled for PC. Metroid Dread is © Nintendo; this program contains none of its files and needs your own copy."
+msgstr "PC용으로 리컴파일한 「메트로이드 드레드」. 「메트로이드 드레드」는 © Nintendo입니다. 이 프로그램에는 그 파일이 전혀 들어 있지 않으며, 본인의 게임이 필요합니다."
+
+#: fe.cpp:1127
+msgid "Project lead: this Metroid Dread PC version, its testing and its direction."
+msgstr "프로젝트 리더: 이 「메트로이드 드레드」 PC 버전, 테스트와 방향."
+
+#: fe.cpp:1128
+msgid "AI pair programmer: runtime fixes and performance work, this front end and in-game menu, setup, the Linux build, testing and documentation."
+msgstr "AI 페어 프로그래머: 런타임 수정과 성능 개선, 이 프런트엔드와 게임 내 메뉴, 설치, Linux 빌드, 테스트와 문서."
+
+#: fe.cpp:1129
+msgid "The static recompiler and runtime this build is made from (Apache-2.0). \"SwitchRecomp by MZ Labs\" credit and NOTICE kept."
+msgstr "이 빌드의 바탕이 된 정적 리컴파일러와 런타임(Apache-2.0). 'SwitchRecomp by MZ Labs' 표기와 NOTICE를 유지했습니다."
+
+#: fe.cpp:1130
+msgid "Native Vulkan renderer: GPU front end, Maxwell to SPIR-V shader translation (GPL-3.0)."
+msgstr "네이티브 Vulkan 렌더러: GPU 프런트엔드, Maxwell에서 SPIR-V로의 셰이더 변환(GPL-3.0)."
+
+#: fe.cpp:1131
+msgid "Button-icon mods: Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), downloaded from gamebanana.com when you choose them."
+msgstr "버튼 아이콘 MOD: Switch to XBOX Layout(Krydar), Switch to PS4 Layout(Nova77), Switch to PS5 Layout(xSeRosiSx). 선택할 때 gamebanana.com에서 내려받습니다."
+
+#: fe.cpp:1132
+msgid "The PlayStation button art in those icon mods."
+msgstr "그 아이콘 MOD들의 PlayStation 버튼 그림."
+
+#: fe.cpp:1133
+msgid "The program icon: Metroid icon created by Smashicons, flaticon.com/free-icons/metroid (Flaticon licence)."
+msgstr "프로그램 아이콘: Smashicons가 만든 Metroid 아이콘, flaticon.com/free-icons/metroid(Flaticon 라이선스)."
+
+#: fe.cpp:1134
+msgid "Brazilian Portuguese fan translation (jumpmanclubbrasil.com.br), which you add under Display > Language: MrVtR (Vitor Ribeiro), translator, romhacker and proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader."
+msgstr "브라질 포르투갈어 팬 번역(jumpmanclubbrasil.com.br). '화면 > 언어'에서 추가합니다: MrVtR(Vitor Ribeiro) 번역·롬해킹·교정, CaninosVermelhos(Philipe Rodrigues)·Davi Prado·hhgo cb 번역, EsaanAlencar 교정."
+
+#: fe.cpp:1135
+msgid "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."
+msgstr "Randovania 시드에 필요한 2.1.0 실행 파일 패치 정의를 이 빌드에 맞게 리컴파일한 것(GPL-3.0, github.com/randovania/open-dread-rando)."
+
+#: fe.cpp:1136
+msgid "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."
+msgstr "60 FPS 컷신, 21:9 울트라와이드 및 기타 드레드 패치(github.com/theboy181/switch-ptchtxt-mods). 21:9는 Nikorasu081의 의뢰로 제작."
+
+#: fe.cpp:1137
+msgid "This interface (MIT)."
+msgstr "이 인터페이스(MIT)."
+
+#: fe.cpp:1138
+msgid "Controller support (zlib licence)."
+msgstr "컨트롤러 지원(zlib 라이선스)."
+
+#: fe.cpp:1139
+msgid "Fast game-data decompression (zlib licence)."
+msgstr "빠른 게임 데이터 압축 해제(zlib 라이선스)."
+
+#: fe.cpp:1140
+msgid "VP9 video playback (BSD)."
+msgstr "VP9 동영상 재생(BSD)."
+
+#: fe.cpp:1141
+msgid "H.264 video decoding (BSD)."
+msgstr "H.264 동영상 디코딩(BSD)."
+
+#: fe.cpp:1142
+msgid "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."
+msgstr "설치가 먼저 쓰는 동봉 컴파일러(Apache-2.0, LLVM 예외 포함)."
+
+#: fe.cpp:1143
+msgid "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."
+msgstr "설치의 예비 GCC와 설치를 실행하는 Python(GPL / 런타임 예외 포함 LGPL, ZPL, PSF)."
+
+#: fe.cpp:1144
+msgid "Public documentation of the Switch audio renderer and services, used as reference."
+msgstr "Switch 오디오 렌더러와 서비스의 공개 문서. 참고 자료로 사용."
+
+#: fe.cpp:1147
+msgid "LICENCES"
+msgstr "라이선스"
+
+#: fe.cpp:1147
+msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
+msgstr "라이선스 전문은 게임 옆의 licenses 폴더에 있습니다. 네이티브 Vulkan 렌더러를 넣어 빌드한 런타임은 GPL-3.0이며, 그 소스는 릴리스와 함께 공개됩니다."
+
+#: fe.cpp:1148
+msgid "Open the licenses folder"
+msgstr "licenses 폴더 열기"
+
+#: fe.cpp:1174
+msgid "Game version 2.1.0"
+msgstr "게임 버전 2.1.0"
+
+#: fe.cpp:1214 ov.cpp:244
+msgid "Select"
+msgstr "선택"
+
+#: fe.cpp:1214
+msgid "Change"
+msgstr "변경"
+
+#: fe.cpp:1216 ov.cpp:246
+msgid "Page"
+msgstr "페이지"
+
+#: fe.cpp:1218
+msgid "Scroll"
+msgstr "스크롤"
+
+#: fe.cpp:1219
+msgid "Play"
+msgstr "플레이"
+
+#: fe.cpp:1221
+msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
+msgstr "화살표: 이동   Enter: 선택   왼쪽 / 오른쪽: 변경   Esc: 뒤로   F11: 전체 화면"
+
+#: fe.cpp:1250
+msgid "Menu buttons reset to the defaults"
+msgstr "메뉴 버튼을 기본값으로 되돌렸습니다"
+
+#: fe.cpp:1500 fe.cpp:1644
+msgid "%s is reserved: pick another key"
+msgstr "%s은(는) 예약된 키입니다: 다른 키를 고르세요"
+
+#: fe.cpp:1643
+msgid "This key can't be used: pick another key"
+msgstr "이 키는 쓸 수 없습니다: 다른 키를 고르세요"
+
+#: ov.cpp:83
+msgid "HELP"
+msgstr "도움말"
+
+#: ov.cpp:100 ov.cpp:162
+msgid "NEXT START"
+msgstr "다음 시작부터"
+
+#: ov.cpp:145
+msgid "AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."
+msgstr "AMD 그래픽 카드: OpenGL(그리고 Vulkan 출력)은 많은 PC에서 AMD 드라이버 안에서 충돌합니다. 네이티브 Vulkan을 권장합니다."
+
+#: ov.cpp:164
+msgid "Restart the game now to use it"
+msgstr "지금 게임을 재시작해 사용"
+
+#: ov.cpp:165
+msgid "Progress since the last save is lost. Each seed plays on its own save files."
+msgstr "마지막 세이브 이후의 진행은 사라집니다. 시드마다 전용 세이브 파일을 씁니다."
+
+#: ov.cpp:166
+msgid "Playing without a Randovania seed (normal save files)."
+msgstr "Randovania 시드 없이 플레이 중(일반 세이브 파일)."
+
+#: ov.cpp:166
+msgid "Playing seed %s on its own save files."
+msgstr "시드 %s을(를) 전용 세이브 파일로 플레이 중."
+
+#: ov.cpp:169
+msgid "SCAN"
+msgstr "스캔"
+
+#: ov.cpp:171
+msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
+msgstr "'스캔'은 amiibo를 리더에 올립니다. 게임이 amiibo를 요구할 때 읽힙니다."
+
+#: ov.cpp:172
+msgid "Put amiibo dumps (.bin) in %s"
+msgstr "amiibo 덤프(.bin)를 %s에 넣으세요"
+
+#: ov.cpp:173
+msgid "STARTUP"
+msgstr "시작"
+
+#: ov.cpp:174
+msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
+msgstr "다음에는 게임이 바로 시작됩니다. 플레이 화면(업데이트, 다시 빌드, 모든 설정)을 다시 보려면 이것을 끄세요."
+
+#: ov.cpp:175
+msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
+msgstr "다음에는 플레이 화면(업데이트, 다시 빌드, 모든 설정)이 열립니다."
+
+#: ov.cpp:182
+msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
+msgstr "켜면: 한 번 누르면 버튼이 눌린 상태로 유지되고, 다시 누르면 놓입니다. 메뉴를 열면 놓입니다."
+
+#: ov.cpp:184
+msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
+msgstr "켜면: 누르고 있는 동안 버튼이 계속 반복해서 눌리며, 빠른 연타를 요구하는 안내에 쓸 수 있습니다. 메뉴가 열려 있는 동안에는 멈춥니다."
+
+#: ov.cpp:186
+msgid "MOUSE"
+msgstr "마우스"
+
+#: ov.cpp:187
+msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
+msgstr "컨트롤러 버튼, 키보드 키, 마우스 버튼, 메뉴 조작은 플레이 화면의 '조작' 페이지에서 설정합니다."
+
+#: ov.cpp:191
+msgid "CHEAT FILES"
+msgstr "치트 파일"
+
+#: ov.cpp:195
+msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
+msgstr "아직 치트가 없습니다. 플레이 화면의 '치트' 페이지에서 치트 파일(Atmosphere 또는 Yuzu .txt)을 추가하세요."
+
+#: ov.cpp:196
+msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
+msgstr "치트는 바로 적용됩니다. 치트 파일은 플레이 화면의 '치트' 페이지에서 추가합니다."
+
+#: ov.cpp:198
+msgid "KEYS"
+msgstr "키"
+
+#: ov.cpp:199
+msgid "F3 (F8: full resolution PNG)"
+msgstr "F3(F8: 전체 해상도 PNG)"
+
+#: ov.cpp:200
+msgid "Fast forward (if on)"
+msgstr "빨리 감기(켜져 있을 때)"
+
+#: ov.cpp:200
+msgid "Tab, or L3 + R3"
+msgstr "Tab, 또는 L3 + R3"
+
+#: ov.cpp:200
+msgid "Menu / quit"
+msgstr "메뉴 / 종료"
+
+#: ov.cpp:200
+msgid "Esc (quit: QUIT below)"
+msgstr "Esc(종료: 아래의 '게임 종료')"
+
+#: ov.cpp:200
+msgid "Move / aim"
+msgstr "이동 / 조준"
+
+#: ov.cpp:202
+msgid "Controller"
+msgstr "컨트롤러"
+
+#: ov.cpp:202
+msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
+msgstr "위/아래로 줄, 왼쪽/오른쪽으로 값, ZL/ZR로 페이지, L/R로 탭, +로 게임으로 돌아가기"
+
+#: ov.cpp:204
+msgid "ABOUT"
+msgstr "정보"
+
+#: ov.cpp:204
+msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL2. Full credits on the Play screen."
+msgstr "PC용으로 리컴파일한 「메트로이드 드레드」. SwitchRecomp by MZ Labs, 네이티브 Vulkan: ScarletNX, 60 FPS 컷신: theboy181, Dear ImGui, SDL2. 전체 제작진은 플레이 화면에 있습니다."
+
+#: ov.cpp:220 ov.cpp:221
+msgid "MENU"
+msgstr "메뉴"
+
+#: ov.cpp:239
+msgid "RETURN TO GAME"
+msgstr "게임으로 돌아가기"
+
+#: ov.cpp:241
+msgid "QUIT: SURE?"
+msgstr "정말 종료할까요?"
+
+#: ov.cpp:241
+msgid "QUIT GAME"
+msgstr "게임 종료"
+
+#: ov.cpp:244
+msgid "Return to game"
+msgstr "게임으로 돌아가기"
+
+#: ov.cpp:248
+msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
+msgstr "화살표, Enter, 왼쪽/오른쪽, PgUp/PgDn으로 탭, Esc로 게임으로 돌아가기"
+
+#: ov.cpp:259
+msgid "Keep these display settings?"
+msgstr "이 화면 설정을 유지할까요?"
+
+#: ov.cpp:260
+msgid "They change back in %d s unless you keep them."
+msgstr "유지하지 않으면 %d초 뒤에 원래대로 돌아갑니다."
+
+#: ov.cpp:262
+msgid "KEEP"
+msgstr "유지"
+
+#: ov.cpp:264
+msgid "REVERT"
+msgstr "되돌리기"
+
+#: cheats.c:16
+msgid "Infinite HP"
+msgstr "에너지 무한"
+
+#: cheats.c:16
+msgid "Samus's energy never goes down; the HUD shows an infinity sign for it."
+msgstr "사무스의 에너지가 줄지 않습니다. HUD에는 무한대 기호가 표시됩니다."
+
+#: cheats.c:17
+msgid "Infinite ammo"
+msgstr "탄약 무한"
+
+#: cheats.c:17
+msgid "Missiles and power bombs never go down; the HUD shows an infinity sign for them."
+msgstr "미사일과 파워 봄이 줄지 않습니다. HUD에는 무한대 기호가 표시됩니다."
+
+#: cheats.c:18
+msgid "E.M.M.I. counter always succeeds"
+msgstr "E.M.M.I. 카운터 항상 성공"
+
+#: cheats.c:18
+msgid "An E.M.M.I. that catches Samus always lets her break free."
+msgstr "E.M.M.I.에게 잡혀도 사무스가 반드시 빠져나옵니다."
+
+#: cheats.c:19
+msgid "Infinite Aeion"
+msgstr "에이온 무한"
+
+#: cheats.c:19
+msgid "Phantom Cloak, Pulse Radar and Flash Shift never drain the Aeion gauge."
+msgstr "팬텀 클로크, 펄스 레이더, 플래시 시프트가 에이온 게이지를 소모하지 않습니다."
+
+#: cheats.c:20
+msgid "Free camera"
+msgstr "자유 카메라"
+
+#: cheats.c:20
+msgid "The right stick moves the camera around (hold L3 and push up or down to move it closer or farther). Samus still plays as usual. Turn it off to bring the camera back."
+msgstr "오른쪽 스틱으로 카메라를 움직입니다(L3를 누른 채 위나 아래로 밀면 가까이 / 멀리). 사무스는 평소대로 조작할 수 있습니다. 끄면 카메라가 돌아옵니다."
+
+#: cheats.c:22
+msgid "Moon jump"
+msgstr "문 점프"
+
+#: cheats.c:22
+msgid "Hold the jump button and Samus keeps rising."
+msgstr "점프 버튼을 누르고 있으면 사무스가 계속 올라갑니다."
+
