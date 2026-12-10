@@ -3958,14 +3958,24 @@ static PackEnt* wq; static u32 wq_n, wq_i, wq_done;
 typedef struct { GLuint p, a, b; u64 key; } WarmJob;
 static WarmJob wj[6]; static int wj_n;
 
+/* Cached stage binaries are loaded before the game starts, in the order earlier runs first used them. That costs
+   0.5-1 s on NVIDIA and Intel, but 22-45 s on AMD's Windows OpenGL driver (MEASURED from players' logs, issues #12 #39
+   #45 #66 #68 #69: ~28-55 ms per glProgramBinary), with a black window; players closed it thinking the game hung.
+   After SWR_WARM_BUDGET_MS (default 4000; 0 = no limit, the old behaviour) the rest are left to first use, which loads
+   the same binary from shader_cache (sh_sep_ready). The window title shows the progress meanwhile. */
+extern void (*g_backend_status)(const char* text);
 static void warm_load(void){
   pcache_init();translated_load(); FILE* f=fopen(PACK_PATH,"rb"); if(!f) return; u32 cap=0;
+  const char* wb=getenv("SWR_WARM_BUDGET_MS"); long wb_ms= wb? atol(wb) : 4000;
+  u64 wl_t0=plat_ns(), wl_budget= wb_ms<=0? ~0ull : (u64)wb_ms*1000000ull, wl_next=wl_t0+500000000ull; u32 wl_left=0;
   for(;;){ u32 mg,a,b; u64 key; if(fread(&mg,4,1,f)!=1 || (mg!=0x4B435053 && mg!=0x33504853) || fread(&key,8,1,f)!=1) break;
     if(mg==0x33504853){ u32 st=0; if(fread(&st,4,1,f)!=1 || fread(&a,4,1,f)!=1 || a>(8u<<20)) break;
       char* src=malloc(a+1); if(fread(src,1,a,f)!=a){ free(src); break; } src[a]=0;
       if(pk_has(key)){free(src);continue;}pk_put(key);
       if(g_worker!=1){
         if(g_pcache>0 && (st!=ST_VS || strstr(src,"gl_Position = vec4(0.0, 0.0, 0.0, 1.0)"))){
+          u64 now=plat_ns(); if(now-wl_t0>wl_budget){ wl_left++; free(src); continue; }
+          if(now>=wl_next && g_backend_status){ char t[96]; snprintf(t,sizeof t,"Loading shaders (%u)",warm_stage_count); g_backend_status(t); wl_next=now+500000000ull; }
           char path[160];snprintf(path,sizeof path,"shader_cache/%s_s%016llx.bin",g_pc_tag,(unsigned long long)key);
           GLuint p=binary_load(path,1);if(p){GLint uloc=glGetUniformLocation(p,st==ST_VS?"swr_vp":"swr_at");warm_stage_put(key,p,uloc);}
         }free(src);continue;
@@ -3981,7 +3991,9 @@ static void warm_load(void){
     FILE* t= g_pcache? fopen(path,"rb") : NULL; if(t){ fclose(t); free(vs); free(fs); continue; }   /* already have a binary for this PC */
     if(wq_n>=cap){ cap= cap? cap*2 : 256; wq=realloc(wq,cap*sizeof *wq); } wq[wq_n].key=key; wq[wq_n].vs=vs; wq[wq_n].fs=fs; wq[wq_n].sep=0; wq[wq_n].stage=0; wq_n++; }
   fclose(f);
-  if(warm_stage_count)LOG("shaders: %u cached stage programs prepared before starting the game\n",warm_stage_count);
+  if(warm_stage_count)LOG("shaders: %u cached stage programs prepared before starting the game in %.1f s\n",warm_stage_count,(double)(plat_ns()-wl_t0)/1e9);
+  if(wl_left) LOG("shaders: %u more cached stage programs load at first use (the %ld ms start budget ran out; SWR_WARM_BUDGET_MS=0 = all before starting)\n",wl_left,wb_ms);
+  if(g_backend_status && plat_ns()-wl_t0>500000000ull) g_backend_status(NULL);
   if(wq_n) LOG("shaders: %u from the pack are precompiled in the background while you play\n",wq_n); }
 static WJob* wlo[16]; static int wlo_n;
 
