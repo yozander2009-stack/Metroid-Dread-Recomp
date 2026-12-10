@@ -573,6 +573,7 @@ static DWORD WINAPI sdl_start(LPVOID) {
         {"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"}, {"SDL_JOYSTICK_RAWINPUT", "0"}, {"SDL_JOYSTICK_THREAD", "1"}};
     for (auto& h : hints) s_hint(h[0], h[1]);
     DWORD t0 = GetTickCount();
+    if (const char* d = getenv("SWR_TEST_SDL_DELAY_MS")) Sleep((DWORD)atoi(d));   // test: a PC where the controller search is slow
     bool ok = s_init(0x00002000u | 0x00000200u) == 0;
     DWORD ms = GetTickCount() - t0; if (ms > 1000) logf_(1, "front end: controllers (SDL) took %lu ms to start\n", (unsigned long)ms);
     MemoryBarrier(); s_ok = ok;
