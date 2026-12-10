@@ -1029,7 +1029,10 @@ static void page_controls() {
 // a mod's own page (its mod.json, fe_mods.cpp): options, update, What's New, About, Found a bug?
 static std::map<std::string, ModInfo> g_mod_info;
 static const ModInfo& info_of(const std::string& folder) { auto it = g_mod_info.find(folder); if (it == g_mod_info.end()) it = g_mod_info.emplace(folder, mod_info(folder)).first; return it->second; }
-static void mods_refresh() { g_mods = mods_list(); g_mod_info.clear(); for (auto& m : g_mods) if (info_of(m.name).manifest) mod_update_check(m.name); }
+// mods' own update checks on their own: only with "Check for a new version when this screen opens" (check_updates), as
+// the game's; tests only with a local server (SWR_MOD_API_URL). CHECK and a channel change always ask
+static bool mod_auto_check() { return get("check_updates") != "0" && (!g_test || getenv("SWR_MOD_API_URL")); }
+static void mods_refresh() { g_mods = mods_list(); g_mod_info.clear(); if (mod_auto_check()) for (auto& m : g_mods) if (info_of(m.name).manifest) mod_update_check(m.name); }
 static void mod_update_rows(const ModInfo& mi, int i, bool page) {
     ModUpdate u = mod_update_state(mi.folder);
     switch (u.stage) {
@@ -1065,7 +1068,7 @@ static void markdown_rows(const std::string& md, int max_lines) {   // CHANGELOG
 }
 static void page_mod_options() {
     const ModInfo mi = info_of(g_mod_page);
-    if (mi.manifest) mod_update_check(mi.folder);   // once per run
+    if (mi.manifest && mod_auto_check()) mod_update_check(mi.folder);   // once per run
     page_title(mi.title.c_str(), mi.description.empty() ? "Back (B / Esc) returns to the mod list." : mi.description.c_str());
     if (row_button("##mback", "Back to the mod list", "BACK")) { g_mod_page.clear(); g_focus_first = true; return; }
     if (!mi.options.empty()) {
@@ -1088,8 +1091,10 @@ static void page_mod_options() {
         ModUpdate u = mod_update_state(mi.folder);
         if (u.stage != MU_CHECKING && u.stage != MU_INSTALLING && row_button("##mchk", "Check for a new version", "CHECK")) mod_update_check(mi.folder, true);
         section("WHAT'S NEW");
-        mod_changelog_load(mi.folder);
-        if (u.changelog <= 1) row_text("Changelog", "Loading...");
+        // fetched once (an error is not retried every frame); without check_updates only when asked
+        if (u.changelog == 0 && mod_auto_check()) mod_changelog_load(mi.folder);
+        if (u.changelog == 0 && !mod_auto_check()) { if (row_button("##mcload", "What's New from GitHub", "LOAD")) mod_changelog_load(mi.folder); }
+        else if (u.changelog <= 1) row_text("Changelog", "Loading...");
         else markdown_rows(u.changelog_text, 80);
         if (row_button("##mcl", "The full changelog on GitHub", "OPEN")) open_url("https://github.com/" + mi.repo + "/blob/HEAD/" + mi.changelog);
     }
