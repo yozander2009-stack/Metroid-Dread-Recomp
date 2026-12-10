@@ -41,6 +41,16 @@ static bool randovania_import_info(const std::string& root, const std::string& r
     return true;
 }
 
+// A seed imported as a plain mod by an older version gets its marker (randovania_patch.h); mods_list calls this.
+void randovania_adopt(const std::string& mod) {
+    const std::string marker = join(mod, SWR_RANDOVANIA_MARKER);
+    if (file_exists(marker)) return;
+    std::string actors = join(mod, "romfs");
+    for (const char* part : {"actors", "items", "randomizer_powerup"}) actors = join(actors, part);
+    if (dir_exists(actors))
+        write_text(marker, std::string(reinterpret_cast<const char*>(swr_randovania_ips()), SWR_RANDOVANIA_IPS_SIZE));
+}
+
 bool mod_is_seed(const std::string& name) { return file_exists(join(join(mods_dir(), name), SWR_RANDOVANIA_MARKER)); }
 
 // The game starts only with one seed on: a newly imported seed is switched on and the other seeds off.

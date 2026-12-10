@@ -366,6 +366,7 @@ bool make_report(const std::string& info, std::string* out, std::string* err) {
 
 // ---------------------------------------------------------------- mods
 std::string mods_dir() { return join(P.data, "mods"); }
+void randovania_adopt(const std::string& mod);  // fe_randovania.inc
 std::vector<Mod> mods_list() {
     std::vector<Mod> out; std::string d = mods_dir(); if (!dir_exists(d)) return out;
     std::vector<std::string> present;
@@ -377,6 +378,7 @@ std::vector<Mod> mods_list() {
         bool en = l[0] != '-'; std::string n = en ? l : l.substr(1); while (!n.empty() && n[0] == ' ') n.erase(0, 1);
         if (std::find(present.begin(), present.end(), n) != present.end() && std::none_of(out.begin(), out.end(), [&](const Mod& m) { return m.name == n; })) out.push_back({n, en, 0, 0}); }
     for (auto& n : present) if (std::none_of(out.begin(), out.end(), [&](const Mod& m) { return m.name == n; })) out.push_back({n, true, 0, 0});
+    for (auto& m : out) randovania_adopt(join(d, m.name));
     for (auto& m : out) m.bytes = dir_size(join(join(d, m.name), "romfs"), &m.files);
     return out;
 }

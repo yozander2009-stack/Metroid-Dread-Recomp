@@ -198,6 +198,12 @@ int rando_choose(const char* want){
 static void romfs_apply_mod(const char* root, const char* name){
   char p[1400]; snprintf(p,sizeof p,"%s/%s/romfs",root,name);
   if(!plat_is_dir(p)) return;
+  { char a[1500], m[1500];   /* a seed imported as a plain mod by an older version (randovania_patch.h) */
+    if(snprintf(a,sizeof a,"%s/" SWR_RANDOVANIA_ACTORS,p)<(int)sizeof a && plat_is_dir(a)
+       && snprintf(m,sizeof m,"%s/%s/%s",root,name,SWR_RANDOVANIA_MARKER)<(int)sizeof m){
+      FILE* f=fopen(m,"rb");
+      if(f) fclose(f);
+      else if(swr_randovania_write_marker(m)) LOG("mods: %s holds a Randovania seed: switched to seed mode\n",name); } }
   randovania_mod(root,name);
   int r0=g_mod_replaced, a0=g_mod_added; overlay_scan(p,0);
   LOG("mods: %s (%d files replaced, %d added)\n",name,g_mod_replaced-r0,g_mod_added-a0); }

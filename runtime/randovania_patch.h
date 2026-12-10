@@ -5,6 +5,7 @@
 #define SWR_RANDOVANIA_PATCH_H
 
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 #define SWR_RANDOVANIA_BUILD_ID "646761F643AFEBB379EDD5E6A5151AF2CEF93DC1"
@@ -36,6 +37,19 @@ static inline const unsigned char* swr_randovania_ips(void) {
 
 static inline int swr_randovania_validate_ips(const unsigned char* data, size_t size) {
     return size == SWR_RANDOVANIA_IPS_SIZE && memcmp(data, swr_randovania_ips(), size) == 0;
+}
+
+/* Seeds imported as plain RomFS mods before the importer knew Randovania's Export Game output (#77, #117) carry Open
+   Dread Rando's randomizer_powerup actors but no marker, so the game said "invalid game version". Both the Play
+   screen and the runtime give such a mod the marker (the known 2.1.0 patch) once. */
+#define SWR_RANDOVANIA_ACTORS "actors/items/randomizer_powerup"
+static inline int swr_randovania_write_marker(const char* path) {
+    FILE* f = fopen(path, "wb");
+    if (!f) return 0;
+    int ok = fwrite(swr_randovania_ips(), 1, SWR_RANDOVANIA_IPS_SIZE, f) == SWR_RANDOVANIA_IPS_SIZE;
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) remove(path);
+    return ok;
 }
 
 /* Randovania's Export Game output (Open Dread Rando "romfs" category) keeps changed files loose and lists them in

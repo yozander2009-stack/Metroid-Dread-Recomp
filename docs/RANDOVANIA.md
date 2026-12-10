@@ -43,6 +43,9 @@ The import takes what it needs from the export and leaves the rest:
   changes in its own rebuilt game code, and reads the files listed in `romfs\replacements.json` from the seed's
   RomFS, as Exlaunch does on a Switch.
 
+A seed imported with an older version, which then started as a plain mod and said "invalid game version", becomes
+a seed by itself after the update: it shows under **RANDOVANIA**. Start a new file in it.
+
 ## Back to the normal game
 
 - **Mods & Texture Packs** > **RANDOVANIA** > **Seed: Off**, then PLAY. Or in the game: in-game menu (F1 / Home) >

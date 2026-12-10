@@ -26,7 +26,8 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
 
 ### Fixed
 - **Randovania's Export Game output imports directly** ([#117]): the folder Randovania's Export Game button writes
-  (or a zip of it) is a seed in Mods & Texture Packs. The files it lists in `replacements.json` are read from the
+  (or a zip of it) is a seed in Mods & Texture Packs, and seeds already imported as plain mods switch to seed
+  mode by themselves ("invalid game version" before). The files it lists in `replacements.json` are read from the
   seed, as Randovania's Exlaunch module does on a Switch. Separate save slots no longer refuse the import. Installs
   rebuild their game code once. Guide: [Randovania seeds](docs/RANDOVANIA.md).
 - The mouse cursor shows in the Esc / F1 menu in fullscreen ([#99]).
