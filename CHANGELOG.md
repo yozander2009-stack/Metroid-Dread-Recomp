@@ -33,6 +33,23 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
   `--game-dir`, `--runtime-dir`, `--user-dir` (also as `SWR_*_DIR` variables) and `--paths`. Nothing moves unless a
   flag or variable is set ([#130]).
 
+### Code mods
+Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as online co-op.
+- **Plugin API for code mods** (Windows `.dll`, Linux `.so`): a mod in `Metroid Dread_data/mods/<mod>/plugin/` can hook
+  game functions it names in its `mod.json`, filter the controller, add its own tab to the in-game menu, draw on the
+  HUD, show notices and hold prompts, and use images. Nothing loads without such a mod. Header:
+  `runtime/plugin/swr_plugin.h`, example: `tools/plugin/example_plugin.c`. A mod with hooks makes the Play screen
+  rebuild the game code once; without one the game code is the same as before.
+- **Mods page**: a page per mod with its options, update channel, What's New, About and **Found a bug?** (packs the
+  mod's and the game's logs into a zip and opens a prefilled GitHub issue; nothing is sent by itself). Mods that name
+  their GitHub repository get an **UPDATE** button; checks follow "Check for a new version when this screen opens".
+- **Importing a code mod**: Add a .zip / Add a folder take a mod with a `mod.json`; a mod with program code lists its
+  files and asks first.
+- **Controller on-screen keyboard** for text fields in the menus, and the right stick scrolls the menus.
+- **Menus use the game's buttons** (Controls > MENUS, off by default): Confirm / Back and the prompts follow the game's
+  layout and icons.
+- After a crash the error box offers to report it: the logs are packed into a zip and a prefilled GitHub issue opens.
+
 ### Keyboard and mouse
 - **Keyboard keys in the game's prompts**: while you play with the keyboard or mouse, the button prompts show your keys
   (Controls > Keyboard) instead of controller buttons; a controller button switches them back. On by default
@@ -246,4 +263,5 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
 [#125]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/125
 [#126]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/126
 [#130]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/130
+[#118]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/118
 [#117]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/117
