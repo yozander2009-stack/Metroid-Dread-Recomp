@@ -1522,6 +1522,12 @@ static void test_tick() {
         if (f) { fprintf(f, "pt_import ok=%d installed=%d err=%s\n", ok, pt_pack_installed(), err.c_str()); fclose(f); }
         g_quit = true;
     }
+    if (getenv("SWR_FE_ICON_GET") && g_frame_no == 30) {   // Controls > Button icons GET of pack 0..2 (-1: none); writes what is installed, quits
+        int i = atoi(getenv("SWR_FE_ICON_GET")); std::string err; bool ok = i >= 0 && i < 3 && icon_pack_get(i, &err);
+        const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
+        if (f) { fprintf(f, "icon_get %d ok=%d err=%s installed=%d%d%d\n", i, ok, err.c_str(), icon_pack_installed(0), icon_pack_installed(1), icon_pack_installed(2)); fclose(f); }
+        g_quit = true;
+    }
     if (getenv("SWR_FE_MOD_IMPORT") && g_frame_no == 30) {   // MODS > Add a .zip with that zip; writes the result and the mods' order, quits
         std::string err; bool ok = mod_import_zip(getenv("SWR_FE_MOD_IMPORT"), &err);
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
