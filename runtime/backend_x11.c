@@ -600,8 +600,9 @@ void video_poll(void){
   if(g_script[0]){ const char* p=g_script; while(*p){ u64 t=strtoull(p,(char**)&p,10); if(*p!=':') break; p++; u64 m=strtoull(p,(char**)&p,16); if(el>=t && el<t+g_press_len) b|=m; if(*p==',') p++; } }
   test_input_apply(&b,&lx,&ly,&rx,&ry);
   { extern u64 swr_menu_buttons(u64); b=swr_menu_buttons(b); }   /* menu_buttons=swap (main.c), after the test replay like a player's own presses */
-  { extern volatile u64 g_cheat_keys; g_cheat_keys=b; }   /* cheats.c keypress conditions */
   if(test_replay){ phys=b; plx=lx; ply=ly; }   /* tests drive the menu with the replayed buttons */
+  if(!g_focus && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
+  { extern void ov_pad_rs(int ry); ov_pad_rs(g_focus || test_replay ? ry : 0); }   /* the right stick scrolls the menu's panes */
   if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; }   /* the menu has the controller (and the game neutral input) */
   if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else { g_mtap=0; g_mdx=g_mdy=0; }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
   { static int was; int o=ov_is_open(); if(o!=was){ was=o; extern int g_opt_mouse_aim, g_opt_mouse_toggle;   /* the pointer is free for the menu (#99), then aims again */
@@ -609,7 +610,11 @@ void video_poll(void){
       else if(g_opt_mouse_aim && g_opt_mouse_toggle && g_aim_on && g_focus) XGrabPointer(dpy,win,False,ButtonPressMask|ButtonReleaseMask|PointerMotionMask,GrabModeAsync,GrabModeAsync,win,None,CurrentTime);
       cursor_sync(); } }
   { extern u64 skip_hold_filter(u64); if(!ov_is_open()) b=skip_hold_filter(b); }   /* main.c: hold - to skip a cutscene */
+  { extern unsigned long long ov_hold_filter(unsigned long long); b=ov_hold_filter(b); }   /* dread_ui/ov.cpp: a plugin's "hold (-) to accept" takes its button */
+  { extern int plugins_input(PadState*);   /* plugin/plugin.c: code mods filter or take the input (a chat line open) */
+    PadState t={b,lx,ly,rx,ry,0,0,0}; if(plugins_input(&t)){ b=0; lx=ly=rx=ry=0; } else { b=t.buttons; lx=t.lx; ly=t.ly; rx=t.rx; ry=t.ry; } }
   g_pad.buttons=b; g_pad.lx=lx; g_pad.ly=ly; g_pad.rx=rx; g_pad.ry=ry;
+  { extern volatile u64 g_cheat_keys; g_cheat_keys=b; }   /* cheats.c keypress conditions: the buttons the game gets, after every filter (menu, plugins, a window in the background) */
 }
 
 void frontend_frame(void){
@@ -634,3 +639,6 @@ int backend_frontend(int argc, char** argv, const char* exedir, const char* exen
   for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--no-launcher") || !strncmp(argv[i],"--seconds=",10) || !strncmp(argv[i],"--frames=",9)) return 0;   /* timed runs are tests */
   if(!fe_should_show(argc,argv,exedir,exename)) return 0;
   return fe_run(NULL); }
+
+/* plugin API window_focused (plugin.c): the window has the keyboard focus (FocusIn / FocusOut) */
+int backend_window_focused(void){ return g_focus; }

@@ -44,6 +44,9 @@ private:
     unsigned long long prev = 0; int dir = 0, pdir = 0, ppage = 0; double next_rep = 0, next_page = 0, reset_t0 = 0;
     bool pm_chord = false;   // + and - were held together: no action from them (the reset gesture)
 };
+// Confirm and Back are the game's own (one layout for the game and both menus): the positions that do A and B in the
+// game's menus, from controller_map and menu_buttons=swap. Previous / next / play bound to one of them are unbound (-1)
+void nav_game_layout(int b[NAV_COUNT], int menu_swap, const char* controller_map);
 std::string bindings_to_string(const int b[NAV_COUNT]);
 bool bindings_from_string(const char* s, int b[NAV_COUNT]);
 
@@ -52,7 +55,7 @@ PromptStyle prompt_style_from(const char* s);
 const char* prompt_style_key(PromptStyle p);
 PromptStyle prompt_resolve(PromptStyle p, const char* pad_name);
 void draw_prompt(ImDrawList* dl, ImVec2 c, float r, int position, PromptStyle style);
-float prompt_bar(const std::vector<std::pair<int, const char*>>& items, PromptStyle style, ImVec2 pos);   // returns width
+float prompt_bar(const std::vector<std::pair<int, const char*>>& items, PromptStyle style, ImVec2 pos, ImDrawList* dl = nullptr);   // returns width; dl: the window's by default
 
 // ---------------------------------------------------------------- settings table (shared by both UIs)
 enum OptType { OPT_BOOL, OPT_CHOICE, OPT_FLOAT, OPT_INT };
@@ -85,6 +88,9 @@ void nav_item(bool value = false);   // value: the item uses left/right itself (
 // and page (ZL -1 / ZR +1: a screenful of rows). The ends wrap around
 void nav_move(int dir);
 void nav_after(int vdir, bool left, bool right, int page);
+// the right stick: nav_stick_scroll turns its up/down into pixels this frame, nav_scroll scrolls the focused pane by them
+float nav_stick_scroll(int ry, float dt);
+void nav_scroll(float dy);
 extern bool g_focus_first;   // the next row / big button takes the focus (a page or tab just opened)
 // accel: step multiplier for sliders while a direction is held (1, then 4, then 10)
 struct RowCtx { bool pad_left = false, pad_right = false; bool confirm = false; int accel = 1; };
@@ -101,6 +107,8 @@ int row_chips(const char* id, const char* label, const std::vector<std::string>&
 // a list of game buttons (svc_hid.c: a b x y l r zl zr lstick rstick, comma-separated): one on/off row per button;
 // true when a row changed the list
 bool row_button_list(const char* id, std::string& list);
+int row_buttons(const char* id, const char* label, const std::vector<std::string>& items, const char* detail);   // the button pressed or -1
+void row_status(const char* label, const char* value, ImU32 dot);   // row_text with a coloured dot (0: none)
 void help_text(const char* s);
 void warn_text(const char* s);   // help_text in red
 void section(const char* title);

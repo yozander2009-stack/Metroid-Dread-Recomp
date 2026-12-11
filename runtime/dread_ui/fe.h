@@ -94,6 +94,7 @@ std::vector<Mod> mods_list();
 void mods_write(const std::vector<Mod>& m);
 bool mod_import_folder(const std::string& src, const std::string& name, std::string* err);
 bool mod_import_zip(const std::string& zip, std::string* err);
+int mod_import_code(const std::string& src, const std::string& name, std::string* err);   // a mod with a mod.json: 1 installed, 0 failed (err), -1 not one (fe_mods.cpp)
 // the Brazilian Portuguese fan translation (JumpmanClub Brasil): installed as the mod svc_fs.c applies with language 9
 extern const char* const PT_PACK_NAME;
 extern const char* const PT_PACK_URL;
@@ -125,6 +126,33 @@ int dlss_get_state(std::string* msg);          // 0 idle, 1 downloading, 2 done,
 std::string sha256_file(const std::string& path);   // fe_update.cpp
 int steam_add_shortcut(const std::string& exe, const std::string& dir, std::string& msg);   // fe_steam.cpp: 1 added, 0 already there, -1 error
 std::string mods_dir();
+bool http_fetch(const std::string& url, std::string* body, const std::string& path, std::string* err);   // fe_update(_linux).cpp: https GET into *body or the file path
+bool zip_write(const std::string& path, const std::vector<std::pair<std::string, std::string>>& files);    // fe_sys(_linux).cpp: stored zip of {name, bytes}
+bool zip_extract(const std::string& zip, const std::string& dir, std::string* err);                       // fe_sys(_linux).cpp: names that leave dir are refused
+void open_url(const std::string& url);   // https:// only, in the browser
+std::string url_encode(const std::string& s);
+
+// ---------------------------------------------------------------- a mod's mod.json: updates from its GitHub releases, options, bug reports (fe_mods.cpp)
+struct ModOption { std::string key, type, label, help, def; std::vector<std::string> choices; };   // type: bool, choice, text
+struct ModInfo {
+    std::string folder, dir, title, version, description, author, license, repo, asset, changelog;
+    std::vector<std::string> keep, logs; std::vector<ModOption> options;
+    bool manifest = false;   // mod.json was found and read
+};
+ModInfo mod_info(const std::string& folder);
+std::string mod_hooks_fingerprint();   // the installed mods' hook points, as setup.ok "hooks" records them (fe_mods.cpp)
+std::string mod_option_get(const ModInfo& m, const ModOption& o);           // <mod>/settings.ini, else the default
+void mod_option_set(const ModInfo& m, const std::string& key, const std::string& value);
+enum ModUpStage { MU_IDLE, MU_CHECKING, MU_CURRENT, MU_AVAILABLE, MU_INSTALLING, MU_INSTALLED, MU_ERROR };
+struct ModUpdate { ModUpStage stage = MU_IDLE; std::string latest, notes, error, channel; int changelog = 0; std::string changelog_text; };   // changelog: 0 not asked, 1 loading, 2 loaded, 3 failed
+std::string mod_channel(const ModInfo& m);   // "Alpha" (release candidates too) or "Stable": the mod's update_channel option
+void mod_update_check(const std::string& folder, bool force = false);   // background; once per folder per run unless forced
+void mod_update_install(const std::string& folder);                      // background; the game must not be running
+void mod_changelog_load(const std::string& folder);                      // background
+ModUpdate mod_update_state(const std::string& folder);
+bool mod_bug_report(const ModInfo& m, const std::string& system_info, std::string* zip, std::string* url, std::string* err);   // packs the logs; url = the issue form
+extern const char* const RECOMP_REPO;   // this build's GitHub repository (crash reports)
+bool crash_report_issue(const std::string& system_info, std::string* zip, std::string* url, std::string* summary, std::string* err);   // after a crash: logs packed, issue form
 
 // ---------------------------------------------------------------- updates from the GitHub releases (fe_update.cpp)
 enum UpStage { UP_IDLE, UP_CHECKING, UP_CURRENT, UP_AVAILABLE, UP_DOWNLOADING, UP_INSTALLED, UP_REBUILD, UP_ERROR };

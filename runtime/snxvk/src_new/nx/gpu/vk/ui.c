@@ -456,7 +456,7 @@ typedef struct {
 } OvVkFrame;
 extern int ov_vk_frame(OvVkFrame* f);
 
-#define OV_SLOTS 8
+#define OV_SLOTS 24 /* = OV_VK_SLOTS in dread_ui/ov.cpp: ImGui's atlas and the plugins' images */
 #define OV_RING 4 /* a re-uploaded texture gets the next set: the frames still in flight keep theirs */
 static struct {
     VkImage img;

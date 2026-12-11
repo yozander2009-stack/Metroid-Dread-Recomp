@@ -332,6 +332,17 @@ static std::string stored_zip(std::vector<ZipEntry>& es) {
     unsigned cdlen = (unsigned)z.size() - cd; u32(0x06054b50); u16(0); u16(0); u16((unsigned)es.size()); u16((unsigned)es.size()); u32(cdlen); u32(cd); u16(0);
     return z;
 }
+bool zip_write(const std::string& path, const std::vector<std::pair<std::string, std::string>>& files) {
+    std::vector<ZipEntry> es; for (auto& f : files) { ZipEntry e; e.name = f.first; for (auto& c : e.name) if (c == '\\') c = '/'; e.data = f.second; es.push_back(e); }
+    return write_text(path, stored_zip(es));
+}
+bool zip_extract(const std::string& zip, const std::string& dir, std::string* err) {
+    make_dirs(dir);
+    int code = -1; run_capture({recompiler_python(), "-I", "-m", "zipfile", "-e", zip, dir}, &code);   // refuses names that leave dir
+    if (code != 0 && err) *err = "The zip could not be extracted.";
+    return code == 0;
+}
+void open_url(const std::string& url) { if (url.rfind("https://", 0) == 0) run_detached({"xdg-open", url}); }
 std::string backups_dir() { return join(P.appdata, "save-backups"); }
 bool backup_saves(std::string* out, std::string* err) {
     std::string src = P.saves;
@@ -410,6 +421,8 @@ static void clean_randovania_stage(const std::string& path) { remove_tree(path);
 #include "fe_randovania.inc"
 
 bool mod_import_folder(const std::string& src, const std::string& name, std::string* err) {
+    int code = mod_import_code(src, name, err);   // a mod with a mod.json (a code mod) goes in whole
+    if (code >= 0) return code == 1;
     std::string rf = find_romfs(src);
     std::string patch;
     if (!randovania_import_info(src, rf, patch, err)) return false;
