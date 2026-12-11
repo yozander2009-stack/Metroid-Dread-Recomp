@@ -32,6 +32,7 @@ int snxvk_dlss_mode;   /* ini dlss: 0 off, 1 DLAA, 2 quality, 3 balanced, 4 perf
 
 /* ---- what the ScarletNX objects call that our runtime doesn't have under that name */
 char g_cachedir[1024];
+char g_shipdir[1024];   /* the pipeline lists that come with the program (pipeline_recipes_shipped.bin, _layouts.bin) */
 int g_opt_headless;
 int snxvk_opt_vsync=1;      /* their g_opt_vsync: FIFO presentation (ours means "force vsync" for GL) */
 
@@ -233,7 +234,8 @@ int snxvk_start(void){
   if(!g_snxvk_want) return 0;
   extern int g_ww_ok;
   if(!g_ww_ok){ WARN("vulkan_native: guest memory has no write tracking: using OpenGL\n"); return 0; }
-  snprintf(g_cachedir,sizeof g_cachedir,"%svulkan_native/",g_exedir); plat_mkdir(g_cachedir);
+  path_in(g_cachedir,sizeof g_cachedir,SP_CACHE,g_exedir,"vulkan_native/"); plat_mkdir(g_cachedir);   /* paths.inc */
+  snprintf(g_shipdir,sizeof g_shipdir,"%svulkan_native/",g_exedir);   /* the program's own lists stay next to it */
   { extern int g_opt_vsync; snxvk_opt_vsync=g_opt_vsync; }
   if((g_dyn_vi[0]=='0' || g_dyn_vi[0]=='1') && !getenv("SWR_VK_DYN_VI")) plat_setenv("SWR_VK_DYN_VI",g_dyn_vi[0]=='1'? "1" : "0");
   else if(!getenv("SWR_VK_DYN_VI")){ /* auto: a GPU that lost the device with it off last time (snxvk_dyn_vi_failed) */

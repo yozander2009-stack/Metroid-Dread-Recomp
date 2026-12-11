@@ -591,20 +591,20 @@ static int fsp_disp(SvcObj* o, IpcCtx* c){
   char p[1200];
   switch(c->cmd){
     case 1: return 0;
-    case 18: snprintf(p,sizeof p,"%ssdmc",g_datadir); out_obj(c,hostfs_new(p)); return 0;
+    case 18: path_in(p,sizeof p,SP_SAVES,g_datadir,"sdmc"); out_obj(c,hostfs_new(p)); return 0;   /* the SD card goes with the saves */
     case 51: case 52: case 53: {
       /* in: u8 space, pad[7], then attr = { u64 program_id, uid[16], u64 system_save_id, u8 type, u8 rank, u16 index } */
       u8 type=in8(c,8+0x20);
       /* System 0, Account 1, Bcat 2, Device 3, Temporary 4, Cache 5, SystemBcat 6 */
       const char* kind= type==1? "user" : (type==2||type==6)? "bcat" : type==3? "device" : type==5? "cache" : type==0? "system" : "temp";
-      snprintf(p,sizeof p,"%ssave/%s",g_datadir,kind);
+      snprintf(p,sizeof p,"%s%s",path_dir(SP_SAVES),kind);   /* <name>_data/save/<kind>, or the saves folder set (paths.inc) */
       /* a Randovania seed plays on its own saves (save/randovania/<seed>/user), so the normal game's files and other seeds'
          are never loaded into it or overwritten by it */
-      if(type==1 && g_rando_running[0]){ snprintf(p,sizeof p,"%ssave/randovania/%s/%s",g_datadir,g_rando_running,kind);
+      if(type==1 && g_rando_running[0]){ snprintf(p,sizeof p,"%srandovania/%s/%s",path_dir(SP_SAVES),g_rando_running,kind);
         static int said; if(!said){ said=1; LOG("fs: Randovania seed %s: saves in save/randovania/%s\n",g_rando_running,g_rando_running); } }
       /* older builds read the type from the wrong offset and kept every save in save/system:
          the first time an account or device save is opened, start it from a copy of that folder */
-      if((type==1 || type==3) && !plat_is_dir(p)){ char old[1200]; snprintf(old,sizeof old,"%ssave/system",g_datadir);
+      if((type==1 || type==3) && !plat_is_dir(p)){ char old[1200]; snprintf(old,sizeof old,"%ssystem",path_dir(SP_SAVES));
         if(plat_is_dir(old)){ LOG("fs: copying %s to %s (save folders are now separated by type)\n",old,p); copy_tree(old,p); } }
       out_obj(c,hostfs_new(p)); return 0; }
     case 22: case 23: case 25: case 26: case 27: case 28: case 32: case 33: case 34: case 35: case 36: case 37: return 0;

@@ -5,6 +5,10 @@
 #include <map>
 #include <functional>
 
+// main.c paths.inc: whether a kind of file was moved by a flag or variable, and its folder (kinds: 0 game, 1 saves,
+// 2 settings, 3 cache, 4 logs); path_env_kept: the variables that name those folders
+extern "C" { int path_set(int kind); const char* path_dir(int kind); int path_env_kept(const char* name); }
+
 namespace fe {
 
 // ---------------------------------------------------------------- line-preserving INI editor (keeps comments and unknown keys)
@@ -20,6 +24,8 @@ struct IniFile {
 // ---------------------------------------------------------------- paths
 struct Paths {
     std::string exedir, exename, exe, ini, data, code, build, recompiler, setup_ok, appdata;
+    // each kind of file's folder: where it always was (exedir, data) unless a flag or variable moved it (main.c paths.inc)
+    std::string game, saves, cache, logs, cheats, captures;
     void init(const char* dir, const char* name);
 };
 extern Paths P;

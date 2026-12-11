@@ -1779,6 +1779,15 @@ static char* rc_file(const char* name) {
     snprintf(q, 1200, "%s%s", g_cachedir, name);
     return q;
 }
+/* SWR: a list that comes with the program, in g_shipdir (the program's vulkan_native/; g_cachedir unless the cache
+   folder is set elsewhere) */
+static char* rc_ship(const char* name) {
+    static char p[2][1200];
+    static int i;
+    char* q = p[i++ & 1];
+    snprintf(q, 1200, "%s%s", g_shipdir[0] ? g_shipdir : g_cachedir, name);
+    return q;
+}
 static Recipe* rc_read_file(const char* path, u32* n);
 /* the recipes in the file (malloc'd, *n of them), NULL for none or another build's */
 static Recipe* rc_read(u32* n) { return rc_read_file(rc_path(), n); }
@@ -2142,7 +2151,7 @@ static void rc_merge(void) {
     yz_import();
     {
         /* SWR: the files with vertex layouts first (rc_add_layouts) */
-        const char* files[4] = {rc_file("pipeline_recipes_layouts.bin"), rc_path(), rc_file("pipeline_recipes_shipped.bin"),
+        const char* files[4] = {rc_ship("pipeline_recipes_layouts.bin"), rc_path(), rc_ship("pipeline_recipes_shipped.bin"),
                                 rc_file("pipeline_recipes_imported.bin")};
         for (int fi = 0; fi < 4; fi++) {
             u32 m = 0;

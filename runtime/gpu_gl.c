@@ -855,7 +855,8 @@ static void aw_write(const char* path, const void* d, size_t n, int append);
 /* common epilogue stuff: alpha test for FS, Y flip for VS */
 
 #define TR_VERSION 0x5175u   /* bump when the GLSL output changes, invalidates caches */
-#define TRANSLATED_PATH "shader_cache/translated_v5175.bin"
+static const char* translated_path(void){ static char p[400]; if(!p[0]) snprintf(p,sizeof p,"%sshader_cache/translated_v5175.bin",path_cwd(SP_CACHE)); return p; }   /* paths.inc */
+#define TRANSLATED_PATH translated_path()
 typedef struct {u32 idx,off,value;} TransDep;
 typedef struct Translated {u64 key;ShaderInfo si;char*src;u32 ndep;TransDep dep[128];struct Translated*next;} Translated;
 static Translated* translated[512];static u32 translated_count,translated_hits;
@@ -937,15 +938,15 @@ static Sh* shader_get(u64 gva_code, int stage, u32 attr_int, u32 attr_sint){
   else {g_shader_cb_read=trans_cb_read;src=shader_to_glsl(code,0x10000,stage,&s->si);g_shader_cb_read=sh_cb_read;}
   if(cached)shader_reuse_ns+=plat_ns()-trans_start;else shader_translate_ns+=plat_ns()-trans_start;
   /* dump shaders with indirect branches (code + cbufs) for offline analysis */
-  { extern int g_opt_diag; if(g_opt_diag && src && strstr(src,"uint t_ = uint(")){ static int nb; if(nb<24){ nb++; plat_mkdir("captures"); plat_mkdir("captures/failed"); char fp[200];
-      snprintf(fp,sizeof fp,"captures/failed/%016llx_%s.bin",(unsigned long long)h,stage==ST_VS?"vs":"fs"); FILE* f=fopen(fp,"wb"); if(f){ fwrite(code,1,0x10000,f); fclose(f); }
+  { extern int g_opt_diag; if(g_opt_diag && src && strstr(src,"uint t_ = uint(")){ static int nb; if(nb<24){ nb++; path_mkdir(SP_LOGS,"captures"); path_mkdir(SP_LOGS,"captures/failed"); char fp[400];
+      snprintf(fp,sizeof fp,"%scaptures/failed/%016llx_%s.bin",path_cwd(SP_LOGS),(unsigned long long)h,stage==ST_VS?"vs":"fs"); FILE* f=fopen(fp,"wb"); if(f){ fwrite(code,1,0x10000,f); fclose(f); }
       sh_dump_cbs(h);
-      u32* rr=g_last_r3d; if(rr){ snprintf(fp,sizeof fp,"captures/failed/%016llx_stages.txt",(unsigned long long)h); f=fopen(fp,"w");
+      u32* rr=g_last_r3d; if(rr){ snprintf(fp,sizeof fp,"%scaptures/failed/%016llx_stages.txt",path_cwd(SP_LOGS),(unsigned long long)h); f=fopen(fp,"w");
         if(f){ for(int k=0;k<6;k++) fprintf(f,"slot %d: cfg=%08x offset=%08x\n",k,rr[0x800+k*0x10],rr[0x801+k*0x10]); fclose(f); } } } } }
   if(stage!=ST_FS) s->si.attr_sint_mask=attr_sint;
   if(s->si.unsupported) WARN("shader %016llx: %d untranslated instructions (first: %s)\n",(unsigned long long)h,s->si.unsupported,s->si.first_unsupported);
-  if(s->si.unsupported && strstr(s->si.first_unsupported,"untracked")){ static int nd; if(nd<8){ nd++; char fp[200]; plat_mkdir("captures"); plat_mkdir("captures/failed");
-      snprintf(fp,sizeof fp,"captures/failed/%016llx_%s.bin",(unsigned long long)h,stage==ST_VS?"vs":"fs"); aw_write(fp,code,0x10000,0);
+  if(s->si.unsupported && strstr(s->si.first_unsupported,"untracked")){ static int nd; if(nd<8){ nd++; char fp[400]; path_mkdir(SP_LOGS,"captures"); path_mkdir(SP_LOGS,"captures/failed");
+      snprintf(fp,sizeof fp,"%scaptures/failed/%016llx_%s.bin",path_cwd(SP_LOGS),(unsigned long long)h,stage==ST_VS?"vs":"fs"); aw_write(fp,code,0x10000,0);
       LOG("shader %016llx saved to %s (send it so the missing texture can be analyzed)\n",(unsigned long long)h,fp); } }
   if(!cached){src=sh_post(src,stage);translated_save(trans_key,&s->si,src);}
   GLenum ty= stage==ST_VS? GL_VERTEX_SHADER : stage==ST_FS? GL_FRAGMENT_SHADER : stage==ST_GS? GL_GEOMETRY_SHADER : stage==ST_CS? GL_COMPUTE_SHADER : stage==ST_TCS? GL_TESS_CONTROL_SHADER : GL_TESS_EVALUATION_SHADER;
@@ -1000,8 +1001,8 @@ static void binary_save(GLuint p,u64 key,int separable){
   if(g_pcache<=0)return;GLint length=0;glGetProgramiv(p,GL_PROGRAM_BINARY_LENGTH,&length);if(length<=0)return;
   u8*bytes=malloc((size_t)length+8);if(!bytes)return;GLenum format=0;GLsizei got=0;
   p_glGetProgramBinary(p,length,&got,&format,bytes+8);
-  if(got>0){u32 fm=format,n=(u32)got;memcpy(bytes,&fm,4);memcpy(bytes+4,&n,4);char path[160];
-    snprintf(path,sizeof path,"shader_cache/%s_%s%016llx.bin",g_pc_tag,separable?"s":"",(unsigned long long)key);
+  if(got>0){u32 fm=format,n=(u32)got;memcpy(bytes,&fm,4);memcpy(bytes+4,&n,4);char path[400];
+    snprintf(path,sizeof path,"%sshader_cache/%s_%s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,separable?"s":"",(unsigned long long)key);
     aw_write(path,bytes,(size_t)got+8,0);}
   free(bytes);
 }
@@ -1017,7 +1018,7 @@ static u64 sh_key(Sh* s){ return src_key(s)*0x9E3779B97F4A7C15ull ^ 0x5E9A0000ul
 static int g_par=-1;
 
 static void pcache_init(void){
-  if(g_pcache<0){ g_pcache= p_glProgramBinary && p_glGetProgramBinary && p_glProgramParameteri; if(g_pcache){ plat_mkdir("shader_cache");
+  if(g_pcache<0){ g_pcache= p_glProgramBinary && p_glGetProgramBinary && p_glProgramParameteri; if(g_pcache){ path_mkdir(SP_CACHE,"shader_cache");
       const char* rn=(const char*)glGetString(GL_RENDERER); const char* vv=(const char*)glGetString(GL_VERSION); u64 h=1469598103934665603ull;
       for(const char* q=rn;q&&*q;q++){ h^=(u8)*q; h*=1099511628211ull; } for(const char* q=vv;q&&*q;q++){ h^=(u8)*q; h*=1099511628211ull; }
       snprintf(g_pc_tag,sizeof g_pc_tag,"%08x",(u32)(h^(h>>32))); } } }
@@ -1033,8 +1034,8 @@ static int prog_cached(Sh* vs, Sh* fs);
 static GLuint prog_build(Sh* vs, Sh* fs, int* pending){
   if(!vs || !fs || vs->failed || fs->failed) return 0;
   pcache_init();
-  char path[160]; u64 key=prog_key(vs,fs);
-  if(g_pcache){ snprintf(path,sizeof path,"shader_cache/%s_%016llx.bin",g_pc_tag,(unsigned long long)key);
+  char path[400]; u64 key=prog_key(vs,fs);
+  if(g_pcache){ snprintf(path,sizeof path,"%sshader_cache/%s_%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
     GLuint p=binary_load(path,0);if(p){pack_add(key,vs,fs);return p;} }
   if(g_par>0 && pending){ /* parallel compile: kick it off, poll on later draws */
     if(!sh_start(vs) || !sh_start(fs)) return 0;
@@ -1047,14 +1048,14 @@ static GLuint prog_build(Sh* vs, Sh* fs, int* pending){
   glLinkProgram(p); return prog_finish(vs,fs,p); }
 
 static GLuint prog_finish(Sh* vs, Sh* fs, GLuint p){
-  char path[160]; u64 key=prog_key(vs,fs); if(g_pcache) snprintf(path,sizeof path,"shader_cache/%s_%016llx.bin",g_pc_tag,(unsigned long long)key);
+  char path[400]; u64 key=prog_key(vs,fs); if(g_pcache) snprintf(path,sizeof path,"%sshader_cache/%s_%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
   GLint ok=0; glGetProgramiv(p,GL_LINK_STATUS,&ok);
   if(!ok){ Sh* ss[2]={vs,fs}; for(int k=0;k<2;k++){ GLint cok=1; glGetShaderiv(ss[k]->gl,GL_COMPILE_STATUS,&cok);
       if(!cok){ char e[4096]; glGetShaderInfoLog(ss[k]->gl,sizeof e,NULL,e); WARN("shader %016llx (stage %d) failed to compile:\n%s\n",(unsigned long long)ss[k]->hash,ss[k]->stage,e); ss[k]->failed=1; } } }
   if(!ok){ char log[2048]; glGetProgramInfoLog(p,2048,NULL,log); WARN("GL link: %s\n",log); glDeleteProgram(p);
-    static int nd; if(nd<12 && vs->src && fs->src){ nd++; plat_mkdir("captures"); plat_mkdir("captures/failed"); char fp[200];
-      snprintf(fp,sizeof fp,"captures/failed/%016llx_vs.glsl",(unsigned long long)vs->hash); FILE* f=fopen(fp,"w"); if(f){ fputs(vs->src,f); fclose(f); }
-      snprintf(fp,sizeof fp,"captures/failed/%016llx_fs.glsl",(unsigned long long)fs->hash); f=fopen(fp,"w"); if(f){ fputs(fs->src,f); fclose(f); } }
+    static int nd; if(nd<12 && vs->src && fs->src){ nd++; path_mkdir(SP_LOGS,"captures"); path_mkdir(SP_LOGS,"captures/failed"); char fp[400];
+      snprintf(fp,sizeof fp,"%scaptures/failed/%016llx_vs.glsl",path_cwd(SP_LOGS),(unsigned long long)vs->hash); FILE* f=fopen(fp,"w"); if(f){ fputs(vs->src,f); fclose(f); }
+      snprintf(fp,sizeof fp,"%scaptures/failed/%016llx_fs.glsl",path_cwd(SP_LOGS),(unsigned long long)fs->hash); f=fopen(fp,"w"); if(f){ fputs(fs->src,f); fclose(f); } }
     return 0; }
   pack_add(key,vs,fs);
   binary_save(p,key,0);
@@ -1063,8 +1064,8 @@ static GLuint prog_finish(Sh* vs, Sh* fs, GLuint p){
 /* ============================================================ shader compile thread
    second shared context that compiles + links, so the GPU thread never blocks on the driver compiler.
    draws whose program isn't ready yet get skipped for a few frames */
-static int prog_cached(Sh* vs, Sh* fs){ pcache_init(); if(g_pcache<=0) return 0; char path[160]; snprintf(path,sizeof path,"shader_cache/%s_%016llx.bin",g_pc_tag,(unsigned long long)prog_key(vs,fs)); FILE* f=fopen(path,"rb"); if(!f) return 0; fclose(f); return 1; }
-typedef struct WJob { const char* vs; const char* fs; char* own_vs; char* own_fs; u64 key; volatile int state; GLuint prog; int keep; int sep; GLenum stype; char log[1536]; int try_bin; char bin_path[160]; } WJob;
+static int prog_cached(Sh* vs, Sh* fs){ pcache_init(); if(g_pcache<=0) return 0; char path[400]; snprintf(path,sizeof path,"%sshader_cache/%s_%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)prog_key(vs,fs)); FILE* f=fopen(path,"rb"); if(!f) return 0; fclose(f); return 1; }
+typedef struct WJob { const char* vs; const char* fs; char* own_vs; char* own_fs; u64 key; volatile int state; GLuint prog; int keep; int sep; GLenum stype; char log[1536]; int try_bin; char bin_path[400]; } WJob;
 #define WQN 8192
 typedef struct { WJob* volatile e[WQN]; volatile u32 h, t; } WRing;
 static WRing wq_hi, wq_lo; static volatile int g_worker;   /* 0 not started, 1 running, -1 unavailable */
@@ -1123,8 +1124,8 @@ static int sh_sep_ready(Sh* s){
     struct WJob* j=s->sj; s->sj=NULL;
     if(st==1){ s->sp=j->prog; s->sps=2; pack_add_sh(j->key,s); }
     else { s->sp=0; s->sps=3; WARN("shader %016llx (stage %d) failed to compile: %s\n",(unsigned long long)s->hash,s->stage,j->log);
-      static int nd; if(nd<16 && s->src){ nd++; plat_mkdir("captures"); plat_mkdir("captures/failed"); char fp[200];
-        snprintf(fp,sizeof fp,"captures/failed/%016llx_%s.glsl",(unsigned long long)s->hash,s->stage==ST_VS?"vs":"fs"); FILE* f=fopen(fp,"w"); if(f){ fputs(s->src,f); fclose(f); } } }
+      static int nd; if(nd<16 && s->src){ nd++; path_mkdir(SP_LOGS,"captures"); path_mkdir(SP_LOGS,"captures/failed"); char fp[400];
+        snprintf(fp,sizeof fp,"%scaptures/failed/%016llx_%s.glsl",path_cwd(SP_LOGS),(unsigned long long)s->hash,s->stage==ST_VS?"vs":"fs"); FILE* f=fopen(fp,"w"); if(f){ fputs(s->src,f); fclose(f); } } }
     free(j); sh_uloc(s); return 1; }
   s->sps=3; if(s->failed || !s->src) return 1;
   u64 key=sh_key(s); pcache_init();
@@ -1132,10 +1133,10 @@ static int sh_sep_ready(Sh* s){
 
   if(g_worker==1){ /* disk binary or compile, both on the compile thread */
     struct WJob* j=calloc(1,sizeof *j); j->vs=s->src; j->key=key; j->keep=1; j->sep=1; j->stype= s->stage==ST_VS? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER;
-    if(g_pcache>0){ j->try_bin=1; snprintf(j->bin_path,sizeof j->bin_path,"shader_cache/%s_s%016llx.bin",g_pc_tag,(unsigned long long)key); }
+    if(g_pcache>0){ j->try_bin=1; snprintf(j->bin_path,sizeof j->bin_path,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key); }
     if(wr_push(&wq_hi,j)){ s->sj=j; s->sps=1; return 0; }
     free(j); }
-  if(g_pcache>0){char path[160];snprintf(path,sizeof path,"shader_cache/%s_s%016llx.bin",g_pc_tag,(unsigned long long)key);
+  if(g_pcache>0){char path[400];snprintf(path,sizeof path,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
     GLuint p=binary_load(path,1);if(p){s->sp=p;s->sps=2;sh_uloc(s);pack_add_sh(key,s);return 1;}}
   struct WJob* j=calloc(1,sizeof *j); j->vs=s->src; j->key=key; j->keep=1; j->sep=1; j->stype= s->stage==ST_VS? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER;
   if(g_worker==1 && wr_push(&wq_hi,j)){ s->sj=j; s->sps=1; return 0; }
@@ -1175,9 +1176,9 @@ static int program_ready(Prog* p){
     WJob* j=p->job; p->job=NULL;
     if(s==1){ p->p=j->prog; pack_add(j->key,p->vs,p->fs); p->vp_loc=glGetUniformLocation(p->p,"swr_vp"); p->at_loc=glGetUniformLocation(p->p,"swr_at"); }
     else { p->p=0; WARN("GL link (thread): %s\n",j->log);
-      static int nd; if(nd<12){ nd++; plat_mkdir("captures"); plat_mkdir("captures/failed"); char fp[200];
-        snprintf(fp,sizeof fp,"captures/failed/%016llx_vs.glsl",(unsigned long long)p->vs->hash); FILE* f=fopen(fp,"w"); if(f){ fputs(p->vs->src,f); fclose(f); }
-        snprintf(fp,sizeof fp,"captures/failed/%016llx_fs.glsl",(unsigned long long)p->fs->hash); f=fopen(fp,"w"); if(f){ fputs(p->fs->src,f); fclose(f); } } }
+      static int nd; if(nd<12){ nd++; path_mkdir(SP_LOGS,"captures"); path_mkdir(SP_LOGS,"captures/failed"); char fp[400];
+        snprintf(fp,sizeof fp,"%scaptures/failed/%016llx_vs.glsl",path_cwd(SP_LOGS),(unsigned long long)p->vs->hash); FILE* f=fopen(fp,"w"); if(f){ fputs(p->vs->src,f); fclose(f); }
+        snprintf(fp,sizeof fp,"%scaptures/failed/%016llx_fs.glsl",path_cwd(SP_LOGS),(unsigned long long)p->fs->hash); f=fopen(fp,"w"); if(f){ fputs(p->fs->src,f); fclose(f); } } }
     free(j); return 1; }
   if(!p->pending) return 1;
   GLint done=0; glGetProgramiv(p->p,0x91B1 /* GL_COMPLETION_STATUS_KHR */,&done); if(!done) return 0;
@@ -1189,9 +1190,9 @@ static GLuint g_fbo, g_vao, g_vbuf[32], g_ibuf, g_ubuf[5][18], g_scratch_vao;
 typedef struct { u64 cb[5][18]; u32 cbsize[5][18]; } CbState;
 static CbState g_cb;
 
-static void sh_dump_cbs(u64 h){ char fp[200]; FILE* f;
+static void sh_dump_cbs(u64 h){ char fp[400]; FILE* f;
       for(int ci=0;ci<18;ci++){ u64 ca=g_cb.cb[g_sh_bind][ci]; if(!ca) continue; u32 csz=g_cb.cbsize[g_sh_bind][ci]; if(!csz||csz>0x10000) csz=0x10000;
-        u8* cbb=malloc(csz); gmem_read(ca,cbb,csz); snprintf(fp,sizeof fp,"captures/failed/%016llx_cb%d.bin",(unsigned long long)h,ci); f=fopen(fp,"wb"); if(f){ fwrite(cbb,1,csz,f); fclose(f); } free(cbb); }
+        u8* cbb=malloc(csz); gmem_read(ca,cbb,csz); snprintf(fp,sizeof fp,"%scaptures/failed/%016llx_cb%d.bin",path_cwd(SP_LOGS),(unsigned long long)h,ci); f=fopen(fp,"wb"); if(f){ fwrite(cbb,1,csz,f); fclose(f); } free(cbb); }
 }
 
 static int sh_cb_read(u32 idx, u32 off, u32* out){ if(idx>=18) return 0; u64 a=g_cb.cb[g_sh_bind][idx]; u32 sz=g_cb.cbsize[g_sh_bind][idx];
@@ -1624,13 +1625,13 @@ void r3d_cb_bind_gl(GpuChannel* ch, int stage, u32 v){
   else { g_cb.cb[stage][idx]=0; g_cb.cbsize[stage][idx]=0; } }
 
 /* full draw capture to screenshots/draw_N/ for replaying elsewhere */
-static void cap_write(const char* dir, const char* name, const void* d, size_t n){ char p[300]; snprintf(p,sizeof p,"%s/%s",dir,name); FILE* f=fopen(p,"wb"); if(f){ fwrite(d,1,n,f); fclose(f); } }
+static void cap_write(const char* dir, const char* name, const void* d, size_t n){ char p[500]; snprintf(p,sizeof p,"%s/%s",dir,name); FILE* f=fopen(p,"wb"); if(f){ fwrite(d,1,n,f); fclose(f); } }
 
 static void cap_mem(const char* dir, const char* name, u64 gva, u64 n){ if(!gva||!n) return; if(n>(1u<<20)) n=1u<<20; u8* b=malloc(n); gmem_read(gva,b,n); cap_write(dir,name,b,n); free(b); }
 
 static void capture_draw(GpuChannel* ch, int indexed, u32 first, u32 count){
   static int ncap; if(ncap>=8) return; ncap++;
-  u32* r=ch->r3d; char dir[128]; plat_mkdir("captures"); snprintf(dir,sizeof dir,"captures/draw_%d",ncap); plat_mkdir(dir);
+  u32* r=ch->r3d; char dir[400]; path_mkdir(SP_LOGS,"captures"); snprintf(dir,sizeof dir,"%scaptures/draw_%d",path_cwd(SP_LOGS),ncap); plat_mkdir(dir);
   cap_write(dir,"regs.bin",r,0x1000*4);
   { char info[256]; int n=snprintf(info,sizeof info,"indexed=%d first=%u count=%u\n",indexed,first,count); cap_write(dir,"draw.txt",info,(size_t)n); }
   u64 code=((u64)r[0x582]<<32)|r[0x583];
@@ -2719,7 +2720,7 @@ static void bind_textures(GpuChannel* ch, int stage, Sh* s){
         if(at>=0 && g_frames>=at && k2==nd && nd<8 && t->target==GL_TEXTURE_CUBE_MAP){ dn[nd++]=t->gva; size_t fs=(size_t)t->w*t->h*16; float* px=malloc(fs*6);
           glBindTexture(GL_TEXTURE_CUBE_MAP,t->id); glPixelStorei(GL_PACK_ALIGNMENT,4);
           for(int fc=0;fc<6;fc++) glGetTexImage(GL_TEXTURE_CUBE_MAP_POSITIVE_X+fc,0,GL_RGBA,GL_FLOAT,(u8*)px+fc*fs);
-          plat_mkdir("captures"); char fp[200]; snprintf(fp,sizeof fp,"captures/cube_%llx_%ux%u_gldec.bin",(unsigned long long)t->gva,t->w,t->h); FILE* fo=fopen(fp,"wb"); if(fo){ fwrite(px,1,fs*6,fo); fclose(fo); } free(px); } } }
+          path_mkdir(SP_LOGS,"captures"); char fp[400]; snprintf(fp,sizeof fp,"%scaptures/cube_%llx_%ux%u_gldec.bin",path_cwd(SP_LOGS),(unsigned long long)t->gva,t->w,t->h); FILE* fo=fopen(fp,"wb"); if(fo){ fwrite(px,1,fs*6,fo); fclose(fo); } free(px); } } }
     if(t && (t->target==want || (t->view && t->view_target==want))){ static const GLint sw[8]={GL_ZERO,GL_ZERO,GL_RED,GL_GREEN,GL_BLUE,GL_ALPHA,GL_ONE,GL_ONE};
       GLint m[4]={sw[(tic[0]>>19)&7],sw[(tic[0]>>22)&7],sw[(tic[0]>>25)&7],sw[(tic[0]>>28)&7]};
       /* RTs: only apply swizzles with constant 0/1 (e.g. an R8 HUD mask read as 1,1,1,R). pure reorders are
@@ -2899,16 +2900,16 @@ static void tr_thumb(Tex* t, char* out){ state_dirty();
   glBindFramebuffer(GL_READ_FRAMEBUFFER,g_tr_fb); glReadBuffer(GL_COLOR_ATTACHMENT0); glPixelStorei(GL_PACK_ALIGNMENT,1); glReadPixels(0,0,TRW,TRH,GL_RGBA,GL_UNSIGNED_BYTE,px);
   glBindFramebuffer(GL_FRAMEBUFFER,g_fbo); if(sc) glEnable(GL_SCISSOR_TEST); if(sr) glEnable(GL_FRAMEBUFFER_SRGB);
   u64 h=fast_hash(px,sizeof px,0); if(h==t->tr_last){ strcpy(out,"(no change)"); return; }
-  t->tr_last=h; char p[128]; snprintf(p,sizeof p,"captures/traces/d%04d.ppm",g_tr_n); tr_save(p,px,TRW,TRH); g_tr_img++; snprintf(out,32,"d%04d.ppm",g_tr_n); }
+  t->tr_last=h; char p[400]; snprintf(p,sizeof p,"%scaptures/traces/d%04d.ppm",path_cwd(SP_LOGS),g_tr_n); tr_save(p,px,TRW,TRH); g_tr_img++; snprintf(out,32,"d%04d.ppm",g_tr_n); }
 
 static int tr_tex_id(Tex* t){ if(!t) return -1; for(int i=0;i<g_tr_ntex;i++) if(g_tr_tex[i]==t) return i; if(g_tr_ntex<2048){ g_tr_tex[g_tr_ntex]=t; return g_tr_ntex++; } return -1; }
 
 static void tr_shader(u64 addr, Sh* sh, int stage){
   if(!sh) return; for(int i=0;i<g_tr_nsh;i++) if(g_tr_sh[i]==sh->hash) return; if(g_tr_nsh>=1024) return; g_tr_sh[g_tr_nsh++]=sh->hash;
-  u8* b=malloc(0x8000); gmem_read(addr,b,0x8000); char p[128];
-  snprintf(p,sizeof p,"captures/traces/sh_%016llx_%s.bin",(unsigned long long)sh->hash,stage==ST_VS?"vs":"fs"); FILE* f=fopen(p,"wb"); if(f){ fwrite(b,1,0x8000,f); fclose(f); }
+  u8* b=malloc(0x8000); gmem_read(addr,b,0x8000); char p[400];
+  snprintf(p,sizeof p,"%scaptures/traces/sh_%016llx_%s.bin",path_cwd(SP_LOGS),(unsigned long long)sh->hash,stage==ST_VS?"vs":"fs"); FILE* f=fopen(p,"wb"); if(f){ fwrite(b,1,0x8000,f); fclose(f); }
   ShaderInfo si; memset(&si,0,sizeof si); si.attr_int_mask=sh->si.attr_int_mask; si.attr_sint_mask=sh->si.attr_sint_mask; char* g=shader_to_glsl(b,0x8000,stage,&si);
-  if(g){ snprintf(p,sizeof p,"captures/traces/sh_%016llx_%s.glsl",(unsigned long long)sh->hash,stage==ST_VS?"vs":"fs"); f=fopen(p,"wb"); if(f){ fputs(g,f); fclose(f); } free(g); }
+  if(g){ snprintf(p,sizeof p,"%scaptures/traces/sh_%016llx_%s.glsl",path_cwd(SP_LOGS),(unsigned long long)sh->hash,stage==ST_VS?"vs":"fs"); f=fopen(p,"wb"); if(f){ fputs(g,f); fclose(f); } free(g); }
   free(b);
   trace_note("  shader %016llx %s: %d untranslated%s%s, failed=%d\n",(unsigned long long)sh->hash,stage==ST_VS?"vs":"fs",sh->si.unsupported,sh->si.unsupported?" first: ":"",sh->si.first_unsupported,sh->failed); }
 
@@ -2971,11 +2972,11 @@ static void trace_frame(void){
       if(!ok && t->target==GL_TEXTURE_2D && (u64)w*h<=(1u<<20)){ u8* px=malloc((size_t)w*h*4);
         if(px){ glBindTexture(GL_TEXTURE_2D,t->id); glPixelStorei(GL_PACK_ALIGNMENT,1); glGetTexImage(GL_TEXTURE_2D,0,GL_RGBA,GL_UNSIGNED_BYTE,px);
           for(u32 y=0;y<oh;y++) for(u32 x=0;x<ow;x++) memcpy(o+((size_t)y*ow+x)*4,px+((size_t)y*st*w+x*st)*4,4); free(px); ok=1; } }
-      if(ok){ char p[160]; snprintf(p,sizeof p,"captures/traces/tex%03d_%llx_%ux%u_f%x%s.ppm",i,(unsigned long long)t->gva,t->w,t->h,t->fkey,t->is_rt?"_rt":""); tr_save(p,o,ow,oh); }
+      if(ok){ char p[400]; snprintf(p,sizeof p,"%scaptures/traces/tex%03d_%llx_%ux%u_f%x%s.ppm",path_cwd(SP_LOGS),i,(unsigned long long)t->gva,t->w,t->h,t->fkey,t->is_rt?"_rt":""); tr_save(p,o,ow,oh); }
       free(o); }
     fclose(g_tr); g_tr=NULL; g_tr_on=0; LOG("trace: frame saved in captures/traces (%d draws, %d images)\n",g_tr_n,g_tr_img); fflush(NULL); }
   { static int envf=-2; if(envf==-2){ const char* e=getenv("SWR_TRACE"); envf= e? atoi(e) : -1; } if(envf>=0 && (int)g_frame==envf) g_tr_arm=1; }
-  if(g_tr_arm){ g_tr_arm=0; plat_mkdir("captures"); plat_mkdir("captures/traces"); g_tr=fopen("captures/traces/trace.txt","w");
+  if(g_tr_arm){ g_tr_arm=0; path_mkdir(SP_LOGS,"captures"); path_mkdir(SP_LOGS,"captures/traces"); { char tp[400]; snprintf(tp,sizeof tp,"%scaptures/traces/trace.txt",path_cwd(SP_LOGS)); g_tr=fopen(tp,"w"); }
     g_tr_on= g_tr!=NULL; g_tr_n=0; g_tr_img=0; g_tr_ntex=0; g_tr_nsh=0;
     for(int k=0;k<TEXH;k++) for(Tex* t=texh[k];t;t=t->next) t->tr_last=0;
     LOG("trace: recording the next frame...\n"); }
@@ -3035,7 +3036,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
     static u64 gseen[16]; static int ng; u64 ga=code+r[0x841]; int k=0; for(;k<ng;k++) if(gseen[k]==ga) break;
     if(k==ng && ng<16){ gseen[ng++]=ga; LOG("gpu: draw uses unsupported stages:%s%s%s (gs at %llx, rt0 %ux%u layers %u 3d %u) - drawn without them\n",(r[0x820]&1)?" TessCtrl":"",(r[0x830]&1)?" TessEval":"",(r[0x840]&1)?" Geometry":"",
         (unsigned long long)ga,r[0x202],r[0x203],r[0x206]&0xFFFF,(r[0x205]>>16)&1);
-      if(r[0x840]&1){ plat_mkdir("captures"); char fp[160]; snprintf(fp,sizeof fp,"captures/gs_%02d.bin",ng); u8* b=malloc(0x8000); gmem_read(ga,b,0x8000); FILE* f=fopen(fp,"wb"); if(f){ fwrite(b,1,0x8000,f); fclose(f); } free(b); } }
+      if(r[0x840]&1){ path_mkdir(SP_LOGS,"captures"); char fp[400]; snprintf(fp,sizeof fp,"%scaptures/gs_%02d.bin",path_cwd(SP_LOGS),ng); u8* b=malloc(0x8000); gmem_read(ga,b,0x8000); FILE* f=fopen(fp,"wb"); if(f){ fwrite(b,1,0x8000,f); fclose(f); } free(b); } }
     trace_note("WARNING: unsupported stages enabled (tess/geometry)\n"); }
   if(vs && !fs){ /* depth-only passes: use an empty FS */
     static Sh nullfs; static char nsrc[64]; if(!nullfs.gl && !nullfs.failed){ char e[512]; if(g_gles) snprintf(nsrc,sizeof nsrc,"#version 320 es\nvoid main(){}\n"); else snprintf(nsrc,sizeof nsrc,"#version %d core\nvoid main(){}\n",g_glsl_version); nullfs.stage=ST_FS; nullfs.hash=0x4E554C4C46530001ull; nullfs.src=nsrc; nullfs.gl=compile(GL_FRAGMENT_SHADER,nsrc,e,sizeof e); if(!nullfs.gl) nullfs.failed=1; }
@@ -3539,7 +3540,7 @@ void gpu_gl_rec_finish(void){}
 volatile int g_shot8_req;
 static GLuint g_s8_fbo, g_s8_tex, g_s8_pbo; static GLsync g_s8_sync; static int g_s8_w, g_s8_h, g_s8_tw, g_s8_th;
 static PFNGLMAPBUFFERRANGEPROC p_s8map; static PFNGLUNMAPBUFFERPROC p_s8unmap; static PFNGLFENCESYNCPROC p_s8fs; static PFNGLCLIENTWAITSYNCPROC p_s8cws; static PFNGLDELETESYNCPROC p_s8ds;
-typedef struct { u8* px; int w, h; char path[320]; } S8Job;
+typedef struct { u8* px; int w, h; char path[400]; } S8Job;
 static u32 s8_crc_tab[256];
 
 static u32 s8_crc(u32 c, const u8* d, size_t n){ if(!s8_crc_tab[1]) for(u32 i=0;i<256;i++){ u32 k=i; for(int j=0;j<8;j++) k= (k&1)? 0xEDB88320u^(k>>1) : k>>1; s8_crc_tab[i]=k; }
@@ -3579,7 +3580,7 @@ static void shot8_poll(void){
   S8Job* j=calloc(1,sizeof *j);
   if(p && j && (j->px=malloc(n))){ memcpy(j->px,p,n); j->w=g_s8_w; j->h=g_s8_h;
     time_t tt=time(NULL); struct tm* tm=localtime(&tt); static int seq;
-    plat_mkdir("captures"); snprintf(j->path,sizeof j->path,"captures/F8_%04d%02d%02d_%02d%02d%02d_%d.png",tm->tm_year+1900,tm->tm_mon+1,tm->tm_mday,tm->tm_hour,tm->tm_min,tm->tm_sec,++seq);
+    path_mkdir(SP_LOGS,"captures"); snprintf(j->path,sizeof j->path,"%scaptures/F8_%04d%02d%02d_%02d%02d%02d_%d.png",path_cwd(SP_LOGS),tm->tm_year+1900,tm->tm_mon+1,tm->tm_mday,tm->tm_hour,tm->tm_min,tm->tm_sec,++seq);
     if(plat_thread(s8_thread,j,4u<<20)){ s8_thread(j); } j=NULL; }
   if(j){ free(j->px); free(j); }
   if(p) p_s8unmap(GL_PIXEL_PACK_BUFFER);
@@ -3807,12 +3808,12 @@ static void lighting_auto_capture(GLuint tex,int tw,int th){
   glBindFramebuffer(GL_FRAMEBUFFER,g_fbo);state_dirty();mb_reset();
   if(have && last>10 && mean<last*0.78f){
     renderdoc_capture_drop();
-    captures++;plat_mkdir("captures");char path[256];snprintf(path,sizeof path,"captures/lighting-drop-%d.txt",captures);FILE*f=fopen(path,"w");
+    captures++;path_mkdir(SP_LOGS,"captures");char path[256];snprintf(path,sizeof path,"%scaptures/lighting-drop-%d.txt",path_cwd(SP_LOGS),captures);FILE*f=fopen(path,"w");
     if(f){fprintf(f,"frame=%u previous_mean=%.3f current_mean=%.3f\n",g_frame,last,mean);fclose(f);}
-    for(int side=0;side<2;side++){snprintf(path,sizeof path,"captures/lighting-drop-%d-%s.ppm",captures,side?"dark":"before");f=fopen(path,"wb");if(f){fprintf(f,"P6\n16 9\n255\n");u8*p=side?pixels:previous;for(int y=8;y>=0;y--)for(int x=0;x<16;x++)fwrite(p+(y*16+x)*4,1,3,f);fclose(f);}}
+    for(int side=0;side<2;side++){snprintf(path,sizeof path,"%scaptures/lighting-drop-%d-%s.ppm",path_cwd(SP_LOGS),captures,side?"dark":"before");f=fopen(path,"wb");if(f){fprintf(f,"P6\n16 9\n255\n");u8*p=side?pixels:previous;for(int y=8;y>=0;y--)for(int x=0;x<16;x++)fwrite(p+(y*16+x)*4,1,3,f);fclose(f);}}
     for(int side=0;side<2;side++){
-      snprintf(path,sizeof path,"captures/lighting-drop-%d-%s.f32",captures,side?"dark":"before");f=fopen(path,"wb");if(f){fwrite(side?raw:raw_previous,1,sizeof raw,f);fclose(f);}
-      snprintf(path,sizeof path,"captures/lighting-drop-%d-%s-constants.bin",captures,side?"dark":"before");f=fopen(path,"wb");if(f){u32 n=side?lp_count:lp_prev_count;fwrite(&n,4,1,f);fwrite(side?lp_current:lp_previous,sizeof(LightingPayload),n,f);fclose(f);}
+      snprintf(path,sizeof path,"%scaptures/lighting-drop-%d-%s.f32",path_cwd(SP_LOGS),captures,side?"dark":"before");f=fopen(path,"wb");if(f){fwrite(side?raw:raw_previous,1,sizeof raw,f);fclose(f);}
+      snprintf(path,sizeof path,"%scaptures/lighting-drop-%d-%s-constants.bin",path_cwd(SP_LOGS),captures,side?"dark":"before");f=fopen(path,"wb");if(f){u32 n=side?lp_count:lp_prev_count;fwrite(&n,4,1,f);fwrite(side?lp_current:lp_previous,sizeof(LightingPayload),n,f);fclose(f);}
     }
     LOG("lighting capture: drop %d, frame %u, brightness %.2f -> %.2f; dumping current render targets\n",captures,g_frame,last,mean);dump_rts();
   }
@@ -3886,7 +3887,7 @@ static void do_screenshot(const char* path){
   else memset(px,0,(size_t)w*h*4);
   u64 hh=1469598103934665603ull;
   for(int y=0;y<h;y++){ int sy= g_last_flip? y : h-1-y; for(int x=0;x<w;x++){ u32 v; memcpy(&v,px+((size_t)sy*w+x)*4,4); v|=0xFF000000u; hh^=v; hh*=1099511628211ull; } }
-  if(path){ char p[300]; snprintf(p,sizeof p,"%s.ppm",path); FILE* f=fopen(p,"wb");
+  if(path){ char p[400]; snprintf(p,sizeof p,"%s.ppm",path); FILE* f=fopen(p,"wb");
     if(f){ fprintf(f,"P6\n%d %d\n255\n",w,h); for(int y=0;y<h;y++){ int sy= g_last_flip? y : h-1-y; for(int x=0;x<w;x++) fwrite(px+((size_t)sy*w+x)*4,1,3,f); } fclose(f); } }
   free(px); g_last_shot_hash=hh; }
 
@@ -3897,7 +3898,7 @@ static void dump_rts(void){
     if(n<16){ list[n++]=t; } else { int mi=0; for(int i=1;i<16;i++) if(list[i]->last_used<list[mi]->last_used) mi=i; if(t->last_used>list[mi]->last_used) list[mi]=t; } }
   static int ndump; ndump++;
   LOG("---- render targets (dump %d, frame %u) ----\n",ndump,g_frame);
-  plat_mkdir("captures");
+  path_mkdir(SP_LOGS,"captures");
   GLuint fb; glGenFramebuffers(1,&fb); glBindFramebuffer(GL_READ_FRAMEBUFFER,fb);
   for(int i=0;i<n;i++){ Tex* t=list[i]; u32 w=RW(t), h=RH(t); if(!w||!h||w>8192||h>8192) continue;
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,t->id,0);
@@ -3911,7 +3912,7 @@ static void dump_rts(void){
     LOG("  rt %llx %ux%u fmt=%x used=%u  average color=(%llu,%llu,%llu,a%llu)  non-black=%llu%%\n",(unsigned long long)t->gva,t->w,t->h,t->fkey,t->last_used,
       (unsigned long long)(sr/np),(unsigned long long)(sg/np),(unsigned long long)(sb/np),(unsigned long long)(sa/np),(unsigned long long)(nz*100/np));
     /* downscaled, max 480 wide */
-    u32 step=(w+479)/480; if(!step || getenv("SWR_DUMP_FULL")) step=1;   /* SWR_DUMP_FULL=1: at the full size (tests) */ u32 ow=w/step, oh=h/step; char path[256]; snprintf(path,sizeof path,"captures/rt_%d_%02d_%llx_%ux%u.ppm",ndump,i,(unsigned long long)t->gva,t->w,t->h);
+    u32 step=(w+479)/480; if(!step || getenv("SWR_DUMP_FULL")) step=1;   /* SWR_DUMP_FULL=1: at the full size (tests) */ u32 ow=w/step, oh=h/step; char path[256]; snprintf(path,sizeof path,"%scaptures/rt_%d_%02d_%llx_%ux%u.ppm",path_cwd(SP_LOGS),ndump,i,(unsigned long long)t->gva,t->w,t->h);
     FILE* f=fopen(path,"wb"); if(f){ fprintf(f,"P6\n%u %u\n255\n",ow,oh); for(u32 y=0;y<oh;y++) for(u32 x=0;x<ow;x++){ u8* q=px+(((size_t)(h-1-y*step))*w+x*step)*4; fwrite(q,1,3,f); } fclose(f); }
     free(px); }
   glBindFramebuffer(GL_READ_FRAMEBUFFER,0); glDeleteFramebuffers(1,&fb);
@@ -3923,7 +3924,8 @@ static void APIENTRY gl_dbg(GLenum src, GLenum type, GLuint id, GLenum sev, GLsi
 /* ============================================================ shader pack
    every new program's GLSL (driver independent) gets appended to shader_cache/shader_pack.bin. at startup
    whatever isn't in the binary cache yet is compiled in the background. the pack can be moved to another PC */
-#define PACK_PATH "shader_cache/shader_pack_v4.bin"   /* versioned with the translator */
+static const char* pack_path(void){ static char p[400]; if(!p[0]) snprintf(p,sizeof p,"%sshader_cache/shader_pack_v4.bin",path_cwd(SP_CACHE)); return p; }
+#define PACK_PATH pack_path()   /* versioned with the translator */
 static u64* pk_keys; static u32 pk_n, pk_cap;
 
 static int pk_has(u64 k){ if(!pk_cap) return 0; u32 i=(u32)(k^(k>>29))&(pk_cap-1); while(pk_keys[i]){ if(pk_keys[i]==k) return 1; i=(i+1)&(pk_cap-1); } return 0; }
@@ -3931,7 +3933,7 @@ static int pk_has(u64 k){ if(!pk_cap) return 0; u32 i=(u32)(k^(k>>29))&(pk_cap-1
 static void pk_put(u64 k){ if(!k) k=1; if(pk_n*2>=pk_cap){ u32 oc=pk_cap; u64* ok=pk_keys; pk_cap= oc? oc*2 : 4096; pk_keys=calloc(pk_cap,8); pk_n=0; for(u32 i=0;i<oc;i++) if(ok[i]) pk_put(ok[i]); free(ok); }
   u32 i=(u32)(k^(k>>29))&(pk_cap-1); while(pk_keys[i]){ if(pk_keys[i]==k) return; i=(i+1)&(pk_cap-1); } pk_keys[i]=k; pk_n++; }
 /* disk writes happen on a background thread; with AV scanning, an fopen on Windows can take tens of ms */
-typedef struct AwJob { struct AwJob* next; char path[200]; u8* data; size_t n; int append; } AwJob;
+typedef struct AwJob { struct AwJob* next; char path[400]; u8* data; size_t n; int append; } AwJob;
 static AwJob* volatile g_aw_head; static AwJob* g_aw_tail; static PMutex g_aw_m; static volatile int g_aw_on;
 
 static void aw_thread(void* arg){ plat_diag_role("cache-writer"); (void)arg; plat_thread_low_priority();
@@ -3978,18 +3980,18 @@ static void warm_load(void){
         if(g_pcache>0 && (st!=ST_VS || strstr(src,"gl_Position = vec4(0.0, 0.0, 0.0, 1.0)"))){
           u64 now=plat_ns(); if(now-wl_t0>wl_budget){ wl_left++; free(src); continue; }
           if(now>=wl_next && g_backend_status){ char t[96]; snprintf(t,sizeof t,"Loading shaders (%u)",warm_stage_count); g_backend_status(t); wl_next=now+500000000ull; }
-          char path[160];snprintf(path,sizeof path,"shader_cache/%s_s%016llx.bin",g_pc_tag,(unsigned long long)key);
+          char path[400];snprintf(path,sizeof path,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
           GLuint p=binary_load(path,1);if(p){GLint uloc=glGetUniformLocation(p,st==ST_VS?"swr_vp":"swr_at");warm_stage_put(key,p,uloc);}
         }free(src);continue;
       }
-      char path[160]; snprintf(path,sizeof path,"shader_cache/%s_s%016llx.bin",g_pc_tag,(unsigned long long)key);
+      char path[400]; snprintf(path,sizeof path,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
       FILE* t= g_pcache? fopen(path,"rb") : NULL; if(t){ fclose(t); free(src); continue; }
       if(wq_n>=cap){ cap= cap? cap*2 : 256; wq=realloc(wq,cap*sizeof *wq); } wq[wq_n].key=key; wq[wq_n].vs=src; wq[wq_n].fs=NULL; wq[wq_n].sep=1; wq[wq_n].stage=st; wq_n++; continue; }
     if(fread(&a,4,1,f)!=1 || a>(8u<<20)) break;
     char* vs=malloc(a+1); if(fread(vs,1,a,f)!=a){ free(vs); break; } vs[a]=0;
     if(fread(&b,4,1,f)!=1 || b>(8u<<20)){ free(vs); break; } char* fs=malloc(b+1); if(fread(fs,1,b,f)!=b){ free(vs); free(fs); break; } fs[b]=0;
     if(pk_has(key)){ free(vs); free(fs); continue; } pk_put(key);
-    char path[160]; snprintf(path,sizeof path,"shader_cache/%s_%016llx.bin",g_pc_tag,(unsigned long long)key);
+    char path[400]; snprintf(path,sizeof path,"%sshader_cache/%s_%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
     FILE* t= g_pcache? fopen(path,"rb") : NULL; if(t){ fclose(t); free(vs); free(fs); continue; }   /* already have a binary for this PC */
     if(wq_n>=cap){ cap= cap? cap*2 : 256; wq=realloc(wq,cap*sizeof *wq); } wq[wq_n].key=key; wq[wq_n].vs=vs; wq[wq_n].fs=fs; wq[wq_n].sep=0; wq[wq_n].stage=0; wq_n++; }
   fclose(f);
@@ -4039,7 +4041,7 @@ static void prebuild_shaders(void){
   while(plat_dir_next(&d)){ size_t l=strlen(d.name); if(d.is_dir || l<7 || l>=256 || strcmp(d.name+l-7,".bshdat")) continue;
     if(nf==cap){ cap= cap? cap*2 : 512; fl=realloc(fl,cap*sizeof *fl); } snprintf(fl[nf].name,256,"%s",d.name); fl[nf].size=d.size; nf++; }
   plat_dir_close(&d);
-  char donep[200]; snprintf(donep,sizeof donep,"shader_cache/prebuilt_%s_%x.txt",g_pc_tag,TR_VERSION);   /* a new translation pre-builds again */
+  char donep[400]; snprintf(donep,sizeof donep,"%sshader_cache/prebuilt_%s_%x.txt",path_cwd(SP_CACHE),g_pc_tag,TR_VERSION);   /* a new translation pre-builds again */
   char* done=NULL; { FILE* f=fopen(donep,"rb"); if(f){ fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET); done=calloc(1,(size_t)n+2); done[0]='\n'; if(fread(done+1,1,(size_t)n,f)){} fclose(f); } }
   u32 todo=0; for(u32 i=0;i<nf;i++){ char ln[300]; snprintf(ln,sizeof ln,"\n%s %llu\n",fl[i].name,(unsigned long long)fl[i].size);
     if(done && strstr(done,ln)) fl[i].size=~0ull; else todo++; }   /* size ~0: already built */
@@ -4069,7 +4071,7 @@ static void prebuild_shaders(void){
         src=sh_post(src,stage); translated_save(tk,&si,src); }   /* translated_save skips one that needed constant buffers */
       if(stage==ST_VS) src=dlg_vs_xfb(src);
       Sh* s=calloc(1,sizeof *s); s->stage=stage; s->hash=h; s->src=src; u64 key=sh_key(s);
-      char bp[200]; snprintf(bp,sizeof bp,"shader_cache/%s_s%016llx.bin",g_pc_tag,(unsigned long long)key);
+      char bp[400]; snprintf(bp,sizeof bp,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
       FILE* t=fopen(bp,"rb");
       if(t){ fclose(t); had++; }
       else { u64 c0=plat_ns();
@@ -4270,7 +4272,7 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
               (double)(g_frame-last_frames)*1e9/(double)dt,(int)((cpu_now-last_cpu)*100/dt)); }
           last_t=now; last_cpu=cpu_now; last_frames=g_frame; }
           { /* performance.txt: compact summary for diagnosing on someone else's PC */
-            static u64 l_now, l_pcpu, l_gcpu, l_cn, l_cns, l_fr2, l_skip, l_dr2; FILE* rf=g_rf; u64 t_start=g_rf_t0; if(!rf){ rf=g_rf=fopen("performance.txt","w"); t_start=g_rf_t0=now; if(rf){ extern int plat_ncpu(void);
+            static u64 l_now, l_pcpu, l_gcpu, l_cn, l_cns, l_fr2, l_skip, l_dr2; FILE* rf=g_rf; u64 t_start=g_rf_t0; if(!rf){ { char pp[400]; snprintf(pp,sizeof pp,"%sperformance.txt",path_cwd(SP_LOGS)); rf=g_rf=fopen(pp,"w"); } t_start=g_rf_t0=now; if(rf){ extern int plat_ncpu(void);
                 fprintf(rf,"SwitchRecomp - performance (each line = last few seconds). CPU: %d logical processors. GPU: %s\n",plat_ncpu(),(const char*)glGetString(GL_RENDERER));
                 { extern int g_code_tcc; if(g_code_tcc) fprintf(rf,"WARNING: the game code was compiled with TCC and runs several times slower than with GCC. Recompile with GCC.\n"); }
                 fprintf(rf,"CPU accounting: 1.000 logical-core equivalents = one logical processor fully busy during the interval.\n");

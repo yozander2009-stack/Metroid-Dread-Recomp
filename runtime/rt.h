@@ -261,6 +261,11 @@ typedef struct SwrModule {
 extern const SwrModule* g_mod;
 extern GuestFn* g_disp;
 extern char g_datadir[1024], g_exename[256], g_exedir[1024];
+/* where each kind of file lives (paths.inc, in main.c): kind = SP_*. path_dir = its folder; path_cwd = "" or its folder,
+   for files that were always in the working folder; path_in = the folder set for the kind, else legacy, then the name */
+enum { SP_GAME, SP_SAVES, SP_SETTINGS, SP_CACHE, SP_LOGS, SP_RUNTIME, SP_N };
+int path_set(int kind); const char* path_dir(int kind); const char* path_cwd(int kind); int path_mkdir(int kind, const char* rel);
+char* path_in(char* out, size_t n, int kind, const char* legacy, const char* fmt, ...);
 extern const RtAPI g_rtapi;
 int  loader_load(void);
 extern u64 g_code_lo, g_code_hi;

@@ -264,7 +264,7 @@ void cheats_init(void){
   if(!main_mi) return;
   g_main_base=main_mi->base; g_main_size=main_mi->size; g_text_lo=main_mi->base+main_mi->text_off; g_text_hi=g_text_lo+main_mi->text_size;
   char bid[17]; for(int k=0;k<8;k++) snprintf(bid+k*2,3,"%02X",main_mi->build_id[k]);
-  snprintf(g_dir,sizeof g_dir,"%scheats",g_datadir);
+  path_in(g_dir,sizeof g_dir,SP_SETTINGS,g_datadir,"cheats");   /* <name>_data/cheats, or the settings folder set (paths.inc) */
   snprintf(g_enabled_path,sizeof g_enabled_path,"%s/enabled.txt",g_dir);
   { extern void* g_code_mod; if(g_code_mod) g_swr_cheats=(volatile unsigned*)plat_dl_sym(g_code_mod,"swr_cheats");
     if(g_code_mod) g_swr_damage=(volatile int*)plat_dl_sym(g_code_mod,"swr_damage_pct"); }

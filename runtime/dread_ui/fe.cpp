@@ -130,11 +130,11 @@ static void apply_env(const IniFile& ini) {
     std::vector<std::string> drop;
 #ifdef _WIN32
     LPWCH all = GetEnvironmentStringsW();
-    for (LPWCH p = all; *p; p += wcslen(p) + 1) { std::string s = utf8(p); if (_strnicmp(s.c_str(), "SWR_", 4) == 0) drop.push_back(s.substr(0, s.find('='))); }
+    for (LPWCH p = all; *p; p += wcslen(p) + 1) { std::string s = utf8(p); if (_strnicmp(s.c_str(), "SWR_", 4) == 0 && !path_env_kept(s.c_str())) drop.push_back(s.substr(0, s.find('='))); }
     FreeEnvironmentStringsW(all);
 #else
-    // SWR_RECOMPILER is the AppImage's, not a switch
-    for (char** p = environ; *p; p++) if (!strncmp(*p, "SWR_", 4) && strncmp(*p, "SWR_RECOMPILER=", 15)) { std::string s = *p; drop.push_back(s.substr(0, s.find('='))); }
+    // SWR_RECOMPILER is the AppImage's, not a switch; the folders (SWR_SAVES_DIR...) stay for a restart
+    for (char** p = environ; *p; p++) if (!strncmp(*p, "SWR_", 4) && strncmp(*p, "SWR_RECOMPILER=", 15) && !path_env_kept(*p)) { std::string s = *p; drop.push_back(s.substr(0, s.find('='))); }
 #endif
     // the AMD test build sets its own switches (SWR_NO_GLQ, SWR_AMD_TEST_MODE, ...) before this: kept
     if (!getenv("SWR_FE_TEST") && !fe_amd_test()) for (auto& d : drop) env(d.c_str(), false);
@@ -352,7 +352,7 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
             ImGui::SetCursorScreenPos({p.x, p.y + ts.y + S(36)});
             if (row_button("##retry", "Try again (continues where it stopped)", "RETRY", true)) { g_job.t0 = ImGui::GetTime(); if (setup_start(g_job)) g_ss = SS_RUNNING; }
             if (row_button("##other", "Choose other game files", "BACK")) { g_ss = SS_WELCOME; g_page_changed = true; }
-            if (row_button("##log", "Open the full log (setup.log)", "OPEN")) open_in_notepad(join(P.exedir, "setup.log"));
+            if (row_button("##log", "Open the full log (setup.log)", "OPEN")) open_in_notepad(join(P.logs, "setup.log"));
         } else if (g_ss == SS_DONE) {
             if (g_play_after_setup && !g_restart_after_setup) { g_play_after_setup = false; g_ini.load(P.ini); go(PG_PLAY); g_play = true; }
             else if (g_auto_continue && !g_restart_after_setup) { g_auto_continue = false; g_ini.load(P.ini); go(PG_PLAY); flash("The game code was rebuilt for this version"); }
@@ -551,11 +551,11 @@ static void page_play() {
     }
     controller_status_card();
     section("SAVES");
-    bool have = dir_exists(join(P.data, "save"));
+    bool have = dir_exists(P.saves);
     row_text("Save data", have ? "Every slot is backed up together. Close the game first." : "No saves yet.");
     if (row_button("##bk", "Back up saves now", "BACK UP")) { std::string z, e; if (backup_saves(&z, &e)) flash("Saves backed up: " + z); else flash("Backup failed: " + e); }
     if (row_button("##ob", "Open backups folder", "OPEN")) { make_dirs(backups_dir()); open_in_explorer(backups_dir()); }
-    if (row_button("##os", "Open saves folder", "OPEN")) { if (have) open_in_explorer(join(P.data, "save")); else flash("No saves yet."); }
+    if (row_button("##os", "Open saves folder", "OPEN")) { if (have) open_in_explorer(P.saves); else flash("No saves yet."); }
     section("STEAM");
     if (row_button("##steam", "Add Metroid Dread to Steam as a non-Steam game", "ADD")) {
         std::string m; steam_add_shortcut(P.exe, P.exedir, m); flash(m); }
@@ -581,7 +581,7 @@ static void page_play() {
 #endif
     section("FOLDERS");
     if (row_button("##gf", "Game folder", "OPEN")) open_in_explorer(P.exedir);
-    if (row_button("##sc", "Screenshots and recordings", "OPEN")) { make_dirs(join(P.exedir, "captures")); open_in_explorer(join(P.exedir, "captures")); }
+    if (row_button("##sc", "Screenshots and recordings", "OPEN")) { make_dirs(P.captures); open_in_explorer(P.captures); }
 }
 
 static void page_display() {
@@ -1031,7 +1031,7 @@ static bool vk_cache_import(const std::string& src, std::string* msg) {
     unsigned ver = h[8] | h[9] << 8 | h[10] << 16 | (unsigned)h[11] << 24;
     if (got != sizeof h || memcmp(h, "yuzucach", 8)) { fclose(f); *msg = "That isn't a yuzu-style pipeline cache (vulkan.bin)"; return false; }
     if (ver != 5) { fclose(f); *msg = fmt("That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far", ver); return false; }
-    std::string dir = join(P.exedir, "vulkan_native");
+    std::string dir = join(P.cache, "vulkan_native");
     make_dirs(dir);
     FILE* o = ufopen(join(dir, "import_cache.bin"), "wb");
     if (!o) { fclose(f); *msg = "Couldn't write to the vulkan_native folder"; return false; }
@@ -1084,7 +1084,7 @@ static void page_advanced() {
     if (row_button("##ini", "Open the settings file in a text editor", "OPEN"))
 #endif
         { if (g_ini_dirty) { g_ini.save(); g_ini_dirty = false; } open_in_notepad(P.ini); }
-    if (row_button("##slog", "Open the setup log", "OPEN")) open_in_notepad(join(P.exedir, "setup.log"));
+    if (row_button("##slog", "Open the setup log", "OPEN")) open_in_notepad(join(P.logs, "setup.log"));
     if (row_button("##resetup", "Check game files and rebuild", "SETUP")) { g_base = get("setup_base"); g_update = get("setup_update"); g_ss = SS_WELCOME; go(PG_SETUP); }
 }
 

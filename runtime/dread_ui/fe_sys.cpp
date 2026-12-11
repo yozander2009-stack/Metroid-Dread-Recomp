@@ -78,9 +78,15 @@ void Paths::init(const char* dir, const char* name) {
       if (n && n < m.size()) { std::wstring w(m.data(), n); size_t s = w.find_last_of(L"\/"); if (s != std::wstring::npos) exedir = utf8(w.substr(0, s + 1)); } }
 
     for (auto& c : exedir) if (c == '/') c = '\\';
-    exe = join(exedir, exename + ".exe"); ini = join(exedir, exename + ".ini"); data = join(exedir, exename + "_data");
-    code = join(exedir, exename + "_code.dll"); build = join(exedir, exename + "_build"); recompiler = join(exedir, "recompiler");
+    // each kind of file where it always was, unless a flag or variable moved it (main.c paths.inc, ANSI like argv[0])
+    auto kind = [&](int k, const std::string& def) { return path_set(k) ? acp_to_utf8(path_dir(k)) : def; };
+    game = kind(0, exedir);
+    exe = join(exedir, exename + ".exe"); ini = join(kind(2, exedir), exename + ".ini"); data = join(game, exename + "_data");
+    code = join(game, exename + "_code.dll"); build = join(game, exename + "_build"); recompiler = join(exedir, "recompiler");
     setup_ok = join(data, "setup.ok");
+    saves = kind(1, join(data, "save")); cache = kind(3, exedir); logs = kind(4, exedir);
+    cheats = path_set(2) ? join(acp_to_utf8(path_dir(2)), "cheats") : join(data, "cheats");
+    captures = path_set(4) ? join(logs, "captures") : join(exedir, "captures");
     wchar_t* ad = nullptr; if (SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &ad) == S_OK) { appdata = join(utf8(ad), "MetroidDreadRecomp"); CoTaskMemFree(ad); }
 }
 
@@ -196,7 +202,7 @@ std::string recompiler_python() { return join(P.recompiler, "python\\python.exe"
 struct ReaderArg { SetupJob* j; HANDLE rd; HANDLE proc; HANDLE job; };
 static DWORD WINAPI reader(void* p) {
     ReaderArg* a = (ReaderArg*)p; SetupJob& j = *a->j; std::string buf; char b[4096]; DWORD n;
-    std::string logpath = join(P.exedir, "setup.log");
+    std::string logpath = join(P.logs, "setup.log");
     FILE* lf = _wfopen(wide(logpath).c_str(), L"ab");
     while (ReadFile(a->rd, b, sizeof b, &n, nullptr) && n) {
         buf.append(b, n); size_t e;
@@ -228,7 +234,8 @@ bool setup_start(SetupJob& j) {
     if (!file_exists(py) || !file_exists(script)) { j.failed = true; j.error = "The recompiler is missing: expected " + P.recompiler + " (python\\python.exe and dread_setup.py). Re-extract the release."; return false; }
     // command-line quoting: a backslash before the closing quote must be doubled ("C:\dir\\")
     auto q = [](const std::string& v) { std::wstring w = wide(v); size_t n = 0; while (n < w.size() && w[w.size() - 1 - n] == L'\\') n++; w.append(n, L'\\'); return L"\"" + w + L"\""; };
-    std::wstring cmd = q(py) + L" -I -u " + q(script) + L" --out " + q(P.exedir) + L" --name " + q(P.exename) + L" --base " + q(j.base);
+    make_dirs(P.game);   // a game folder set by --game-dir may not exist yet
+    std::wstring cmd = q(py) + L" -I -u " + q(script) + L" --out " + q(P.game) + L" --name " + q(P.exename) + L" --base " + q(j.base);
     if (!j.update.empty()) cmd += L" --update " + q(j.update);
     SECURITY_ATTRIBUTES sa = {sizeof sa, nullptr, TRUE}; HANDLE rd, wr;
     if (!CreatePipe(&rd, &wr, &sa, 0)) return false; SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
@@ -239,7 +246,7 @@ bool setup_start(SetupJob& j) {
     SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li);
     std::vector<wchar_t> c(cmd.begin(), cmd.end()); c.push_back(0);
     j.log.clear(); j.error.clear(); j.pct = 0; j.done = j.failed = j.cancelled = false; j.running = true; j.stage = "Starting"; j.message = "";
-    { std::string lp = join(P.exedir, "setup.log"); FILE* f = _wfopen(wide(lp).c_str(), L"ab"); if (f) { fprintf(f, "\r\n===== setup %s =====\r\n", now_stamp().c_str()); fclose(f); } }
+    { std::string lp = join(P.logs, "setup.log"); FILE* f = _wfopen(wide(lp).c_str(), L"ab"); if (f) { fprintf(f, "\r\n===== setup %s =====\r\n", now_stamp().c_str()); fclose(f); } }
     if (!CreateProcessW(nullptr, c.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED | BELOW_NORMAL_PRIORITY_CLASS, nullptr, wide(P.recompiler).c_str(), &si, &pi)) {
         CloseHandle(rd); CloseHandle(wr); CloseHandle(job); j.running = false; j.failed = true; j.error = "Could not start the recompiler (error " + std::to_string(GetLastError()) + ")."; return false;
     }
@@ -310,7 +317,7 @@ MigrateResult migrate(const OldInstall& o, bool settings, bool saves, bool mods,
         if (!dst.save()) { m.ok = false; m.text += "Settings could not be written.\n"; } else m.text += "Settings: " + std::to_string(n) + " values imported.\n";
     }
     if (saves && !o.saves.empty()) {
-        std::string dst = join(P.data, "save");
+        std::string dst = P.saves;
         if (dir_exists(dst) && dir_size(dst) > 0) {   // keep what is there: back it up first
             std::string zip, e2; if (!backup_saves(&zip, &e2)) { m.ok = false; m.text += "Existing saves could not be backed up (" + e2 + "); saves not imported.\n"; goto after_saves; }
             m.text += "Saves already here were backed up to " + zip + ".\n";
@@ -321,8 +328,8 @@ MigrateResult migrate(const OldInstall& o, bool settings, bool saves, bool mods,
 after_saves:
     if (mods && !o.mods.empty()) { if (copy_tree(o.mods, mods_dir(), &err, false)) m.text += "Mods copied.\n"; else { m.ok = false; m.text += "Mods: " + err + "\n"; } }
     if (caches) {
-        if (!o.shader_cache.empty()) copy_tree(o.shader_cache, join(P.exedir, "shader_cache"), &err, false);
-        if (!o.vk_cache.empty()) copy_tree(o.vk_cache, join(P.exedir, "vulkan_native"), &err, false);
+        if (!o.shader_cache.empty()) copy_tree(o.shader_cache, join(P.cache, "shader_cache"), &err, false);
+        if (!o.vk_cache.empty()) copy_tree(o.vk_cache, join(P.cache, "vulkan_native"), &err, false);
         if (!o.shader_cache.empty() || !o.vk_cache.empty()) m.text += "Shader caches copied.\n";
     }
     if (!o.sdl.empty() && !file_exists(join(P.exedir, "SDL2.dll"))) CopyFileW(wide(o.sdl).c_str(), wide(join(P.exedir, "SDL2.dll")).c_str(), TRUE);
@@ -347,7 +354,7 @@ static std::string stored_zip(std::vector<ZipEntry>& es) {
 }
 std::string backups_dir() { return join(P.appdata, "save-backups"); }
 bool backup_saves(std::string* out, std::string* err) {
-    std::string src = join(P.data, "save");
+    std::string src = P.saves;
     if (!dir_exists(src)) { if (err) *err = "No saves yet."; return false; }
     std::vector<ZipEntry> es; long long before = dir_size(src);
     walk(src, "", [&](const std::string& r, bool dir, long long) { if (dir) return; ZipEntry e; e.name = "save/" + r; for (auto& c : e.name) if (c == '\\') c = '/'; e.data = read_text(join(src, r)); es.push_back(e); });
@@ -369,12 +376,12 @@ std::string cpu_name() {
     if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString", RRF_RT_REG_SZ, nullptr, b, &n) != ERROR_SUCCESS) return "";
     std::string s = utf8(b); while (!s.empty() && s.back() == ' ') s.pop_back(); while (!s.empty() && s[0] == ' ') s.erase(0, 1); return s;
 }
-std::string reports_dir() { return join(P.exedir, "reports"); }
+std::string reports_dir() { return join(P.logs, "reports"); }
 bool make_report(const std::string& info, std::string* out, std::string* err) {
     std::vector<ZipEntry> es; ZipEntry i; i.name = "system.txt"; i.data = info; es.push_back(i);
     const std::string n = P.exename;
     const std::string files[] = {n + ".log", n + ".previous.log", "performance.txt", "threads.txt", "setup.log", n + ".ini", "update.txt"};
-    for (auto& f : files) { std::string p = join(P.exedir, f); if (!file_exists(p)) continue; ZipEntry e; e.name = f; e.data = read_text(p); es.push_back(e); }
+    for (auto& f : files) { std::string p = f == n + ".ini" ? P.ini : f == "update.txt" ? join(P.exedir, f) : join(P.logs, f); if (!file_exists(p)) continue; ZipEntry e; e.name = f; e.data = read_text(p); es.push_back(e); }
     if (es.size() < 2) { if (err) *err = "There are no logs yet. Start the game once, then try again."; return false; }
     make_dirs(reports_dir());
     std::string path = join(reports_dir(), "Metroid-Dread-report-" + now_stamp() + ".zip");
@@ -384,7 +391,7 @@ bool make_report(const std::string& info, std::string* out, std::string* err) {
 
 // ---------------------------------------------------------------- mods
 std::string mods_dir() { return join(P.data, "mods"); }
-std::string cheats_dir() { return join(P.data, "cheats"); }
+std::string cheats_dir() { return P.cheats; }
 std::string game_build_id() {
     FILE* f = _wfopen(wide(join(P.data, "exefs\\main")).c_str(), L"rb"); if (!f) return "";
     unsigned char b[0x48]; size_t n = fread(b, 1, sizeof b, f); fclose(f); if (n < 0x48 || memcmp(b, "NSO0", 4)) return "";
