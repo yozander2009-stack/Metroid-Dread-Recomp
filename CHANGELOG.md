@@ -4,7 +4,7 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 ## Unreleased
 
-Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#116]). All new options are off by default.
+Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#116], [#119] to [#130]). All new options are off by default.
 
 ### New
 - **Volume per type of sound**: Music, Fanfares, Ambience and Effects/voices rows ([#103]); **Mono** on the Speakers
@@ -18,6 +18,20 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
   limits full-screen flashes ([#113]).
 - **Live button icons**: prompts follow the connected controller and the remapped buttons, no icon pack needed
   ([#114], [#116]).
+- **Picture shape: Window**: the picture takes the window's own shape at start; wider windows show more at the
+  sides, taller ones more above and below ([#119]). Story videos fill a tall window's width ([#120]); the HUD, menus
+  and dialogs keep their 16:9 shape at the window's edges ([#121]); every GUI screen is classed for window shapes,
+  with a test ([#122]). Restart after resizing. Installs rebuild their game code once.
+- **Game speed**: slow motion from 50% to 100%, the sound keeps its pitch; **fast forward only while held** (Tab or
+  L3+R3) ([#124]).
+- **Damage taken**: Half, Normal, Double or Quadruple, on the Cheats page ([#125]). Installs rebuild their game code
+  once.
+- **Companion hook** for second-screen apps: read-only game state through a module you install yourself in
+  `Metroid Dread_data/companion/` (Linux only for now); without one nothing is loaded ([#126]).
+  Guide: [Companion hook](docs/companion-hook.md).
+- **A folder flag for each kind of file**: `--saves-dir`, `--settings-dir`, `--cache-dir`, `--logs-dir`,
+  `--game-dir`, `--runtime-dir`, `--user-dir` (also as `SWR_*_DIR` variables) and `--paths`. Nothing moves unless a
+  flag or variable is set ([#130]).
 
 ### Keyboard and mouse
 - **Keyboard keys in the game's prompts**: while you play with the keyboard or mouse, the button prompts show your keys
@@ -224,4 +238,12 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
 [#113]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/113
 [#114]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/114
 [#116]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/116
+[#119]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/119
+[#120]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/120
+[#121]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/121
+[#122]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/122
+[#124]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/124
+[#125]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/125
+[#126]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/126
+[#130]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/130
 [#117]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/117
