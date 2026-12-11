@@ -987,7 +987,7 @@ static void page_controls() {
       for (int i = 0; i < 2; i++) { ImVec2 c(q.x + S(90) + i * S(150), q.y + S(80)); float R = S(50);
           dl->AddCircle(c, R, C_DIM, 0, S(2)); float x = (i ? s.rx : s.lx) / 32767.0f, y = -(i ? s.ry : s.ly) / 32767.0f;
           dl->AddCircleFilled({c.x + x * R * 0.85f, c.y + y * R * 0.85f}, S(10), C_RED);
-          dl->AddText({c.x - S(20), q.y + h - S(30)}, C_DIM, T(i ? "R stick" : "L stick")); }
+          { const char* sl = T(i ? "R stick" : "L stick"); dl->AddText({c.x - ImGui::CalcTextSize(sl).x / 2, q.y + h - S(30)}, C_DIM, sl); } }   // centred: longer translations
       for (int i = 0; i < 2; i++) { float v = (i ? s.rt : s.lt) / 32767.0f; ImVec2 b0(q.x + S(330) + i * S(46), q.y + S(30));
           dl->AddRect(b0, {b0.x + S(30), b0.y + S(100)}, C_DIM); dl->AddRectFilled({b0.x, b0.y + S(100) * (1 - v)}, {b0.x + S(30), b0.y + S(100)}, C_RED);
           dl->AddText({b0.x + S(2), q.y + h - S(30)}, C_DIM, i ? "ZR" : "ZL"); }
@@ -1625,6 +1625,13 @@ static void test_tick() {
         }
     }
 #endif
+    if (const char* pc = getenv("SWR_FE_PAD_CAPTURE")) {   // #129: SET on game button N at frame 30 (then SWR_FE_INPUT presses a
+        // physical button); at frame 200 writes controller_map and the message to the result file and quits
+        if (g_frame_no == 30) { g_pad_capture = atoi(pc); g_pad_capture_t = ImGui::GetTime(); g_pad_capture_prev = test_input() & 0xFFFF; }
+        if (g_frame_no == 200) { if (g_ini_dirty) { g_ini.save(); g_ini_dirty = false; }
+            const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
+            if (f) { fprintf(f, "pad_capture map=%s remap_in_menus=%s msg=%s\n", get("controller_map").c_str(), get("remap_in_menus").c_str(), g_flash.c_str()); fclose(f); }
+            g_quit = true; } }
     if (getenv("SWR_FE_VK_IMPORT") && g_frame_no == 30) {   // imports that pipeline cache as the button does, writes the result, quits
         std::string m; bool ok = vk_cache_import(getenv("SWR_FE_VK_IMPORT"), &m);
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
