@@ -1681,7 +1681,9 @@ static void fe_prepare() {
     if (g_ini.get("scene_defaults", "") == "") { set("cutscenes_60fps", "1"); set("scene_defaults", "1"); g_ini.save(); g_ini_dirty = false; }
     // #129: menus keep A and B where they are (remap_in_menus=0), except for installs that already remapped buttons,
     // which keep what they had (the runtime reads a missing key as 1)
-    if (g_ini.get("remap_in_menus", "") == "") { set("remap_in_menus", g_ini.get("controller_map", "").empty() ? "0" : "1"); g_ini.save(); g_ini_dirty = false; }
+    if (g_ini.get("remap_in_menus", "") == "") {   // a controller_map that maps every button to itself is no remap
+        int m[16]; pad_map_parse(g_ini.get("controller_map", ""), m); bool id = true; for (int i = 0; i < 16; i++) if (m[i] != i) id = false;
+        set("remap_in_menus", id ? "0" : "1"); g_ini.save(); g_ini_dirty = false; }
     lang_set(get("ui_language").c_str(), get("language").c_str());   // before load_fonts: its script's font first
     bindings_from_string(g_ini.get("launcher_bindings", "1,0,6,7,10").c_str(), g_nav.bind); memcpy(g_old_bind, g_nav.bind, sizeof g_old_bind);
     g_nav.enabled = g_ini.get("launcher_nav", "1") != "0"; g_prompts = prompt_style_from(g_ini.get("launcher_prompts", "auto").c_str());
