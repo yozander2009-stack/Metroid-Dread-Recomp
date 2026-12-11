@@ -1099,15 +1099,15 @@ static void mod_update_rows(const ModInfo& mi, int i, bool page) {
     switch (u.stage) {
     case MU_AVAILABLE:
         if (g_test && getenv("SWR_FE_MOD_UPDATE") && mi.folder == getenv("SWR_FE_MOD_UPDATE")) mod_update_install(mi.folder);   // tests: press UPDATE
-        if (row_button(fmt("##mup%d", i).c_str(), fmt("%s: %s available (%s; installed %s)", page ? "Update" : ("   " + mi.title).c_str(), u.latest.c_str(), u.channel.c_str(), mi.version.empty() ? "?" : mi.version.c_str()).c_str(), "UPDATE", true))
+        if (row_button(fmt("##mup%d", i).c_str(), fmt(T("%s: %s available (%s; installed %s)"), page ? T("Update") : ("   " + mi.title).c_str(), u.latest.c_str(), u.channel.c_str(), mi.version.empty() ? "?" : mi.version.c_str()).c_str(), "UPDATE", true))
             { mod_update_install(mi.folder); flash("Updating " + mi.title + "..."); }
         break;
-    case MU_INSTALLING: row_text(page ? "Update" : ("   " + mi.title).c_str(), fmt("Installing %s...", u.latest.c_str()).c_str()); break;
-    case MU_INSTALLED: row_text(page ? "Update" : ("   " + mi.title).c_str(), fmt("Updated to %s", u.latest.c_str()).c_str(), C_OK);
+    case MU_INSTALLING: row_text(page ? "Update" : ("   " + mi.title).c_str(), fmt(T("Installing %s..."), u.latest.c_str()).c_str()); break;
+    case MU_INSTALLED: row_text(page ? "Update" : ("   " + mi.title).c_str(), fmt(T("Updated to %s"), u.latest.c_str()).c_str(), C_OK);
         if (info_of(mi.folder).version != u.latest) g_mod_info.erase(mi.folder);   // read the new mod.json
         break;
     case MU_CHECKING: if (page) row_text("Update", "Checking GitHub..."); break;
-    case MU_CURRENT: if (page) row_text("Update", fmt("%s is the newest (%s)", mi.version.c_str(), u.channel.c_str()).c_str(), C_OK); break;
+    case MU_CURRENT: if (page) row_text("Update", fmt(T("%s is the newest (%s)"), mi.version.c_str(), u.channel.c_str()).c_str(), C_OK); break;
     case MU_ERROR: if (page) { row_text("Update", u.error.c_str(), C_WARN); } break;
     default: break;
     }

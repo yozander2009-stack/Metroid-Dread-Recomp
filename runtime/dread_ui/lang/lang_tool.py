@@ -14,7 +14,7 @@ import os, re, sys, glob
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UI = os.path.dirname(HERE)
-SOURCES = [os.path.join(UI, f) for f in ('ui.cpp', 'fe.cpp', 'ov.cpp')] + [os.path.join(UI, '..', 'cheats.c')]
+SOURCES = [os.path.join(UI, f) for f in ('ui.cpp', 'fe.cpp', 'ov.cpp', 'fe_mods.cpp', 'fe_randovania.inc', 'osk.cpp')] + [os.path.join(UI, '..', 'cheats.c')]
 # language files: code -> (C identifier, ui::UiLang name). Order = the UiLang enum after LANG_EN
 LANGS = [('ja', 'ja'), ('fr', 'fr'), ('de', 'de'), ('it', 'it'), ('es', 'es'), ('es_419', 'es_419'), ('zh_hans', 'zh_hans'),
          ('ko', 'ko'), ('nl', 'nl'), ('pt_br', 'pt_br'), ('ru', 'ru'), ('zh_hant', 'zh_hant')]

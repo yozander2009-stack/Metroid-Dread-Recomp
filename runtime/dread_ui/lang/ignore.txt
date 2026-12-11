@@ -178,3 +178,45 @@ The next start of the AMD test tests Native Vulkan again.
 Please start the AMD test once more: the next run tests OpenGL.
 Setup is still running. Stop it? (You can continue it later.)
 Direct3D 11 is not available: the Play screen can't open. The game will start directly.
+# fragments of messages built by concatenation (translated only as whole messages), test hooks, names, URLs
+Switch to XBOX Layout
+Switch to PS4 Layout
+Switch to PS5 Layout
+BitBlt
+Updating 
+Logs packed: 
+. Drag it into the GitHub issue.
+Anarqz wants to play as Blue. Hold {button} to accept
+Samus
+.ZIP
+Metroid Dread - crash report
+yozander2009-stack/Metroid-Dread-Recomp
+CHANGELOG.md
+Update check failed: 
+Version 
+ is out, but its release has no 
+The changelog could not be loaded (
+Download failed: 
+The game is running (
+ is in use). Close every copy of the game, then try again.
+Could not back up 
+: nothing was changed.
+Could not write 
+: the old version was put back.
+    and 
+Metroid Dread - a mod with program code
+A Randovania seed already uses the folder '
+'. Remove it first.
+mod 
+option 
+**Mod:** 
+**Game:** 
+[Bug] 
+&body=
+The game closed with an error.
+Crash: 
+game 
+.IPS
+RANDOVANIA.IPS
+RDVHASH
+ABC
