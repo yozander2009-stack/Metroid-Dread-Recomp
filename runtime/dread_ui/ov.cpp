@@ -663,7 +663,11 @@ void draw_menu(float W, float H, double t) {
         bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_q.bind[i] == 8) zl = false; if (g_q.bind[i] == 9) zr = false; }
         if (zl && zr) { pr.push_back({8, ""}); pr.push_back({9, "Scroll"}); }
         prompt_bar(pr, st, {f.x + S(500), f.y + S(10)});
-    } else dl->AddText({f.x + S(500), f.y + S(14)}, C_DIM, T(pg_paged(g_tab) ? "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game" : "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"));
+    } else {   // smaller when a translation is longer than the room left of the panel's edge
+        const char* ht = T(pg_paged(g_tab) ? "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game" : "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game");
+        float room = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - (f.x + S(500)), fs = ImGui::GetFontSize(), tw = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, ht).x;
+        if (tw > room && room > 0) fs *= room / tw;
+        dl->AddText(ImGui::GetFont(), fs, {f.x + S(500), f.y + S(14)}, C_DIM, ht); }
     ImGui::End();
     // keep-or-revert for display changes
     if (g_rev.active) {

@@ -259,6 +259,10 @@ static void lang_pack_apply(const char* root){
   LOG("language: Portuguese (Brazil), fan translation by JumpmanClub Brasil\n"); romfs_apply_mod(root,PT_PACK); }
 static void icon_pack_apply(const char* root){
   extern int g_opt_live_icons; if(g_opt_live_icons){ LOG("button icons: drawn by the runtime (live_button_icons=1): no icon pack\n"); return; }
+  { extern char g_opt_pad_map[]; extern void prompts_parse_map(const char*, int[16]); int m[16], id=1;   /* #129: changed game buttons are
+      drawn live (prompts.c) from the game's own atlas: a pack's atlas would give them the pack's letters */
+    prompts_parse_map(g_opt_pad_map,m); for(int i=0;i<16;i++) if(m[i]!=i) id=0;
+    if(!id){ LOG("button icons: drawn by the runtime (controller_map changes the buttons): no icon pack\n"); return; } }
   extern char g_opt_button_icons[]; extern int backend_pad_family(void);
   const char* want=g_opt_button_icons; int fam=-1;
   if(!strcmp(want,"auto")){ fam=backend_pad_family(); want= fam==1? "xbox" : fam==2? "ps4" : fam==3? "ps5" : "switch"; }
