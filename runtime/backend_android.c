@@ -94,6 +94,7 @@ void backend_gl_swap(void){
   pthread_mutex_unlock(&g_mx); }
 
 void backend_window_size(int* w, int* h){ *w=g_sw; *h=g_sh; }
+void backend_window_settle(void){}   /* the size is known once the window exists */
 
 /* ---------------- input */
 static u64 g_keys; static float g_ax[4]; static float g_hat[2]; static float g_trig[2];

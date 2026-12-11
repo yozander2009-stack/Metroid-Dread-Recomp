@@ -3,6 +3,7 @@
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
 /* NSO/NRO loading. The code segment has to match what we recompiled byte for byte. */
 #include "rt.h"
+#include "aspect_window.h"
 
 u64 g_code_lo, g_code_hi;
 
@@ -30,25 +31,49 @@ static u8* read_all(const char* path, u64* size){
    only over the expected original bytes.
    ultrawide=2 (ini aspect=16:10, SWR_ULTRAWIDE=2) uses the same spot for a 16:10 picture: 1440x900, the docked height, which
    scales exactly to 1280x800 (Steam Deck) and 1920x1200.
-   ultrawide=4 (aspect=32:9): 2560x720, super-ultrawide (5120x1440, 3840x1080) at the 21:9 patch's height (#27) */
+   ultrawide=4 (aspect=32:9): 2560x720, super-ultrawide (5120x1440, 3840x1080) at the 21:9 patch's height (#27)
+   ultrawide=3 (aspect=window): the same spot sized from the window's drawable at start, dread_aspect_window below */
 int g_opt_ultrawide;
+int g_aspect_window;   /* aspect=window in use: the presenters cover the window (aspect_window.h aw_letterbox) */
+static u8* g_aw_base;   /* aspect=window: main+0x1A1BE18, the base render size, once it is known to hold the game's own */
 static void dread_ultrawide(const SwrModInfo* mi){
   static const u8 id[20]={0x64,0x67,0x61,0xF6,0x43,0xAF,0xEB,0xB3,0x79,0xED,0xD5,0xE6,0xA5,0x15,0x1A,0xF2,0xCE,0xF9,0x3D,0xC1};
   static const u8 orig[6]={0x40,0x06,0x00,0x00,0x84,0x03}, uw[6]={0x90,0x06,0x00,0x00,0xD0,0x02},   /* 1600x900 -> 1680x720 (low halves of two u32s) */
                   w1610[6]={0xA0,0x05,0x00,0x00,0x84,0x03},                                         /* 1600x900 -> 1440x900 */
                   w329[6]={0x00,0x0A,0x00,0x00,0xD0,0x02};                                          /* 1600x900 -> 2560x720 */
   const char* e=getenv("SWR_ULTRAWIDE"); int on= e? e[0]-'0' : g_opt_ultrawide;
-  if(on!=1 && on!=2 && on!=4) return;
+  if(on!=1 && on!=2 && on!=3 && on!=4) return;
   const u8* wide= on==4? w329 : on==2? w1610 : uw;
   if(!on || strcmp(mi->name,"main") || memcmp(mi->build_id,id,20)) return;
   u64 off=0x1A1BE18ull; if(off+6>mi->size) return;
   u8* p=GP(mi->base+off);
+  if(on==3){ if(memcmp(p,orig,6)) WARN("aspect: unexpected bytes at main+%llx: window shape not applied\n",(unsigned long long)off); else g_aw_base=p; return; }
   if(!memcmp(p,wide,6)) return;
   if(memcmp(p,orig,6)){ WARN("ultrawide: unexpected bytes at main+%llx (%02x %02x %02x %02x %02x %02x): not applied\n",(unsigned long long)off,p[0],p[1],p[2],p[3],p[4],p[5]); return; }
   memcpy(p,wide,6);
   if(on==4) LOG("aspect: 32:9 patch applied (2560x720 base; at theboy181's 21:9 mod location)\n");
   else if(on==2) LOG("aspect: 16:10 patch applied (1440x900 base; at theboy181's 21:9 mod location)\n");
   else LOG("ultrawide: 21:9 patch applied (1680x720 base; theboy181's 21:9 mod)\n"); }
+
+/* aspect=window: the base render size from the window's drawable, after the window manager has sized the window and
+   before the game's first thread reads it (main.c, before kernel_run_main). The game reads it through its getters
+   (F_8137970 width, F_8137980 height) and makes its display buffers and render targets from it. Its targets are made
+   once, so a later window size needs a restart. Docked mode only, as the presets: started handheld the game renders
+   1280 pixels wide in the window's shape (a soft picture on wide windows), and that path is not checked at every shape */
+void dread_aspect_window(void){
+  if(!g_aw_base) return;
+  if(!g_opt_docked){ LOG("aspect: window needs docked mode (docked=1); base stays\n"); return; }
+  int ww=0, wh=0; backend_window_settle(); backend_window_size(&ww,&wh);
+  u32 bw, bh, w, h; memcpy(&bw,g_aw_base,4); memcpy(&bh,g_aw_base+4,4); g_aspect_window=1;
+  if(!aspect_window_size(ww>0? (u32)ww : 0,wh>0? (u32)wh : 0,bw,bh,&w,&h) || (w==bw && h==bh)){ LOG("aspect: window %dx%d, base stays %ux%u\n",ww,wh,bw,bh); return; }
+  memcpy(g_aw_base,&w,4); memcpy(g_aw_base+4,&h,4);
+  LOG("aspect: window %dx%d, base %ux%u (was %ux%u)%s\n",ww,wh,w,h,bw,bh,(w==AW_MAX || h==AW_MAX)? ", scaled: past the texture limit" : "");
+  { extern void snxvk_res_recap(void); snxvk_res_recap(); } }   /* Native Vulkan capped its resolution before this base was written */
+
+/* aspect=window: the base render size the game has now, what dread_aspect_window wrote (the game's own 1600x900 before
+   it runs, or when the window has the base's shape). 0 = aspect=window is not in use. swr_res_cap (gpu_gl.c) limits the
+   resolution scale from it */
+int dread_aspect_window_base(u32* w, u32* h){ if(!g_aw_base) return 0; memcpy(w,g_aw_base,4); memcpy(h,g_aw_base+4,4); return *w && *h; }
 
 static int load_one(const SwrModInfo* mi){
   char p[1200]; u64 fsz=0; u8* f=NULL;

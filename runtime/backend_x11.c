@@ -388,6 +388,17 @@ int backend_gl_worker_current(void){
   return glXMakeContextCurrent(dpy,None,None,wctx)? 1 : 0; }
 
 void backend_window_size(int* w, int* h){ *w=g_ww; *h=g_wh; }
+/* the window's size once the window manager has placed it (aspect=window sizes the game's picture from it before the
+   game starts, loader.c): the window is mapped and no configure has come for 200 ms; at most 2 s */
+void backend_window_settle(void){
+  if(!dpy || !win) return;
+  u64 t0=plat_ns(), last=t0; int mapped=0; XEvent e; XSync(dpy,False);
+  while(plat_ns()-t0<2000000000ull){ int got=0;
+    while(XCheckTypedWindowEvent(dpy,win,MapNotify,&e)){ mapped=1; got=1; last=plat_ns(); }
+    while(XCheckTypedWindowEvent(dpy,win,ConfigureNotify,&e)){ g_ww=e.xconfigure.width>0? e.xconfigure.width : 1; g_wh=e.xconfigure.height>0? e.xconfigure.height : 1; got=1; last=plat_ns(); }
+    if(mapped && plat_ns()-last>=200000000ull) break;
+    if(!got) plat_sleep_ns(5000000); }
+  LOG("window: %dx%d after %.2f s%s\n",g_ww,g_wh,(double)(plat_ns()-t0)/1e9,mapped? "" : " (not mapped yet)"); }
 
 void video_present_rgba(const u32* px, int w, int h, int stride){ extern void gpu_gl_present_cpu(const u32*,int,int,int); gpu_gl_present_cpu(px,w,h,stride); }
 

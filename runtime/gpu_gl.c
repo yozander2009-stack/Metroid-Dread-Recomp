@@ -9,6 +9,7 @@
 #include <math.h>
 #include "glfn.h"
 #include "shader.h"
+#include "aspect_window.h"
 #ifdef _WIN32
 #include <windows.h>
 #include <stdbool.h>
@@ -3664,6 +3665,7 @@ static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("o
   glColorMaski(0,1,1,1,1);
   glViewport(0,0,ww,wh); glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT);
   int dw=ww, dh=ww*th/(tw?tw:1); if(dh>wh){ dh=wh; dw=wh*tw/(th?th:1); }
+  { extern int g_aspect_window; if(g_aspect_window && tw>0 && th>0 && ww>0 && wh>0){ u32 a, b; aw_letterbox((u32)ww,(u32)wh,(u32)tw,(u32)th,1,&a,&b); dw=(int)a; dh=(int)b; } }   /* aspect=window: no rounding bar */
   glViewport((ww-dw)/2,(wh-dh)/2,dw,dh);
   glUseProgram(g_down_prog? g_down_prog : g_blit_prog); g_pipe_on=0; glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,tex); glBindSampler(0,0);
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
@@ -4101,13 +4103,16 @@ static void rs_update(void){ extern int g_rs_binding;
   float v[4]={1.0f/g_ds,1.0f/g_ds,g_ds,0}; glBindBuffer(GL_UNIFORM_BUFFER,g_rs_ubo); glBufferSubData(GL_UNIFORM_BUFFER,0,16,v); glBindBufferBase(GL_UNIFORM_BUFFER,(GLuint)g_rs_binding,g_rs_ubo); }
 
 /* the widest game picture (docked; 32:9 = 2560) times the scale must fit the driver's texture and framebuffer size.
+   aspect=window: the base written from the window (loader.c), and its longer side, which is the height in a tall window.
    Above 4x also the video memory: render targets, filter copies, TAA / AO images take ~140 bytes per pixel of the game picture
    (MEASURED: 4.8 GB at 8K, Native Vulkan + TAA + AO); use more than 60% of the card's memory (Windows and the driver need the rest) and it pages to system RAM (16K on a 12 GB
    card: OpenGL 0.2 FPS, Native Vulkan stuck at the boot logo). Up to 4x nothing changes. */
 float swr_res_cap(float s, int max_dim, int vram_mb, const char* who){
   extern int g_opt_ultrawide; int w= g_opt_ultrawide==4? 2560 : g_opt_ultrawide==1? 1680 : g_opt_ultrawide==2? 1440 : 1600, h= g_opt_ultrawide==1 || g_opt_ultrawide==4? 720 : 900;
+  { extern int dread_aspect_window_base(u32*,u32*); u32 bw, bh; if(g_opt_ultrawide==3 && dread_aspect_window_base(&bw,&bh)){ w=(int)bw; h=(int)bh; } }
+  int side= w>h? w : h;
   float cap=s; const char* why=NULL;
-  if(max_dim>0){ float c=floorf((float)max_dim/w*100.f)/100.f; if(c<cap){ cap=c; why="pixels across"; } }
+  if(max_dim>0){ float c=floorf((float)max_dim/side*100.f)/100.f; if(c<cap){ cap=c; why="pixels across"; } }
   if(vram_mb>0 && cap>4.f){ float c=floorf(sqrtf(0.6f*vram_mb*1048576.f/140.f/((float)w*h))*100.f)/100.f; if(c<4.f) c=4.f; if(c<cap){ cap=c; why="video memory"; } }
   if(cap<s){ static int said; if(!said++) LOG("%s: resolution x%.2f is more than this GPU holds (%s: %d across allowed, %d MB): using x%.2f\n",who,s,why,max_dim,vram_mb,cap); }
   return cap; }
