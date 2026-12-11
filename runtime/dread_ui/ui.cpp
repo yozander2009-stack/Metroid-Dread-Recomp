@@ -683,6 +683,11 @@ static std::vector<Opt> build_options() {
     B("fast_loading", "Performance", "Gameplay", "Fast loading", LIVE_YES, "0", "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load).");
     B("fast_forward", "Performance", "Gameplay", "Fast-forward toggle (Tab or L3+R3)", LIVE_YES, "0", "For elevator and train rides. Don't leave it on during play.");
     I("fast_forward_speed", "Performance", "Gameplay", "Fast-forward speed", LIVE_YES, "3", 2, 8, 1, "");
+    B("fast_forward_hold", "Performance", "Gameplay", "Fast-forward only while held", LIVE_YES, "0",
+      "On: fast forward runs while Tab (or L3+R3) is held and stops when you let go. Off: each press switches it on or off.");
+    C("game_speed", "Performance", "Gameplay", "Game speed (slow motion)", LIVE_YES, "100",
+      {{"100", "100% (normal)"}, {"90", "90%"}, {"80", "80%"}, {"70", "70%"}, {"60", "60%"}, {"50", "50%"}},
+      "The whole game runs slower, for hard fights and jumps. The sound keeps its pitch.");
     // Audio
     I("volume", "Audio", "Audio", "Master volume", LIVE_YES, "100", 0, 200, 5, "");
     I("music_volume", "Audio", "Audio", "Music", LIVE_YES, "100", 0, 100, 5, "Area, boss and title music and cutscene scores. Off: no music; sound effects, ambience and voices keep their level.");

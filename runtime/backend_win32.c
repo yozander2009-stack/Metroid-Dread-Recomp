@@ -339,7 +339,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
     if(0){ MessageBoxA(h,HELP,"Metroid Dread",MB_OK); }
     if(w==VK_F3){ g_shot_req=1; return 0; }
     if(w==VK_F7){ g_rec_toggle=1; return 0; }
-    if(w==VK_TAB){ if(!(l & (1L<<30))){ extern volatile int g_ff_presses; g_ff_presses++; } return 0; }   /* fast forward toggle (fast_forward=1) */
+    if(w==VK_TAB){ { extern volatile int g_ff_key_held; g_ff_key_held=1; } if(!(l & (1L<<30))){ extern volatile int g_ff_presses; g_ff_presses++; } return 0; }   /* fast forward toggle (fast_forward=1) */
     if(w==VK_F8){ extern volatile int g_shot8_req; g_shot8_req=1; return 0; }
     if(w==VK_F5){ extern void gpu_gl_dump_rts(void); extern void kernel_dump_threads(void); extern __thread FILE* g_log_redirect;
       CreateDirectoryA("captures",NULL); FILE* f=fopen("captures/threads.txt","w");   /* written next to the trace */
@@ -353,7 +353,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
       char t[64]; if(g_opt_fps==0) snprintf(t,sizeof t,"FPS limit: unlimited"); else snprintf(t,sizeof t,"FPS limit: %d",g_opt_fps==1? 60 : g_opt_fps);
       SetWindowTextA(h,t); LOG("settings: F4 fps_limit=%d (not saved)\n",g_opt_fps); return 0; }
     keys_held|=keymap(w);if(test_tap_sample)keys_tapped|=keymap(w); return 0;
-  case WM_SYSKEYUP: case WM_KEYUP: keys_held&=~keymap(w); return 0;
+  case WM_SYSKEYUP: case WM_KEYUP: keys_held&=~keymap(w); if(w==VK_TAB){ extern volatile int g_ff_key_held; g_ff_key_held=0; } return 0;
   case WM_ACTIVATEAPP: { extern volatile int g_rumble_mute;   /* in the background the pad stays still (#93) */
       if(w) InterlockedAnd((volatile LONG*)&g_rumble_mute,~1); else InterlockedOr((volatile LONG*)&g_rumble_mute,1); }
     return DefWindowProcA(h,m,w,l);
