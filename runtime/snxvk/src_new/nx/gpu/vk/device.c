@@ -811,12 +811,17 @@ static int create_device(void) {
        a few features is on, extendedDynamicState among them: the first such draw called through a NULL table in
        radv_shader_part_cache_get (MEASURED with Arch's 26.3.1 symbols: vkCmdDrawIndexed > radv_before_draw >
        radv_bind_ps_epilog > lookup_ps_epilog). 26.3.2 always creates it. Turning the feature on makes those versions
-       create it too; it changes nothing else there. RADV only. SWR_VK_NO_EDS1=1 = off (tests) */
+       create it too; it changes nothing else there. RADV 26.3.0 and 26.3.1 only (Mesa's driverVersion is
+       VK_MAKE_VERSION(major, minor, patch)). SWR_VK_EDS1=1 = on with any RADV, =0 = off (tests) */
     VkPhysicalDeviceExtendedDynamicStateFeaturesEXT feds = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT,
         .pNext = chain,
         .extendedDynamicState = VK_TRUE};
-    if (p12.driverID == VK_DRIVER_ID_MESA_RADV && !getenv("SWR_VK_NO_EDS1")) {
+    const char* eds_env = getenv("SWR_VK_EDS1");
+    u32 mesa = g_vk.props.driverVersion;
+    int eds_want = eds_env ? *eds_env == '1'
+                           : VK_VERSION_MAJOR(mesa) == 26 && VK_VERSION_MINOR(mesa) == 3 && VK_VERSION_PATCH(mesa) <= 1;
+    if (p12.driverID == VK_DRIVER_ID_MESA_RADV && eds_want) {
         SnxVkExtensions eds;
         snx_vk_device_extensions(g_vk.phys, &eds);
         if (snx_vk_extensions_has(&eds, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)) {
