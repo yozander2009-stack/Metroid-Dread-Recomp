@@ -806,6 +806,26 @@ static int create_device(void) {
         chain = &fdvi;
         ext[next++] = VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME;
     }
+    /* SWR (GitHub #131): RADV 26.3.0 / 26.3.1 give a fragment program that writes depth a "PS epilog" when the depth test
+       enable is dynamic state (core in Vulkan 1.3, pipeline.c uses it), but create the epilogs' cache only when one of
+       a few features is on, extendedDynamicState among them: the first such draw called through a NULL table in
+       radv_shader_part_cache_get (MEASURED with Arch's 26.3.1 symbols: vkCmdDrawIndexed > radv_before_draw >
+       radv_bind_ps_epilog > lookup_ps_epilog). 26.3.2 always creates it. Turning the feature on makes those versions
+       create it too; it changes nothing else there. RADV only. SWR_VK_NO_EDS1=1 = off (tests) */
+    VkPhysicalDeviceExtendedDynamicStateFeaturesEXT feds = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT,
+        .pNext = chain,
+        .extendedDynamicState = VK_TRUE};
+    if (p12.driverID == VK_DRIVER_ID_MESA_RADV && !getenv("SWR_VK_NO_EDS1")) {
+        SnxVkExtensions eds;
+        snx_vk_device_extensions(g_vk.phys, &eds);
+        if (snx_vk_extensions_has(&eds, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)) {
+            chain = &feds;
+            ext[next++] = VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME;
+            LOG("vulkan: RADV: extended dynamic state feature on (its fragment epilog cache; GitHub #131)\n");
+        }
+        snx_vk_extensions_free(&eds);
+    }
     VkPhysicalDeviceFaultFeaturesEXT ffault = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT, .pNext = chain, .deviceFault = VK_TRUE};
     if (g_vk.has_fault) {
