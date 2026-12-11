@@ -68,6 +68,8 @@ void dread_aspect_window(void){
   if(!aspect_window_size(ww>0? (u32)ww : 0,wh>0? (u32)wh : 0,bw,bh,&w,&h) || (w==bw && h==bh)){ LOG("aspect: window %dx%d, base stays %ux%u\n",ww,wh,bw,bh); return; }
   memcpy(g_aw_base,&w,4); memcpy(g_aw_base+4,&h,4);
   LOG("aspect: window %dx%d, base %ux%u (was %ux%u)%s\n",ww,wh,w,h,bw,bh,(w==AW_MAX || h==AW_MAX)? ", scaled: past the texture limit" : "");
+  { extern void* g_code_mod; volatile int* gs= g_code_mod? (volatile int*)plat_dl_sym(g_code_mod,"swr_gui_shape") : NULL;   /* game patch code_096.c */
+    if(gs){ *gs=1; LOG("aspect: GUI pieces keep their 16:9 shape at the window's edges\n"); } }
   { extern void snxvk_res_recap(void); snxvk_res_recap(); } }   /* Native Vulkan capped its resolution before this base was written */
 
 /* aspect=window: the base render size the game has now, what dread_aspect_window wrote (the game's own 1600x900 before
