@@ -191,7 +191,7 @@ static void load_one(const char* root, const char* mod, const char* file) {
 
 void plugins_load(void) {
     pm_init(&g_plk);
-    snprintf(g_savedir, sizeof g_savedir, "%ssave/", g_datadir);
+    snprintf(g_savedir, sizeof g_savedir, "%s", path_dir(SP_SAVES));   /* <data>/save/ unless --saves-dir / SWR_USER_DIR moved it (paths.inc) */
     char root[1200]; snprintf(root, sizeof root, "%smods", g_datadir);
     if (!plat_is_dir(root)) return;
     static char names[64][128]; int n = enabled_mods(root, names, 64);

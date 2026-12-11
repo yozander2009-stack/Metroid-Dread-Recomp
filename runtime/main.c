@@ -1216,7 +1216,9 @@ static void split_path(const char* argv0){
 int swr_main(int argc, char** argv){
   split_path(argv[0]);
 #if defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
-  for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--crash-report")){ extern int fe_crash_report(const char*, const char*); fe_crash_report(g_exedir,g_exename); _exit(0); }
+  for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--crash-report")){ extern int fe_crash_report(const char*, const char*);
+    { int rc=paths_init(argc,argv); if(rc) _exit(rc<0? 0 : rc); }   /* the crashed run's folders: paths_init set them in the environment it inherited */
+    fe_crash_report(g_exedir,g_exename); _exit(0); }
 #endif
   { int rc=cli_parse(argc,argv); if(rc) _exit(rc<0? 0 : rc); }
   { int rc=paths_init(argc,argv); if(rc) _exit(rc<0? 0 : rc); }   /* --paths prints them and exits */

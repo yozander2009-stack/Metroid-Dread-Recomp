@@ -436,7 +436,8 @@ bool mod_bug_report(const ModInfo& m, const std::string& system_info, std::strin
     });
     const std::string n = P.exename;
     for (const std::string f : {n + ".log", n + ".previous.log", std::string("setup.log"), n + ".ini", std::string("update.txt"), std::string("performance.txt"), std::string("threads.txt")}) {
-        std::string p = join(P.exedir, f); if (file_exists(p)) files.push_back({"game/" + f, read_text(p)}); }
+        std::string p = f == n + ".ini" ? P.ini : f == "update.txt" ? join(P.exedir, f) : join(P.logs, f);   // where paths.inc keeps them (make_report)
+        if (file_exists(p)) files.push_back({"game/" + f, read_text(p)}); }
     make_dirs(reports_dir());
     std::string path = join(reports_dir(), m.folder + "-bugreport-" + now_stamp() + ".zip");
     if (!zip_write(path, files)) { if (err) *err = "Could not write " + path; return false; }
@@ -456,7 +457,7 @@ bool mod_bug_report(const ModInfo& m, const std::string& system_info, std::strin
 bool crash_report_issue(const std::string& system_info, std::string* zip, std::string* url, std::string* summary, std::string* err) {
     std::string log, crash; size_t at = std::string::npos;
     for (const char* ext : {".log", ".previous.log"}) {   // the reporter's own first log line moves the crashed run's to .previous.log
-        log = read_text(join(P.exedir, P.exename + ext));
+        log = read_text(join(P.logs, P.exename + ext));
         at = log.rfind("*** Crash"); if (at == std::string::npos) at = log.rfind("*** Shutdown"); if (at == std::string::npos) at = log.rfind("FATAL:");
         if (at != std::string::npos) break;
     }
