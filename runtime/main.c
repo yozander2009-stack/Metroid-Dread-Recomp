@@ -906,7 +906,9 @@ void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layou
   if(g_vt_on){ u64 per= g_opt_fps>=60 && g_opt_fps<=240? 1000000000ull/(u64)g_opt_fps : 16666667ull;
     static u64 last_g; u64 g=guest_ns(), next=last_g+per, t0=plat_ns();
     if(last_g && g<next && next-g<per*2){ while(g<next && plat_ns()-t0<1000000000ull){ plat_sleep_ns(500000); g=guest_ns(); } }
-    g=guest_ns(); last_g= (last_g && g-last_g<2*per)? next : g; g_last_present=plat_ns(); return; }
+    g=guest_ns(); last_g= (last_g && g-last_g<2*per)? next : g; g_last_present=plat_ns();
+    { extern void companion_frame(void); companion_frame(); }   /* companion.c: chk_frame, main thread only */
+    return; }
   {extern int gpu_gl_present_pacing(void);extern void gpu_gl_frame_consumed(void);
     { extern int snxvk_pacing(void); if(snxvk_pacing()){ g_last_present=plat_ns(); goto limiter_finished; } }   /* native Vulkan paces before its present */
     if(g_gl && gpu_gl_present_pacing()){
@@ -927,6 +929,7 @@ void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layou
     now=plat_ns();if(limiter_trace&&trace_sleep)trace_actual=now-trace_begin;
     g_last_present= (g_last_present && now-g_last_present<2*per)? next : now; }
 limiter_finished:
+  { extern void companion_frame(void); companion_frame(); }   /* companion.c: chk_frame, main thread only */
   if(limiter_trace){extern u64 kernel_current_thread_id(void);u64 end=plat_ns();
     fprintf(limiter_trace,"%d,%llu,%llu,%llu,%llu,%llu,%.6f,%.6f,%llu\n",g_frames,(unsigned long long)kernel_current_thread_id(),(unsigned long long)trace_enter,(unsigned long long)trace_enqueued,(unsigned long long)trace_begin,(unsigned long long)end,trace_sleep/1e6,trace_actual/1e6,(unsigned long long)trace_deadline);
     if((++trace_rows&255)==0)fflush(limiter_trace);
@@ -1277,6 +1280,7 @@ int swr_main(int argc, char** argv){
   if(loader_load()) fatal("Could not load the game executables from %sexefs/",g_datadir);
   { extern void cheats_init(void); cheats_init(); }   /* cheats.c: <game>_data/cheats/*.txt */
   { extern void amiibo_init(void); amiibo_init(); }   /* amiibo.c: <game>_data/amiibo/*.bin */
+  { extern void companion_init(void); companion_init(); }   /* companion.c: <game>_data/companion/ */
   { /* npdm SystemResourceSize; newer SDKs only init their VM allocator when > 0 */
     extern u64 g_sysres_size; char q[1200]; snprintf(q,sizeof q,"%sexefs/main.npdm",g_datadir); FILE* f=fopen(q,"rb");
     if(f){ u8 h[0x20]; if(fread(h,1,0x20,f)==0x20 && !memcmp(h,"META",4)){ u32 v; memcpy(&v,h+0x14,4); g_sysres_size=v; } fclose(f); }
