@@ -688,6 +688,9 @@ static std::vector<Opt> build_options() {
     C("game_speed", "Performance", "Gameplay", "Game speed (slow motion)", LIVE_YES, "100",
       {{"100", "100% (normal)"}, {"90", "90%"}, {"80", "80%"}, {"70", "70%"}, {"60", "60%"}, {"50", "50%"}},
       "The whole game runs slower, for hard fights and jumps. The sound keeps its pitch.");
+    // Cheats (cheats.c)
+    C("damage_taken", "Cheats", "Cheats", "Damage taken", LIVE_YES, "100", {{"50", "Half"}, {"100", "Normal"}, {"200", "Double"}, {"400", "Quadruple"}},
+      "How much energy Samus loses when she is hit.");
     // Audio
     I("volume", "Audio", "Audio", "Master volume", LIVE_YES, "100", 0, 200, 5, "");
     I("music_volume", "Audio", "Audio", "Music", LIVE_YES, "100", 0, 100, 5, "Area, boss and title music and cutscene scores. Off: no music; sound effects, ambience and voices keep their level.");

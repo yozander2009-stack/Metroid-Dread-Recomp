@@ -469,6 +469,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"dlss")){ extern int snxvk_dlss_mode; snxvk_dlss_mode=atoi(v); }   /* native Vulkan: snxvk dlss.c; OpenGL: dlss_gl.c + gpu_gl.c dlg_* */
     else if(!strcmp(k,"texture_threads")){ g_opt_tex_threads=atoi(v); if(g_opt_tex_threads<0) g_opt_tex_threads=0; if(g_opt_tex_threads>16) g_opt_tex_threads=16; }
     else if(!strcmp(k,"fast_forward")) g_opt_ff=atoi(v);
+    else if(!strcmp(k,"damage_taken")){ extern void cheats_damage_ini(const char*); cheats_damage_ini(v); }   /* cheats.c */
     else if(!strcmp(k,"continue")) g_opt_continue=atoi(v)!=0;   /* continue_setup, read at start */
     else if(!strcmp(k,"fast_forward_speed")){ g_opt_ff_speed=atoi(v); if(g_opt_ff_speed<2) g_opt_ff_speed=2; if(g_opt_ff_speed>8) g_opt_ff_speed=8; }
     else if(!strcmp(k,"fast_forward_hold")) g_opt_ff_hold=atoi(v)!=0;
@@ -600,6 +601,9 @@ static const IniOpt INI_AUDIO[]={
   {"ambience_volume","100","Room ambience (wind, machines, water, creatures in the background) in percent (0-100, applies live)"},
   {"effects_volume","100","Everything else in percent (0-100, applies live): sound effects, voices and menu sounds"},
   {NULL,NULL,NULL}};
+static const IniOpt INI_CHEATS[]={   /* cheats.c; the cheats themselves are switched in Metroid Dread_data/cheats/enabled.txt */
+  {"damage_taken","100","Damage Samus takes, in percent: 50 (half), 100 (as the game), 200 (double) or 400 (quadruple). Applies live"},
+  {NULL,NULL,NULL}};
 /* front end (dread_ui/fe.cpp) and in-game menu (dread_ui/ov.cpp); the runtime itself only stores them */
 static const IniOpt INI_LAUNCHER[]={
   {"wait_for_shaders","1","1 = wait for new shaders before drawing (no missing objects, a short stutter the first time);\n;   0 = compile them in the background (no stutter, objects can pop in). Applies on the next start"},
@@ -625,9 +629,9 @@ static const IniOpt INI_DBG[]={
   {"profile","0","1 = write profile.txt every 10 seconds (CPU profiler)"},
   {NULL,NULL,NULL}};
 #ifndef SWR_RELEASE
-static const IniSec INI_SECS[]={{"Display",INI_DISPLAY},{"Graphics",INI_GRAPHICS},{"Performance",INI_PERF},{"Frame generation",INI_FG},{"Input",INI_INPUT},{"Audio",INI_AUDIO},{"Launcher",INI_LAUNCHER},{"Recording",INI_REC},{"Debug",INI_DBG},{NULL,NULL}};
+static const IniSec INI_SECS[]={{"Display",INI_DISPLAY},{"Graphics",INI_GRAPHICS},{"Performance",INI_PERF},{"Frame generation",INI_FG},{"Input",INI_INPUT},{"Audio",INI_AUDIO},{"Cheats",INI_CHEATS},{"Launcher",INI_LAUNCHER},{"Recording",INI_REC},{"Debug",INI_DBG},{NULL,NULL}};
 #else
-static const IniSec INI_SECS[]={{"Display",INI_DISPLAY},{"Graphics",INI_GRAPHICS},{"Performance",INI_PERF},{"Input",INI_INPUT},{"Audio",INI_AUDIO},{"Launcher",INI_LAUNCHER},{"Recording",INI_REC},{"Debug",INI_DBG},{NULL,NULL}};
+static const IniSec INI_SECS[]={{"Display",INI_DISPLAY},{"Graphics",INI_GRAPHICS},{"Performance",INI_PERF},{"Input",INI_INPUT},{"Audio",INI_AUDIO},{"Cheats",INI_CHEATS},{"Launcher",INI_LAUNCHER},{"Recording",INI_REC},{"Debug",INI_DBG},{NULL,NULL}};
 #endif
 static char g_ini_path[1400]; static u64 g_ini_mtime;
 

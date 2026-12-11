@@ -186,6 +186,7 @@ void tab_content(int t) {
             section("MOUSE"); opt_row("mouse_aim"); if (val("mouse_aim") == "1") { opt_row("mouse_aim_toggle"); opt_row("mouse_sensitivity"); }
             help_text("Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."); break;
     case 5: { int nb = 0, nf = 0;   // built-in ones come first in the list
+        section("DAMAGE"); opt_row("damage_taken");
         for (int i = 0; i < cheats_count(); i++) { if (cheats_is_master(i)) continue; cheats_is_builtin(i) ? nb++ : nf++; }
         for (int pass = 0; pass < 2; pass++) {
             if (pass == 0 && nb) section("BUILT-IN"); if (pass == 1 && nf) section("CHEAT FILES");
