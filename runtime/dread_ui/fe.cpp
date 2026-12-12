@@ -1737,6 +1737,9 @@ static void launcher_tick() {
     done = true;
     const char* mode = getenv("RECOMPLAUNCHER_MODE");
     if (mode && !strcmp(mode, "bigpicture") && !getb("fullscreen")) { set("fullscreen", "1"); backend_fe_fullscreen(1); }
+    // a rebuild the front end started by itself before this (new game patches, a code mod's hooks): the game after it,
+    // as PLAY does, instead of coming back to the Play screen (or the Mods page) and waiting for another click
+    if (g_page == PG_SETUP && g_ss == SS_RUNNING && g_auto_continue && !g_restart_after_setup) { g_auto_continue = false; g_play_after_setup = true; return; }
     if (g_page != PG_PLAY) return;
     UpStage st = update_state().stage; if (st == UP_INSTALLED) return;
     GameCheck c = check_installed(); if (c.code_ok && c.data_ok) play_or_rebuild();
@@ -1936,7 +1939,11 @@ static void test_tick() {
     static unsigned last_nav;
     ImGuiContext& gx = *ImGui::GetCurrentContext();
     bool nav_changed = gx.NavId != last_nav; last_nav = gx.NavId;
-    if (rp && (ImGui::GetTime() - last >= 1 || g_quit || g_play || nav_changed)) { last = ImGui::GetTime(); FILE* f = fopen(rp, "a");
+    // also on every change of page, setup state or update stage: a short state (AVAILABLE before an automatic UPDATE)
+    // is in the file too, not only what a once-a-second line happened to catch
+    static int last_state = -1; bool state_changed = false;
+    if (rp) { int state = (int)g_page * 10000 + (int)g_ss * 100 + (int)update_state().stage; state_changed = state != last_state; last_state = state; }
+    if (rp && (ImGui::GetTime() - last >= 1 || g_quit || g_play || nav_changed || state_changed)) { last = ImGui::GetTime(); FILE* f = fopen(rp, "a");
         if (f) { setup_lock(); fprintf(f, "frame=%d page=%s setup=%d pct=%.1f stage=%s nav=%08x navwin=%s active=%08x padflags=%d/%d down=%d update=%d/%s/%.0f error=%s%s\n", g_frame_no, PAGE_NAMES[g_page], (int)g_ss, (float)g_job.pct, g_job.stage.c_str(),
                      gx.NavId, gx.NavWindow ? gx.NavWindow->Name : "-", gx.ActiveId, (gx.IO.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0, (gx.IO.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0,
                      (int)ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown), (int)update_state().stage, update_state().installed.c_str(), update_state().pct, g_job.error.c_str(), update_state().error.c_str()); setup_unlock();

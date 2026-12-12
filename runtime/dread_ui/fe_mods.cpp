@@ -474,6 +474,8 @@ bool crash_report_issue(const std::string& system_info, std::string* zip, std::s
 // ---------------------------------------------------------------- plugin API v3 (plugin.c): the same, for a mod's own in-game tab
 using namespace fe;
 extern "C" void fe_open_url(const char* url) { if (url) open_url(url); }
+// the installed version (update.txt next to the program, as the Play screen shows it), for SwrPluginApi.runtime_version
+extern "C" const char* fe_installed_version(void) { static std::string v; if (v.empty()) v = installed_version(); return v.c_str(); }
 extern "C" int fe_mod_bug_report(const char* folder, const char* title, char* out, int n) {
     if (!folder || !*folder || P.exedir.empty()) return 0;
     ModInfo m = mod_info(folder); std::string zip, url, err;
