@@ -73,6 +73,9 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
   (Controls > Show keyboard keys in prompts) ([#94]).
 
 ### Fixed
+- **Slow motion at any frame rate** ([#85], [#80], [#21]): above 60 FPS the E.M.M.I. counter and slide now run at
+  your frame cap instead of dropping to 60 while they last, and the slide still gets Samus clear. Installs rebuild
+  their game code once.
 - **Randovania's Export Game output imports directly** ([#117]): the folder Randovania's Export Game button writes
   (or a zip of it) is a seed in Mods & Texture Packs, and seeds already imported as plain mods switch to seed
   mode by themselves ("invalid game version" before). The files it lists in `replacements.json` are read from the
