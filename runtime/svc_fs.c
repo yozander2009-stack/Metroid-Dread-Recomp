@@ -252,11 +252,31 @@ static int icon_pack_dir(const char* root, int fam, char* out, size_t n){
    is given English, svc_core.c game_lang), and after the icon packs, whose atlas would drop the accents otherwise */
 static const char* const PT_PACK="Portuguese (Brazil) - JumpmanClub Brasil";
 static int lang_pack(const char* name){ return !strcmp(name,PT_PACK); }
+/* the file node of a RomFS path, -1 = none */
+static int romfs_node(const char* path){
+  int di=0; char part[256];
+  for(;;){ const char* e=strchr(path,'/'); size_t l= e? (size_t)(e-path) : strlen(path); if(!l || l>=sizeof part) return -1;
+    memcpy(part,path,l); part[l]=0;
+    if(!e) return find_file_in(di,part);
+    if((di=find_child_dir(di,part))<0) return -1;
+    path=e+1; } }
 static void lang_pack_apply(const char* root){
   extern int g_opt_lang; if(g_opt_lang!=9 && g_opt_lang!=17) return;
   char p[1400];
   if(!mod_romfs(root,PT_PACK,p,sizeof p)){ LOG("language: Portuguese, but the translation is not installed: English text\n"); return; }
-  LOG("language: Portuguese (Brazil), fan translation by JumpmanClub Brasil\n"); romfs_apply_mod(root,PT_PACK); }
+  /* #41: the translation's font atlas replaces an icon pack's; the pack's button glyphs are copied into it */
+  extern char g_icon_pack_dir[64], g_icon_pack_merged[1200]; char icons[2048]="";
+  int at=romfs_node("textures/system/fonts/textures/occ_atlas.bctex");
+  if(at>=0 && g_icon_pack_dir[0] && strstr(fn[at].host,g_icon_pack_dir)) snprintf(icons,sizeof icons,"%s",fn[at].host);
+  LOG("language: Portuguese (Brazil), fan translation by JumpmanClub Brasil\n"); romfs_apply_mod(root,PT_PACK);
+  int fo=romfs_node("system/fonts/occ_32.bfont"), tb=romfs_node("system/fonts/symbols/occ_glyphtable.buct");
+  if(icons[0] && strcmp(fn[at].host,icons) && fo>=0 && tb>=0){
+    extern u64 prompts_merge_atlas(const char*, const char*, const char*, const char*, const char*);
+    /* the cache folder, else next to the EXE (not the working folder); "fonts" in the path: prompts_note_file */
+    char out[1300]; path_in(out,sizeof out,SP_CACHE,g_exedir,"merged_fonts"); plat_mkdir(out);
+    path_in(out,sizeof out,SP_CACHE,g_exedir,"merged_fonts/occ_atlas.bctex");
+    u64 n=prompts_merge_atlas(fn[at].host,icons,fn[fo].host,fn[tb].host,out);
+    if(n){ free(fn[at].host); fn[at].host=strdup(out); fn[at].size=n; snprintf(g_icon_pack_merged,sizeof g_icon_pack_merged,"%s",out); } } }
 static void icon_pack_apply(const char* root){
   extern int g_opt_live_icons; if(g_opt_live_icons){ LOG("button icons: drawn by the runtime (live_button_icons=1): no icon pack\n"); return; }
   { extern char g_opt_pad_map[]; extern void prompts_parse_map(const char*, int[16]); int m[16], id=1;   /* #129: changed game buttons are

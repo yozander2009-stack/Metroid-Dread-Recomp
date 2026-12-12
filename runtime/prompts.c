@@ -172,48 +172,61 @@ void prompts_note_file(const char* path){
   snprintf(F.atlas,sizeof F.atlas,"%s",S[want].atlas); snprintf(F.font,sizeof F.font,"%s",S[want].font);
   snprintf(F.table,sizeof F.table,"%s",S[want].table); F.seen=7; }
 static u32 ld32(const u8* p){ u32 v; memcpy(&v,p,4); return v; }
-static int font_load(void){
-  if(F.state) return F.state>0;
-  F.state=-1;
-  size_t an=0, fn=0, tn=0; u8* mt=rd(F.atlas,&an); u8* fnt=rd(F.font,&fn); u8* tb=rd(F.table,&tn); u8* xtx=NULL;
-  if(!mt || !fnt || !tb || an<16 || memcmp(mt,"MTXT",4) || fn<0x60 || memcmp(fnt,"MFNT",4) || tn<24 || memcmp(tb,"MUCT",4)) goto out;
-  { u32 n=ld32(fnt+0x20), go=ld32(fnt+0x28); if(go+(u64)n*14>fn) goto out;
-    F.gl=malloc((size_t)n*14); memcpy(F.gl,fnt+go,(size_t)n*14); F.ngl=n; }
-  { u32 n=ld32(tb+8), to=ld32(tb+16); if(to+(u64)n*8>tn) goto out;
-    F.tab=malloc((size_t)n*8); for(u32 i=0;i<n;i++){ F.tab[i][0]=ld32(tb+to+i*8)&0xFFFF; F.tab[i][1]=ld32(tb+to+i*8+4); } F.ntab=n; }
-  { void* z=plat_dl_open(
+/* zlib, loaded at run time (zlib1.dll on Windows, the system's libz.so.1 elsewhere) */
+static void* zsym(const char* name){
+  static void* z; static int tried;
+  if(!tried){ tried=1; z=plat_dl_open(
 #ifdef _WIN32
       "zlib1.dll"
 #else
       "libz.so.1"
 #endif
-      ); if(!z) goto out;
-    int (*init)(PZ*,int,const char*,int)=(int(*)(PZ*,int,const char*,int))plat_dl_sym(z,"inflateInit2_");
-    int (*inf)(PZ*,int)=(int(*)(PZ*,int))plat_dl_sym(z,"inflate"); int (*end)(PZ*)=(int(*)(PZ*))plat_dl_sym(z,"inflateEnd");
-    if(!init || !inf || !end) goto out;
-    size_t cap=40u<<20; xtx=malloc(cap); PZ s; memset(&s,0,sizeof s); s.next_in=mt+8; s.avail_in=(unsigned)(an-8); s.next_out=xtx; s.avail_out=(unsigned)cap;
-    if(!xtx || init(&s,31,"1.2.11",(int)sizeof s)!=0) goto out;
-    int r=inf(&s,4); size_t got=s.total_out; end(&s); if(r!=1) goto out;
-    /* XTX: the texture info block (NvBH type 2: size, alignment, width, height, depth, target, format, mips, slice,
-       17 mip offsets, block height log2) and the data block (type 3) */
-    u32 fmt=0;
-    for(size_t i=0;i+0x24<=got;i++) if(!memcmp(xtx+i,"HBvN",4)){ u64 ds,doff; u32 ty; memcpy(&ds,xtx+i+8,8); memcpy(&doff,xtx+i+16,8); memcpy(&ty,xtx+i+24,4);
-        if(i+doff+ds>got) break;
-        if(ty==2 && ds>=0x78){ const u8* b=xtx+i+doff; F.w=ld32(b+12); F.h=ld32(b+16); fmt=ld32(b+28); F.bh=1u<<ld32(b+0x6C); }
-        if(ty==3){ F.sw=malloc(ds); memcpy(F.sw,xtx+i+doff,ds); F.swn=ds; }
-        i+=doff+ds-1; }
-    if(fmt!=0x44 || !F.sw || (u64)(F.w/4)*(F.h/4)*16>F.swn) goto out; }   /* BC3, every atlas of 2.1.0 */
+      ); }
+  return z? plat_dl_sym(z,name) : NULL; }
+/* a .bctex: "MTXT", 4 bytes, then the gzip of an XTX: the texture info block (NvBH type 2: size, alignment, width,
+   height, depth, target, format, mips, slice, 17 mip offsets, block height log2) and the data block (type 3) */
+typedef struct { u8* x; size_t n; u32 w, h, fmt, bh; size_t d; u64 dn; } Xtx;
+static int xtx_read(const u8* mt, size_t an, Xtx* t){
+  memset(t,0,sizeof *t);
+  if(!mt || an<16 || memcmp(mt,"MTXT",4)) return 0;
+  int (*init)(PZ*,int,const char*,int)=(int(*)(PZ*,int,const char*,int))zsym("inflateInit2_");
+  int (*inf)(PZ*,int)=(int(*)(PZ*,int))zsym("inflate"); int (*end)(PZ*)=(int(*)(PZ*))zsym("inflateEnd");
+  if(!init || !inf || !end) return 0;
+  size_t cap=40u<<20; u8* x=malloc(cap); if(!x) return 0;
+  PZ s; memset(&s,0,sizeof s); s.next_in=mt+8; s.avail_in=(unsigned)(an-8); s.next_out=x; s.avail_out=(unsigned)cap;
+  if(init(&s,31,"1.2.11",(int)sizeof s)!=0){ free(x); return 0; }
+  int r=inf(&s,4); size_t got=s.total_out; end(&s); if(r!=1){ free(x); return 0; }
+  t->x=x; t->n=got;
+  for(size_t i=0;i+0x24<=got;i++) if(!memcmp(x+i,"HBvN",4)){ u64 ds,doff; u32 ty; memcpy(&ds,x+i+8,8); memcpy(&doff,x+i+16,8); memcpy(&ty,x+i+24,4);
+      if(i+doff+ds>got) break;
+      if(ty==2 && ds>=0x78){ const u8* b=x+i+doff; t->w=ld32(b+12); t->h=ld32(b+16); t->fmt=ld32(b+28); t->bh=1u<<ld32(b+0x6C); }
+      if(ty==3){ t->d=i+doff; t->dn=ds; }
+      i+=doff+ds-1; }
+  if(t->fmt!=0x44 || !t->dn || (u64)(t->w/4)*(t->h/4)*16>t->dn){ free(x); t->x=NULL; return 0; }   /* BC3, every atlas of 2.1.0 */
+  return 1; }
+static int font_load(void){
+  if(F.state) return F.state>0;
+  F.state=-1;
+  size_t an=0, fn=0, tn=0; u8* mt=rd(F.atlas,&an); u8* fnt=rd(F.font,&fn); u8* tb=rd(F.table,&tn); Xtx t={0};
+  if(!mt || !fnt || !tb || an<16 || memcmp(mt,"MTXT",4) || fn<0x60 || memcmp(fnt,"MFNT",4) || tn<24 || memcmp(tb,"MUCT",4)) goto out;
+  { u32 n=ld32(fnt+0x20), go=ld32(fnt+0x28); if(go+(u64)n*14>fn) goto out;
+    F.gl=malloc((size_t)n*14); memcpy(F.gl,fnt+go,(size_t)n*14); F.ngl=n; }
+  { u32 n=ld32(tb+8), to=ld32(tb+16); if(to+(u64)n*8>tn) goto out;
+    F.tab=malloc((size_t)n*8); for(u32 i=0;i<n;i++){ F.tab[i][0]=ld32(tb+to+i*8)&0xFFFF; F.tab[i][1]=ld32(tb+to+i*8+4); } F.ntab=n; }
+  if(!xtx_read(mt,an,&t)) goto out;
+  F.w=t.w; F.h=t.h; F.bh=t.bh; F.sw=malloc(t.dn); if(!F.sw) goto out; memcpy(F.sw,t.x+t.d,t.dn); F.swn=t.dn;
   F.cur=malloc(F.swn); memcpy(F.cur,F.sw,F.swn);
   F.state=1; LOG("button icons: %s, %ux%u BC3, %u glyphs\n",F.atlas+ (strstr(F.atlas,"textures/")? strstr(F.atlas,"textures/")-F.atlas : 0),F.w,F.h,F.ngl);
 out:
   if(F.state<0) LOG("button icons: the game's font could not be read (%s): the icons stay the game's\n",F.atlas);
-  free(mt); free(fnt); free(tb); free(xtx); return F.state>0; }
+  free(mt); free(fnt); free(tb); free(t.x); return F.state>0; }
 static int glyph_of(u16 ch){ for(u32 i=0;i<F.ntab;i++) if(F.tab[i][0]==ch) return F.tab[i][1]<F.ngl? (int)F.tab[i][1] : -1; return -1; }
 
 /* ------------------------------------------------------------------ BC3 and block linear */
-static u64 bl_off(u32 bx, u32 by){   /* byte offset of block (bx,by): 16-byte blocks, GOBs of 64x8 bytes */
-  u64 X=(u64)bx*16, Y=by, bh=F.bh, wg=((u64)(F.w/4)*16+63)/64;
+static u64 bl_off_at(u32 bx, u32 by, u32 w, u32 bhg){   /* byte offset of block (bx,by): 16-byte blocks, GOBs of 64x8 bytes */
+  u64 X=(u64)bx*16, Y=by, bh=bhg, wg=((u64)(w/4)*16+63)/64;
   return (Y/(8*bh))*512*bh*wg + (X/64)*512*bh + (Y%(8*bh)/8)*512 + ((X%64)/32)*256 + ((Y%8)/2)*64 + ((X%32)/16)*32 + (Y%2)*16 + (X%16); }
+static u64 bl_off(u32 bx, u32 by){ return bl_off_at(bx,by,F.w,F.bh); }
 static void bc3_decode(const u8* b, u8 px[16][4]){
   int a0=b[0], a1=b[1]; u64 ab=0; for(int k=0;k<6;k++) ab|=(u64)b[2+k]<<(8*k);
   u16 c0=(u16)(b[8]|b[9]<<8), c1=(u16)(b[10]|b[11]<<8); u32 cb=(u32)b[12]|(u32)b[13]<<8|(u32)b[14]<<16|(u32)b[15]<<24;
@@ -437,13 +450,80 @@ static void apply(int on, int fam, const int map[16], const int kb[16], int swap
     /* as the game draws it: off, unbound, or the button's own place in the Nintendo set or on a stick or the d-pad */
     if(!on || pos<0 || (pos==PG[i].btn && (fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12))){ put_cell(&c,NULL); continue; }
     Img m=icon(fam,pos,PG[i].kind,c.w,c.h); put_cell(&c,&m); free(m.p); } }
+/* #41: an icon pack and the Portuguese translation both replace occ_atlas.bctex. svc_fs.c lang_pack_apply keeps the
+   translation's atlas (its accented letters) and has this copy in the icon pack's button glyphs (U+1800..U+18FF, the
+   rectangles of occ_32.bfont): a block wholly inside a button glyph is copied as it is; one a glyph covers only in
+   part is copied whole when its other pixels decode exactly the same in both (the glyphs' transparent margins), else
+   merged pixel by pixel and encoded again. Both packs re-encode the whole atlas, so blocks can't be compared with the
+   game's own. out gets the result ("MTXT" header + gzip), reused while the four input files and out itself are as
+   out.key records them (the inputs' hash, then the result's). Returns
+   the file's size, 0 on failure (the translation's atlas stays, and the runtime draws the icons: pack_auto) */
+char g_icon_pack_merged[1200];   /* that file, once in use: it carries the pack's icons */
+static u64 fnv(u64 h, const u8* p, size_t n){ for(size_t i=0;i<n;i++){ h^=p[i]; h*=1099511628211ull; } return h; }
+u64 prompts_merge_atlas(const char* base, const char* icons, const char* font, const char* table, const char* out){
+  size_t bn=0, in=0, fnn=0, tn=0; u8* b=rd(base,&bn); u8* ic=rd(icons,&in); u8* fnt=rd(font,&fnn); u8* tb=rd(table,&tn);
+  u8* mask=NULL; u8* gz=NULL; Xtx xb={0}, xi={0}; u64 size=0; const char* why="a file could not be read";
+  char key[40], kp[1300], rec[80]; FILE* f;
+  if(!b || !ic || !fnt || !tb || fnn<0x60 || memcmp(fnt,"MFNT",4) || tn<24 || memcmp(tb,"MUCT",4)) goto out;
+  { u64 h=fnv(1469598103934665603ull,(const u8*)"merge 1",7); h=fnv(h,b,bn); h=fnv(h,ic,in); h=fnv(h,fnt,fnn); h=fnv(h,tb,tn);
+    snprintf(key,sizeof key,"%016llx",(unsigned long long)h); snprintf(kp,sizeof kp,"%s.key",out); }
+  if((f=fopen(kp,"rb"))){ char k[80]={0}; size_t got=fread(k,1,sizeof k-1,f); fclose(f); k[got]=0;
+    size_t on=0; u8* od= !strncmp(k,key,16) && k[16]==' '? rd(out,&on) : NULL;
+    if(od && on>16){ snprintf(rec,sizeof rec,"%s %016llx",key,(unsigned long long)fnv(1469598103934665603ull,od,on));
+      if(!strcmp(k,rec)) size=on; }
+    free(od);
+    if(size){ LOG("button icons: Portuguese font with the icon pack's button glyphs (%s)\n",out); goto out; } }
+  why="the atlases could not be unpacked";
+  if(!xtx_read(b,bn,&xb) || !xtx_read(ic,in,&xi)) goto out;
+  why="the two atlases differ in size or layout";
+  if(xb.w!=xi.w || xb.h!=xi.h || xb.bh!=xi.bh || xb.dn!=xi.dn) goto out;
+  u32 W=xb.w, H=xb.h, ng=0, nfull=0, nwhole=0, nmerge=0;
+  why="out of memory"; mask=calloc((size_t)W*H,1); if(!mask) goto out;
+  { u32 n=ld32(fnt+0x20), go=ld32(fnt+0x28), cnt=ld32(tb+8), to=ld32(tb+16); why="the font files are damaged";
+    if(go+(u64)n*14>fnn || to+(u64)cnt*8>tn) goto out;
+    for(u32 i=0;i<cnt;i++){ u32 cp=ld32(tb+to+i*8)&0xFFFF, g=ld32(tb+to+i*8+4); if(cp<0x1800 || cp>0x18FF || g>=n) continue;
+      short r[7]; memcpy(r,fnt+go+(size_t)g*14,14); if(r[2]<=0 || r[3]<=0) continue; ng++;
+      for(int y=r[1]; y<r[1]+r[3]; y++) for(int x=r[0]; x<r[0]+r[2]; x++) if(x>=0 && y>=0 && (u32)x<W && (u32)y<H) mask[(size_t)y*W+x]=1; } }
+  why="the font has no button glyphs"; if(!ng) goto out;
+  { u8* db=xb.x+xb.d; const u8* di=xi.x+xi.d;
+    for(u32 by=0;by<H/4;by++) for(u32 bx=0;bx<W/4;bx++){
+      int k=0; for(int i=0;i<16;i++) k+=mask[(size_t)(by*4+(i>>2))*W+bx*4+(i&3)];
+      if(!k) continue;
+      u64 o=bl_off_at(bx,by,W,xb.bh); if(o+16>xb.dn) continue;
+      if(k==16){ memcpy(db+o,di+o,16); nfull++; continue; }
+      u8 pb[16][4], pi[16][4]; bc3_decode(db+o,pb); bc3_decode(di+o,pi); int same=1;
+      for(int i=0;i<16 && same;i++) if(!mask[(size_t)(by*4+(i>>2))*W+bx*4+(i&3)] && memcmp(pb[i],pi[i],4)) same=0;
+      if(same){ memcpy(db+o,di+o,16); nwhole++; continue; }
+      for(int i=0;i<16;i++) if(mask[(size_t)(by*4+(i>>2))*W+bx*4+(i&3)]) memcpy(pb[i],pi[i],4);
+      prompts_bc3_encode((const u8(*)[4])pb,db+o); nmerge++; } }
+  { why="zlib could not pack it";
+    int (*init)(PZ*,int,int,int,int,int,const char*,int)=(int(*)(PZ*,int,int,int,int,int,const char*,int))zsym("deflateInit2_");
+    int (*def)(PZ*,int)=(int(*)(PZ*,int))zsym("deflate"); int (*end)(PZ*)=(int(*)(PZ*))zsym("deflateEnd");
+    if(!init || !def || !end) goto out;
+    size_t cap=xb.n+xb.n/8+4096; gz=malloc(cap+8); if(!gz) goto out; memcpy(gz,b,8);   /* the translation's MTXT header */
+    PZ s; memset(&s,0,sizeof s); s.next_in=xb.x; s.avail_in=(unsigned)xb.n; s.next_out=gz+8; s.avail_out=(unsigned)cap;
+    if(init(&s,9,8,31,8,0,"1.2.11",(int)sizeof s)!=0) goto out;   /* gzip, as the game's own files */
+    int r=def(&s,4); size_t got=s.total_out; end(&s); if(r!=1) goto out;
+    char tmp[1300]; snprintf(tmp,sizeof tmp,"%s.tmp",out); why="the file could not be written";
+    FILE* w=fopen(tmp,"wb"); if(!w) goto out;
+    int ok= fwrite(gz,1,got+8,w)==got+8; ok= fclose(w)==0 && ok;
+    remove(kp); remove(out); if(!ok || rename(tmp,out)){ remove(tmp); goto out; }   /* no key: never reused half done */
+    snprintf(rec,sizeof rec,"%s %016llx",key,(unsigned long long)fnv(1469598103934665603ull,gz,got+8));
+    if((w=fopen(kp,"wb"))){ fputs(rec,w); fclose(w); }
+    size=got+8; }
+  LOG("button icons: Portuguese font with the icon pack's button glyphs: %u glyphs, %u blocks copied, %u copied whole, %u merged (%s)\n",ng,nfull,nwhole,nmerge,out);
+out:
+  if(!size) LOG("button icons: the icon pack's buttons could not be added to the Portuguese font (%s): the runtime draws them\n",why);
+  free(b); free(ic); free(fnt); free(tb); free(mask); free(gz); free(xb.x); free(xi.x);
+  return size; }
 /* An icon pack (svc_fs.c icon_pack_apply) replaces occ_atlas.bctex only. When the game draws its prompts from another
    atlas (Chinese, Japanese, Korean, Russian: GitHub #97) or from a translation's occ_atlas (the Portuguese pack, #41),
-   the pack's icons never show, so the runtime draws that pack's family into the atlas in use */
+   the pack's icons never show, so the runtime draws that pack's family into the atlas in use (Portuguese: unless
+   prompts_merge_atlas could add the pack's own glyphs) */
 char g_icon_pack_choice[8];   /* "xbox", "ps4", "ps5": the pack applied at start; "" = none */
 char g_icon_pack_dir[64];     /* its mod folder */
 static int pack_auto(void){
-  if(g_opt_live_icons || !g_icon_pack_choice[0] || F.seen!=7 || strstr(F.atlas,g_icon_pack_dir)) return 0;
+  if(g_opt_live_icons || !g_icon_pack_choice[0] || F.seen!=7 || strstr(F.atlas,g_icon_pack_dir) || !strcmp(F.atlas,g_icon_pack_merged)) return 0;
   static int said; if(!said){ said=1; const char* b=strrchr(F.atlas,'/'); b= b? b+1 : F.atlas;
     const char* m=strstr(F.atlas,"mods/"); char mod[80]=""; if(m){ m+=5; size_t l=strcspn(m,"/\\"); if(l<60) snprintf(mod,sizeof mod," (mod %.*s)",(int)l,m); }
     LOG("button icons: the game draws its prompts from %s%s, not from the icon pack: the runtime draws the %s icons\n",b,mod,g_icon_pack_choice); }
