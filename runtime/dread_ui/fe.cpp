@@ -684,12 +684,9 @@ static void page_graphics() {
         if (get("renderer") != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output, which draws with OpenGL) crashes in AMD's driver on many PCs. Native Vulkan is recommended.");
     }
 #endif
-#ifdef _WIN32   // HDR output: Windows and Native Vulkan only (Linux has no HDR path)
+#ifdef _WIN32   // HDR output: Windows only (Linux has no HDR path); OpenGL shows it through Vulkan (vk_present.inc)
     draw_opt("hdr", "EXPERIMENTAL");
-    if (getb("hdr")) {
-        if (get("renderer") != "vulkan_native") warn_text("HDR output needs the Native Vulkan renderer. With OpenGL the picture stays SDR.");
-        draw_opt("hdr_paper_white"); draw_opt("hdr_peak");
-    }
+    if (getb("hdr")) { draw_opt("hdr_paper_white"); draw_opt("hdr_peak"); }
 #endif
     section("ANTI-ALIASING AND SHARPNESS");
     draw_opt("taa"); draw_opt("antialiasing");

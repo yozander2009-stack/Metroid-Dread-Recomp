@@ -898,7 +898,7 @@ static std::vector<Opt> build_options() {
     B("dynamic_resolution", "Graphics", "Graphics", "Dynamic resolution", LIVE_YES, "0", "Lowers the resolution when the graphics card can't keep up.");
     F("dynamic_resolution_min", "Graphics", "Graphics", "Lowest dynamic resolution", LIVE_YES, "0.6", 0.25f, 1.0f, 0.05f, "");
     B("game_dynamic_resolution", "Graphics", "Graphics", "Game's own dynamic resolution", LIVE_YES, "0", "Let the game lower its own resolution like on the console.");
-    B("hdr", "Graphics", "Graphics", "HDR output (experimental)", LIVE_RESTART, "0", "Native Vulkan only. Turn on \"Use HDR\" in Windows display settings; without it the picture stays SDR.");
+    B("hdr", "Graphics", "Graphics", "HDR output (experimental)", LIVE_RESTART, "0", "Every renderer. Turn on \"Use HDR\" in Windows display settings; without it the picture stays SDR.");
     C("hdr_paper_white", "Graphics", "Graphics", "HDR paper white (nits)", LIVE_YES, "0", {{"0", "Match Windows"}, {"100", "100"}, {"150", "150"}, {"200", "200"}, {"250", "250"}, {"300", "300"}, {"400", "400"}, {"500", "500"}},
       "How bright white HUD, menus, videos and normal scenes are. Match Windows uses the \"SDR content brightness\" slider in Windows display settings.");
     C("hdr_peak", "Graphics", "Graphics", "HDR peak brightness (nits)", LIVE_YES, "0", {{"0", "The display's own"}, {"400", "400"}, {"600", "600"}, {"800", "800"}, {"1000", "1000"}, {"1500", "1500"}, {"2000", "2000"}, {"4000", "4000"}},

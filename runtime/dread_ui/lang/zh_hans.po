@@ -16,7 +16,7 @@ msgstr "繁体中文"
 msgid "Confirm"
 msgstr "确认"
 
-#: ui.cpp:218 fe.cpp:1408
+#: ui.cpp:218 fe.cpp:1405
 msgid "Back"
 msgstr "返回"
 
@@ -84,7 +84,7 @@ msgstr "返回 / -"
 msgid "D-pad left"
 msgstr "十字键左"
 
-#: ui.cpp:222 fe.cpp:858
+#: ui.cpp:222 fe.cpp:855
 msgid "D-pad up"
 msgstr "十字键上"
 
@@ -92,7 +92,7 @@ msgstr "十字键上"
 msgid "D-pad right"
 msgstr "十字键右"
 
-#: ui.cpp:222 fe.cpp:858
+#: ui.cpp:222 fe.cpp:855
 msgid "D-pad down"
 msgstr "十字键下"
 
@@ -136,7 +136,7 @@ msgstr "TV 模式（主机）"
 msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
 msgstr "TV 模式：游戏以 1600×900 渲染。掌机模式：1280×720。"
 
-#: ui.cpp:852 fe.cpp:1091 ov.cpp:623
+#: ui.cpp:852 fe.cpp:1088 ov.cpp:620
 msgid "Fullscreen"
 msgstr "全屏"
 
@@ -204,7 +204,7 @@ msgstr "渲染器"
 msgid "Vulkan output"
 msgstr "Vulkan 输出"
 
-#: ui.cpp:877 fe.cpp:585 fe.cpp:1723
+#: ui.cpp:877 fe.cpp:585 fe.cpp:1720
 msgid "Native Vulkan"
 msgstr "原生 Vulkan"
 
@@ -373,8 +373,8 @@ msgid "HDR output (experimental)"
 msgstr "HDR 输出（实验性）"
 
 #: ui.cpp:901
-msgid "Native Vulkan only. Turn on \"Use HDR\" in Windows display settings; without it the picture stays SDR."
-msgstr "仅限原生 Vulkan。请在 Windows 显示设置中开启“使用 HDR”；否则画面仍为 SDR。"
+msgid "Every renderer. Turn on \"Use HDR\" in Windows display settings; without it the picture stays SDR."
+msgstr "所有渲染器均可使用。请在 Windows 显示设置中开启“使用 HDR”；否则画面仍为 SDR。"
 
 #: ui.cpp:902
 msgid "HDR paper white (nits)"
@@ -888,7 +888,7 @@ msgstr "游戏直接从你最后保存的文件开始，不经过标题画面和
 msgid "fan translation"
 msgstr "粉丝翻译"
 
-#: fe.cpp:71 fe.cpp:1315
+#: fe.cpp:71 fe.cpp:1312
 msgid "SETUP"
 msgstr "安装"
 
@@ -904,15 +904,15 @@ msgstr "显示"
 msgid "GRAPHICS"
 msgstr "图形"
 
-#: fe.cpp:71 fe.cpp:722 ov.cpp:98
+#: fe.cpp:71 fe.cpp:719 ov.cpp:98
 msgid "GAMEPLAY"
 msgstr "游戏"
 
-#: fe.cpp:71 fe.cpp:850 ov.cpp:98
+#: fe.cpp:71 fe.cpp:847 ov.cpp:98
 msgid "AUDIO"
 msgstr "音频"
 
-#: fe.cpp:71 fe.cpp:963 fe.cpp:974
+#: fe.cpp:71 fe.cpp:960 fe.cpp:971
 msgid "CONTROLS"
 msgstr "操作"
 
@@ -920,15 +920,15 @@ msgstr "操作"
 msgid "MODS"
 msgstr "模组"
 
-#: fe.cpp:71 fe.cpp:815 ov.cpp:98
+#: fe.cpp:71 fe.cpp:812 ov.cpp:98
 msgid "CHEATS"
 msgstr "金手指"
 
-#: fe.cpp:71 fe.cpp:1275
+#: fe.cpp:71 fe.cpp:1272
 msgid "ADVANCED"
 msgstr "高级"
 
-#: fe.cpp:71 fe.cpp:1319
+#: fe.cpp:71 fe.cpp:1316
 msgid "CREDITS"
 msgstr "制作人员"
 
@@ -948,7 +948,7 @@ msgstr "预设"
 msgid "Presets set the picture height (4K = 2160 lines). SCREEN = your screen's height, %s. Above your screen it is averaged down (smoother edges, no shimmer)."
 msgstr "预设设置画面高度（4K = 2160 行）。“屏幕”= 你的屏幕高度，%s。高于屏幕分辨率时会缩小取平均（边缘更平滑，不闪烁）。"
 
-#: fe.cpp:236 fe.cpp:965 fe.cpp:976
+#: fe.cpp:236 fe.cpp:962 fe.cpp:973
 msgid "CONTROLLER"
 msgstr "手柄"
 
@@ -1120,7 +1120,7 @@ msgstr "重试"
 msgid "Choose other game files"
 msgstr "选择其他游戏文件"
 
-#: fe.cpp:384 fe.cpp:1140
+#: fe.cpp:384 fe.cpp:1137
 msgid "BACK"
 msgstr "返回"
 
@@ -1136,7 +1136,7 @@ msgstr "打开"
 msgid "The game code was rebuilt for this version"
 msgstr "游戏代码已为此版本重新构建"
 
-#: fe.cpp:391 fe.cpp:534 ov.cpp:587
+#: fe.cpp:391 fe.cpp:534 ov.cpp:584
 msgid "RESTART"
 msgstr "重新启动"
 
@@ -1148,7 +1148,7 @@ msgstr "继续"
 msgid "Stop setup (you can continue it later)"
 msgstr "停止安装（之后可以继续）"
 
-#: fe.cpp:394 fe.cpp:1048 fe.cpp:1081
+#: fe.cpp:394 fe.cpp:1045 fe.cpp:1078
 msgid "CANCEL"
 msgstr "取消"
 
@@ -1184,7 +1184,7 @@ msgstr "修复"
 msgid "Get the faster game compiler (Clang, %lld MB): the game code is then rebuilt with it, ~6%% faster in heavy scenes"
 msgstr "获取更快的游戏编译器（Clang，%lld MB）：之后会用它重新构建游戏代码，在复杂场景中快约 6%%"
 
-#: fe.cpp:522 fe.cpp:708 fe.cpp:1014
+#: fe.cpp:522 fe.cpp:705 fe.cpp:1011
 msgid "GET"
 msgstr "获取"
 
@@ -1192,7 +1192,7 @@ msgstr "获取"
 msgid "Version %s is available (you have %s)"
 msgstr "版本 %s 已推出（当前为 %s）"
 
-#: fe.cpp:525 fe.cpp:1108 fe.cpp:1156
+#: fe.cpp:525 fe.cpp:1105 fe.cpp:1153
 msgid "UPDATE"
 msgstr "更新"
 
@@ -1224,7 +1224,7 @@ msgstr "版本 %s 已安装。需要重新构建游戏代码（需要几分钟�
 msgid "Checking..."
 msgstr "正在检查..."
 
-#: fe.cpp:542 fe.cpp:543 fe.cpp:1170
+#: fe.cpp:542 fe.cpp:543 fe.cpp:1167
 msgid "Version"
 msgstr "版本"
 
@@ -1268,7 +1268,7 @@ msgstr "更改  ▸"
 msgid "BEST SETTINGS FOR THIS PC"
 msgstr "适合这台电脑的最佳设置"
 
-#: fe.cpp:604 fe.cpp:1279
+#: fe.cpp:604 fe.cpp:1276
 msgid "Detected"
 msgstr "检测到"
 
@@ -1332,7 +1332,7 @@ msgstr "打开存档文件夹"
 msgid "Add Metroid Dread to Steam as a non-Steam game"
 msgstr "将《密特罗德 生存恐惧》作为非 Steam 游戏添加到 Steam"
 
-#: fe.cpp:617 fe.cpp:836 fe.cpp:1235
+#: fe.cpp:617 fe.cpp:833 fe.cpp:1232
 msgid "ADD"
 msgstr "添加"
 
@@ -1352,7 +1352,7 @@ msgstr "更新"
 msgid "Check for a new version now"
 msgstr "立即检查新版本"
 
-#: fe.cpp:626 fe.cpp:1159
+#: fe.cpp:626 fe.cpp:1156
 msgid "CHECK"
 msgstr "检查"
 
@@ -1380,7 +1380,7 @@ msgstr "问题"
 msgid "Report a problem: pack the logs and open the bug report page"
 msgstr "报告问题：打包日志并打开问题报告页面"
 
-#: fe.cpp:633 fe.cpp:1183
+#: fe.cpp:633 fe.cpp:1180
 msgid "REPORT"
 msgstr "报告"
 
@@ -1440,7 +1440,7 @@ msgstr "添加下载的 .zip"
 msgid "Choose the translation (.zip)"
 msgstr "选择翻译（.zip）"
 
-#: fe.cpp:668 fe.cpp:1237
+#: fe.cpp:668 fe.cpp:1234
 msgid "Zip archive"
 msgstr "Zip 压缩包"
 
@@ -1476,1167 +1476,1163 @@ msgstr "AMD 显卡：OpenGL（以及使用 OpenGL 绘制的 Vulkan 输出）在�
 msgid "EXPERIMENTAL"
 msgstr "实验性"
 
-#: fe.cpp:690 ov.cpp:565
-msgid "HDR output needs the Native Vulkan renderer. With OpenGL the picture stays SDR."
-msgstr "HDR 输出需要原生 Vulkan 渲染器。使用 OpenGL 时画面仍为 SDR。"
-
-#: fe.cpp:694 ov.cpp:569
+#: fe.cpp:691 ov.cpp:566
 msgid "ANTI-ALIASING AND SHARPNESS"
 msgstr "抗锯齿和锐度"
 
-#: fe.cpp:702 fe.cpp:705 fe.cpp:708
+#: fe.cpp:699 fe.cpp:702 fe.cpp:705
 msgid "NVIDIA DLAA anti-aliasing"
 msgstr "NVIDIA DLAA 抗锯齿"
 
-#: fe.cpp:703
+#: fe.cpp:700
 msgid "Cleaner edges than TAA, from NVIDIA's DLSS (RTX cards). Applies at the next start."
 msgstr "边缘比 TAA 更干净，来自 NVIDIA 的 DLSS（RTX 显卡）。下次启动时生效。"
 
-#: fe.cpp:705
+#: fe.cpp:702
 msgid "DOWNLOADING..."
 msgstr "正在下载..."
 
-#: fe.cpp:706
+#: fe.cpp:703
 msgid "Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done."
 msgstr "正在从 NVIDIA 获取 DLSS（59 MB）。下载完成后会自动开启。"
 
-#: fe.cpp:709
+#: fe.cpp:706
 msgid "NVIDIA's licence for DLSS"
 msgstr "NVIDIA 的 DLSS 许可协议"
 
-#: fe.cpp:709
+#: fe.cpp:706
 msgid "READ"
 msgstr "阅读"
 
-#: fe.cpp:710
+#: fe.cpp:707
 msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
 msgstr "在 RTX 显卡上边缘比 TAA 更干净。DLSS 属于 NVIDIA，不是本游戏的一部分：“获取”会从 NVIDIA 下载它（59 MB）并开启 DLAA。按下“获取”即表示你接受 NVIDIA 的相关许可协议（阅读）。"
 
-#: fe.cpp:716 ov.cpp:570
+#: fe.cpp:713 ov.cpp:567
 msgid "LIGHTING AND SHADOWS"
 msgstr "光照和阴影"
 
-#: fe.cpp:717 ov.cpp:571
+#: fe.cpp:714 ov.cpp:568
 msgid "TEXTURES"
 msgstr "纹理"
 
-#: fe.cpp:718 ov.cpp:572
+#: fe.cpp:715 ov.cpp:569
 msgid "ACCESSIBILITY"
 msgstr "辅助功能"
 
-#: fe.cpp:722
+#: fe.cpp:719
 msgid "Frame rate, cinematics and loading."
 msgstr "帧率、过场动画和读取。"
 
-#: fe.cpp:723 ov.cpp:573
+#: fe.cpp:720 ov.cpp:570
 msgid "FRAME RATE"
 msgstr "帧率"
 
-#: fe.cpp:724 ov.cpp:574
+#: fe.cpp:721 ov.cpp:571
 msgid "CUTSCENES AND LOADING"
 msgstr "过场动画和读取"
 
-#: fe.cpp:788
+#: fe.cpp:785
 msgid "Pick a cheat .txt file"
 msgstr "请选择一个金手指 .txt 文件"
 
-#: fe.cpp:789
+#: fe.cpp:786
 msgid "That name is used by the game: rename the file first"
 msgstr "该名称已被游戏使用：请先重命名文件"
 
-#: fe.cpp:790
+#: fe.cpp:787
 msgid "These cheats are for another version of the game (yours is %s, version 2.1.0)"
 msgstr "这些金手指适用于游戏的其他版本（你的是 %s，版本 2.1.0）"
 
-#: fe.cpp:792
+#: fe.cpp:789
 msgid "%s has no cheats in it ([name] lines with codes)"
 msgstr "%s 中没有金手指（带代码的 [名称] 行）"
 
-#: fe.cpp:798
+#: fe.cpp:795
 msgid "Could not copy %s"
 msgstr "无法复制 %s"
 
-#: fe.cpp:808
+#: fe.cpp:805
 msgid "No cheat .txt files in that folder"
 msgstr "该文件夹中没有金手指 .txt 文件"
 
-#: fe.cpp:815
+#: fe.cpp:812
 msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
 msgstr "内置金手指专为此 PC 版制作。适用于 2.1.0 版的 Atmosphere 金手指文件（.txt）在修改数值（能量、导弹、道具）时有效；修改游戏代码的金手指在这里没有效果，除非该补丁属于内置金手指之一。更改在游戏启动时生效，游玩时可在游戏内菜单（F1）中开关。"
 
-#: fe.cpp:820 ov.cpp:612
+#: fe.cpp:817 ov.cpp:609
 msgid "DAMAGE"
 msgstr "伤害"
 
-#: fe.cpp:821 ov.cpp:615
+#: fe.cpp:818 ov.cpp:612
 msgid "BUILT-IN"
 msgstr "内置"
 
-#: fe.cpp:827
+#: fe.cpp:824
 msgid "FROM CHEAT FILES"
 msgstr "来自金手指文件"
 
-#: fe.cpp:828
+#: fe.cpp:825
 msgid "Cheat files"
 msgstr "金手指文件"
 
-#: fe.cpp:828
+#: fe.cpp:825
 msgid "None yet: add a file or folder below."
 msgstr "还没有：请在下方添加文件或文件夹。"
 
-#: fe.cpp:831 ov.cpp:617
+#: fe.cpp:828 ov.cpp:614
 msgid "PATCHES GAME CODE: NO EFFECT"
 msgstr "修改游戏代码：无效"
 
-#: fe.cpp:831
+#: fe.cpp:828
 msgid "AS A BUILT-IN CHEAT"
 msgstr "作为内置金手指"
 
-#: fe.cpp:832
+#: fe.cpp:829
 msgid "Master code: patches game code, no effect"
 msgstr "主代码：修改游戏代码，无效"
 
-#: fe.cpp:832
+#: fe.cpp:829
 msgid "Always on (master code)"
 msgstr "始终开启（主代码）"
 
-#: fe.cpp:835
+#: fe.cpp:832
 msgid "Cheats saved"
 msgstr "金手指已保存"
 
-#: fe.cpp:838
+#: fe.cpp:835
 msgid "Add a cheat file (.txt)"
 msgstr "添加金手指文件（.txt）"
 
-#: fe.cpp:839
+#: fe.cpp:836
 msgid "Choose a cheat file"
 msgstr "选择金手指文件"
 
-#: fe.cpp:840
+#: fe.cpp:837
 msgid "Cheat file added"
 msgstr "金手指文件已添加"
 
-#: fe.cpp:840
+#: fe.cpp:837
 msgid "That cheat file is already there"
 msgstr "该金手指文件已存在"
 
-#: fe.cpp:841
+#: fe.cpp:838
 msgid "Add a folder of cheat files"
 msgstr "添加包含金手指文件的文件夹"
 
-#: fe.cpp:842
+#: fe.cpp:839
 msgid "Choose a folder with cheat files (.txt)"
 msgstr "选择包含金手指文件（.txt）的文件夹"
 
-#: fe.cpp:843
+#: fe.cpp:840
 msgid "1 cheat file added"
 msgstr "已添加 1 个金手指文件"
 
-#: fe.cpp:843
+#: fe.cpp:840
 msgid "%d cheat files added"
 msgstr "已添加 %d 个金手指文件"
 
-#: fe.cpp:843
+#: fe.cpp:840
 msgid "Those cheat files are already there"
 msgstr "这些金手指文件已存在"
 
-#: fe.cpp:844
+#: fe.cpp:841
 msgid "Open the cheats folder"
 msgstr "打开金手指文件夹"
 
-#: fe.cpp:845
+#: fe.cpp:842
 msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
 msgstr "金手指文件使用 Atmosphere 的格式：一行 [名称]，后接其代码。以其他版本的构建 ID 命名的文件会被跳过（本版本为 %s）。添加文件夹时会搜索其中的 .txt 文件，包括 Atmosphere 和 Yuzu 的金手指文件夹。"
 
-#: fe.cpp:851 ov.cpp:599
+#: fe.cpp:848 ov.cpp:596
 msgid "SOUND"
 msgstr "声音"
 
-#: fe.cpp:852 ov.cpp:600
+#: fe.cpp:849 ov.cpp:597
 msgid "MIX"
 msgstr "混音"
 
-#: fe.cpp:856
+#: fe.cpp:853
 msgid "A (Flash Shift)"
 msgstr "A（闪光转移）"
 
-#: fe.cpp:856
+#: fe.cpp:853
 msgid "B (Jump)"
 msgstr "B（跳跃）"
 
-#: fe.cpp:856
+#: fe.cpp:853
 msgid "X (Melee Counter)"
 msgstr "X（近战反击）"
 
-#: fe.cpp:856
+#: fe.cpp:853
 msgid "Y (Shoot)"
 msgstr "Y（射击）"
 
-#: fe.cpp:856
+#: fe.cpp:853
 msgid "L3 (Speed Booster)"
 msgstr "L3（加速器）"
 
-#: fe.cpp:857
+#: fe.cpp:854
 msgid "R3 (Phantom Cloak)"
 msgstr "R3（幻影斗篷）"
 
-#: fe.cpp:857
+#: fe.cpp:854
 msgid "L (Free Aim)"
 msgstr "L（自由瞄准）"
 
-#: fe.cpp:857
+#: fe.cpp:854
 msgid "R (Missile Mode)"
 msgstr "R（导弹模式）"
 
-#: fe.cpp:857
+#: fe.cpp:854
 msgid "ZL (Slide / Morph Ball)"
 msgstr "ZL（滑行 / 变形球）"
 
-#: fe.cpp:857
+#: fe.cpp:854
 msgid "ZR (Grapple Beam)"
 msgstr "ZR（抓钩光束）"
 
-#: fe.cpp:857
+#: fe.cpp:854
 msgid "+ (Map)"
 msgstr "+（地图）"
 
-#: fe.cpp:857
+#: fe.cpp:854
 msgid "- (Options)"
 msgstr "-（选项）"
 
-#: fe.cpp:858
+#: fe.cpp:855
 msgid "D-pad left (bigger minimap)"
 msgstr "十字键左（展开迷你地图）"
 
-#: fe.cpp:858
+#: fe.cpp:855
 msgid "D-pad right (Pulse Radar)"
 msgstr "十字键右（脉冲雷达）"
 
-#: fe.cpp:864
+#: fe.cpp:861
 msgid "Move left"
 msgstr "向左移动"
 
-#: fe.cpp:864
+#: fe.cpp:861
 msgid "Move up"
 msgstr "向上移动"
 
-#: fe.cpp:864
+#: fe.cpp:861
 msgid "Move right"
 msgstr "向右移动"
 
-#: fe.cpp:864
+#: fe.cpp:861
 msgid "Move down"
 msgstr "向下移动"
 
-#: fe.cpp:865
+#: fe.cpp:862
 msgid "Right stick left"
 msgstr "右摇杆左"
 
-#: fe.cpp:865
+#: fe.cpp:862
 msgid "Right stick up"
 msgstr "右摇杆上"
 
-#: fe.cpp:865
+#: fe.cpp:862
 msgid "Right stick right"
 msgstr "右摇杆右"
 
-#: fe.cpp:865
+#: fe.cpp:862
 msgid "Right stick down"
 msgstr "右摇杆下"
 
-#: fe.cpp:884
+#: fe.cpp:881
 msgid "Circle"
 msgstr "圆圈"
 
-#: fe.cpp:884
+#: fe.cpp:881
 msgid "Cross"
 msgstr "叉"
 
-#: fe.cpp:884
+#: fe.cpp:881
 msgid "Triangle"
 msgstr "三角"
 
-#: fe.cpp:884
+#: fe.cpp:881
 msgid "Square"
 msgstr "方块"
 
-#: fe.cpp:884
+#: fe.cpp:881
 msgid "Options"
 msgstr "选项"
 
-#: fe.cpp:884
+#: fe.cpp:881
 msgid "Create"
 msgstr "创建"
 
-#: fe.cpp:893 fe.cpp:1439 fe.cpp:1788
+#: fe.cpp:890 fe.cpp:1436 fe.cpp:1785
 msgid "Not changed"
 msgstr "未更改"
 
-#: fe.cpp:898
+#: fe.cpp:895
 msgid "%s = %s (%s moved to %s)"
 msgstr "%s = %s（%s 移到 %s）"
 
-#: fe.cpp:899
+#: fe.cpp:896
 msgid "%s = %s (%s has no button now)"
 msgstr "%s = %s（%s 现在没有按键）"
 
-#: fe.cpp:921 fe.cpp:1092
+#: fe.cpp:918 fe.cpp:1089
 msgid "Left mouse button"
 msgstr "鼠标左键"
 
-#: fe.cpp:921
+#: fe.cpp:918
 msgid "Right mouse button"
 msgstr "鼠标右键"
 
-#: fe.cpp:921 fe.cpp:1092
+#: fe.cpp:918 fe.cpp:1089
 msgid "Middle mouse button"
 msgstr "鼠标中键"
 
-#: fe.cpp:922
+#: fe.cpp:919
 msgid "Mouse button 4 (back)"
 msgstr "鼠标按键 4（后退）"
 
-#: fe.cpp:922
+#: fe.cpp:919
 msgid "Mouse button 5 (forward)"
 msgstr "鼠标按键 5（前进）"
 
-#: fe.cpp:928 fe.cpp:1484 ov.cpp:864
+#: fe.cpp:925 fe.cpp:1481 ov.cpp:861
 msgid "Space"
 msgstr "空格"
 
-#: fe.cpp:928
+#: fe.cpp:925
 msgid "Enter"
 msgstr "回车"
 
-#: fe.cpp:928
+#: fe.cpp:925
 msgid "Backspace"
 msgstr "退格"
 
-#: fe.cpp:929
+#: fe.cpp:926
 msgid "Left arrow"
 msgstr "左方向键"
 
-#: fe.cpp:929
+#: fe.cpp:926
 msgid "Right arrow"
 msgstr "右方向键"
 
-#: fe.cpp:929
+#: fe.cpp:926
 msgid "Up arrow"
 msgstr "上方向键"
 
-#: fe.cpp:929
+#: fe.cpp:926
 msgid "Down arrow"
 msgstr "下方向键"
 
-#: fe.cpp:930 fe.cpp:1484 ov.cpp:866
+#: fe.cpp:927 fe.cpp:1481 ov.cpp:863
 msgid "Shift"
 msgstr "Shift"
 
-#: fe.cpp:934
+#: fe.cpp:931
 msgid "Key %d"
 msgstr "按键 %d"
 
-#: fe.cpp:948
+#: fe.cpp:945
 msgid "%s = %s (taken from %s)"
 msgstr "%s = %s（取自 %s）"
 
-#: fe.cpp:963
+#: fe.cpp:960
 msgid "Pair Bluetooth controllers in Windows Settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and Xbox controllers over USB or Bluetooth."
 msgstr "请先在 Windows 设置中配对蓝牙手柄。使用 SDL2 时，游戏支持通过 USB 或蓝牙连接的 Switch Pro、Joy-Con、DualShock 4、DualSense、8BitDo 和 Xbox 手柄。"
 
-#: fe.cpp:968
+#: fe.cpp:965
 msgid "Installed next to the game"
 msgstr "已安装在游戏旁边"
 
-#: fe.cpp:968
+#: fe.cpp:965
 msgid "Not installed: only Xbox (XInput) controllers work"
 msgstr "未安装：只有 Xbox（XInput）手柄可用"
 
-#: fe.cpp:969
+#: fe.cpp:966
 msgid "Use another SDL2.dll"
 msgstr "使用其他 SDL2.dll"
 
-#: fe.cpp:970
+#: fe.cpp:967
 msgid "Choose SDL2.dll"
 msgstr "选择 SDL2.dll"
 
-#: fe.cpp:971
+#: fe.cpp:968
 msgid "SDL2.dll installed: restart the launcher to use it"
 msgstr "SDL2.dll 已安装：重新启动启动器后生效"
 
-#: fe.cpp:971
+#: fe.cpp:968
 msgid "Copy failed"
 msgstr "复制失败"
 
-#: fe.cpp:974
+#: fe.cpp:971
 msgid "Pair Bluetooth controllers in your desktop's settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox and Steam Deck controls over USB or Bluetooth."
 msgstr "请先在桌面系统的设置中配对蓝牙手柄。使用 SDL2 时，游戏支持通过 USB 或蓝牙连接的 Switch Pro、Joy-Con、DualShock 4、DualSense、8BitDo、Xbox 手柄和 Steam Deck 的按键。"
 
-#: fe.cpp:977
+#: fe.cpp:974
 msgid "Found on this system"
 msgstr "已在本系统中找到"
 
-#: fe.cpp:977
+#: fe.cpp:974
 msgid "Not found: install SDL2 (libSDL2-2.0.so.0) for controllers"
 msgstr "未找到：请安装 SDL2（libSDL2-2.0.so.0）以使用手柄"
 
-#: fe.cpp:979
+#: fe.cpp:976
 msgid "PLAYER 1"
 msgstr "玩家 1"
 
-#: fe.cpp:982
+#: fe.cpp:979
 msgid "Any connected controller"
 msgstr "任意已连接的手柄"
 
-#: fe.cpp:982 fe.cpp:985
+#: fe.cpp:979 fe.cpp:982
 msgid "SELECTED"
 msgstr "已选择"
 
-#: fe.cpp:982 fe.cpp:985
+#: fe.cpp:979 fe.cpp:982
 msgid "USE"
 msgstr "使用"
 
-#: fe.cpp:987
+#: fe.cpp:984
 msgid "Connected"
 msgstr "已连接"
 
-#: fe.cpp:987
+#: fe.cpp:984
 msgid "No controller found. Connect or pair one."
 msgstr "未找到手柄。请连接或配对一个手柄。"
 
-#: fe.cpp:989
+#: fe.cpp:986
 msgid "LIVE TEST"
 msgstr "实时测试"
 
-#: fe.cpp:996
+#: fe.cpp:993
 msgid "R stick"
 msgstr "右摇杆"
 
-#: fe.cpp:996
+#: fe.cpp:993
 msgid "L stick"
 msgstr "左摇杆"
 
-#: fe.cpp:1004
+#: fe.cpp:1001
 msgid "HOME / GUIDE pressed"
 msgstr "已按下 HOME / GUIDE"
 
-#: fe.cpp:1006
+#: fe.cpp:1003
 msgid "BUTTON ICONS"
 msgstr "按键图标"
 
-#: fe.cpp:1013
+#: fe.cpp:1010
 msgid "%s icons"
 msgstr "%s 图标"
 
-#: fe.cpp:1013
+#: fe.cpp:1010
 msgid "Installed  (by %s)"
 msgstr "已安装（作者：%s）"
 
-#: fe.cpp:1014
+#: fe.cpp:1011
 msgid "%s icons: not installed  (by %s, from GameBanana)"
 msgstr "%s 图标：未安装（作者：%s，来自 GameBanana）"
 
-#: fe.cpp:1015
+#: fe.cpp:1012
 msgid "Downloading..."
 msgstr "正在下载..."
 
-#: fe.cpp:1016
+#: fe.cpp:1013
 msgid "%s icons installed"
 msgstr "%s 图标已安装"
 
-#: fe.cpp:1019
+#: fe.cpp:1016
 msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
 msgstr "图标包是来自 gamebanana.com 的社区模组，只有按下“获取”时才会下载。下次启动游戏时生效。"
 
-#: fe.cpp:1020 ov.cpp:602
+#: fe.cpp:1017 ov.cpp:599
 msgid "STICKS"
 msgstr "摇杆"
 
-#: fe.cpp:1022 ov.cpp:603
+#: fe.cpp:1019 ov.cpp:600
 msgid "RUMBLE"
 msgstr "振动"
 
-#: fe.cpp:1025 fe.cpp:1027
+#: fe.cpp:1022 fe.cpp:1024
 msgid "Test rumble"
 msgstr "测试振动"
 
-#: fe.cpp:1025 fe.cpp:1027
+#: fe.cpp:1022 fe.cpp:1024
 msgid "PULSE"
 msgstr "振动"
 
-#: fe.cpp:1029 ov.cpp:604
+#: fe.cpp:1026 ov.cpp:601
 msgid "HOLD TO TOGGLE"
 msgstr "按一下保持"
 
-#: fe.cpp:1031
+#: fe.cpp:1028
 msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
 msgstr "开启：按一下会保持按住该按键，再按一下松开。打开菜单（游戏的暂停菜单、地图或对话框，或游戏内菜单）时会自动松开。"
 
-#: fe.cpp:1032 ov.cpp:606
+#: fe.cpp:1029 ov.cpp:603
 msgid "AUTO-REPEAT"
 msgstr "连发"
 
-#: fe.cpp:1035
+#: fe.cpp:1032
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open (the game's pause menu, map or a dialog, or the in-game menu)."
 msgstr "开启：按住时会反复按下该按键，用于要求快速连按的提示。菜单打开时（游戏的暂停菜单、地图或对话框，或游戏内菜单）停止连发。"
 
-#: fe.cpp:1036
+#: fe.cpp:1033
 msgid "GAME BUTTONS"
 msgstr "游戏按键"
 
-#: fe.cpp:1037
+#: fe.cpp:1034
 msgid "Press SET, then the controller button that should do that action. A button does one thing: the action it did moves to the button the changed action leaves. Esc cancels. Applies in the game right away; the keyboard and the sticks are unchanged."
 msgstr "按“设置”，然后按下要执行该操作的手柄按键。一个按键只做一件事：被替换掉的操作会移到该操作原来的按键上。按 Esc 取消。立即在游戏中生效；键盘和摇杆不受影响。"
 
-#: fe.cpp:1045 fe.cpp:1080
+#: fe.cpp:1042 fe.cpp:1077
 msgid " or "
 msgstr " 或"
 
-#: fe.cpp:1046
+#: fe.cpp:1043
 msgid "press a controller button..."
 msgstr "请按下手柄按键..."
 
-#: fe.cpp:1047
+#: fe.cpp:1044
 msgid "no button"
 msgstr "无按键"
 
-#: fe.cpp:1048 fe.cpp:1081
+#: fe.cpp:1045 fe.cpp:1078
 msgid "SET"
 msgstr "设置"
 
-#: fe.cpp:1053
+#: fe.cpp:1050
 msgid "Default buttons"
 msgstr "默认按键"
 
-#: fe.cpp:1053 fe.cpp:1073 fe.cpp:1084
+#: fe.cpp:1050 fe.cpp:1070 fe.cpp:1081
 msgid "RESET"
 msgstr "重置"
 
-#: fe.cpp:1053
+#: fe.cpp:1050
 msgid "Controller buttons reset to the defaults"
 msgstr "手柄按键已恢复默认"
 
-#: fe.cpp:1054
+#: fe.cpp:1051
 msgid "Match Xbox face letters (A bottom, B right)"
 msgstr "按 Xbox 面键字母排列（A 在下，B 在右）"
 
-#: fe.cpp:1054 fe.cpp:1282
+#: fe.cpp:1051 fe.cpp:1279
 msgid "APPLY"
 msgstr "应用"
 
-#: fe.cpp:1058
+#: fe.cpp:1055
 msgid "With buttons changed here the game's button icons show your buttons (the same drawing as Draw the button icons live)."
 msgstr "在这里更改按键后，游戏的按键图标会显示你的按键（与“实时绘制按键图标”相同的绘制方式）。"
 
-#: fe.cpp:1059
+#: fe.cpp:1056
 msgid "MENUS"
 msgstr "菜单"
 
-#: fe.cpp:1061
+#: fe.cpp:1058
 msgid "Navigate menus with a controller"
 msgstr "用手柄操作菜单"
 
-#: fe.cpp:1063
+#: fe.cpp:1060
 msgid "Menus use the game's buttons"
 msgstr "菜单使用游戏的按键"
 
-#: fe.cpp:1064
+#: fe.cpp:1061
 msgid "Confirm and Back are the buttons that confirm and go back in the game's menus (Game buttons and Confirm / back in menus above), and the prompts show the game's button icons (Button icons)."
 msgstr "“确认”和“返回”使用在游戏菜单中确认和返回的按键（上方的“游戏按键”和“菜单中的确认 / 返回”），提示会显示游戏的按键图标（按键图标）。"
 
-#: fe.cpp:1065
+#: fe.cpp:1062
 msgid "Positions"
 msgstr "位置"
 
-#: fe.cpp:1066
+#: fe.cpp:1063
 msgid "Button prompts"
 msgstr "按键提示"
 
-#: fe.cpp:1067
+#: fe.cpp:1064
 msgid "None"
 msgstr "无"
 
-#: fe.cpp:1072
+#: fe.cpp:1069
 msgid "Two actions share a button: pick a different one (not saved until each action has its own)"
 msgstr "两个操作使用了同一个按键：请选择另一个（每个操作都有自己的按键之前不会保存）"
 
-#: fe.cpp:1073
+#: fe.cpp:1070
 msgid "Reset menu buttons"
 msgstr "重置菜单按键"
 
-#: fe.cpp:1073
+#: fe.cpp:1070
 msgid "Menu buttons reset"
 msgstr "菜单按键已重置"
 
-#: fe.cpp:1074
+#: fe.cpp:1071
 msgid "Locked out? Hold + and - together for 3 seconds on any screen, or use the keyboard (arrows, Enter, Esc) or the mouse."
 msgstr "无法操作了？在任意界面同时按住 + 和 - 3 秒，或使用键盘（方向键、回车、Esc）或鼠标。"
 
-#: fe.cpp:1075
+#: fe.cpp:1072
 msgid "KEYBOARD AND MOUSE"
 msgstr "键盘和鼠标"
 
-#: fe.cpp:1076
+#: fe.cpp:1073
 msgid "Press SET, then a key or a mouse button. A key does one thing: giving it to another action takes it from the old one. Esc cancels. Esc, Tab and the F keys keep their jobs. A mouse button set here does that instead of its free-aim job below."
 msgstr "按“设置”，然后按下一个按键或鼠标按键。一个按键只做一件事：把它分配给另一个操作时，会从原来的操作中移除。按 Esc 取消。Esc、Tab 和 F 键保持原有功能。在这里设置的鼠标按键会执行该操作，而不再执行下面的自由瞄准功能。"
 
-#: fe.cpp:1080
+#: fe.cpp:1077
 msgid "press a key or mouse button..."
 msgstr "请按下一个按键或鼠标按键..."
 
-#: fe.cpp:1084
+#: fe.cpp:1081
 msgid "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)"
 msgstr "默认按键（WASD、X/空格、Z、C、V、Shift、F、方向键）"
 
-#: fe.cpp:1084
+#: fe.cpp:1081
 msgid "Keyboard reset to the default keys"
 msgstr "键盘已恢复默认按键"
 
-#: fe.cpp:1087 ov.cpp:623
+#: fe.cpp:1084 ov.cpp:620
 msgid "Screenshot"
 msgstr "截图"
 
-#: fe.cpp:1087
+#: fe.cpp:1084
 msgid "F3 (F8 full resolution)"
 msgstr "F3（F8 为全分辨率）"
 
-#: fe.cpp:1089 ov.cpp:623
+#: fe.cpp:1086 ov.cpp:620
 msgid "Record video"
 msgstr "录制视频"
 
-#: fe.cpp:1091 ov.cpp:623
+#: fe.cpp:1088 ov.cpp:620
 msgid "F11 or Alt+Enter"
 msgstr "F11 或 Alt+Enter"
 
-#: fe.cpp:1091
+#: fe.cpp:1088
 msgid "Fast forward"
 msgstr "快进"
 
-#: fe.cpp:1091
+#: fe.cpp:1088
 msgid "Quit"
 msgstr "退出"
 
-#: fe.cpp:1092
+#: fe.cpp:1089
 msgid "Free aim (L)"
 msgstr "自由瞄准（L）"
 
-#: fe.cpp:1092
+#: fe.cpp:1089
 msgid "Hold right mouse button, move the mouse"
 msgstr "按住鼠标右键并移动鼠标"
 
-#: fe.cpp:1092
+#: fe.cpp:1089
 msgid "Shoot (Y)"
 msgstr "射击（Y）"
 
-#: fe.cpp:1092
+#: fe.cpp:1089
 msgid "Missiles (R)"
 msgstr "导弹（R）"
 
-#: fe.cpp:1108
+#: fe.cpp:1105
 msgid "%s: %s available (%s; installed %s)"
 msgstr "%s：有新版本 %s（%s；已安装 %s）"
 
-#: fe.cpp:1111
+#: fe.cpp:1108
 msgid "Installing %s..."
 msgstr "正在安装 %s..."
 
-#: fe.cpp:1112
+#: fe.cpp:1109
 msgid "Updated to %s"
 msgstr "已更新到 %s"
 
-#: fe.cpp:1115
+#: fe.cpp:1112
 msgid "Checking GitHub..."
 msgstr "正在检查 GitHub..."
 
-#: fe.cpp:1116
+#: fe.cpp:1113
 msgid "%s is the newest (%s)"
 msgstr "%s 是最新版本（%s）"
 
-#: fe.cpp:1139
+#: fe.cpp:1136
 msgid "Back (B / Esc) returns to the mod list."
 msgstr "返回（B / Esc）回到模组列表。"
 
-#: fe.cpp:1140
+#: fe.cpp:1137
 msgid "Back to the mod list"
 msgstr "返回模组列表"
 
-#: fe.cpp:1142
+#: fe.cpp:1139
 msgid "OPTIONS"
 msgstr "选项"
 
-#: fe.cpp:1149
+#: fe.cpp:1146
 msgid "(empty)"
 msgstr "（空）"
 
-#: fe.cpp:1149
+#: fe.cpp:1146
 msgid "EDIT"
 msgstr "编辑"
 
-#: fe.cpp:1153
+#: fe.cpp:1150
 msgid "Options apply the next time the game starts."
 msgstr "选项在下次启动游戏时生效。"
 
-#: fe.cpp:1159
+#: fe.cpp:1156
 msgid "Check for a new version"
 msgstr "检查新版本"
 
-#: fe.cpp:1160
+#: fe.cpp:1157
 msgid "WHAT'S NEW"
 msgstr "更新内容"
 
-#: fe.cpp:1163
+#: fe.cpp:1160
 msgid "What's New from GitHub"
 msgstr "来自 GitHub 的更新内容"
 
-#: fe.cpp:1163
+#: fe.cpp:1160
 msgid "LOAD"
 msgstr "加载"
 
-#: fe.cpp:1164
+#: fe.cpp:1161
 msgid "Changelog"
 msgstr "更新日志"
 
-#: fe.cpp:1164
+#: fe.cpp:1161
 msgid "Loading..."
 msgstr "正在加载..."
 
-#: fe.cpp:1166
+#: fe.cpp:1163
 msgid "The full changelog on GitHub"
 msgstr "GitHub 上的完整更新日志"
 
-#: fe.cpp:1168 ov.cpp:628
+#: fe.cpp:1165 ov.cpp:625
 msgid "ABOUT"
 msgstr "关于"
 
-#: fe.cpp:1169
+#: fe.cpp:1166
 msgid "Mod"
 msgstr "模组"
 
-#: fe.cpp:1171
+#: fe.cpp:1168
 msgid "Created by"
 msgstr "作者"
 
-#: fe.cpp:1172
+#: fe.cpp:1169
 msgid "License"
 msgstr "许可协议"
 
-#: fe.cpp:1172
+#: fe.cpp:1169
 msgid "Not stated"
 msgstr "未注明"
 
-#: fe.cpp:1173
+#: fe.cpp:1170
 msgid "Folder"
 msgstr "文件夹"
 
-#: fe.cpp:1176
+#: fe.cpp:1173
 msgid "The license's full text"
 msgstr "许可协议全文"
 
-#: fe.cpp:1178
+#: fe.cpp:1175
 msgid "Open the mod's folder"
 msgstr "打开模组文件夹"
 
-#: fe.cpp:1179
+#: fe.cpp:1176
 msgid "FOUND A BUG?"
 msgstr "发现问题？"
 
-#: fe.cpp:1180
+#: fe.cpp:1177
 msgid "Packs this mod's logs with the game's into a zip you can send to its author."
 msgstr "把这个模组的日志和游戏的日志打包成一个 zip，可以发送给它的作者。"
 
-#: fe.cpp:1181
+#: fe.cpp:1178
 msgid "Packs this mod's logs with the game's into a zip, shows it, and opens a new issue on the mod's GitHub page: describe what happened, then drag the zip into it."
 msgstr "把这个模组的日志和游戏的日志打包成一个 zip，显示它，并在模组的 GitHub 页面上新建问题：描述发生了什么，然后把 zip 拖进去。"
 
-#: fe.cpp:1183
+#: fe.cpp:1180
 msgid "Report a bug in this mod"
 msgstr "报告这个模组的问题"
 
-#: fe.cpp:1196
+#: fe.cpp:1193
 msgid "MODS & TEXTURE PACKS"
 msgstr "模组和材质包"
 
-#: fe.cpp:1196
+#: fe.cpp:1193
 msgid "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. Changes apply on the next game start."
 msgstr "模组会替换游戏文件（RomFS）：材质包、模型、文本、声音。两个模组修改同一文件时，列表中靠下的优先。更改在下次启动游戏时生效。"
 
-#: fe.cpp:1205 ov.cpp:585
+#: fe.cpp:1202 ov.cpp:582
 msgid "Seed"
 msgstr "种子"
 
-#: fe.cpp:1206
+#: fe.cpp:1203
 msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's."
 msgstr "一次一个种子，在游戏启动时应用；游戏内菜单（游戏）可以切换并重新启动。每个种子都有自己的存档文件，与普通游戏的存档分开。"
 
-#: fe.cpp:1210
+#: fe.cpp:1207
 msgid "INSTALLED"
 msgstr "已安装"
 
-#: fe.cpp:1211
+#: fe.cpp:1208
 msgid "Mods"
 msgstr "模组"
 
-#: fe.cpp:1211
+#: fe.cpp:1208
 msgid "None installed yet."
 msgstr "还没有安装任何模组。"
 
-#: fe.cpp:1216
+#: fe.cpp:1213
 msgid "Button icons: chosen under Controls"
 msgstr "按键图标：在“操作”中选择"
 
-#: fe.cpp:1217
+#: fe.cpp:1214
 msgid "Portuguese text: applies with Display > Language > Portuguese"
 msgstr "葡萄牙语文本：在“显示 > 语言 > 葡萄牙语”中生效"
 
-#: fe.cpp:1220
+#: fe.cpp:1217
 msgid "%s   (%d files, %.1f MB)"
 msgstr "%s   （%d 个文件，%.1f MB）"
 
-#: fe.cpp:1227
+#: fe.cpp:1224
 msgid "SELECTED: %s"
 msgstr "已选择：%s"
 
-#: fe.cpp:1228
+#: fe.cpp:1225
 msgid "Options, updates, what's new, about, report a bug"
 msgstr "选项、更新、更新内容、关于、报告问题"
 
-#: fe.cpp:1230
+#: fe.cpp:1227
 msgid "Move up (lower priority)"
 msgstr "上移（优先级较低）"
 
-#: fe.cpp:1230
+#: fe.cpp:1227
 msgid "UP"
 msgstr "上移"
 
-#: fe.cpp:1231
+#: fe.cpp:1228
 msgid "Move down (higher priority)"
 msgstr "下移（优先级较高）"
 
-#: fe.cpp:1231
+#: fe.cpp:1228
 msgid "DOWN"
 msgstr "下移"
 
-#: fe.cpp:1232
+#: fe.cpp:1229
 msgid "Remove (to the Recycle Bin)"
 msgstr "移除（移到回收站）"
 
-#: fe.cpp:1232
+#: fe.cpp:1229
 msgid "REMOVE"
 msgstr "移除"
 
-#: fe.cpp:1232
+#: fe.cpp:1229
 msgid "Mod moved to the Recycle Bin"
 msgstr "模组已移到回收站"
 
-#: fe.cpp:1237
+#: fe.cpp:1234
 msgid "Add a .zip"
 msgstr "添加 .zip"
 
-#: fe.cpp:1237
+#: fe.cpp:1234
 msgid "Choose a mod or texture pack (.zip)"
 msgstr "选择模组或材质包（.zip）"
 
-#: fe.cpp:1238
+#: fe.cpp:1235
 msgid "Extracting..."
 msgstr "正在解压..."
 
-#: fe.cpp:1238 fe.cpp:1240
+#: fe.cpp:1235 fe.cpp:1237
 msgid "Mod installed"
 msgstr "模组已安装"
 
-#: fe.cpp:1239
+#: fe.cpp:1236
 msgid "Add a folder"
 msgstr "添加文件夹"
 
-#: fe.cpp:1239
+#: fe.cpp:1236
 msgid "Choose a mod folder (with romfs or mod.json inside)"
 msgstr "选择模组文件夹（其中包含 romfs 或 mod.json）"
 
-#: fe.cpp:1241
+#: fe.cpp:1238
 msgid "Open the mods folder"
 msgstr "打开模组文件夹"
 
-#: fe.cpp:1242
+#: fe.cpp:1239
 msgid "A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised."
 msgstr "模组是一个包含“romfs”的文件夹，结构与游戏自己的 RomFS 相同；也可以是带有 mod.json 的代码模组（其插件和文件会整体加入；导入较新版本即可更新）。也能识别 Atmosphere 结构的压缩包（atmosphere/contents/010093801237C000/romfs）。"
 
-#: fe.cpp:1255
+#: fe.cpp:1252
 msgid "Couldn't open that file"
 msgstr "无法打开该文件"
 
-#: fe.cpp:1259
+#: fe.cpp:1256
 msgid "That isn't a yuzu-style pipeline cache (vulkan.bin)"
 msgstr "这不是 yuzu 格式的管线缓存（vulkan.bin）"
 
-#: fe.cpp:1260
+#: fe.cpp:1257
 msgid "That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far"
 msgstr "该缓存是格式 %u：目前只能读取格式 5（yuzu，2021-2022）"
 
-#: fe.cpp:1264
+#: fe.cpp:1261
 msgid "Couldn't write to the vulkan_native folder"
 msgstr "无法写入 vulkan_native 文件夹"
 
-#: fe.cpp:1270
+#: fe.cpp:1267
 msgid "Cache imported: Native Vulkan builds its pipelines at the next start"
 msgstr "缓存已导入：原生 Vulkan 会在下次启动时构建这些管线"
 
-#: fe.cpp:1270
+#: fe.cpp:1267
 msgid "Couldn't copy the cache"
 msgstr "无法复制缓存"
 
-#: fe.cpp:1275
+#: fe.cpp:1272
 msgid "Shaders, CPU, memory, diagnostics and recommendations."
 msgstr "着色器、CPU、内存、诊断和推荐设置。"
 
-#: fe.cpp:1276
+#: fe.cpp:1273
 msgid "RECOMMENDED FOR THIS PC"
 msgstr "推荐给这台电脑的设置"
 
-#: fe.cpp:1280
+#: fe.cpp:1277
 msgid " Also: docked, shaders saved as you play, 60 FPS loading screens."
 msgstr " 另外：TV 模式，边玩边保存着色器，60 FPS 读取画面。"
 
-#: fe.cpp:1281
+#: fe.cpp:1278
 msgid " Also: docked, shaders built before playing, 60 FPS loading screens."
 msgstr " 另外：TV 模式，游玩前编译着色器，60 FPS 读取画面。"
 
-#: fe.cpp:1282
+#: fe.cpp:1279
 msgid "Apply the recommended settings"
 msgstr "应用推荐设置"
 
-#: fe.cpp:1282
+#: fe.cpp:1279
 msgid "Recommended settings applied"
 msgstr "已应用推荐设置"
 
-#: fe.cpp:1285
+#: fe.cpp:1282
 msgid "SHADERS"
 msgstr "着色器"
 
-#: fe.cpp:1286
+#: fe.cpp:1283
 msgid "Native Vulkan comes with the game's pipelines listed, and builds them in the background at start. You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only the list is used, the shaders always come from your game files."
 msgstr "原生 Vulkan 自带游戏管线的列表，并在启动时于后台构建。你可以添加自己的 yuzu 管线缓存（yuzu 着色器文件夹中《密特罗德 生存恐惧》的 vulkan.bin）：只会使用其中的列表，着色器始终来自你的游戏文件。"
 
-#: fe.cpp:1289
+#: fe.cpp:1286
 msgid "Import a yuzu pipeline cache (vulkan.bin)"
 msgstr "导入 yuzu 管线缓存（vulkan.bin）"
 
-#: fe.cpp:1290
+#: fe.cpp:1287
 msgid "Choose a yuzu pipeline cache (vulkan.bin)"
 msgstr "选择 yuzu 管线缓存（vulkan.bin）"
 
-#: fe.cpp:1290
+#: fe.cpp:1287
 msgid "Pipeline cache"
 msgstr "管线缓存"
 
-#: fe.cpp:1294
+#: fe.cpp:1291
 msgid "MEMORY"
 msgstr "内存"
 
-#: fe.cpp:1296
+#: fe.cpp:1293
 msgid "RECORDING (F7)"
 msgstr "录像（F7）"
 
-#: fe.cpp:1298
+#: fe.cpp:1295
 msgid "DIAGNOSTICS"
 msgstr "诊断"
 
-#: fe.cpp:1299
+#: fe.cpp:1296
 msgid "START-UP"
 msgstr "启动"
 
-#: fe.cpp:1301
+#: fe.cpp:1298
 msgid "Start the game directly (skip this screen)"
 msgstr "直接启动游戏（跳过此界面）"
 
-#: fe.cpp:1303
+#: fe.cpp:1300
 msgid "Hold Shift while starting the game to see this screen again."
 msgstr "启动游戏时按住 Shift 即可再次看到此界面。"
 
-#: fe.cpp:1305
+#: fe.cpp:1302
 msgid "Start the game with --launcher to see this screen again."
 msgstr "用 --launcher 启动游戏即可再次看到此界面。"
 
-#: fe.cpp:1307
+#: fe.cpp:1304
 msgid "FILES"
 msgstr "文件"
 
-#: fe.cpp:1309
+#: fe.cpp:1306
 msgid "Open the settings file in Notepad"
 msgstr "用记事本打开设置文件"
 
-#: fe.cpp:1311
+#: fe.cpp:1308
 msgid "Open the settings file in a text editor"
 msgstr "用文本编辑器打开设置文件"
 
-#: fe.cpp:1314
+#: fe.cpp:1311
 msgid "Open the setup log"
 msgstr "打开安装日志"
 
-#: fe.cpp:1315
+#: fe.cpp:1312
 msgid "Check game files and rebuild"
 msgstr "检查游戏文件并重新构建"
 
-#: fe.cpp:1319
+#: fe.cpp:1316
 msgid "Metroid Dread recompiled for PC. Metroid Dread is © Nintendo; this program contains none of its files and needs your own copy."
 msgstr "《密特罗德 生存恐惧》PC 重编译版。《密特罗德 生存恐惧》© Nintendo；本程序不包含其任何文件，需要你自己的游戏副本。"
 
-#: fe.cpp:1321
+#: fe.cpp:1318
 msgid "Project lead: this Metroid Dread PC version, its testing and its direction."
 msgstr "项目负责人：这个《密特罗德 生存恐惧》PC 版本、它的测试和方向。"
 
-#: fe.cpp:1322
+#: fe.cpp:1319
 msgid "AI pair programmer: runtime fixes and performance work, this front end and in-game menu, setup, the Linux build, testing and documentation."
 msgstr "AI 结对程序员：运行环境修复和性能优化、这个前端和游戏内菜单、安装程序、Linux 版本、测试和文档。"
 
-#: fe.cpp:1323
+#: fe.cpp:1320
 msgid "The static recompiler and runtime this build is made from (Apache-2.0). \"SwitchRecomp by MZ Labs\" credit and NOTICE kept."
 msgstr "构建本版本所用的静态重编译器和运行环境（Apache-2.0）。保留了“SwitchRecomp by MZ Labs”署名和 NOTICE。"
 
-#: fe.cpp:1324
+#: fe.cpp:1321
 msgid "Native Vulkan renderer: GPU front end, Maxwell to SPIR-V shader translation (GPL-3.0)."
 msgstr "原生 Vulkan 渲染器：GPU 前端，Maxwell 到 SPIR-V 的着色器转换（GPL-3.0）。"
 
-#: fe.cpp:1325
+#: fe.cpp:1322
 msgid "Button-icon mods: Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), downloaded from gamebanana.com when you choose them."
 msgstr "按键图标模组：Switch to XBOX Layout（Krydar）、Switch to PS4 Layout（Nova77）、Switch to PS5 Layout（xSeRosiSx），在你选择时从 gamebanana.com 下载。"
 
-#: fe.cpp:1326
+#: fe.cpp:1323
 msgid "The PlayStation button art in those icon mods."
 msgstr "这些图标模组中的 PlayStation 按键图案。"
 
-#: fe.cpp:1327
+#: fe.cpp:1324
 msgid "The program icon: Metroid icon created by Smashicons, flaticon.com/free-icons/metroid (Flaticon licence)."
 msgstr "程序图标：Metroid 图标由 Smashicons 制作，flaticon.com/free-icons/metroid（Flaticon 许可）。"
 
-#: fe.cpp:1328
+#: fe.cpp:1325
 msgid "Brazilian Portuguese fan translation (jumpmanclubbrasil.com.br), which you add under Display > Language: MrVtR (Vitor Ribeiro), translator, romhacker and proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader."
 msgstr "巴西葡萄牙语粉丝翻译（jumpmanclubbrasil.com.br），可在“显示 > 语言”中添加：MrVtR（Vitor Ribeiro），翻译、ROM 修改和校对；CaninosVermelhos（Philipe Rodrigues）、Davi Prado 和 hhgo cb，翻译；EsaanAlencar，校对。"
 
-#: fe.cpp:1329
+#: fe.cpp:1326
 msgid "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."
 msgstr "Randovania 种子所需的 2.1.0 可执行文件补丁定义，为本版本重新编译（GPL-3.0；github.com/randovania/open-dread-rando）。"
 
-#: fe.cpp:1330
+#: fe.cpp:1327
 msgid "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."
 msgstr "60 FPS 过场动画、21:9 超宽屏和其他 Dread 补丁（github.com/theboy181/switch-ptchtxt-mods）；21:9 由 Nikorasu081 委托制作。"
 
-#: fe.cpp:1331
+#: fe.cpp:1328
 msgid "This interface (MIT)."
 msgstr "本界面（MIT）。"
 
-#: fe.cpp:1332
+#: fe.cpp:1329
 msgid "Controller support (zlib licence)."
 msgstr "手柄支持（zlib 许可）。"
 
-#: fe.cpp:1333
+#: fe.cpp:1330
 msgid "Fast game-data decompression (zlib licence)."
 msgstr "快速解压游戏数据（zlib 许可）。"
 
-#: fe.cpp:1334
+#: fe.cpp:1331
 msgid "VP9 video playback (BSD)."
 msgstr "VP9 视频播放（BSD）。"
 
-#: fe.cpp:1335
+#: fe.cpp:1332
 msgid "H.264 video decoding (BSD)."
 msgstr "H.264 视频解码（BSD）。"
 
-#: fe.cpp:1336
+#: fe.cpp:1333
 msgid "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."
 msgstr "安装程序优先使用的附带编译器（Apache-2.0，附 LLVM 例外）。"
 
-#: fe.cpp:1337
+#: fe.cpp:1334
 msgid "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."
 msgstr "安装程序的备用 GCC 编译器，以及运行安装程序的 Python（GPL / 附运行时例外的 LGPL、ZPL、PSF）。"
 
-#: fe.cpp:1338
+#: fe.cpp:1335
 msgid "Public documentation of the Switch audio renderer and services, used as reference."
 msgstr "Switch 音频渲染器和服务的公开文档，用作参考。"
 
-#: fe.cpp:1341
+#: fe.cpp:1338
 msgid "LICENCES"
 msgstr "许可协议"
 
-#: fe.cpp:1341
+#: fe.cpp:1338
 msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
 msgstr "完整的许可协议文本在游戏旁边的 licenses 文件夹中。使用原生 Vulkan 渲染器构建时，运行环境采用 GPL-3.0；其源代码随发布版本公开。"
 
-#: fe.cpp:1342
+#: fe.cpp:1339
 msgid "Open the licenses folder"
 msgstr "打开 licenses 文件夹"
 
-#: fe.cpp:1368
+#: fe.cpp:1365
 msgid "Game version 2.1.0"
 msgstr "游戏版本 2.1.0"
 
-#: fe.cpp:1408 ov.cpp:668
+#: fe.cpp:1405 ov.cpp:665
 msgid "Select"
 msgstr "选择"
 
-#: fe.cpp:1408
+#: fe.cpp:1405
 msgid "Change"
 msgstr "更改"
 
-#: fe.cpp:1410
+#: fe.cpp:1407
 msgid "Page"
 msgstr "翻页"
 
-#: fe.cpp:1412 ov.cpp:670
+#: fe.cpp:1409 ov.cpp:667
 msgid "Scroll"
 msgstr "滚动"
 
-#: fe.cpp:1413
+#: fe.cpp:1410
 msgid "Play"
 msgstr "开始游戏"
 
-#: fe.cpp:1415
+#: fe.cpp:1412
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "方向键：移动   回车：选择   左 / 右：更改   Esc：返回   F11：全屏"
 
-#: fe.cpp:1444
+#: fe.cpp:1441
 msgid "Menu buttons reset to the defaults"
 msgstr "菜单按键已恢复默认"
 
-#: fe.cpp:1480
+#: fe.cpp:1477
 msgid "Port"
 msgstr "端口"
 
-#: fe.cpp:1480
+#: fe.cpp:1477
 msgid "Server address (ip:port)"
 msgstr "服务器地址（ip:端口）"
 
-#: fe.cpp:1480
+#: fe.cpp:1477
 msgid "Player name"
 msgstr "玩家名称"
 
-#: fe.cpp:1484 ov.cpp:864
+#: fe.cpp:1481 ov.cpp:861
 msgid "Type"
 msgstr "输入"
 
-#: fe.cpp:1484 ov.cpp:864
+#: fe.cpp:1481 ov.cpp:861
 msgid "Delete"
 msgstr "删除"
 
-#: fe.cpp:1484 ov.cpp:864
+#: fe.cpp:1481 ov.cpp:861
 msgid "Cursor"
 msgstr "光标"
 
-#: fe.cpp:1484 ov.cpp:867
+#: fe.cpp:1481 ov.cpp:864
 msgid "Symbols"
 msgstr "符号"
 
-#: fe.cpp:1484 ov.cpp:868
+#: fe.cpp:1481 ov.cpp:865
 msgid "Done"
 msgstr "完成"
 
-#: fe.cpp:1484 ov.cpp:868
+#: fe.cpp:1481 ov.cpp:865
 msgid "Leave"
 msgstr "离开"
 
-#: fe.cpp:1789 fe.cpp:1936
+#: fe.cpp:1786 fe.cpp:1933
 msgid "%s is reserved: pick another key"
 msgstr "%s 是保留按键：请选择其他按键"
 
-#: fe.cpp:1935
+#: fe.cpp:1932
 msgid "This key can't be used: pick another key"
 msgstr "这个按键不能使用：请选择其他按键"
 
@@ -2644,7 +2640,7 @@ msgstr "这个按键不能使用：请选择其他按键"
 msgid "HELP"
 msgstr "帮助"
 
-#: ov.cpp:115 ov.cpp:585
+#: ov.cpp:115 ov.cpp:582
 msgid "NEXT START"
 msgstr "下次启动"
 
@@ -2656,163 +2652,163 @@ msgstr "消息"
 msgid "AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."
 msgstr "AMD 显卡：OpenGL（以及 Vulkan 输出）在许多电脑上会在 AMD 驱动中崩溃。建议使用原生 Vulkan。"
 
-#: ov.cpp:587
+#: ov.cpp:584
 msgid "Restart the game now to use it"
 msgstr "立即重新启动游戏以使用"
 
-#: ov.cpp:588
+#: ov.cpp:585
 msgid "Progress since the last save is lost. Each seed plays on its own save files."
 msgstr "上次存档之后的进度会丢失。每个种子都使用自己的存档文件。"
 
-#: ov.cpp:589
+#: ov.cpp:586
 msgid "Playing without a Randovania seed (normal save files)."
 msgstr "未使用 Randovania 种子（普通存档文件）。"
 
-#: ov.cpp:589
+#: ov.cpp:586
 msgid "Playing seed %s on its own save files."
 msgstr "正在使用种子 %s，使用其自己的存档文件。"
 
-#: ov.cpp:592
+#: ov.cpp:589
 msgid "SCAN"
 msgstr "扫描"
 
-#: ov.cpp:594
+#: ov.cpp:591
 msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
 msgstr "“扫描”会把 amiibo 放到读取器上；游戏要求 amiibo 时会读取它。"
 
-#: ov.cpp:595
+#: ov.cpp:592
 msgid "Put amiibo dumps (.bin) in %s"
 msgstr "请将 amiibo 转储文件（.bin）放到 %s"
 
-#: ov.cpp:596
+#: ov.cpp:593
 msgid "STARTUP"
 msgstr "启动"
 
-#: ov.cpp:597
+#: ov.cpp:594
 msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
 msgstr "下次启动会直接进入游戏。关闭此项即可再次看到“开始游戏”界面（更新、重新构建、全部设置）。"
 
-#: ov.cpp:598
+#: ov.cpp:595
 msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
 msgstr "下次启动会打开“开始游戏”界面（更新、重新构建、全部设置）。"
 
-#: ov.cpp:605
+#: ov.cpp:602
 msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
 msgstr "开启：按一下会保持按住该按键，再按一下松开。打开菜单时会自动松开。"
 
-#: ov.cpp:607
+#: ov.cpp:604
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "开启：按住时会反复按下该按键，用于要求快速连按的提示。菜单打开时停止连发。"
 
-#: ov.cpp:609
+#: ov.cpp:606
 msgid "MOUSE"
 msgstr "鼠标"
 
-#: ov.cpp:610
+#: ov.cpp:607
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
 msgstr "手柄按键、键盘按键、鼠标按键和菜单操作在“开始游戏”界面的“操作”页面中设置。"
 
-#: ov.cpp:615
+#: ov.cpp:612
 msgid "CHEAT FILES"
 msgstr "金手指文件"
 
-#: ov.cpp:619
+#: ov.cpp:616
 msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
 msgstr "还没有金手指。请在“开始游戏”界面的“金手指”页面添加金手指文件（Atmosphere 或 Yuzu 的 .txt）。"
 
-#: ov.cpp:620
+#: ov.cpp:617
 msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
 msgstr "金手指立即生效。金手指文件在“开始游戏”界面的“金手指”页面添加。"
 
-#: ov.cpp:622
+#: ov.cpp:619
 msgid "KEYS"
 msgstr "按键"
 
-#: ov.cpp:623
+#: ov.cpp:620
 msgid "F3 (F8: full resolution PNG)"
 msgstr "F3（F8：全分辨率 PNG）"
 
-#: ov.cpp:624
+#: ov.cpp:621
 msgid "Fast forward (if on)"
 msgstr "快进（如已开启）"
 
-#: ov.cpp:624
+#: ov.cpp:621
 msgid "Tab, or L3 + R3"
 msgstr "Tab，或 L3 + R3"
 
-#: ov.cpp:624
+#: ov.cpp:621
 msgid "Menu / quit"
 msgstr "菜单 / 退出"
 
-#: ov.cpp:624
+#: ov.cpp:621
 msgid "Esc (quit: QUIT below)"
 msgstr "Esc（退出：下方的“退出游戏”）"
 
-#: ov.cpp:624
+#: ov.cpp:621
 msgid "Move / aim"
 msgstr "移动 / 瞄准"
 
-#: ov.cpp:626
+#: ov.cpp:623
 msgid "Controller"
 msgstr "手柄"
 
-#: ov.cpp:626
+#: ov.cpp:623
 msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
 msgstr "上 / 下选择行，左 / 右更改数值，ZL / ZR 翻页，L / R 切换标签，+ 返回游戏"
 
-#: ov.cpp:628
+#: ov.cpp:625
 msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL2. Full credits on the Play screen."
 msgstr "《密特罗德 生存恐惧》PC 重编译版。SwitchRecomp by MZ Labs；原生 Vulkan 来自 ScarletNX；60 FPS 过场动画来自 theboy181；Dear ImGui；SDL2。完整的制作人员名单在“开始游戏”界面。"
 
-#: ov.cpp:644 ov.cpp:645
+#: ov.cpp:641 ov.cpp:642
 msgid "MENU"
 msgstr "菜单"
 
-#: ov.cpp:663
+#: ov.cpp:660
 msgid "RETURN TO GAME"
 msgstr "返回游戏"
 
-#: ov.cpp:665
+#: ov.cpp:662
 msgid "QUIT: SURE?"
 msgstr "确定退出？"
 
-#: ov.cpp:665
+#: ov.cpp:662
 msgid "QUIT GAME"
 msgstr "退出游戏"
 
-#: ov.cpp:668
+#: ov.cpp:665
 msgid "Return to game"
 msgstr "返回游戏"
 
-#: ov.cpp:668
+#: ov.cpp:665
 msgid "Page / tab"
 msgstr "翻页 / 标签"
 
-#: ov.cpp:673
+#: ov.cpp:670
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game"
 msgstr "方向键、回车、左 / 右、PgUp / PgDn 切换标签，Tab 切换分区，Esc 返回游戏"
 
-#: ov.cpp:673
+#: ov.cpp:670
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
 msgstr "方向键、回车、左 / 右、PgUp / PgDn 切换标签，Esc 返回游戏"
 
-#: ov.cpp:687
+#: ov.cpp:684
 msgid "Keep these display settings?"
 msgstr "保留这些显示设置吗？"
 
-#: ov.cpp:688
+#: ov.cpp:685
 msgid "They change back in %d s unless you keep them."
 msgstr "如果不保留，它们将在 %d 秒后恢复。"
 
-#: ov.cpp:690
+#: ov.cpp:687
 msgid "KEEP"
 msgstr "保留"
 
-#: ov.cpp:692
+#: ov.cpp:689
 msgid "REVERT"
 msgstr "恢复"
 
-#: ov.cpp:863
+#: ov.cpp:860
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "用键盘输入。   左 / 右：光标   回车：完成   Esc：关闭   鼠标：点击按键"
 

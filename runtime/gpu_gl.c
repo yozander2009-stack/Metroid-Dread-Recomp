@@ -1868,6 +1868,39 @@ static int sd_trace(void){ static int on=-1, f0, f1; extern int g_frames; if(on<
 /* where AO goes into Dread's frame (SWR_AO_POINT, tests): 0 ambient light (default), 1 the scene before the effects,
    2 the scene point after the effects (old) */
 static int ao_point(void){ static int v=-1; if(v<0){ const char* e=getenv("SWR_AO_POINT"); v= !e? 0 : !strcmp(e,"opaque")? 1 : !strcmp(e,"scene")? 2 : 0; } return v; }
+/* ---- HDR output with OpenGL (vk_present.inc presents an FP16 scRGB swapchain; backend_gl_hdr says so): which pixels
+   are the game's 3D picture, as the native Vulkan renderer finds them (snxvk hdr.c, "SWR HDR: which pixels"): the
+   presented image is copied (g_hd.pre) right after the draw that composites the float 3D picture into an 8-bit target,
+   before anything else draws into it, and the final pass (screen_quad) expands only pixels the copy and the presented
+   image agree on: the HUD, menus and text drawn after the composite stay at paper white. A frame without a lighting
+   pass (the G-buffer read into a float target) is not expanded at all (title, file select, Game Over) */
+#ifdef _WIN32
+extern int backend_gl_hdr(float* paper, float* peak);   /* vk_present.inc */
+#else
+static int backend_gl_hdr(float* paper, float* peak){ (void)paper; (void)peak; return 0; }   /* HDR output is Windows-only */
+#endif
+static struct { int on, flags, lit, cap_pending, pre_ok, measure_failed; u64 cap; GLuint pre, pre_src; u32 pre_w, pre_h; GLenum pre_fmt; } g_hd;
+static int hd_rgba8(GLenum f){ return f==GL_RGBA8 || f==GL_SRGB8_ALPHA8; }
+static void hdg_read(Tex* t){ if(!g_hd.on) return; g_hd.flags|=2|(t->f.ifmt==GL_R11F_G11F_B10F? 1 : 0)|(hd_rgba8(t->f.ifmt)? 4 : 0); }
+static void hdg_copy(Tex* t){   /* the presented target as composited: into g_hd.pre (same format and size) */
+  u32 w=(u32)RW(t), h=(u32)RH(t);
+  if(!g_hd.pre || g_hd.pre_w!=w || g_hd.pre_h!=h || g_hd.pre_fmt!=t->f.ifmt){
+    if(g_hd.pre) glDeleteTextures(1,&g_hd.pre);
+    glGenTextures(1,&g_hd.pre); glBindTexture(GL_TEXTURE_2D,g_hd.pre); glTexStorage2D(GL_TEXTURE_2D,1,t->f.ifmt,(GLsizei)w,(GLsizei)h);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D,0x8A48,0x8A4A);   /* TEXTURE_SRGB_DECODE = SKIP_DECODE, as the final pass reads the shown one */
+    g_hd.pre_w=w; g_hd.pre_h=h; g_hd.pre_fmt=t->f.ifmt; state_dirty(); }
+  glCopyImageSubData(t->id,GL_TEXTURE_2D,0,0,0,0,g_hd.pre,GL_TEXTURE_2D,0,0,0,0,(GLsizei)w,(GLsizei)h,1);
+  g_hd.pre_src=t->id; g_hd.pre_ok=1; }
+/* r3d_draw_gl, after the draw's textures are bound and before it is made */
+static void hdg_draw(void){
+  if(!g_hd.on) return;
+  if(g_hd.cap_pending){ g_hd.cap_pending=0; Tex* c=tex_find_rt(g_hd.cap); if(c && c->target==GL_TEXTURE_2D) hdg_copy(c); }
+  Tex* rt0= g_nrt? g_rt[0] : NULL;
+  if(rt0){
+    if((g_hd.flags&4) && rt0->f.ifmt==GL_R11F_G11F_B10F) g_hd.lit=1;   /* lighting: the G-buffer read into a float target */
+    if((g_hd.flags&1) && hd_rgba8(rt0->f.ifmt) && rt0->target==GL_TEXTURE_2D){ g_hd.cap=rt0->gva; g_hd.cap_pending=1; g_hd.pre_ok=0; } }
+  g_hd.flags=0; }
 static void dlg_read(Tex* t){
   if(!dlg_on() || !t->is_rt) return;
   g_dlg_rc++;
@@ -2668,7 +2701,7 @@ static void bind_textures(GpuChannel* ch, int stage, Sh* s){
     /* the shader's sampler type wins */
     GLenum want= st->type==2? GL_TEXTURE_3D : st->type==3? (st->array? GL_TEXTURE_CUBE_MAP_ARRAY : GL_TEXTURE_CUBE_MAP) : st->array? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
     tids[i]=0;
-    if(t && t->target==want && !(want==GL_TEXTURE_3D && t->zero3d && !t->is_rt)){ if(t->is_rt) dlg_read(t); GLuint use=t->id;
+    if(t && t->target==want && !(want==GL_TEXTURE_3D && t->zero3d && !t->is_rt)){ if(t->is_rt){ dlg_read(t); hdg_read(t); } GLuint use=t->id;
       if(want==GL_TEXTURE_2D && downsample_read(t,st)){ GLuint pf=rt_prefiltered(t); if(pf) use=pf; }
       else if(want==GL_TEXTURE_2D && bloom_off_read(t,st)){ GLuint z=null_tex(GL_TEXTURE_2D); if(z) use=z; }
       else if(want==GL_TEXTURE_2D){ u32 uw, uh; if(upsample_read(t,st,&uw,&uh)){ GLuint u=rt_upsampled(t,uw,uh); if(u) use=u; } }
@@ -3115,6 +3148,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
     if(g_sep>0){ glUseProgram(0); p_bpp(g_pipe); g_pipe_on=1; p_ups(g_pipe,0x00000001,vpp); g_pipe_vs=vpp; p_ups(g_pipe,0x00000002,atp); g_pipe_fs=atp; }
     else glUseProgram(p->p);
     state_dirty(); apply_state(ch); mb_reset(); TM(TM_TEX,(bind_textures(ch,0,vs), bind_textures(ch,4,fs))); g_up_drawn=0; }
+  hdg_draw();
   dlg_draw();
   if(dlg_ao() && g_nrt>=5 && g_rt[0] && g_rt[2] && g_rt[4] && g_rt[2]->f.ifmt==GL_RGBA8 && g_rt[4]->f.ifmt==GL_R11F_G11F_B10F
      && g_rt[2]->w==g_rt[0]->w && g_rt[2]->h==g_rt[0]->h && g_rt[4]->w==g_rt[0]->w && g_rt[0]->w>=640) g_ao_nrm=g_rt[2]->gva;   /* a G-buffer draw */
@@ -3636,6 +3670,21 @@ static int pic_flash_gl(const float* xf){
   glBindImageTexture(0,0,0,GL_FALSE,0,GL_READ_WRITE,GL_RGBA32F);
   glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,g_fd_tex); glBindSampler(1,0); glActiveTexture(GL_TEXTURE0);
   return 1; }
+static int hd_measure(const float* xf){
+  if(!g_fd_prog && !g_fd_failed){ char err[1024]; err[0]=0; GLuint cs=compile(GL_COMPUTE_SHADER,FD_CS,err,sizeof err); g_fd_prog= cs? link2(cs,0,0) : 0;
+    if(!g_fd_prog){ g_fd_failed=1; LOG("picture: flash damping's compute program failed (no damping): %s\n",err); }
+    else { g_fd_xf=glGetUniformLocation(g_fd_prog,"xf"); g_fd_fr=glGetUniformLocation(g_fd_prog,"fr");
+      glActiveTexture(GL_TEXTURE1); glGenTextures(1,&g_fd_tex); glBindTexture(GL_TEXTURE_2D,g_fd_tex); glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA32F,1,1);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST); glActiveTexture(GL_TEXTURE0); } }
+  if(!g_fd_prog) return 0;
+  static const float fr[4]={1e9f,1.0f,1e9f,0};   /* measured, gain 1: flash damping's own state is left alone */
+  glUseProgram(g_fd_prog); glUniform4fv(g_fd_xf,1,xf); glUniform4fv(g_fd_fr,1,fr);
+  glBindImageTexture(0,g_fd_tex,0,GL_FALSE,0,GL_READ_WRITE,GL_RGBA32F);
+  glDispatchCompute(1,1,1);
+  glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+  glBindImageTexture(0,0,0,GL_FALSE,0,GL_READ_WRITE,GL_RGBA32F);
+  glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,g_fd_tex); glBindSampler(1,0); glActiveTexture(GL_TEXTURE0);
+  return 1; }
 /* the final pass with the picture step: DOWN_FS with the step spliced in (its uniforms and PIC_GLSL after the header,
    the call before the output). DOWN_FS itself stays as it was, so with every row off the final pass is the same
    program, byte for byte: a different program text, even with the step skipped, compiles differently on some
@@ -3646,6 +3695,26 @@ static char* down_fs_pic(void){ static const char* head="uniform vec4 px;\n";
   char* s=malloc(strlen(DOWN_FS)+strlen(add)+strlen(call)+1); if(!s) return NULL;
   size_t n=(size_t)(a-DOWN_FS); memcpy(s,DOWN_FS,n); s[n]=0; strcat(s,add); strncat(s,a,(size_t)(b-a)); strcat(s,call); strcat(s,b); return s; }
 static GLuint g_pic_prog; static GLint g_pic_loc[3]={-1,-1,-1}; static int g_pic_failed;
+/* HDR output (OpenGL): the final pass with the picture step and then the expansion of the 3D picture; its output stays in
+   the display encoding (values above 1 where expanded), vk_present.inc's resolve turns it into scRGB. hd0 = (peak /
+   paper, knee, 0, 0), hd1 = (amount, compare with unit 2 (g_hd.pre), fade out on bright pictures (unit 1's mean), 0) */
+static char* down_fs_hdr(void){ char* pic=down_fs_pic(); if(!pic) return NULL;
+  static const char* head="uniform vec4 pic;";
+  static const char* add=" uniform vec4 hd0; uniform vec4 hd1; layout(binding=2) uniform sampler2D hpre;";
+  static const char* call=
+    " { vec3 l=pow(clamp(c,0.0,1.0),vec3(2.2)); float sc=hd1.x;\n"
+    "  if(hd1.y>0.5){ ivec2 sz=textureSize(t,0), q=ivec2(uv*vec2(sz)-0.5); float dm=0.0;\n"
+    "   for(int j=0;j<2;j++) for(int i=0;i<2;i++){ ivec2 k=clamp(q+ivec2(i,j),ivec2(0),sz-1); vec3 d=abs(texelFetch(t,k,0).rgb-texelFetch(hpre,k,0).rgb); dm=max(dm,max(d.r,max(d.g,d.b))); }\n"
+    "   sc*=1.0-smoothstep(0.5/255.0,2.5/255.0,dm); }\n"
+    "  if(hd1.z>0.5) sc*=1.0-smoothstep(0.25,0.5,texelFetch(fd,ivec2(0),0).b);\n"
+    "  float y=max(l.r,max(l.g,l.b)), r=1.0+(max(hd0.x,1.0)-1.0)*clamp(sc,0.0,1.0), k=clamp(hd0.y,0.0,0.99), tt=clamp((y-k)/(1.0-k),0.0,1.0), f=y+(r-1.0)*tt*tt;\n"
+    "  c=pow(l*(y>1e-5? f/y : 1.0),vec3(1.0/2.2)); }\n";
+  const char* a=strstr(pic,head); const char* b=strstr(pic," o=vec4(c,1.0); }"); if(!a || !b || b<a){ free(pic); return NULL; } a+=strlen(head);
+  char* r=malloc(strlen(pic)+strlen(add)+strlen(call)+1); if(!r){ free(pic); return NULL; }
+  size_t n=(size_t)(a-pic); memcpy(r,pic,n); r[n]=0; strcat(r,add); strncat(r,a,(size_t)(b-a)); strcat(r,call); strcat(r,b); free(pic); return r; }
+static GLuint g_hdr_prog; static GLint g_hdr_loc[5]={-1,-1,-1,-1,-1}; static int g_hdr_failed;
+/* the picture's mean luminance only (FD_CS with no damping), for the fade out on bright pictures */
+static int hd_measure(const float* xf);
 /* the final pass's program for this frame and its xf and px uniform locations; g_down_prog with every row off. Called
    with g_down_prog in use and the texture shown on unit 0. xf = the part of the texture shown */
 static const GLint* pic_gl(const float* xf){ static GLint down[2]; float p[4]; down[0]=g_down_xf; down[1]=g_down_px;
@@ -3657,6 +3726,27 @@ static const GLint* pic_gl(const float* xf){ static GLint down[2]; float p[4]; d
     else { g_pic_loc[0]=glGetUniformLocation(g_pic_prog,"xf"); g_pic_loc[1]=glGetUniformLocation(g_pic_prog,"px"); g_pic_loc[2]=glGetUniformLocation(g_pic_prog,"pic"); } }
   if(!g_pic_prog) return down;
   if(p[3]>0.0f && !pic_flash_gl(xf)) p[3]=0.0f; glUseProgram(g_pic_prog); glUniform4fv(g_pic_loc[2],1,p); return g_pic_loc; }
+/* HDR output: the final pass's program for this frame (screen_quad, with the shown texture on unit 0); its xf and px
+   locations, or NULL to use the SDR pass. scene: 0 nothing expanded, 1 compare with g_hd.pre, 2 the whole picture */
+static int g_hd_scene;
+static const GLint* hdr_gl(const float* xf){
+  float paper, peak; if(!backend_gl_hdr(&paper,&peak) || g_hdr_failed) return NULL;
+  if(!g_hdr_prog){ char err[1024]; err[0]=0; char* fs=down_fs_hdr();
+    GLuint a= fs? compile(GL_VERTEX_SHADER,BLIT_VS,err,sizeof err) : 0, b= a? compile(GL_FRAGMENT_SHADER,fs,err,sizeof err) : 0; free(fs);
+    g_hdr_prog= a&&b? link2(a,b,0) : 0;
+    if(!g_hdr_prog){ g_hdr_failed=1; LOG("HDR output: the final pass failed to build (the picture is not expanded): %s\n",err); return NULL; }
+    g_hdr_loc[0]=glGetUniformLocation(g_hdr_prog,"xf"); g_hdr_loc[1]=glGetUniformLocation(g_hdr_prog,"px"); g_hdr_loc[2]=glGetUniformLocation(g_hdr_prog,"pic");
+    g_hdr_loc[3]=glGetUniformLocation(g_hdr_prog,"hd0"); g_hdr_loc[4]=glGetUniformLocation(g_hdr_prog,"hd1"); }
+  float p[4]; if(!swr_pic(p)) memset(p,0,sizeof p);
+  int measured= p[3]>0.0f? pic_flash_gl(xf) : hd_measure(xf);
+  if(p[3]>0.0f && !measured) p[3]=0.0f;
+  extern int ov_is_open(void);
+  static float knee=-1; if(knee<0){ const char* e=getenv("SWR_HDR_KNEE"); knee= e? (float)atof(e) : 0.75f; if(knee<0 || knee>0.95f) knee=0.75f; }
+  float hd0[4]={ peak/(paper>1? paper : 1), knee, 0, 0 };
+  float hd1[4]={ g_hd_scene && !ov_is_open()? 1.0f : 0.0f, g_hd_scene==1? 1.0f : 0.0f, measured? 1.0f : 0.0f, 0 };
+  if(g_hd_scene==1){ glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D,g_hd.pre); glBindSampler(2,0); glActiveTexture(GL_TEXTURE0); }
+  glUseProgram(g_hdr_prog); glUniform4fv(g_hdr_loc[2],1,p); glUniform4fv(g_hdr_loc[3],1,hd0); glUniform4fv(g_hdr_loc[4],1,hd1);
+  return g_hdr_loc; }
 /* blit a texture to the window, 16:9 letterboxed. xf = uv transform (crop/flip) */
 static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("ours: final pass (scale, FXAA, sharpen)");
   int ww,wh; backend_window_size(&ww,&wh);
@@ -3671,7 +3761,7 @@ static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("o
   glUseProgram(g_down_prog? g_down_prog : g_blit_prog); g_pipe_on=0; glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,tex); glBindSampler(0,0);
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
   { static const GLint idm[4]={GL_RED,GL_GREEN,GL_BLUE,GL_ALPHA}; glTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_SWIZZLE_RGBA,idm); }
-  if(g_down_prog){ const GLint* loc=pic_gl(xf); glUniform4fv(loc[0],1,xf); float pxv[4]={ fabsf_(xf[2])/(float)(dw>0? dw : 1), fabsf_(xf[3])/(float)(dh>0? dh : 1), g_opt_aa? 1.0f : 0.0f, swr_sharp()>0? (float)swr_sharp()/100.0f : 0.0f }; glUniform4fv(loc[1],1,pxv); }
+  if(g_down_prog){ const GLint* loc=hdr_gl(xf); if(!loc) loc=pic_gl(xf); glUniform4fv(loc[0],1,xf); float pxv[4]={ fabsf_(xf[2])/(float)(dw>0? dw : 1), fabsf_(xf[3])/(float)(dh>0? dh : 1), g_opt_aa? 1.0f : 0.0f, swr_sharp()>0? (float)swr_sharp()/100.0f : 0.0f }; glUniform4fv(loc[1],1,pxv); }
   else { static GLint xl=-2; static GLuint xp; if(xl==-2 || xp!=g_blit_prog){ xl=glGetUniformLocation(g_blit_prog,"xf"); xp=g_blit_prog; } glUniform4fv(xl,1,xf); }
   glBindVertexArray(g_scratch_vao); glDrawArrays(GL_TRIANGLE_STRIP,0,4); gp_mark("present (swap and waits)");
   { /* test only: SWR_TEST_BACKBUFFER=frame,frame,...:prefix writes the window's back buffer (what goes on screen,
@@ -3829,7 +3919,15 @@ static void blit_to_screen(GLuint tex, int flip, int tw, int th){ state_dirty();
   if(g_vi_transform&1){ float x=u0; u0=u1; u1=x; }   /* FLIP_H */
   float xf[4]; if(flip){ xf[0]=u0; xf[1]=v1; xf[2]=u1-u0; xf[3]=v0-v1; } else { xf[0]=u0; xf[1]=1-v1; xf[2]=u1-u0; xf[3]=v1-v0; }
   if(lsfg_frame(tex,xf,tw,th)) return;
-  screen_quad(tex,xf,tw,th); screen_swap();
+  { /* HDR output: this frame's 3D picture (hdg_draw) */
+    g_hd_scene=0;
+    if(g_hd.on && g_hd.lit){
+      if(g_hd.cap_pending){ Tex* c=tex_find_rt(g_hd.cap); if(c && c->id==tex) g_hd_scene=2; }   /* the composite was its last draw */
+      else if(g_hd.pre_ok && g_hd.pre_src==tex) g_hd_scene=1; }
+    { static int logged=-1; int now=g_hd_scene!=0; if(g_hd.on && now!=logged){ logged=now;
+        LOG("HDR: %s\n",now? "a 3D frame: its picture expanded, the HUD and menus kept at paper white" : "no 3D picture (menus, title, text): nothing expanded"); } }
+    g_hd.on=backend_gl_hdr(NULL,NULL); g_hd.lit=0; g_hd.cap_pending=0; g_hd.flags=0; }
+  screen_quad(tex,xf,tw,th); screen_swap(); g_hd.pre_ok=0;
   g_last_present_tex=tex; g_last_flip=flip; g_last_w=tw; g_last_h=th;
 }
 
@@ -4583,3 +4681,34 @@ void gpu_gl_dispatch(GpuChannel* ch, const u32* q, u64 code){
     /* fresh SSBOs for the next dispatch so it doesn't wait on these */
     for(int i=0;i<p->si.ngbuf && i<16;i++) if((p->si.gbuf_wmask>>i)&1){ glDeleteBuffers(1,&sb[i]); sb[i]=0; } }
   glUseProgram(0); state_dirty(); }
+
+/* HDR output with OpenGL (vk_present.inc vkp_swap, on the GL thread): the picture in the display encoding (src, values
+   above 1 where expanded; the overlays drawn over it) into the shared image dst_fbo as scRGB: linear light by gamma 2.2,
+   paper white = paper nits (scRGB 1.0 = 80 nits). Row for row: the swap's blit flips it.
+   SWR_TEST_HDR_DUMP=N[,N...]:prefix (tests): the scRGB image of frames N to <prefix><N>.raw (16-byte header: width,
+   height, 3 = RGBA32F scRGB, paper nits; rows top first), as snxvk hdr.c writes it */
+static const char* HDR_RESOLVE_FS="#version 430 core\nin vec2 uv; out vec4 o; layout(binding=0) uniform sampler2D t; uniform vec4 hr;\n"
+  "void main(){ vec3 e=max(texelFetch(t,ivec2(gl_FragCoord.xy),0).rgb,vec3(0.0)); o=vec4(pow(e,vec3(2.2))*hr.x,1.0); }";
+void gpu_gl_hdr_resolve(unsigned src, unsigned dst_fbo, int w, int h, float paper){
+  static GLuint prog; static GLint loc=-1; static int failed;
+  if(!prog && !failed){ char err[1024]; err[0]=0; GLuint a=compile(GL_VERTEX_SHADER,BLIT_VS,err,sizeof err), b= a? compile(GL_FRAGMENT_SHADER,HDR_RESOLVE_FS,err,sizeof err) : 0;
+    prog= a&&b? link2(a,b,0) : 0; if(!prog){ failed=1; LOG("HDR output: the scRGB pass failed to build: %s\n",err); } else loc=glGetUniformLocation(prog,"hr"); }
+  if(!prog) return;
+  g_hd.on=1;
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER,dst_fbo); glDisable(GL_SCISSOR_TEST); glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+  glDisable(GL_STENCIL_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glColorMaski(0,1,1,1,1); glViewport(0,0,w,h);
+  glUseProgram(prog); { float hr[4]={ paper/80.0f, 0, 0, 0 }; glUniform4fv(loc,1,hr); }
+  glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,src); glBindSampler(0,0);
+  glBindVertexArray(g_scratch_vao); glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+  { static int cfg; static char pre[512]; static int at[16], n; extern int g_frames;
+    if(!cfg){ cfg=1; const char* e=getenv("SWR_TEST_HDR_DUMP"); const char* c= e? strchr(e,':') : NULL;
+      if(c){ for(const char* q=e; q<c && n<16;){ at[n++]=atoi(q); while(q<c && *q!=',') q++; if(*q==',') q++; } snprintf(pre,sizeof pre,"%s",c+1); } }
+    for(int i=0;i<n;i++) if(at[i]==g_frames){ at[i]=-1;
+      float* px=malloc((size_t)w*h*16);
+      if(px){ glBindFramebuffer(GL_READ_FRAMEBUFFER,dst_fbo); glReadBuffer(GL_COLOR_ATTACHMENT0); glPixelStorei(GL_PACK_ALIGNMENT,4);
+        glReadPixels(0,0,w,h,GL_RGBA,GL_FLOAT,px);
+        char fn[600]; snprintf(fn,sizeof fn,"%s%d.raw",pre,g_frames); FILE* f=fopen(fn,"wb");
+        if(f){ u32 hd[4]={(u32)w,(u32)h,3,(u32)(paper+0.5f)}; fwrite(hd,4,4,f); for(int y=h-1;y>=0;y--) fwrite(px+(size_t)y*w*4,16,(size_t)w,f); fclose(f);
+          LOG("HDR test dump %s (%dx%d, scRGB float)\n",fn,w,h); }
+        free(px); } } }
+  glBindFramebuffer(GL_FRAMEBUFFER,0); state_dirty(); }

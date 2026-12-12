@@ -13,6 +13,7 @@
 
 static HWND g_hwnd; static HDC g_hdc; static HGLRC g_ctx, g_wctx;
 static volatile int g_app_active=1;   /* WM_ACTIVATEAPP: the in-game menu takes the controller only while the window is active */
+static int vkp_hdr_check(void);   /* vk_present.inc: hdr=1 with OpenGL -> Vulkan presentation */
 static HWND g_glwnd; static int g_want_vk;   /* renderer=vulkan: GL renders on the hidden g_glwnd, Vulkan presents on g_hwnd */
 static volatile int g_ww=1280, g_wh=720; static u64 keys_held,keys_tapped;static int test_tap_sample; static int g_fullscreen=0, g_want_fs=1;
 static WINDOWPLACEMENT g_wp={sizeof(WINDOWPLACEMENT)};
@@ -469,6 +470,8 @@ static void win_thread(void* arg){
     if(!g_want_fs && g_fullscreen) set_fullscreen(0); }
   /* a window with a GL pixel format can't take a Vulkan swapchain reliably: with renderer=vulkan the GL
      context lives on a hidden window and the visible one is left to Vulkan */
+  { extern int g_snxvk_want;   /* HDR output with OpenGL presents through Vulkan (vk_present.inc) */
+    if(!g_snxvk_want && vkp_hdr_check() && !g_want_vk){ g_want_vk=1; LOG("renderer: OpenGL, shown through Vulkan for HDR output\n"); } }
   if(g_want_vk){ WNDCLASSA gc={0}; gc.style=CS_OWNDC; gc.lpfnWndProc=DefWindowProcA; gc.hInstance=hi; gc.lpszClassName="MetroidDreadGL"; gc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);   /* own class: its size must not reach wndproc */
     RegisterClassA(&gc); { int gx=0, gy=0; test_window_at(&gx,&gy); g_glwnd=CreateWindowA("MetroidDreadGL","Metroid Dread GL",WS_POPUP,gx,gy,64,64,NULL,NULL,hi,NULL); } }
   g_hdc=GetDC(g_glwnd? g_glwnd : g_hwnd);

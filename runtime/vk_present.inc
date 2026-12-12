@@ -7,7 +7,13 @@
    tells GL when the image may be drawn into again. GPU-side waits only: the CPU never blocks on GL.
 
    No Vulkan SDK headers: the few types used are declared here and vulkan-1.dll (installed by the
-   GPU driver) is loaded at runtime. If anything is missing the game falls back to OpenGL output. */
+   GPU driver) is loaded at runtime. If anything is missing the game falls back to OpenGL output.
+
+   HDR output ([Graphics] hdr=1 with OpenGL: this presentation is then used for renderer=opengl too, when Windows HDR is
+   on for the window's display): the swapchain is FP16 scRGB and the two shared images RGBA16F. "Framebuffer 0" is then
+   an RGBA16F image of our own (vkp.itex) that holds the picture in the display encoding, with values above 1 where the
+   game's 3D picture was expanded (gpu_gl.c screen_quad); the overlays (menu, prompt, FPS counter) draw over it as
+   usual. At the swap gpu_gl_hdr_resolve turns it into scRGB (gamma 2.2, paper white) in the shared image. */
 
 /* the backend doesn't include the GL headers: the few GL types and enums used here */
 typedef unsigned int GLenum, GLuint; typedef int GLint, GLsizei; typedef unsigned long long GLuint64; typedef unsigned char GLubyte;
@@ -126,8 +132,11 @@ typedef void (APIENTRY *PFN_GLGUB)(GLenum,GLuint,GLubyte*);
 typedef void (APIENTRY *PFN_GLGEN)(GLsizei,GLuint*); typedef void (APIENTRY *PFN_GLDEL)(GLsizei,const GLuint*);
 typedef void (APIENTRY *PFN_GLBIND)(GLenum,GLuint); typedef void (APIENTRY *PFN_GLFBT)(GLenum,GLenum,GLenum,GLuint,GLint);
 typedef GLenum (APIENTRY *PFN_GLCFS)(GLenum); typedef GLenum (APIENTRY *PFN_GLERR)(void); typedef void (APIENTRY *PFN_GLV)(void); typedef void (APIENTRY *PFN_GLGI)(GLenum,GLint*);
+typedef void (APIENTRY *PFN_GLTS2)(GLenum,GLsizei,GLenum,GLsizei,GLsizei);
 static struct { PFN_GLCMO cmo; PFN_GLMOPI mopi; PFN_GLIMW imw; PFN_GLTSM2 tsm2; PFN_GLGS gs; PFN_GLISW isw; PFN_GLSS sig, wait; PFN_GLDMO dmo; PFN_GLDS ds; PFN_GLGUB gub;
-  PFN_GLGEN gentex, genfb; PFN_GLDEL deltex, delfb; PFN_GLBIND bindtex, bindfb; PFN_GLFBT fbtex; PFN_GLCFS cfs; PFN_GLV flush, finish; PFN_GLGI geti; PFN_GLERR err; } gx;
+  PFN_GLGEN gentex, genfb; PFN_GLDEL deltex, delfb; PFN_GLBIND bindtex, bindfb; PFN_GLFBT fbtex; PFN_GLCFS cfs; PFN_GLV flush, finish; PFN_GLGI geti; PFN_GLERR err;
+  PFN_GLTS2 ts2; } gx;
+#define GL_RGBA16F_ 0x881A
 #define GL_HANDLE_OPAQUE_WIN32 (g_vkp_kmt? 0x9588 : 0x9587)
 #define GL_DEDICATED_MEMORY 0x9581
 #define GL_LAYOUT_GENERAL_ 0x958D
@@ -142,6 +151,10 @@ static struct {
   VkImage img[VKP_IMAGES]; VkDeviceMemory mem[VKP_IMAGES]; VkSemaphore ready[VKP_IMAGES], done[VKP_IMAGES];   /* shared with GL */
   GLuint gmem[VKP_IMAGES], gtex[VKP_IMAGES], gfbo[VKP_IMAGES], gready[VKP_IMAGES], gdone[VKP_IMAGES]; int pending[VKP_IMAGES]; int cur;
   int fallback_window;                   /* Vulkan failed after the hidden GL window was made: GL renders to the real window */
+  int hdr_want, hdr;                     /* HDR output wanted (hdr=1, Windows HDR on) / active (FP16 scRGB swapchain) */
+  uint32_t sccs;                         /* the swapchain's colour space */
+  GLuint itex, ifbo;                     /* HDR: the picture in the display encoding, "framebuffer 0" (see the top) */
+  int hdr_paper, hdr_peak;               /* HDR: nits in use */
   u64 presents, recreates;
 } vkp;
 static int g_vkp_quiet;                /* probing sharing modes: failures are expected */
@@ -152,6 +165,24 @@ static PFN_GLBIND g_real_bindfb;
 static void APIENTRY vkp_bind_framebuffer(GLenum target, GLuint fb){ g_real_bindfb(target, fb? fb : g_vkp_fbo); }
 
 static int vkp_fail(const char* what){ LOG("vulkan: %s - using OpenGL output\n",what); return 0; }
+/* HDR output's nits, as the native Vulkan renderer picks them (snxvk hdr.c): the settings (live), else Windows' SDR
+   content brightness and the display's peak, read again at each swapchain creation */
+extern int backend_hdr_display(int* on, int* peak, int* sdr);   /* snxvk_glue.c */
+extern int g_opt_hdr_paper, g_opt_hdr_peak;
+static int g_vkp_disp_peak, g_vkp_disp_sdr;
+static void vkp_hdr_nits(void){
+  vkp.hdr_peak= g_opt_hdr_peak>0? g_opt_hdr_peak : g_vkp_disp_peak>=200? g_vkp_disp_peak : 400;
+  vkp.hdr_paper= g_opt_hdr_paper>0? g_opt_hdr_paper : g_vkp_disp_sdr>0? g_vkp_disp_sdr : 200;
+  if(vkp.hdr_paper>vkp.hdr_peak) vkp.hdr_paper=vkp.hdr_peak; }
+/* backend_win32.c, before the windows are made: hdr=1 with OpenGL and Windows HDR on for the display -> this presentation */
+static int vkp_hdr_check(void){ extern int g_opt_hdr; int on=0, peak=0, sdr=0;
+  if(!g_opt_hdr || getenv("SWR_GL_NO_HDR")) return 0;
+  int known=backend_hdr_display(&on,&peak,&sdr);
+  if(getenv("SWR_TEST_HDR_OFF")){ known=1; on=0; }   /* tests: as if Windows HDR were off */
+  g_vkp_disp_peak=peak; g_vkp_disp_sdr=sdr; vkp_hdr_nits();
+  LOG("display: Windows HDR %s, peak %d nits, SDR content brightness %d nits\n",!known? "unknown" : on? "on" : "off",peak,sdr);
+  if(known && !on){ LOG("hdr=1 but Windows HDR (\"Use HDR\") is off for this display: SDR output\n"); return 0; }
+  return vkp.hdr_want=1; }
 
 static int vkp_load_gl(void){
   #define G(f,n) *(void**)&gx.f=backend_gl_proc_raw(n); if(!gx.f) return vkp_fail("the OpenGL driver lacks " n);
@@ -160,6 +191,7 @@ static int vkp_load_gl(void){
   G(dmo,"glDeleteMemoryObjectsEXT") G(ds,"glDeleteSemaphoresEXT") G(gub,"glGetUnsignedBytei_vEXT")
   G(gentex,"glGenTextures") G(genfb,"glGenFramebuffers") G(deltex,"glDeleteTextures") G(delfb,"glDeleteFramebuffers") G(bindtex,"glBindTexture")
   G(bindfb,"glBindFramebuffer") G(fbtex,"glFramebufferTexture2D") G(cfs,"glCheckFramebufferStatus") G(flush,"glFlush") G(finish,"glFinish") G(geti,"glGetIntegerv") G(err,"glGetError")
+  G(ts2,"glTexStorage2D")
   #undef G
   g_real_bindfb=gx.bindfb; return 1; }
 
@@ -180,7 +212,8 @@ static void vkp_destroy_targets(void){
     if(vkp.ready[i]){ vkDestroySemaphore(vkp.dev,vkp.ready[i],NULL); vkp.ready[i]=0; } if(vkp.done[i]){ vkDestroySemaphore(vkp.dev,vkp.done[i],NULL); vkp.done[i]=0; }
     if(vkp.img[i]){ vkDestroyImage(vkp.dev,vkp.img[i],NULL); vkp.img[i]=0; } if(vkp.mem[i]){ vkFreeMemory(vkp.dev,vkp.mem[i],NULL); vkp.mem[i]=0; }
     vkp.pending[i]=0; }
-  for(uint32_t i=0;i<8;i++) if(vkp.rdone[i]){ vkDestroySemaphore(vkp.dev,vkp.rdone[i],NULL); vkp.rdone[i]=0; } }
+  for(uint32_t i=0;i<8;i++) if(vkp.rdone[i]){ vkDestroySemaphore(vkp.dev,vkp.rdone[i],NULL); vkp.rdone[i]=0; }
+  if(vkp.ifbo){ gx.delfb(1,&vkp.ifbo); vkp.ifbo=0; } if(vkp.itex){ gx.deltex(1,&vkp.itex); vkp.itex=0; } }
 
 static VkSemaphore vkp_shared_sem(GLuint* gsem){
   VkExportSemaphoreCreateInfo ex={VKS_EXPORTSEM,NULL,VK_OPAQUE_WIN32}; VkSemaphoreCreateInfo ci={VKS_SEMAPHORE,&ex,0}; VkSemaphore s=0;
@@ -196,7 +229,7 @@ static int vkp_create_targets(void){
   if(!e.width || !e.height) return 0;   /* minimized: try again later */
   uint32_t n=caps.minImageCount+1; if(n<2) n=2; if(caps.maxImageCount && n>caps.maxImageCount) n=caps.maxImageCount; if(n>8) n=8;
   VkSwapchainKHR old=vkp.sc;
-  VkSwapchainCreateInfoKHR sci={VKS_SWAPCHAIN,NULL,0,vkp.surf,n,vkp.scfmt,0,e,1,0x2 /*TRANSFER_DST*/,0,0,NULL,
+  VkSwapchainCreateInfoKHR sci={VKS_SWAPCHAIN,NULL,0,vkp.surf,n,vkp.scfmt,vkp.sccs,e,1,0x2 /*TRANSFER_DST*/,0,0,NULL,
     (caps.supportedTransforms&1)? 1 : caps.currentTransform,(caps.supportedCompositeAlpha&1)? 1 : caps.supportedCompositeAlpha&-caps.supportedCompositeAlpha,vkp.mode,1,old};
   if(vkCreateSwapchainKHR(vkp.dev,&sci,NULL,&vkp.sc)) { vkp.sc=old; return 0; }
   if(old) vkDestroySwapchainKHR(vkp.dev,old,NULL);
@@ -204,13 +237,17 @@ static int vkp_create_targets(void){
   VkSemaphoreCreateInfo si={VKS_SEMAPHORE,NULL,0}; for(uint32_t i=0;i<vkp.nsc;i++) if(vkCreateSemaphore(vkp.dev,&si,NULL,&vkp.rdone[i])) return 0;
   GLint prev_tex=0, prev_fb=0; gx.geti(0x8069 /*TEXTURE_BINDING_2D*/,&prev_tex); gx.geti(0x8CA6 /*DRAW_FRAMEBUFFER_BINDING*/,&prev_fb);
   for(int i=0;i<VKP_IMAGES;i++) if(!vkp_make_shared(i,e.width,e.height)) return 0;
+  if(vkp.hdr){   /* HDR: the picture in the display encoding (values may pass 1), drawn as "framebuffer 0" */
+    gx.gentex(1,&vkp.itex); gx.bindtex(GL_TEXTURE_2D,vkp.itex); gx.ts2(GL_TEXTURE_2D,1,GL_RGBA16F_,(GLsizei)e.width,(GLsizei)e.height);
+    gx.genfb(1,&vkp.ifbo); gx.bindfb(GL_FRAMEBUFFER,vkp.ifbo); gx.fbtex(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,vkp.itex,0);
+    if(gx.cfs(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){ LOG("vulkan: HDR picture image is not a complete GL framebuffer\n"); return 0; } }
   gx.bindtex(GL_TEXTURE_2D,(GLuint)prev_tex); gx.bindfb(GL_FRAMEBUFFER,(GLuint)prev_fb);
   return vkp_targets_ready(); }
 
 /* one image Vulkan allocates and GL renders into, with its two semaphores */
 static int vkp_make_shared(int i, uint32_t w, uint32_t hgt){
     VkExternalMemoryImageCreateInfo emi={VKS_EXTMEMIMAGE,NULL,VK_OPAQUE_WIN32};
-    VkImageCreateInfo ci={VKS_IMAGE,&emi,0,1 /*2D*/,37 /*R8G8B8A8_UNORM*/,{w,hgt,1},1,1,1,0 /*OPTIMAL*/,0x1|0x4|0x10 /*TRANSFER_SRC|SAMPLED|COLOR_ATTACHMENT*/,0,0,NULL,VKL_UNDEFINED};
+    VkImageCreateInfo ci={VKS_IMAGE,&emi,0,1 /*2D*/,vkp.hdr? 97u /*R16G16B16A16_SFLOAT*/ : 37u /*R8G8B8A8_UNORM*/,{w,hgt,1},1,1,1,0 /*OPTIMAL*/,0x1|0x4|0x10 /*TRANSFER_SRC|SAMPLED|COLOR_ATTACHMENT*/,0,0,NULL,VKL_UNDEFINED};
     if(vkCreateImage(vkp.dev,&ci,NULL,&vkp.img[i])) return 0;
     VkMemoryRequirements mr; vkGetImageMemoryRequirements(vkp.dev,vkp.img[i],&mr);
     VkMemoryDedicatedAllocateInfo ded={VKS_DEDICATED,NULL,vkp.img[i],0}; VkExportMemoryAllocateInfo exm={VKS_EXPORTMEM,g_vkp_dedicated? &ded : NULL,VK_OPAQUE_WIN32};
@@ -222,7 +259,7 @@ static int vkp_make_shared(int i, uint32_t w, uint32_t hgt){
     GLint one=1; gx.cmo(1,&vkp.gmem[i]); if(g_vkp_dedicated) gx.mopi(vkp.gmem[i],GL_DEDICATED_MEMORY,&one);
     gx.imw(vkp.gmem[i],(GLuint64)mr.size,GL_HANDLE_OPAQUE_WIN32,h); if(!g_vkp_kmt) CloseHandle(h);
     { GLenum e1=gx.err(); if(e1){ if(!g_vkp_quiet) LOG("vulkan: GL memory import failed (GL error %x, size %llu, type %u, dedicated %d, kmt %d, handle %p)\n",e1,(unsigned long long)mr.size,ai.memoryTypeIndex,g_vkp_dedicated,g_vkp_kmt,h); return 0; } }
-    gx.gentex(1,&vkp.gtex[i]); gx.bindtex(GL_TEXTURE_2D,vkp.gtex[i]); gx.tsm2(GL_TEXTURE_2D,1,GL_RGBA8,(GLsizei)w,(GLsizei)hgt,vkp.gmem[i],0);
+    gx.gentex(1,&vkp.gtex[i]); gx.bindtex(GL_TEXTURE_2D,vkp.gtex[i]); gx.tsm2(GL_TEXTURE_2D,1,vkp.hdr? GL_RGBA16F_ : GL_RGBA8,(GLsizei)w,(GLsizei)hgt,vkp.gmem[i],0);
     { GLenum e2=gx.err(); if(e2){ LOG("vulkan: GL texture on shared memory failed (GL error %x)\n",e2); return 0; } }
     gx.genfb(1,&vkp.gfbo[i]); gx.bindfb(GL_FRAMEBUFFER,vkp.gfbo[i]); gx.fbtex(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,vkp.gtex[i],0);
     { GLenum st=gx.cfs(GL_FRAMEBUFFER); if(st!=GL_FRAMEBUFFER_COMPLETE){ LOG("vulkan: shared image %d is not a complete GL framebuffer (status %x, GL error %x)\n",i,st,gx.err()); return 0; } }
@@ -236,7 +273,7 @@ static int vkp_targets_ready(void){
   VkImageMemoryBarrier b[VKP_IMAGES]; for(int i=0;i<VKP_IMAGES;i++) b[i]=(VkImageMemoryBarrier){VKS_IMGBARRIER,NULL,0,0,VKL_UNDEFINED,VKL_GENERAL,~0u,~0u,vkp.img[i],{1,0,1,0,1}};
   vkCmdPipelineBarrier(cb,0x1,0x2000,0,0,NULL,0,NULL,VKP_IMAGES,b); vkEndCommandBuffer(cb);
   VkSubmitInfo s={VKS_SUBMIT,NULL,0,NULL,NULL,1,&cb,0,NULL}; vkQueueSubmit(vkp.q,1,&s,vkp.fence[0]); vkWaitForFences(vkp.dev,1,&vkp.fence[0],1,~0ull);
-  vkp.cur=0; g_vkp_fbo=vkp.gfbo[0];
+  vkp.cur=0; g_vkp_fbo= vkp.hdr? vkp.ifbo : vkp.gfbo[0];
   return 1; }
 
 static int vkp_recreate(void){
@@ -251,8 +288,15 @@ static int vkp_init(void){
   PFN_GIPA gipa=(PFN_GIPA)(void*)GetProcAddress(lib,"vkGetInstanceProcAddr"); if(!gipa) return vkp_fail("vulkan-1.dll is incomplete");
   *(void**)&vkCreateInstance=(void*)gipa(NULL,"vkCreateInstance");
   VkApplicationInfo app={VKS_APP,NULL,"SwitchRecomp",1,"SwitchRecomp",1,(1u<<22)|(1u<<12)};
-  const char* iext[]={"VK_KHR_surface","VK_KHR_win32_surface"};
-  VkInstanceCreateInfo ici={VKS_INSTANCE,NULL,0,&app,0,NULL,2,iext};
+  const char* iext[3]={"VK_KHR_surface","VK_KHR_win32_surface","VK_EXT_swapchain_colorspace"}; uint32_t niext=2;
+  if(vkp.hdr_want){ /* HDR: the colour spaces beyond sRGB, when the loader has them */
+    typedef VkResult (__stdcall *PFN_EIEP)(const char*,uint32_t*,void*); PFN_EIEP eiep=(PFN_EIEP)(void*)gipa(NULL,"vkEnumerateInstanceExtensionProperties");
+    uint32_t ne=0; if(eiep) eiep(NULL,&ne,NULL);
+    char* props= ne? calloc(ne,260) : NULL; /* VkExtensionProperties: char[256] name + uint32_t version */
+    if(props && !eiep(NULL,&ne,props)) for(uint32_t i=0;i<ne;i++) if(!strcmp(props+260*i,"VK_EXT_swapchain_colorspace")) niext=3;
+    free(props);
+    if(niext<3){ vkp.hdr_want=0; LOG("vulkan: HDR output: the Vulkan loader has no VK_EXT_swapchain_colorspace: SDR\n"); } }
+  VkInstanceCreateInfo ici={VKS_INSTANCE,NULL,0,&app,0,NULL,niext,iext};
   if(!vkCreateInstance || vkCreateInstance(&ici,NULL,&vkp.inst)) return vkp_fail("no Vulkan 1.1 driver");
   #define VKI(R,n,a) *(void**)&n=(void*)gipa(vkp.inst,#n); if(!n) return vkp_fail("driver lacks " #n);
   VKFN(VKI)
@@ -291,12 +335,17 @@ static int vkp_init(void){
   /* B8G8R8A8_UNORM if offered: the GL image holds display-ready (already sRGB-encoded) bytes */
   VkSurfaceFormatKHR fm[64]; uint32_t nf=64; vkGetPhysicalDeviceSurfaceFormatsKHR(vkp.pd,vkp.surf,&nf,fm); vkp.scfmt=nf? fm[0].format : 44;
   for(uint32_t i=0;i<nf;i++) if(fm[i].format==44 || fm[i].format==37){ vkp.scfmt=fm[i].format; if(fm[i].format==44) break; }
+  vkp.sccs=0;   /* sRGB nonlinear */
+  if(vkp.hdr_want){ for(uint32_t i=0;i<nf;i++) if(fm[i].format==97 && fm[i].colorSpace==1000104002u){ vkp.scfmt=97; vkp.sccs=1000104002u; vkp.hdr=1; }   /* R16G16B16A16_SFLOAT, EXTENDED_SRGB_LINEAR */
+    if(!vkp.hdr) LOG("vulkan: HDR output: the display offers no scRGB swapchain: SDR\n"); }
   uint32_t pm[16], np=16; vkGetPhysicalDeviceSurfacePresentModesKHR(vkp.pd,vkp.surf,&np,pm); extern int g_opt_vsync;
   vkp.mode=2;   /* FIFO: always available, waits for vsync */
   if(!g_opt_vsync){ for(uint32_t i=0;i<np;i++) if(pm[i]==1) vkp.mode=1; if(vkp.mode!=1) for(uint32_t i=0;i<np;i++) if(pm[i]==0) vkp.mode=0; }   /* MAILBOX, else IMMEDIATE */
   if(!vkp_create_targets()) return vkp_fail("cannot share images between OpenGL and Vulkan");
   vkp.on=1;
-  LOG("vulkan: presentation active, %ux%u, %s, %s handles%s\n",vkp.ext.width,vkp.ext.height,vkp.mode==2? "vsync (FIFO)" : vkp.mode==1? "mailbox" : "immediate",g_vkp_kmt? "KMT" : "NT",g_vkp_dedicated? ", dedicated" : "");
+  LOG("vulkan: presentation active, %ux%u, %s, %s handles%s%s\n",vkp.ext.width,vkp.ext.height,vkp.mode==2? "vsync (FIFO)" : vkp.mode==1? "mailbox" : "immediate",g_vkp_kmt? "KMT" : "NT",g_vkp_dedicated? ", dedicated" : "",
+      vkp.hdr? ", HDR (scRGB)" : "");
+  if(vkp.hdr) LOG("vulkan: HDR output (OpenGL), paper white %d nits%s, peak %d nits%s\n",vkp.hdr_paper,g_opt_hdr_paper>0? "" : " (Windows' SDR content brightness)",vkp.hdr_peak,g_opt_hdr_peak>0? "" : " (the display's)");
   return 1; }
 
 /* replaces SwapBuffers. GL has drawn this frame into gtex[cur]. */
@@ -304,6 +353,8 @@ static void vkp_swap(void){
   if(!vkp.sc || !g_vkp_fbo){ if(g_ww>0 && g_wh>0) vkp_recreate(); return; }   /* minimized earlier: retry */
   if((uint32_t)g_ww!=vkp.ext.width || (uint32_t)g_wh!=vkp.ext.height){ if(g_ww>0 && g_wh>0) vkp_recreate(); return; }   /* resized: drop this frame */
   int c=vkp.cur; GLenum lay=GL_LAYOUT_GENERAL_;
+  if(vkp.hdr){ extern void gpu_gl_hdr_resolve(unsigned src, unsigned dst_fbo, int w, int h, float paper);   /* the picture, as scRGB, into the shared image */
+    vkp_hdr_nits(); gpu_gl_hdr_resolve(vkp.itex,vkp.gfbo[c],(int)vkp.ext.width,(int)vkp.ext.height,(float)vkp.hdr_paper); }
   gx.sig(vkp.gready[c],0,NULL,1,&vkp.gtex[c],&lay); gx.flush();   /* the flush submits the signal before Vulkan waits on it */
   uint32_t f=vkp.frame&1; vkp.frame++;
   vkWaitForFences(vkp.dev,1,&vkp.fence[f],1,~0ull); vkResetFences(vkp.dev,1,&vkp.fence[f]);
@@ -328,5 +379,7 @@ static void vkp_swap(void){
   /* next frame draws into the other image, once Vulkan has finished reading it */
   vkp.cur=c^1; c=vkp.cur;
   if(vkp.pending[c]){ gx.wait(vkp.gdone[c],0,NULL,1,&vkp.gtex[c],&lay); vkp.pending[c]=0; }
-  g_vkp_fbo=vkp.gfbo[c];
+  g_vkp_fbo= vkp.hdr? vkp.ifbo : vkp.gfbo[c];
   if(!have || ar==VK_OUT_OF_DATE) vkp_recreate(); }
+/* gpu_gl.c screen_quad: HDR output active (the final pass then writes the expanded picture); its paper white and peak */
+int backend_gl_hdr(float* paper, float* peak){ if(!vkp.on || !vkp.hdr) return 0; if(paper) *paper=(float)vkp.hdr_paper; if(peak) *peak=(float)vkp.hdr_peak; return 1; }
