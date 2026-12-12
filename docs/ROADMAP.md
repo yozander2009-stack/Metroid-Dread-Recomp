@@ -14,7 +14,7 @@ frame rate, with no known crash.
 
 Legend: ✅ done (released) · 🔧 fixed on `main`, in the next release · ⬜ left to do · 💭 after 1.0, maybe
 
-Current release: **0.6.1** (2026-12-04).
+Current release: **0.6.1** (2026-12-04). Next: **0.7.0**, in testing (everything marked 🔧).
 
 ## Windows and Linux (0.5 – 0.8)
 
@@ -24,8 +24,9 @@ Current release: **0.6.1** (2026-12-04).
 | ✅ | 60 FPS locked in normal play, 240 FPS on fast PCs (OpenGL and Native Vulkan) |
 | ✅ | Faster heavy scenes on OpenGL (constant uploads, vertex ranges) |
 | ✅ | Faster loading (native zlib, larger vectors, Clang-compiled game code) |
-| ⬜ | Locked 120 in the heaviest effect scenes (the game's own code on the main thread is the limit there) |
-| ⬜ | Locked 60 in the Steam Deck's heaviest boss fights |
+| 🔧 | Locked 120 and 240 in the acid-enemy fight, the heaviest effect scene found so far |
+| 🔧 | Locked 60 in the Steam Deck's boss fights (OpenGL, 1.85x) |
+| 🔧 | Video playback: colour conversion 5-6x cheaper on the CPU |
 | ⬜ | Shorter hitches when a video starts or on the first entry into a room |
 | ⬜ | No first-time pipeline stutter on Native Vulkan, even on a fresh install |
 | ⬜ | 60 FPS on 4-core CPUs and Iris Xe-class integrated graphics at 1x |
@@ -39,8 +40,12 @@ Current release: **0.6.1** (2026-12-04).
 | ✅ | Energy recharge station crash ([#73]) |
 | ✅ | Clear message instead of a crash when game files can't be read ([#86]) |
 | ✅ | Native Vulkan crash on F11 / window resize |
+| 🔧 | Start failure when Windows won't reserve the game's memory ([#136]) |
+| 🔧 | Start on Windows N / KN editions (no Media Feature Pack needed) |
+| 🔧 | Native Vulkan crash on Mesa RADV 26.3 ([#131]) and AMD picture faults ([#102], [#127]) |
+| 🔧 | Linux build with GCC 14 and newer ([#133]) |
 | ⬜ | AMD OpenGL driver crash: Native Vulkan works around it ([#12], [#39], [#49], [#55], [#45], [#71]) |
-| ⬜ | Native Vulkan on some AMD cards ([#68], [#69]) |
+| ⬜ | Native Vulkan on some AMD cards ([#68], [#69]): first fixes on `main`, more in testing |
 | ⬜ | Crash in the E.M.M.I. chase in Ghavoran ([#66]) |
 | ⬜ | Memory growth at the Corpius boss ([#65]) |
 | ⬜ | Instant death loop ([#80]) |
@@ -85,7 +90,9 @@ Current release: **0.6.1** (2026-12-04).
 | ✅ | In-game menu no longer closes at once after dropping into the game ([#91], since 0.6.0) |
 | ✅ | Keyboard key prompts on screen instead of controller buttons ([#94]) |
 | ✅ | Mouse cursor in the Esc / F1 menu in fullscreen ([#99]) |
-| ⬜ | Xbox / PlayStation icon packs with the Chinese game text ([#97]) |
+| 🔧 | Xbox / PlayStation icon packs with every game language ([#97]), icon packs added by hand ([#134]) |
+| 🔧 | Hold-to-toggle and auto-repeat per button, the right stick's own dead zone and sensitivity |
+| 🔧 | Controller button remapping, with prompts that follow it ([#129]) |
 | ⬜ | Switch 2 Pro Controller on Linux without re-plugging ([#64]) |
 
 ### Platforms and setup
@@ -94,6 +101,9 @@ Current release: **0.6.1** (2026-12-04).
 | ✅ | Windows build with one-click updates, undo and repair |
 | ✅ | Linux AppImage with updates, Add to Steam |
 | ✅ | Bundled Clang compiler (fast setup) |
+| 🔧 | One window from the Play screen to the game; shader preparation shown in the game picture |
+| 🔧 | Menus in every game language ([#123], [#128]) |
+| 🔧 | Every setting as a command-line flag, own save / log folders ([#130]) |
 | ⬜ | Steam Deck Game Mode fully checked (controls, suspend, performance) |
 
 ### Player features
@@ -104,7 +114,14 @@ Current release: **0.6.1** (2026-12-04).
 | ✅ | Built-in cheats that work on the recompiled code, incl. infinite Aeion and a free camera ([#70], [#37]) |
 | ✅ | In-game menu reopening with Esc ([#78]) |
 | ✅ | Randovania 2.1.0 single-player seeds ([#77]) |
-| ⬜ | Portuguese translation together with button-icon packs ([#41]) |
+| 🔧 | Randovania: import the Export Game output directly ([#117]) |
+| 🔧 | Portuguese translation together with button-icon packs ([#41]) |
+| 🔧 | Mod store: browse, search and install mods from GameBanana; mod updates |
+| 🔧 | Code mods (plugin API) ([#118]) |
+| 🔧 | Accessibility: colour-blind filters, brightness / contrast, flash damping, damage taken, game speed |
+| 🔧 | Audio: music, fanfare, ambience and effects volume; mono |
+| 🔧 | Picture shape that fills any window |
+| 🔧 | Start straight in the newest save |
 
 ## Android and macOS (0.9)
 
@@ -181,3 +198,15 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#96]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/96
 [#97]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/97
 [#99]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/99
+[#102]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/102
+[#117]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/117
+[#118]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/118
+[#123]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/123
+[#127]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/127
+[#128]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/128
+[#129]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/129
+[#130]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/130
+[#131]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/131
+[#133]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/133
+[#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
+[#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
