@@ -82,6 +82,7 @@ typedef struct {
     VkPhysicalDeviceFeatures feat;
     int has_divisor;      /* VK_EXT_vertex_attribute_divisor: instance divisors above 1 */
     int has_dynamic_stride; /* a binding's stride is dynamic state, which MoltenVK refuses: a pipeline holds it then */
+    int amd_proprietary;    /* SWR: the driver is AMD's own (VK_DRIVER_ID_AMD_PROPRIETARY) */
     /* SWR: VK_EXT_vertex_input_dynamic_state: a draw sets its vertex layout (vkCmdSetVertexInputEXT), so pipelines
        don't depend on it: fewer pipelines, and ones made ahead (recipes) without knowing the meshes' layouts */
     int has_dyn_vi;
@@ -454,6 +455,7 @@ typedef struct Surf {
     int is_rt;
     int storage_capable;  /* image was created with VK_IMAGE_USAGE_STORAGE_BIT */
     int volume;           /* render target layers use 3D block-linear memory rather than array strides */
+    int no_cube;          /* SWR: made without VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT where it would have had it (texture.c) */
     VkImageViewType type; /* what it was created as */
     VkImage img;
     VmaAllocation mem;

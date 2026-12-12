@@ -413,6 +413,7 @@ static int create_device(void) {
     g_vk_preserve_infnan = p12.shaderSignedZeroInfNanPreserveFloat32 != 0;
     /* MoltenVK fails every pipeline that lists VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE (Metal's dynamic stride).
        SWR: SWR_VK_DYN_STRIDE=0 / 1 (tests, recording); AMD's Windows driver below, once dynamic vertex input is known */
+    g_vk.amd_proprietary = p12.driverID == VK_DRIVER_ID_AMD_PROPRIETARY;
     const char* dyn_stride_env = getenv("SWR_VK_DYN_STRIDE");
     int dyn_stride_forced = dyn_stride_env && (*dyn_stride_env == '0' || *dyn_stride_env == '1');
     g_vk.has_dynamic_stride =
