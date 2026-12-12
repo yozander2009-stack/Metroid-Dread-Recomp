@@ -411,8 +411,12 @@ static int create_device(void) {
     g_shader_quad = (g_vk_subgroup_stages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
                     (subgroup.supportedOperations & VK_SUBGROUP_FEATURE_QUAD_BIT) && !getenv("SWR_VK_NO_SHFL_QUAD");
     g_vk_preserve_infnan = p12.shaderSignedZeroInfNanPreserveFloat32 != 0;
-    /* MoltenVK fails every pipeline that lists VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE (Metal's dynamic stride) */
-    g_vk.has_dynamic_stride = p12.driverID != VK_DRIVER_ID_MOLTENVK;
+    /* MoltenVK fails every pipeline that lists VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE (Metal's dynamic stride).
+       SWR: SWR_VK_DYN_STRIDE=0 / 1 (tests, recording); AMD's Windows driver below, once dynamic vertex input is known */
+    const char* dyn_stride_env = getenv("SWR_VK_DYN_STRIDE");
+    int dyn_stride_forced = dyn_stride_env && (*dyn_stride_env == '0' || *dyn_stride_env == '1');
+    g_vk.has_dynamic_stride =
+        p12.driverID != VK_DRIVER_ID_MOLTENVK && (dyn_stride_forced ? *dyn_stride_env == '1' : 1);
     g_vk_preserve_infnan64 = p12.shaderSignedZeroInfNanPreserveFloat64 != 0;
     /* 32 bit alone: a device whose denorm modes can't differ per width would need 16 and 64 bit declared too.
        Qualcomm's driver claims the mode but miscompiles with it: a fragment shader of one game's waterfalls, all of
@@ -632,6 +636,10 @@ static int create_device(void) {
     g_vk.has_cond_render = has_cond && qcond.conditionalRendering;
     g_vk.has_provoking_last = has_provoking && qprov.provokingVertexLast;
     g_vk.has_dyn_vi = g_vk.has_dyn_vi && qdvi.vertexInputDynamicState;
+    /* SWR: without dynamic vertex input, AMD's Windows driver gets the strides in the pipeline too, as yuzu does (its
+       extended dynamic state, the dynamic stride, is off on VK_DRIVER_ID_AMD_PROPRIETARY: the driver handles it
+       wrongly). With dynamic vertex input the draw sets the strides with the layout, as before */
+    if (p12.driverID == VK_DRIVER_ID_AMD_PROPRIETARY && !g_vk.has_dyn_vi && !dyn_stride_forced) g_vk.has_dynamic_stride = 0;
     /* SWR (#102): AMD's Windows driver reuses shaders it compiled with dynamic vertex input for the same SPIR-V
        without it, and the other way round, from caches it keeps per program path (Windows' D3DSCache folder for the
        EXE, and %LOCALAPPDATA%\AMD\VkCache). MEASURED 2026-12-04/05 on a Ryzen 9900X's Radeon iGPU (driver 00800161),
@@ -642,9 +650,10 @@ static int create_device(void) {
        picture; the "AMD loses the device without dynamic vertex input" (2026-11-20) and "draws nothing with it"
        (2026-11-25) findings were this too. Each mode's SPIR-V gets one unused constant of its own (pipeline.c
        spv_marked), so neither cache hands one mode's shader to the other, nor any from before this build.
-       SWR_VK_NO_SPV_MARK=1 = unmarked (tests) */
+       SWR_VK_NO_SPV_MARK=1 = unmarked (tests). Strides in the pipeline (no dynamic stride, above) are a third mode
+       with a mark of its own: a cache from a build with dynamic strides is not reused for it */
     g_vk_spv_mark = p12.driverID == VK_DRIVER_ID_AMD_PROPRIETARY && !getenv("SWR_VK_NO_SPV_MARK")
-                        ? (g_vk.has_dyn_vi ? 0x53570002u : 0x53570001u)
+                        ? (g_vk.has_dyn_vi ? 0x53570002u : g_vk.has_dynamic_stride ? 0x53570001u : 0x53570003u)
                         : 0;
     g_vk.has_fault = g_vk.has_fault && qfault.deviceFault;
     /* the dynamic state and the barriers within a pass only serve feedback loops */
@@ -912,7 +921,9 @@ static int create_device(void) {
         LOG("vulkan: draws that sample a color target they render to read a copy of it (no attachment feedback "
             "loops)\n");
     LOG("vulkan: vertex layouts %s\n", g_vk.has_dyn_vi ? "set per draw (dynamic vertex input): pipelines don't depend on them"
-                                                       : "part of each pipeline (no dynamic vertex input)");
+                                                       : g_vk.has_dynamic_stride
+                                                           ? "part of each pipeline (no dynamic vertex input), strides set per draw"
+                                                           : "part of each pipeline with their strides (no dynamic vertex input or stride)");
     if (g_vk_spv_mark)
         LOG("vulkan: AMD's driver: shaders marked for this vertex input mode, so no cached pipeline of the other mode "
             "is used (#102)\n");

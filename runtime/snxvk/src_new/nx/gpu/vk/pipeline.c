@@ -2142,8 +2142,27 @@ static Recipe* rc_add_layouts(Recipe* r, u32* pn, u32 nlay, u32* dropped, u32* m
     *pn = m;
     return out;
 }
+/* SWR: a file's strides as this device's draws key them (render.c draw_key), before rc_add_layouts pairs layouts:
+   0 with a dynamic stride. Without one (AMD's Windows driver) the bindings' strides are part of the pipeline, and a
+   file recorded with dynamic strides (no binding of any recipe with a stride) has none of the pipelines draws ask for:
+   its recipes with bindings are left out. pipeline_recipes_layouts.bin is recorded with SWR_VK_DYN_STRIDE=0, so it
+   serves both. With dynamic vertex input the layout is stripped anyway. Returns the number left out */
+static u32 rc_strides(Recipe* x, u32* pm) {
+    u32 m = *pm, any = 0, o = 0;
+    if (g_vk.has_dyn_vi) return 0;
+    for (u32 i = 0; i < m; i++)
+        for (u32 b = 0; b < x[i].k.nbind && b < 33; b++) {
+            any |= x[i].k.bind[b].stride;
+            if (g_vk.has_dynamic_stride) x[i].k.bind[b].stride = 0;
+        }
+    if (g_vk.has_dynamic_stride || any) return 0;
+    for (u32 i = 0; i < m; i++)
+        if (!x[i].k.nbind) x[o++] = x[i];
+    *pm = o;
+    return m - o;
+}
 static void rc_merge(void) {
-    u32 n = 0, queued = 0, known = 0, lacked = 0, nlay = 0, lay_dropped = 0, lay_made = 0;
+    u32 n = 0, queued = 0, known = 0, lacked = 0, nlay = 0, lay_dropped = 0, lay_made = 0, no_stride = 0;
     Recipe* r = NULL;
     u64 t0;
     if (g_rc_merged || !g_pf.on || !__atomic_load_n(&g_pf.ship_ready, __ATOMIC_ACQUIRE)) return;
@@ -2158,6 +2177,7 @@ static void rc_merge(void) {
             u32 m = 0;
             Recipe* x = rc_read_file(files[fi], &m);
             if (!x) continue;
+            no_stride += rc_strides(x, &m);
             Recipe* g = realloc(r, (size_t)(n + m) * sizeof *r);
             if (g) {
                 r = g;
@@ -2243,6 +2263,7 @@ static void rc_merge(void) {
     LOG("vulkan: pipeline recipes: %u queued to be made, %u already there, %u without their shaders on this PC (%u in "
         "%s and the shipped / imported files, %llu ms)\n",
         queued, known, lacked, n, rc_path(), (unsigned long long)((plat_ns() - t0) / 1000000));
+    if (no_stride) LOG("vulkan: pipeline recipes: %u left out (recorded with dynamic strides)\n", no_stride);
 }
 /* at exit, SWR_VK_RECIPES_RECORD=1: this run's pipelines whose shaders the shipped pass would make (keys of zeros
    but their clip word, no constant buffer reads) added to the file */
