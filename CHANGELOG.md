@@ -92,8 +92,8 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 - **One window from the Play screen to the game**: no second window, no second switch to fullscreen, focus stays.
 - **OpenGL start**: loading the shader cache before the game starts is limited to 4 seconds (it took 22-45 s with
   AMD's OpenGL driver); the rest load when first used. The window title shows the progress.
-- **OpenGL no longer tears when the frame-rate cap matches the screen's refresh rate** (e.g. 60 FPS on Intel laptops):
-  V-Sync now turns on by itself in that case; with other caps it works as before.
+- **On Intel graphics, V-Sync turns on by itself when the frame cap fits the screen, so laptops no longer tear**
+  (OpenGL). Other graphics cards pace as before.
 - A frame of a background computer-screen video could flash on the title or Game Over screen.
 - **Video playback**: the colour conversion of each video picture costs 5-6x less CPU time (same pictures).
 - **Icon packs (Xbox / PlayStation buttons) now also work with the Portuguese (Brazil) translation** ([#41]): both

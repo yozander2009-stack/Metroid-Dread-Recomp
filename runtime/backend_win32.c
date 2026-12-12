@@ -587,10 +587,16 @@ void backend_gl_interval(int n){ SWI si=(SWI)wglGetProcAddress("wglSwapIntervalE
    then uses a period a little shorter than the screen's measured one (DWM), so its deadline never lands after the
    vertical blank it aims for (no doubled frames) while the blank does the exact pacing. A rate that doesn't fit, an
    unknown screen rate or an unlimited cap: interval 0 as before. SWR_NO_AUTO_VSYNC=1 = old behaviour (tests).
+   Intel graphics only (GL_VENDOR): the tearing was seen there, while on an RTX 5070 at 240 Hz a 240 cap lost on-time
+   frames with it (94.5-98.6% vs 99.6-99.9%, p99 5.2-6.1 vs 4.6-4.8 ms, MEASURED 2026-12-12); other GPUs pace exactly
+   as before.
    Returns the interval to use (0 = none) and sets *period_ns when vsync paces. */
 int backend_vsync_auto(int pf, u64* period_ns){
   static int off=-1, tear=-1; static u64 per, at; static int hz; static HMONITOR mon;
-  if(off<0) off= getenv("SWR_NO_AUTO_VSYNC")!=NULL;
+  if(off<0){ off= getenv("SWR_NO_AUTO_VSYNC")!=NULL;
+    if(!off){ typedef const unsigned char* (WINAPI *GGS)(unsigned); GGS ggs=(GGS)backend_gl_proc_raw("glGetString");   /* GL thread */
+      const char* v= ggs? (const char*)ggs(0x1F00) : NULL;   /* GL_VENDOR */
+      if(!v || !strstr(v,"Intel")){ off=1; LOG("vsync: no automatic V-Sync on this GPU (%s): Intel graphics only\n",v? v : "?"); } } }
   if(off || pf<=0 || !g_hwnd || vkp.on) return 0;   /* Vulkan output presents with its own mode */
   if(tear<0){ typedef const char* (WINAPI*GES)(void); typedef const char* (WINAPI*GESA)(HDC);   /* ARB list first: drivers may leave it out of the EXT one */
     GESA ga=(GESA)wglGetProcAddress("wglGetExtensionsStringARB"); GES ges=(GES)wglGetProcAddress("wglGetExtensionsStringEXT");
