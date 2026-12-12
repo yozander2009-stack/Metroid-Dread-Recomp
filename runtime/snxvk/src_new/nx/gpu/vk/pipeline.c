@@ -39,7 +39,7 @@ static void pcache_note(void) {
     __atomic_store_n(&g_pcache_dirty, 1, __ATOMIC_RELAXED);
 }
 
-/* ------------------------------------------------------------ SWR: pipeline binaries of our own
+/* ------------------------------------------------------------ SWR: pipeline binaries stored by the runtime
    AMD's Windows driver keeps nothing of its compiles in a VkPipelineCache (LAS Recomp #509: every launch compiled all
    pipelines again). Where g_vk.has_pbin (device.c: AMD's drivers with VK_KHR_pipeline_binary), a new pipeline is made
    with its data captured, and its binaries go into shader_cache/vk_binaries.bin under the driver's key for its create

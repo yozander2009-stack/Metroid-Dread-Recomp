@@ -83,7 +83,7 @@ typedef struct {
     int has_divisor;      /* VK_EXT_vertex_attribute_divisor: instance divisors above 1 */
     int has_dynamic_stride; /* a binding's stride is dynamic state, which MoltenVK refuses: a pipeline holds it then */
     int amd_proprietary;    /* SWR: the driver is AMD's own (VK_DRIVER_ID_AMD_PROPRIETARY) */
-    int has_pbin;           /* SWR: pipeline binaries kept by us (VK_KHR_pipeline_binary; device.c, pipeline.c pb_*) */
+    int has_pbin;           /* SWR: pipeline binaries stored by the runtime (VK_KHR_pipeline_binary; device.c, pipeline.c pb_*) */
     /* SWR: VK_EXT_vertex_input_dynamic_state: a draw sets its vertex layout (vkCmdSetVertexInputEXT), so pipelines
        don't depend on it: fewer pipelines, and ones made ahead (recipes) without knowing the meshes' layouts */
     int has_dyn_vi;

@@ -853,7 +853,7 @@ static int create_device(void) {
         }
         snx_vk_extensions_free(&eds);
     }
-    /* SWR: pipeline binaries of our own (pipeline.c pb_*): AMD's Windows driver keeps nothing of its compiles in a
+    /* SWR: pipeline binaries stored by the runtime (pipeline.c pb_*): AMD's Windows driver keeps nothing of its compiles in a
        VkPipelineCache, so every start compiled every pipeline again (LAS Recomp #509 / #540: 44-54 s each launch on an
        RX 6700 XT, 3 s with stored binaries). On AMD's drivers where VK_KHR_pipeline_binary and maintenance5 are there.
        SWR_VK_PIPELINE_BINARY=0 / 1 = off, or on with any driver that has them (tests) */
@@ -886,7 +886,7 @@ static int create_device(void) {
                 have ? "yes" : "no", (u32)pp.pipelineBinaryInternalCache, (u32)pp.pipelineBinaryInternalCacheControl,
                 (u32)pp.pipelineBinaryPrefersInternalCache, (u32)pp.pipelineBinaryPrecompiledInternalCache,
                 (u32)pp.pipelineBinaryCompressedData,
-                have && want ? "kept by us (shader_cache/vk_binaries.bin)"
+                have && want ? "stored in shader_cache/vk_binaries.bin"
                 : pe && *pe  ? "pipeline cache only (SWR_VK_PIPELINE_BINARY=0)"
                              : "pipeline cache only (not an AMD driver)");
         }
