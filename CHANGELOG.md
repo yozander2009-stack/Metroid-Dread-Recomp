@@ -98,6 +98,11 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
   closes it.
 - **Native Vulkan on AMD's Windows driver**: no black picture or lost device after the vertex input mode changed
   between versions (the driver reused shaders it had cached for the other mode) ([#102]).
+- **Native Vulkan on AMD's Windows driver** ([#68], [#69]): vertex strides are fixed in each pipeline instead of set per
+  draw, as other emulators do on that driver; square texture arrays are only made cube-compatible when they hold whole
+  cubes; the compiled pipelines are kept between starts (the driver kept none, so every start compiled them again).
+- **Native Vulkan on AMD and Intel**: no dark lines on object edges in shadow filtering (texture gathers round as on the
+  Switch's GPU), and no undefined colours in render targets a shader doesn't write.
 - **Native Vulkan on older AMD drivers** (Vega integrated graphics): no dots along triangle edges on Samus or lines
   across minimap rooms ([#127]).
 - **Linux, Native Vulkan on Mesa 26.3.0 / 26.3.1** (RADV): no crash at the first draw that writes depth from a fragment
