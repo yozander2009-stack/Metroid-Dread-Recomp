@@ -469,12 +469,13 @@ static void dev_method(H1Ch* ch, u32 m, u32 v){
   if(off!=0x300) return;
   static int on=-1, hash; static FILE* f;
   if(on<0){ const char* e=getenv("SWR_VIDEO_TIME_CSV"); on= e && *e && (f=fopen(e,"w"))!=NULL; hash=getenv("SWR_VIC_OUT_HASH")!=NULL;
-    if(on) fprintf(f,"ns,engine,video,frame,result,ms,hash\n"); }
+    if(on) fprintf(f,"ns,engine,video,frame,result,ms,hash,out\n"); }
   if(!on){ if(ch->is_vic) vic_execute(ch->regs); else nvdec_execute(ch->regs); return; }
   g_vt_path=NULL; g_vt_frame=-1; g_vt_kind=0; g_vt_np=0;
   u64 t0=plat_ns(); if(ch->is_vic) vic_execute(ch->regs); else nvdec_execute(ch->regs); u64 dt=plat_ns()-t0;
   u64 h= hash && g_vt_np? vt_hash() : 0;
-  fprintf(f,"%llu,%s,%s,%d,%d,%.4f,%016llx\n",(unsigned long long)t0,ch->is_vic? "vic" : "nvdec",g_vt_path? g_vt_path : "",g_vt_frame,g_vt_kind,dt/1e6,(unsigned long long)h); }
+  fprintf(f,"%llu,%s,%s,%d,%d,%.4f,%016llx,%ux%u%s\n",(unsigned long long)t0,ch->is_vic? "vic" : "nvdec",g_vt_path? g_vt_path : "",g_vt_frame,g_vt_kind,dt/1e6,(unsigned long long)h,
+          g_vt_np? g_vt_pl[0].bytes : 0,g_vt_np? g_vt_pl[0].rows : 0,g_vt_np && g_vt_pl[0].blk? "bl" : ""); }
 
 static void reg_write(H1Ch* ch, u32 cls, u32 off, u32 v){
   if(cls==0x1) return;                       /* host1x class itself, incrs are already counted from the submit */
