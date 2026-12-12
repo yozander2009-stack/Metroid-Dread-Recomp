@@ -29,7 +29,15 @@ static void hdr_nits(void) {
     if (g_hdr_paper > g_hdr_peak) g_hdr_paper = g_hdr_peak; /* white can't be brighter than the display goes */
 }
 
+/* Windows only: Linux has no tested HDR path (its Play screen and menu don't offer it); hdr=1 there is ignored */
+#ifdef _WIN32
 int vk_hdr_wanted(void) { return g_opt_hdr && g_vk_hdr_ext; }
+#else
+int vk_hdr_wanted(void) {
+    if (g_opt_hdr) LOG_LIMIT(1, "vulkan: hdr=1 ignored: HDR output is Windows-only\n");
+    return 0;
+}
+#endif
 /* where the expansion starts, in linear light 0..1 (0.75 = 88% in the display encoding): below it the picture is as in
    SDR. SWR_HDR_KNEE=x for tuning */
 static float hdr_knee(void) {

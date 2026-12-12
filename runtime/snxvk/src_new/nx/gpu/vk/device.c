@@ -96,10 +96,14 @@ static int create_instance(void) {
     vk_dlss_instance_exts(ext, &next, 16); /* SWR: DLSS (dlss.c) */
     {   /* SWR: HDR output (hdr.c) needs the HDR colour spaces; only asked for when hdr=1 and the loader has it */
         extern int g_opt_hdr, g_vk_hdr_ext;
+#ifdef _WIN32 /* HDR output is Windows-only (hdr.c vk_hdr_wanted) */
         if (g_opt_hdr && !g_opt_headless && next < 16 && snx_vk_has_instance_extension("VK_EXT_swapchain_colorspace")) {
             ext[next++] = "VK_EXT_swapchain_colorspace";
             g_vk_hdr_ext = 1;
         }
+#else
+        (void)g_opt_hdr;
+#endif
     }
     SnxVkInstanceInfo info = {.app_name = "ScarletNX",
                               .extensions = ext,
