@@ -418,6 +418,8 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
              still records into it (crash in the driver at the next bound set) */
             int vk_present_pass_wanted(void);
             VkImage vk_hdr_mid(int srgb);
+            void vk_prep_poll(void);
+            vk_prep_poll(); /* SWR: the shader line's state for this frame (hdr.c), before both questions below */
             if (vk_present_pass_wanted()) (void)vk_hdr_mid(src ? is_srgb(src->f.vk) : 0);
         }
         VkCommandBuffer cb = vk_cmd(); /* waits for this frame slot, so its acquire semaphore is free */

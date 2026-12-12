@@ -1466,7 +1466,7 @@ static int sk_text_cpu(float* img, int W, int H, const char* s, int x, int y){
   return x; }
 int skip_prompt_rgba(u8** px, int* w, int* h, int* tw){
   if(!sk_font_cpu()) return 0;
-  enum { W=320, H=48 }; float* img=calloc((size_t)W*H*4,sizeof(float)); u8* out=malloc((size_t)W*H*4); if(!img || !out){ free(img); free(out); return 0; }
+  enum { W=512, H=48 }; float* img=calloc((size_t)W*H*4,sizeof(float)); u8* out=malloc((size_t)W*H*4); if(!img || !out){ free(img); free(out); return 0; }
   int x=sk_text_cpu(img,W,H,"Hold",2,4)+8;
   { extern int prompts_icon_rgba(int,int,int,u8*); u8 ic[32*32*4];   /* live button icons: the button that now skips */
     if(prompts_icon_rgba(11,32,32,ic)){ sk_blit_rgba(img,W,H,ic,32,32,x+2,4+2-1,0,0.6f); sk_blit_rgba(img,W,H,ic,32,32,x,4-1,1,1); }
@@ -1474,6 +1474,14 @@ int skip_prompt_rgba(u8** px, int* w, int* h, int* tw){
   x=sk_text_cpu(img,W,H,"to skip",x+32+8,4);
   for(size_t i=0;i<(size_t)W*H*4;i++){ float v=img[i]*255.0f+0.5f; out[i]=(u8)(v>255? 255 : v<0? 0 : v); }
   free(img); *px=out; *w=W; *h=H; *tw=x-2; return 1; }
+/* the shader preparation line ("Preparing shaders  42%") in the same image size as the prompt: native Vulkan shows it
+   in the prompt's place while its pipelines are made (snxvk hdr.c) */
+int prep_text_rgba(const char* s, u8** px, int* w, int* h, int* tw){
+  if(!sk_font_cpu()) return 0;
+  enum { W=512, H=48 }; float* img=calloc((size_t)W*H*4,sizeof(float)); u8* out=malloc((size_t)W*H*4); if(!img || !out){ free(img); free(out); return 0; }
+  int x=sk_text_cpu(img,W,H,s,2,4);
+  for(size_t i=0;i<(size_t)W*H*4;i++){ float v=img[i]*255.0f+0.5f; out[i]=(u8)(v>255? 255 : v<0? 0 : v); }
+  free(img); *px=out; *w=W; *h=H; *tw= x-2>W-4? W-4 : x-2; return 1; }
 static int skip_prompt_load(void){
   int ok=0; u8* lin=NULL;
   if(!sk_font_cpu()) goto out;
@@ -3967,6 +3975,31 @@ static WarmJob wj[6]; static int wj_n;
    #45 #66 #68 #69: ~28-55 ms per glProgramBinary), with a black window; players closed it thinking the game hung.
    After SWR_WARM_BUDGET_MS (default 4000; 0 = no limit, the old behaviour) the rest are left to first use, which loads
    the same binary from shader_cache (sh_sep_ready). The window title shows the progress meanwhile. */
+/* The shader preparation before the game's first frame, drawn in the window (the title says it too, but a fullscreen
+   player never sees the title): black, "Preparing shaders  42%" in the game's font and a bar, then swapped. Only while
+   warm_load / prebuild_shaders run (frac < 0: no bar); one black frame at the end. Nothing of it runs afterwards */
+static int g_pb_shown;
+static void pb_screen(const char* text, float frac){
+  if(g_gles) return;
+  int w=1,h=1; backend_window_size(&w,&h); if(w<2 || h<2) return;
+  if(g_sk_state==0) g_sk_state= skip_prompt_load()? 1 : -1;
+  glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,w,h); glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+  glDisable(GL_STENCIL_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glDisable(GL_BLEND); glColorMaski(0,1,1,1,1);
+  glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT);
+  if(text){ float k=(float)h/1080.0f; if(k<0.5f) k=0.5f;
+    float bw=640*k, bh=8*k, bx=((float)w-bw)/2, by=(float)h*0.5f+12*k;
+    if(g_sk_state>0){ float ts=1.1f*k, tw=sk_text(text,0,0,ts,1,0);
+      glEnable(GL_BLEND); glBlendFuncSeparatei(0,GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA); glBlendEquationSeparatei(0,GL_FUNC_ADD,GL_FUNC_ADD);
+      glUseProgram(g_sk_prog); { float sc[4]={(float)w,(float)h,0,0}; glUniform4fv(g_sk_u_scr,1,sc); } glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,g_sk_tex); glBindSampler(0,0);
+      glUniform1i(glGetUniformLocation(g_sk_prog,"t"),0); glBindVertexArray(g_scratch_vao);
+      sk_text(text,((float)w-tw)/2,by-52*k,ts,1,1);
+      glDisable(GL_BLEND); glUseProgram(0); }
+    if(frac>=0){ if(frac>1) frac=1;   /* the bar, as cleared rectangles (GL's origin is bottom left) */
+      glEnable(GL_SCISSOR_TEST);
+      glScissor((int)bx,(int)((float)h-by-bh),(int)bw,(int)bh); glClearColor(0.25f,0.25f,0.25f,1); glClear(GL_COLOR_BUFFER_BIT);
+      if(frac>0){ glScissor((int)bx,(int)((float)h-by-bh),(int)(bw*frac+0.5f),(int)bh); glClearColor(1,1,1,1); glClear(GL_COLOR_BUFFER_BIT); }
+      glDisable(GL_SCISSOR_TEST); } }
+  backend_gl_swap(); state_dirty(); g_pb_shown=1; }
 extern void (*g_backend_status)(const char* text);
 static void warm_load(void){
   pcache_init();translated_load(); FILE* f=fopen(PACK_PATH,"rb"); if(!f) return; u32 cap=0;
@@ -3979,7 +4012,8 @@ static void warm_load(void){
       if(g_worker!=1){
         if(g_pcache>0 && (st!=ST_VS || strstr(src,"gl_Position = vec4(0.0, 0.0, 0.0, 1.0)"))){
           u64 now=plat_ns(); if(now-wl_t0>wl_budget){ wl_left++; free(src); continue; }
-          if(now>=wl_next && g_backend_status){ char t[96]; snprintf(t,sizeof t,"Loading shaders (%u)",warm_stage_count); g_backend_status(t); wl_next=now+500000000ull; }
+          if(now>=wl_next){ char t[96]; snprintf(t,sizeof t,"Loading shaders (%u)",warm_stage_count); if(g_backend_status) g_backend_status(t);
+            pb_screen("Loading shaders",-1); wl_next=now+250000000ull; }
           char path[400];snprintf(path,sizeof path,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
           GLuint p=binary_load(path,1);if(p){GLint uloc=glGetUniformLocation(p,st==ST_VS?"swr_vp":"swr_at");warm_stage_put(key,p,uloc);}
         }free(src);continue;
@@ -3998,6 +4032,7 @@ static void warm_load(void){
   if(warm_stage_count)LOG("shaders: %u cached stage programs prepared before starting the game in %.1f s\n",warm_stage_count,(double)(plat_ns()-wl_t0)/1e9);
   if(wl_left) LOG("shaders: %u more cached stage programs load at first use (the %ld ms start budget ran out; SWR_WARM_BUDGET_MS=0 = all before starting)\n",wl_left,wb_ms);
   if(g_backend_status && plat_ns()-wl_t0>500000000ull) g_backend_status(NULL);
+  if(g_pb_shown){ pb_screen(NULL,0); g_pb_shown=0; }   /* black again (prebuild_shaders draws its own) */
   if(wq_n) LOG("shaders: %u from the pack are precompiled in the background while you play\n",wq_n); }
 static WJob* wlo[16]; static int wlo_n;
 
@@ -4046,10 +4081,12 @@ static void prebuild_shaders(void){
   u32 todo=0; for(u32 i=0;i<nf;i++){ char ln[300]; snprintf(ln,sizeof ln,"\n%s %llu\n",fl[i].name,(unsigned long long)fl[i].size);
     if(done && strstr(done,ln)) fl[i].size=~0ull; else todo++; }   /* size ~0: already built */
   free(done);
-  if(!todo){ LOG("shaders: pre-build: all %u shader files were built before\n",nf); free(fl); return; }
+  if(!todo){ LOG("shaders: pre-build: all %u shader files were built before\n",nf); free(fl); if(g_pb_shown){ pb_screen(NULL,0); g_pb_shown=0; } return; }
   LOG("shaders: pre-build: %u of %u shader files to go through\n",todo,nf);
   u64* seen=calloc(1u<<16,8); u32 nseen=0;   /* program hash ^ stage, open addressing */
   u64 t0=plat_ns(), last_ui=0; u32 progs=0, built=0, had=0, failed=0, filesdone=0; u64 compile_ns=0;
+  u64 tot_b=0, done_b=0; for(u32 i=0;i<nf;i++) if(fl[i].size!=~0ull) tot_b+=fl[i].size; if(!tot_b) tot_b=1;
+  pb_screen("Preparing shaders  0%",0);
   FILE* df=fopen(donep,"ab");
   for(u32 fi=0;fi<nf;fi++){ if(fl[fi].size==~0ull) continue;
     char path[1500]; snprintf(path,sizeof path,"%s/%s",dir,fl[fi].name);
@@ -4086,12 +4123,14 @@ static void prebuild_shaders(void){
         else failed++;
         if(p) glDeleteProgram(p); compile_ns+=plat_ns()-c0; }
       pack_add_sh(key,s); free(src); free(s);
-      u64 now=plat_ns(); if(now-last_ui>250000000ull){ last_ui=now; char st[160];
-        snprintf(st,sizeof st,"Building shaders: file %u of %u, %u shaders (%u new)",filesdone+1,todo,progs,built); backend_status(st); } }
-    free(buf); filesdone++;
+      u64 now=plat_ns(); if(now-last_ui>100000000ull){ last_ui=now; char st[160];
+        snprintf(st,sizeof st,"Building shaders: file %u of %u, %u shaders (%u new)",filesdone+1,todo,progs,built); backend_status(st);
+        float fr=(float)((double)(done_b+o)/(double)tot_b); snprintf(st,sizeof st,"Preparing shaders  %d%%",(int)(fr*100)); pb_screen(st,fr); } }
+    free(buf); filesdone++; done_b+=fl[fi].size;
     if(df){ fprintf(df,"%s %llu\n",fl[fi].name,(unsigned long long)fl[fi].size); fflush(df); } }
   if(df) fclose(df);
   backend_status(NULL); free(seen); free(fl);
+  pb_screen(NULL,0); g_pb_shown=0;   /* black until the game's first frame */
   LOG("shaders: pre-build: %u files, %u programs: %u compiled now (%.1f s), %u had a binary, %u failed; %.1f s in all\n",
       filesdone,progs,built,compile_ns/1e9,had,failed,(plat_ns()-t0)/1e9); }
 static FILE* g_rf; static u64 g_rf_t0;

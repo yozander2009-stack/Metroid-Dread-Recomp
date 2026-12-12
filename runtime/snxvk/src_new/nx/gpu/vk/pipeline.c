@@ -1766,6 +1766,7 @@ typedef struct {
     u32 keysize, count;
 } RcHead;
 static int g_rc_merged;
+static int g_rc_counted; /* SWR: rc_merge's pipelines are in pipes_total (vk_pipeline_prepare) */
 static char* rc_path(void) {
     static char p[1200];
     if (!p[0]) snprintf(p, sizeof p, "%spipeline_recipes.bin", g_cachedir);
@@ -2167,7 +2168,10 @@ static void rc_merge(void) {
             free(x);
         }
     }
-    if (!r) return;
+    if (!r) {
+        __atomic_store_n(&g_rc_counted, 1, __ATOMIC_RELEASE);
+        return;
+    }
     if (!g_vk.has_dyn_vi && !getenv("SWR_VK_RECIPES_NO_LAYOUTS")) {
         r = rc_add_layouts(r, &n, nlay, &lay_dropped, &lay_made);
         LOG("vulkan: pipeline recipes without dynamic vertex input: %u given the vertex layouts of recorded ones, %u left "
@@ -2235,6 +2239,7 @@ static void rc_merge(void) {
     free(r);
     g_pf.npipe += queued;
     __atomic_add_fetch(&g_pf.pipes_total, queued, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_rc_counted, 1, __ATOMIC_RELEASE);
     LOG("vulkan: pipeline recipes: %u queued to be made, %u already there, %u without their shaders on this PC (%u in "
         "%s and the shipped / imported files, %llu ms)\n",
         queued, known, lacked, n, rc_path(), (unsigned long long)((plat_ns() - t0) / 1000000));
@@ -2464,7 +2469,9 @@ void vk_pipeline_prepare(RendererPrepare* p) {
     p->pipes = __atomic_load_n(&g_pf.pipes_total, __ATOMIC_RELAXED);
     p->pipes_made = (u32)__atomic_load_n(&g_pf.made, __ATOMIC_RELAXED);
     p->loaded = loaded;
-    p->done = loaded && __atomic_load_n(&g_pf.ship_ready, __ATOMIC_ACQUIRE) && p->pipes_made >= p->pipes;
+    /* SWR: and the recipes queued (rc_merge, at the first draw after ship_ready): pipes counts them only then */
+    p->done = loaded && __atomic_load_n(&g_pf.ship_ready, __ATOMIC_ACQUIRE) && __atomic_load_n(&g_rc_counted, __ATOMIC_ACQUIRE) &&
+              p->pipes_made >= p->pipes;
     pm_lock(&g_pf.note_lock);
     p->notes = g_pf.nnote < RENDERER_NOTES ? (int)g_pf.nnote : RENDERER_NOTES;
     for (int i = 0; i < p->notes; i++) /* oldest first */

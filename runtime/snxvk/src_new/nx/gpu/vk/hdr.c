@@ -11,6 +11,8 @@
 #include "nx/gpu/vk/flash_spv.h"
 #include "nx/gpu/vk/hdr_pic_spv.h"
 #include "nx/runtime/platform/log.h"
+#include "nx/gpu/renderer.h"
+#include <stdio.h>
 
 int g_vk_hdr_ext;   /* VK_EXT_swapchain_colorspace enabled on the instance (device.c) */
 int g_vk_sc_hdr;    /* the swapchain: 0 SDR, 1 scRGB FP16, 2 HDR10 PQ (device.c) */
@@ -26,12 +28,43 @@ extern volatile float g_skip_hold;
 extern u64 plat_ns(void);
 extern int skip_prompt_rgba(u8** px, int* w, int* h, int* tw);   /* gpu_gl.c: the prompt in the game's font */
 static float g_ovl_alpha;
+/* SWR: "Preparing shaders  42%" in the prompt's place while the pipelines of earlier runs and the recipes are made in
+   the background (pipeline.c vk_pipeline_prepare): the game draws meanwhile, but its first scenes wait for some of
+   them. Polled once per shown frame by vk_prep_poll (renderer.c show, before the frame decides on the present pass),
+   shown once it has taken 0.5 s, faded like the prompt. Once done it is never polled again */
+extern int prep_text_rgba(const char* s, u8** px, int* w, int* h, int* tw); /* gpu_gl.c: the line in the game's font */
+static int g_prep_over, g_prep_on, g_prep_pct = -1, g_prep_shown, g_ovl_kind; /* kind: 0 the prompt, 1 the line */
+static float g_prep_frac, g_prep_alpha, g_prep_bw;
+static u64 g_prep_t0, g_prep_next;
+void vk_prep_poll(void) {
+    static RendererPrepare p; /* its notes are 12 KB: not on the stack */
+    u64 now;
+    if (g_prep_over) return;
+    now = plat_ns();
+    if (!g_prep_t0) g_prep_t0 = now;
+    if (now < g_prep_next) return;
+    g_prep_next = now + 100000000ull;
+    vk_pipeline_prepare(&p);
+    if (p.done || now - g_prep_t0 > 300000000000ull) { /* 5 minutes: never longer, whatever the counts say */
+        g_prep_over = 1;
+        g_prep_on = 0;
+        if (g_prep_shown)
+            LOG("vulkan: shader preparation shown on screen until %.1f s (%u of %u pipelines)\n",
+                (double)(now - g_prep_t0) / 1e9, p.pipes_made, p.pipes);
+        return;
+    }
+    g_prep_frac = p.pipes ? (float)p.pipes_made / (float)p.pipes : 0.0f;
+    if (g_prep_frac > 1.0f) g_prep_frac = 1.0f;
+    g_prep_on = now - g_prep_t0 > 500000000ull || getenv("SWR_TEST_PREP_SHOW") != NULL;
+    if (g_prep_on) g_prep_shown = 1;
+}
 /* the present pass runs for HDR output, anti-aliasing, the FPS counter or the skip prompt (renderer.c show) */
 extern int swr_pic(float v[4]); /* gpu_gl.c: the picture step (colour filter, brightness, contrast, flash damping), 0 = all rows at their defaults */
 extern void swr_flash_step(float fr[4]); /* gpu_gl.c: flash damping, once per presented frame */
 int vk_present_pass_wanted(void) {
     float p[4];
-    return g_vk_sc_hdr || g_opt_aa || swr_sharp() > 0 || g_opt_show_fps || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p);
+    return g_vk_sc_hdr || g_opt_aa || swr_sharp() > 0 || g_opt_show_fps || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p) ||
+           g_prep_on || g_prep_alpha > 0;
 }
 
 static VkImage g_mid;
@@ -358,12 +391,32 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     if (peak <= 0) peak = 400;
     { /* SWR: live button icons changed: compose the prompt again (same size) and upload it again */
         extern unsigned prompts_generation(void); static unsigned gen; unsigned g = prompts_generation();
-        if (g != gen && g_ovl_state == 2) {
-            u8* px = NULL; int w, h, tw;
+        if (g_ovl_kind == 0) { /* SWR: while the image holds the shader line, the prompt is composed again after it */
+            if (g != gen && g_ovl_state == 2) {
+                u8* px = NULL; int w, h, tw;
+                if (skip_prompt_rgba(&px, &w, &h, &tw) && w == g_ovl_w && h == g_ovl_h) { free(g_ovl_px); g_ovl_px = px; g_ovl_tw = tw; g_ovl_state = 1; }
+                else free(px);
+            }
+            gen = g;
+        }
+    }
+    if (g_ovl_state >= 1) { /* SWR: the image shows the shader line while it is wanted (vk_prep_poll), then the prompt again */
+        u8* px = NULL; int w, h, tw;
+        if (g_prep_on || g_prep_alpha > 0) {
+            int pct = (int)(g_prep_frac * 100.0f);
+            if (g_ovl_kind != 1 || pct != g_prep_pct) {
+                char t[48];
+                snprintf(t, sizeof t, "Preparing shaders  %d%%", pct);
+                if (prep_text_rgba(t, &px, &w, &h, &tw) && w == g_ovl_w && h == g_ovl_h) {
+                    free(g_ovl_px); g_ovl_px = px; g_ovl_state = 1; g_ovl_kind = 1; g_prep_pct = pct;
+                    if ((float)tw > g_prep_bw) g_prep_bw = (float)tw;
+                } else free(px);
+            }
+        } else if (g_ovl_kind == 1) {
             if (skip_prompt_rgba(&px, &w, &h, &tw) && w == g_ovl_w && h == g_ovl_h) { free(g_ovl_px); g_ovl_px = px; g_ovl_tw = tw; g_ovl_state = 1; }
             else free(px);
+            g_ovl_kind = 0;
         }
-        gen = g;
     }
     int paper = g_opt_hdr_paper > 0 ? g_opt_hdr_paper : 200;
     struct {
@@ -396,7 +449,15 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
         if (dt > 0.1f) dt = 0.1f;
         float want = g_skip_prompt ? 1.0f : 0.0f, step = dt * 8.0f > 1 ? 1 : dt * 8.0f;
         g_ovl_alpha += (want - g_ovl_alpha) * step; if (g_ovl_alpha < 0.01f && !g_skip_prompt) g_ovl_alpha = 0;
-        if (g_ovl_state == 2 && g_ovl_tw > 0 && g_ovl_alpha > 0) {
+        g_prep_alpha += ((g_prep_on ? 1.0f : 0.0f) - g_prep_alpha) * step; if (g_prep_alpha < 0.01f && !g_prep_on) g_prep_alpha = 0;
+        if (g_ovl_kind == 1) { /* SWR: the shader line, its progress as the prompt's hold bar */
+            if (g_ovl_state == 2 && g_prep_alpha > 0) {
+                float k = (float)g_vk.sc_extent.height / 1080.0f; if (k < 0.5f) k = 0.5f;
+                float x = 48 * k, y = (g_opt_show_fps ? 96 : 44) * k;
+                pc.ox = x - 2 * k; pc.oy = y - 4 * k; pc.ow = g_ovl_w * k; pc.oh = g_ovl_h * k; pc.oa = g_prep_alpha;
+                pc.hold = g_prep_frac > 0.001f ? g_prep_frac : 0.001f; pc.bx = x; pc.by = y + 42 * k; pc.bw = g_prep_bw * k; pc.bh = 4 * k;
+            }
+        } else if (g_ovl_state == 2 && g_ovl_tw > 0 && g_ovl_alpha > 0) {
             float k = (float)g_vk.sc_extent.height / 1080.0f; if (k < 0.5f) k = 0.5f;
             float x = 48 * k, y = (g_opt_show_fps ? 96 : 44) * k;
             pc.ox = x - 2 * k; pc.oy = y - 4 * k; pc.ow = g_ovl_w * k; pc.oh = g_ovl_h * k; pc.oa = g_ovl_alpha;
