@@ -15,6 +15,8 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   is on. The game's button icons show the buttons as remapped.
 - **Mod store**: Mods > GET MODS lets you browse, search and install Metroid Dread mods from GameBanana. Nothing is
   fetched until the store is opened.
+- **Free camera turns all the way round**: with the Free camera cheat on, L3 + right stick turns the camera in any
+  direction and ZR / ZL zoom in and out; turning the cheat off brings the normal camera back.
 
 ### New
 
