@@ -318,11 +318,13 @@ void vk_hdr_swapchain_gone(void) {
    post-processed 3D picture in the pass that writes the presented image. render.c / texture.c report every render
    target a pass samples (vk_hdr_note_read); at the present the UI layer is the target with alpha that the presenting
    pass sampled and that is not the 3D picture (another size than the presented image, else the last such read).
-   A frame without one (Dread's title, file select and loading screens draw straight into the presented image) is not
-   expanded at all: menus and text stay at paper white.
+   A frame without one is expanded whole when its presenting pass reads the game's float 3D picture (R11G11B10F:
+   cutscenes, which hide the HUD) and not at all otherwise (Dread's title, file select, Game Over and loading screens
+   draw straight into the presented image): menus and text stay at paper white.
    SWR_HDR_UI=0 = none and SWR_HDR_UI=all = none with the whole picture expanded (the old behaviour), SWR_HDR_UI=<gva
    hex> forces one (tests) */
 static int g_ui_mode = -2; /* 1 find, 0 none, 2 forced, 3 none + everything expanded */
+static int g_ui_scene;     /* this frame's presenting pass read the float 3D picture (and had no UI layer) */
 static struct { u64 dst, src; u32 w, h, fkey; } g_rd[64];
 static int g_nrd;
 static int rgba8(u32 fkey) { u32 f = fkey & 0xFFFF; return f == 0xD5 || f == 0xD6 || f == 0xCF || f == 0xD0; }
@@ -362,7 +364,11 @@ static u64 ui_pick(Surf* shown) {
     mode = g_ui_mode;
     u64 pick = 0;
     if (mode == 2) pick = forced;
-    else if (mode == 1 && shown) {
+    g_ui_scene = 0;
+    if (mode == 1 && shown)
+        for (int i = 0; i < g_nrd; i++)
+            if (g_rd[i].dst == shown->gva && (g_rd[i].fkey & 0xFFFF) == 0xE0) g_ui_scene = 1;
+    if (mode == 1 && shown) {
         u64 last = 0;
         for (int i = 0; i < g_nrd; i++) {
             if (g_rd[i].dst != shown->gva || !rgba8(g_rd[i].fkey)) continue;
@@ -378,11 +384,13 @@ static u64 ui_pick(Surf* shown) {
                 shown && g_rd[i].dst == shown->gva ? " (presented)" : "");
     g_nrd = 0;
     static u64 logged = 1;
-    if (pick != logged) {
+    static int logged_scene = -1;
+    if (pick != logged || (!pick && g_ui_scene != logged_scene)) {
         Surf* u = pick ? vk_rt_find(pick) : NULL;
         if (u) LOG("vulkan: HDR: UI layer %llx %ux%u, kept at paper white\n", (unsigned long long)pick, u->w, u->h);
-        else LOG("vulkan: HDR: no UI layer this frame: %s\n", g_ui_mode == 3 ? "the whole picture is expanded" : "nothing expanded");
+        else LOG("vulkan: HDR: no UI layer this frame: %s\n", g_ui_mode == 3 || g_ui_scene ? "the whole picture is expanded" : "nothing expanded");
         logged = pick;
+        logged_scene = g_ui_scene;
     }
     return pick;
 }
@@ -612,7 +620,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     } pc = {(float)g_hdr_paper, (float)g_hdr_peak, (float)g_vk_sc_hdr, g_opt_aa ? 1.0f : 0.0f, g_vk.sc_srgb ? 1.0f : 0.0f,
             hdr_knee()};
     /* our menu is in the SDR image: nothing expanded while it is open; a frame without a UI layer: nothing either */
-    pc.amount = ov_is_open() || (!g_ui_gva && g_ui_mode != 3) ? 0.0f : 1.0f;
+    pc.amount = ov_is_open() || (!g_ui_gva && g_ui_mode != 3 && !g_ui_scene) ? 0.0f : 1.0f;
     if (g_vk_sc_hdr && g_ui_gva && g_ui) {
         Surf* u = vk_rt_find(g_ui_gva);
         if (u && u->img) { /* the layer as composited this frame, scaled to its guest size: the shader reads its alpha */
