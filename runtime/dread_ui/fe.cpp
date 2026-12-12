@@ -1354,7 +1354,7 @@ static void page_store_mod() {
     section("ABOUT");
     row_text("Author", m.author.c_str());
     for (size_t i = 0; i < m.credits.size() && i < 10; i++) row_text(i ? "" : "Credits", m.credits[i].c_str(), C_DIM);
-    row_text("Mod type", fmt("%s  (%s)", store_kind(m.kind), m.category.c_str()).c_str());
+    row_text("Mod type", fmt("%s (%s)", store_kind(m.kind), m.category.c_str()).c_str());
     if (!m.version.empty()) row_text("Version", m.version.c_str());
     if (m.downloads >= 0) row_text("Downloads", fmt("%lld", m.downloads).c_str());
     row_text("Updated", ymd(std::max(m.updated, m.added)).c_str());

@@ -171,6 +171,9 @@ void store_classify(const std::vector<std::string>& paths, const std::string& ca
         f.kind = SK_OTHER; int best = 0;
         for (int k : {SK_TEXTURE, SK_AUDIO, SK_VIDEO, SK_GAMEPLAY}) if (cnt[k] > best) { best = cnt[k]; f.kind = k; }
     }
+    // a program's own data files say nothing about the mod (Randovania carries models): a plando is a gameplay change
+    if (f.how == SH_PROGRAM || f.how == SH_RESHADE || f.how == SH_NESTED) f.kind = SK_OTHER;
+    else if (f.how == SH_RANDOVANIA) f.kind = SK_GAMEPLAY;
 }
 
 // ---------------------------------------------------------------- state
@@ -382,7 +385,8 @@ static std::string folder_name(const StoreMod& m, const StoreFile& f, const std:
     for (int i = 0; i < 3; i++) if (std::string(ICON_PACKS[i].url) == "https://gamebanana.com/dl/" + std::to_string(f.id)) return ICON_PACKS[i].name;   // Controls > Button icons finds it by name
     std::string n = m.name;
     if (f.variants.size() > 1 && !variant.empty()) n += " - " + variant.substr(variant.find_last_of('/') + 1);
-    std::string o; for (unsigned char c : n) o += (c < 32 || strchr("\\/:*?\"<>|", c)) ? ' ' : (char)c;
+    std::string o;   // characters Windows can't name a folder with become a space; runs of spaces become one ("Suit: Slight" -> "Suit Slight")
+    for (unsigned char c : n) { char k = (c < 32 || strchr("\\/:*?\"<>|", c)) ? ' ' : (char)c; if (!(k == ' ' && !o.empty() && o.back() == ' ')) o += k; }
     size_t a = o.find_first_not_of(' '); o = a == std::string::npos ? "" : o.substr(a);
     while (!o.empty() && (o.back() == ' ' || o.back() == '.')) o.pop_back();
     if (o.size() > 80) { o.resize(80); while (!o.empty() && ((unsigned char)o.back() & 0xC0) == 0x80) o.pop_back(); if (!o.empty() && (unsigned char)o.back() >= 0xC0) o.pop_back(); }
