@@ -784,14 +784,14 @@ void frontend_frame(void){
     const char*stop=getenv("SWR_TEST_EXIT_FRAME"),*stop_ms=getenv("SWR_TEST_EXIT_MS");
     if((stop&&(u64)g_frames>=strtoull(stop,NULL,10)) || (stop_ms&&test_clock_start&&(plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){LOG("test complete: frame=%d\n",g_frames);extern void save_hints(void);save_hints();if(getenv("SWR_VK_RECIPES_RECORD")){extern void snxvk_exit(void);snxvk_exit();}
       {extern void* g_code_mod;extern void* plat_dl_sym(void*,const char*);void(*gd)(void)=g_code_mod?(void(*)(void))plat_dl_sym(g_code_mod,"swr_gcov_dump"):NULL;if(gd){LOG("test: writing the PGO profile\n");gd();}}   /* PGO training builds only */
-      log_flush();fflush(NULL);ExitProcess(0);}
+      log_flush();fflush(NULL);TerminateProcess(GetCurrentProcess(),0);}   /* as a normal quit (main.c): with ExitProcess the graphics driver's DLL detach ran while the GL thread was still in a call, and Intel's OpenGL driver crashed there */
   }
 
   if(g_shot_req){ g_shot_req=0; char p[400]; SYSTEMTIME t; GetLocalTime(&t); path_mkdir(SP_LOGS,"captures");
     snprintf(p,sizeof p,"%scaptures/screenshot_%04d%02d%02d_%02d%02d%02d",path_cwd(SP_LOGS),t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond); gpu_gl_screenshot(p); }
   if(g_seconds && plat_ns()-g_start>=(u64)g_seconds*1000000000ull){
     u64 h=gpu_gl_screenshot(g_shot[0]? g_shot : NULL); fprintf(stderr,"\nframes=%d hash=%016llx\n",g_frames,(unsigned long long)h);
-    extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); ExitProcess(0); }
+    extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); TerminateProcess(GetCurrentProcess(),0); }   /* see the test exit above */
 }
 
 int backend_glq_ok(void){ return 1; }   /* GL calls go through glq */
