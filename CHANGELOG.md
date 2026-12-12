@@ -2,11 +2,22 @@
 
 Full notes for each version are on the [releases page](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases).
 
-## Unreleased
+## 0.7.0 (2026-12-11)
+
+### Menus and controls
+- **Menus in every language the game has** ([#123], [#128]): the Play screen and the in-game menu follow the game's
+  language (Display > Language, or a menu language of their own): Japanese, Simplified and Traditional Chinese, Korean,
+  Russian, French, Spanish (Spain and Latin America), German, Italian, Dutch and Brazilian Portuguese. Chinese,
+  Japanese and Korean use the fonts Windows or Linux already has; without one the menus stay in English.
+- **Controller buttons per action** ([#129]): Controls > GAME BUTTONS lists each action (Jump, Shoot, Missile Mode,
+  Grapple Beam, ...); SET takes the next button pressed; RESET goes back to the default buttons and APPLY matches the
+  Xbox face letters. The game's menus keep Confirm / Back on the usual buttons unless **Remapped buttons in menus too**
+  is on. The game's button icons show the buttons as remapped.
+
+### New
 
 Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#116], [#119] to [#130]). All new options are off by default.
 
-### New
 - **Volume per type of sound**: Music, Fanfares, Ambience and Effects/voices rows ([#103]); **Mono** on the Speakers
   row ([#104]).
 - **Controls**: the right stick's own dead zone and sensitivity ([#105]), hold-to-toggle ([#106]) and auto-repeat
@@ -75,6 +86,14 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 - **One window from the Play screen to the game**: no second window, no second switch to fullscreen, focus stays.
 - **OpenGL start**: loading the shader cache before the game starts is limited to 4 seconds (it took 22-45 s with
   AMD's OpenGL driver); the rest load when first used. The window title shows the progress.
+- **Native Vulkan on AMD's Windows driver**: no black picture or lost device after the vertex input mode changed
+  between versions (the driver reused shaders it had cached for the other mode) ([#102]).
+- **Native Vulkan on older AMD drivers** (Vega integrated graphics): no dots along triangle edges on Samus or lines
+  across minimap rooms ([#127]).
+- **Linux, Native Vulkan on Mesa 26.3.0 / 26.3.1** (RADV): no crash at the first draw that writes depth from a fragment
+  program ([#131]). A crash on the recording thread now names the Vulkan call.
+- **Linux**: the runtime builds with GCC 14 and newer ([#133]); button-icon packs added by hand (any folder name, a
+  `RomFS` folder) are found, and GET installs them ([#134]).
 
 ## 0.6.1 (2026-12-04)
 
@@ -267,3 +286,11 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#130]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/130
 [#118]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/118
 [#117]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/117
+[#102]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/102
+[#123]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/123
+[#127]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/127
+[#128]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/128
+[#129]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/129
+[#131]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/131
+[#133]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/133
+[#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134

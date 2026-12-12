@@ -53,12 +53,12 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 - Two renderers: OpenGL and Native Vulkan
 - TAA, FXAA, NVIDIA DLAA (RTX, downloaded from NVIDIA when you ask for it), sharpening, anisotropic filtering up to
   16x, XeGTAO ambient occlusion, higher shadow resolution, HDR (experimental)
-- Any controller through SDL2, keyboard remapping, mouse aim, rumble and HD rumble (Switch Pro / Joy-Con, DualSense)
-- Xbox / PlayStation button prompts (community packs, fetched on request)
+- Any controller through SDL2, controller buttons per action, keyboard remapping, mouse aim, rumble and HD rumble (Switch Pro / Joy-Con, DualSense)
+- Button prompts that follow your controller and remapped buttons; Xbox / PlayStation icon packs
 - Skip any cutscene, built-in cheats and Atmosphere cheat files, virtual amiibo, [Randovania 2.1.0 seeds](docs/RANDOVANIA.md)
-- Mods and texture packs (LayeredFS layout), 5.1 audio, Brazilian Portuguese fan translation
+- Mods and texture packs (LayeredFS layout), code mods through a plugin API, 5.1 audio, Brazilian Portuguese fan translation
 - AUTO-SET picks settings for your PC; one-click updates with undo and repair; Add to Steam
-- Play screen and in-game menu fully usable with a controller
+- Play screen and in-game menu in every language the game has, fully usable with a controller
 - One button to make a bug report with your logs and system info
 
 ## Get started
