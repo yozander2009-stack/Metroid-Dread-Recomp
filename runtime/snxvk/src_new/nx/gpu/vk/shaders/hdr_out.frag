@@ -13,9 +13,8 @@
 layout(set = 0, binding = 0) uniform sampler2D img;
 layout(set = 0, binding = 1) uniform sampler2D ovl;
 layout(set = 0, binding = 3) uniform sampler2D uil; // SWR: the game's UI layer as it was composited (hdr.c), HDR only
-#ifdef SWR_PICTURE
-layout(set = 0, binding = 2) readonly buffer FD { vec4 st; } fd; // SWR: flash damping's measure (flash.comp)
-#endif
+// SWR: flash damping's measure (flash.comp): .y its gain, .z this picture's mean luminance (HDR output reads it too)
+layout(set = 0, binding = 2) readonly buffer FD { vec4 st; } fd;
 layout(push_constant) uniform PC {
     float paper;    // nits for SDR white
     float peak;     // nits the brightest highlight reaches
@@ -32,6 +31,7 @@ layout(push_constant) uniform PC {
     float ua, ub, uc, ud; // SWR HDR: UI layer coordinates = (ua, ub) + gl_FragCoord.xy * (uc, ud)
     float um;             // 1: the UI layer is valid; 0: none (then ux says how much the whole picture is expanded)
     float ux;             // expansion amount 0..1 (0 while our in-game menu is open)
+    float ul;             // 1: the measure ran: expansion fades out for very bright pictures (full-screen flashes)
 } pc;
 layout(location = 0) out vec4 o;
 
@@ -169,7 +169,9 @@ void main() {
     // expansion on the brightest channel: f(y) = y below the knee, then y + (r-1)((y-k)/(1-k))^2, so f(k) = k with a
     // matching slope and f(1) = r = peak/paper; monotonic for r >= 1
     float y = max(c.r, max(c.g, c.b));
-    float r = 1.0 + (max(pc.peak / pc.paper, 1.0) - 1.0) * clamp(scene * pc.ux, 0.0, 1.0), k = clamp(pc.knee, 0.0, 0.99);
+    // a picture that is bright as a whole (a white flash, a sunlit room) is not pushed brighter: no full-screen peak
+    float apl = pc.ul > 0.5 ? 1.0 - smoothstep(0.25, 0.5, fd.st.z) : 1.0;
+    float r = 1.0 + (max(pc.peak / pc.paper, 1.0) - 1.0) * clamp(scene * pc.ux * apl, 0.0, 1.0), k = clamp(pc.knee, 0.0, 0.99);
     float t = clamp((y - k) / (1.0 - k), 0.0, 1.0);
     float f = y + (r - 1.0) * t * t;
     vec3 nits = c * (y > 1e-5 ? f / y : 1.0) * pc.paper;

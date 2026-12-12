@@ -173,8 +173,8 @@ static int layout_make(void) {
                                           .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT}};
     VkDescriptorSetLayoutCreateInfo dci = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 4, .pBindings = b};
-    /* SWR: + the picture step's 4 floats (hdr_pic_spv.h), + HDR's UI layer coordinates and amounts (6 floats) */
-    VkPushConstantRange pc = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 108};
+    /* SWR: + the picture step's 4 floats (hdr_pic_spv.h), + HDR's UI layer coordinates and amounts (7 floats) */
+    VkPushConstantRange pc = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 112};
     VkPipelineLayoutCreateInfo lci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
                                       .setLayoutCount = 1,
                                       .pSetLayouts = &g_dsl,
@@ -337,11 +337,36 @@ void vk_hdr_note_tex(Surf* t) {
     if (r) g_pend[g_npend++] = r->gva;
 }
 static void note_read(Surf* dst, Surf* src);
-void vk_hdr_pass(Surf* rt0); /* render.c, at each draw's pass: that draw's reads belong to rt0 */
+/* draws per target this frame: all, those that read the float 3D picture, those that read no render target at all
+   ("direct": text, sprites, fades drawn straight into the target) */
+static struct { u64 gva; u32 draws, e0, direct; } g_dc[16];
+static int g_ndc, g_draw_flags; /* flags of the draw being set up: 1 read R11G11B10F, 2 read a render target */
+static u64 g_draw_rt;
+void vk_hdr_pass(Surf* rt0); /* render.c, at each draw's (or clear's) pass: the reads noted since belong to rt0 */
 void vk_hdr_pass(Surf* rt0) {
-    if (!g_npend) return;
-    for (int i = 0; i < g_npend; i++) note_read(rt0, vk_rt_find(g_pend[i]));
+    g_draw_flags = 0;
+    g_draw_rt = rt0 ? rt0->gva : 0;
+    for (int i = 0; i < g_npend; i++) {
+        Surf* s = vk_rt_find(g_pend[i]);
+        if (!s || s == rt0) continue;
+        g_draw_flags |= 2 | ((s->fkey & 0xFFFF) == 0xE0 ? 1 : 0);
+        note_read(rt0, s);
+    }
     g_npend = 0;
+}
+void vk_hdr_draw(void); /* render.c: the draw whose pass vk_hdr_pass saw is made */
+void vk_hdr_draw(void) {
+    if (!g_vk_sc_hdr || !g_draw_rt) return;
+    int i = 0;
+    while (i < g_ndc && g_dc[i].gva != g_draw_rt) i++;
+    if (i == g_ndc) {
+        if (g_ndc == 16) return;
+        g_dc[g_ndc].gva = g_draw_rt; g_dc[g_ndc].draws = g_dc[g_ndc].e0 = g_dc[g_ndc].direct = 0;
+        g_ndc++;
+    }
+    g_dc[i].draws++;
+    if (g_draw_flags & 1) g_dc[i].e0++;
+    if (!(g_draw_flags & 2)) g_dc[i].direct++;
 }
 static void note_read(Surf* dst, Surf* src) {
     if (!dst || !src || dst == src) return;
@@ -364,10 +389,11 @@ static u64 ui_pick(Surf* shown) {
     mode = g_ui_mode;
     u64 pick = 0;
     if (mode == 2) pick = forced;
-    g_ui_scene = 0;
-    if (mode == 1 && shown)
-        for (int i = 0; i < g_nrd; i++)
-            if (g_rd[i].dst == shown->gva && (g_rd[i].fkey & 0xFFFF) == 0xE0) g_ui_scene = 1;
+    /* the presented image's draws: the 3D picture composited in, and nothing drawn straight into it */
+    u32 e0 = 0, direct = 0;
+    for (int i = 0; shown && i < g_ndc; i++)
+        if (g_dc[i].gva == shown->gva) { e0 = g_dc[i].e0; direct = g_dc[i].direct; }
+    g_ui_scene = mode == 1 && e0 > 0 && direct == 0;
     if (mode == 1 && shown) {
         u64 last = 0;
         for (int i = 0; i < g_nrd; i++) {
@@ -377,6 +403,13 @@ static u64 ui_pick(Surf* shown) {
         }
         if (!pick) pick = last;
     }
+    if (mode == 1 && direct > 0) pick = 0; /* text or sprites straight into the picture: the layer doesn't cover them */
+    if (vk_fmap_on()) {
+        for (int i = 0; i < g_ndc; i++)
+            LOG("framemap: hdr draws into %llx: %u, %u read the 3D picture, %u read no render target\n",
+                (unsigned long long)g_dc[i].gva, g_dc[i].draws, g_dc[i].e0, g_dc[i].direct);
+    }
+    g_ndc = 0;
     if (vk_fmap_on())
         for (int i = 0; i < g_nrd; i++)
             LOG("framemap: hdr read %llx -> %llx %ux%u fmt=%x%s\n", (unsigned long long)g_rd[i].src,
@@ -568,7 +601,9 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     if (!view || !pipeline_make(g_vk.sc_format, 0)) return;
     float pic[4];
     int picon = swr_pic(pic) && pipeline_make(g_vk.sc_format, 1); /* SWR: the picture step's own pipeline */
-    int flash = picon && pic[3] > 0.0f && flash_make(); /* SWR: flash damping's measure first (compute), then this pass */
+    int damp = picon && pic[3] > 0.0f;
+    /* SWR: flash damping's measure first (compute), then this pass; HDR output uses its mean luminance as well */
+    int flash = (damp || g_vk_sc_hdr) && flash_make();
     vk_barrier(cb, g_mid, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | (flash ? VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT : 0),
@@ -576,8 +611,8 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     if (flash) {
         struct {
             float xf[4], fr[4];
-        } fpc = {{0, 0, 1, 1}, {0, 0, 0, 0}};
-        swr_flash_step(fpc.fr);
+        } fpc = {{0, 0, 1, 1}, {1e9f, 1.0f, 1e9f, 0}}; /* HDR only: measured, no damping (gain 1) */
+        if (damp) swr_flash_step(fpc.fr);
         /* the last frame's present pass read the measure; this one rewrites it, then this frame's pass reads it */
         VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                                .srcStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
@@ -617,6 +652,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
         float sharp; /* SWR: 0 off, else 0..1 (ini sharpening / 100) */
         float pic[4]; /* SWR: the picture step (gpu_gl.c swr_pic), all 0 = skipped */
         float ui[4], ui_on, amount; /* SWR HDR: UI layer coordinates, layer valid, expansion amount */
+        float apl;                  /* SWR HDR: 1 = the measure ran this frame (fades expansion out on bright pictures) */
     } pc = {(float)g_hdr_paper, (float)g_hdr_peak, (float)g_vk_sc_hdr, g_opt_aa ? 1.0f : 0.0f, g_vk.sc_srgb ? 1.0f : 0.0f,
             hdr_knee()};
     /* our menu is in the SDR image: nothing expanded while it is open; a frame without a UI layer: nothing either */
@@ -642,7 +678,8 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     }
     pc.sharp = swr_sharp() > 0 ? (float)swr_sharp() / 100.0f : 0.0f;
     if (picon) memcpy(pc.pic, pic, sizeof pic);
-    if (!flash) pc.pic[3] = 0.0f;
+    if (!damp) pc.pic[3] = 0.0f;
+    pc.apl = flash ? 1.0f : 0.0f;
     if (g_ovl_state == 1) { /* SWR: first use: the prompt image to the GPU, in this frame's commands */
         VkBuffer sb; u64 so; u64 n = (u64)g_ovl_w * g_ovl_h * 4;
         u8* dst = vk_stage(n, 16, &sb, &so);

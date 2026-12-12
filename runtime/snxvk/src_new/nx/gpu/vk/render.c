@@ -3150,6 +3150,11 @@ retry:
         draw_images_discard(&images);
         return;
     }
+    {   /* SwitchRecomp HDR output (hdr.c): what draws into which target, to tell the 3D picture from text and menus */
+        void vk_hdr_draw(void);
+        extern int g_vk_sc_hdr;
+        if (g_vk_sc_hdr && n) vk_hdr_draw();
+    }
     VkCommandBuffer cb = vk_cmd();
     /* only what differs from the previous draw's in this command buffer (g_dyn) */
     int fresh = g_dyn.cb != vk_cb_begun();
