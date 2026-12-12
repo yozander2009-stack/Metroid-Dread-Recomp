@@ -411,6 +411,18 @@ static int create_device(void) {
     g_shader_quad = (g_vk_subgroup_stages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
                     (subgroup.supportedOperations & VK_SUBGROUP_FEATURE_QUAD_BIT) && !getenv("SWR_VK_NO_SHFL_QUAD");
     g_vk_preserve_infnan = p12.shaderSignedZeroInfNanPreserveFloat32 != 0;
+    /* SWR: gathers (TLD4) pick their four texels with Maxwell's rounding; AMD and Intel round a coordinate between two
+       texels the other way, which draws dark lines along object edges in shadow filtering (yuzu "Add subpixel offset
+       for correct rounding at ImageGather", Ryujinx InsertCoordGatherBias, TotK / BotW recomps on AMD and RADV). Every
+       GPU but NVIDIA's gets the coordinates moved by its sub-texel precision. SWR_VK_GATHER_BIAS=<bits> (0 = off, tests) */
+    {
+        const char* gb = getenv("SWR_VK_GATHER_BIAS");
+        g_shader_gather_bias = gb && *gb ? (u32)atoi(gb)
+                                         : g_vk.props.vendorID == 0x10de ? 0 : g_vk.props.limits.subTexelPrecisionBits;
+        if (g_shader_gather_bias > 16) g_shader_gather_bias = 16;
+        if (g_shader_gather_bias)
+            LOG("vulkan: gather coordinates biased for %u sub-texel bits (SWR_VK_GATHER_BIAS)\n", g_shader_gather_bias);
+    }
     /* MoltenVK fails every pipeline that lists VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE (Metal's dynamic stride).
        SWR: SWR_VK_DYN_STRIDE=0 / 1 (tests, recording); AMD's Windows driver below, once dynamic vertex input is known */
     g_vk.amd_proprietary = p12.driverID == VK_DRIVER_ID_AMD_PROPRIETARY;

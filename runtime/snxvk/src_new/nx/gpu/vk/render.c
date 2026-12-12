@@ -2392,6 +2392,7 @@ static int draw_key(const GpuChannel* ch, const DrawShaders* sh, const VkSh* fs,
                            ((cm & 0xF0) ? VK_COLOR_COMPONENT_G_BIT : 0) |
                            ((cm & 0xF00) ? VK_COLOR_COMPONENT_B_BIT : 0) |
                            ((cm & 0xF000) ? VK_COLOR_COMPONENT_A_BIT : 0);
+        if (fs) vk_pipekey_mask_unwritten(k, i, fs->si.sph[18]);
         if (r[0x4D8 + i] && !rt[i]->f.is_int) {
             /* the alpha fields are used even without separate alpha, as on hardware */
             const u32* b = &r[0x780 + i * 8];

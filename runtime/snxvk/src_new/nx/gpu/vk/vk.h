@@ -1001,6 +1001,8 @@ typedef struct {
 VkPipeline vk_pipeline_get(const PipeKey* k);
 /* SWR: k as pipelines are made with dynamic vertex input (g_vk.has_dyn_vi): its vertex layout taken out */
 void vk_pipekey_strip_vi(PipeKey* k);
+/* SWR: color target i's write mask 0 when the fragment program (its SPH word 18) has no output for it */
+void vk_pipekey_mask_unwritten(PipeKey* k, u32 i, u32 sph18);
 /* the threads making new pipelines: setting (pipeline_threads) when it is one or more, else a quarter of cpus, two
    to six */
 int vk_pipeline_worker_count(int setting, int cpus);

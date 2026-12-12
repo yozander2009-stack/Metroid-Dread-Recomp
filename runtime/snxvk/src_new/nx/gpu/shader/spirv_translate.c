@@ -79,6 +79,8 @@ int g_shader_geometry = 1;
 int g_shader_float16 = 1;
 int g_shader_quad = 1;
 u32 g_shader_quad_programs; /* SWR: fragment programs translated with quad SHFL (logged) */
+/* SWR: TLD4 coordinates moved by 1 / (size * 2^(bits + 1)) when nonzero: the host's sub-texel precision bits (device.c) */
+u32 g_shader_gather_bias;
 int g_shader_tessellation = 1;
 int g_shader_clock_scopes;
 int g_shader_maximal_reconvergence;
@@ -4493,6 +4495,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
                 textures[use_slot].use |= 2;
             }
             if (a < 255) used[a] = 1;
+            if (g_shader_gather_bias && type == 1) needs_image_query = 1; /* SWR: the gather bias reads the size */
             if (op->id == O_TLD4S) {
                 if (b < 255) used[b] = 1;
                 if (B(insn[i], 51, 1)) needs_gather_extended = 1;
@@ -8344,6 +8347,29 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
                         ? spv_emit_constant_f32(&c->emit, c->f32_type, 0.5f)
                         : spv_emit_bitcast(&c->emit, c->f32_type,
                                            reg_read(c, op == O_TLD4S && !shadow && !B(w, 51, 1) ? b : a + array + 1));
+            if (g_shader_gather_bias && type == 1) {
+                /* SWR: each coordinate of a 2D (array) texture moved by 1 / (size * 2^(bits + 1)) of the base level
+                   (g_shader_gather_bias, device.c), so this GPU picks the texels Maxwell's rounding picks (Ryujinx
+                   InsertCoordGatherBias). 1D and cube gathers stay as they were */
+                u32 st = array ? vec3_i32 : vec2_i32, lod0 = spv_emit_constant_u32(&c->emit, i32_type, 0);
+                u32 size = spv_emit_image_query_size_lod(&c->emit, st, c->sampled_type[slot], c->sampler[slot], lod0);
+                if (c->depth_array && c->swapped == (u32)slot + 1)
+                    size = spv_emit_select(&c->emit, st, indexed_is_depth(c, slot),
+                                           spv_emit_image_query_size_lod(&c->emit, st, c->depth_type, c->depth_sampler,
+                                                                         lod0),
+                                           size);
+                u32 scale = spv_emit_constant_f32(&c->emit, c->f32_type, (float)(1u << (g_shader_gather_bias + 1)));
+                u32 one = spv_emit_constant_f32(&c->emit, c->f32_type, 1.0f), xy[2] = {x, y};
+                for (u32 k = 0; k < 2; k++) {
+                    u32 extent = spv_emit_convert_s_to_f(&c->emit, c->f32_type,
+                                                         spv_emit_vec4_extract(&c->emit, i32_type, size, k));
+                    u32 step = spv_emit_fdiv(&c->emit, c->f32_type, one,
+                                             spv_emit_fmul(&c->emit, c->f32_type, extent, scale));
+                    xy[k] = spv_emit_fadd(&c->emit, c->f32_type, xy[k], step);
+                }
+                x = xy[0];
+                y = xy[1];
+            }
             u32 coords;
             if (!array && type != 3)
                 coords = spv_emit_vec2_construct(&c->emit, vec2, x, y);

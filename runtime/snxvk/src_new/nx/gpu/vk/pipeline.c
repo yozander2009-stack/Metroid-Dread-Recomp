@@ -1139,6 +1139,15 @@ static Pipe* pipe_entry_in(const PipeKey* k, int* found) {
     return p;
 }
 /* SWR: with dynamic vertex input a pipeline doesn't hold the vertex layout, so keys that differ only there are one */
+/* SWR: Maxwell leaves a color target the fragment program has no output for as it was; Vulkan writes undefined values
+   to it where its write mask isn't 0, and AMD's driver drew them (mkw-recomp vk_pipeline.c target_wmask: grass in front
+   of Link came out flat lime). Such a target's mask is 0. Only a whole target without any output component: one with
+   some is as before. SWR_VK_KEEP_UNWRITTEN_MASK=1 = the guest's mask as before (tests) */
+void vk_pipekey_mask_unwritten(PipeKey* k, u32 i, u32 sph18) {
+    static int keep = -1;
+    if (keep < 0) keep = getenv("SWR_VK_KEEP_UNWRITTEN_MASK") != NULL;
+    if (!keep && i < 8 && !((sph18 >> (i * 4)) & 15)) k->blend[i].mask = 0;
+}
 void vk_pipekey_strip_vi(PipeKey* k) {
     if (!g_vk.has_dyn_vi) return;
     k->nattr = k->nbind = 0;
@@ -1555,7 +1564,8 @@ static void pf_key(char* out, size_t n, size_t* guest) {
                                  3 = SHFL within a fragment quad as a quad operation (upstream 3963d78b),
                                  4 = helper lanes follow their quad in the flow loop (#127) */,
                   (u32)g_shader_helper_loop_cap, (u32)g_shader_quad,
-                  (u32)g_shader_maximal_reconvergence + 2u * (u32)g_shader_helper_follow};
+                  (u32)g_shader_maximal_reconvergence + 2u * (u32)g_shader_helper_follow,
+                  g_shader_gather_bias /* SWR: TLD4 coordinate bias (device.c) */};
     /* a tree with changes builds under one commit name: the runtime's own bytes tell those builds apart. Not its
        modification time, which a copy of the same runtime (each game has one) changes */
     if (len >= 6 && !strcmp(commit + len - 6, "-dirty")) {
@@ -2234,6 +2244,8 @@ static void rc_merge(void) {
             else {
                 *mod[s] = sh->mod;
                 if (sh->indexed) k.arrays |= 1u << shader_vk_set(sh->stage);
+                if (s == 4) /* SWR: as a draw keys it (render.c draw_key): a recipe from before keeps its old mask */
+                    for (u32 c = 0; c < k.ncolor && c < 8; c++) vk_pipekey_mask_unwritten(&k, c, sh->si.sph[18]);
             }
         }
         if (!ok || k.nattr > 32 || k.nbind > 33 || k.ncolor > 8) {
