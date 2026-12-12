@@ -13,6 +13,8 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   Grapple Beam, ...); SET takes the next button pressed; RESET goes back to the default buttons and APPLY matches the
   Xbox face letters. The game's menus keep Confirm / Back on the usual buttons unless **Remapped buttons in menus too**
   is on. The game's button icons show the buttons as remapped.
+- **Mod store**: Mods > GET MODS lets you browse, search and install Metroid Dread mods from GameBanana. Nothing is
+  fetched until the store is opened.
 
 ### New
 
@@ -86,6 +88,13 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 - **One window from the Play screen to the game**: no second window, no second switch to fullscreen, focus stays.
 - **OpenGL start**: loading the shader cache before the game starts is limited to 4 seconds (it took 22-45 s with
   AMD's OpenGL driver); the rest load when first used. The window title shows the progress.
+- **Icon packs (Xbox / PlayStation buttons) now also work with the Portuguese (Brazil) translation** ([#41]): both
+  replace the same font picture; the translation's now gets the pack's button glyphs.
+- **Shader preparation shows in the game picture**: "Preparing shaders" with a bar, on OpenGL and Native Vulkan, so a
+  first start in fullscreen no longer looks like a black screen.
+- **Starting through RecompLauncher** ([#136]): the game no longer asks Windows for 3.7 GB more memory than it uses at
+  start, and when Windows refuses memory it tries again, then shows a clear message instead of hanging until Windows
+  closes it.
 - **Native Vulkan on AMD's Windows driver**: no black picture or lost device after the vertex input mode changed
   between versions (the driver reused shaders it had cached for the other mode) ([#102]).
 - **Native Vulkan on older AMD drivers** (Vega integrated graphics): no dots along triangle edges on Samus or lines
@@ -294,3 +303,4 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#131]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/131
 [#133]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/133
 [#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
+[#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
