@@ -293,14 +293,14 @@ static int vp9_job(u32* r, u32 codec){
        the video bound to the surface took it and the other screen showed a frame of the wrong video (flicker) */
     if(!getenv("SWR_VP9_OLD_MATCH")) for(int i=0;i<V9N;i++){ V9Vid* C=&g_v9[i]; if(!C->path || !C->nfr || C->cur<0 || g_v9clk-C->used>8) continue;   /* playing: advanced in the last 8 jobs */
       u32 nx= C->cur+1<(int)C->nfr? (u32)(C->cur+1) : 0; if(C->fr[nx].h!=h) continue;
-      if(!V || C->used<V->used){ V=C; N=(int)nx; } }
-    if(N<0){ V9Vid* B=v9_bound(job_luma); if(B && B->path){ int k=v9_find(B,h,B->cur+1); if(k>=0){ V=B; N=k; } } }
-    for(int i=0;i<V9N && N<0;i++) if(g_v9[i].path){ int want=g_v9[i].cur+1; int k=v9_find(&g_v9[i],h,want); if(k>=0){ V=&g_v9[i]; N=k; } }
+      if(!V || C->used<V->used){ V=C; N=(int)nx; g_vt_how=1; } }
+    if(N<0){ V9Vid* B=v9_bound(job_luma); if(B && B->path){ int k=v9_find(B,h,B->cur+1); if(k>=0){ V=B; N=k; g_vt_how=2; } } }
+    for(int i=0;i<V9N && N<0;i++) if(g_v9[i].path){ int want=g_v9[i].cur+1; int k=v9_find(&g_v9[i],h,want); if(k>=0){ V=&g_v9[i]; N=k; g_vt_how=3; } }
     /* not in a loaded video: index known .webm files that are not loaded, most recent first, until one matches.
        host1x_ioctl already holds g_hlk throughout vp9_job. */
     { static u64 miss[256]; static u32 nmiss; int known_miss=0; for(int m=0;m<256;m++) if(miss[m]==h){ known_miss=1; break; }
       for(int k=0;k<V9_FILES && N<0 && !known_miss;k++){ const char* p=g_v9_recent[k]; if(!p) break; int have=0; for(int i=0;i<V9N;i++) if(g_v9[i].path==p) have=1; if(have) continue;
-        V9Vid* L=v9_load(p); if(L && L->path==p){ int f=v9_find(L,h,0); if(f>=0){ V=L; N=f; } } }
+        V9Vid* L=v9_load(p); if(L && L->path==p){ int f=v9_find(L,h,0); if(f>=0){ V=L; N=f; g_vt_how=4; } } }
       if(N<0 && !known_miss) miss[nmiss++&255]=h; }   /* a bitstream no known file contains: search once, not on every job */
     if(N>=0){ slen=L; g_v9_slen_off=o; matched=1; } }
   if(N<0 && codec==9){ V9Vid* B=v9_bound(job_luma);   /* no match (tiny frame): the next frame of the video that owns this surface */
@@ -309,13 +309,13 @@ static int vp9_job(u32* r, u32 codec){
       for(int i=0;i<V9N;i++){ V9Vid* C=&g_v9[i]; if(!C->path || !C->nfr || C->cur<0 || g_v9clk-C->used>8) continue;
         u32 nx= C->cur+1<(int)C->nfr? (u32)(C->cur+1) : 0; V9F* f=&C->fr[nx]; if(f->size>V9_TAIL+64 || (tb && (f->size<tl || memcmp(C->data+f->off+f->size-tl,tb,tl)))) continue;
         if(!T || C->used<T->used) T=C; }
-      if(T) B=T; }
+      if(T) B=T; g_vt_how= T? 5 : 6; }
     if(B && B->path && B->nfr){ matched=1; V=B; N=(V->cur+1<(int)V->nfr)? V->cur+1 : 0; }
     else { matched=1; V=NULL; N=-1; } }   /* unknown stream: consume the job, show nothing rather than another video's frame */
   { static int said; if(said<6){ said++; LOG("video: NVDEC job %u codec %u: bitstream %u bytes -> %s frame %d\n",njobs,codec,slen,V? V->path : "(no video)",N); 
       if(said<=2){ char b[400]; int n=0; for(int i=0;i<32;i++) n+=snprintf(b+n,sizeof b-n,"%08x ",rd32(ps,i*4)); LOG("video: picture setup words: %s\n",b); } } }
   if(!matched) return 0;          /* not a VP9 frame of a known video: let the H.264 path have it */
-  if(V && N>=0){ v9_bind(job_luma,V); g_vt_path=V->path; g_vt_frame=N; }
+  if(V && N>=0){ v9_bind(job_luma,V); g_vt_path=V->path; g_vt_frame=N; if(g_vt_on){ u8* q=iova_ptr(job_luma,1); g_vt_in= q? (u64)(q-GP(0)) : 0; g_vt_pic=slen; } }
   if(V && N>=0){
     v9_t_reset=v9_t_dec=v9_t_keep=v9_t_store=0;
     int trace=job_trace,previous=V->dec_cur;u32 decoded=g_vframes;u64 before=trace?plat_ns():0,hits=v9_cache_hits,calls=v9_decoder_calls;

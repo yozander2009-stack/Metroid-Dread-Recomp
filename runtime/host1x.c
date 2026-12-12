@@ -62,6 +62,10 @@ void vp9_substitute(const char* game_path, const char* mod_path){
     if(!g_v9sub[i].game){ g_v9sub[i].game=strdup(game_path); g_v9sub[i].mod=strdup(mod_path); return; } } }
 static int g_pic_sub;   /* the last decoded picture is a substitute's */
 static const char* g_vt_path; static int g_vt_frame, g_vt_kind, g_vt_np;   /* SWR_VIDEO_TIME_CSV: the job being timed */
+static int g_vt_on, g_vt_how; static u32 g_vt_src, g_vt_pic; static u64 g_vt_in;   /* VIC: how the picture was found (0 last decoded,
+  1 luma, 2 display, 3 same size, 4 luma match of another size dropped, 5 = 4 then same size, 6 skipped), the source size the game
+  gave VIC, the picture's size, the input buffer (guest address). NVDEC: how the job was matched (vp9video.inc), bitstream bytes,
+  output buffer (guest address) */
 static const char* v9_sub_for(const char* game_path){
   for(int i=0;i<V9_SUBS && g_v9sub[i].game;i++) if(!strcmp(g_v9sub[i].game,game_path)) return g_v9sub[i].mod; return NULL; }
 
@@ -381,12 +385,31 @@ static u64 vt_hash(void){
 static void vic_execute(u32* r){
   if(!g_vframes) return;
   u8*fy=g_fy,*fuv=g_fuv;u32 fw=g_fw,fh=g_fh;
-  DecodedSurface*picture=decoded_surface_find((u64)r[0x400/4]<<8);
-  if(picture){fy=picture->y;fuv=picture->uv;fw=picture->w;fh=picture->h;}
-  { static u32 nv; nv++; if(nv%120==0) LOG("video: %u VIC jobs so far\n",nv); }
   u64 ly=(u64)r[0x720/4]<<8, lc=(u64)r[0x724/4]<<8, cfg_iova=(u64)r[0x708/4]<<8;
   u8* cs=iova_ptr(cfg_iova,0x28); u64 cfg=0; if(cs) memcpy(&cfg,cs+0x20,8);
-  if(!picture){u8*sc=iova_ptr(cfg_iova,0xe0);if(sc){u64 sf=0;memcpy(&sf,sc+0xd0,8);u32 iw=(u32)((sf>>32)&0x3fff)+1,ih=(u32)((sf>>46)&0x3fff)+1;for(int i=0;i<32;i++){DecodedSurface*d=&decoded_surfaces[i];if(d->used&&d->w==iw&&d->h==ih&&(!picture||d->used>picture->used))picture=d;}if(picture){fy=picture->y;fuv=picture->uv;fw=picture->w;fh=picture->h;}}}
+  u32 iw=0, ih=0;   /* the size of the picture the game gave VIC (slot 0's source surface) */
+  { u8*sc=iova_ptr(cfg_iova,0xe0); if(sc){ u64 sf=0; memcpy(&sf,sc+0xd0,8); iw=(u32)((sf>>32)&0x3fff)+1; ih=(u32)((sf>>46)&0x3fff)+1; } }
+  g_vt_src=(iw<<16)|ih;
+  /* SWR: VIC's input address does not identify the picture: the game maps each decoder buffer into VIC's space at
+     another iova from job to job, so an iova match is often another stream's surface, and a job that matches nothing
+     used to fall back to the last decoded picture of any video. MEASURED (SWR_VIDEO_TIME_CSV src/pic columns): a
+     1280x720 title or Game Over picture written into a 256x144 computer screen (#74/#96) in 13 of 34 regression runs,
+     and the reverse seen by the owner on an Iris Xe laptop: a computer-screen video inside the Game Over screen.
+     A picture whose size is not the source size the game gave VIC (16 pixels of slack: H.264 padding) is never
+     used now; a mod's video of another size (#31) is still allowed. Nothing fitting: the job is skipped (the output
+     keeps its last picture). SWR_VIC_OLD_PICK=1 = old */
+  static int oldpick=-1; if(oldpick<0) oldpick=getenv("SWR_VIC_OLD_PICK")!=NULL;
+  #define VIC_SIZE_OK(w,h,o) (oldpick || !iw || ((w)+16>=iw && (w)<=iw+16 && (h)+16>=ih && (h)<=ih+16) || ((o) && v9_sub_for((const char*)(uintptr_t)(o))))
+  DecodedSurface*picture=decoded_surface_find((u64)r[0x400/4]<<8);
+  g_vt_how= picture? (picture->luma==((u64)r[0x400/4]<<8)? 1 : 2) : 0; if(g_vt_on){ u8* q=iova_ptr((u64)r[0x400/4]<<8,1); g_vt_in= q? (u64)(q-GP(0)) : 0; }
+  if(picture && !VIC_SIZE_OK(picture->w,picture->h,picture->owner)){ picture=NULL; g_vt_how=4; }
+  if(!picture && iw){ for(int i=0;i<32;i++){DecodedSurface*d=&decoded_surfaces[i];if(d->used&&d->w==iw&&d->h==ih&&(!picture||d->used>picture->used))picture=d;} if(picture) g_vt_how= g_vt_how==4? 5 : 3; }
+  if(picture){fy=picture->y;fuv=picture->uv;fw=picture->w;fh=picture->h;}
+  else if(!VIC_SIZE_OK(fw,fh,0) && !g_pic_sub){ static u32 skipped; if(skipped++<4 || skipped%600==0) LOG("video: VIC job skipped, no %ux%u picture decoded (the last one is %ux%u; %u so far)\n",iw,ih,fw,fh,skipped);
+    g_vt_how=6; g_vt_pic=(fw<<16)|fh; return; }
+  #undef VIC_SIZE_OK
+  { static u32 nv; nv++; if(nv%120==0) LOG("video: %u VIC jobs so far\n",nv); }
+  g_vt_pic=(fw<<16)|fh;
   g_vt_path= picture && picture->owner? (const char*)(uintptr_t)picture->owner : NULL; g_vt_frame= picture? (int)picture->frame : -1;
   u32 fmt=(u32)(cfg&0x7F), blk=(u32)((cfg>>11)&15), bh=(u32)((cfg>>15)&15);
   u32 sw=(u32)((cfg>>32)&0x3FFF)+1, sh=(u32)((cfg>>46)&0x3FFF)+1;
@@ -469,14 +492,14 @@ static void dev_method(H1Ch* ch, u32 m, u32 v){
   u32 off=m<<2; if(off<0x1000) ch->regs[off/4]=v;
   if(off!=0x300) return;
   static int on=-1, hash; static FILE* f;
-  if(on<0){ const char* e=getenv("SWR_VIDEO_TIME_CSV"); on= e && *e && (f=fopen(e,"w"))!=NULL; hash=getenv("SWR_VIC_OUT_HASH")!=NULL;
-    if(on) fprintf(f,"ns,engine,video,frame,result,ms,hash,out\n"); }
+  if(on<0){ const char* e=getenv("SWR_VIDEO_TIME_CSV"); on= e && *e && (f=fopen(e,"w"))!=NULL; hash=getenv("SWR_VIC_OUT_HASH")!=NULL; g_vt_on=on;
+    if(on) fprintf(f,"ns,engine,video,frame,result,ms,hash,out,how,src,pic,input\n"); }
   if(!on){ if(ch->is_vic) vic_execute(ch->regs); else nvdec_execute(ch->regs); return; }
-  g_vt_path=NULL; g_vt_frame=-1; g_vt_kind=0; g_vt_np=0;
+  g_vt_path=NULL; g_vt_frame=-1; g_vt_kind=0; g_vt_np=0; g_vt_how=-1; g_vt_src=g_vt_pic=0; g_vt_in=0;
   u64 t0=plat_ns(); if(ch->is_vic) vic_execute(ch->regs); else nvdec_execute(ch->regs); u64 dt=plat_ns()-t0;
   u64 h= hash && g_vt_np? vt_hash() : 0;
-  fprintf(f,"%llu,%s,%s,%d,%d,%.4f,%016llx,%ux%u%s\n",(unsigned long long)t0,ch->is_vic? "vic" : "nvdec",g_vt_path? g_vt_path : "",g_vt_frame,g_vt_kind,dt/1e6,(unsigned long long)h,
-          g_vt_np? g_vt_pl[0].bytes : 0,g_vt_np? g_vt_pl[0].rows : 0,g_vt_np && g_vt_pl[0].blk? "bl" : ""); }
+  fprintf(f,"%llu,%s,%s,%d,%d,%.4f,%016llx,%ux%u%s,%d,%ux%u,%ux%u,%llx\n",(unsigned long long)t0,ch->is_vic? "vic" : "nvdec",g_vt_path? g_vt_path : "",g_vt_frame,g_vt_kind,dt/1e6,(unsigned long long)h,
+          g_vt_np? g_vt_pl[0].bytes : 0,g_vt_np? g_vt_pl[0].rows : 0,g_vt_np && g_vt_pl[0].blk? "bl" : "",g_vt_how,g_vt_src>>16,g_vt_src&0xffff,g_vt_pic>>16,g_vt_pic&0xffff,(unsigned long long)g_vt_in); }
 
 static void reg_write(H1Ch* ch, u32 cls, u32 off, u32 v){
   if(cls==0x1) return;                       /* host1x class itself, incrs are already counted from the submit */
