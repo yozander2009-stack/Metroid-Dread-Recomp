@@ -53,6 +53,7 @@ using namespace ui;
 #include "../plugin/swr_plugin.h"   // SWR_INPUT_* (the on-screen keyboard test)
 void ov_hold_test_draw(float W, float H, const char* text, int btn, float frac);
 void osk_input_was_pad(bool pad); void osk_frame_begin(); int osk_field(const char* label, char* buf, int cap, int filter, bool open, bool hud);
+bool osk_pad_last(); bool osk_open_for(ImGuiID id); bool osk_key(ImGuiKey key); bool osk_char(unsigned c); void osk_mouse(float x, float y, int button, int down);
 void osk_nav(bool up, bool down, bool left, bool right, const bool act[ui::NAV_COUNT], int page, int face); void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
 bool osk_open();   // osk.cpp (global)
 namespace fe {
@@ -111,7 +112,51 @@ static int g_frame_no; static bool g_test; static unsigned long long test_input(
 
 static void flash(const std::string& s) { g_flash = T(s); g_flash_t = ImGui::GetTime(); }   // whole messages are translated here; built ones with T() on their format
 static std::string g_mod_page;   // MODS: the folder whose own page is open (page_mod_options); empty: the list
-static void go(Page p) { if (p != g_page) { g_page = p; g_page_changed = true; g_mod_page.clear(); } }
+static int g_store_view;         // MODS: 0 the mod list, 1 the mod store (GameBanana), 2 one of its mods (g_store_sel)
+static void go(Page p) { if (p != g_page) { g_page = p; g_page_changed = true; g_mod_page.clear(); g_store_view = 0; } }
+
+// ---------------------------------------------------------------- pictures (the mod store's thumbnails and screenshots)
+struct Tex { ImTextureID id = 0; int w = 0, h = 0; };
+static std::map<std::string, Tex> g_tex;
+static ImTextureID tex_create(const unsigned char* px, int w, int h) {
+#ifdef _WIN32
+    if (!g_dev) return 0;
+    D3D11_TEXTURE2D_DESC d = {}; d.Width = (UINT)w; d.Height = (UINT)h; d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    d.SampleDesc.Count = 1; d.Usage = D3D11_USAGE_IMMUTABLE; d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA s = {px, (UINT)w * 4, 0}; ID3D11Texture2D* t = nullptr;
+    if (FAILED(g_dev->CreateTexture2D(&d, &s, &t))) return 0;
+    ID3D11ShaderResourceView* v = nullptr; HRESULT hr = g_dev->CreateShaderResourceView(t, nullptr, &v); t->Release();
+    return SUCCEEDED(hr) ? (ImTextureID)v : 0;
+#else
+    GLuint t = 0; glGenTextures(1, &t); if (!t) return 0;
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return (ImTextureID)(intptr_t)t;
+#endif
+}
+static void tex_free_all() {   // before the device / context goes
+    for (auto& t : g_tex) if (t.second.id) {
+#ifdef _WIN32
+        ((ID3D11ShaderResourceView*)t.second.id)->Release();
+#else
+        GLuint n = (GLuint)(intptr_t)t.second.id; glDeleteTextures(1, &n);
+#endif
+    }
+    g_tex.clear();
+}
+// the picture at url: 0 while it downloads (the first call starts it; only call it for what is on screen)
+static const Tex* tex_get(const std::string& url) {
+    if (url.empty()) return nullptr;
+    auto it = g_tex.find(url); if (it != g_tex.end()) return it->second.id ? &it->second : nullptr;
+    int w = 0, h = 0; std::vector<unsigned char> px;
+    if (!store_image_take(url, &w, &h, &px)) return nullptr;
+    Tex t; t.id = tex_create(px.data(), w, h); t.w = w; t.h = h; g_tex[url] = t;
+    return t.id ? &g_tex[url] : nullptr;
+}
 
 // ---------------------------------------------------------------- settings access
 extern "C" const char* settings_cli(const char* k);   // main.c: this launch's --key=value, or NULL
@@ -1185,11 +1230,181 @@ static void page_mod_options() {
     }
 }
 
+// ---------------------------------------------------------------- MODS > GET MODS: the mod store (fe_store.cpp)
+static long long g_store_sel; static char g_store_q[64]; static int g_store_kind, g_store_sort, g_store_shot;
+static std::map<long long, int> g_store_var;           // a file's chosen version (one of the RomFS folders it holds)
+static std::map<long long, std::string> g_store_msg;   // a file's last install result ("+" first: it worked)
+static std::vector<StoreLocal> g_store_local; static bool g_store_local_stale = true;
+static std::string ymd(long long t) {   // a Unix time as YYYY-MM-DD (UTC; days to civil date, H. Hinnant's algorithm)
+    if (t <= 0) return "?";
+    long long z = t / 86400 + 719468, era = z / 146097, doe = z - era * 146097, yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    long long doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153, d = doy - (153 * mp + 2) / 5 + 1, m = mp < 10 ? mp + 3 : mp - 9;
+    return fmt("%04lld-%02lld-%02lld", yoe + era * 400 + (m <= 2), m, d);
+}
+static std::string size_text(long long n) { return n >= (1 << 20) ? fmt("%.1f MB", n / 1048576.0) : fmt("%.0f KB", std::max(1.0, n / 1024.0)); }
+static const StoreLocal* store_local(long long mod) { for (auto& l : g_store_local) if (l.mod == mod) return &l; return nullptr; }
+// 0 not installed, 1 installed, 2 an update: GameBanana has a newer file than the one installed, or its mod.json names a
+// GitHub repository with a newer release (the mod update check of Mods > Installed)
+static int store_status(const StoreMod& m) {
+    const StoreLocal* l = store_local(m.id); if (!l) return 0;
+    for (auto& f : m.files) if (!f.archived && f.added > l->added && (f.listed != 2 || f.how == SH_ROMFS || f.how == SH_CODE)) return 2;
+    if (mod_update_state(l->folder).stage == MU_AVAILABLE) return 2;
+    return 1;
+}
+static const char* store_kind(int k) { return k >= 0 && k < SK_COUNT ? T(STORE_KIND_NAMES[k]) : "..."; }
+static const char* store_why(const StoreFile& f) {   // a file the store does not install
+    if (!f.clean) return T("Not passed by GameBanana's virus scan: not installed");
+    switch (f.how) {
+    case SH_SAVES: return T("Save files: never installed (they would replace your own saves)");
+    case SH_PROGRAM: return T("A program for your PC, not a mod: see the mod's page");
+    case SH_RANDOVANIA: return T("Randovania files: open them in Randovania");
+    case SH_RESHADE: return T("A ReShade add-on: see the mod's page");
+    case SH_NESTED: return T("An archive inside the archive: install it by hand (Mods > Add)");
+    default: return T("Not laid out as a mod (no RomFS): see the mod's page");
+    }
+}
+// the search field: typing on the keyboard, or the on-screen keyboard with a controller (confirm on the field)
+static bool store_search_row() {
+    float w = ImGui::GetContentRegionAvail().x, h = S(48); ImVec2 p = ImGui::GetCursorScreenPos(); ImDrawList* dl = ImGui::GetWindowDrawList();
+    const char* label = T("Search");
+    dl->AddLine({p.x, p.y + h - 1}, {p.x + w, p.y + h - 1}, IM_COL32(52, 96, 128, 50), 1);
+    dl->AddText({p.x + S(18), p.y + (h - ImGui::GetFontSize()) / 2}, C_TEXT, label);
+    ImVec2 a(p.x + w * 0.35f, p.y + S(7)), b(p.x + w - S(16), p.y + h - S(7));
+    chamfer_rect(dl, a, b, S(5), IM_COL32(10, 20, 36, 160), C_LINE, 1);
+    ImGui::SetCursorScreenPos({a.x + S(10), a.y + (b.y - a.y - ImGui::GetFrameHeight()) / 2});
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(0, 0, 0, 0)); ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, IM_COL32(0, 0, 0, 0)); ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(0, 0, 0, 0));
+    ImGui::SetNextItemWidth(b.x - a.x - S(20));
+    bool ch = ImGui::InputTextWithHint("##storeq", T("Name, author or type"), g_store_q, sizeof g_store_q);
+    ImGuiID fid = ImGui::GetItemID(); nav_item(true);
+    bool act = ImGui::IsItemActive(), hov = ImGui::IsItemHovered(), foc = ImGui::IsItemFocused() && !act;
+    if (osk_field(label, g_store_q, (int)sizeof g_store_q, SWR_INPUT_ANY, osk_pad_last() && !act && foc && g_row.confirm, false)) ch = true;
+    ImGui::PopStyleColor(3);
+    if (foc) { dl->AddRectFilledMultiColor({p.x, p.y}, {p.x + w, p.y + h}, IM_COL32(64, 214, 255, 46), IM_COL32(64, 214, 255, 6), IM_COL32(64, 214, 255, 6), IM_COL32(64, 214, 255, 46));
+               dl->AddRectFilled({p.x, p.y}, {p.x + S(4), p.y + h}, C_RED); }
+    if (act || hov || foc || osk_open_for(fid)) chamfer_rect(dl, a, b, S(5), IM_COL32(0, 0, 0, 0), act || foc ? C_CYAN : C_CYAN_DIM, 1);
+    ImGui::SetCursorScreenPos({p.x, p.y + h}); ImGui::Dummy({w, 0});
+    return ch;
+}
+static void store_leave(int view) { g_store_view = view; g_page_changed = true; }
+static void page_store_list() {
+    StoreState st = store_state();
+    page_title("GET MODS", "Mods made by the Metroid Dread community, from gamebanana.com. Each mod belongs to its author: their name and the mod's GameBanana page are on every entry.");
+    if (row_button("##sback", "Back to your mods", "BACK")) { store_leave(0); return; }
+    if (st.stage <= 1) { row_text("GameBanana", "Loading the mod list...", C_DIM); return; }
+    if (st.stage == 3) {
+        row_text("GameBanana", fmt(T("The mod list could not be loaded: %s"), st.error.c_str()).c_str(), C_WARN);
+        if (row_button("##sretry", "Try again", "RETRY", true)) store_open(true);
+        return;
+    }
+    if (g_store_local_stale) { g_store_local = store_installed(); g_store_local_stale = false; }
+    store_search_row();
+    std::vector<std::string> kinds{"All types"}; for (int k = 0; k < SK_COUNT; k++) kinds.push_back(STORE_KIND_NAMES[k]);
+    kinds.push_back("Installed");
+    row_choice("##skind", "Show", &g_store_kind, kinds);
+    row_choice("##ssort", "Sort by", &g_store_sort, {"Recently updated", "Most downloaded", "Most liked", "Name"});
+    // filter
+    std::string q = g_store_q; for (auto& c : q) c = (char)tolower((unsigned char)c);
+    auto has = [&](const std::string& s) { std::string l = s; for (auto& c : l) c = (char)tolower((unsigned char)c); return l.find(q) != std::string::npos; };
+    std::vector<const StoreMod*> v;
+    for (auto& m : st.mods) {
+        if (g_store_kind > 0 && g_store_kind <= SK_COUNT && m.kind != g_store_kind - 1) continue;
+        if (g_store_kind == SK_COUNT + 1 && !store_local(m.id)) continue;
+        if (!q.empty() && !has(m.name) && !has(m.author) && !has(m.category) && !(m.kind >= 0 && (has(STORE_KIND_NAMES[m.kind]) || has(store_kind(m.kind))))) continue;
+        v.push_back(&m);
+    }
+    std::stable_sort(v.begin(), v.end(), [](const StoreMod* a, const StoreMod* b) {
+        switch (g_store_sort) {
+        case 1: return a->downloads > b->downloads;
+        case 2: return a->likes > b->likes;
+        case 3: { std::string x = a->name, y = b->name; for (auto& c : x) c = (char)tolower((unsigned char)c); for (auto& c : y) c = (char)tolower((unsigned char)c); return x < y; }
+        default: return std::max(a->updated, a->added) > std::max(b->updated, b->added);
+        } });
+    section(fmt(T("%d MODS"), (int)v.size()).c_str());
+    if (v.empty()) row_text("Mods", st.mods.empty() ? "GameBanana lists no mods for Metroid Dread." : "No mod matches.", C_DIM);
+    for (auto* m : v) {
+        // the picture only for rows on screen (it downloads when first shown)
+        ImVec2 p = ImGui::GetCursorScreenPos(); bool vis = ImGui::IsRectVisible(p, {p.x + 10, p.y + S(96)});
+        const Tex* t = vis ? tex_get(m->thumb) : (g_tex.count(m->thumb) ? &g_tex[m->thumb] : nullptr);
+        int s = store_status(*m);
+        std::string l1 = fmt(T("by %s  \xC2\xB7  %s  \xC2\xB7  %s"), m->author.c_str(), store_kind(m->kind), m->category.c_str());
+        std::string l2 = (m->downloads >= 0 ? fmt(T("%lld downloads"), m->downloads) + "  \xC2\xB7  " : std::string()) + fmt(T("updated %s"), ymd(std::max(m->updated, m->added)).c_str());
+        if (row_tile(fmt("##st%lld", m->id).c_str(), t ? t->id : 0, t && t->h ? (float)t->w / t->h : 16.0f / 9, m->name.c_str(), l1.c_str(), l2.c_str(),
+                     s == 2 ? T("UPDATE") : s == 1 ? T("INSTALLED") : nullptr, s == 2 ? C_WARN : C_OK)) {
+            g_store_sel = m->id; g_store_shot = 0; store_details(m->id); store_leave(2); }
+    }
+    if (st.listing > 0) help_text(fmt(T("Reading what %d more files hold (for their types)..."), st.listing).c_str());
+    help_text("Mods, pictures and texts come from gamebanana.com and belong to their authors. INSTALL downloads the file from GameBanana and installs it only if its size and MD5 checksum are GameBanana's and GameBanana's virus scan passed it. "
+              "Save files and programs are never installed. Nothing is downloaded until you open this list.");
+}
+static void page_store_mod() {
+    StoreState st = store_state(); const StoreMod* mp = nullptr;
+    for (auto& m : st.mods) if (m.id == g_store_sel) mp = &m;
+    if (!mp) { store_leave(1); return; }
+    const StoreMod& m = *mp;
+    if (g_store_local_stale) { g_store_local = store_installed(); g_store_local_stale = false; }
+    page_title(m.name.c_str(), fmt(T("by %s, on gamebanana.com"), m.author.c_str()).c_str());
+    if (row_button("##smback", "Back to the mod list", "BACK")) { store_leave(1); return; }
+    if (!m.images.empty()) {
+        if (g_store_shot >= (int)m.images.size()) g_store_shot = 0;
+        const Tex* t = tex_get(m.images[g_store_shot]);
+        image_row(t ? t->id : 0, t ? t->w : 16, t ? t->h : 9, S(360));
+        if (m.images.size() > 1) { std::vector<std::string> n; for (size_t i = 0; i < m.images.size(); i++) n.push_back(fmt("%d / %d", (int)i + 1, (int)m.images.size()));
+            row_choice("##sshot", "Screenshot", &g_store_shot, n); }
+    }
+    section("ABOUT");
+    row_text("Author", m.author.c_str());
+    for (size_t i = 0; i < m.credits.size() && i < 10; i++) row_text(i ? "" : "Credits", m.credits[i].c_str(), C_DIM);
+    row_text("Mod type", fmt("%s  (%s)", store_kind(m.kind), m.category.c_str()).c_str());
+    if (!m.version.empty()) row_text("Version", m.version.c_str());
+    if (m.downloads >= 0) row_text("Downloads", fmt("%lld", m.downloads).c_str());
+    row_text("Updated", ymd(std::max(m.updated, m.added)).c_str());
+    if (const StoreLocal* l = store_local(m.id)) row_text("Installed", fmt(T("in Mods as \"%s\""), l->folder.c_str()).c_str(), C_OK);
+    if (row_button("##spage", "The mod's page on GameBanana", "OPEN")) open_url(m.url);
+    if (m.author_url.rfind("https://", 0) == 0 && row_button("##sauth", fmt(T("%s on GameBanana"), m.author.c_str()).c_str(), "OPEN")) open_url(m.author_url);
+    section("FILES");
+    StoreInstall in = store_install_state(); bool busy = in.stage == 1 || in.stage == 4;
+    if (m.details <= 1) row_text("Files", "Loading...", C_DIM);
+    else if (m.details == 3) { row_text("Files", fmt(T("Could not load this mod's details: %s"), m.error.c_str()).c_str(), C_WARN);
+        if (row_button("##smretry", "Try again", "RETRY")) store_details(m.id); }
+    const StoreLocal* loc = store_local(m.id);
+    for (auto& f : m.files) {
+        if (f.archived) continue;
+        std::string head = fmt("%s   (%s, %s)", f.name.c_str(), size_text(f.size).c_str(), ymd(f.added).c_str());
+        if (f.listed < 2) { row_text(head.c_str(), f.listed == 3 ? "Could not read what it holds" : "Reading what it holds...", C_DIM); continue; }
+        if ((f.how != SH_ROMFS && f.how != SH_CODE) || !f.clean) { row_text(head.c_str(), store_why(f), C_DIM); continue; }
+        int& var = g_store_var[f.id];
+        if (f.variants.size() > 1) {
+            std::vector<std::string> names; for (auto& x : f.variants) names.push_back(x.empty() ? T("(the main one)") : x.substr(x.find_last_of('/') + 1));
+            if (var >= (int)names.size()) var = 0;
+            row_choice(fmt("##sv%lld", f.id).c_str(), "Version to install", &var, names);
+        }
+        const char* verb = loc && loc->file == f.id ? "REINSTALL" : loc && f.added > loc->added ? "UPDATE" : "INSTALL";
+        if (row_button(fmt("##si%lld", f.id).c_str(), fmt("%s:  %s", store_kind(f.kind), head.c_str()).c_str(), verb, !(loc && loc->file == f.id))) {
+            if (busy) flash("Another mod is being installed: wait for it to finish");
+            else { g_store_msg.erase(f.id); store_install(m.id, f.id, var); }
+        }
+        if (busy && in.file == f.id) progress_bar(in.pct, {ImGui::GetContentRegionAvail().x, S(34)}, in.pct >= 0 && in.pct < 1 ? fmt("%s  %d%%", T(in.what.c_str()), (int)(in.pct * 100)).c_str() : T(in.what.c_str()));
+        auto mi = g_store_msg.find(f.id);
+        if (mi != g_store_msg.end()) { if (!mi->second.empty() && mi->second[0] == '+') help_text(mi->second.c_str() + 1); else warn_text(mi->second.c_str()); }
+        if (f.how == SH_CODE) help_text("A code mod (mod.json): if it holds program code you are asked first, with its program files named.");
+        if (f.variants.size() > 1) help_text("This file holds several versions: pick one. Each version you install becomes its own mod.");
+        if (!f.note.empty()) help_text(f.note.c_str());
+    }
+    if (!m.text.empty()) { section("DESCRIPTION"); std::string t = m.text; if (t.size() > 4000) { t.resize(4000); while (!t.empty() && ((unsigned char)t.back() & 0xC0) == 0x80) t.pop_back(); if (!t.empty() && (unsigned char)t.back() >= 0xC0) t.pop_back(); t += "..."; }
+        help_text(t.c_str()); }
+    if (!m.license.empty()) { section("LICENCE"); help_text(m.license.c_str()); }
+}
+
 static void page_mods() {
+    if (g_store_view == 1) { store_open(); page_store_list(); return; }
+    if (g_store_view == 2) { page_store_mod(); return; }
     if (!g_mod_page.empty()) { if (g_focus_first) g_mod_info.erase(g_mod_page); page_mod_options(); return; }
     page_title("MODS & TEXTURE PACKS", "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. "
                "Changes apply on the next game start.");
     if (g_focus_first) mods_refresh();   // the page just opened
+    section("GET MODS");
+    if (row_button("##store", "Browse Metroid Dread mods on GameBanana", "BROWSE", true)) { g_store_local_stale = true; store_open(); store_leave(1); }
+    help_text("Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it.");
     {   // Randovania: one seed at a time, applied when the game starts; each seed plays on its own saves (svc_fs.c)
         std::vector<std::string> items{"Off"}; std::vector<int> at{-1}; int idx = 0;
         for (int i = 0; i < (int)g_mods.size(); i++) if (mod_is_seed(g_mods[i].name)) {
@@ -1370,6 +1585,18 @@ static void frame() {
     lang_set(get("ui_language").c_str(), get("language").c_str());   // changes at once with Display > Language / Menu language
     if (g_rebuild_on_start && g_page != PG_SETUP) { g_rebuild_on_start = false; g_auto_rebuild_tried = true; play_or_rebuild(); }
     update_auto();
+    osk_frame_begin();
+    {   // the mod store's install (fe_store.cpp): a mod.json mod is put in here, on this thread (its question is a window); results shown once
+        StoreInstall si = store_install_state();
+        if (si.stage == 4) store_install_finish();
+        else if (si.stage == 2 || si.stage == 3) {
+            std::string msg = si.stage == 2 ? fmt(T("Installed as \"%s\" (Mods > Installed); it applies at the next game start"), si.folder.c_str()) : T(si.error);
+            g_store_msg[si.file] = (si.stage == 2 ? "+" : "") + msg; g_flash = msg; g_flash_t = ImGui::GetTime();
+            if (g_test) { const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;   // tests (SWR_FE_STORE_INSTALL)
+                if (f) { fprintf(f, "store install %lld:%lld result=%s folder=%s error=%s\n", si.mod, si.file, si.stage == 2 ? "ok" : "failed", si.folder.c_str(), si.error.c_str()); fclose(f); } }
+            store_install_ack(); g_mods = mods_list(); g_mod_info.clear(); g_store_local_stale = true;
+        }
+    }
     // small screens (720p, Steam Deck): the height term alone made the text tiny (#48); the pages scroll, so let the width decide
     float sc = std::max(std::min(0.85f, W / 1500.0f), std::max(0.55f, std::min(2.2f, std::min(H / 1080.0f, W / 1700.0f))));
     if (fabsf(sc - g_scale) > 0.01f) apply_style(sc);
@@ -1413,6 +1640,11 @@ static void frame() {
         ImVec2 ts = ImGui::CalcTextSize(g_flash.c_str()); dl->AddText({W - ts.x - S(30), H - S(46)}, C_CYAN, g_flash.c_str());
     }
     ImGui::End();
+    static const bool osk_tested = g_test && getenv("SWR_FE_OSK_TEST");   // osk_test draws its own
+    if (!osk_tested) osk_draw(W, H, [](ImVec2 pos) {
+        std::vector<std::pair<int, const char*>> pr = {{g_nav.bind[NAV_CONFIRM], "Type"}, {3, "Delete"}, {2, "Space"}, {g_nav.bind[NAV_PREV], ""}, {g_nav.bind[NAV_NEXT], "Cursor"}, {8, "Shift"}, {9, "Symbols"}, {g_nav.bind[NAV_PLAY], "Done"}, {g_nav.bind[NAV_BACK], "Leave"}};
+        if (osk_pad_last()) prompt_bar(pr, fe_style(g_pad.name), pos, ImGui::GetForegroundDrawList());
+        else ImGui::GetForegroundDrawList()->AddText(pos, C_DIM, T("Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key")); });
 }
 
 static void handle_nav() {
@@ -1446,11 +1678,27 @@ static void handle_nav() {
     g_row.pad_right = g_nav.right || ImGui::IsKeyPressed(ImGuiKey_RightArrow);
     g_row.confirm = g_nav.act[NAV_CONFIRM] && !capturing;
     g_row.accel = (g_nav.left || g_nav.right) ? nav_accel(g_nav.rep) : 1;
-    bool back = !capturing && (g_nav.act[NAV_BACK] || ImGui::IsKeyPressed(ImGuiKey_Escape));
+    // the on-screen keyboard (osk.cpp; the mod store's search with a controller) takes the controller and the keyboard while open
+    static unsigned long long face_prev; unsigned long long face_new = phys & ~face_prev; face_prev = phys;
+    osk_input_was_pad(g_nav.any_pad);
+    if (osk_open()) {
+        osk_nav(g_nav.up, g_nav.down, g_nav.left, g_nav.right, g_nav.act, g_nav.page, (int)(face_new >> 3 & 1) | (int)(face_new >> 2 & 1) << 1);
+        for (ImGuiKey k : {ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Escape, ImGuiKey_Backspace, ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow,
+                           ImGuiKey_RightArrow, ImGuiKey_Home, ImGuiKey_End, ImGuiKey_Delete}) if (ImGui::IsKeyPressed(k)) osk_key(k);
+        for (int i = 0; i < io.InputQueueCharacters.Size; i++) osk_char(io.InputQueueCharacters[i]);
+        io.InputQueueCharacters.resize(0);
+        osk_mouse(io.MousePos.x, io.MousePos.y, -1, 0); if (ImGui::IsMouseClicked(0)) osk_mouse(io.MousePos.x, io.MousePos.y, 0, 1);
+        g_row = RowCtx(); g_nav.up = g_nav.down = g_nav.left = g_nav.right = false; g_nav.page = 0;
+        for (int i = 0; i < NAV_COUNT; i++) g_nav.act[i] = false;
+        return;
+    }
+    bool typing = io.WantTextInput;   // a text field has the keyboard: Esc / Page Up / Page Down are its
+    bool back = !capturing && (g_nav.act[NAV_BACK] || (!typing && ImGui::IsKeyPressed(ImGuiKey_Escape)));
     if (g_page != PG_SETUP) {
-        if (g_nav.act[NAV_PREV] || ImGui::IsKeyPressed(ImGuiKey_PageUp)) go((Page)(g_page <= PG_PLAY ? PG_ABOUT : g_page - 1));
-        if (g_nav.act[NAV_NEXT] || ImGui::IsKeyPressed(ImGuiKey_PageDown)) go((Page)(g_page >= PG_ABOUT ? PG_PLAY : g_page + 1));
-        if (back && g_page == PG_MODS && !g_mod_page.empty()) { g_mod_page.clear(); g_focus_first = true; }   // a mod's page: back to the list
+        if (g_nav.act[NAV_PREV] || (!typing && ImGui::IsKeyPressed(ImGuiKey_PageUp))) go((Page)(g_page <= PG_PLAY ? PG_ABOUT : g_page - 1));
+        if (g_nav.act[NAV_NEXT] || (!typing && ImGui::IsKeyPressed(ImGuiKey_PageDown))) go((Page)(g_page >= PG_ABOUT ? PG_PLAY : g_page + 1));
+        if (back && g_page == PG_MODS && g_store_view) { g_store_view = g_store_view == 2 ? 1 : 0; g_page_changed = true; }   // the store: a mod, the list, your mods
+        else if (back && g_page == PG_MODS && !g_mod_page.empty()) { g_mod_page.clear(); g_focus_first = true; }   // a mod's page: back to the list
         else if (back && g_page != PG_PLAY) go(PG_PLAY);
         if (g_nav.act[NAV_PLAY]) { if (g_page == PG_PLAY) { GameCheck c = check_installed(); if (c.code_ok && c.data_ok) play_or_rebuild(); } else go(PG_PLAY); }
     } else if (back && g_ss == SS_FAILED) { g_ss = SS_WELCOME; g_page_changed = true; }
@@ -1546,6 +1794,30 @@ static void test_tick() {
     if (pf && g_ss == SS_DONE) { g_ini.load(P.ini); g_page = PG_PLAY; g_play = true; }
     if (as && g_ss == SS_FAILED && !g_job.running && getenv("SWR_FE_QUIT_ON_FAIL")) g_quit = true;
     if (ef && g_frame_no >= atoi(ef)) g_quit = true;
+    // the mod store. SWR_FE_STORE=1: MODS > GET MODS open (SWR_FE_STORE_MOD=id: that mod's page) for screenshots.
+    // SWR_FE_STORE_INSTALL="mod:file[:version],...": presses INSTALL on each once its contents are known, one after
+    // another; each result into SWR_FE_RESULT ("store install ..."); then quits (SWR_STORE_API etc.: a local server)
+    if (getenv("SWR_FE_STORE") || getenv("SWR_FE_STORE_INSTALL")) {
+        static bool opened; if (!opened && g_page != PG_SETUP && g_frame_no >= 5) { opened = true; go(PG_MODS); store_open(); g_store_view = 1; g_page_changed = true;
+            if (const char* sm = getenv("SWR_FE_STORE_MOD")) { g_store_sel = atoll(sm); store_details(g_store_sel); g_store_view = 2; } }
+    }
+    if (const char* si = getenv("SWR_FE_STORE_INSTALL")) {
+        static std::vector<std::string> todo; static bool parsed; static int waiting = -1; static int asked_frame;
+        if (!parsed) { parsed = true; std::string s = si; size_t i = 0; while (i <= s.size()) { size_t e = s.find(',', i); if (e == std::string::npos) e = s.size(); if (e > i) todo.push_back(s.substr(i, e - i)); i = e + 1; } }
+        StoreInstall in = store_install_state();
+        if (waiting >= 0 && in.stage == 0) waiting = -1;   // its result was shown (frame() acknowledged it) and written below
+        if (waiting < 0 && !todo.empty() && store_state().stage == 2 && in.stage == 0) {
+            long long mod = atoll(todo[0].c_str()), file = 0; int var = 0; size_t c = todo[0].find(':');
+            if (c != std::string::npos) { file = atoll(todo[0].c_str() + c + 1); size_t c2 = todo[0].find(':', c + 1); if (c2 != std::string::npos) var = atoi(todo[0].c_str() + c2 + 1); }
+            bool known = false;
+            for (auto& m : store_state().mods) if (m.id == mod) { if (m.details == 0) store_details(mod); for (auto& f : m.files) if (f.id == file && f.listed >= 2) known = true; }
+            if (!asked_frame) { asked_frame = g_frame_no; store_details(mod); }
+            if (known) { store_install(mod, file, var); waiting = 0; asked_frame = 0; todo.erase(todo.begin()); }
+            else if (g_frame_no - asked_frame > 3600) { const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
+                if (f) { fprintf(f, "store install %lld:%lld result=timeout (its contents never became known)\n", mod, file); fclose(f); } todo.erase(todo.begin()); asked_frame = 0; }
+        }
+        if (waiting < 0 && todo.empty() && in.stage == 0) g_quit = true;   // the results: written by frame() as it shows them
+    }
     if (getenv("SWR_FE_AUTOSET") && g_frame_no == 30) {   // presses AUTO-SET, writes what was detected and picked, then quits
         Rec r = recommend(); apply_rec(r); g_ini.save(); g_ini_dirty = false;
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
@@ -1844,6 +2116,7 @@ extern "C" int fe_run(void* hwnd) {
     }
     if (g_ini_dirty) g_ini.save();
     pads_shutdown();
+    tex_free_all();
     ImGui_ImplDX11_Shutdown(); ImGui_ImplWin32_Shutdown(); ImGui::DestroyContext();
     d3d_shutdown();
     if (g_do_restart) update_restart();   // an update replaced the EXE: the new one takes over
@@ -2074,6 +2347,7 @@ extern "C" int fe_run(void*) {
     }
     if (g_ini_dirty) g_ini.save();
     pads_shutdown();
+    tex_free_all();
     ImGui_ImplOpenGL3_Shutdown(); ImGui::DestroyContext();
     x_close();
     if (g_do_restart) update_restart();   // an update replaced the AppImage: the new one takes over

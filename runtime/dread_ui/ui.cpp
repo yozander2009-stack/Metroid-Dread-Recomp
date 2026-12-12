@@ -783,6 +783,51 @@ int res_preset_index(const std::vector<ResPreset>& v, float scale) {
     return -1;
 }
 
+// an image cut to fill the box a..b (its middle part when the shapes differ)
+static void image_cover(ImDrawList* dl, ImTextureID tex, float aspect, ImVec2 a, ImVec2 b) {
+    float ba = (b.x - a.x) / std::max(1.0f, b.y - a.y); ImVec2 uv0(0, 0), uv1(1, 1);
+    if (aspect > ba) { float k = ba / aspect; uv0.x = (1 - k) / 2; uv1.x = 1 - uv0.x; } else if (aspect > 0) { float k = aspect / ba; uv0.y = (1 - k) / 2; uv1.y = 1 - uv0.y; }
+    dl->AddImage(ImTextureRef(tex), a, b, uv0, uv1);
+}
+bool row_tile(const char* id, ImTextureID tex, float aspect, const char* title, const char* line1, const char* line2, const char* badge, ImU32 badge_col) {
+    float w = ImGui::GetContentRegionAvail().x, h = S(96); ImVec2 p = ImGui::GetCursorScreenPos();
+    bool clicked = ui_button(id, {w, h}); take_focus_if_first(); nav_item(false);
+    bool f = ImGui::IsItemFocused(), hv = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList(); ImRect r(p, {p.x + w, p.y + h});
+    if (f || hv) {
+        dl->AddRectFilledMultiColor(r.Min, r.Max, IM_COL32(64, 214, 255, f ? 46 : 22), IM_COL32(64, 214, 255, 6), IM_COL32(64, 214, 255, 6), IM_COL32(64, 214, 255, f ? 46 : 22));
+        if (f) { dl->AddRectFilled(r.Min, {r.Min.x + S(4), r.Max.y}, C_RED); dl->AddRect(r.Min, r.Max, C_CYAN_DIM, 0, 0, 1); }
+    } else dl->AddLine({r.Min.x, r.Max.y - 1}, {r.Max.x, r.Max.y - 1}, IM_COL32(52, 96, 128, 50), 1);
+    float th = h - S(16), tw = th * 16 / 9; ImVec2 ta(p.x + S(16), p.y + S(8)), tb(ta.x + tw, ta.y + th);
+    dl->AddRectFilled(ta, tb, IM_COL32(10, 20, 36, 255));
+    if (tex) image_cover(dl, tex, aspect, ta, tb);
+    dl->AddRect(ta, tb, f ? C_CYAN_DIM : C_LINE, 0, 0, 1);
+    float bx = r.Max.x - S(16);   // the badge, right
+    if (badge && *badge) {
+        float fs = ImGui::GetFontSize() * 0.72f; ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, badge);
+        ImVec2 a(bx - ts.x - S(20), p.y + (h - ts.y) / 2 - S(6)), b(bx, p.y + (h + ts.y) / 2 + S(6));
+        chamfer_rect(dl, a, b, S(5), IM_COL32(8, 16, 28, 230), badge_col ? badge_col : C_CYAN, 1);
+        dl->AddText(ImGui::GetFont(), fs, {a.x + S(10), a.y + S(6)}, badge_col ? badge_col : C_CYAN, badge);
+        bx = a.x - S(12);
+    }
+    float tx = tb.x + S(18), fs1 = ImGui::GetFontSize(), fs2 = fs1 * 0.8f;
+    dl->PushClipRect({tx, p.y}, {bx, p.y + h}, true);
+    dl->AddText(ImGui::GetFont(), fs1, {tx, p.y + S(12)}, f ? IM_COL32(255, 255, 255, 255) : C_TEXT, title ? title : "");
+    if (line1) dl->AddText(ImGui::GetFont(), fs2, {tx, p.y + S(18) + fs1}, C_CYAN, line1);
+    if (line2) dl->AddText(ImGui::GetFont(), fs2, {tx, p.y + S(22) + fs1 + fs2}, C_DIM, line2);
+    dl->PopClipRect();
+    return clicked || (f && g_row.confirm);
+}
+void image_row(ImTextureID tex, int iw, int ih, float max_h) {
+    float w = ImGui::GetContentRegionAvail().x, a = ih > 0 ? (float)iw / ih : 16.0f / 9;
+    float h = std::min(max_h, w / a), bw = h * a; ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::Dummy({w, h + S(8)});
+    ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 b0(p.x + (w - bw) / 2, p.y), b1(b0.x + bw, p.y + h);
+    dl->AddRectFilled(b0, b1, IM_COL32(10, 20, 36, 255));
+    if (tex) dl->AddImage(ImTextureRef(tex), b0, b1);
+    dl->AddRect(b0, b1, C_LINE, 0, 0, 1);
+}
+
 void row_text(const char* label, const char* value, ImU32 col) {
     label = T(label); value = T(value);
     float w = ImGui::GetContentRegionAvail().x, h = S(40); ImVec2 p = ImGui::GetCursorScreenPos();

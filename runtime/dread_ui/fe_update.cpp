@@ -142,21 +142,23 @@ bool http_fetch(const std::string& url, std::string* body, const std::string& pa
     return http_get(url, body, path, 0, err);
 }
 
-// ---------------------------------------------------------------- SHA-256 (CNG)
-std::string sha256_file(const std::string& path) {
+// ---------------------------------------------------------------- SHA-256, MD5 (CNG)
+static std::string hash_file(const std::string& path, LPCWSTR algorithm, ULONG len) {
     BCRYPT_ALG_HANDLE alg; BCRYPT_HASH_HANDLE h; unsigned char d[32]; std::string out;
-    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return out;
+    if (BCryptOpenAlgorithmProvider(&alg, algorithm, nullptr, 0) != 0) return out;
     if (BCryptCreateHash(alg, &h, nullptr, 0, nullptr, 0, 0) == 0) {
         FILE* f = _wfopen(wide(path).c_str(), L"rb");
         if (f) { std::vector<unsigned char> b(1 << 20); size_t n; bool ok = true;
             while ((n = fread(b.data(), 1, b.size(), f)) > 0) if (BCryptHashData(h, b.data(), (ULONG)n, 0) != 0) { ok = false; break; }
             fclose(f);
-            if (ok && BCryptFinishHash(h, d, 32, 0) == 0) { char x[65]; for (int i = 0; i < 32; i++) sprintf(x + 2 * i, "%02x", d[i]); out = x; } }
+            if (ok && BCryptFinishHash(h, d, len, 0) == 0) { char x[65]; for (ULONG i = 0; i < len; i++) sprintf(x + 2 * i, "%02x", d[i]); out = x; } }
         BCryptDestroyHash(h);
     }
     BCryptCloseAlgorithmProvider(alg, 0);
     return out;
 }
+std::string sha256_file(const std::string& path) { return hash_file(path, BCRYPT_SHA256_ALGORITHM, 32); }
+std::string md5_file(const std::string& path) { return hash_file(path, BCRYPT_MD5_ALGORITHM, 16); }   // GameBanana's checksum (mod store)
 
 static std::string local_path(const std::string& rel) { std::string p = rel; for (auto& c : p) if (c == '/') c = '\\'; return join(P.exedir, p); }
 static bool differs(const ManFile& f) { std::string p = local_path(f.path); return !file_exists(p) || file_size(p) != f.size || sha256_file(p) != f.sha; }

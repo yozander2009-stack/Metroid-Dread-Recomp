@@ -1,5 +1,6 @@
 // Front end internals shared by fe.cpp (the screens) and fe_sys.cpp (files, processes, controllers).
 #pragma once
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include <map>
@@ -133,6 +134,68 @@ bool zip_extract(const std::string& zip, const std::string& dir, std::string* er
 void open_url(const std::string& url);   // https:// only, in the browser
 bool ask_yes_no(const std::string& title, const std::string& text);   // a Yes / No question (No is the default); false when it cannot be asked
 std::string url_encode(const std::string& s);
+// a small JSON reader (fe_mods.cpp): mod.json, GitHub's and GameBanana's answers
+struct Json {
+    enum T { NUL, BOOL, NUM, STR, ARR, OBJ } t = NUL;
+    std::string s; double n = 0; bool b = false; std::vector<Json> a; std::vector<std::pair<std::string, Json>> o;
+    const Json& operator[](const char* k) const { static Json none; if (t == OBJ) for (auto& kv : o) if (kv.first == k) return kv.second; return none; }
+    std::string str(const char* def = "") const { return t == STR ? s : t == NUM ? (n == (long long)n ? std::to_string((long long)n) : std::to_string(n)) : t == BOOL ? (b ? "1" : "0") : std::string(def); }
+    long long num() const { return t == NUM ? (long long)n : t == STR ? atoll(s.c_str()) : 0; }
+};
+bool json_parse(const std::string& s, Json& out);
+bool archive_extract(const std::string& arc, const std::string& dir, std::string* err);   // zip, rar, 7z (fe_sys(_linux).cpp); names that leave dir are refused
+std::string md5_file(const std::string& path);   // lowercase hex, "" when it cannot be read (fe_update(_linux).cpp)
+// an image file's pixels (JPEG, PNG, GIF, WebP where the system reads it): RGBA, rows top to bottom (fe_sys(_linux).cpp)
+bool image_decode(const std::string& bytes, int* w, int* h, std::vector<unsigned char>* rgba);
+
+// ---------------------------------------------------------------- the mod store: Metroid Dread mods on GameBanana (fe_store.cpp)
+// Nothing goes over the network until the player opens the store. Every mod belongs to its author: the store shows the
+// author and links to the mod's GameBanana page. Installing downloads one of the mod's files from GameBanana, checks its
+// size and MD5 against GameBanana's, and puts it in through the same import as Mods > Add (a mod with program code asks
+// first, naming those files). Saves, programs and other things the game can't load as a mod are never installed.
+enum StoreKind { SK_TEXTURE, SK_MODEL, SK_AUDIO, SK_VIDEO, SK_ICONS, SK_TRANSLATION, SK_CODE, SK_GAMEPLAY, SK_OTHER, SK_COUNT };
+extern const char* const STORE_KIND_NAMES[SK_COUNT];
+enum StoreHow { SH_UNKNOWN, SH_ROMFS, SH_CODE, SH_SAVES, SH_PROGRAM, SH_RANDOVANIA, SH_RESHADE, SH_NESTED, SH_NONE };
+struct StoreFile {
+    long long id = 0, size = 0, added = 0, downloads = 0; std::string name, md5, note;
+    bool archived = false, clean = true;
+    int listed = 0;                      // its file list: 0 not asked, 1 loading, 2 known, 3 failed
+    int kind = SK_OTHER, how = SH_UNKNOWN;
+    std::vector<std::string> variants;   // the folders (in the archive) of the RomFS versions it holds; "" = its root
+};
+struct StoreMod {
+    long long id = 0, added = 0, updated = 0, modified = 0, downloads = -1, likes = 0, views = 0;
+    std::string name, author, author_url, category, url, version, thumb;   // thumb: the first screenshot, 220 px
+    std::vector<std::string> images;     // screenshots, 530 px
+    int details = 0;                     // 0 not asked, 1 loading, 2 loaded, 3 failed
+    std::string text, license, error; std::vector<std::string> credits;   // "Role: Name" lines
+    std::vector<StoreFile> files;        // newest first
+    bool content_rated = false;
+    int kind = -1;                       // its newest installable file's kind; -1 = not known yet
+};
+// the store's state for the screen (a copy): stage 0 not opened, 1 loading the list, 2 ready, 3 failed (error)
+struct StoreState { int stage = 0; std::string error; std::vector<StoreMod> mods; int listing = 0; };
+void store_open(bool reload = false);       // the first call reads the mod list (background); later calls keep it
+StoreState store_state();
+void store_details(long long mod);          // its description, credits and files (background, once per run)
+// an image's pixels once downloaded and decoded (thumbnails, screenshots): true once, with the pixels; then false.
+// The first call starts the download (cached on disk)
+bool store_image_take(const std::string& url, int* w, int* h, std::vector<unsigned char>* rgba);
+int store_image_state(const std::string& url);   // 0 not asked, 1 loading, 2 taken, 3 failed
+// installing (one at a time, background). variant: an index into the file's variants
+// stage 0 idle, 1 working, 2 done, 3 failed, 4 a mod with a mod.json is unpacked and checked: store_install_finish()
+// imports it on the screen's thread (its "program code" question is a window of its own)
+struct StoreInstall { int stage = 0; long long mod = 0, file = 0; float pct = -1; std::string what, error, folder; };
+void store_install(long long mod, long long file, int variant);
+StoreInstall store_install_state();
+void store_install_finish();
+void store_install_ack();                    // a finished install was shown: back to idle
+// a mod installed from the store: its mod folder's .gamebanana record (mod and file id, the file's date)
+struct StoreLocal { std::string folder; long long mod = 0, file = 0, added = 0; };
+std::vector<StoreLocal> store_installed();
+std::string store_html_text(const std::string& html);   // GameBanana's description (HTML) as plain text
+// a file list's (RawFileList) RomFS layout and what it is; mod_category: GameBanana's category (a hint for the kind)
+void store_classify(const std::vector<std::string>& paths, const std::string& mod_category, StoreFile& f);
 
 // ---------------------------------------------------------------- a mod's mod.json: updates from its GitHub releases, options, bug reports (fe_mods.cpp)
 struct ModOption { std::string key, type, label, help, def; std::vector<std::string> choices; };   // type: bool, choice, text

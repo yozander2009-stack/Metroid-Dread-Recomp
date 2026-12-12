@@ -41,13 +41,7 @@ std::string url_encode(const std::string& s) {
     return o;
 }
 
-// ---------------------------------------------------------------- a small JSON reader (mod.json, GitHub's release answer)
-struct Json {
-    enum T { NUL, BOOL, NUM, STR, ARR, OBJ } t = NUL;
-    std::string s; double n = 0; bool b = false; std::vector<Json> a; std::vector<std::pair<std::string, Json>> o;
-    const Json& operator[](const char* k) const { static Json none; if (t == OBJ) for (auto& kv : o) if (kv.first == k) return kv.second; return none; }
-    std::string str(const char* def = "") const { return t == STR ? s : t == NUM ? (n == (long long)n ? std::to_string((long long)n) : std::to_string(n)) : t == BOOL ? (b ? "1" : "0") : std::string(def); }
-};
+// ---------------------------------------------------------------- a small JSON reader (mod.json, GitHub's release answer; struct Json in fe.h)
 struct JsonParser {
     const char* p; const char* e; int depth = 0;
     void ws() { while (p < e && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) p++; }
@@ -88,7 +82,7 @@ struct JsonParser {
         depth--; return ok;
     }
 };
-static bool json_parse(const std::string& s, Json& out) {
+bool json_parse(const std::string& s, Json& out) {
     JsonParser jp{s.data(), s.data() + s.size()};
     if (s.size() >= 3 && (unsigned char)s[0] == 0xEF && (unsigned char)s[1] == 0xBB && (unsigned char)s[2] == 0xBF) jp.p += 3;   // a BOM (Notepad)
     return jp.value(out);
