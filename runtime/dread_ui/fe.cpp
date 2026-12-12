@@ -684,7 +684,13 @@ static void page_graphics() {
         if (get("renderer") != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output, which draws with OpenGL) crashes in AMD's driver on many PCs. Native Vulkan is recommended.");
     }
 #endif
-    draw_opt("hdr", "EXPERIMENTAL"); if (getb("hdr")) draw_opt("hdr_paper_white");
+#ifdef _WIN32   // HDR output: Windows and Native Vulkan only (Linux has no HDR path)
+    draw_opt("hdr", "EXPERIMENTAL");
+    if (getb("hdr")) {
+        if (get("renderer") != "vulkan_native") warn_text("HDR output needs the Native Vulkan renderer. With OpenGL the picture stays SDR.");
+        draw_opt("hdr_paper_white"); draw_opt("hdr_peak");
+    }
+#endif
     section("ANTI-ALIASING AND SHARPNESS");
     draw_opt("taa"); draw_opt("antialiasing");
 #ifdef _WIN32
@@ -1685,6 +1691,9 @@ static void fe_prepare() {
     // AMD: the settings show what runs (main.c starts Native Vulkan unless amd_opengl=1)
     if (backend_gpu_amd() && g_ini.get("amd_opengl", "0") != "1" && g_ini.get("renderer", "opengl") != "vulkan_native") { set("renderer", "vulkan_native"); g_ini.save(); g_ini_dirty = false; }
 #endif
+    // HDR paper white used to default to 200 nits (the old front end wrote it out): it now follows Windows' SDR content
+    // brightness unless chosen. Once, so a later choice of 200 stays
+    if (g_ini.get("hdr_defaults", "") == "") { if (g_ini.get("hdr_paper_white", "") == "200") set("hdr_paper_white", "0"); set("hdr_defaults", "1"); g_ini.save(); g_ini_dirty = false; }
     if (g_ini.get("scene_defaults", "") == "") { set("cutscenes_60fps", "1"); set("scene_defaults", "1"); g_ini.save(); g_ini_dirty = false; }
     // #129: menus keep A and B where they are (remap_in_menus=0), except for installs that already remapped buttons,
     // which keep what they had (the runtime reads a missing key as 1)

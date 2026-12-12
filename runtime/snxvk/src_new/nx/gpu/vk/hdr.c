@@ -2,8 +2,12 @@
    Copyright 2026 SwitchRecomp (this file is part of the GPL-3.0 ScarletNX fork) */
 /* HDR output (ini hdr=1, Windows HDR on): the swapchain is FP16 scRGB (else HDR10 PQ). The frame is letterboxed into
    an SDR image as before, then one fullscreen pass (shaders/hdr_out.frag) writes it to the swapchain: normal content
-   at paper white (ini hdr_paper_white), the brightest tones expanded smoothly toward the peak (hdr_peak, default the
-   display's own). The game's tone mapping stays as it is: this is an SDR-to-HDR presentation, like Windows Auto HDR */
+   at paper white (ini hdr_paper_white, 0 = Windows' "SDR content brightness"), the brightest tones of the game's 3D
+   picture expanded smoothly toward the peak (hdr_peak, 0 = the display's own). The game's HUD, menus and videos are
+   drawn into a UI layer it composites last: a copy of that layer (its alpha) keeps them at paper white. The game's tone
+   mapping stays as it is: this is an SDR-to-HDR presentation, like Windows Auto HDR */
+#include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "nx/gpu/vk/vk.h"
@@ -15,9 +19,40 @@
 int g_vk_hdr_ext;   /* VK_EXT_swapchain_colorspace enabled on the instance (device.c) */
 int g_vk_sc_hdr;    /* the swapchain: 0 SDR, 1 scRGB FP16, 2 HDR10 PQ (device.c) */
 extern int g_opt_hdr, g_opt_hdr_paper, g_opt_hdr_peak, g_opt_aa, g_opt_sharp;   /* the runtime's .ini (g_opt_aa: FXAA, gpu_gl.c) */
-extern int backend_hdr_peak_nits(void);                  /* the display's peak, 0 if unknown */
+extern int backend_hdr_display(int* on, int* peak, int* sdr); /* snxvk_glue.c: Windows HDR on, peak and SDR white (nits) */
+extern int ov_is_open(void);                                   /* the runtime's in-game menu (drawn into the SDR image) */
+static int g_disp_peak, g_disp_sdr;                            /* the display's, from the last swapchain creation */
+static int g_hdr_peak = 400, g_hdr_paper = 200;                /* nits in use (hdr_nits: the settings are live) */
+static void hdr_nits(void) {
+    g_hdr_peak = g_opt_hdr_peak > 0 ? g_opt_hdr_peak : g_disp_peak >= 200 ? g_disp_peak : 400;
+    g_hdr_paper = g_opt_hdr_paper > 0 ? g_opt_hdr_paper : g_disp_sdr > 0 ? g_disp_sdr : 200;
+    if (g_hdr_paper > g_hdr_peak) g_hdr_paper = g_hdr_peak; /* white can't be brighter than the display goes */
+}
 
 int vk_hdr_wanted(void) { return g_opt_hdr && g_vk_hdr_ext; }
+/* where the expansion starts, in linear light 0..1 (0.75 = 88% in the display encoding): below it the picture is as in
+   SDR. SWR_HDR_KNEE=x for tuning */
+static float hdr_knee(void) {
+    static float k = -1;
+    if (k < 0) { const char* e = getenv("SWR_HDR_KNEE"); k = e ? (float)atof(e) : 0.75f; if (k < 0 || k > 0.95f) k = 0.75f; }
+    return k;
+}
+/* SWR: device.c, at every swapchain creation with hdr=1: the display as Windows sees it now (the window may have moved
+   to another display). 0 = Windows HDR is off there: SDR output, whatever formats the driver lists */
+int vk_hdr_display_ok(void);
+int vk_hdr_display_ok(void) {
+    int on = 0, peak = 0, sdr = 0;
+    int known = backend_hdr_display(&on, &peak, &sdr);
+    static int last_on = -1, last_peak = -1, last_sdr = -1;
+    g_disp_peak = peak;
+    g_disp_sdr = sdr;
+    hdr_nits();
+    if (on != last_on || peak != last_peak || sdr != last_sdr)
+        LOG("vulkan: display: Windows HDR %s, peak %d nits, SDR content brightness %d nits%s\n",
+            !known ? "unknown" : on ? "on" : "off", peak, sdr, known ? "" : " (not readable: the swapchain formats decide)");
+    last_on = on; last_peak = peak; last_sdr = sdr;
+    return !known || on;
+}
 extern int swr_sharp(void);  /* gpu_gl.c: the setting, or light sharpening with TAA */
 extern int g_opt_show_fps;                               /* FPS counter (main.c fps_overlay_rects) */
 extern int fps_overlay_rects(int W, int H, int (*r)[5], int max);
@@ -29,9 +64,61 @@ static float g_ovl_alpha;
 /* the present pass runs for HDR output, anti-aliasing, the FPS counter or the skip prompt (renderer.c show) */
 extern int swr_pic(float v[4]); /* gpu_gl.c: the picture step (colour filter, brightness, contrast, flash damping), 0 = all rows at their defaults */
 extern void swr_flash_step(float fr[4]); /* gpu_gl.c: flash damping, once per presented frame */
+/* SWR_TEST_HDR_DUMP=N[,N...]:prefix (tests): after the present pass of presents N, the swapchain image as sent to the
+   display is copied out and written to <prefix><N>.raw: a 16-byte header (u32 width, height, mode 0 SDR / 1 scRGB FP16 /
+   2 HDR10 PQ, paper white nits) then the pixels (8 bytes each for scRGB, 4 for the others). The present pass runs for
+   every frame while it is set, so hdr=0 can be dumped as well */
+static int g_dump_on = -1;
+static u32 g_dump_at[16];
+static int g_dump_n;
+static char g_dump_prefix[512];
+static VkBuffer g_dump_buf;
+static VmaAllocation g_dump_mem;
+static u8* g_dump_ptr;
+static u32 g_dump_pending, g_dump_w, g_dump_h, g_dump_mode, g_dump_paper, g_dump_bpp;
+static int dump_on(void) {
+    if (g_dump_on >= 0) return g_dump_on;
+    g_dump_on = 0;
+    const char* e = getenv("SWR_TEST_HDR_DUMP");
+    const char* c = e ? strchr(e, ':') : NULL;
+    if (!c) return 0;
+    for (const char* p = e; p < c && g_dump_n < 16;) {
+        g_dump_at[g_dump_n++] = (u32)strtoul(p, (char**)&p, 10);
+        if (*p == ',') p++;
+        else break;
+    }
+    snprintf(g_dump_prefix, sizeof g_dump_prefix, "%s", c + 1);
+    return g_dump_on = g_dump_n > 0;
+}
+static int dump_now(void) {
+    if (!dump_on() || g_dump_pending) return 0;
+    for (int i = 0; i < g_dump_n; i++)
+        if (g_dump_at[i] == g_vk_present) return 1;
+    return 0;
+}
+/* the copy made some presents ago: wait for it, write it (before the frame's command buffer is taken) */
+static void dump_write(void) {
+    if (!g_dump_pending || g_vk_present < g_dump_pending + 2) return;
+    if (vk_rec_threaded()) vk_rec_sync();
+    vk_finish();
+    vmaInvalidateAllocation(g_vk.vma, g_dump_mem, 0, VK_WHOLE_SIZE);
+    char path[600];
+    snprintf(path, sizeof path, "%s%u.raw", g_dump_prefix, g_dump_pending);
+    FILE* f = fopen(path, "wb");
+    if (f) {
+        u32 hd[4] = {g_dump_w, g_dump_h, g_dump_mode, g_dump_paper};
+        fwrite(hd, 4, 4, f);
+        fwrite(g_dump_ptr, (size_t)g_dump_w * g_dump_h * g_dump_bpp, 1, f);
+        fclose(f);
+        LOG("vulkan: HDR test dump %s (%ux%u, mode %u)\n", path, g_dump_w, g_dump_h, g_dump_mode);
+    }
+    g_dump_pending = 0;
+}
+int vk_hdr_dump_usage(void); /* device.c: the swapchain can be copied from while dumps are wanted */
+int vk_hdr_dump_usage(void) { return dump_on(); }
 int vk_present_pass_wanted(void) {
     float p[4];
-    return g_vk_sc_hdr || g_opt_aa || swr_sharp() > 0 || g_opt_show_fps || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p);
+    return g_vk_sc_hdr || dump_on() || g_opt_aa || swr_sharp() > 0 || g_opt_show_fps || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p);
 }
 
 static VkImage g_mid;
@@ -56,12 +143,19 @@ static VmaAllocation g_fd_mem;
 static VkPipelineLayout g_fd_layout;
 static VkPipeline g_fd_pipe;
 static int g_fd_failed;
+/* SWR HDR: the game's UI layer (render.c vk_hdr_note_read finds it each frame), copied into g_ui before the pass */
+static VkImage g_ui;
+static VmaAllocation g_ui_mem;
+static VkImageView g_ui_view;
+static u32 g_ui_w, g_ui_h;
+static u64 g_ui_gva;                  /* this frame's UI layer, 0 = none found */
+static float g_ui_map[4];             /* UI layer coordinates from swapchain pixels (shader ua..ud) */
 static VkImage g_sc_img[VK_SC_MAX];
 static VkImageView g_sc_view[VK_SC_MAX];
 
 static int layout_make(void) {
     if (g_layout) return 1;
-    VkDescriptorSetLayoutBinding b[3] = {{.binding = 0, /* SWR: also flash damping's measure (compute) */
+    VkDescriptorSetLayoutBinding b[4] = {{.binding = 0, /* SWR: also flash damping's measure (compute) */
                                           .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                                           .descriptorCount = 1,
                                           .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT},
@@ -72,16 +166,21 @@ static int layout_make(void) {
                                          {.binding = 2, /* SWR: flash damping's measure */
                                           .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                                           .descriptorCount = 1,
-                                          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT}};
+                                          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT},
+                                         {.binding = 3, /* SWR: the game's UI layer (HDR) */
+                                          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                          .descriptorCount = 1,
+                                          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT}};
     VkDescriptorSetLayoutCreateInfo dci = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 3, .pBindings = b};
-    VkPushConstantRange pc = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 84}; /* SWR: + the picture step's 4 floats (hdr_pic_spv.h) */
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 4, .pBindings = b};
+    /* SWR: + the picture step's 4 floats (hdr_pic_spv.h), + HDR's UI layer coordinates and amounts (6 floats) */
+    VkPushConstantRange pc = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 108};
     VkPipelineLayoutCreateInfo lci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
                                       .setLayoutCount = 1,
                                       .pSetLayouts = &g_dsl,
                                       .pushConstantRangeCount = 1,
                                       .pPushConstantRanges = &pc};
-    VkDescriptorPoolSize size[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
+    VkDescriptorPoolSize size[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
     VkDescriptorPoolCreateInfo pci = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = 2, .pPoolSizes = size};
     VkSamplerCreateInfo sci = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -215,6 +314,160 @@ void vk_hdr_swapchain_gone(void) {
     }
 }
 
+/* SWR HDR: the game's UI layer. Dread draws its HUD, menus and videos into their own target and composites it over the
+   post-processed 3D picture in the pass that writes the presented image. render.c / texture.c report every render
+   target a pass samples (vk_hdr_note_read); at the present the UI layer is the target with alpha that the presenting
+   pass sampled and that is not the 3D picture (another size than the presented image, else the last such read).
+   SWR_HDR_UI=0 = none (the whole picture expanded, as before), SWR_HDR_UI=<gva hex> forces one (tests) */
+static struct { u64 dst, src; u32 w, h, fkey; } g_rd[64];
+static int g_nrd;
+static int rgba8(u32 fkey) { u32 f = fkey & 0xFFFF; return f == 0xD5 || f == 0xD6 || f == 0xCF || f == 0xD0; }
+static u64 g_pend[16]; /* render targets the next draw samples, before its pass is known (texture.c) */
+static int g_npend;
+void vk_hdr_note_tex(Surf* t);
+void vk_hdr_note_tex(Surf* t) {
+    if (!g_vk_sc_hdr || !t || g_npend == 16) return;
+    Surf* r = vk_rt_find(t->gva);
+    if (r) g_pend[g_npend++] = r->gva;
+}
+static void note_read(Surf* dst, Surf* src);
+void vk_hdr_pass(Surf* rt0); /* render.c, at each draw's pass: that draw's reads belong to rt0 */
+void vk_hdr_pass(Surf* rt0) {
+    if (!g_npend) return;
+    for (int i = 0; i < g_npend; i++) note_read(rt0, vk_rt_find(g_pend[i]));
+    g_npend = 0;
+}
+static void note_read(Surf* dst, Surf* src) {
+    if (!dst || !src || dst == src) return;
+    for (int i = 0; i < g_nrd; i++)
+        if (g_rd[i].dst == dst->gva && g_rd[i].src == src->gva) return;
+    if (g_nrd == 64) { memmove(g_rd, g_rd + 1, sizeof g_rd[0] * 63); g_nrd = 63; }
+    g_rd[g_nrd].dst = dst->gva; g_rd[g_nrd].src = src->gva;
+    g_rd[g_nrd].w = src->w; g_rd[g_nrd].h = src->h; g_rd[g_nrd].fkey = src->fkey;
+    g_nrd++;
+}
+int vk_fmap_on(void);
+static u64 ui_pick(Surf* shown) {
+    static int mode = -2; static u64 forced;
+    if (mode == -2) {
+        const char* e = getenv("SWR_HDR_UI");
+        mode = !e ? 1 : !strcmp(e, "0") ? 0 : 2;
+        if (mode == 2) forced = strtoull(e, NULL, 16);
+    }
+    u64 pick = 0;
+    if (mode == 2) pick = forced;
+    else if (mode == 1 && shown) {
+        u64 last = 0;
+        for (int i = 0; i < g_nrd; i++) {
+            if (g_rd[i].dst != shown->gva || !rgba8(g_rd[i].fkey)) continue;
+            if (g_rd[i].w != shown->w || g_rd[i].h != shown->h) pick = g_rd[i].src;
+            last = g_rd[i].src;
+        }
+        if (!pick) pick = last;
+    }
+    if (vk_fmap_on())
+        for (int i = 0; i < g_nrd; i++)
+            LOG("framemap: hdr read %llx -> %llx %ux%u fmt=%x%s\n", (unsigned long long)g_rd[i].src,
+                (unsigned long long)g_rd[i].dst, g_rd[i].w, g_rd[i].h, g_rd[i].fkey,
+                shown && g_rd[i].dst == shown->gva ? " (presented)" : "");
+    g_nrd = 0;
+    static u64 logged = 1;
+    if (pick != logged) {
+        Surf* u = pick ? vk_rt_find(pick) : NULL;
+        if (u) LOG("vulkan: HDR: UI layer %llx %ux%u, kept at paper white\n", (unsigned long long)pick, u->w, u->h);
+        else LOG("vulkan: HDR: no UI layer this frame: the whole picture is expanded\n");
+        logged = pick;
+    }
+    return pick;
+}
+/* the binding of each image the pass reads; binding 3 falls back to the SDR image (never read then) */
+static void set_write(void) {
+    VkDescriptorImageInfo di[3] = {{g_samp, g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                   {g_samp, g_ovl_view ? g_ovl_view : g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                   {g_samp, g_ui_view ? g_ui_view : g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+    VkDescriptorBufferInfo dbi = {g_fd_buf, 0, VK_WHOLE_SIZE}; /* SWR: flash damping's measure */
+    VkWriteDescriptorSet wr[4] = {{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = 0,
+                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                   .pImageInfo = &di[0]},
+                                  {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = 1,
+                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                   .pImageInfo = &di[1]},
+                                  {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = 2,
+                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                                   .pBufferInfo = &dbi},
+                                  {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = 3,
+                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                   .pImageInfo = &di[2]}};
+    vkUpdateDescriptorSets(g_vk.dev, 4, wr, 0, NULL);
+}
+/* g_ui at the UI layer's guest size (the mask needs no more), made before the frame's command buffer is taken: a
+   remake waits for every frame in flight, as vk_hdr_mid's does */
+static void ui_image(u32 w, u32 h) {
+    if (g_ui && g_ui_w == w && g_ui_h == h) return;
+    if (g_ui) {
+        if (vk_rec_threaded()) vk_rec_sync();
+        vk_finish();
+        vk_defer_image(g_ui, g_ui_mem, g_ui_view, VK_NULL_HANDLE);
+        g_ui = VK_NULL_HANDLE;
+        g_ui_view = VK_NULL_HANDLE;
+    }
+    VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
+                            .format = VK_FORMAT_R8G8B8A8_UNORM, .extent = {w, h, 1}, .mipLevels = 1, .arrayLayers = 1,
+                            .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
+                            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                            .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
+    VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+    if (!VK_OK(vmaCreateImage(g_vk.vma, &ii, &ai, &g_ui, &g_ui_mem, NULL))) {
+        g_ui = VK_NULL_HANDLE;
+        return;
+    }
+    VkImageViewCreateInfo vci = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = g_ui,
+                                 .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = VK_FORMAT_R8G8B8A8_UNORM,
+                                 .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+    if (!VK_OK(vkCreateImageView(g_vk.dev, &vci, NULL, &g_ui_view))) {
+        vmaDestroyImage(g_vk.vma, g_ui, g_ui_mem);
+        g_ui = VK_NULL_HANDLE;
+        g_ui_view = VK_NULL_HANDLE;
+        return;
+    }
+    g_ui_w = w;
+    g_ui_h = h;
+    if (g_mid) set_write();
+}
+/* renderer.c show, before the frame's command buffer is taken: this frame's UI layer for the presented surface */
+void vk_hdr_pick(Surf* src);
+void vk_hdr_pick(Surf* src) {
+    dump_write();
+    g_ui_gva = 0;
+    g_npend = 0;
+    if (!g_vk_sc_hdr) {
+        g_nrd = 0;
+        return;
+    }
+    u64 pick = ui_pick(src);
+    Surf* u = pick ? vk_rt_find(pick) : NULL;
+    if (!u || !src) return;
+    ui_image(u->w, u->h);
+    if (g_ui) g_ui_gva = pick;
+}
+/* renderer.c show: the presented surface's rectangle (sx, sy, sw, sh in image pixels, flips in transform bits 0/1)
+   and where it lands in the swapchain-sized image (dx, dy, dw, dh) */
+void vk_hdr_frame(Surf* src, u32 sx, u32 sy, u32 sw, u32 sh, i32 dx, i32 dy, u32 dw, u32 dh, u32 transform);
+void vk_hdr_frame(Surf* src, u32 sx, u32 sy, u32 sw, u32 sh, i32 dx, i32 dy, u32 dw, u32 dh, u32 transform) {
+    if (!g_ui_gva || !src || !src->sw || !src->sh || !dw || !dh) {
+        g_ui_gva = 0;
+        return;
+    }
+    /* swapchain pixel -> presented image pixel -> 0..1 over the presented surface, which the UI layer covers */
+    float kx = (float)sw / (float)dw, ky = (float)sh / (float)dh, x0 = (float)sx, y0 = (float)sy;
+    if (transform & 1) { x0 += (float)sw; kx = -kx; }
+    if (transform & 2) { y0 += (float)sh; ky = -ky; }
+    g_ui_map[0] = (x0 - (float)dx * kx) / (float)src->sw;
+    g_ui_map[1] = (y0 - (float)dy * ky) / (float)src->sh;
+    g_ui_map[2] = kx / (float)src->sw;
+    g_ui_map[3] = ky / (float)src->sh;
+}
+
 /* the SDR image the frame is letterboxed into while the swapchain is HDR: the swapchain's size, sRGB when the frame
    is (a blit between sRGB formats keeps the bytes, as the SDR path's blit to an sRGB swapchain does). NULL = can't */
 VkImageView vk_hdr_mid_view(void) { return g_mid_view; } /* SWR: the menu pass draws into it (ui.c vk_ov_draw) */
@@ -275,34 +528,14 @@ VkImage vk_hdr_mid(int srgb) {
             if (VK_OK(vkCreateImageView(g_vk.dev, &ovci, NULL, &g_ovl_view))) g_ovl_state = 1;
         }
     }
-    VkDescriptorImageInfo di[2] = {{g_samp, g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                                   {g_samp, g_ovl_view ? g_ovl_view : g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
-    VkDescriptorBufferInfo dbi = {g_fd_buf, 0, VK_WHOLE_SIZE}; /* SWR: flash damping's measure */
-    VkWriteDescriptorSet wr[3] = {{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                                   .dstSet = g_set,
-                                   .dstBinding = 0,
-                                   .descriptorCount = 1,
-                                   .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                   .pImageInfo = &di[0]},
-                                  {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                                   .dstSet = g_set,
-                                   .dstBinding = 1,
-                                   .descriptorCount = 1,
-                                   .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                   .pImageInfo = &di[1]},
-                                  {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                                   .dstSet = g_set,
-                                   .dstBinding = 2,
-                                   .descriptorCount = 1,
-                                   .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                                   .pBufferInfo = &dbi}};
-    vkUpdateDescriptorSets(g_vk.dev, 3, wr, 0, NULL);
+    set_write();
     g_mid_w = w;
     g_mid_h = h;
     g_mid_fmt = f;
     if (g_vk_sc_hdr)
-        LOG("vulkan: HDR output %s, paper white %d nits, peak %d nits%s\n", g_vk_sc_hdr == 1 ? "scRGB" : "HDR10 (PQ)",
-            g_opt_hdr_paper, g_opt_hdr_peak > 0 ? g_opt_hdr_peak : backend_hdr_peak_nits(), g_opt_aa ? ", FXAA" : "");
+        LOG("vulkan: HDR output %s, paper white %d nits%s, peak %d nits%s%s\n", g_vk_sc_hdr == 1 ? "scRGB" : "HDR10 (PQ)",
+            g_hdr_paper, g_opt_hdr_paper > 0 ? "" : " (Windows' SDR content brightness)", g_hdr_peak,
+            g_opt_hdr_peak > 0 ? "" : " (the display's)", g_opt_aa ? ", FXAA" : "");
     else { /* SWR: the picture step as at this moment; gpu_gl.c logs each later change ("picture: ...") */
         float p[4];
         int pic = swr_pic(p);
@@ -354,8 +587,6 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
                VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-    int peak = g_opt_hdr_peak > 0 ? g_opt_hdr_peak : backend_hdr_peak_nits();
-    if (peak <= 0) peak = 400;
     { /* SWR: live button icons changed: compose the prompt again (same size) and upload it again */
         extern unsigned prompts_generation(void); static unsigned gen; unsigned g = prompts_generation();
         if (g != gen && g_ovl_state == 2) {
@@ -365,13 +596,35 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
         }
         gen = g;
     }
-    int paper = g_opt_hdr_paper > 0 ? g_opt_hdr_paper : 200;
+    hdr_nits();
     struct {
         float paper, peak, mode, aa, out_srgb, knee;
         float ox, oy, ow, oh, oa, hold, bx, by, bw, bh;
         float sharp; /* SWR: 0 off, else 0..1 (ini sharpening / 100) */
         float pic[4]; /* SWR: the picture step (gpu_gl.c swr_pic), all 0 = skipped */
-    } pc = {(float)paper, (float)peak, (float)g_vk_sc_hdr, g_opt_aa ? 1.0f : 0.0f, g_vk.sc_srgb ? 1.0f : 0.0f, 0.75f};
+        float ui[4], ui_on, amount; /* SWR HDR: UI layer coordinates, layer valid, expansion amount */
+    } pc = {(float)g_hdr_paper, (float)g_hdr_peak, (float)g_vk_sc_hdr, g_opt_aa ? 1.0f : 0.0f, g_vk.sc_srgb ? 1.0f : 0.0f,
+            hdr_knee()};
+    pc.amount = ov_is_open() ? 0.0f : 1.0f; /* our menu is in the SDR image: nothing expanded while it is open */
+    if (g_vk_sc_hdr && g_ui_gva && g_ui) {
+        Surf* u = vk_rt_find(g_ui_gva);
+        if (u && u->img) { /* the layer as composited this frame, scaled to its guest size: the shader reads its alpha */
+            vk_surf_use(cb, u, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            vk_barrier(cb, g_ui, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+                       VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            VkImageBlit bl = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                              .srcOffsets = {{0, 0, 0}, {(i32)u->sw, (i32)u->sh, 1}},
+                              .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                              .dstOffsets = {{0, 0, 0}, {(i32)g_ui_w, (i32)g_ui_h, 1}}};
+            rec_CmdBlitImage(cb, u->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_ui, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl,
+                             VK_FILTER_LINEAR);
+            vk_barrier(cb, g_ui, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                       VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            memcpy(pc.ui, g_ui_map, sizeof pc.ui);
+            pc.ui_on = 1.0f;
+        }
+    }
     pc.sharp = swr_sharp() > 0 ? (float)swr_sharp() / 100.0f : 0.0f;
     if (picon) memcpy(pc.pic, pic, sizeof pic);
     if (!flash) pc.pic[3] = 0.0f;
@@ -430,8 +683,17 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
             VkClearAttachment ca = {VK_IMAGE_ASPECT_COLOR_BIT, 0, {{{0, 0, 0, 1}}}};
             if (r[i][4]) {
                 float y[3] = {1.0f, 0.92f, 0.2f};
-                if (g_vk_sc_hdr == 1) { y[0] = 2.5f; y[1] = 2.2f; y[2] = 0.3f; }        /* scRGB: 1.0 = 80 nits */
-                else if (g_vk_sc_hdr == 2) { y[0] = 0.58f; y[1] = 0.56f; y[2] = 0.35f; } /* PQ code values, ~200 nits */
+                if (g_vk_sc_hdr) { /* the same yellow at paper white: scRGB 1.0 = 80 nits, HDR10 = PQ code values */
+                    float lin[3] = {1.0f, 0.83f, 0.033f};
+                    for (int k = 0; k < 3; k++) {
+                        float n = lin[k] * (float)g_hdr_paper;
+                        if (g_vk_sc_hdr == 1) y[k] = n / 80.0f;
+                        else { /* BT.709 and BT.2020 differ little for a counter's yellow */
+                            float l = powf(n / 10000.0f, 0.1593017578125f);
+                            y[k] = powf((0.8359375f + 18.8515625f * l) / (1.0f + 18.6875f * l), 78.84375f);
+                        }
+                    }
+                }
                 else if (g_vk.sc_srgb) { y[1] = 0.83f; y[2] = 0.033f; }                  /* linear for an sRGB view */
                 ca.clearValue.color.float32[0] = y[0]; ca.clearValue.color.float32[1] = y[1]; ca.clearValue.color.float32[2] = y[2];
             }
@@ -446,6 +708,35 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     }
     rec_CmdEndRendering(cb);
     vk_render_forget_state(); /* its pipeline and state, not a draw's: the next draw sets all again */
+    if (dump_now()) { /* SWR_TEST_HDR_DUMP: the image as the display gets it */
+        u32 w = g_vk.sc_extent.width, h = g_vk.sc_extent.height, bpp = g_vk.sc_format == VK_FORMAT_R16G16B16A16_SFLOAT ? 8 : 4;
+        if (g_dump_buf && (g_dump_w != w || g_dump_h != h || g_dump_bpp != bpp)) {
+            vk_defer_buffer(g_dump_buf, g_dump_mem);
+            g_dump_buf = VK_NULL_HANDLE;
+        }
+        if (!g_dump_buf) {
+            VkBufferCreateInfo bci = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = (u64)w * h * bpp,
+                                      .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT, .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
+            VmaAllocationCreateInfo aci = {.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
+                                           .usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST};
+            VmaAllocationInfo info;
+            if (VK_OK(vmaCreateBuffer(g_vk.vma, &bci, &aci, &g_dump_buf, &g_dump_mem, &info))) g_dump_ptr = info.pMappedData;
+            else g_dump_buf = VK_NULL_HANDLE;
+        }
+        if (g_dump_buf) {
+            vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                       VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT,
+                       VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            VkBufferImageCopy cp = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {w, h, 1}};
+            rec_CmdCopyImageToBuffer(cb, sc, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_dump_buf, 1, &cp);
+            vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0,
+                       VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+            g_dump_pending = g_vk_present ? g_vk_present : 1;
+            g_dump_w = w; g_dump_h = h; g_dump_bpp = bpp; g_dump_mode = (u32)g_vk_sc_hdr; g_dump_paper = (u32)g_hdr_paper;
+            return;
+        }
+    }
     vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);

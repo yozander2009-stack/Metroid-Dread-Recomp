@@ -245,16 +245,17 @@ int snxvk_start(void){
   else if(!getenv("SWR_VK_DYN_VI")){ /* auto: a GPU that lost the device with it off last time (snxvk_dyn_vi_failed) */
     char p[1100]; snprintf(p,sizeof p,"%sdynamic_vertex_input_on.txt",g_cachedir); FILE* f=fopen(p,"rb");
     if(f){ fclose(f); plat_setenv("SWR_VK_DYN_VI","1"); LOG("vulkan_native: dynamic vertex input on (this GPU lost the device without it: %s)\n",p); } }
-  { /* our .ini into their g_settings (swr_settings.c). Their recording thread records the frame's commands; DLSS and
-       HDR output record directly into the frame's command buffer, so with either on it stays off (both need a restart) */
+  { /* our .ini into their g_settings (swr_settings.c). Their recording thread records the frame's commands; DLSS
+       records directly into the frame's command buffer, so with it on the thread stays off (a restart). HDR output's
+       present pass goes through the thread's ring like FXAA's (hdr.c), so the thread stays on with it */
     extern void snxv_swr_settings_set(float resolution, int shadows, int vsync, int anisotropy, int recording_thread);
-    extern float g_opt_resf; extern int g_opt_shadows, g_opt_aniso, g_opt_hdr;
+    extern float g_opt_resf; extern int g_opt_shadows, g_opt_aniso;
     extern int reshade_vk_layer_installed(void);   /* TAA and AO go through the thread's ring (dlss.c); ReShade's layer keeps it off */
     int rs= reshade_vk_layer_installed();
-    int rec= !(snxvk_dlss_mode>0 || g_opt_hdr || rs) && !getenv("SWR_SNXVK_NO_RECORD_THREAD") && g_ini_rec;
+    int rec= !(snxvk_dlss_mode>0 || rs) && !getenv("SWR_SNXVK_NO_RECORD_THREAD") && g_ini_rec;
     snxv_swr_settings_set(g_opt_resf,g_opt_shadows,snxvk_opt_vsync,g_opt_aniso,rec);
     { extern void snxv_swr_settings_quality(int,int); extern int g_opt_shadow_res, g_opt_bloom_hq; snxv_swr_settings_quality(g_opt_shadow_res,g_opt_bloom_hq); }
-    LOG("vulkan_native: command recording thread %s\n",rec? "on" : !g_ini_rec? "off (vk_recording_thread=0)" : rs? "off (ReShade's Vulkan layer is installed: the depth copy records directly)" : "off (DLSS or HDR output records directly)");
+    LOG("vulkan_native: command recording thread %s\n",rec? "on" : !g_ini_rec? "off (vk_recording_thread=0)" : rs? "off (ReShade's Vulkan layer is installed: the depth copy records directly)" : "off (DLSS records directly)");
     if(!g_ini_markers && !getenv("SWR_VK_NO_MARKERS")){ plat_setenv("SWR_VK_NO_MARKERS","1"); LOG("vulkan_native: GPU markers off (vk_gpu_markers=0)\n"); }   /* device.c reads it */
     /* prebuild_shaders: the game's shaders translated in the background at start, and the pipeline recipes made from
        them (pipeline.c rc_merge); SWR_VK_NO_PREPARE=1 = off (tests) */
@@ -295,36 +296,75 @@ static void wait_deadline(u64 deadline){
   u64 now=plat_ns(); if(now>=deadline) return;
   if(deadline-now>500000ull) plat_sleep_ns((i64)(deadline-now-500000ull));
   while(plat_ns()<deadline) __builtin_ia32_pause(); }
-/* HDR output (snxvk hdr.c): the peak brightness the window's display reports through DXGI (Windows 10 1803+), in
-   nits; 0 if unknown. dxgi.dll is loaded here, so the EXE doesn't import it */
+/* HDR output (snxvk hdr.c): what the window's display does, looked up again at every swapchain creation (the window
+   may have moved to another display, or Windows HDR been switched): *on = Windows HDR ("Use HDR") is on for it,
+   *peak = its peak brightness in nits (DXGI, Windows 10 1803+), *sdr = Windows' "SDR content brightness" for it in nits
+   (what other SDR programs show white at). 0 = unknown. Returns 0 when nothing could be read (then the swapchain
+   formats decide). dxgi.dll is loaded here, so the EXE doesn't import it */
 #if !defined(_WIN32)
-int backend_hdr_peak_nits(void){ return 0; }
+int backend_hdr_display(int* on, int* peak, int* sdr){ *on=*peak=*sdr=0; return 0; }
 #else
 #if !defined(__TINYC__)
 #define COBJMACROS
 #include <dxgi1_6.h>
 #endif
-int backend_hdr_peak_nits(void){
-  static int cached=-1; if(cached>=0) return cached; cached=0;
+typedef struct { UINT32 type, size; LUID adapter; UINT32 id; } HdrDcHead;          /* DISPLAYCONFIG_DEVICE_INFO_HEADER */
+typedef struct { HdrDcHead h; UINT32 flags; UINT32 enc; UINT32 bpc; } HdrDcColor;  /* ..._GET_ADVANCED_COLOR_INFO (9) */
+typedef struct { HdrDcHead h; ULONG white; } HdrDcWhite;                             /* ..._GET_SDR_WHITE_LEVEL (11) */
+typedef struct { HdrDcHead h; WCHAR gdi[32]; } HdrDcSource;                          /* ..._GET_SOURCE_NAME (1) */
+/* Windows' own view of the monitor: advanced colour on, SDR white level (1000 = 80 nits) */
+static int hdr_displayconfig(HMONITOR mon, int* on, int* sdr){
+  MONITORINFOEXW mi; mi.cbSize=sizeof mi; if(!mon || !GetMonitorInfoW(mon,(MONITORINFO*)&mi)) return 0;
+  HMODULE u=GetModuleHandleA("user32.dll"); if(!u) return 0;
+  typedef LONG (WINAPI *GB)(UINT32,UINT32*,UINT32*); typedef LONG (WINAPI *QD)(UINT32,UINT32*,void*,UINT32*,void*,void*);
+  typedef LONG (WINAPI *GI)(void*);
+  GB gb=(GB)(void*)GetProcAddress(u,"GetDisplayConfigBufferSizes"); QD qd=(QD)(void*)GetProcAddress(u,"QueryDisplayConfig");
+  GI gi=(GI)(void*)GetProcAddress(u,"DisplayConfigGetDeviceInfo"); if(!gb || !qd || !gi) return 0;
+  UINT32 np=0, nm=0; if(gb(2 /* QDC_ONLY_ACTIVE_PATHS */,&np,&nm) || !np) return 0;
+  /* DISPLAYCONFIG_PATH_INFO is 72 bytes, DISPLAYCONFIG_MODE_INFO 64: sourceInfo {LUID adapter, UINT32 id, ...} at 0,
+     targetInfo {LUID adapter, UINT32 id, ...} at 20 */
+  unsigned char* pa=calloc(np,72); unsigned char* mo=calloc(nm?nm:1,64); int found=0;
+  if(pa && mo && !qd(2,&np,pa,&nm,mo,NULL)){
+    for(UINT32 i=0;i<np && !found;i++){
+      unsigned char* p=pa+72*i;
+      HdrDcSource sn; memset(&sn,0,sizeof sn); sn.h.type=1; sn.h.size=sizeof sn; memcpy(&sn.h.adapter,p,8); memcpy(&sn.h.id,p+8,4);
+      if(gi(&sn) || wcscmp(sn.gdi,mi.szDevice)) continue;
+      found=1;
+      HdrDcColor ac; memset(&ac,0,sizeof ac); ac.h.type=9; ac.h.size=sizeof ac; memcpy(&ac.h.adapter,p+20,8); memcpy(&ac.h.id,p+28,4);
+      if(!gi(&ac)) *on= (ac.flags>>1)&1;   /* bit 0 supported, bit 1 enabled */
+      HdrDcWhite wl; memset(&wl,0,sizeof wl); wl.h.type=11; wl.h.size=sizeof wl; memcpy(&wl.h.adapter,p+20,8); memcpy(&wl.h.id,p+28,4);
+      if(!gi(&wl) && wl.white>=500 && wl.white<=20000) *sdr=(int)(wl.white*80/1000);
+    }
+  }
+  free(pa); free(mo); return found; }
+int backend_hdr_display(int* on, int* peak, int* sdr){
+  *on=*peak=*sdr=0; int got=0;
+  extern void* backend_window_monitor(void); HMONITOR want=(HMONITOR)backend_window_monitor();
 #if !defined(__TINYC__)
   static const GUID iid_f1={0x770aae78,0xf26f,0x4dba,{0xa8,0x29,0x25,0x3c,0x83,0xd1,0xb3,0x87}};
   static const GUID iid_o6={0x068346e8,0xaaec,0x4b84,{0xad,0xd7,0x13,0x7f,0x51,0x3f,0x77,0xa1}};
-  HMODULE m=LoadLibraryA("dxgi.dll"); if(!m) return 0;
-  typedef HRESULT (WINAPI *CF)(REFIID,void**); CF cf=(CF)(void*)GetProcAddress(m,"CreateDXGIFactory1"); if(!cf) return 0;
-  IDXGIFactory1* f=NULL; if(FAILED(cf(&iid_f1,(void**)&f)) || !f) return 0;
-  extern void* backend_window_monitor(void); HMONITOR want=(HMONITOR)backend_window_monitor();
-  IDXGIAdapter1* a; float best=0;
-  for(UINT i=0; IDXGIFactory1_EnumAdapters1(f,i,&a)==S_OK; i++){
-    IDXGIOutput* o;
-    for(UINT j=0; IDXGIAdapter1_EnumOutputs(a,j,&o)==S_OK; j++){
-      IDXGIOutput6* o6=NULL;
-      if(SUCCEEDED(IDXGIOutput_QueryInterface(o,&iid_o6,(void**)&o6))){ DXGI_OUTPUT_DESC1 d; if(SUCCEEDED(IDXGIOutput6_GetDesc1(o6,&d)) && (!want || d.Monitor==want) && d.MaxLuminance>best) best=d.MaxLuminance; IDXGIOutput6_Release(o6); }
-      IDXGIOutput_Release(o); }
-    IDXGIAdapter1_Release(a); }
-  IDXGIFactory1_Release(f);
-  cached=(int)(best+0.5f);
+  HMODULE m=LoadLibraryA("dxgi.dll");
+  typedef HRESULT (WINAPI *CF)(REFIID,void**); CF cf= m? (CF)(void*)GetProcAddress(m,"CreateDXGIFactory1") : NULL;
+  IDXGIFactory1* f=NULL;
+  if(cf && SUCCEEDED(cf(&iid_f1,(void**)&f)) && f){
+    IDXGIAdapter1* a; float best=0; int hdr=-1;
+    for(UINT i=0; IDXGIFactory1_EnumAdapters1(f,i,&a)==S_OK; i++){
+      IDXGIOutput* o;
+      for(UINT j=0; IDXGIAdapter1_EnumOutputs(a,j,&o)==S_OK; j++){
+        IDXGIOutput6* o6=NULL;
+        if(SUCCEEDED(IDXGIOutput_QueryInterface(o,&iid_o6,(void**)&o6))){ DXGI_OUTPUT_DESC1 d;
+          if(SUCCEEDED(IDXGIOutput6_GetDesc1(o6,&d)) && (!want || d.Monitor==want)){
+            if(d.MaxLuminance>best) best=d.MaxLuminance;
+            if(hdr<1) hdr= d.ColorSpace==DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020; }
+          IDXGIOutput6_Release(o6); }
+        IDXGIOutput_Release(o); }
+      IDXGIAdapter1_Release(a); }
+    IDXGIFactory1_Release(f);
+    *peak=(int)(best+0.5f); if(hdr>=0){ *on=hdr; got=1; }
+  }
 #endif
-  return cached; }
+  int on2=0; if(hdr_displayconfig(want,&on2,sdr)){ if(!got) *on=on2; got=1; }
+  return got; }
 #endif
 int snxvk_pacing(void){ extern int g_opt_fps; return g_snxvk_on && !getenv("SWR_SNXVK_NO_PACING") && (g_opt_fps==1 || (g_opt_fps>=30 && g_opt_fps<=240)); }   /* 30 and 40: battery caps (#39) */
 void snxvk_present(u64 a, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt){

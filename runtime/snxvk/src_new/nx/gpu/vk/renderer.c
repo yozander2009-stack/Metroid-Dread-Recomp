@@ -418,7 +418,9 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
              still records into it (crash in the driver at the next bound set) */
             int vk_present_pass_wanted(void);
             VkImage vk_hdr_mid(int srgb);
+            void vk_hdr_pick(Surf* src);
             if (vk_present_pass_wanted()) (void)vk_hdr_mid(src ? is_srgb(src->f.vk) : 0);
+            vk_hdr_pick(src); /* HDR output: this frame's UI layer (its copy is made here too, when its size changes) */
         }
         VkCommandBuffer cb = vk_cmd(); /* waits for this frame slot, so its acquire semaphore is free */
         PH(5);
@@ -511,6 +513,10 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
                 if (shr) {
                     blit.srcOffsets[0] = (VkOffset3D){0, 0, 0};
                     blit.srcOffsets[1] = (VkOffset3D){(i32)dw, (i32)dh, 1};
+                }
+                { /* SWR HDR output: where the UI layer lies on the swapchain */
+                    void vk_hdr_frame(Surf* src, u32 sx, u32 sy, u32 sw, u32 sh, i32 dx, i32 dy, u32 dw, u32 dh, u32 transform);
+                    vk_hdr_frame(src, g_last_x, g_last_y, g_last_w, g_last_h, dx, dy, dw, dh, transform);
                 }
                 flip_src(&blit, transform); /* render targets stay in guest order */
                 rec_CmdBlitImage(cb, shr ? shr : src->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sc,

@@ -1004,10 +1004,12 @@ int vk_swapchain_create(int srgb) {
         snx_vk_surface_format(g_vk.phys, g_vk.surface, unorm_formats, 2, &fmt);
     {   /* SWR: HDR output (hdr.c): scRGB FP16, else HDR10 PQ, when hdr=1 and the display (Windows HDR on) offers it */
         extern int g_vk_sc_hdr;
-        int vk_hdr_wanted(void);
+        int vk_hdr_wanted(void), vk_hdr_display_ok(void);
         int was = g_vk_sc_hdr;
         g_vk_sc_hdr = 0;
-        if (vk_hdr_wanted()) {
+        if (vk_hdr_wanted() && !vk_hdr_display_ok()) {
+            LOG_LIMIT(4, "vulkan: hdr=1 but Windows HDR (\"Use HDR\") is off for this display: SDR output\n");
+        } else if (vk_hdr_wanted()) {
             u32 nf = 0;
             vkGetPhysicalDeviceSurfaceFormatsKHR(g_vk.phys, g_vk.surface, &nf, NULL);
             VkSurfaceFormatKHR* fs = calloc(nf ? nf : 1, sizeof *fs);
@@ -1065,6 +1067,7 @@ int vk_swapchain_create(int srgb) {
         vkDeviceWaitIdle(g_vk.dev);
     }
     vk_rec_present_result(); /* the old swapchain's presents, all made (a retire drained the ring), say nothing of it */
+    int vk_hdr_dump_usage(void);
     VkSwapchainCreateInfoKHR ci = {.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
                                    .surface = g_vk.surface,
                                    .minImageCount = count,
@@ -1072,7 +1075,9 @@ int vk_swapchain_create(int srgb) {
                                    .imageColorSpace = fmt.colorSpace,
                                    .imageExtent = ext,
                                    .imageArrayLayers = 1,
-                                   .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                   .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                                                 (vk_hdr_dump_usage() && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
+                                                      ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0), /* SWR: hdr.c test dumps */
                                    .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
                                    .preTransform = transform,
                                    .compositeAlpha = alpha,

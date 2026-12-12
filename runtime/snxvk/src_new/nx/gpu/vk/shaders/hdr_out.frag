@@ -2,13 +2,17 @@
 // SwitchRecomp present pass (hdr.c): the finished frame (the game's own tone mapping, UI included), letterboxed into
 // an image the size of the swapchain, written to the swapchain with
 //  - FXAA (aa = 1): FXAA 3.11 quality on the display-encoded values, as FXAA expects;
-//  - HDR (mode 1 scRGB, 2 HDR10 PQ): normal content at paper white, only the top of the range expanded smoothly toward
-//    the display's peak, keeping each pixel's hue (the RGB ratio); mode 0 = SDR as it was.
+//  - HDR (mode 1 scRGB, 2 HDR10 PQ): the picture decoded with gamma 2.2 (an SDR screen's response: Windows' sRGB curve
+//    for SDR programs lifts near-black), normal content at paper white, only the top of the range of the game's 3D
+//    picture expanded smoothly toward the display's peak, keeping each pixel's hue (the RGB ratio). The game's HUD,
+//    menus and videos (its UI layer, binding 3: alpha = how much UI covers the pixel), our menu and our prompts stay at
+//    paper white. mode 0 = SDR as it was.
 // The image is read through a UNORM view: always the display-encoded bytes.
 // SWR: binding 1 = the "Hold (-) to skip" prompt (premultiplied, composed on the CPU by gpu_gl.c skip_prompt_rgba),
 // blended into the display-encoded picture before any HDR step, with its hold bar drawn here.
 layout(set = 0, binding = 0) uniform sampler2D img;
 layout(set = 0, binding = 1) uniform sampler2D ovl;
+layout(set = 0, binding = 3) uniform sampler2D uil; // SWR: the game's UI layer as it was composited (hdr.c), HDR only
 #ifdef SWR_PICTURE
 layout(set = 0, binding = 2) readonly buffer FD { vec4 st; } fd; // SWR: flash damping's measure (flash.comp)
 #endif
@@ -24,9 +28,10 @@ layout(push_constant) uniform PC {
     float hold;           // hold progress 0..1
     float bx, by, bw, bh; // hold bar rectangle
     float sharp;          // SWR: sharpening 0 off .. 1 (contrast-adaptive, like AMD CAS)
-#ifdef SWR_PICTURE
-    float pf, pb, pk, pd; // SWR: the picture step (runtime gpu_gl.c swr_pic, PIC_GLSL)
-#endif
+    float pf, pb, pk, pd; // SWR: the picture step (runtime gpu_gl.c swr_pic, PIC_GLSL); read with SWR_PICTURE only
+    float ua, ub, uc, ud; // SWR HDR: UI layer coordinates = (ua, ub) + gl_FragCoord.xy * (uc, ud)
+    float um;             // 1: the UI layer is valid; 0: no UI layer known, expansion everywhere (the old behaviour)
+    float ux;             // expansion amount 0..1 (0 while our in-game menu is open)
 } pc;
 layout(location = 0) out vec4 o;
 
@@ -137,30 +142,41 @@ void main() {
     vec4 pic = vec4(pc.pf, pc.pb, pc.pk, pc.pd);
     if (pic != vec4(0.0)) c = picture(c, pic, pic.w > 0.5 ? fd.st.y : 1.0);
 #endif
+    // our prompt and its hold bar, premultiplied, in the display encoding: blended here for SDR, after the HDR step
+    // (at paper white) for HDR
+    vec4 ov1 = vec4(0.0), ov2 = vec4(0.0);
     if (pc.oa > 0.0) {
         vec2 f = gl_FragCoord.xy;
-        if (f.x >= pc.ox && f.y >= pc.oy && f.x < pc.ox + pc.ow && f.y < pc.oy + pc.oh) {
-            vec4 v = texture(ovl, (f - vec2(pc.ox, pc.oy)) / vec2(pc.ow, pc.oh)) * pc.oa;
-            c = c * (1.0 - v.a) + v.rgb;
-        }
+        if (f.x >= pc.ox && f.y >= pc.oy && f.x < pc.ox + pc.ow && f.y < pc.oy + pc.oh)
+            ov1 = texture(ovl, (f - vec2(pc.ox, pc.oy)) / vec2(pc.ow, pc.oh)) * pc.oa;
         if (pc.hold > 0.0 && f.x >= pc.bx && f.y >= pc.by && f.x < pc.bx + pc.bw && f.y < pc.by + pc.bh)
-            c = f.x < pc.bx + pc.bw * pc.hold ? mix(c, vec3(1.0), pc.oa) : mix(c, vec3(0.0), 0.5 * pc.oa);
+            ov2 = f.x < pc.bx + pc.bw * pc.hold ? vec4(pc.oa) : vec4(0.0, 0.0, 0.0, 0.5 * pc.oa);
     }
     if (pc.mode < 0.5) { // SDR
+        c = c * (1.0 - ov1.a) + ov1.rgb;
+        c = c * (1.0 - ov2.a) + ov2.rgb;
         o = vec4(pc.out_srgb > 0.5 ? srgb_to_linear(c) : c, 1.0);
         return;
     }
-    c = max(srgb_to_linear(c), vec3(0.0));
+    c = pow(clamp(c, 0.0, 1.0), vec3(2.2));
+    // how much of the pixel is the game's 3D picture (not its HUD, menus or videos)
+    float scene = 1.0;
+    if (pc.um > 0.5) {
+        vec2 u = vec2(pc.ua, pc.ub) + gl_FragCoord.xy * vec2(pc.uc, pc.ud);
+        scene = all(greaterThanEqual(u, vec2(0.0))) && all(lessThanEqual(u, vec2(1.0))) ? 1.0 - texture(uil, u).a : 0.0;
+    }
     // expansion on the brightest channel: f(y) = y below the knee, then y + (r-1)((y-k)/(1-k))^2, so f(k) = k with a
     // matching slope and f(1) = r = peak/paper; monotonic for r >= 1
     float y = max(c.r, max(c.g, c.b));
-    float r = max(pc.peak / pc.paper, 1.0), k = clamp(pc.knee, 0.0, 0.99);
+    float r = 1.0 + (max(pc.peak / pc.paper, 1.0) - 1.0) * clamp(scene * pc.ux, 0.0, 1.0), k = clamp(pc.knee, 0.0, 0.99);
     float t = clamp((y - k) / (1.0 - k), 0.0, 1.0);
     float f = y + (r - 1.0) * t * t;
     vec3 nits = c * (y > 1e-5 ? f / y : 1.0) * pc.paper;
+    if (ov1.a > 0.0) nits = nits * (1.0 - ov1.a) + pow(ov1.rgb / ov1.a, vec3(2.2)) * ov1.a * pc.paper;
+    if (ov2.a > 0.0) nits = nits * (1.0 - ov2.a) + pow(ov2.rgb / ov2.a, vec3(2.2)) * ov2.a * pc.paper;
     if (pc.mode > 1.5) {
         const mat3 to2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956);
-        o = vec4(pq(to2020 * nits), 1.0);
+        o = vec4(pq(max(to2020 * nits, vec3(0.0))), 1.0);
     } else
         o = vec4(nits / 80.0, 1.0);
 }

@@ -1617,6 +1617,11 @@ Surf* vk_tex_from_tic(const u32* tic) {
     Surf* t = tex_from_tic(tic, 0, 0);
     if (t) vk_dlss_before_read(t->gva);
     tex_take_drawn(t);
+    { /* SwitchRecomp HDR output (hdr.c): render targets the frame samples, to find the game's UI layer */
+        extern int g_vk_sc_hdr;
+        void vk_hdr_note_tex(Surf* t);
+        if (g_vk_sc_hdr && t) vk_hdr_note_tex(t);
+    }
     if (t && vk_fmap_on()) { /* SNX_FRAME_MAP: which render targets a pass reads (render.c attributes them) */
         void vk_fmap_read(u64 gva, u32 w, u32 h, u32 fkey);
         Surf* r = vk_rt_find(t->gva);

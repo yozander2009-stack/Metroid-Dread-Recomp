@@ -559,7 +559,13 @@ void tab_content(int t) {
     case 1: section("RENDERER"); { std::string was = val("renderer"); opt_row("renderer");
                 if (backend_gpu_amd()) { std::string now = val("renderer"); if (now != was) change("amd_opengl", now == "vulkan_native" ? "0" : "1");
                     if (now != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."); } }
+#ifdef _WIN32   // HDR output: Windows and Native Vulkan only
             opt_row("hdr");
+            if (val("hdr") == "1") {
+                if (val("renderer") != "vulkan_native") warn_text("HDR output needs the Native Vulkan renderer. With OpenGL the picture stays SDR.");
+                opt_row("hdr_paper_white"); opt_row("hdr_peak");
+            }
+#endif
             section("ANTI-ALIASING AND SHARPNESS"); opt_row("taa"); opt_row("antialiasing"); opt_row("sharpening");
             section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion"); opt_row("bloom_quality");
             section("TEXTURES"); opt_row("anisotropy");

@@ -128,6 +128,11 @@ static int render_begin(Surf** rt, Surf* zt, u32 n, int zt_ro, int srgb_write, u
     fmap_end();
     fmap_begin(rt, zt, n);
     vk_dlss_pass(rt, n); /* SwitchRecomp: DLSS runs on the scene target before the pass after it */
+    {   /* SwitchRecomp HDR output (hdr.c): the draw's sampled render targets belong to this pass */
+        void vk_hdr_pass(Surf* rt0);
+        extern int g_vk_sc_hdr;
+        if (g_vk_sc_hdr && n) vk_hdr_pass(rt[0]);
+    }
     srgb_write = !!srgb_write;
     if (!n && !zt) return 0;
     if (!zt) zt_ro = 0;
