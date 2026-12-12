@@ -995,6 +995,10 @@ static void build_dispatch(void){
   g_code_lo=g_mod->code_lo; g_code_hi=g_mod->code_hi;
   u64 n=(g_code_hi-g_code_lo)/4;
   g_disp=calloc(n?n:1,sizeof(GuestFn));
+  if(!g_disp){ char why[400]; plat_mem_report(why,sizeof why);   /* #136: memory refused at start: say so, don't crash */
+    WARN("memory: no room for the code table (%.0f MB): %s\n",(double)(n*sizeof(GuestFn))/1048576.0,why);
+    fatal("The game could not get the %.0f MB of memory it needs to start (%s).\n\nClose other programs and start the game again.",
+          (double)(n*sizeof(GuestFn))/1048576.0,why); }
   for(u32 i=0;i<g_mod->nentries;i++){ u64 a=g_mod->entry_addr[i]; if(a>=g_code_lo && a<g_code_hi) g_disp[(a-g_code_lo)/4]=g_mod->entry_fn[i]; }
   swr_interp_entry=g_mod->interp;
 }
