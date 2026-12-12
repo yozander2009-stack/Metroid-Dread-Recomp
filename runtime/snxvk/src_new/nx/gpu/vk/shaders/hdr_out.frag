@@ -4,15 +4,16 @@
 //  - FXAA (aa = 1): FXAA 3.11 quality on the display-encoded values, as FXAA expects;
 //  - HDR (mode 1 scRGB, 2 HDR10 PQ): the picture decoded with gamma 2.2 (an SDR screen's response: Windows' sRGB curve
 //    for SDR programs lifts near-black), normal content at paper white, only the top of the range of the game's 3D
-//    picture expanded smoothly toward the display's peak, keeping each pixel's hue (the RGB ratio). The game's HUD,
-//    menus and videos (its UI layer, binding 3: alpha = how much UI covers the pixel), our menu and our prompts stay at
+//    picture expanded smoothly toward the display's peak, keeping each pixel's hue (the RGB ratio). Pixels drawn
+//    after the 3D composite (the HUD, menus, text: where bindings 3 and 4 differ), our menu and our prompts stay at
 //    paper white. mode 0 = SDR as it was.
 // The image is read through a UNORM view: always the display-encoded bytes.
 // SWR: binding 1 = the "Hold (-) to skip" prompt (premultiplied, composed on the CPU by gpu_gl.c skip_prompt_rgba),
 // blended into the display-encoded picture before any HDR step, with its hold bar drawn here.
 layout(set = 0, binding = 0) uniform sampler2D img;
 layout(set = 0, binding = 1) uniform sampler2D ovl;
-layout(set = 0, binding = 3) uniform sampler2D uil; // SWR: the game's UI layer as it was composited (hdr.c), HDR only
+layout(set = 0, binding = 3) uniform sampler2D pre; // SWR HDR: the presented image right after the game's 3D composite
+layout(set = 0, binding = 4) uniform sampler2D fin; // SWR HDR: the presented image as presented (hdr.c, same size)
 // SWR: flash damping's measure (flash.comp): .y its gain, .z this picture's mean luminance (HDR output reads it too)
 layout(set = 0, binding = 2) readonly buffer FD { vec4 st; } fd;
 layout(push_constant) uniform PC {
@@ -28,8 +29,8 @@ layout(push_constant) uniform PC {
     float bx, by, bw, bh; // hold bar rectangle
     float sharp;          // SWR: sharpening 0 off .. 1 (contrast-adaptive, like AMD CAS)
     float pf, pb, pk, pd; // SWR: the picture step (runtime gpu_gl.c swr_pic, PIC_GLSL); read with SWR_PICTURE only
-    float ua, ub, uc, ud; // SWR HDR: UI layer coordinates = (ua, ub) + gl_FragCoord.xy * (uc, ud)
-    float um;             // 1: the UI layer is valid; 0: none (then ux says how much the whole picture is expanded)
+    float ua, ub, uc, ud; // SWR HDR: presented-image coordinates = (ua, ub) + gl_FragCoord.xy * (uc, ud)
+    float um;             // 1: compare bindings 3 and 4; 0: no compare (then ux says how much the whole picture is expanded)
     float ux;             // expansion amount 0..1 (0 while our in-game menu is open)
     float ul;             // 1: the measure ran: expansion fades out for very bright pictures (full-screen flashes)
 } pc;
@@ -159,12 +160,23 @@ void main() {
         return;
     }
     c = pow(clamp(c, 0.0, 1.0), vec3(2.2));
-    // how much of the pixel is the game's 3D picture (not its HUD, menus or videos)
+    // how much of the pixel is the game's 3D picture: 0 where anything was drawn over it after the composite (HUD,
+    // menus, text, fades), taken over the 2x2 presented pixels around it so drawn edges count too
     float scene = 1.0;
     if (pc.um > 0.5) {
         vec2 u = vec2(pc.ua, pc.ub) + gl_FragCoord.xy * vec2(pc.uc, pc.ud);
-        // a HUD pixel a third covered already counts as HUD: its soft edges never pass paper white
-        scene = all(greaterThanEqual(u, vec2(0.0))) && all(lessThanEqual(u, vec2(1.0))) ? 1.0 - smoothstep(0.0, 0.35, texture(uil, u).a) : 0.0;
+        if (all(greaterThanEqual(u, vec2(0.0))) && all(lessThanEqual(u, vec2(1.0)))) {
+            ivec2 sz = textureSize(pre, 0), t = ivec2(u * vec2(sz) - 0.5);
+            float dmax = 0.0;
+            for (int dy = 0; dy < 2; dy++)
+                for (int dx = 0; dx < 2; dx++) {
+                    ivec2 q = clamp(t + ivec2(dx, dy), ivec2(0), sz - 1);
+                    vec3 dd = abs(texelFetch(fin, q, 0).rgb - texelFetch(pre, q, 0).rgb);
+                    dmax = max(dmax, max(dd.r, max(dd.g, dd.b)));
+                }
+            scene = 1.0 - smoothstep(0.5 / 255.0, 2.5 / 255.0, dmax);
+        } else
+            scene = 0.0;
     }
     // expansion on the brightest channel: f(y) = y below the knee, then y + (r-1)((y-k)/(1-k))^2, so f(k) = k with a
     // matching slope and f(1) = r = peak/paper; monotonic for r >= 1

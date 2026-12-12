@@ -3,9 +3,9 @@
 /* HDR output (ini hdr=1, Windows HDR on): the swapchain is FP16 scRGB (else HDR10 PQ). The frame is letterboxed into
    an SDR image as before, then one fullscreen pass (shaders/hdr_out.frag) writes it to the swapchain: normal content
    at paper white (ini hdr_paper_white, 0 = Windows' "SDR content brightness"), the brightest tones of the game's 3D
-   picture expanded smoothly toward the peak (hdr_peak, 0 = the display's own). The game's HUD, menus and videos are
-   drawn into a UI layer it composites last: a copy of that layer (its alpha) keeps them at paper white. The game's tone
-   mapping stays as it is: this is an SDR-to-HDR presentation, like Windows Auto HDR */
+   picture expanded smoothly toward the peak (hdr_peak, 0 = the display's own). The HUD, menus, text and videos stay at
+   paper white (which pixels are the 3D picture: below, at "SWR HDR: which pixels"). The game's tone mapping stays as it
+   is: this is an SDR-to-HDR presentation, like Windows Auto HDR */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -143,19 +143,18 @@ static VmaAllocation g_fd_mem;
 static VkPipelineLayout g_fd_layout;
 static VkPipeline g_fd_pipe;
 static int g_fd_failed;
-/* SWR HDR: the game's UI layer (render.c vk_hdr_note_read finds it each frame), copied into g_ui before the pass */
-static VkImage g_ui;
-static VmaAllocation g_ui_mem;
-static VkImageView g_ui_view;
-static u32 g_ui_w, g_ui_h;
-static u64 g_ui_gva;                  /* this frame's UI layer, 0 = none found */
-static float g_ui_map[4];             /* UI layer coordinates from swapchain pixels (shader ua..ud) */
+/* SWR HDR: the presented image right after the game's 3D composite (g_pre) and as presented (g_fin), at its guest size */
+static VkImage g_pre, g_fin;
+static VmaAllocation g_pre_mem, g_fin_mem;
+static VkImageView g_pre_view, g_fin_view;
+static u32 g_cmp_w, g_cmp_h;
+static float g_ui_map[4];             /* presented-image coordinates from swapchain pixels (shader ua..ud) */
 static VkImage g_sc_img[VK_SC_MAX];
 static VkImageView g_sc_view[VK_SC_MAX];
 
 static int layout_make(void) {
     if (g_layout) return 1;
-    VkDescriptorSetLayoutBinding b[4] = {{.binding = 0, /* SWR: also flash damping's measure (compute) */
+    VkDescriptorSetLayoutBinding b[5] = {{.binding = 0, /* SWR: also flash damping's measure (compute) */
                                           .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                                           .descriptorCount = 1,
                                           .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT},
@@ -167,12 +166,16 @@ static int layout_make(void) {
                                           .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                                           .descriptorCount = 1,
                                           .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT},
-                                         {.binding = 3, /* SWR: the game's UI layer (HDR) */
+                                         {.binding = 3, /* SWR HDR: the presented image after the 3D composite */
+                                          .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                          .descriptorCount = 1,
+                                          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+                                         {.binding = 4, /* SWR HDR: the presented image as presented */
                                           .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                                           .descriptorCount = 1,
                                           .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT}};
     VkDescriptorSetLayoutCreateInfo dci = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 4, .pBindings = b};
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 5, .pBindings = b};
     /* SWR: + the picture step's 4 floats (hdr_pic_spv.h), + HDR's UI layer coordinates and amounts (7 floats) */
     VkPushConstantRange pc = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 112};
     VkPipelineLayoutCreateInfo lci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
@@ -180,7 +183,7 @@ static int layout_make(void) {
                                       .pSetLayouts = &g_dsl,
                                       .pushConstantRangeCount = 1,
                                       .pPushConstantRanges = &pc};
-    VkDescriptorPoolSize size[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
+    VkDescriptorPoolSize size[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
     VkDescriptorPoolCreateInfo pci = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = 2, .pPoolSizes = size};
     VkSamplerCreateInfo sci = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -314,59 +317,47 @@ void vk_hdr_swapchain_gone(void) {
     }
 }
 
-/* SWR HDR: the game's UI layer. Dread draws its HUD, menus and videos into their own target and composites it over the
-   post-processed 3D picture in the pass that writes the presented image. render.c / texture.c report every render
-   target a pass samples (vk_hdr_note_read); at the present the UI layer is the target with alpha that the presenting
-   pass sampled and that is not the 3D picture (another size than the presented image, else the last such read).
-   A frame without one is expanded whole when its presenting pass reads the game's float 3D picture (R11G11B10F:
-   cutscenes, which hide the HUD) and not at all otherwise (Dread's title, file select, Game Over and loading screens
-   draw straight into the presented image): menus and text stay at paper white.
-   SWR_HDR_UI=0 = none and SWR_HDR_UI=all = none with the whole picture expanded (the old behaviour), SWR_HDR_UI=<gva
-   hex> forces one (tests) */
-static int g_ui_mode = -2; /* 1 find, 0 none, 2 forced, 3 none + everything expanded */
-static int g_ui_scene;     /* this frame's presenting pass read the float 3D picture (and had no UI layer) */
-static struct { u64 dst, src; u32 w, h, fkey; } g_rd[64];
+/* SWR HDR: which pixels are the game's 3D picture. Dread composites its post-processed 3D picture (a full-size
+   R11G11B10F target) into the presented image in one draw, then blends its HUD layer over it and draws more HUD, menus,
+   Game Over text and fades straight into it (MEASURED 2026-12-11 with SWR_HDR_TRACE, work-profiler\hdr071 runs hdr5/6:
+   gameplay = composite, HUD layer, 18-25 HUD draws; cutscenes = composite + HUD draws that leave the picture as it is;
+   Game Over = composite of an unlit picture + text; title and file select = their menus drawn into a float target,
+   then the post chain). g_pre is the presented image right after the composite draw (copied at the next pass event,
+   before anything else draws into it) and g_fin the image as presented: the HDR pass expands only pixels the two agree
+   on. A frame without a lighting pass (a draw into a float target that reads the G-buffer) is not a 3D frame and is
+   never expanded: menus, text and the title stay at paper white.
+   SWR_HDR_UI=all = every pixel of every frame expanded (the old behaviour), SWR_HDR_UI=0 = nothing (tests).
+   render.c / texture.c report each draw's sampled render targets (vk_hdr_note_tex, vk_hdr_pass) and each draw
+   (vk_hdr_draw); SWR_HDR_TRACE=N,N,... logs what a frame did */
+static int g_ui_mode = -2; /* 1 compare, 0 nothing expanded, 3 everything expanded */
+static int ui_mode(void) {
+    if (g_ui_mode == -2) {
+        const char* e = getenv("SWR_HDR_UI");
+        g_ui_mode = !e ? 1 : !strcmp(e, "0") ? 0 : !strcmp(e, "all") ? 3 : 1;
+    }
+    return g_ui_mode;
+}
+static struct { u64 dst, src; u32 w, h, fkey; } g_rd[64]; /* reads per target this frame, for the trace */
 static int g_nrd;
 static int rgba8(u32 fkey) { u32 f = fkey & 0xFFFF; return f == 0xD5 || f == 0xD6 || f == 0xCF || f == 0xD0; }
 static u64 g_pend[16]; /* render targets the next draw samples, before its pass is known (texture.c) */
 static int g_npend;
+/* draws per target this frame: all, those that read the float 3D picture, those that read no render target at all
+   ("direct": text, sprites, fades drawn straight into the target) */
+static struct { u64 gva; u32 draws, e0, direct, direct_after; char seq[48]; } g_dc[16];
+static int g_ndc, g_draw_flags; /* flags of the draw being set up: 1 read R11G11B10F, 2 read a render target */
+static u64 g_draw_rt;
+static u32 g_draw_fkey;
+static int g_lit;      /* this frame had a lighting pass */
+static u64 g_cap_rt;   /* a composite draw was just made into this target: copy it at the next pass event */
+static u64 g_pre_rt;   /* g_pre holds this target as composited this frame */
+static int g_cmp, g_scene_all; /* this frame's HDR pass: compare g_pre with g_fin / every pixel is the 3D picture */
+static u64 g_shown;    /* this frame's presented surface */
 void vk_hdr_note_tex(Surf* t);
 void vk_hdr_note_tex(Surf* t) {
     if (!g_vk_sc_hdr || !t || g_npend == 16) return;
     Surf* r = vk_rt_find(t->gva);
     if (r) g_pend[g_npend++] = r->gva;
-}
-static void note_read(Surf* dst, Surf* src);
-/* draws per target this frame: all, those that read the float 3D picture, those that read no render target at all
-   ("direct": text, sprites, fades drawn straight into the target) */
-static struct { u64 gva; u32 draws, e0, direct; } g_dc[16];
-static int g_ndc, g_draw_flags; /* flags of the draw being set up: 1 read R11G11B10F, 2 read a render target */
-static u64 g_draw_rt;
-void vk_hdr_pass(Surf* rt0); /* render.c, at each draw's (or clear's) pass: the reads noted since belong to rt0 */
-void vk_hdr_pass(Surf* rt0) {
-    g_draw_flags = 0;
-    g_draw_rt = rt0 ? rt0->gva : 0;
-    for (int i = 0; i < g_npend; i++) {
-        Surf* s = vk_rt_find(g_pend[i]);
-        if (!s || s == rt0) continue;
-        g_draw_flags |= 2 | ((s->fkey & 0xFFFF) == 0xE0 ? 1 : 0);
-        note_read(rt0, s);
-    }
-    g_npend = 0;
-}
-void vk_hdr_draw(void); /* render.c: the draw whose pass vk_hdr_pass saw is made */
-void vk_hdr_draw(void) {
-    if (!g_vk_sc_hdr || !g_draw_rt) return;
-    int i = 0;
-    while (i < g_ndc && g_dc[i].gva != g_draw_rt) i++;
-    if (i == g_ndc) {
-        if (g_ndc == 16) return;
-        g_dc[g_ndc].gva = g_draw_rt; g_dc[g_ndc].draws = g_dc[g_ndc].e0 = g_dc[g_ndc].direct = 0;
-        g_ndc++;
-    }
-    g_dc[i].draws++;
-    if (g_draw_flags & 1) g_dc[i].e0++;
-    if (!(g_draw_flags & 2)) g_dc[i].direct++;
 }
 static void note_read(Surf* dst, Surf* src) {
     if (!dst || !src || dst == src) return;
@@ -377,135 +368,186 @@ static void note_read(Surf* dst, Surf* src) {
     g_rd[g_nrd].w = src->w; g_rd[g_nrd].h = src->h; g_rd[g_nrd].fkey = src->fkey;
     g_nrd++;
 }
-int vk_fmap_on(void);
-static u64 ui_pick(Surf* shown) {
-    static u64 forced;
-    int mode;
-    if (g_ui_mode == -2) {
-        const char* e = getenv("SWR_HDR_UI");
-        g_ui_mode = !e ? 1 : !strcmp(e, "0") ? 0 : !strcmp(e, "all") ? 3 : 2;
-        if (g_ui_mode == 2) forced = strtoull(e, NULL, 16);
-    }
-    mode = g_ui_mode;
-    u64 pick = 0;
-    if (mode == 2) pick = forced;
-    /* the presented image's draws: the 3D picture composited in, and nothing drawn straight into it */
-    u32 e0 = 0, direct = 0;
-    for (int i = 0; shown && i < g_ndc; i++)
-        if (g_dc[i].gva == shown->gva) { e0 = g_dc[i].e0; direct = g_dc[i].direct; }
-    g_ui_scene = mode == 1 && e0 > 0 && direct == 0;
-    if (mode == 1 && shown) {
-        u64 last = 0;
-        for (int i = 0; i < g_nrd; i++) {
-            if (g_rd[i].dst != shown->gva || !rgba8(g_rd[i].fkey)) continue;
-            if (g_rd[i].w != shown->w || g_rd[i].h != shown->h) pick = g_rd[i].src;
-            last = g_rd[i].src;
+/* s (its whole image) into one of the compare images at their guest size, nearest texels: two copies of the same
+   pixels come out equal */
+static void cmp_copy(VkCommandBuffer cb, Surf* s, VkImage dst) {
+    vk_surf_use(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    vk_barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+               VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkImageBlit bl = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                      .srcOffsets = {{0, 0, 0}, {(i32)s->sw, (i32)s->sh, 1}},
+                      .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                      .dstOffsets = {{0, 0, 0}, {(i32)g_cmp_w, (i32)g_cmp_h, 1}}};
+    rec_CmdBlitImage(cb, s->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl,
+                     VK_FILTER_NEAREST);
+    vk_barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+               VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+}
+void vk_hdr_pass(Surf* rt0); /* render.c, at each draw's (or clear's) pass: the reads noted since belong to rt0 */
+void vk_hdr_pass(Surf* rt0) {
+    if (g_cap_rt) { /* the composite is drawn: keep a copy before anything else draws */
+        Surf* p = vk_rt_find(g_cap_rt);
+        g_cap_rt = 0;
+        if (p && p->img && g_pre && p->w == g_cmp_w && p->h == g_cmp_h && ui_mode() == 1) {
+            vk_render_end();
+            cmp_copy(vk_cmd(), p, g_pre);
+            g_pre_rt = p->gva;
         }
-        if (!pick) pick = last;
     }
-    if (mode == 1 && direct > 0) pick = 0; /* text or sprites straight into the picture: the layer doesn't cover them */
-    if (vk_fmap_on()) {
-        for (int i = 0; i < g_ndc; i++)
-            LOG("framemap: hdr draws into %llx: %u, %u read the 3D picture, %u read no render target\n",
-                (unsigned long long)g_dc[i].gva, g_dc[i].draws, g_dc[i].e0, g_dc[i].direct);
+    if (g_npend) g_draw_flags = 0; /* a pass begun again for the same draw (render.c feedback_order) keeps its flags */
+    g_draw_rt = rt0 ? rt0->gva : 0;
+    g_draw_fkey = rt0 ? rt0->fkey : 0;
+    int gbuf = 0;
+    for (int i = 0; i < g_npend; i++) {
+        Surf* s = vk_rt_find(g_pend[i]);
+        if (!s || s == rt0) continue;
+        g_draw_flags |= 2 | ((s->fkey & 0xFFFF) == 0xE0 ? 1 : 0);
+        gbuf |= rgba8(s->fkey);
+        note_read(rt0, s);
     }
-    g_ndc = 0;
-    if (vk_fmap_on())
-        for (int i = 0; i < g_nrd; i++)
-            LOG("framemap: hdr read %llx -> %llx %ux%u fmt=%x%s\n", (unsigned long long)g_rd[i].src,
-                (unsigned long long)g_rd[i].dst, g_rd[i].w, g_rd[i].h, g_rd[i].fkey,
-                shown && g_rd[i].dst == shown->gva ? " (presented)" : "");
-    g_nrd = 0;
-    static u64 logged = 1;
-    static int logged_scene = -1;
-    if (pick != logged || (!pick && g_ui_scene != logged_scene)) {
-        Surf* u = pick ? vk_rt_find(pick) : NULL;
-        if (u) LOG("vulkan: HDR: UI layer %llx %ux%u, kept at paper white\n", (unsigned long long)pick, u->w, u->h);
-        else LOG("vulkan: HDR: no UI layer this frame: %s\n", g_ui_mode == 3 || g_ui_scene ? "the whole picture is expanded" : "nothing expanded");
-        logged = pick;
-        logged_scene = g_ui_scene;
-    }
-    return pick;
+    g_npend = 0;
+    if (rt0 && gbuf && (rt0->fkey & 0xFFFF) == 0xE0) g_lit = 1; /* lighting: the G-buffer read into a float target */
 }
-/* the binding of each image the pass reads; binding 3 falls back to the SDR image (never read then) */
+void vk_hdr_draw(void); /* render.c: the draw whose pass vk_hdr_pass saw is made */
+void vk_hdr_draw(void) {
+    if (!g_vk_sc_hdr || !g_draw_rt) return;
+    int i = 0;
+    while (i < g_ndc && g_dc[i].gva != g_draw_rt) i++;
+    if (i == g_ndc && g_ndc < 16) {
+        g_dc[g_ndc].gva = g_draw_rt; g_dc[g_ndc].draws = g_dc[g_ndc].e0 = g_dc[g_ndc].direct = g_dc[g_ndc].direct_after = 0;
+        g_dc[g_ndc].seq[0] = 0;
+        g_ndc++;
+    }
+    if (i < g_ndc) {
+        if (g_dc[i].draws < sizeof g_dc[i].seq - 1) { /* the order, for the trace: E read the 3D picture, r another target, d none */
+            g_dc[i].seq[g_dc[i].draws] = (g_draw_flags & 1) ? 'E' : (g_draw_flags & 2) ? 'r' : 'd';
+            g_dc[i].seq[g_dc[i].draws + 1] = 0;
+        }
+        g_dc[i].draws++;
+        if (g_draw_flags & 1) { g_dc[i].e0++; g_dc[i].direct_after = 0; }
+        if (!(g_draw_flags & 2)) { g_dc[i].direct++; if (g_dc[i].e0) g_dc[i].direct_after++; }
+    }
+    /* the 3D picture composited into an 8-bit target (the presented one, in Dread): copied before the next draw */
+    if ((g_draw_flags & 1) && rgba8(g_draw_fkey)) { g_cap_rt = g_draw_rt; g_pre_rt = 0; }
+    g_draw_flags = 0;
+}
+int vk_fmap_on(void);
+/* SWR_HDR_TRACE=N,N,... (tests): at those presents, log what the frame did (as SNX_FRAME_MAP does for one) */
+static int hdr_trace(void) {
+    static int n = -1;
+    static u32 at[32];
+    if (n < 0) {
+        n = 0;
+        const char* e = getenv("SWR_HDR_TRACE");
+        for (const char* q = e; q && *q && n < 32;) {
+            at[n++] = (u32)strtoul(q, (char**)&q, 10);
+            if (*q == ',') q++;
+            else break;
+        }
+    }
+    for (int i = 0; i < n; i++)
+        if (at[i] == g_vk_present) return 1;
+    return vk_fmap_on();
+}
+/* the binding of each image the pass reads; bindings 3 and 4 fall back to the SDR image (never read then) */
 static void set_write(void) {
-    VkDescriptorImageInfo di[3] = {{g_samp, g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+    VkDescriptorImageInfo di[4] = {{g_samp, g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                                    {g_samp, g_ovl_view ? g_ovl_view : g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                                   {g_samp, g_ui_view ? g_ui_view : g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+                                   {g_samp, g_pre_view ? g_pre_view : g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                   {g_samp, g_fin_view ? g_fin_view : g_mid_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
     VkDescriptorBufferInfo dbi = {g_fd_buf, 0, VK_WHOLE_SIZE}; /* SWR: flash damping's measure */
-    VkWriteDescriptorSet wr[4] = {{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = 0,
-                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                   .pImageInfo = &di[0]},
-                                  {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = 1,
-                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                   .pImageInfo = &di[1]},
-                                  {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = 2,
-                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                                   .pBufferInfo = &dbi},
-                                  {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = 3,
-                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                   .pImageInfo = &di[2]}};
-    vkUpdateDescriptorSets(g_vk.dev, 4, wr, 0, NULL);
+    VkWriteDescriptorSet wr[5];
+    for (int i = 0; i < 5; i++)
+        wr[i] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = (u32)i,
+                                       .descriptorCount = 1,
+                                       .descriptorType = i == 2 ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                       .pImageInfo = i < 2 ? &di[i] : i > 2 ? &di[i - 1] : NULL,
+                                       .pBufferInfo = i == 2 ? &dbi : NULL};
+    vkUpdateDescriptorSets(g_vk.dev, 5, wr, 0, NULL);
 }
-/* g_ui at the UI layer's guest size (the mask needs no more), made before the frame's command buffer is taken: a
-   remake waits for every frame in flight, as vk_hdr_mid's does */
-static void ui_image(u32 w, u32 h) {
-    if (g_ui && g_ui_w == w && g_ui_h == h) return;
-    if (g_ui) {
-        if (vk_rec_threaded()) vk_rec_sync();
-        vk_finish();
-        vk_defer_image(g_ui, g_ui_mem, g_ui_view, VK_NULL_HANDLE);
-        g_ui = VK_NULL_HANDLE;
-        g_ui_view = VK_NULL_HANDLE;
-    }
+static int cmp_one(VkImage* img, VmaAllocation* mem, VkImageView* view, u32 w, u32 h) {
     VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
                             .format = VK_FORMAT_R8G8B8A8_UNORM, .extent = {w, h, 1}, .mipLevels = 1, .arrayLayers = 1,
                             .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
                             .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                             .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
-    if (!VK_OK(vmaCreateImage(g_vk.vma, &ii, &ai, &g_ui, &g_ui_mem, NULL))) {
-        g_ui = VK_NULL_HANDLE;
-        return;
-    }
-    VkImageViewCreateInfo vci = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = g_ui,
+    if (!VK_OK(vmaCreateImage(g_vk.vma, &ii, &ai, img, mem, NULL))) { *img = VK_NULL_HANDLE; return 0; }
+    VkImageViewCreateInfo vci = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = *img,
                                  .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = VK_FORMAT_R8G8B8A8_UNORM,
                                  .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
-    if (!VK_OK(vkCreateImageView(g_vk.dev, &vci, NULL, &g_ui_view))) {
-        vmaDestroyImage(g_vk.vma, g_ui, g_ui_mem);
-        g_ui = VK_NULL_HANDLE;
-        g_ui_view = VK_NULL_HANDLE;
-        return;
+    if (!VK_OK(vkCreateImageView(g_vk.dev, &vci, NULL, view))) {
+        vmaDestroyImage(g_vk.vma, *img, *mem);
+        *img = VK_NULL_HANDLE; *view = VK_NULL_HANDLE; return 0;
     }
-    g_ui_w = w;
-    g_ui_h = h;
-    if (g_mid) set_write();
+    return 1;
 }
-/* renderer.c show, before the frame's command buffer is taken: this frame's UI layer for the presented surface */
+/* the compare images at the presented image's guest size, made before the frame's command buffer is taken: a remake
+   waits for every frame in flight, as vk_hdr_mid's does. 0 = they changed (this frame's copy is gone) or can't */
+static int cmp_images(u32 w, u32 h) {
+    if (g_pre && g_fin && g_cmp_w == w && g_cmp_h == h) return 1;
+    if (g_pre || g_fin) {
+        if (vk_rec_threaded()) vk_rec_sync();
+        vk_finish();
+        if (g_pre) vk_defer_image(g_pre, g_pre_mem, g_pre_view, VK_NULL_HANDLE);
+        if (g_fin) vk_defer_image(g_fin, g_fin_mem, g_fin_view, VK_NULL_HANDLE);
+        g_pre = g_fin = VK_NULL_HANDLE; g_pre_view = g_fin_view = VK_NULL_HANDLE;
+    }
+    if (!cmp_one(&g_pre, &g_pre_mem, &g_pre_view, w, h) || !cmp_one(&g_fin, &g_fin_mem, &g_fin_view, w, h)) {
+        if (g_pre) vk_defer_image(g_pre, g_pre_mem, g_pre_view, VK_NULL_HANDLE);
+        g_pre = g_fin = VK_NULL_HANDLE; g_pre_view = g_fin_view = VK_NULL_HANDLE;
+    } else {
+        g_cmp_w = w; g_cmp_h = h;
+    }
+    if (g_mid) set_write();
+    return 0;
+}
+/* renderer.c show, before the frame's command buffer is taken: what this frame's HDR pass does */
 void vk_hdr_pick(Surf* src);
 void vk_hdr_pick(Surf* src) {
     dump_write();
-    g_ui_gva = 0;
     g_npend = 0;
-    if (!g_vk_sc_hdr) {
-        g_nrd = 0;
-        return;
+    g_cmp = g_scene_all = 0;
+    g_shown = src ? src->gva : 0;
+    if (g_vk_sc_hdr && src) {
+        int mode = ui_mode();
+        if (mode == 1 && g_lit) {
+            if (g_cap_rt == src->gva) g_scene_all = 1; /* the composite was its last draw */
+            else if (g_pre_rt == src->gva) g_cmp = 1;
+        }
+        if (!cmp_images(src->w, src->h)) g_cmp = 0;
+        if (hdr_trace()) {
+            LOG("hdrtrace: present %u shown %llx %ux%u lit %d compare %d all %d\n", g_vk_present, (unsigned long long)src->gva,
+                src->w, src->h, g_lit, g_cmp, g_scene_all);
+            for (int i = 0; i < g_ndc; i++)
+                LOG("hdrtrace:   draws into %llx: %u, %u read the 3D picture, %u read no render target (%u after it) %s\n",
+                    (unsigned long long)g_dc[i].gva, g_dc[i].draws, g_dc[i].e0, g_dc[i].direct, g_dc[i].direct_after, g_dc[i].seq);
+            for (int i = 0; i < g_nrd; i++)
+                LOG("hdrtrace:   read %llx -> %llx %ux%u fmt=%x%s\n", (unsigned long long)g_rd[i].src, (unsigned long long)g_rd[i].dst,
+                    g_rd[i].w, g_rd[i].h, g_rd[i].fkey, g_rd[i].dst == src->gva ? " (presented)" : "");
+        }
+        static int logged = -1;
+        int now = g_cmp || g_scene_all || mode == 3;
+        if (now != logged) {
+            LOG("vulkan: HDR: %s\n", now ? "a 3D frame: its picture expanded, the HUD and menus kept at paper white"
+                                         : "no 3D picture (menus, title, text): nothing expanded");
+            logged = now;
+        }
     }
-    u64 pick = ui_pick(src);
-    Surf* u = pick ? vk_rt_find(pick) : NULL;
-    if (!u || !src) return;
-    ui_image(u->w, u->h);
-    if (g_ui) g_ui_gva = pick;
+    g_ndc = g_nrd = 0;
+    g_lit = 0;
+    g_cap_rt = g_pre_rt = 0;
 }
 /* renderer.c show: the presented surface's rectangle (sx, sy, sw, sh in image pixels, flips in transform bits 0/1)
    and where it lands in the swapchain-sized image (dx, dy, dw, dh) */
 void vk_hdr_frame(Surf* src, u32 sx, u32 sy, u32 sw, u32 sh, i32 dx, i32 dy, u32 dw, u32 dh, u32 transform);
 void vk_hdr_frame(Surf* src, u32 sx, u32 sy, u32 sw, u32 sh, i32 dx, i32 dy, u32 dw, u32 dh, u32 transform) {
-    if (!g_ui_gva || !src || !src->sw || !src->sh || !dw || !dh) {
-        g_ui_gva = 0;
+    if (!g_cmp || !src || !src->sw || !src->sh || !dw || !dh) {
+        g_cmp = 0;
         return;
     }
-    /* swapchain pixel -> presented image pixel -> 0..1 over the presented surface, which the UI layer covers */
+    /* swapchain pixel -> presented image pixel -> 0..1 over the presented surface */
     float kx = (float)sw / (float)dw, ky = (float)sh / (float)dh, x0 = (float)sx, y0 = (float)sy;
     if (transform & 1) { x0 += (float)sw; kx = -kx; }
     if (transform & 2) { y0 += (float)sh; ky = -ky; }
@@ -651,30 +693,19 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
         float ox, oy, ow, oh, oa, hold, bx, by, bw, bh;
         float sharp; /* SWR: 0 off, else 0..1 (ini sharpening / 100) */
         float pic[4]; /* SWR: the picture step (gpu_gl.c swr_pic), all 0 = skipped */
-        float ui[4], ui_on, amount; /* SWR HDR: UI layer coordinates, layer valid, expansion amount */
+        float ui[4], ui_on, amount; /* SWR HDR: presented-image coordinates, compare on, expansion amount */
         float apl;                  /* SWR HDR: 1 = the measure ran this frame (fades expansion out on bright pictures) */
     } pc = {(float)g_hdr_paper, (float)g_hdr_peak, (float)g_vk_sc_hdr, g_opt_aa ? 1.0f : 0.0f, g_vk.sc_srgb ? 1.0f : 0.0f,
             hdr_knee()};
-    /* our menu is in the SDR image: nothing expanded while it is open; a frame without a UI layer: nothing either */
-    pc.amount = ov_is_open() || (!g_ui_gva && g_ui_mode != 3 && !g_ui_scene) ? 0.0f : 1.0f;
-    if (g_vk_sc_hdr && g_ui_gva && g_ui) {
-        Surf* u = vk_rt_find(g_ui_gva);
-        if (u && u->img) { /* the layer as composited this frame, scaled to its guest size: the shader reads its alpha */
-            vk_surf_use(cb, u, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-            vk_barrier(cb, g_ui, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
-                       VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-            VkImageBlit bl = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                              .srcOffsets = {{0, 0, 0}, {(i32)u->sw, (i32)u->sh, 1}},
-                              .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                              .dstOffsets = {{0, 0, 0}, {(i32)g_ui_w, (i32)g_ui_h, 1}}};
-            rec_CmdBlitImage(cb, u->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_ui, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl,
-                             VK_FILTER_LINEAR);
-            vk_barrier(cb, g_ui, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                       VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    /* our menu is in the SDR image: nothing expanded while it is open; nothing either in a frame without a 3D picture */
+    pc.amount = !ov_is_open() && (g_cmp || g_scene_all || ui_mode() == 3) ? 1.0f : 0.0f;
+    if (g_vk_sc_hdr && g_cmp && g_fin) {
+        Surf* f = vk_rt_find(g_shown);
+        if (f && f->img && f->w == g_cmp_w && f->h == g_cmp_h) { /* the picture as presented, next to its copy after the composite */
+            cmp_copy(cb, f, g_fin);
             memcpy(pc.ui, g_ui_map, sizeof pc.ui);
             pc.ui_on = 1.0f;
-        }
+        } else pc.amount = 0.0f;
     }
     pc.sharp = swr_sharp() > 0 ? (float)swr_sharp() / 100.0f : 0.0f;
     if (picon) memcpy(pc.pic, pic, sizeof pic);
