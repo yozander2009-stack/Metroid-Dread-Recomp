@@ -139,7 +139,10 @@ static bool http_get(const std::string& url, std::string* body, const std::strin
 
 bool http_fetch(const std::string& url, std::string* body, const std::string& path, std::string* err) {   // mods (fe_mods.cpp): no progress, no resume
     if (!body) DeleteFileW(wide(path).c_str());
-    return http_get(url, body, path, 0, err);
+    bool ok = http_get(url, body, path, 0, err);
+    size_t i = err->find("the update server");   // not the update server here: GameBanana or a mod's host
+    if (i != std::string::npos) err->replace(i, 17, "the server");
+    return ok;
 }
 
 // ---------------------------------------------------------------- SHA-256, MD5 (CNG)

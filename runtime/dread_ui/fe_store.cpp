@@ -20,6 +20,7 @@
 #include <cstring>
 #include <cctype>
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
@@ -410,7 +411,8 @@ static void order_keep(const std::vector<Mod>& before) {
 }
 static void install_thread(StoreMod m, StoreFile f, int variant) {
     std::error_code ec; fs::path t = fs::temp_directory_path(ec);
-    std::string tmp = join(ec ? mods_dir() : u8s(t), "dreadstore-" + std::to_string(f.id) + "-" + now_stamp());
+    static std::atomic<int> seq{0};   // two installs of one file in the same second must not share a folder (the first one's is being removed)
+    std::string tmp = join(ec ? mods_dir() : u8s(t), "dreadstore-" + std::to_string(f.id) + "-" + now_stamp() + "-" + std::to_string(++seq));
     make_dirs(tmp);
     struct Clean { std::string d; bool keep = false; ~Clean() { if (!keep) { std::error_code e; fs::remove_all(fs::u8path(d), e); } } } clean{tmp};
     size_t dot = f.name.find_last_of('.'); std::string ext = dot == std::string::npos ? ".bin" : lower(f.name.substr(dot));
@@ -419,7 +421,9 @@ static void install_thread(StoreMod m, StoreFile f, int variant) {
     { std::lock_guard<std::mutex> l(g_imu); g_in_part = part; g_in_expect = f.size; g_in.what = "Downloading..."; }
     const char* dl = getenv("SWR_STORE_DL");   // tests: a local server
     std::string url = (dl && *dl ? std::string(dl) : std::string("https://gamebanana.com/dl")) + "/" + std::to_string(f.id);
-    if (!http_fetch(url, nullptr, part, &err)) { in_set(3, "", "Download failed: " + err); return; }
+    bool got = false;   // a slow answer from GameBanana's file servers (a timeout) is tried again twice
+    for (int i = 0; i < 3 && !got; i++) { if (i) std::this_thread::sleep_for(std::chrono::seconds(2 * i)); err.clear(); got = http_fetch(url, nullptr, part, &err); }
+    if (!got) { in_set(3, "", "Download failed: " + err); return; }
     in_set(1, "Checking the download...");
     if (file_size(part) != f.size) { in_set(3, "", "The download is not the file GameBanana lists (its size differs): nothing was installed."); return; }
     if (f.md5.size() != 32 || md5_file(part) != f.md5) { in_set(3, "", "The download is not the file GameBanana lists (its MD5 checksum differs): nothing was installed."); return; }
