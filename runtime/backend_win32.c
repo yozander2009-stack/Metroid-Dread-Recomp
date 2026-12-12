@@ -578,6 +578,43 @@ void* backend_gl_proc(const char* n){
   return backend_gl_proc_raw(n); }
 
 void backend_gl_vsync(int on){ SWI si=(SWI)wglGetProcAddress("wglSwapIntervalEXT"); if(si) si(on?1:0); }   /* GL thread */
+/* Swap interval as WGL takes it (negative = adaptive: WGL_EXT_swap_control_tear). GL thread. */
+void backend_gl_interval(int n){ SWI si=(SWI)wglGetProcAddress("wglSwapIntervalEXT"); if(si) si(n); }
+/* Auto vsync (forced_vsync=0, presentation pacing on): when the frame rate fits the screen (60 FPS on 60 Hz, 30 on 60 Hz,
+   60 on 120 Hz, 144 on 144 Hz) presents wait for the vertical blank: adaptive where the driver has
+   WGL_EXT_swap_control_tear (a late frame shows at once with a tear instead of waiting a whole refresh), else a plain
+   wait. Without it presents went out at any moment and a fullscreen Intel laptop tore (owner, 2026-12-12). The pacer
+   then uses a period a little shorter than the screen's measured one (DWM), so its deadline never lands after the
+   vertical blank it aims for (no doubled frames) while the blank does the exact pacing. A rate that doesn't fit, an
+   unknown screen rate or an unlimited cap: interval 0 as before. SWR_NO_AUTO_VSYNC=1 = old behaviour (tests).
+   Returns the interval to use (0 = none) and sets *period_ns when vsync paces. */
+int backend_vsync_auto(int pf, u64* period_ns){
+  static int off=-1, tear=-1; static u64 per, at; static int hz; static HMONITOR mon;
+  if(off<0) off= getenv("SWR_NO_AUTO_VSYNC")!=NULL;
+  if(off || pf<=0 || !g_hwnd || vkp.on) return 0;   /* Vulkan output presents with its own mode */
+  if(tear<0){ typedef const char* (WINAPI*GES)(void); typedef const char* (WINAPI*GESA)(HDC);   /* ARB list first: drivers may leave it out of the EXT one */
+    GESA ga=(GESA)wglGetProcAddress("wglGetExtensionsStringARB"); GES ges=(GES)wglGetProcAddress("wglGetExtensionsStringEXT");
+    const char* e= ga? ga(wglGetCurrentDC()) : NULL; const char* e2= ges? ges() : NULL;
+    tear= (e && strstr(e,"WGL_EXT_swap_control_tear")) || (e2 && strstr(e2,"WGL_EXT_swap_control_tear"))? 1 : 0; }
+  u64 now=plat_ns(); HMONITOR m=MonitorFromWindow(g_hwnd,MONITOR_DEFAULTTOPRIMARY);
+  if(!at || m!=mon || now-at>10000000000ull){   /* another screen, or the rate changed: look again (every 10 s at most otherwise) */
+    at=now; mon=m; per=0; hz=0;
+    MONITORINFOEXA mi; mi.cbSize=sizeof mi; DEVMODEA dm; memset(&dm,0,sizeof dm); dm.dmSize=sizeof dm;
+    if(GetMonitorInfoA(m,(MONITORINFO*)&mi) && EnumDisplaySettingsA(mi.szDevice,ENUM_CURRENT_SETTINGS,&dm))
+      hz=(int)dm.dmDisplayFrequency;
+    static HRESULT (WINAPI*gti)(HWND,void*); static int got;
+    if(!got){ got=1; HMODULE d=LoadLibraryA("dwmapi.dll"); if(d) *(FARPROC*)&gti=GetProcAddress(d,"DwmGetCompositionTimingInfo"); }
+    unsigned char buf[512]; memset(buf,0,sizeof buf); *(UINT32*)buf=292;   /* sizeof(DWM_TIMING_INFO): packed, 292 bytes */
+    UINT32 rn=0, rd=0;
+    if(gti && gti(NULL,buf)==S_OK){ memcpy(&rn,buf+4,4); memcpy(&rd,buf+8,4); }   /* rateRefresh */
+    if(rn && rd){
+      double r=(double)rn/rd;
+      if(hz>1 && fabs(r-hz)<=1.5) per=(u64)(1e9/r); }   /* the composition rate is this screen's (one screen, or the same rate) */
+    static int said; if(said<4){ said++; LOG("vsync: screen %d Hz, measured period %.4f ms, adaptive %s\n",hz,per/1e6,tear?"yes":"no"); } }
+  if(!per) return 0;
+  for(int k=1;k<=4;k++){ double d=1e9/((double)per*k);   /* rate of every k-th blank */
+    if(fabs(d-pf)<=0.01*pf){ *period_ns=(u64)((double)per*k*0.997); return tear? -k : k; } }
+  return 0; }
 void backend_gl_swap(void){ if(vkp.on) vkp_swap(); else SwapBuffers(g_hdc); }
 
 int backend_gl_worker_current(void){ return g_wctx && wglMakeCurrent(g_hdc,g_wctx); }
