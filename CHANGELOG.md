@@ -90,6 +90,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
   AMD's OpenGL driver); the rest load when first used. The window title shows the progress.
 - **OpenGL no longer tears when the frame-rate cap matches the screen's refresh rate** (e.g. 60 FPS on Intel laptops):
   V-Sync now turns on by itself in that case; with other caps it works as before.
+- A frame of a background computer-screen video could flash on the title or Game Over screen.
 - **Video playback**: the colour conversion of each video picture costs 5-6x less CPU time (same pictures).
 - **Icon packs (Xbox / PlayStation buttons) now also work with the Portuguese (Brazil) translation** ([#41]): both
   replace the same font picture; the translation's now gets the pack's button glyphs.
