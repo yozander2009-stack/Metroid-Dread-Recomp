@@ -61,6 +61,7 @@ void vp9_substitute(const char* game_path, const char* mod_path){
   for(int i=0;i<V9_SUBS;i++){ if(g_v9sub[i].game && !strcmp(g_v9sub[i].game,game_path)){ free(g_v9sub[i].mod); g_v9sub[i].mod=strdup(mod_path); return; }
     if(!g_v9sub[i].game){ g_v9sub[i].game=strdup(game_path); g_v9sub[i].mod=strdup(mod_path); return; } } }
 static int g_pic_sub;   /* the last decoded picture is a substitute's */
+static const char* g_vt_path; static int g_vt_frame, g_vt_kind, g_vt_np;   /* SWR_VIDEO_TIME_CSV: the job being timed */
 static const char* v9_sub_for(const char* game_path){
   for(int i=0;i<V9_SUBS && g_v9sub[i].game;i++) if(!strcmp(g_v9sub[i].game,game_path)) return g_v9sub[i].mod; return NULL; }
 
@@ -296,9 +297,12 @@ static void vic_rgba_avx2(const u8*Y,const u8*UV,u8*out,u32 w,int rgb_order){
   vic_rgba_scalar(Y,UV,out,x,w,rgb_order);
 }
 #endif
+/* SWR: the AVX2 conversion is the scalar one's integer arithmetic 8 pixels at a time: the same bytes (MEASURED 2026-12-11 offline,
+   work-profiler\video-20261211\mkvictest.py: all 2^24 YUV values, widths 1-1300, both orders), so it is on whenever the CPU has
+   AVX2 (the old ini key video_avx2 is ignored). SWR_NO_VIC_AVX2=1 = scalar (tests) */
 static void vic_rgba_row(const u8*Y,const u8*UV,u8*out,u32 w,int rgb_order){
 #ifdef SWR_VIC_HAS_AVX2
-  static int fast=-1;if(fast<0){extern int g_opt_video_avx2;fast=!getenv("SWR_NO_VIC_AVX2")&&(getenv("SWR_VIC_AVX2")||g_opt_video_avx2)&&__builtin_cpu_supports("avx2");if(fast)LOG("video: AVX2 exact integer RGBA conversion active\n");}
+  static int fast=-1;if(fast<0){fast=!getenv("SWR_NO_VIC_AVX2")&&__builtin_cpu_supports("avx2");LOG("video: %s RGBA conversion\n",fast?"AVX2":"scalar");}
   if(fast){vic_rgba_avx2(Y,UV,out,w,rgb_order);return;}
 #endif
   vic_rgba_scalar(Y,UV,out,0,w,rgb_order);
@@ -306,8 +310,11 @@ static void vic_rgba_row(const u8*Y,const u8*UV,u8*out,u32 w,int rgb_order){
 
 static void vic_put(u8* base, u64 off, const u8* src, u32 n, u64 lim){ if(off+n<=lim) memcpy(base+off,src,n); }
 
+/* a row into a block-linear surface: whole 64-byte GOB columns at once (4 x 16 bytes at the GOB's fixed offsets, columns
+   512<<bh apart: bl_offset's layout with block depth 1), the rest 16 bytes at a time through bl_offset. Same bytes as the
+   per-16-byte path (MEASURED offline, same test: widths, block heights 1-32, short mappings), so always on; SWR_NO_VIC_BLOCK_COPY=1 = old (tests) */
 static void vic_block_row(u8*base,const u8*src,u32 bytes,u32 y,u32 pitch,u32 height,u32 bh,u64 lim){
-  static int fast=-1;if(fast<0){extern int g_opt_video_block_copy;fast=!getenv("SWR_NO_VIC_BLOCK_COPY")&&(getenv("SWR_VIC_BLOCK_COPY")||g_opt_video_block_copy);}
+  static int fast=-1;if(fast<0){fast=!getenv("SWR_NO_VIC_BLOCK_COPY");}
   u32 x=0;
   if(fast){u64 row=bl_offset(0,y,0,pitch,height,bh,0),column_stride=512ull<<bh;
     for(;bytes-x>=64;x+=64){u64 off=row+(u64)(x>>6)*column_stride;
@@ -355,6 +362,21 @@ static int vic_pillarbox(u8** py, u8** puv, u32* pw, u32* ph, u32 sw, u32 sh){
   { static int said; if(!said){ said=1; LOG("video: story videos kept at 16:9 (picture %ux%u in the middle of %ux%u; videos_16x9=0 fills the screen)\n",iw,ih,sw,sh); } }
   *py=by; *puv=buv; *pw=sw; *ph=sh; return 1; }
 
+/* SWR_VIDEO_TIME_CSV=file (test): one line per NVDEC / VIC job: start ns, engine, video, frame, result (VIC: 1 skipped,
+   2 RGBA written, 3 NV12 written), ms, and with SWR_VIC_OUT_HASH=1 a hash of the bytes the VIC job wrote (read back in
+   row order, so a block-linear and a pitch-linear write of the same pixels hash alike). Hashing is outside the time */
+typedef struct { u8* p; u64 lim; u32 blk, bytes, rows, pitch, height, bh; } VtPlane;
+static VtPlane g_vt_pl[2];
+static void vt_plane(u8* p, u64 lim, u32 blk, u32 bytes, u32 rows, u32 pitch, u32 height, u32 bh){
+  if(g_vt_np<2){ VtPlane q={p,lim,blk,bytes,rows,pitch,height,bh}; g_vt_pl[g_vt_np++]=q; } }
+static u64 vt_hash(void){
+  u64 h=1469598103934665603ull;
+  for(int i=0;i<g_vt_np;i++){ VtPlane* q=&g_vt_pl[i];
+    for(u32 y=0;y<q->rows;y++) for(u32 x=0;x<q->bytes;x+=16){ u32 n=q->bytes-x<16? q->bytes-x : 16;
+      u64 off= q->blk? bl_offset(x,y,0,q->pitch,q->height,q->bh,0) : (u64)y*q->pitch+x; if(off+n>q->lim) continue;
+      for(u32 k=0;k<n;k++) h=(h^q->p[off+k])*1099511628211ull; } }
+  return h; }
+
 static void vic_execute(u32* r){
   if(!g_vframes) return;
   u8*fy=g_fy,*fuv=g_fuv;u32 fw=g_fw,fh=g_fh;
@@ -364,6 +386,7 @@ static void vic_execute(u32* r){
   u64 ly=(u64)r[0x720/4]<<8, lc=(u64)r[0x724/4]<<8, cfg_iova=(u64)r[0x708/4]<<8;
   u8* cs=iova_ptr(cfg_iova,0x28); u64 cfg=0; if(cs) memcpy(&cfg,cs+0x20,8);
   if(!picture){u8*sc=iova_ptr(cfg_iova,0xe0);if(sc){u64 sf=0;memcpy(&sf,sc+0xd0,8);u32 iw=(u32)((sf>>32)&0x3fff)+1,ih=(u32)((sf>>46)&0x3fff)+1;for(int i=0;i<32;i++){DecodedSurface*d=&decoded_surfaces[i];if(d->used&&d->w==iw&&d->h==ih&&(!picture||d->used>picture->used))picture=d;}if(picture){fy=picture->y;fuv=picture->uv;fw=picture->w;fh=picture->h;}}}
+  g_vt_path= picture && picture->owner? (const char*)(uintptr_t)picture->owner : NULL; g_vt_frame= picture? (int)picture->frame : -1;
   u32 fmt=(u32)(cfg&0x7F), blk=(u32)((cfg>>11)&15), bh=(u32)((cfg>>15)&15);
   u32 sw=(u32)((cfg>>32)&0x3FFF)+1, sh=(u32)((cfg>>46)&0x3FFF)+1;
   if(!cs){ fmt=0x44; sw=fw; sh=fh; }
@@ -400,7 +423,7 @@ static void vic_execute(u32* r){
        !memcmp(vlast[vslot].head,vhead,64)){
       static int verify=-1; if(verify<0) verify=getenv("SWR_VIC_SKIP_VERIFY")!=NULL;   /* test: write anyway and compare */
       static u32 skipped; if(++skipped%1200==0) LOG("video: %u VIC jobs skipped (same picture again)\n",skipped);
-      if(!verify) return;
+      if(!verify){ g_vt_kind=1; return; }
       vverify=1; }
     if(vhead){ if(vslot<0) vslot=(int)(vnext++%8);
       vlast[vslot].n=0; vlast[vslot].out=vhead; vlast[vslot].cout=cout; vlast[vslot].cfg=cfg; vlast[vslot].cid_o=picture->cid_owner;
@@ -420,7 +443,7 @@ static void vic_execute(u32* r){
       else vic_block_row(py,row,w*4,y,pitch,sh,bh,lim); }
     { static int said; if(said<2){ said++; LOG("video: VIC wrote a %ux%u RGBA picture at iova %llx\n",w,h,(unsigned long long)ly); } }
     if(vsnap){ static u32 vbad, vgood; if(memcmp(vsnap,py,lim)) vbad++; else vgood++; if((vbad+vgood)%600==0 || (vbad && vbad<4)) LOG("video: skip check %u same, %u DIFFERENT\n",vgood,vbad); free(vsnap); }
-    video_written(py,lim); VIC_NOTE_WRITTEN();
+    video_written(py,lim); VIC_NOTE_WRITTEN(); g_vt_kind=2; vt_plane(py,lim,blk,w*4,h,pitch,sh,bh);
     return; }
   /* NV12. pitch linear rows are 256 aligned */
   u32 pitch= blk? sw : (sw+255)&~255u;
@@ -435,6 +458,7 @@ static void vic_execute(u32* r){
     if(!blk) vic_put(pc,(u64)y*pitch,s,w,clim);
     else vic_block_row(pc,s,w,y,pitch,(sh+1)/2,bh,clim); }
   video_written(py,ylim); if(pc) video_written(pc,clim); VIC_NOTE_WRITTEN();
+  g_vt_kind=3; vt_plane(py,ylim,blk,w,h,pitch,sh,bh); if(pc) vt_plane(pc,clim,blk,w,h/2,pitch,(sh+1)/2,bh);
   { static int said; if(said<2){ said++; LOG("video: VIC wrote a %ux%u NV12 picture (luma iova %llx, chroma %llx, pitch %u)\n",w,h,(unsigned long long)ly,(unsigned long long)lc,pitch); } } }
 
 /* ------------------------------------------------------------ host1x command stream */
@@ -442,7 +466,15 @@ typedef struct { int is_vic; u32 syncpt; u32 regs[0x1000/4]; u32 method; } H1Ch;
 
 static void dev_method(H1Ch* ch, u32 m, u32 v){
   u32 off=m<<2; if(off<0x1000) ch->regs[off/4]=v;
-  if(off==0x300){ if(ch->is_vic) vic_execute(ch->regs); else nvdec_execute(ch->regs); } }
+  if(off!=0x300) return;
+  static int on=-1, hash; static FILE* f;
+  if(on<0){ const char* e=getenv("SWR_VIDEO_TIME_CSV"); on= e && *e && (f=fopen(e,"w"))!=NULL; hash=getenv("SWR_VIC_OUT_HASH")!=NULL;
+    if(on) fprintf(f,"ns,engine,video,frame,result,ms,hash\n"); }
+  if(!on){ if(ch->is_vic) vic_execute(ch->regs); else nvdec_execute(ch->regs); return; }
+  g_vt_path=NULL; g_vt_frame=-1; g_vt_kind=0; g_vt_np=0;
+  u64 t0=plat_ns(); if(ch->is_vic) vic_execute(ch->regs); else nvdec_execute(ch->regs); u64 dt=plat_ns()-t0;
+  u64 h= hash && g_vt_np? vt_hash() : 0;
+  fprintf(f,"%llu,%s,%s,%d,%d,%.4f,%016llx\n",(unsigned long long)t0,ch->is_vic? "vic" : "nvdec",g_vt_path? g_vt_path : "",g_vt_frame,g_vt_kind,dt/1e6,(unsigned long long)h); }
 
 static void reg_write(H1Ch* ch, u32 cls, u32 off, u32 v){
   if(cls==0x1) return;                       /* host1x class itself, incrs are already counted from the submit */

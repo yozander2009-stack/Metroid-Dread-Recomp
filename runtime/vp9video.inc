@@ -315,7 +315,7 @@ static int vp9_job(u32* r, u32 codec){
   { static int said; if(said<6){ said++; LOG("video: NVDEC job %u codec %u: bitstream %u bytes -> %s frame %d\n",njobs,codec,slen,V? V->path : "(no video)",N); 
       if(said<=2){ char b[400]; int n=0; for(int i=0;i<32;i++) n+=snprintf(b+n,sizeof b-n,"%08x ",rd32(ps,i*4)); LOG("video: picture setup words: %s\n",b); } } }
   if(!matched) return 0;          /* not a VP9 frame of a known video: let the H.264 path have it */
-  if(V && N>=0) v9_bind(job_luma,V);
+  if(V && N>=0){ v9_bind(job_luma,V); g_vt_path=V->path; g_vt_frame=N; }
   if(V && N>=0){
     v9_t_reset=v9_t_dec=v9_t_keep=v9_t_store=0;
     int trace=job_trace,previous=V->dec_cur;u32 decoded=g_vframes;u64 before=trace?plat_ns():0,hits=v9_cache_hits,calls=v9_decoder_calls;

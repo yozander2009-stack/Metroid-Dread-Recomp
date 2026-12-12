@@ -27,7 +27,7 @@ char g_datadir[1024], g_exename[256], g_exedir[1024];
 #include "paths.inc"   /* where each kind of file lives: game, saves, settings, cache, logs, runtime */
 volatile int g_quit;
 int g_frames;
-int g_opt_video_async_retire=0,g_opt_video_avx2=0,g_opt_video_block_copy=0;
+int g_opt_video_async_retire=0;
 int g_present_pacing_candidate;
 int g_opt_audio_surround_downmix=0;
 /* FPS counter ([Graphics] show_fps): a seven-segment "123 FPS" in the top-left corner as plain rectangles, so every
@@ -428,8 +428,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"recording_fps")){ g_opt_rec_fps=atoi(v); if(g_opt_rec_fps<15) g_opt_rec_fps=15; if(g_opt_rec_fps>60) g_opt_rec_fps=60; }
     else if(!strcmp(k,"fps_limit")) g_opt_fps=atoi(v);
     else if(!strcmp(k,"video_async_retire")) g_opt_video_async_retire=atoi(v)!=0;
-    else if(!strcmp(k,"video_avx2")) g_opt_video_avx2=atoi(v)!=0;
-    else if(!strcmp(k,"video_block_copy")) g_opt_video_block_copy=atoi(v)!=0;
+    else if(!strcmp(k,"video_avx2") || !strcmp(k,"video_block_copy")) {}   /* always on since 0.7.x (same bytes): old .ini values are ignored */
     else if(!strcmp(k,"audio_eos_sample_count")) {}   /* always on since v0.3.1: old .ini values (often 0) are ignored */
     else if(!strcmp(k,"audio_surround_downmix")) g_opt_audio_surround_downmix=atoi(v)!=0;
     else if(!strcmp(k,"audio_channels")){ extern int g_opt_audio_51, g_opt_audio_mono; g_opt_audio_51= !strcmp(v,"5.1"); g_opt_audio_mono= !strcmp(v,"mono"); }
@@ -547,8 +546,6 @@ static const IniOpt INI_PERF[]={
   {"audio_surround_downmix","0","1 = include all six audio channels in stereo output (experimental)"},
   {"fps_limit","1","1 = 60 FPS (the speed of a Switch), 0 = unlimited, or a cap: 30 and 40 save battery (#39), 90..240 for fast screens.\n;   The game measures real elapsed time, so it keeps its speed at any cap; slow-motion moments run at 60. F4 changes it in game"},
   {"video_async_retire","0","1 = retire obsolete video pictures on a bounded worker (experimental; restart required)"},
-  {"video_avx2","0","1 = exact AVX2 video color conversion when supported (experimental; restart required)"},
-  {"video_block_copy","0","1 = grouped video tiled-row copies (experimental; restart required)"},
   {"forced_vsync","0","1 = always wait for vsync (can lower FPS a lot on slow PCs)"},
   {"memory_gb","0","Memory the game sees: 0 = automatic (3.2 GB like the console, more for games that need it,\n;   e.g. Tears of the Kingdom), 4 = console (3.2 GB), 6 or 8 = extended (like yuzu's extended memory layout)"},
   {"low_priority_shader_compiler","1","1 = compile shaders at low priority (less stutter on weak CPUs)"},
