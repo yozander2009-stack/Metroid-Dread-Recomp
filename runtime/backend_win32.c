@@ -52,11 +52,15 @@ int video_has_gl(void){ return 1; }
 
 int g_crash_report_wanted;   /* the player chose to report the crash: fatal() starts --crash-report after the log is written (main.c) */
 void win_fatal_box(const char* msg){ extern int g_amd_test; if(g_amd_test || getenv("SWR_TEST_SCRIPT") || getenv("SWR_NO_FATAL_BOX")) return;   /* test runs: the game closes by itself (the .log has the message) */
+  /* before the game's window exists (the Play screen's window waits for it, owned by the window thread): the box gets
+     no owner, stays on top and the frozen Play screen goes. Owned by that window from this thread, the two threads
+     shared one input queue and the Play screen window could stop answering: Windows then closed the game (#136) */
+  HWND own=g_hwnd; UINT top=0; if(g_fe_hwnd && g_fe_hwnd==g_hwnd){ ShowWindowAsync(g_fe_hwnd,SW_HIDE); own=NULL; top=MB_TOPMOST; }
 #ifdef SWR_HAVE_FRONTEND
   char m[4700]; snprintf(m,sizeof m,"%s\n\nPlease report it on GitHub so it can be fixed.\n\nYes: the logs are packed into a zip, its folder opens, and a new GitHub issue opens in your browser with what is known filled in; drag the zip into it.\nNo: just close the game.",msg);
-  if(MessageBoxA(g_hwnd,m,"Metroid Dread - the game stopped",MB_YESNO|MB_ICONERROR|MB_SETFOREGROUND)==IDYES) g_crash_report_wanted=1;
+  if(MessageBoxA(own,m,"Metroid Dread - the game stopped",MB_YESNO|MB_ICONERROR|MB_SETFOREGROUND|top)==IDYES) g_crash_report_wanted=1;
 #else
-  MessageBoxA(g_hwnd,msg,"Metroid Dread",MB_OK|MB_ICONERROR);
+  MessageBoxA(own,msg,"Metroid Dread",MB_OK|MB_ICONERROR|top);
 #endif
 }
 
@@ -442,7 +446,7 @@ static void win_thread(void* arg){
        stalled 22 s). Without a message pump here the Play screen window froze and Windows marked it "Not responding"
        after 5 s; players closed it. Pump while waiting; its messages go to DefWindowProc meanwhile. */
     g_fe_hwnd=g_hwnd;
-    for(;;){ DWORD r=MsgWaitForMultipleObjects(1,&g_video_go,FALSE,INFINITE,QS_ALLINPUT);
+    for(;;){ DWORD r=MsgWaitForMultipleObjectsEx(1,&g_video_go,INFINITE,QS_ALLINPUT,0x0004);   /* MWMO_INPUTAVAILABLE: also wakes for input already in the queue (another thread's message box shares it, #136) */
       if(r==WAIT_OBJECT_0) break;
       MSG pm; while(PeekMessageA(&pm,NULL,0,0,PM_REMOVE)){ if(pm.message!=WM_QUIT){ TranslateMessage(&pm); DispatchMessageA(&pm); } } }
     g_fe_hwnd=NULL;

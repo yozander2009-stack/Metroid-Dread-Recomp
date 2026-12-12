@@ -227,7 +227,30 @@ int plat_ww_collect(u8* base, u64 size, void (*cb)(u64)){
     if(n<16384) break; }
   return 0; }
 
-int plat_vm_commit(u8* p, u64 size){ return VirtualAlloc(p,size,MEM_COMMIT,PAGE_READWRITE)? 0 : -1; }
+static DWORD g_vm_err;   /* the last refused commit's Windows error (plat_mem_report) */
+int plat_vm_commit(u8* p, u64 size){ if(VirtualAlloc(p,size,MEM_COMMIT,PAGE_READWRITE)) return 0; g_vm_err=GetLastError(); return -1; }
+
+/* Why a commit was refused, for the log and the error message (#136): the Windows error, the memory Windows can still
+   promise to programs (RAM + page file: the "commit" limit every VirtualAlloc counts against) and a memory limit the
+   program that started the game set on it (a job object), if any. Local layouts: the job structs are not in every
+   compiler's headers */
+void plat_mem_report(char* b, int n){
+  char e[200]; DWORD err=g_vm_err;
+  if(!err || !FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM|FORMAT_MESSAGE_IGNORE_INSERTS,NULL,err,0,e,sizeof e,NULL)) snprintf(e,sizeof e,"unknown");
+  for(size_t l=strlen(e); l && (e[l-1]=='\r' || e[l-1]=='\n' || e[l-1]=='.' || e[l-1]==' '); ) e[--l]=0;
+  MEMORYSTATUSEX m; memset(&m,0,sizeof m); m.dwLength=sizeof m; GlobalMemoryStatusEx(&m);
+  char job[160]=""; {
+    typedef struct { LARGE_INTEGER pu, ju; DWORD flags; SIZE_T minws, maxws; DWORD procs; ULONG_PTR aff; DWORD prio, sched;
+                     ULONGLONG io[6]; SIZE_T proc_mem, job_mem, peak_proc, peak_job; } JobLim;   /* JOBOBJECT_EXTENDED_LIMIT_INFORMATION */
+    typedef BOOL (WINAPI *QJ)(HANDLE,int,void*,DWORD,DWORD*);
+    QJ q=(QJ)(void*)GetProcAddress(GetModuleHandleA("kernel32.dll"),"QueryInformationJobObject");
+    JobLim j; memset(&j,0,sizeof j);
+    if(q && q(NULL,9,&j,sizeof j,NULL)){   /* 9 = JobObjectExtendedLimitInformation; NULL = this process's job */
+      if(j.flags&0x100) snprintf(job,sizeof job,"; the program that started the game limits it to %llu MB",(unsigned long long)(j.proc_mem>>20));
+      else if(j.flags&0x200) snprintf(job,sizeof job,"; the program that started the game limits its processes to %llu MB",(unsigned long long)(j.job_mem>>20)); } }
+  snprintf(b,n,"Windows error %lu: %s; memory Windows can still give programs: %llu of %llu MB (RAM and page file), RAM free: %llu of %llu MB%s",
+    (unsigned long)err,e,(unsigned long long)(m.ullAvailPageFile>>20),(unsigned long long)(m.ullTotalPageFile>>20),
+    (unsigned long long)(m.ullAvailPhys>>20),(unsigned long long)(m.ullTotalPhys>>20),job); }
 
 void plat_vm_decommit(u8* p, u64 size){ if(size) VirtualFree(p,size,MEM_DECOMMIT); }   /* size 0 at the base would decommit the whole reservation */
 void* plat_dl_open(const char* path){ return (void*)LoadLibraryA(path); }
@@ -597,7 +620,9 @@ u8* plat_vm_reserve(u64 size){ void* p=mmap(NULL,size,PROT_NONE,MAP_PRIVATE|MAP_
   if(getenv("SWR_WW")) ww_setup((u8*)p,size);
   return (u8*)p; }
 
-int plat_vm_commit(u8* p, u64 size){ return mprotect(p,size,PROT_READ|PROT_WRITE); }
+static int g_vm_errno;
+int plat_vm_commit(u8* p, u64 size){ if(!mprotect(p,size,PROT_READ|PROT_WRITE)) return 0; g_vm_errno=errno; return -1; }
+void plat_mem_report(char* b, int n){ snprintf(b,n,"error %d: %s",g_vm_errno,strerror(g_vm_errno)); }
 
 void plat_vm_decommit(u8* p, u64 size){ madvise(p,size,MADV_DONTNEED); mprotect(p,size,PROT_NONE); }
 
