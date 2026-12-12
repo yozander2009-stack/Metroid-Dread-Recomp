@@ -1015,8 +1015,11 @@ int vk_swapchain_create(int srgb) {
             VkSurfaceFormatKHR* fs = calloc(nf ? nf : 1, sizeof *fs);
             if (fs) vkGetPhysicalDeviceSurfaceFormatsKHR(g_vk.phys, g_vk.surface, &nf, fs);
             else nf = 0;
-            for (int want = 1; want <= 2 && !g_vk_sc_hdr; want++)
-                for (u32 i = 0; i < nf; i++)
+            /* SWR_HDR_PREFER=pq (tests): HDR10 PQ before scRGB, to check that path on a display that offers both */
+            const char* pref = getenv("SWR_HDR_PREFER");
+            int pq_first = pref && !strcmp(pref, "pq");
+            for (int k = 1; k <= 2 && !g_vk_sc_hdr; k++)
+                for (u32 i = 0, want = pq_first ? 3 - k : k; i < nf; i++)
                     if ((want == 1 && fs[i].format == VK_FORMAT_R16G16B16A16_SFLOAT &&
                          fs[i].colorSpace == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) ||
                         (want == 2 && fs[i].format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 &&

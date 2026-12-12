@@ -43,6 +43,7 @@ int vk_hdr_display_ok(void);
 int vk_hdr_display_ok(void) {
     int on = 0, peak = 0, sdr = 0;
     int known = backend_hdr_display(&on, &peak, &sdr);
+    if (getenv("SWR_TEST_HDR_OFF")) { known = 1; on = 0; } /* tests: as if Windows HDR were off for this display */
     static int last_on = -1, last_peak = -1, last_sdr = -1;
     g_disp_peak = peak;
     g_disp_sdr = sdr;
