@@ -15,8 +15,9 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   is on. The game's button icons show the buttons as remapped.
 - **Mod store**: Mods > GET MODS lets you browse, search and install Metroid Dread mods from GameBanana. Nothing is
   fetched until the store is opened.
-- **Free camera turns all the way round**: with the Free camera cheat on, L3 + right stick turns the camera in any
-  direction and ZR / ZL zoom in and out; turning the cheat off brings the normal camera back.
+- **Free camera turns all the way around** (Cheats): hold L3 and use the right stick to turn the camera around what it
+  looks at or tilt it; ZR moves it closer, ZL farther; turning the cheat off brings the game's camera back. Installs
+  rebuild their game code once.
 
 ### New
 
@@ -47,8 +48,6 @@ Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#1
 - **A folder flag for each kind of file**: `--saves-dir`, `--settings-dir`, `--cache-dir`, `--logs-dir`,
   `--game-dir`, `--runtime-dir`, `--user-dir` (also as `SWR_*_DIR` variables) and `--paths`. Nothing moves unless a
   flag or variable is set ([#130]).
-- **Free camera turns all the way around**: hold L3 and use the right stick to turn the camera around what it looks
-  at or tilt it; ZR moves it closer, ZL farther. Installs rebuild their game code once.
 
 ### Code mods
 Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as online co-op.
