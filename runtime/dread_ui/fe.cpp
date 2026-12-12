@@ -1798,8 +1798,9 @@ static void test_tick() {
     // SWR_FE_STORE_INSTALL="mod:file[:version],...": presses INSTALL on each once its contents are known, one after
     // another; each result into SWR_FE_RESULT ("store install ..."); then quits (SWR_STORE_API etc.: a local server)
     if (getenv("SWR_FE_STORE") || getenv("SWR_FE_STORE_INSTALL")) {
-        static bool opened; if (!opened && g_page != PG_SETUP && g_frame_no >= 5) { opened = true; go(PG_MODS); store_open(); g_store_view = 1; g_page_changed = true;
-            if (const char* sm = getenv("SWR_FE_STORE_MOD")) { g_store_sel = atoll(sm); store_details(g_store_sel); g_store_view = 2; } }
+        static bool opened, mod_open; if (!opened && g_page != PG_SETUP && g_frame_no >= 5) { opened = true; go(PG_MODS); store_open(); g_store_view = 1; g_page_changed = true; }
+        const char* sm = getenv("SWR_FE_STORE_MOD");   // once the list is in
+        if (opened && sm && !mod_open && store_state().stage == 2) { mod_open = true; g_store_sel = atoll(sm); store_details(g_store_sel); g_store_view = 2; g_page_changed = true; }
     }
     if (const char* si = getenv("SWR_FE_STORE_INSTALL")) {
         static std::vector<std::string> todo; static bool parsed; static int waiting = -1; static int asked_frame;
