@@ -88,6 +88,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 - **One window from the Play screen to the game**: no second window, no second switch to fullscreen, focus stays.
 - **OpenGL start**: loading the shader cache before the game starts is limited to 4 seconds (it took 22-45 s with
   AMD's OpenGL driver); the rest load when first used. The window title shows the progress.
+- **Video playback**: the colour conversion of each video picture costs 5-6x less CPU time (same pictures).
 - **Icon packs (Xbox / PlayStation buttons) now also work with the Portuguese (Brazil) translation** ([#41]): both
   replace the same font picture; the translation's now gets the pack's button glyphs.
 - **Shader preparation shows in the game picture**: "Preparing shaders" with a bar, on OpenGL and Native Vulkan, so a
