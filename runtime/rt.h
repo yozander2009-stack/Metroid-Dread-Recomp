@@ -53,6 +53,7 @@ int  plat_ww_collect(u8* base, u64 size, void (*cb)(u64));
 extern int g_ww_ok;
 int  plat_vm_commit(u8* p, u64 size);
 void plat_mem_report(char* buf, int n);   /* why the last commit was refused (error, free memory) */
+void* plat_lazy_zeroed(u64 size);         /* Windows: reserved zeroed block, committed in 64 KB steps on first access */
 void plat_vm_decommit(u8* p, u64 size);
 void* plat_dl_open(const char* path); void* plat_dl_sym(void* h, const char* name);
 int  plat_mkdir(const char* path);

@@ -994,7 +994,25 @@ static int load_code(void){
 static void build_dispatch(void){
   g_code_lo=g_mod->code_lo; g_code_hi=g_mod->code_hi;
   u64 n=(g_code_hi-g_code_lo)/4;
+#ifdef _WIN32
+  /* #136: the range runs from main to the SDK, through main's 1.6 GB of static pools and the empty gap: 3.7 GB of table,
+     which Windows counted in full against its commit limit (RAM + page file) though code fills ~1/30 of it. Reserved
+     instead; the parts that hold code (holes up to 16 MB of code filled) committed now, anything else on first touch */
+  { u64 bytes=(n?n:1)*sizeof(GuestFn), ng=(bytes+0xFFFF)>>16; u8* gm=calloc(ng,1);
+    g_disp=gm? plat_lazy_zeroed(bytes) : NULL;
+    if(g_disp){
+      for(u32 i=0;i<g_mod->nentries;i++){ u64 a=g_mod->entry_addr[i]; if(a>=g_code_lo && a<g_code_hi) gm[((a-g_code_lo)/4*sizeof(GuestFn))>>16]=1; }
+      u64 done=0;
+      for(u64 g=0; g<ng && g_disp; ){ if(!gm[g]){ g++; continue; }
+        u64 last=g; for(u64 e=g+1; e<ng && e-last<=512; e++) if(gm[e]) last=e;
+        u64 s=g<<16, z=(last+1)<<16; if(z>bytes) z=bytes;
+        if(plat_vm_commit((u8*)g_disp+s,z-s)) g_disp=NULL; else done+=z-s;
+        g=last+1; }
+      if(g_disp) LOG("code: dispatch table %.0f MB reserved, %.0f MB in use\n",(double)bytes/1048576.0,(double)done/1048576.0); }
+    free(gm); }
+#else
   g_disp=calloc(n?n:1,sizeof(GuestFn));
+#endif
   if(!g_disp){ char why[400]; plat_mem_report(why,sizeof why);   /* #136: memory refused at start: say so, don't crash */
     WARN("memory: no room for the code table (%.0f MB): %s\n",(double)(n*sizeof(GuestFn))/1048576.0,why);
     fatal("The game could not get the %.0f MB of memory it needs to start (%s).\n\nClose other programs and start the game again.",

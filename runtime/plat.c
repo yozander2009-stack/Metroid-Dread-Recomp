@@ -252,6 +252,19 @@ void plat_mem_report(char* b, int n){
     (unsigned long)err,e,(unsigned long long)(m.ullAvailPageFile>>20),(unsigned long long)(m.ullTotalPageFile>>20),
     (unsigned long long)(m.ullAvailPhys>>20),(unsigned long long)(m.ullTotalPhys>>20),job); }
 
+/* A zeroed block that only counts against the commit limit where it is touched (the dispatch table, #136): reserved,
+   then the first access to a 64 KB step commits it (zeros) and the access runs again. One such block per process */
+static u8 *g_lazy_lo, *g_lazy_hi;
+static LONG WINAPI veh_lazy(EXCEPTION_POINTERS* e){
+  if(e->ExceptionRecord->ExceptionCode==EXCEPTION_ACCESS_VIOLATION && e->ExceptionRecord->NumberParameters>=2){
+    u8* a=(u8*)e->ExceptionRecord->ExceptionInformation[1];
+    if(a>=g_lazy_lo && a<g_lazy_hi){ u8* s=g_lazy_lo+((size_t)(a-g_lazy_lo)&~(size_t)0xFFFF); u8* z=s+0x10000; if(z>g_lazy_hi) z=g_lazy_hi;
+      if(VirtualAlloc(s,(SIZE_T)(z-s),MEM_COMMIT,PAGE_READWRITE)) return EXCEPTION_CONTINUE_EXECUTION; } }
+  return EXCEPTION_CONTINUE_SEARCH; }
+void* plat_lazy_zeroed(u64 size){
+  u8* p=(u8*)VirtualAlloc(NULL,(SIZE_T)size,MEM_RESERVE,PAGE_READWRITE); if(!p){ g_vm_err=GetLastError(); return NULL; }
+  g_lazy_lo=p; g_lazy_hi=p+((size+0xFFF)&~(u64)0xFFF); AddVectoredExceptionHandler(1,veh_lazy); return p; }
+
 void plat_vm_decommit(u8* p, u64 size){ if(size) VirtualFree(p,size,MEM_DECOMMIT); }   /* size 0 at the base would decommit the whole reservation */
 void* plat_dl_open(const char* path){ return (void*)LoadLibraryA(path); }
 
