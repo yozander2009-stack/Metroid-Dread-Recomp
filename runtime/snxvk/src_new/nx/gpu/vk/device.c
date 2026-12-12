@@ -853,6 +853,52 @@ static int create_device(void) {
         }
         snx_vk_extensions_free(&eds);
     }
+    /* SWR: pipeline binaries of our own (pipeline.c pb_*): AMD's Windows driver keeps nothing of its compiles in a
+       VkPipelineCache, so every start compiled every pipeline again (LAS Recomp #509 / #540: 44-54 s each launch on an
+       RX 6700 XT, 3 s with stored binaries). On AMD's drivers where VK_KHR_pipeline_binary and maintenance5 are there.
+       SWR_VK_PIPELINE_BINARY=0 / 1 = off, or on with any driver that has them (tests) */
+    VkPhysicalDevicePipelineBinaryFeaturesKHR fpb = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_BINARY_FEATURES_KHR, .pNext = chain, .pipelineBinaries = VK_TRUE};
+    VkPhysicalDeviceMaintenance5FeaturesKHR fm5 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_5_FEATURES_KHR, .pNext = &fpb, .maintenance5 = VK_TRUE};
+    {
+        const char* pe = getenv("SWR_VK_PIPELINE_BINARY");
+        int want = pe && *pe ? *pe != '0'
+                             : p12.driverID == VK_DRIVER_ID_AMD_PROPRIETARY || p12.driverID == VK_DRIVER_ID_AMD_OPEN_SOURCE;
+        SnxVkExtensions pbe;
+        snx_vk_device_extensions(g_vk.phys, &pbe);
+        int have = snx_vk_extensions_has(&pbe, VK_KHR_PIPELINE_BINARY_EXTENSION_NAME) &&
+                   snx_vk_extensions_has(&pbe, VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
+        snx_vk_extensions_free(&pbe);
+        if (have) {
+            VkPhysicalDevicePipelineBinaryFeaturesKHR q = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_BINARY_FEATURES_KHR};
+            VkPhysicalDeviceMaintenance5FeaturesKHR q5 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_5_FEATURES_KHR,
+                                                          .pNext = &q};
+            VkPhysicalDeviceFeatures2 qf = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &q5};
+            vkGetPhysicalDeviceFeatures2(g_vk.phys, &qf);
+            VkPhysicalDevicePipelineBinaryPropertiesKHR pp = {
+                .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_BINARY_PROPERTIES_KHR};
+            VkPhysicalDeviceProperties2 qp = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &pp};
+            vkGetPhysicalDeviceProperties2(g_vk.phys, &qp);
+            have = q.pipelineBinaries && q5.maintenance5;
+            LOG("vulkan: pipeline binaries: feature %s, internal cache %u (control %u, prefers it %u, precompiled %u), "
+                "compressed %u -> %s\n",
+                have ? "yes" : "no", (u32)pp.pipelineBinaryInternalCache, (u32)pp.pipelineBinaryInternalCacheControl,
+                (u32)pp.pipelineBinaryPrefersInternalCache, (u32)pp.pipelineBinaryPrecompiledInternalCache,
+                (u32)pp.pipelineBinaryCompressedData,
+                have && want ? "kept by us (shader_cache/vk_binaries.bin)"
+                : pe && *pe  ? "pipeline cache only (SWR_VK_PIPELINE_BINARY=0)"
+                             : "pipeline cache only (not an AMD driver)");
+        }
+        g_vk.has_pbin = want && have;
+        if (g_vk.has_pbin) {
+            chain = &fm5;
+            ext[next++] = VK_KHR_MAINTENANCE_5_EXTENSION_NAME;
+            ext[next++] = VK_KHR_PIPELINE_BINARY_EXTENSION_NAME;
+            /* (#102) another device setup: its own SPIR-V mark, so AMD's shader caches keep it apart from builds without */
+            if (g_vk_spv_mark) g_vk_spv_mark += 0x10u;
+        }
+    }
     VkPhysicalDeviceFaultFeaturesEXT ffault = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT, .pNext = chain, .deviceFault = VK_TRUE};
     if (g_vk.has_fault) {

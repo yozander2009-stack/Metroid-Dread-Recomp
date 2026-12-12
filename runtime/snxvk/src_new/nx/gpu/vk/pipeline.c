@@ -38,6 +38,318 @@ static void pcache_note(void) {
     __atomic_store_n(&g_pcache_used, plat_ns(), __ATOMIC_RELAXED);
     __atomic_store_n(&g_pcache_dirty, 1, __ATOMIC_RELAXED);
 }
+
+/* ------------------------------------------------------------ SWR: pipeline binaries of our own
+   AMD's Windows driver keeps nothing of its compiles in a VkPipelineCache (LAS Recomp #509: every launch compiled all
+   pipelines again). Where g_vk.has_pbin (device.c: AMD's drivers with VK_KHR_pipeline_binary), a new pipeline is made
+   with its data captured, and its binaries go into shader_cache/vk_binaries.bin under the driver's key for its create
+   info (vkGetPipelineKeyKHR, which covers the shaders and all state); a later start makes it from them. The file
+   holds the driver's global key: another driver or compiler drops it. An entry the driver refuses is forgotten and
+   the pipeline compiled (and stored) again. Other drivers: the VkPipelineCache only, as before.
+   File: PbHead, then per pipeline u32 key size, key[32], u32 body bytes, body = u32 binaries, then per binary u32 key
+   size, key[32], u32 data bytes, data (padded to 4) */
+#define PB_MAGIC 0x314E494250525753ull /* "SWRPBIN1" */
+#define PB_KEY VK_MAX_PIPELINE_BINARY_KEY_SIZE_KHR
+typedef struct {
+    u64 magic, tag;
+    u32 n, reserved;
+} PbHead;
+typedef struct {
+    u32 ksize;
+    u8 key[PB_KEY];
+    size_t off;
+    u32 len, bad;
+} PbEnt;
+static struct {
+    PMutex lock;
+    u8* data; /* the entries' bodies */
+    size_t len, cap;
+    PbEnt* ent;
+    u32 n, cap_e;
+    u64 tag;
+    int dirty;
+    char path[1220], tmp[1260];
+    u32 loaded, stored, failed, said;
+} g_pb = {.lock = PMUTEX_INIT};
+
+static int pb_find(const u8* key, u32 ksize) { /* under g_pb.lock */
+    for (u32 i = 0; i < g_pb.n; i++)
+        if (g_pb.ent[i].ksize == ksize && !memcmp(g_pb.ent[i].key, key, ksize)) return (int)i;
+    return -1;
+}
+static int pb_add(const u8* key, u32 ksize, const u8* body, u32 len) { /* under g_pb.lock */
+    if (g_pb.n == g_pb.cap_e) {
+        u32 c = g_pb.cap_e ? g_pb.cap_e * 2 : 256;
+        PbEnt* e = realloc(g_pb.ent, (size_t)c * sizeof *e);
+        if (!e) return 0;
+        g_pb.ent = e;
+        g_pb.cap_e = c;
+    }
+    if (g_pb.len + len > g_pb.cap) {
+        size_t c = g_pb.cap ? g_pb.cap : (size_t)4 << 20;
+        while (c < g_pb.len + len) c *= 2;
+        u8* d = realloc(g_pb.data, c);
+        if (!d) return 0;
+        g_pb.data = d;
+        g_pb.cap = c;
+    }
+    PbEnt* e = &g_pb.ent[g_pb.n++];
+    memset(e, 0, sizeof *e);
+    e->ksize = ksize;
+    memcpy(e->key, key, ksize);
+    e->off = g_pb.len;
+    e->len = len;
+    memcpy(g_pb.data + g_pb.len, body, len);
+    g_pb.len += len;
+    return 1;
+}
+/* the file of earlier runs, when it was made with this driver (its global key) */
+static void pb_init(const char* dir, u32 pid) {
+    if (!g_vk.has_pbin) return;
+    snprintf(g_pb.path, sizeof g_pb.path, "%s/vk_binaries.bin", dir);
+    snx_path_native(g_pb.path);
+    snprintf(g_pb.tmp, sizeof g_pb.tmp, "%s.%u.tmp", g_pb.path, pid);
+    VkPipelineBinaryKeyKHR gk = {.sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_KEY_KHR};
+    if (vkGetPipelineKeyKHR(g_vk.dev, NULL, &gk) != VK_SUCCESS || gk.keySize > PB_KEY) {
+        LOG("vulkan: pipeline binaries: no global key from the driver; pipeline cache only\n");
+        g_vk.has_pbin = 0;
+        return;
+    }
+    g_pb.tag = vk_hash(gk.key, gk.keySize) ^ ((u64)g_vk.props.driverVersion << 32) ^ g_vk.props.deviceID;
+    PFileMap m;
+    u32 n = 0, kept = 0;
+    if (!plat_file_map(&m, g_pb.path) && m.data) {
+        const u8* p = m.data;
+        const u8* end = p + m.size;
+        PbHead h;
+        if (m.size >= sizeof h) memcpy(&h, p, sizeof h);
+        if (m.size >= sizeof h && h.magic == PB_MAGIC && h.tag == g_pb.tag) {
+            p += sizeof h;
+            n = h.n;
+            for (u32 i = 0; i < n && (size_t)(end - p) >= 8 + PB_KEY; i++) {
+                u32 ksize, len;
+                memcpy(&ksize, p, 4);
+                memcpy(&len, p + 4 + PB_KEY, 4);
+                const u8* body = p + 8 + PB_KEY;
+                if (ksize > PB_KEY || (size_t)(end - body) < len) break;
+                if (!pb_add(p + 4, ksize, body, len)) break;
+                kept++;
+                p = body + len;
+            }
+        }
+        plat_file_unmap(&m);
+    }
+    LOG("vulkan: pipeline binaries: %u of earlier runs loaded (%zu KB)\n", kept, g_pb.len >> 10);
+}
+/* the pipeline gi describes, made from stored binaries; VK_NULL_HANDLE when the driver refuses them */
+static VkPipeline pb_from(VkGraphicsPipelineCreateInfo* gi, const u8* body, u32 len) {
+    u32 nb = 0, ok = 1;
+    if (len < 4) return VK_NULL_HANDLE;
+    memcpy(&nb, body, 4);
+    if (!nb || nb > 64) return VK_NULL_HANDLE;
+    VkPipelineBinaryKeyKHR keys[64];
+    VkPipelineBinaryDataKHR data[64];
+    VkPipelineBinaryKHR h[64] = {0};
+    const u8* p = body + 4;
+    const u8* end = body + len;
+    for (u32 i = 0; i < nb && ok; i++) {
+        u32 ksize, dsize;
+        if ((size_t)(end - p) < 8 + PB_KEY) {
+            ok = 0;
+            break;
+        }
+        memcpy(&ksize, p, 4);
+        memcpy(&dsize, p + 4 + PB_KEY, 4);
+        if (ksize > PB_KEY || (size_t)(end - (p + 8 + PB_KEY)) < dsize) {
+            ok = 0;
+            break;
+        }
+        keys[i] = (VkPipelineBinaryKeyKHR){.sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_KEY_KHR, .keySize = ksize};
+        memcpy(keys[i].key, p + 4, ksize);
+        data[i] = (VkPipelineBinaryDataKHR){.dataSize = dsize, .pData = (void*)(p + 8 + PB_KEY)};
+        p += 8 + PB_KEY + ((dsize + 3u) & ~3u);
+    }
+    if (!ok) return VK_NULL_HANDLE;
+    VkPipelineBinaryKeysAndDataKHR kd = {.binaryCount = nb, .pPipelineBinaryKeys = keys, .pPipelineBinaryData = data};
+    VkPipelineBinaryCreateInfoKHR bci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_CREATE_INFO_KHR,
+                                         .pKeysAndDataInfo = &kd};
+    VkPipelineBinaryHandlesInfoKHR hi = {.sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_HANDLES_INFO_KHR,
+                                         .pipelineBinaryCount = nb,
+                                         .pPipelineBinaries = h};
+    VkPipeline pipe = VK_NULL_HANDLE;
+    if (vkCreatePipelineBinariesKHR(g_vk.dev, &bci, NULL, &hi) == VK_SUCCESS) {
+        VkPipelineBinaryInfoKHR bi = {.sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_INFO_KHR,
+                                      .pNext = gi->pNext,
+                                      .binaryCount = nb,
+                                      .pPipelineBinaries = h};
+        const void* old = gi->pNext;
+        gi->pNext = &bi;
+        /* (a pipeline made from binaries takes no pipeline cache) */
+        if (vkCreateGraphicsPipelines(g_vk.dev, VK_NULL_HANDLE, 1, gi, NULL, &pipe) != VK_SUCCESS) pipe = VK_NULL_HANDLE;
+        gi->pNext = old;
+    }
+    for (u32 i = 0; i < nb; i++)
+        if (h[i]) vkDestroyPipelineBinaryKHR(g_vk.dev, h[i], NULL);
+    return pipe;
+}
+/* p's captured binaries, kept under key; its captured data released either way */
+static void pb_store(VkPipeline p, const VkPipelineBinaryKeyKHR* key) {
+    VkPipelineBinaryCreateInfoKHR bci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_CREATE_INFO_KHR, .pipeline = p};
+    VkPipelineBinaryHandlesInfoKHR hi = {.sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_HANDLES_INFO_KHR};
+    VkPipelineBinaryKHR h[64] = {0};
+    u8* body = NULL;
+    size_t len = 4, cap = 0;
+    int ok = vkCreatePipelineBinariesKHR(g_vk.dev, &bci, NULL, &hi) == VK_SUCCESS && hi.pipelineBinaryCount &&
+             hi.pipelineBinaryCount <= 64;
+    u32 nb = ok ? hi.pipelineBinaryCount : 0;
+    if (ok) {
+        hi.pPipelineBinaries = h;
+        ok = vkCreatePipelineBinariesKHR(g_vk.dev, &bci, NULL, &hi) == VK_SUCCESS;
+    }
+    for (u32 i = 0; i < nb && ok; i++) {
+        VkPipelineBinaryDataInfoKHR di = {.sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_DATA_INFO_KHR, .pipelineBinary = h[i]};
+        VkPipelineBinaryKeyKHR bk = {.sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_KEY_KHR};
+        size_t sz = 0;
+        if (!h[i] || vkGetPipelineBinaryDataKHR(g_vk.dev, &di, &bk, &sz, NULL) != VK_SUCCESS || !sz || sz > 0x7fffffffu ||
+            bk.keySize > PB_KEY) {
+            ok = 0;
+            break;
+        }
+        size_t need = len + 8 + PB_KEY + ((sz + 3) & ~(size_t)3);
+        if (need > cap) {
+            size_t c = cap ? cap : 65536;
+            while (c < need) c *= 2;
+            u8* b = realloc(body, c);
+            if (!b) {
+                ok = 0;
+                break;
+            }
+            body = b;
+            cap = c;
+        }
+        u8* at = body + len;
+        u32 ks = bk.keySize, ds = (u32)sz;
+        memset(at, 0, need - len);
+        memcpy(at, &ks, 4);
+        memcpy(at + 4, bk.key, ks);
+        memcpy(at + 4 + PB_KEY, &ds, 4);
+        if (vkGetPipelineBinaryDataKHR(g_vk.dev, &di, &bk, &sz, at + 8 + PB_KEY) != VK_SUCCESS || sz != ds) {
+            ok = 0;
+            break;
+        }
+        len = need;
+    }
+    for (u32 i = 0; i < nb; i++)
+        if (h[i]) vkDestroyPipelineBinaryKHR(g_vk.dev, h[i], NULL);
+    VkReleaseCapturedPipelineDataInfoKHR rel = {.sType = VK_STRUCTURE_TYPE_RELEASE_CAPTURED_PIPELINE_DATA_INFO_KHR,
+                                                .pipeline = p};
+    vkReleaseCapturedPipelineDataKHR(g_vk.dev, &rel, NULL);
+    if (ok && body && len <= 0x7fffffffu) {
+        memcpy(body, &nb, 4);
+        pm_lock(&g_pb.lock);
+        if (pb_find(key->key, key->keySize) < 0 && pb_add(key->key, key->keySize, body, (u32)len)) {
+            g_pb.dirty = 1;
+            g_pb.stored++;
+        }
+        pm_unlock(&g_pb.lock);
+        pcache_note();
+    }
+    free(body);
+}
+/* the pipeline gi describes: from stored binaries when there are some, else compiled (and stored where binaries are
+   on). *hit: it came from stored binaries */
+static VkPipeline pb_create(VkGraphicsPipelineCreateInfo* gi, VkPipelineCache cache, int* hit) {
+    VkPipeline p = VK_NULL_HANDLE;
+    *hit = 0;
+    VkPipelineBinaryKeyKHR key = {.sType = VK_STRUCTURE_TYPE_PIPELINE_BINARY_KEY_KHR};
+    VkPipelineCreateInfoKHR pci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CREATE_INFO_KHR, .pNext = gi};
+    if (!g_vk.has_pbin || vkGetPipelineKeyKHR(g_vk.dev, &pci, &key) != VK_SUCCESS || !key.keySize ||
+        key.keySize > PB_KEY) {
+        VK_OK(vkCreateGraphicsPipelines(g_vk.dev, cache, 1, gi, NULL, &p));
+        return p;
+    }
+    u8* body = NULL;
+    u32 len = 0;
+    pm_lock(&g_pb.lock);
+    int at = pb_find(key.key, key.keySize);
+    if (at >= 0 && !g_pb.ent[at].bad && (body = malloc(g_pb.ent[at].len)) != NULL) {
+        len = g_pb.ent[at].len;
+        memcpy(body, g_pb.data + g_pb.ent[at].off, len);
+    }
+    pm_unlock(&g_pb.lock);
+    if (body) {
+        p = pb_from(gi, body, len);
+        free(body);
+        pm_lock(&g_pb.lock);
+        if (p)
+            g_pb.loaded++;
+        else {
+            g_pb.failed++;
+            at = pb_find(key.key, key.keySize);
+            if (at >= 0) { /* forgotten: the file is written without it, and the pipeline is stored again below */
+                g_pb.ent[at].bad = 1;
+                g_pb.ent[at].ksize = 0;
+                g_pb.dirty = 1;
+            }
+        }
+        pm_unlock(&g_pb.lock);
+        if (p) {
+            *hit = 1;
+            return p;
+        }
+    }
+    /* compiled, its data captured to be stored. The flags move to the flags2 struct, which then replaces them */
+    VkPipelineCreateFlags2CreateInfoKHR f2 = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO_KHR,
+                                              .pNext = gi->pNext,
+                                              .flags = (VkPipelineCreateFlags2KHR)gi->flags |
+                                                       VK_PIPELINE_CREATE_2_CAPTURE_DATA_BIT_KHR};
+    const void* old = gi->pNext;
+    gi->pNext = &f2;
+    VkResult r = vkCreateGraphicsPipelines(g_vk.dev, cache, 1, gi, NULL, &p);
+    gi->pNext = old;
+    if (r == VK_SUCCESS && p) {
+        pb_store(p, &key);
+        return p;
+    }
+    if (p) vkDestroyPipeline(g_vk.dev, p, NULL);
+    p = VK_NULL_HANDLE;
+    VK_OK(vkCreateGraphicsPipelines(g_vk.dev, cache, 1, gi, NULL, &p)); /* as without binaries */
+    return p;
+}
+/* the binaries file written whole when it changed (vk_pipeline_save), and the counts logged */
+static void pb_save(void) {
+    if (!g_vk.has_pbin) return;
+    pm_lock(&g_pb.lock);
+    if (g_pb.loaded + g_pb.stored + g_pb.failed != g_pb.said) {
+        g_pb.said = g_pb.loaded + g_pb.stored + g_pb.failed;
+        LOG("vulkan: pipeline binaries: %u pipelines made from stored ones, %u stored, %u refused by the driver "
+            "(compiled again)\n",
+            g_pb.loaded, g_pb.stored, g_pb.failed);
+    }
+    if (g_pb.dirty) {
+        FILE* f = fopen(g_pb.tmp, "wb");
+        int ok = f != NULL;
+        u32 n = 0;
+        for (u32 i = 0; i < g_pb.n; i++) n += !g_pb.ent[i].bad;
+        PbHead h = {PB_MAGIC, g_pb.tag, n, 0};
+        if (ok) ok = fwrite(&h, sizeof h, 1, f) == 1;
+        for (u32 i = 0; i < g_pb.n && ok; i++) {
+            const PbEnt* e = &g_pb.ent[i];
+            if (e->bad) continue;
+            u8 key[PB_KEY] = {0};
+            memcpy(key, e->key, e->ksize);
+            ok = fwrite(&e->ksize, 4, 1, f) == 1 && fwrite(key, PB_KEY, 1, f) == 1 && fwrite(&e->len, 4, 1, f) == 1 &&
+                 fwrite(g_pb.data + e->off, 1, e->len, f) == e->len;
+        }
+        if (f && fclose(f)) ok = 0;
+        if (ok) {
+            plat_replace_file(g_pb.tmp, g_pb.path);
+            g_pb.dirty = 0;
+        } else if (f)
+            remove(g_pb.tmp);
+    }
+    pm_unlock(&g_pb.lock);
+}
 #if defined(SNX_TRACY)
 /* the stages' names, for the shader translate zone's text */
 static const char* const vk_tracy_stage[6] = {"vert", "tess ctrl", "tess eval", "geom", "frag", "comp"};
@@ -345,6 +657,7 @@ void vk_pipeline_init(void) {
         VK_OK(vkCreatePipelineCache(g_vk.dev, &ci, NULL, &g_pcache));
     }
     if (ci.initialDataSize) LOG("vulkan: pipeline cache loaded (%zu KB)\n", ci.initialDataSize >> 10);
+    pb_init(g_cache_dir, pf_pid()); /* SWR: pipeline binaries of earlier runs (AMD's drivers) */
     plat_file_unmap(&data); /* the cache copied it, and a mapped file can't be replaced on Windows */
     /* how shaders get the console's FP32 flush to zero, settled before the reading thread translates any */
     if (g_vk_flush_denorm)
@@ -956,8 +1269,9 @@ static VkPipeline pipe_create(const Pipe* e) {
                                        .pDynamicState = &dy,
                                        .layout = e->layout};
     VkPipeline p = VK_NULL_HANDLE;
-    VK_OK(vkCreateGraphicsPipelines(g_vk.dev, g_pcache, 1, &gi, NULL, &p));
-    if (made.flags & VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT)
+    int stored_hit; /* SWR: made from stored pipeline binaries (pb_create) */
+    p = pb_create(&gi, g_pcache, &stored_hit);
+    if (stored_hit || (made.flags & VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT))
         __atomic_add_fetch(e->prewarm ? &g_pf.hits : &g_pipe_hits, 1, __ATOMIC_RELAXED);
     return p;
 }
@@ -1286,6 +1600,7 @@ void vk_pipeline_save(int at_exit) {
         }
     }
     free(d);
+    pb_save(); /* SWR: pipeline binaries (AMD's drivers) */
     pm_unlock(&g_psave);
 }
 
@@ -1565,7 +1880,8 @@ static void pf_key(char* out, size_t n, size_t* guest) {
                                  4 = helper lanes follow their quad in the flow loop (#127) */,
                   (u32)g_shader_helper_loop_cap, (u32)g_shader_quad,
                   (u32)g_shader_maximal_reconvergence + 2u * (u32)g_shader_helper_follow,
-                  g_shader_gather_bias /* SWR: TLD4 coordinate bias (device.c) */};
+                  g_shader_gather_bias /* SWR: TLD4 coordinate bias (device.c) */,
+                  (u32)g_vk.has_pbin /* SWR: maintenance5 + pipeline binaries on (device.c) */};
     /* a tree with changes builds under one commit name: the runtime's own bytes tell those builds apart. Not its
        modification time, which a copy of the same runtime (each game has one) changes */
     if (len >= 6 && !strcmp(commit + len - 6, "-dirty")) {
