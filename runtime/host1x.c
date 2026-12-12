@@ -298,7 +298,8 @@ static void vic_rgba_avx2(const u8*Y,const u8*UV,u8*out,u32 w,int rgb_order){
 }
 #endif
 /* SWR: the AVX2 conversion is the scalar one's integer arithmetic 8 pixels at a time: the same bytes (MEASURED 2026-12-11 offline,
-   work-profiler\video-20261211\mkvictest.py: all 2^24 YUV values, widths 1-1300, both orders), so it is on whenever the CPU has
+   work-profiler\video-20261211\mkvictest.py: all 2^24 YUV values, widths 1-1300, both orders; in game 1,267 / 1,284 pictures
+   identical on PC / Deck). A 1280x720 picture: 3.0-3.6 -> 0.5 ms on a Zen 5 PC, 9.4 -> 1.9 ms on the Deck. So it is on whenever the CPU has
    AVX2 (the old ini key video_avx2 is ignored). SWR_NO_VIC_AVX2=1 = scalar (tests) */
 static void vic_rgba_row(const u8*Y,const u8*UV,u8*out,u32 w,int rgb_order){
 #ifdef SWR_VIC_HAS_AVX2
