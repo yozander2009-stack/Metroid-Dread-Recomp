@@ -30,7 +30,7 @@ layout(push_constant) uniform PC {
     float sharp;          // SWR: sharpening 0 off .. 1 (contrast-adaptive, like AMD CAS)
     float pf, pb, pk, pd; // SWR: the picture step (runtime gpu_gl.c swr_pic, PIC_GLSL); read with SWR_PICTURE only
     float ua, ub, uc, ud; // SWR HDR: UI layer coordinates = (ua, ub) + gl_FragCoord.xy * (uc, ud)
-    float um;             // 1: the UI layer is valid; 0: no UI layer known, expansion everywhere (the old behaviour)
+    float um;             // 1: the UI layer is valid; 0: none (then ux says how much the whole picture is expanded)
     float ux;             // expansion amount 0..1 (0 while our in-game menu is open)
 } pc;
 layout(location = 0) out vec4 o;
@@ -163,7 +163,8 @@ void main() {
     float scene = 1.0;
     if (pc.um > 0.5) {
         vec2 u = vec2(pc.ua, pc.ub) + gl_FragCoord.xy * vec2(pc.uc, pc.ud);
-        scene = all(greaterThanEqual(u, vec2(0.0))) && all(lessThanEqual(u, vec2(1.0))) ? 1.0 - texture(uil, u).a : 0.0;
+        // a HUD pixel a third covered already counts as HUD: its soft edges never pass paper white
+        scene = all(greaterThanEqual(u, vec2(0.0))) && all(lessThanEqual(u, vec2(1.0))) ? 1.0 - smoothstep(0.0, 0.35, texture(uil, u).a) : 0.0;
     }
     // expansion on the brightest channel: f(y) = y below the knee, then y + (r-1)((y-k)/(1-k))^2, so f(k) = k with a
     // matching slope and f(1) = r = peak/paper; monotonic for r >= 1
