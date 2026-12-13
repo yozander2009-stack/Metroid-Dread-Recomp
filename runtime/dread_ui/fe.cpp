@@ -1395,6 +1395,21 @@ static void page_store_mod() {
     if (!m.license.empty()) { section("LICENCE"); help_text(m.license.c_str()); }
 }
 
+// The Randovania section: its import result stays under the buttons (a long message; a flash goes by too fast)
+#define RANDOVANIA_GUIDE_URL "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/blob/main/docs/RANDOVANIA.md"
+static std::string g_rando_msg; static bool g_rando_msg_err;
+static void seed_import_done(bool ok, const std::string& err) {
+    const std::string& s = randovania_last_import();
+    if (!ok) { g_rando_msg = T(err); g_rando_msg_err = true; flash(err); return; }
+    g_rando_msg = fmt(T("Seed \"%s\" is installed and turned on. Press PLAY and start a new file: the seed has its own save files."), s.c_str());
+    g_rando_msg_err = false; flash(g_rando_msg);
+}
+static bool seed_import(bool zip, const std::string& path, std::string* err) {   // the Randovania buttons: seeds only
+    randovania_seeds_only(true);
+    bool ok = zip ? mod_import_zip(path, err) : mod_import_folder(path, path.substr(path.find_last_of("\\/") + 1), err);
+    randovania_seeds_only(false);
+    return ok;
+}
 static void page_mods() {
     if (g_store_view == 1) { store_open(); page_store_list(); return; }
     if (g_store_view == 2) { page_store_mod(); return; }
@@ -1405,16 +1420,31 @@ static void page_mods() {
     section("GET MODS");
     if (row_button("##store", "Browse Metroid Dread mods on GameBanana", "BROWSE", true)) { g_store_local_stale = true; store_open(); store_leave(1); }
     help_text("Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it.");
-    {   // Randovania: one seed at a time, applied when the game starts; each seed plays on its own saves (svc_fs.c)
+    {   // Randovania: one seed at a time, applied when the game starts; each seed plays on its own saves (svc_fs.c).
+        // Always shown, so a player who has no seed yet finds where one goes and what Randovania needs (docs/RANDOVANIA.md)
         std::vector<std::string> items{"Off"}; std::vector<int> at{-1}; int idx = 0;
         for (int i = 0; i < (int)g_mods.size(); i++) if (mod_is_seed(g_mods[i].name)) {
             items.push_back(g_mods[i].name); at.push_back(i); if (g_mods[i].enabled && !idx) idx = (int)at.size() - 1; }
+        section("RANDOVANIA");
         if (items.size() > 1) {
-            section("RANDOVANIA");
-            if (row_choice("##rando", "Seed", &idx, items)) { for (int k = 1; k < (int)at.size(); k++) g_mods[at[k]].enabled = k == idx; mods_write(g_mods); }
+            if (row_choice("##rando", "Seed", &idx, items)) { for (int k = 1; k < (int)at.size(); k++) g_mods[at[k]].enabled = k == idx; mods_write(g_mods); g_rando_msg.clear(); }
             help_text("One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. "
-                      "Each seed keeps its own save files, apart from the normal game's.");
+                      "Each seed keeps its own save files, apart from the normal game's. Off = the normal game.");
         }
+        std::string err;
+        if (row_button("##raddf", "Add a seed: the folder you exported it to", "CHOOSE", items.size() == 1)) {
+            std::string d = pick_folder(g_hwnd, T("Choose the folder Randovania exported the seed to"));
+            if (!d.empty()) { bool ok = seed_import(false, d, &err); g_mods = mods_list(); seed_import_done(ok, err); } }
+        if (row_button("##raddz", "Add a seed from a .zip of that folder", "CHOOSE")) {
+            std::string z = pick_file(g_hwnd, T("Choose a Randovania seed (.zip)"), L"Zip archive", L"*.zip");
+            if (!z.empty()) { bool ok = seed_import(true, z, &err); g_mods = mods_list(); seed_import_done(ok, err); } }
+        if (!g_rando_msg.empty()) { if (g_rando_msg_err) warn_text(g_rando_msg.c_str()); else help_text(g_rando_msg.c_str()); }
+        const std::string romfs = join(P.data, "romfs");
+        if (row_button("##rromfs", "Randovania's Input Path: your RomFS folder", "COPY")) {
+            ImGui::SetClipboardText(romfs.c_str()); flash("RomFS path copied: paste it into Randovania's Input Path"); }
+        help_text(fmt(T("Make a seed in Randovania (Metroid Dread), then Export Game: Input Path = %s, target Ryujinx or Atmosphere, "
+                        "the Custom Path tab, and a new, empty folder. Add that folder here. Randovania only reads your RomFS."), romfs.c_str()).c_str());
+        if (row_button("##rguide", "Step-by-step guide and troubleshooting", "OPEN")) open_url(RANDOVANIA_GUIDE_URL);
     }
     section("INSTALLED");
     if (g_mods.empty()) row_text("Mods", "None installed yet.", C_DIM);
@@ -1426,6 +1456,7 @@ static void page_mods() {
         if (m.name == PT_PACK_NAME) { row_text(m.name.c_str(), "Portuguese text: applies with Display > Language > Portuguese", C_DIM); continue; }
         const ModInfo& mi = info_of(m.name);
         std::string label = mi.manifest ? fmt("%s %s   (%s)", mi.title.c_str(), mi.version.c_str(), m.name.c_str())
+                          : mod_is_seed(m.name) ? fmt(T("%s   (Randovania seed)"), m.name.c_str())
                                         : fmt(T("%s   (%d files, %.1f MB)"), m.name.c_str(), m.files, m.bytes / 1048576.0);
         if (row_bool(fmt("##mod%d", i).c_str(), label.c_str(), &en)) { m.enabled = en; ch = true;
             if (en && mod_is_seed(m.name)) for (int k = 0; k < (int)g_mods.size(); k++) if (k != i && mod_is_seed(g_mods[k].name)) g_mods[k].enabled = false; }
@@ -1444,9 +1475,11 @@ static void page_mods() {
     section("ADD");
     std::string err;
     if (row_button("##az", "Add a .zip", "CHOOSE")) { std::string z = pick_file(g_hwnd, T("Choose a mod or texture pack (.zip)"), L"Zip archive", L"*.zip");
-        if (!z.empty()) { flash("Extracting..."); if (mod_import_zip(z, &err)) flash("Mod installed"); else flash(err); g_mods = mods_list(); } }
+        if (!z.empty()) { bool ok = mod_import_zip(z, &err); g_mods = mods_list();
+            if (!ok) flash(err); else if (randovania_last_import().empty()) flash("Mod installed"); else seed_import_done(true, err); } }
     if (row_button("##af", "Add a folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, T("Choose a mod folder (with romfs or mod.json inside)"));
-        if (!d.empty()) { std::string n = d.substr(d.find_last_of("\\/") + 1); if (mod_import_folder(d, n, &err)) flash("Mod installed"); else flash(err); g_mods = mods_list(); } }
+        if (!d.empty()) { bool ok = mod_import_folder(d, d.substr(d.find_last_of("\\/") + 1), &err); g_mods = mods_list();
+            if (!ok) flash(err); else if (randovania_last_import().empty()) flash("Mod installed"); else seed_import_done(true, err); } }
     if (row_button("##om", "Open the mods folder", "OPEN")) { make_dirs(mods_dir()); open_in_explorer(mods_dir()); }
     help_text("A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised.");
 }
@@ -1842,11 +1875,13 @@ static void test_tick() {
     if (getenv("SWR_FE_MOD_IMPORT") && g_frame_no == 30) {   // Mods page ADD: a folder (named as the button names it) or a
         // .zip, writes the result and each mod (name, on/off, seed), quits
         std::string p = getenv("SWR_FE_MOD_IMPORT"), err; bool ok;
-        if (p.size() > 4 && (p.compare(p.size() - 4, 4, ".zip") == 0 || p.compare(p.size() - 4, 4, ".ZIP") == 0)) ok = mod_import_zip(p, &err);
-        else ok = mod_import_folder(p, p.substr(p.find_last_of("\\/") + 1), &err);
+        // SWR_FE_SEED_ONLY=1: as the RANDOVANIA section's buttons do (seeds only, their message)
+        bool zip = p.size() > 4 && (p.compare(p.size() - 4, 4, ".zip") == 0 || p.compare(p.size() - 4, 4, ".ZIP") == 0);
+        if (getenv("SWR_FE_SEED_ONLY")) { ok = seed_import(zip, p, &err); seed_import_done(ok, err); }
+        else ok = zip ? mod_import_zip(p, &err) : mod_import_folder(p, p.substr(p.find_last_of("\\/") + 1), &err);
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
         if (f) {
-            fprintf(f, "mod_import ok=%d err=%s\n", ok, err.c_str());
+            fprintf(f, "mod_import ok=%d err=%s seed=%s msg=%s\n", ok, err.c_str(), randovania_last_import().c_str(), g_rando_msg.c_str());
             for (auto& m : mods_list()) fprintf(f, "mod %s on=%d seed=%d\n", m.name.c_str(), m.enabled, mod_is_seed(m.name));
             fclose(f);
         }
@@ -1867,12 +1902,6 @@ static void test_tick() {
         int i = atoi(getenv("SWR_FE_ICON_GET")); std::string err; bool ok = i >= 0 && i < 3 && icon_pack_get(i, &err);
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
         if (f) { fprintf(f, "icon_get %d ok=%d err=%s installed=%d%d%d\n", i, ok, err.c_str(), icon_pack_installed(0), icon_pack_installed(1), icon_pack_installed(2)); fclose(f); }
-        g_quit = true;
-    }
-    if (getenv("SWR_FE_MOD_IMPORT") && g_frame_no == 30) {   // MODS > Add a .zip with that zip; writes the result and the mods' order, quits
-        std::string err; bool ok = mod_import_zip(getenv("SWR_FE_MOD_IMPORT"), &err);
-        const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
-        if (f) { fprintf(f, "mod_import ok=%d err=%s mods=", ok, err.c_str()); for (auto& m : mods_list()) fprintf(f, "%s%s,", m.enabled ? "" : "-", m.name.c_str()); fprintf(f, "\n"); fclose(f); }
         g_quit = true;
     }
     if ((getenv("SWR_FE_CHEAT_IMPORT") || getenv("SWR_FE_CHEAT_ON")) && g_frame_no == 30) {   // Cheats page: imports a file or folder as

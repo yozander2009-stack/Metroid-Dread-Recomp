@@ -16,7 +16,7 @@ msgstr "繁体中文"
 msgid "Confirm"
 msgstr "确认"
 
-#: ui.cpp:218 fe.cpp:1629
+#: ui.cpp:218 fe.cpp:1662
 msgid "Back"
 msgstr "返回"
 
@@ -204,7 +204,7 @@ msgstr "渲染器"
 msgid "Vulkan output"
 msgstr "Vulkan 输出"
 
-#: ui.cpp:922 fe.cpp:630 fe.cpp:1994
+#: ui.cpp:922 fe.cpp:630 fe.cpp:2023
 msgid "Native Vulkan"
 msgstr "原生 Vulkan"
 
@@ -868,7 +868,7 @@ msgstr "游戏直接从你最后保存的文件开始，不经过标题画面和
 msgid "fan translation"
 msgstr "粉丝翻译"
 
-#: fe.cpp:72 fe.cpp:1524
+#: fe.cpp:72 fe.cpp:1557
 msgid "SETUP"
 msgstr "安装"
 
@@ -904,11 +904,11 @@ msgstr "模组"
 msgid "CHEATS"
 msgstr "金手指"
 
-#: fe.cpp:72 fe.cpp:1484
+#: fe.cpp:72 fe.cpp:1517
 msgid "ADVANCED"
 msgstr "高级"
 
-#: fe.cpp:72 fe.cpp:1528
+#: fe.cpp:72 fe.cpp:1561
 msgid "CREDITS"
 msgstr "制作人员"
 
@@ -1248,7 +1248,7 @@ msgstr "更改  ▸"
 msgid "BEST SETTINGS FOR THIS PC"
 msgstr "适合这台电脑的最佳设置"
 
-#: fe.cpp:649 fe.cpp:1488
+#: fe.cpp:649 fe.cpp:1521
 msgid "Detected"
 msgstr "检测到"
 
@@ -1312,7 +1312,7 @@ msgstr "打开存档文件夹"
 msgid "Add Metroid Dread to Steam as a non-Steam game"
 msgstr "将《密特罗德 生存恐惧》作为非 Steam 游戏添加到 Steam"
 
-#: fe.cpp:662 fe.cpp:875 fe.cpp:1444
+#: fe.cpp:662 fe.cpp:875 fe.cpp:1475
 msgid "ADD"
 msgstr "添加"
 
@@ -1420,7 +1420,7 @@ msgstr "添加下载的 .zip"
 msgid "Choose the translation (.zip)"
 msgstr "选择翻译（.zip）"
 
-#: fe.cpp:713 fe.cpp:1446
+#: fe.cpp:713 fe.cpp:1439 fe.cpp:1477
 msgid "Zip archive"
 msgstr "Zip 压缩包"
 
@@ -1744,7 +1744,7 @@ msgstr "选项"
 msgid "Create"
 msgstr "创建"
 
-#: fe.cpp:932 fe.cpp:1665 fe.cpp:2059
+#: fe.cpp:932 fe.cpp:1698 fe.cpp:2088
 msgid "Not changed"
 msgstr "未更改"
 
@@ -1776,7 +1776,7 @@ msgstr "鼠标按键 4（后退）"
 msgid "Mouse button 5 (forward)"
 msgstr "鼠标按键 5（前进）"
 
-#: fe.cpp:967 fe.cpp:1643 fe.cpp:1726
+#: fe.cpp:967 fe.cpp:1676 fe.cpp:1759
 msgid "Space"
 msgstr "空格"
 
@@ -1804,7 +1804,7 @@ msgstr "上方向键"
 msgid "Down arrow"
 msgstr "下方向键"
 
-#: fe.cpp:969 fe.cpp:1643 fe.cpp:1726
+#: fe.cpp:969 fe.cpp:1676 fe.cpp:1759
 msgid "Shift"
 msgstr "Shift"
 
@@ -1996,7 +1996,7 @@ msgstr "手柄按键已恢复默认"
 msgid "Match Xbox face letters (A bottom, B right)"
 msgstr "按 Xbox 面键字母排列（A 在下，B 在右）"
 
-#: fe.cpp:1093 fe.cpp:1491
+#: fe.cpp:1093 fe.cpp:1524
 msgid "APPLY"
 msgstr "应用"
 
@@ -2264,7 +2264,7 @@ msgstr "搜索"
 msgid "Name, author or type"
 msgstr "名称、作者或类型"
 
-#: fe.cpp:1291 fe.cpp:1405
+#: fe.cpp:1291 fe.cpp:1420
 msgid "GET MODS"
 msgstr "获取模组"
 
@@ -2324,7 +2324,7 @@ msgstr "名称"
 msgid "%d MODS"
 msgstr "%d 个模组"
 
-#: fe.cpp:1323 fe.cpp:1420
+#: fe.cpp:1323 fe.cpp:1450
 msgid "Mods"
 msgstr "模组"
 
@@ -2348,7 +2348,7 @@ msgstr "%lld 次下载"
 msgid "updated %s"
 msgstr "更新于 %s"
 
-#: fe.cpp:1332 fe.cpp:1419
+#: fe.cpp:1332 fe.cpp:1449
 msgid "INSTALLED"
 msgstr "已安装"
 
@@ -2396,7 +2396,7 @@ msgstr "GameBanana 上的模组页面"
 msgid "%s on GameBanana"
 msgstr "GameBanana 上的 %s"
 
-#: fe.cpp:1364 fe.cpp:1516
+#: fe.cpp:1364 fe.cpp:1549
 msgid "FILES"
 msgstr "文件"
 
@@ -2452,399 +2452,439 @@ msgstr "说明"
 msgid "LICENCE"
 msgstr "许可协议"
 
-#: fe.cpp:1402
+#: fe.cpp:1404
+msgid "Seed \"%s\" is installed and turned on. Press PLAY and start a new file: the seed has its own save files."
+msgstr "种子“%s”已安装并开启。按“开始游戏”并新建存档：该种子有自己的存档。"
+
+#: fe.cpp:1417
 msgid "MODS & TEXTURE PACKS"
 msgstr "模组和材质包"
 
-#: fe.cpp:1402
+#: fe.cpp:1417
 msgid "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. Changes apply on the next game start."
 msgstr "模组会替换游戏文件（RomFS）：材质包、模型、文本、声音。两个模组修改同一文件时，列表中靠下的优先。更改在下次启动游戏时生效。"
 
-#: fe.cpp:1406
+#: fe.cpp:1421
 msgid "Browse Metroid Dread mods on GameBanana"
 msgstr "浏览 GameBanana 上的 Metroid Dread 模组"
 
-#: fe.cpp:1406
+#: fe.cpp:1421
 msgid "BROWSE"
 msgstr "浏览"
 
-#: fe.cpp:1407
+#: fe.cpp:1422
 msgid "Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it."
 msgstr "搜索 gamebanana.com 上的社区模组，阅读介绍并在这里安装。打开列表时才会从网络载入。"
 
-#: fe.cpp:1414 ov.cpp:579
+#: fe.cpp:1430 ov.cpp:579
 msgid "Seed"
 msgstr "种子"
 
-#: fe.cpp:1415
-msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's."
-msgstr "一次一个种子，在游戏启动时应用；游戏内菜单（游戏）可以切换并重新启动。每个种子都有自己的存档文件，与普通游戏的存档分开。"
+#: fe.cpp:1431
+msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's. Off = the normal game."
+msgstr "一次一个种子，在游戏启动时生效；游戏内菜单（游戏）可以切换并重启。每个种子都有自己的存档，与普通游戏的存档分开。关 = 普通游戏。"
 
-#: fe.cpp:1420
+#: fe.cpp:1435
+msgid "Add a seed: the folder you exported it to"
+msgstr "添加种子：你导出到的文件夹"
+
+#: fe.cpp:1436
+msgid "Choose the folder Randovania exported the seed to"
+msgstr "选择 Randovania 导出种子的文件夹"
+
+#: fe.cpp:1438
+msgid "Add a seed from a .zip of that folder"
+msgstr "从该文件夹的 .zip 添加种子"
+
+#: fe.cpp:1439
+msgid "Choose a Randovania seed (.zip)"
+msgstr "选择 Randovania 种子（.zip）"
+
+#: fe.cpp:1443
+msgid "Randovania's Input Path: your RomFS folder"
+msgstr "Randovania 的 Input Path：你的 RomFS 文件夹"
+
+#: fe.cpp:1443
+msgid "COPY"
+msgstr "复制"
+
+#: fe.cpp:1444
+msgid "RomFS path copied: paste it into Randovania's Input Path"
+msgstr "已复制 RomFS 路径：粘贴到 Randovania 的 Input Path"
+
+#: fe.cpp:1445
+msgid "Make a seed in Randovania (Metroid Dread), then Export Game: Input Path = %s, target Ryujinx or Atmosphere, the Custom Path tab, and a new, empty folder. Add that folder here. Randovania only reads your RomFS."
+msgstr "在 Randovania（Metroid Dread）中生成种子，然后 Export Game：Input Path = %s，目标选 Ryujinx 或 Atmosphere，选 Custom Path 标签页和一个新的空文件夹。在这里添加该文件夹。Randovania 只会读取你的 RomFS。"
+
+#: fe.cpp:1447
+msgid "Step-by-step guide and troubleshooting"
+msgstr "分步指南和故障排除"
+
+#: fe.cpp:1450
 msgid "None installed yet."
 msgstr "还没有安装任何模组。"
 
-#: fe.cpp:1425
+#: fe.cpp:1455
 msgid "Button icons: chosen under Controls"
 msgstr "按键图标：在“操作”中选择"
 
-#: fe.cpp:1426
+#: fe.cpp:1456
 msgid "Portuguese text: applies with Display > Language > Portuguese"
 msgstr "葡萄牙语文本：在“显示 > 语言 > 葡萄牙语”中生效"
 
-#: fe.cpp:1429
+#: fe.cpp:1459
+msgid "%s   (Randovania seed)"
+msgstr "%s   （Randovania 种子）"
+
+#: fe.cpp:1460
 msgid "%s   (%d files, %.1f MB)"
 msgstr "%s   （%d 个文件，%.1f MB）"
 
-#: fe.cpp:1436
+#: fe.cpp:1467
 msgid "SELECTED: %s"
 msgstr "已选择：%s"
 
-#: fe.cpp:1437
+#: fe.cpp:1468
 msgid "Options, updates, what's new, about, report a bug"
 msgstr "选项、更新、更新内容、关于、报告问题"
 
-#: fe.cpp:1439
+#: fe.cpp:1470
 msgid "Move up (lower priority)"
 msgstr "上移（优先级较低）"
 
-#: fe.cpp:1439
+#: fe.cpp:1470
 msgid "UP"
 msgstr "上移"
 
-#: fe.cpp:1440
+#: fe.cpp:1471
 msgid "Move down (higher priority)"
 msgstr "下移（优先级较高）"
 
-#: fe.cpp:1440
+#: fe.cpp:1471
 msgid "DOWN"
 msgstr "下移"
 
-#: fe.cpp:1441
+#: fe.cpp:1472
 msgid "Remove (to the Recycle Bin)"
 msgstr "移除（移到回收站）"
 
-#: fe.cpp:1441
+#: fe.cpp:1472
 msgid "REMOVE"
 msgstr "移除"
 
-#: fe.cpp:1441
+#: fe.cpp:1472
 msgid "Mod moved to the Recycle Bin"
 msgstr "模组已移到回收站"
 
-#: fe.cpp:1446
+#: fe.cpp:1477
 msgid "Add a .zip"
 msgstr "添加 .zip"
 
-#: fe.cpp:1446
+#: fe.cpp:1477
 msgid "Choose a mod or texture pack (.zip)"
 msgstr "选择模组或材质包（.zip）"
 
-#: fe.cpp:1447
-msgid "Extracting..."
-msgstr "正在解压..."
-
-#: fe.cpp:1447 fe.cpp:1449
+#: fe.cpp:1479 fe.cpp:1482
 msgid "Mod installed"
 msgstr "模组已安装"
 
-#: fe.cpp:1448
+#: fe.cpp:1480
 msgid "Add a folder"
 msgstr "添加文件夹"
 
-#: fe.cpp:1448
+#: fe.cpp:1480
 msgid "Choose a mod folder (with romfs or mod.json inside)"
 msgstr "选择模组文件夹（其中包含 romfs 或 mod.json）"
 
-#: fe.cpp:1450
+#: fe.cpp:1483
 msgid "Open the mods folder"
 msgstr "打开模组文件夹"
 
-#: fe.cpp:1451
+#: fe.cpp:1484
 msgid "A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised."
 msgstr "模组是一个包含“romfs”的文件夹，结构与游戏自己的 RomFS 相同；也可以是带有 mod.json 的代码模组（其插件和文件会整体加入；导入较新版本即可更新）。也能识别 Atmosphere 结构的压缩包（atmosphere/contents/010093801237C000/romfs）。"
 
-#: fe.cpp:1464
+#: fe.cpp:1497
 msgid "Couldn't open that file"
 msgstr "无法打开该文件"
 
-#: fe.cpp:1468
+#: fe.cpp:1501
 msgid "That isn't a yuzu-style pipeline cache (vulkan.bin)"
 msgstr "这不是 yuzu 格式的管线缓存（vulkan.bin）"
 
-#: fe.cpp:1469
+#: fe.cpp:1502
 msgid "That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far"
 msgstr "该缓存是格式 %u：目前只能读取格式 5（yuzu，2021-2022）"
 
-#: fe.cpp:1473
+#: fe.cpp:1506
 msgid "Couldn't write to the vulkan_native folder"
 msgstr "无法写入 vulkan_native 文件夹"
 
-#: fe.cpp:1479
+#: fe.cpp:1512
 msgid "Cache imported: Native Vulkan builds its pipelines at the next start"
 msgstr "缓存已导入：原生 Vulkan 会在下次启动时构建这些管线"
 
-#: fe.cpp:1479
+#: fe.cpp:1512
 msgid "Couldn't copy the cache"
 msgstr "无法复制缓存"
 
-#: fe.cpp:1484
+#: fe.cpp:1517
 msgid "Shaders, CPU, memory, diagnostics and recommendations."
 msgstr "着色器、CPU、内存、诊断和推荐设置。"
 
-#: fe.cpp:1485
+#: fe.cpp:1518
 msgid "RECOMMENDED FOR THIS PC"
 msgstr "推荐给这台电脑的设置"
 
-#: fe.cpp:1489
+#: fe.cpp:1522
 msgid " Also: docked, shaders saved as you play, 60 FPS loading screens."
 msgstr " 另外：TV 模式，边玩边保存着色器，60 FPS 读取画面。"
 
-#: fe.cpp:1490
+#: fe.cpp:1523
 msgid " Also: docked, shaders built before playing, 60 FPS loading screens."
 msgstr " 另外：TV 模式，游玩前编译着色器，60 FPS 读取画面。"
 
-#: fe.cpp:1491
+#: fe.cpp:1524
 msgid "Apply the recommended settings"
 msgstr "应用推荐设置"
 
-#: fe.cpp:1491
+#: fe.cpp:1524
 msgid "Recommended settings applied"
 msgstr "已应用推荐设置"
 
-#: fe.cpp:1494
+#: fe.cpp:1527
 msgid "SHADERS"
 msgstr "着色器"
 
-#: fe.cpp:1495
+#: fe.cpp:1528
 msgid "Native Vulkan comes with the game's pipelines listed, and builds them in the background at start. You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only the list is used, the shaders always come from your game files."
 msgstr "原生 Vulkan 自带游戏管线的列表，并在启动时于后台构建。你可以添加自己的 yuzu 管线缓存（yuzu 着色器文件夹中《密特罗德 生存恐惧》的 vulkan.bin）：只会使用其中的列表，着色器始终来自你的游戏文件。"
 
-#: fe.cpp:1498
+#: fe.cpp:1531
 msgid "Import a yuzu pipeline cache (vulkan.bin)"
 msgstr "导入 yuzu 管线缓存（vulkan.bin）"
 
-#: fe.cpp:1499
+#: fe.cpp:1532
 msgid "Choose a yuzu pipeline cache (vulkan.bin)"
 msgstr "选择 yuzu 管线缓存（vulkan.bin）"
 
-#: fe.cpp:1499
+#: fe.cpp:1532
 msgid "Pipeline cache"
 msgstr "管线缓存"
 
-#: fe.cpp:1503
+#: fe.cpp:1536
 msgid "MEMORY"
 msgstr "内存"
 
-#: fe.cpp:1505
+#: fe.cpp:1538
 msgid "RECORDING (F7)"
 msgstr "录像（F7）"
 
-#: fe.cpp:1507
+#: fe.cpp:1540
 msgid "DIAGNOSTICS"
 msgstr "诊断"
 
-#: fe.cpp:1508
+#: fe.cpp:1541
 msgid "START-UP"
 msgstr "启动"
 
-#: fe.cpp:1510
+#: fe.cpp:1543
 msgid "Start the game directly (skip this screen)"
 msgstr "直接启动游戏（跳过此界面）"
 
-#: fe.cpp:1512
+#: fe.cpp:1545
 msgid "Hold Shift while starting the game to see this screen again."
 msgstr "启动游戏时按住 Shift 即可再次看到此界面。"
 
-#: fe.cpp:1514
+#: fe.cpp:1547
 msgid "Start the game with --launcher to see this screen again."
 msgstr "用 --launcher 启动游戏即可再次看到此界面。"
 
-#: fe.cpp:1518
+#: fe.cpp:1551
 msgid "Open the settings file in Notepad"
 msgstr "用记事本打开设置文件"
 
-#: fe.cpp:1520
+#: fe.cpp:1553
 msgid "Open the settings file in a text editor"
 msgstr "用文本编辑器打开设置文件"
 
-#: fe.cpp:1523
+#: fe.cpp:1556
 msgid "Open the setup log"
 msgstr "打开安装日志"
 
-#: fe.cpp:1524
+#: fe.cpp:1557
 msgid "Check game files and rebuild"
 msgstr "检查游戏文件并重新构建"
 
-#: fe.cpp:1528
+#: fe.cpp:1561
 msgid "Metroid Dread recompiled for PC. Metroid Dread is © Nintendo; this program contains none of its files and needs your own copy."
 msgstr "《密特罗德 生存恐惧》PC 重编译版。《密特罗德 生存恐惧》© Nintendo；本程序不包含其任何文件，需要你自己的游戏副本。"
 
-#: fe.cpp:1530
+#: fe.cpp:1563
 msgid "Project lead: this Metroid Dread PC version, its testing and its direction."
 msgstr "项目负责人：这个《密特罗德 生存恐惧》PC 版本、它的测试和方向。"
 
-#: fe.cpp:1531
+#: fe.cpp:1564
 msgid "AI pair programmer: runtime fixes and performance work, this front end and in-game menu, setup, the Linux build, testing and documentation."
 msgstr "AI 结对程序员：运行环境修复和性能优化、这个前端和游戏内菜单、安装程序、Linux 版本、测试和文档。"
 
-#: fe.cpp:1532
+#: fe.cpp:1565
 msgid "The static recompiler and runtime this build is made from (Apache-2.0). \"SwitchRecomp by MZ Labs\" credit and NOTICE kept."
 msgstr "构建本版本所用的静态重编译器和运行环境（Apache-2.0）。保留了“SwitchRecomp by MZ Labs”署名和 NOTICE。"
 
-#: fe.cpp:1533
+#: fe.cpp:1566
 msgid "Native Vulkan renderer: GPU front end, Maxwell to SPIR-V shader translation (GPL-3.0)."
 msgstr "原生 Vulkan 渲染器：GPU 前端，Maxwell 到 SPIR-V 的着色器转换（GPL-3.0）。"
 
-#: fe.cpp:1534
+#: fe.cpp:1567
 msgid "Button-icon mods: Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), downloaded from gamebanana.com when you choose them."
 msgstr "按键图标模组：Switch to XBOX Layout（Krydar）、Switch to PS4 Layout（Nova77）、Switch to PS5 Layout（xSeRosiSx），在你选择时从 gamebanana.com 下载。"
 
-#: fe.cpp:1535
+#: fe.cpp:1568
 msgid "The PlayStation button art in those icon mods."
 msgstr "这些图标模组中的 PlayStation 按键图案。"
 
-#: fe.cpp:1536
+#: fe.cpp:1569
 msgid "The program icon: Metroid icon created by Smashicons, flaticon.com/free-icons/metroid (Flaticon licence)."
 msgstr "程序图标：Metroid 图标由 Smashicons 制作，flaticon.com/free-icons/metroid（Flaticon 许可）。"
 
-#: fe.cpp:1537
+#: fe.cpp:1570
 msgid "Brazilian Portuguese fan translation (jumpmanclubbrasil.com.br), which you add under Display > Language: MrVtR (Vitor Ribeiro), translator, romhacker and proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader."
 msgstr "巴西葡萄牙语粉丝翻译（jumpmanclubbrasil.com.br），可在“显示 > 语言”中添加：MrVtR（Vitor Ribeiro），翻译、ROM 修改和校对；CaninosVermelhos（Philipe Rodrigues）、Davi Prado 和 hhgo cb，翻译；EsaanAlencar，校对。"
 
-#: fe.cpp:1538
+#: fe.cpp:1571
 msgid "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."
 msgstr "Randovania 种子所需的 2.1.0 可执行文件补丁定义，为本版本重新编译（GPL-3.0；github.com/randovania/open-dread-rando）。"
 
-#: fe.cpp:1539
+#: fe.cpp:1572
 msgid "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."
 msgstr "60 FPS 过场动画、21:9 超宽屏和其他 Dread 补丁（github.com/theboy181/switch-ptchtxt-mods）；21:9 由 Nikorasu081 委托制作。"
 
-#: fe.cpp:1540
+#: fe.cpp:1573
 msgid "This interface (MIT)."
 msgstr "本界面（MIT）。"
 
-#: fe.cpp:1541
+#: fe.cpp:1574
 msgid "Controller support (zlib licence)."
 msgstr "手柄支持（zlib 许可）。"
 
-#: fe.cpp:1542
+#: fe.cpp:1575
 msgid "Fast game-data decompression (zlib licence)."
 msgstr "快速解压游戏数据（zlib 许可）。"
 
-#: fe.cpp:1543
+#: fe.cpp:1576
 msgid "VP9 video playback (BSD)."
 msgstr "VP9 视频播放（BSD）。"
 
-#: fe.cpp:1544
+#: fe.cpp:1577
 msgid "H.264 video decoding (BSD)."
 msgstr "H.264 视频解码（BSD）。"
 
-#: fe.cpp:1545
+#: fe.cpp:1578
 msgid "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."
 msgstr "安装程序优先使用的附带编译器（Apache-2.0，附 LLVM 例外）。"
 
-#: fe.cpp:1546
+#: fe.cpp:1579
 msgid "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."
 msgstr "安装程序的备用 GCC 编译器，以及运行安装程序的 Python（GPL / 附运行时例外的 LGPL、ZPL、PSF）。"
 
-#: fe.cpp:1547
+#: fe.cpp:1580
 msgid "Public documentation of the Switch audio renderer and services, used as reference."
 msgstr "Switch 音频渲染器和服务的公开文档，用作参考。"
 
-#: fe.cpp:1550
+#: fe.cpp:1583
 msgid "LICENCES"
 msgstr "许可协议"
 
-#: fe.cpp:1550
+#: fe.cpp:1583
 msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
 msgstr "完整的许可协议文本在游戏旁边的 licenses 文件夹中。使用原生 Vulkan 渲染器构建时，运行环境采用 GPL-3.0；其源代码随发布版本公开。"
 
-#: fe.cpp:1551
+#: fe.cpp:1584
 msgid "Open the licenses folder"
 msgstr "打开 licenses 文件夹"
 
-#: fe.cpp:1577
+#: fe.cpp:1610
 msgid "Game version 2.1.0"
 msgstr "游戏版本 2.1.0"
 
-#: fe.cpp:1591
+#: fe.cpp:1624
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "已安装为“%s”（模组 > 已安装）；下次启动游戏时生效"
 
-#: fe.cpp:1629 ov.cpp:662
+#: fe.cpp:1662 ov.cpp:662
 msgid "Select"
 msgstr "选择"
 
-#: fe.cpp:1629
+#: fe.cpp:1662
 msgid "Change"
 msgstr "更改"
 
-#: fe.cpp:1631
+#: fe.cpp:1664
 msgid "Page"
 msgstr "翻页"
 
-#: fe.cpp:1633 ov.cpp:664
+#: fe.cpp:1666 ov.cpp:664
 msgid "Scroll"
 msgstr "滚动"
 
-#: fe.cpp:1634
+#: fe.cpp:1667
 msgid "Play"
 msgstr "开始游戏"
 
-#: fe.cpp:1636
+#: fe.cpp:1669
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "方向键：移动   回车：选择   左 / 右：更改   Esc：返回   F11：全屏"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:858
 msgid "Type"
 msgstr "输入"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:858
 msgid "Delete"
 msgstr "删除"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:858
 msgid "Cursor"
 msgstr "光标"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:861
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:861
 msgid "Symbols"
 msgstr "符号"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:862
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:862
 msgid "Done"
 msgstr "完成"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:862
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:862
 msgid "Leave"
 msgstr "离开"
 
-#: fe.cpp:1645 ov.cpp:857
+#: fe.cpp:1678 ov.cpp:857
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "用键盘输入。   左 / 右：光标   回车：完成   Esc：关闭   鼠标：点击按键"
 
-#: fe.cpp:1670
+#: fe.cpp:1703
 msgid "Menu buttons reset to the defaults"
 msgstr "菜单按键已恢复默认"
 
-#: fe.cpp:1722
+#: fe.cpp:1755
 msgid "Port"
 msgstr "端口"
 
-#: fe.cpp:1722
+#: fe.cpp:1755
 msgid "Server address (ip:port)"
 msgstr "服务器地址（ip:端口）"
 
-#: fe.cpp:1722
+#: fe.cpp:1755
 msgid "Player name"
 msgstr "玩家名称"
 
-#: fe.cpp:2060 fe.cpp:2208
+#: fe.cpp:2089 fe.cpp:2237
 msgid "%s is reserved: pick another key"
 msgstr "%s 是保留按键：请选择其他按键"
 
-#: fe.cpp:2207
+#: fe.cpp:2236
 msgid "This key can't be used: pick another key"
 msgstr "这个按键不能使用：请选择其他按键"
 
@@ -3176,15 +3216,31 @@ msgstr "Randovania 导出内容缺少 romfs 文件夹。请导入整个输出文
 msgid "The Randovania executable patch is incomplete or for another game version. Export the seed again for Metroid Dread 2.1.0."
 msgstr "Randovania 可执行文件补丁不完整，或适用于其他游戏版本。请为《密特罗德 生存恐惧》2.1.0 重新导出种子。"
 
-#: fe_randovania.inc:66
+#: fe_randovania.inc:120
+msgid "No Randovania seed there. Choose the folder you exported the seed to (it holds patcher.json and a DreadRandovania or contents folder), or a .zip of it."
+msgstr "那里没有 Randovania 种子。请选择你导出种子的文件夹（其中有 patcher.json 和 DreadRandovania 或 contents 文件夹），或它的 .zip。"
+
+#: fe_randovania.inc:136
+msgid "This Randovania export is incomplete: files it lists are missing. Export the seed again into a new, empty folder (or unpack the whole .zip) and add it again."
+msgstr "此 Randovania 导出不完整：缺少其中列出的文件。请将种子重新导出到一个新的空文件夹（或解压整个 .zip），然后再次添加。"
+
+#: fe_randovania.inc:146
+msgid "This seed is already installed. Pick it under RANDOVANIA > Seed."
+msgstr "此种子已安装。请在 RANDOVANIA > 种子 中选择。"
+
+#: fe_randovania.inc:147 fe_randovania.inc:167
 msgid "A mod with this name already exists. Remove it in Mods & Texture Packs before importing this Randovania seed."
 msgstr "已存在同名模组。请先在“模组和材质包”中移除它，再导入这个 Randovania 种子。"
 
-#: fe_randovania.inc:72
+#: fe_randovania.inc:154
+msgid "The saves of an earlier seed with this name could not be moved aside. Close the game and try again."
+msgstr "无法移开同名旧种子的存档。请关闭游戏后重试。"
+
+#: fe_randovania.inc:173
 msgid "Could not create the Randovania import folder."
 msgstr "无法创建 Randovania 导入文件夹。"
 
-#: fe_randovania.inc:78
+#: fe_randovania.inc:179
 msgid "Could not finish installing the Randovania seed."
 msgstr "无法完成 Randovania 种子的安装。"
 

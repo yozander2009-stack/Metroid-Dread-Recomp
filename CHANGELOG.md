@@ -2,6 +2,15 @@
 
 Full notes for each version are on the [releases page](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases).
 
+## Unreleased
+
+- **Randovania seeds are easier to add** ([#117]): Mods > RANDOVANIA is always shown, with **Add a seed** (folder or
+  .zip), a COPY button for the RomFS path Randovania asks for, the export settings to use and a link to the
+  [guide](docs/RANDOVANIA.md). A seed in Randovania's default `DreadRandovania` folder is named after its seed code,
+  so a second one no longer fails with "A mod with this name already exists". An incomplete export is refused (it used
+  to install and then hang on a black screen after the difficulty screen). Saves left by an earlier seed of the same
+  name are moved aside instead of being reused. Seeds are labelled in the INSTALLED list.
+
 ## 0.7.0 (2026-12-13)
 
 ### Menus and controls

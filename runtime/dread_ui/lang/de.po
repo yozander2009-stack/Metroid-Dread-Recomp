@@ -16,7 +16,7 @@ msgstr "Chinesisch (traditionell)"
 msgid "Confirm"
 msgstr "Bestätigen"
 
-#: ui.cpp:218 fe.cpp:1629
+#: ui.cpp:218 fe.cpp:1662
 msgid "Back"
 msgstr "Zurück"
 
@@ -204,7 +204,7 @@ msgstr "Renderer"
 msgid "Vulkan output"
 msgstr "Vulkan-Ausgabe"
 
-#: ui.cpp:922 fe.cpp:630 fe.cpp:1994
+#: ui.cpp:922 fe.cpp:630 fe.cpp:2023
 msgid "Native Vulkan"
 msgstr "Natives Vulkan"
 
@@ -868,7 +868,7 @@ msgstr "Das Spiel startet in der zuletzt gespeicherten Datei, ohne Titel oder Me
 msgid "fan translation"
 msgstr "Fan-Übersetzung"
 
-#: fe.cpp:72 fe.cpp:1524
+#: fe.cpp:72 fe.cpp:1557
 msgid "SETUP"
 msgstr "EINRICHTUNG"
 
@@ -904,11 +904,11 @@ msgstr "MODS"
 msgid "CHEATS"
 msgstr "CHEATS"
 
-#: fe.cpp:72 fe.cpp:1484
+#: fe.cpp:72 fe.cpp:1517
 msgid "ADVANCED"
 msgstr "ERWEITERT"
 
-#: fe.cpp:72 fe.cpp:1528
+#: fe.cpp:72 fe.cpp:1561
 msgid "CREDITS"
 msgstr "MITWIRKENDE"
 
@@ -1248,7 +1248,7 @@ msgstr "ÄNDERN  ▸"
 msgid "BEST SETTINGS FOR THIS PC"
 msgstr "BESTE EINSTELLUNGEN FÜR DIESEN PC"
 
-#: fe.cpp:649 fe.cpp:1488
+#: fe.cpp:649 fe.cpp:1521
 msgid "Detected"
 msgstr "Erkannt"
 
@@ -1312,7 +1312,7 @@ msgstr "Ordner mit Spielständen öffnen"
 msgid "Add Metroid Dread to Steam as a non-Steam game"
 msgstr "Metroid Dread als Nicht-Steam-Spiel zu Steam hinzufügen"
 
-#: fe.cpp:662 fe.cpp:875 fe.cpp:1444
+#: fe.cpp:662 fe.cpp:875 fe.cpp:1475
 msgid "ADD"
 msgstr "HINZUFÜGEN"
 
@@ -1420,7 +1420,7 @@ msgstr "Heruntergeladene .zip hinzufügen"
 msgid "Choose the translation (.zip)"
 msgstr "Wähle die Übersetzung (.zip)"
 
-#: fe.cpp:713 fe.cpp:1446
+#: fe.cpp:713 fe.cpp:1439 fe.cpp:1477
 msgid "Zip archive"
 msgstr "ZIP-Archiv"
 
@@ -1744,7 +1744,7 @@ msgstr "Options"
 msgid "Create"
 msgstr "Create"
 
-#: fe.cpp:932 fe.cpp:1665 fe.cpp:2059
+#: fe.cpp:932 fe.cpp:1698 fe.cpp:2088
 msgid "Not changed"
 msgstr "Nicht geändert"
 
@@ -1776,7 +1776,7 @@ msgstr "Maustaste 4 (zurück)"
 msgid "Mouse button 5 (forward)"
 msgstr "Maustaste 5 (vor)"
 
-#: fe.cpp:967 fe.cpp:1643 fe.cpp:1726
+#: fe.cpp:967 fe.cpp:1676 fe.cpp:1759
 msgid "Space"
 msgstr "Leertaste"
 
@@ -1804,7 +1804,7 @@ msgstr "Pfeil oben"
 msgid "Down arrow"
 msgstr "Pfeil unten"
 
-#: fe.cpp:969 fe.cpp:1643 fe.cpp:1726
+#: fe.cpp:969 fe.cpp:1676 fe.cpp:1759
 msgid "Shift"
 msgstr "Umschalt"
 
@@ -1996,7 +1996,7 @@ msgstr "Controller-Tasten auf Standard zurückgesetzt"
 msgid "Match Xbox face letters (A bottom, B right)"
 msgstr "Wie die Xbox-Buchstaben (A unten, B rechts)"
 
-#: fe.cpp:1093 fe.cpp:1491
+#: fe.cpp:1093 fe.cpp:1524
 msgid "APPLY"
 msgstr "ANWENDEN"
 
@@ -2264,7 +2264,7 @@ msgstr "Suche"
 msgid "Name, author or type"
 msgstr "Name, Autor oder Art"
 
-#: fe.cpp:1291 fe.cpp:1405
+#: fe.cpp:1291 fe.cpp:1420
 msgid "GET MODS"
 msgstr "MODS HOLEN"
 
@@ -2324,7 +2324,7 @@ msgstr "Name"
 msgid "%d MODS"
 msgstr "%d MODS"
 
-#: fe.cpp:1323 fe.cpp:1420
+#: fe.cpp:1323 fe.cpp:1450
 msgid "Mods"
 msgstr "Mods"
 
@@ -2348,7 +2348,7 @@ msgstr "%lld Downloads"
 msgid "updated %s"
 msgstr "aktualisiert %s"
 
-#: fe.cpp:1332 fe.cpp:1419
+#: fe.cpp:1332 fe.cpp:1449
 msgid "INSTALLED"
 msgstr "INSTALLIERT"
 
@@ -2396,7 +2396,7 @@ msgstr "Die Seite des Mods auf GameBanana"
 msgid "%s on GameBanana"
 msgstr "%s auf GameBanana"
 
-#: fe.cpp:1364 fe.cpp:1516
+#: fe.cpp:1364 fe.cpp:1549
 msgid "FILES"
 msgstr "DATEIEN"
 
@@ -2452,399 +2452,439 @@ msgstr "BESCHREIBUNG"
 msgid "LICENCE"
 msgstr "LIZENZ"
 
-#: fe.cpp:1402
+#: fe.cpp:1404
+msgid "Seed \"%s\" is installed and turned on. Press PLAY and start a new file: the seed has its own save files."
+msgstr "Seed „%s“ ist installiert und eingeschaltet. Drücke SPIELEN und beginne einen neuen Spielstand: Der Seed hat eigene Spielstände."
+
+#: fe.cpp:1417
 msgid "MODS & TEXTURE PACKS"
 msgstr "MODS UND TEXTURPAKETE"
 
-#: fe.cpp:1402
+#: fe.cpp:1417
 msgid "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. Changes apply on the next game start."
 msgstr "Mods ersetzen Spieldateien (RomFS): Texturpakete, Modelle, Text, Töne. Ändern zwei Mods dieselbe Datei, gewinnt der weiter unten in der Liste. Änderungen gelten ab dem nächsten Spielstart."
 
-#: fe.cpp:1406
+#: fe.cpp:1421
 msgid "Browse Metroid Dread mods on GameBanana"
 msgstr "Metroid-Dread-Mods auf GameBanana durchsuchen"
 
-#: fe.cpp:1406
+#: fe.cpp:1421
 msgid "BROWSE"
 msgstr "DURCHSUCHEN"
 
-#: fe.cpp:1407
+#: fe.cpp:1422
 msgid "Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it."
 msgstr "Durchsuche die Mods der Community auf gamebanana.com, lies über sie und installiere sie hier. Die Liste wird beim Öffnen aus dem Internet geladen."
 
-#: fe.cpp:1414 ov.cpp:579
+#: fe.cpp:1430 ov.cpp:579
 msgid "Seed"
 msgstr "Seed"
 
-#: fe.cpp:1415
-msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's."
-msgstr "Ein Seed zur Zeit, angewendet beim Spielstart; das Spielmenü (Spiel) kann wechseln und neu starten. Jeder Seed hat eigene Spielstände, getrennt von denen des normalen Spiels."
+#: fe.cpp:1431
+msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's. Off = the normal game."
+msgstr "Ein Seed zur Zeit, angewendet beim Spielstart; das Spielmenü (Spiel) kann wechseln und neu starten. Jeder Seed hat eigene Spielstände, getrennt von denen des normalen Spiels. Aus = das normale Spiel."
 
-#: fe.cpp:1420
+#: fe.cpp:1435
+msgid "Add a seed: the folder you exported it to"
+msgstr "Seed hinzufügen: der Ordner, in den du ihn exportiert hast"
+
+#: fe.cpp:1436
+msgid "Choose the folder Randovania exported the seed to"
+msgstr "Wähle den Ordner, in den Randovania den Seed exportiert hat"
+
+#: fe.cpp:1438
+msgid "Add a seed from a .zip of that folder"
+msgstr "Seed aus einer .zip dieses Ordners hinzufügen"
+
+#: fe.cpp:1439
+msgid "Choose a Randovania seed (.zip)"
+msgstr "Wähle einen Randovania-Seed (.zip)"
+
+#: fe.cpp:1443
+msgid "Randovania's Input Path: your RomFS folder"
+msgstr "Randovanias Input Path: dein RomFS-Ordner"
+
+#: fe.cpp:1443
+msgid "COPY"
+msgstr "KOPIEREN"
+
+#: fe.cpp:1444
+msgid "RomFS path copied: paste it into Randovania's Input Path"
+msgstr "RomFS-Pfad kopiert: füge ihn in Randovanias Input Path ein"
+
+#: fe.cpp:1445
+msgid "Make a seed in Randovania (Metroid Dread), then Export Game: Input Path = %s, target Ryujinx or Atmosphere, the Custom Path tab, and a new, empty folder. Add that folder here. Randovania only reads your RomFS."
+msgstr "Erstelle einen Seed in Randovania (Metroid Dread), dann Export Game: Input Path = %s, Ziel Ryujinx oder Atmosphere, der Reiter Custom Path und ein neuer, leerer Ordner. Füge diesen Ordner hier hinzu. Randovania liest dein RomFS nur."
+
+#: fe.cpp:1447
+msgid "Step-by-step guide and troubleshooting"
+msgstr "Schritt-für-Schritt-Anleitung und Fehlerbehebung"
+
+#: fe.cpp:1450
 msgid "None installed yet."
 msgstr "Noch nichts installiert."
 
-#: fe.cpp:1425
+#: fe.cpp:1455
 msgid "Button icons: chosen under Controls"
 msgstr "Tastensymbole: werden unter „Steuerung“ gewählt"
 
-#: fe.cpp:1426
+#: fe.cpp:1456
 msgid "Portuguese text: applies with Display > Language > Portuguese"
 msgstr "Portugiesischer Text: gilt mit Anzeige > Sprache > Portugiesisch"
 
-#: fe.cpp:1429
+#: fe.cpp:1459
+msgid "%s   (Randovania seed)"
+msgstr "%s   (Randovania-Seed)"
+
+#: fe.cpp:1460
 msgid "%s   (%d files, %.1f MB)"
 msgstr "%s   (%d Dateien, %.1f MB)"
 
-#: fe.cpp:1436
+#: fe.cpp:1467
 msgid "SELECTED: %s"
 msgstr "AUSGEWÄHLT: %s"
 
-#: fe.cpp:1437
+#: fe.cpp:1468
 msgid "Options, updates, what's new, about, report a bug"
 msgstr "Optionen, Updates, Neuigkeiten, Info, Fehler melden"
 
-#: fe.cpp:1439
+#: fe.cpp:1470
 msgid "Move up (lower priority)"
 msgstr "Nach oben (niedrigere Priorität)"
 
-#: fe.cpp:1439
+#: fe.cpp:1470
 msgid "UP"
 msgstr "HOCH"
 
-#: fe.cpp:1440
+#: fe.cpp:1471
 msgid "Move down (higher priority)"
 msgstr "Nach unten (höhere Priorität)"
 
-#: fe.cpp:1440
+#: fe.cpp:1471
 msgid "DOWN"
 msgstr "RUNTER"
 
-#: fe.cpp:1441
+#: fe.cpp:1472
 msgid "Remove (to the Recycle Bin)"
 msgstr "Entfernen (in den Papierkorb)"
 
-#: fe.cpp:1441
+#: fe.cpp:1472
 msgid "REMOVE"
 msgstr "ENTFERNEN"
 
-#: fe.cpp:1441
+#: fe.cpp:1472
 msgid "Mod moved to the Recycle Bin"
 msgstr "Mod in den Papierkorb verschoben"
 
-#: fe.cpp:1446
+#: fe.cpp:1477
 msgid "Add a .zip"
 msgstr ".zip hinzufügen"
 
-#: fe.cpp:1446
+#: fe.cpp:1477
 msgid "Choose a mod or texture pack (.zip)"
 msgstr "Wähle einen Mod oder ein Texturpaket (.zip)"
 
-#: fe.cpp:1447
-msgid "Extracting..."
-msgstr "Wird entpackt ..."
-
-#: fe.cpp:1447 fe.cpp:1449
+#: fe.cpp:1479 fe.cpp:1482
 msgid "Mod installed"
 msgstr "Mod installiert"
 
-#: fe.cpp:1448
+#: fe.cpp:1480
 msgid "Add a folder"
 msgstr "Ordner hinzufügen"
 
-#: fe.cpp:1448
+#: fe.cpp:1480
 msgid "Choose a mod folder (with romfs or mod.json inside)"
 msgstr "Wähle einen Mod-Ordner (mit romfs oder mod.json darin)"
 
-#: fe.cpp:1450
+#: fe.cpp:1483
 msgid "Open the mods folder"
 msgstr "Mod-Ordner öffnen"
 
-#: fe.cpp:1451
+#: fe.cpp:1484
 msgid "A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised."
 msgstr "Ein Mod ist ein Ordner mit einem „romfs“ darin, aufgebaut wie die RomFS des Spiels, oder ein Code-Mod mit einer mod.json (sein Plug-in und seine Dateien werden komplett übernommen; das Importieren einer neueren Version aktualisiert ihn). ZIPs im Atmosphere-Aufbau (atmosphere/contents/010093801237C000/romfs) werden erkannt."
 
-#: fe.cpp:1464
+#: fe.cpp:1497
 msgid "Couldn't open that file"
 msgstr "Diese Datei konnte nicht geöffnet werden"
 
-#: fe.cpp:1468
+#: fe.cpp:1501
 msgid "That isn't a yuzu-style pipeline cache (vulkan.bin)"
 msgstr "Das ist kein Pipeline-Cache im yuzu-Format (vulkan.bin)"
 
-#: fe.cpp:1469
+#: fe.cpp:1502
 msgid "That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far"
 msgstr "Dieser Cache hat das Format %u: Bisher kann nur Format 5 (yuzu, 2021–2022) gelesen werden"
 
-#: fe.cpp:1473
+#: fe.cpp:1506
 msgid "Couldn't write to the vulkan_native folder"
 msgstr "In den Ordner vulkan_native konnte nicht geschrieben werden"
 
-#: fe.cpp:1479
+#: fe.cpp:1512
 msgid "Cache imported: Native Vulkan builds its pipelines at the next start"
 msgstr "Cache importiert: Natives Vulkan erstellt seine Pipelines beim nächsten Start"
 
-#: fe.cpp:1479
+#: fe.cpp:1512
 msgid "Couldn't copy the cache"
 msgstr "Der Cache konnte nicht kopiert werden"
 
-#: fe.cpp:1484
+#: fe.cpp:1517
 msgid "Shaders, CPU, memory, diagnostics and recommendations."
 msgstr "Shader, CPU, Speicher, Diagnose und Empfehlungen."
 
-#: fe.cpp:1485
+#: fe.cpp:1518
 msgid "RECOMMENDED FOR THIS PC"
 msgstr "EMPFOHLEN FÜR DIESEN PC"
 
-#: fe.cpp:1489
+#: fe.cpp:1522
 msgid " Also: docked, shaders saved as you play, 60 FPS loading screens."
 msgstr " Außerdem: TV-Modus, Shader werden beim Spielen gespeichert, Ladebildschirme mit 60 FPS."
 
-#: fe.cpp:1490
+#: fe.cpp:1523
 msgid " Also: docked, shaders built before playing, 60 FPS loading screens."
 msgstr " Außerdem: TV-Modus, Shader werden vor dem Spielen erstellt, Ladebildschirme mit 60 FPS."
 
-#: fe.cpp:1491
+#: fe.cpp:1524
 msgid "Apply the recommended settings"
 msgstr "Empfohlene Einstellungen anwenden"
 
-#: fe.cpp:1491
+#: fe.cpp:1524
 msgid "Recommended settings applied"
 msgstr "Empfohlene Einstellungen angewendet"
 
-#: fe.cpp:1494
+#: fe.cpp:1527
 msgid "SHADERS"
 msgstr "SHADER"
 
-#: fe.cpp:1495
+#: fe.cpp:1528
 msgid "Native Vulkan comes with the game's pipelines listed, and builds them in the background at start. You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only the list is used, the shaders always come from your game files."
 msgstr "Natives Vulkan bringt eine Liste der Pipelines des Spiels mit und erstellt sie beim Start im Hintergrund. Du kannst deinen eigenen Pipeline-Cache aus yuzu hinzufügen (die vulkan.bin von Metroid Dread in dessen Shader-Ordner): Nur die Liste wird genutzt, die Shader kommen immer aus deinen Spieldateien."
 
-#: fe.cpp:1498
+#: fe.cpp:1531
 msgid "Import a yuzu pipeline cache (vulkan.bin)"
 msgstr "yuzu-Pipeline-Cache importieren (vulkan.bin)"
 
-#: fe.cpp:1499
+#: fe.cpp:1532
 msgid "Choose a yuzu pipeline cache (vulkan.bin)"
 msgstr "Wähle einen yuzu-Pipeline-Cache (vulkan.bin)"
 
-#: fe.cpp:1499
+#: fe.cpp:1532
 msgid "Pipeline cache"
 msgstr "Pipeline-Cache"
 
-#: fe.cpp:1503
+#: fe.cpp:1536
 msgid "MEMORY"
 msgstr "SPEICHER"
 
-#: fe.cpp:1505
+#: fe.cpp:1538
 msgid "RECORDING (F7)"
 msgstr "AUFNAHME (F7)"
 
-#: fe.cpp:1507
+#: fe.cpp:1540
 msgid "DIAGNOSTICS"
 msgstr "DIAGNOSE"
 
-#: fe.cpp:1508
+#: fe.cpp:1541
 msgid "START-UP"
 msgstr "START"
 
-#: fe.cpp:1510
+#: fe.cpp:1543
 msgid "Start the game directly (skip this screen)"
 msgstr "Spiel direkt starten (diesen Bildschirm überspringen)"
 
-#: fe.cpp:1512
+#: fe.cpp:1545
 msgid "Hold Shift while starting the game to see this screen again."
 msgstr "Halte beim Spielstart die Umschalttaste gedrückt, um diesen Bildschirm wieder zu sehen."
 
-#: fe.cpp:1514
+#: fe.cpp:1547
 msgid "Start the game with --launcher to see this screen again."
 msgstr "Starte das Spiel mit --launcher, um diesen Bildschirm wieder zu sehen."
 
-#: fe.cpp:1518
+#: fe.cpp:1551
 msgid "Open the settings file in Notepad"
 msgstr "Einstellungsdatei im Editor öffnen"
 
-#: fe.cpp:1520
+#: fe.cpp:1553
 msgid "Open the settings file in a text editor"
 msgstr "Einstellungsdatei in einem Texteditor öffnen"
 
-#: fe.cpp:1523
+#: fe.cpp:1556
 msgid "Open the setup log"
 msgstr "Einrichtungsprotokoll öffnen"
 
-#: fe.cpp:1524
+#: fe.cpp:1557
 msgid "Check game files and rebuild"
 msgstr "Spieldateien prüfen und neu erstellen"
 
-#: fe.cpp:1528
+#: fe.cpp:1561
 msgid "Metroid Dread recompiled for PC. Metroid Dread is © Nintendo; this program contains none of its files and needs your own copy."
 msgstr "Metroid Dread, für PC rekompiliert. Metroid Dread ist © Nintendo; dieses Programm enthält keine seiner Dateien und braucht deine eigene Kopie."
 
-#: fe.cpp:1530
+#: fe.cpp:1563
 msgid "Project lead: this Metroid Dread PC version, its testing and its direction."
 msgstr "Projektleitung: diese PC-Version von Metroid Dread, ihre Tests und ihre Ausrichtung."
 
-#: fe.cpp:1531
+#: fe.cpp:1564
 msgid "AI pair programmer: runtime fixes and performance work, this front end and in-game menu, setup, the Linux build, testing and documentation."
 msgstr "KI-Pair-Programmer: Laufzeit-Korrekturen und Leistungsarbeit, dieses Frontend und das Spielmenü, die Einrichtung, die Linux-Version, Tests und Dokumentation."
 
-#: fe.cpp:1532
+#: fe.cpp:1565
 msgid "The static recompiler and runtime this build is made from (Apache-2.0). \"SwitchRecomp by MZ Labs\" credit and NOTICE kept."
 msgstr "Der statische Recompiler und die Laufzeit, aus denen diese Version entsteht (Apache-2.0). Die Nennung „SwitchRecomp by MZ Labs“ und NOTICE bleiben erhalten."
 
-#: fe.cpp:1533
+#: fe.cpp:1566
 msgid "Native Vulkan renderer: GPU front end, Maxwell to SPIR-V shader translation (GPL-3.0)."
 msgstr "Renderer für natives Vulkan: GPU-Frontend, Shader-Übersetzung von Maxwell nach SPIR-V (GPL-3.0)."
 
-#: fe.cpp:1534
+#: fe.cpp:1567
 msgid "Button-icon mods: Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), downloaded from gamebanana.com when you choose them."
 msgstr "Tastensymbol-Mods: Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), von gamebanana.com geladen, wenn du sie wählst."
 
-#: fe.cpp:1535
+#: fe.cpp:1568
 msgid "The PlayStation button art in those icon mods."
 msgstr "Die PlayStation-Tastengrafiken in diesen Symbol-Mods."
 
-#: fe.cpp:1536
+#: fe.cpp:1569
 msgid "The program icon: Metroid icon created by Smashicons, flaticon.com/free-icons/metroid (Flaticon licence)."
 msgstr "Das Programmsymbol: Metroid-Symbol von Smashicons, flaticon.com/free-icons/metroid (Flaticon-Lizenz)."
 
-#: fe.cpp:1537
+#: fe.cpp:1570
 msgid "Brazilian Portuguese fan translation (jumpmanclubbrasil.com.br), which you add under Display > Language: MrVtR (Vitor Ribeiro), translator, romhacker and proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader."
 msgstr "Fan-Übersetzung ins brasilianische Portugiesisch (jumpmanclubbrasil.com.br), die du unter Anzeige > Sprache hinzufügst: MrVtR (Vitor Ribeiro), Übersetzung, Romhacking und Korrektur; CaninosVermelhos (Philipe Rodrigues), Davi Prado und hhgo cb, Übersetzung; EsaanAlencar, Korrektur."
 
-#: fe.cpp:1538
+#: fe.cpp:1571
 msgid "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."
 msgstr "Die Patch-Definitionen für die ausführbare Datei 2.1.0, die Randovania-Seeds brauchen, für diese Version rekompiliert (GPL-3.0; github.com/randovania/open-dread-rando)."
 
-#: fe.cpp:1539
+#: fe.cpp:1572
 msgid "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."
 msgstr "Zwischensequenzen mit 60 FPS, 21:9-Ultrawide und weitere Dread-Patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 in Auftrag gegeben von Nikorasu081."
 
-#: fe.cpp:1540
+#: fe.cpp:1573
 msgid "This interface (MIT)."
 msgstr "Diese Oberfläche (MIT)."
 
-#: fe.cpp:1541
+#: fe.cpp:1574
 msgid "Controller support (zlib licence)."
 msgstr "Controller-Unterstützung (zlib-Lizenz)."
 
-#: fe.cpp:1542
+#: fe.cpp:1575
 msgid "Fast game-data decompression (zlib licence)."
 msgstr "Schnelles Entpacken der Spieldaten (zlib-Lizenz)."
 
-#: fe.cpp:1543
+#: fe.cpp:1576
 msgid "VP9 video playback (BSD)."
 msgstr "VP9-Videowiedergabe (BSD)."
 
-#: fe.cpp:1544
+#: fe.cpp:1577
 msgid "H.264 video decoding (BSD)."
 msgstr "H.264-Videodekodierung (BSD)."
 
-#: fe.cpp:1545
+#: fe.cpp:1578
 msgid "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."
 msgstr "Der mitgelieferte Compiler, den die Einrichtung zuerst nutzt (Apache-2.0 mit LLVM-Ausnahme)."
 
-#: fe.cpp:1546
+#: fe.cpp:1579
 msgid "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."
 msgstr "Der mitgelieferte GCC, auf den die Einrichtung zurückgreift, und das Python, das sie ausführt (GPL / LGPL mit Laufzeitausnahme, ZPL, PSF)."
 
-#: fe.cpp:1547
+#: fe.cpp:1580
 msgid "Public documentation of the Switch audio renderer and services, used as reference."
 msgstr "Öffentliche Dokumentation des Audio-Renderers und der Dienste der Switch, als Referenz genutzt."
 
-#: fe.cpp:1550
+#: fe.cpp:1583
 msgid "LICENCES"
 msgstr "LIZENZEN"
 
-#: fe.cpp:1550
+#: fe.cpp:1583
 msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
 msgstr "Die vollständigen Lizenztexte liegen im Ordner licenses neben dem Spiel. Die Laufzeit steht unter GPL-3.0, wenn sie mit dem Renderer für natives Vulkan erstellt wird; ihr Quellcode wird mit dem Release veröffentlicht."
 
-#: fe.cpp:1551
+#: fe.cpp:1584
 msgid "Open the licenses folder"
 msgstr "Ordner licenses öffnen"
 
-#: fe.cpp:1577
+#: fe.cpp:1610
 msgid "Game version 2.1.0"
 msgstr "Spielversion 2.1.0"
 
-#: fe.cpp:1591
+#: fe.cpp:1624
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "Installiert als „%s“ (Mods > Installiert); wirkt beim nächsten Spielstart"
 
-#: fe.cpp:1629 ov.cpp:662
+#: fe.cpp:1662 ov.cpp:662
 msgid "Select"
 msgstr "Wählen"
 
-#: fe.cpp:1629
+#: fe.cpp:1662
 msgid "Change"
 msgstr "Ändern"
 
-#: fe.cpp:1631
+#: fe.cpp:1664
 msgid "Page"
 msgstr "Seite"
 
-#: fe.cpp:1633 ov.cpp:664
+#: fe.cpp:1666 ov.cpp:664
 msgid "Scroll"
 msgstr "Blättern"
 
-#: fe.cpp:1634
+#: fe.cpp:1667
 msgid "Play"
 msgstr "Spielen"
 
-#: fe.cpp:1636
+#: fe.cpp:1669
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "Pfeiltasten: bewegen   Eingabe: wählen   Links / rechts: ändern   Esc: zurück   F11: Vollbild"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:858
 msgid "Type"
 msgstr "Eingeben"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:858
 msgid "Delete"
 msgstr "Löschen"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:858
 msgid "Cursor"
 msgstr "Cursor"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:861
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:861
 msgid "Symbols"
 msgstr "Symbole"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:862
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:862
 msgid "Done"
 msgstr "Fertig"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:862
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:862
 msgid "Leave"
 msgstr "Verlassen"
 
-#: fe.cpp:1645 ov.cpp:857
+#: fe.cpp:1678 ov.cpp:857
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "Tippe auf der Tastatur.   Links / rechts: Cursor   Eingabe: fertig   Esc: schließen   Maus: Taste anklicken"
 
-#: fe.cpp:1670
+#: fe.cpp:1703
 msgid "Menu buttons reset to the defaults"
 msgstr "Menütasten auf Standard zurückgesetzt"
 
-#: fe.cpp:1722
+#: fe.cpp:1755
 msgid "Port"
 msgstr "Port"
 
-#: fe.cpp:1722
+#: fe.cpp:1755
 msgid "Server address (ip:port)"
 msgstr "Serveradresse (IP:Port)"
 
-#: fe.cpp:1722
+#: fe.cpp:1755
 msgid "Player name"
 msgstr "Spielername"
 
-#: fe.cpp:2060 fe.cpp:2208
+#: fe.cpp:2089 fe.cpp:2237
 msgid "%s is reserved: pick another key"
 msgstr "%s ist reserviert: Wähle eine andere Taste"
 
-#: fe.cpp:2207
+#: fe.cpp:2236
 msgid "This key can't be used: pick another key"
 msgstr "Diese Taste kann nicht verwendet werden: Wähle eine andere"
 
@@ -3176,15 +3216,31 @@ msgstr "Dem Randovania-Export fehlt sein romfs-Ordner. Importiere den ganzen Aus
 msgid "The Randovania executable patch is incomplete or for another game version. Export the seed again for Metroid Dread 2.1.0."
 msgstr "Der Randovania-Patch für die ausführbare Datei ist unvollständig oder für eine andere Spielversion. Exportiere den Seed erneut für Metroid Dread 2.1.0."
 
-#: fe_randovania.inc:66
+#: fe_randovania.inc:120
+msgid "No Randovania seed there. Choose the folder you exported the seed to (it holds patcher.json and a DreadRandovania or contents folder), or a .zip of it."
+msgstr "Dort ist kein Randovania-Seed. Wähle den Ordner, in den du den Seed exportiert hast (er enthält patcher.json und einen Ordner DreadRandovania oder contents), oder eine .zip davon."
+
+#: fe_randovania.inc:136
+msgid "This Randovania export is incomplete: files it lists are missing. Export the seed again into a new, empty folder (or unpack the whole .zip) and add it again."
+msgstr "Dieser Randovania-Export ist unvollständig: Dateien, die er auflistet, fehlen. Exportiere den Seed erneut in einen neuen, leeren Ordner (oder entpacke die ganze .zip) und füge ihn noch einmal hinzu."
+
+#: fe_randovania.inc:146
+msgid "This seed is already installed. Pick it under RANDOVANIA > Seed."
+msgstr "Dieser Seed ist schon installiert. Wähle ihn unter RANDOVANIA > Seed."
+
+#: fe_randovania.inc:147 fe_randovania.inc:167
 msgid "A mod with this name already exists. Remove it in Mods & Texture Packs before importing this Randovania seed."
 msgstr "Ein Mod mit diesem Namen existiert schon. Entferne ihn unter „Mods und Texturpakete“, bevor du diesen Randovania-Seed importierst."
 
-#: fe_randovania.inc:72
+#: fe_randovania.inc:154
+msgid "The saves of an earlier seed with this name could not be moved aside. Close the game and try again."
+msgstr "Die Spielstände eines früheren Seeds mit diesem Namen konnten nicht beiseitegelegt werden. Schließe das Spiel und versuche es erneut."
+
+#: fe_randovania.inc:173
 msgid "Could not create the Randovania import folder."
 msgstr "Der Randovania-Importordner konnte nicht erstellt werden."
 
-#: fe_randovania.inc:78
+#: fe_randovania.inc:179
 msgid "Could not finish installing the Randovania seed."
 msgstr "Die Installation des Randovania-Seeds konnte nicht abgeschlossen werden."
 

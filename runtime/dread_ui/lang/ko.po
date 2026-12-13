@@ -16,7 +16,7 @@ msgstr "중국어(번체)"
 msgid "Confirm"
 msgstr "확인"
 
-#: ui.cpp:218 fe.cpp:1629
+#: ui.cpp:218 fe.cpp:1662
 msgid "Back"
 msgstr "뒤로"
 
@@ -204,7 +204,7 @@ msgstr "렌더러"
 msgid "Vulkan output"
 msgstr "Vulkan 출력"
 
-#: ui.cpp:922 fe.cpp:630 fe.cpp:1994
+#: ui.cpp:922 fe.cpp:630 fe.cpp:2023
 msgid "Native Vulkan"
 msgstr "네이티브 Vulkan"
 
@@ -868,7 +868,7 @@ msgstr "타이틀이나 메뉴 없이 마지막으로 저장한 파일에서 게
 msgid "fan translation"
 msgstr "팬 번역"
 
-#: fe.cpp:72 fe.cpp:1524
+#: fe.cpp:72 fe.cpp:1557
 msgid "SETUP"
 msgstr "설치"
 
@@ -904,11 +904,11 @@ msgstr "MOD"
 msgid "CHEATS"
 msgstr "치트"
 
-#: fe.cpp:72 fe.cpp:1484
+#: fe.cpp:72 fe.cpp:1517
 msgid "ADVANCED"
 msgstr "고급"
 
-#: fe.cpp:72 fe.cpp:1528
+#: fe.cpp:72 fe.cpp:1561
 msgid "CREDITS"
 msgstr "제작진"
 
@@ -1248,7 +1248,7 @@ msgstr "변경  ▸"
 msgid "BEST SETTINGS FOR THIS PC"
 msgstr "이 PC에 가장 알맞은 설정"
 
-#: fe.cpp:649 fe.cpp:1488
+#: fe.cpp:649 fe.cpp:1521
 msgid "Detected"
 msgstr "감지됨"
 
@@ -1312,7 +1312,7 @@ msgstr "세이브 폴더 열기"
 msgid "Add Metroid Dread to Steam as a non-Steam game"
 msgstr "「메트로이드 드레드」를 비 Steam 게임으로 Steam에 추가"
 
-#: fe.cpp:662 fe.cpp:875 fe.cpp:1444
+#: fe.cpp:662 fe.cpp:875 fe.cpp:1475
 msgid "ADD"
 msgstr "추가"
 
@@ -1420,7 +1420,7 @@ msgstr "내려받은 .zip 추가"
 msgid "Choose the translation (.zip)"
 msgstr "번역(.zip)을 선택하세요"
 
-#: fe.cpp:713 fe.cpp:1446
+#: fe.cpp:713 fe.cpp:1439 fe.cpp:1477
 msgid "Zip archive"
 msgstr "Zip 압축 파일"
 
@@ -1744,7 +1744,7 @@ msgstr "OPTIONS"
 msgid "Create"
 msgstr "만들기"
 
-#: fe.cpp:932 fe.cpp:1665 fe.cpp:2059
+#: fe.cpp:932 fe.cpp:1698 fe.cpp:2088
 msgid "Not changed"
 msgstr "바뀌지 않음"
 
@@ -1776,7 +1776,7 @@ msgstr "마우스 버튼 4(뒤로)"
 msgid "Mouse button 5 (forward)"
 msgstr "마우스 버튼 5(앞으로)"
 
-#: fe.cpp:967 fe.cpp:1643 fe.cpp:1726
+#: fe.cpp:967 fe.cpp:1676 fe.cpp:1759
 msgid "Space"
 msgstr "스페이스"
 
@@ -1804,7 +1804,7 @@ msgstr "위쪽 화살표"
 msgid "Down arrow"
 msgstr "아래쪽 화살표"
 
-#: fe.cpp:969 fe.cpp:1643 fe.cpp:1726
+#: fe.cpp:969 fe.cpp:1676 fe.cpp:1759
 msgid "Shift"
 msgstr "Shift"
 
@@ -1996,7 +1996,7 @@ msgstr "컨트롤러 버튼을 기본값으로 되돌렸습니다"
 msgid "Match Xbox face letters (A bottom, B right)"
 msgstr "Xbox 글자 배치에 맞추기(A 아래, B 오른쪽)"
 
-#: fe.cpp:1093 fe.cpp:1491
+#: fe.cpp:1093 fe.cpp:1524
 msgid "APPLY"
 msgstr "적용"
 
@@ -2264,7 +2264,7 @@ msgstr "검색"
 msgid "Name, author or type"
 msgstr "이름, 제작자 또는 종류"
 
-#: fe.cpp:1291 fe.cpp:1405
+#: fe.cpp:1291 fe.cpp:1420
 msgid "GET MODS"
 msgstr "MOD 받기"
 
@@ -2324,7 +2324,7 @@ msgstr "이름"
 msgid "%d MODS"
 msgstr "MOD %d개"
 
-#: fe.cpp:1323 fe.cpp:1420
+#: fe.cpp:1323 fe.cpp:1450
 msgid "Mods"
 msgstr "MOD"
 
@@ -2348,7 +2348,7 @@ msgstr "다운로드 %lld회"
 msgid "updated %s"
 msgstr "업데이트 %s"
 
-#: fe.cpp:1332 fe.cpp:1419
+#: fe.cpp:1332 fe.cpp:1449
 msgid "INSTALLED"
 msgstr "설치됨"
 
@@ -2396,7 +2396,7 @@ msgstr "GameBanana의 MOD 페이지"
 msgid "%s on GameBanana"
 msgstr "GameBanana의 %s"
 
-#: fe.cpp:1364 fe.cpp:1516
+#: fe.cpp:1364 fe.cpp:1549
 msgid "FILES"
 msgstr "파일"
 
@@ -2452,399 +2452,439 @@ msgstr "설명"
 msgid "LICENCE"
 msgstr "라이선스"
 
-#: fe.cpp:1402
+#: fe.cpp:1404
+msgid "Seed \"%s\" is installed and turned on. Press PLAY and start a new file: the seed has its own save files."
+msgstr "시드 \"%s\"을(를) 설치하고 켰습니다. 플레이를 누르고 새 파일을 시작하세요. 시드는 자체 저장 파일을 가집니다."
+
+#: fe.cpp:1417
 msgid "MODS & TEXTURE PACKS"
 msgstr "MOD와 텍스처 팩"
 
-#: fe.cpp:1402
+#: fe.cpp:1417
 msgid "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. Changes apply on the next game start."
 msgstr "MOD는 게임 파일(RomFS)을 교체합니다: 텍스처 팩, 모델, 텍스트, 소리. 두 MOD가 같은 파일을 바꾸면 목록에서 아래에 있는 쪽이 우선합니다. 변경 사항은 다음 게임 시작부터 적용됩니다."
 
-#: fe.cpp:1406
+#: fe.cpp:1421
 msgid "Browse Metroid Dread mods on GameBanana"
 msgstr "GameBanana에서 Metroid Dread MOD 둘러보기"
 
-#: fe.cpp:1406
+#: fe.cpp:1421
 msgid "BROWSE"
 msgstr "둘러보기"
 
-#: fe.cpp:1407
+#: fe.cpp:1422
 msgid "Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it."
 msgstr "gamebanana.com의 커뮤니티 MOD를 찾아보고, 설명을 읽고, 여기서 설치하세요. 목록은 열 때 인터넷에서 불러옵니다."
 
-#: fe.cpp:1414 ov.cpp:579
+#: fe.cpp:1430 ov.cpp:579
 msgid "Seed"
 msgstr "시드"
 
-#: fe.cpp:1415
-msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's."
-msgstr "한 번에 시드 하나를 게임 시작 시 적용합니다. 게임 내 메뉴(게임 플레이)에서 바꾸고 재시작할 수 있습니다. 시드마다 일반 게임과 별도의 세이브 파일을 씁니다."
+#: fe.cpp:1431
+msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's. Off = the normal game."
+msgstr "한 번에 하나의 시드만 게임 시작 시 적용됩니다. 게임 내 메뉴(게임플레이)에서 바꾸고 다시 시작할 수 있습니다. 각 시드는 일반 게임과 별도로 자체 저장 파일을 가집니다. 끄기 = 일반 게임."
 
-#: fe.cpp:1420
+#: fe.cpp:1435
+msgid "Add a seed: the folder you exported it to"
+msgstr "시드 추가: 내보낸 폴더"
+
+#: fe.cpp:1436
+msgid "Choose the folder Randovania exported the seed to"
+msgstr "Randovania가 시드를 내보낸 폴더를 선택하세요"
+
+#: fe.cpp:1438
+msgid "Add a seed from a .zip of that folder"
+msgstr "그 폴더의 .zip에서 시드 추가"
+
+#: fe.cpp:1439
+msgid "Choose a Randovania seed (.zip)"
+msgstr "Randovania 시드(.zip)를 선택하세요"
+
+#: fe.cpp:1443
+msgid "Randovania's Input Path: your RomFS folder"
+msgstr "Randovania의 Input Path: RomFS 폴더"
+
+#: fe.cpp:1443
+msgid "COPY"
+msgstr "복사"
+
+#: fe.cpp:1444
+msgid "RomFS path copied: paste it into Randovania's Input Path"
+msgstr "RomFS 경로를 복사했습니다: Randovania의 Input Path에 붙여 넣으세요"
+
+#: fe.cpp:1445
+msgid "Make a seed in Randovania (Metroid Dread), then Export Game: Input Path = %s, target Ryujinx or Atmosphere, the Custom Path tab, and a new, empty folder. Add that folder here. Randovania only reads your RomFS."
+msgstr "Randovania(Metroid Dread)에서 시드를 만든 다음 Export Game: Input Path = %s, 대상 Ryujinx 또는 Atmosphere, Custom Path 탭, 새 빈 폴더. 그 폴더를 여기에 추가하세요. Randovania는 RomFS를 읽기만 합니다."
+
+#: fe.cpp:1447
+msgid "Step-by-step guide and troubleshooting"
+msgstr "단계별 가이드와 문제 해결"
+
+#: fe.cpp:1450
 msgid "None installed yet."
 msgstr "아직 설치된 것이 없습니다."
 
-#: fe.cpp:1425
+#: fe.cpp:1455
 msgid "Button icons: chosen under Controls"
 msgstr "버튼 아이콘: '조작'에서 고릅니다"
 
-#: fe.cpp:1426
+#: fe.cpp:1456
 msgid "Portuguese text: applies with Display > Language > Portuguese"
 msgstr "포르투갈어 텍스트: '화면 > 언어 > 포르투갈어'에서 적용됩니다"
 
-#: fe.cpp:1429
+#: fe.cpp:1459
+msgid "%s   (Randovania seed)"
+msgstr "%s   (Randovania 시드)"
+
+#: fe.cpp:1460
 msgid "%s   (%d files, %.1f MB)"
 msgstr "%s   (파일 %d개, %.1f MB)"
 
-#: fe.cpp:1436
+#: fe.cpp:1467
 msgid "SELECTED: %s"
 msgstr "선택됨: %s"
 
-#: fe.cpp:1437
+#: fe.cpp:1468
 msgid "Options, updates, what's new, about, report a bug"
 msgstr "옵션, 업데이트, 새로운 내용, 정보, 버그 보고"
 
-#: fe.cpp:1439
+#: fe.cpp:1470
 msgid "Move up (lower priority)"
 msgstr "위로 이동(우선순위 낮아짐)"
 
-#: fe.cpp:1439
+#: fe.cpp:1470
 msgid "UP"
 msgstr "위로"
 
-#: fe.cpp:1440
+#: fe.cpp:1471
 msgid "Move down (higher priority)"
 msgstr "아래로 이동(우선순위 높아짐)"
 
-#: fe.cpp:1440
+#: fe.cpp:1471
 msgid "DOWN"
 msgstr "아래로"
 
-#: fe.cpp:1441
+#: fe.cpp:1472
 msgid "Remove (to the Recycle Bin)"
 msgstr "삭제(휴지통으로)"
 
-#: fe.cpp:1441
+#: fe.cpp:1472
 msgid "REMOVE"
 msgstr "삭제"
 
-#: fe.cpp:1441
+#: fe.cpp:1472
 msgid "Mod moved to the Recycle Bin"
 msgstr "MOD를 휴지통으로 옮겼습니다"
 
-#: fe.cpp:1446
+#: fe.cpp:1477
 msgid "Add a .zip"
 msgstr ".zip 추가"
 
-#: fe.cpp:1446
+#: fe.cpp:1477
 msgid "Choose a mod or texture pack (.zip)"
 msgstr "MOD나 텍스처 팩(.zip)을 선택하세요"
 
-#: fe.cpp:1447
-msgid "Extracting..."
-msgstr "압축 푸는 중..."
-
-#: fe.cpp:1447 fe.cpp:1449
+#: fe.cpp:1479 fe.cpp:1482
 msgid "Mod installed"
 msgstr "MOD를 설치했습니다"
 
-#: fe.cpp:1448
+#: fe.cpp:1480
 msgid "Add a folder"
 msgstr "폴더 추가"
 
-#: fe.cpp:1448
+#: fe.cpp:1480
 msgid "Choose a mod folder (with romfs or mod.json inside)"
 msgstr "MOD 폴더(안에 romfs나 mod.json이 있는 것)를 선택하세요"
 
-#: fe.cpp:1450
+#: fe.cpp:1483
 msgid "Open the mods folder"
 msgstr "MOD 폴더 열기"
 
-#: fe.cpp:1451
+#: fe.cpp:1484
 msgid "A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised."
 msgstr "MOD는 안에 'romfs'가 있는 폴더로 게임 본래의 RomFS와 같은 구조이거나, mod.json이 있는 코드 MOD입니다(플러그인과 파일이 통째로 들어가며, 새 버전을 가져오면 업데이트됩니다). Atmosphere 형식의 zip(atmosphere/contents/010093801237C000/romfs)도 인식합니다."
 
-#: fe.cpp:1464
+#: fe.cpp:1497
 msgid "Couldn't open that file"
 msgstr "그 파일을 열지 못했습니다"
 
-#: fe.cpp:1468
+#: fe.cpp:1501
 msgid "That isn't a yuzu-style pipeline cache (vulkan.bin)"
 msgstr "yuzu 형식의 파이프라인 캐시(vulkan.bin)가 아닙니다"
 
-#: fe.cpp:1469
+#: fe.cpp:1502
 msgid "That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far"
 msgstr "그 캐시는 형식 %u입니다: 지금은 형식 5(yuzu, 2021~2022)만 읽을 수 있습니다"
 
-#: fe.cpp:1473
+#: fe.cpp:1506
 msgid "Couldn't write to the vulkan_native folder"
 msgstr "vulkan_native 폴더에 쓰지 못했습니다"
 
-#: fe.cpp:1479
+#: fe.cpp:1512
 msgid "Cache imported: Native Vulkan builds its pipelines at the next start"
 msgstr "캐시를 가져왔습니다: 다음 시작 때 네이티브 Vulkan이 파이프라인을 만듭니다"
 
-#: fe.cpp:1479
+#: fe.cpp:1512
 msgid "Couldn't copy the cache"
 msgstr "캐시를 복사하지 못했습니다"
 
-#: fe.cpp:1484
+#: fe.cpp:1517
 msgid "Shaders, CPU, memory, diagnostics and recommendations."
 msgstr "셰이더, CPU, 메모리, 진단, 권장 설정."
 
-#: fe.cpp:1485
+#: fe.cpp:1518
 msgid "RECOMMENDED FOR THIS PC"
 msgstr "이 PC에 권장하는 설정"
 
-#: fe.cpp:1489
+#: fe.cpp:1522
 msgid " Also: docked, shaders saved as you play, 60 FPS loading screens."
 msgstr " 그 밖에: TV 모드, 플레이하면서 셰이더 저장, 60 FPS 로딩 화면."
 
-#: fe.cpp:1490
+#: fe.cpp:1523
 msgid " Also: docked, shaders built before playing, 60 FPS loading screens."
 msgstr " 그 밖에: TV 모드, 플레이 전에 셰이더 만들기, 60 FPS 로딩 화면."
 
-#: fe.cpp:1491
+#: fe.cpp:1524
 msgid "Apply the recommended settings"
 msgstr "권장 설정 적용"
 
-#: fe.cpp:1491
+#: fe.cpp:1524
 msgid "Recommended settings applied"
 msgstr "권장 설정을 적용했습니다"
 
-#: fe.cpp:1494
+#: fe.cpp:1527
 msgid "SHADERS"
 msgstr "셰이더"
 
-#: fe.cpp:1495
+#: fe.cpp:1528
 msgid "Native Vulkan comes with the game's pipelines listed, and builds them in the background at start. You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only the list is used, the shaders always come from your game files."
 msgstr "네이티브 Vulkan에는 게임 파이프라인 목록이 들어 있으며, 시작할 때 백그라운드에서 만듭니다. yuzu 파이프라인 캐시(yuzu 셰이더 폴더에 있는 「메트로이드 드레드」의 vulkan.bin)를 추가할 수도 있습니다. 목록만 사용하며, 셰이더는 언제나 본인의 게임 파일에서 만들어집니다."
 
-#: fe.cpp:1498
+#: fe.cpp:1531
 msgid "Import a yuzu pipeline cache (vulkan.bin)"
 msgstr "yuzu 파이프라인 캐시(vulkan.bin) 가져오기"
 
-#: fe.cpp:1499
+#: fe.cpp:1532
 msgid "Choose a yuzu pipeline cache (vulkan.bin)"
 msgstr "yuzu 파이프라인 캐시(vulkan.bin)를 선택하세요"
 
-#: fe.cpp:1499
+#: fe.cpp:1532
 msgid "Pipeline cache"
 msgstr "파이프라인 캐시"
 
-#: fe.cpp:1503
+#: fe.cpp:1536
 msgid "MEMORY"
 msgstr "메모리"
 
-#: fe.cpp:1505
+#: fe.cpp:1538
 msgid "RECORDING (F7)"
 msgstr "녹화(F7)"
 
-#: fe.cpp:1507
+#: fe.cpp:1540
 msgid "DIAGNOSTICS"
 msgstr "진단"
 
-#: fe.cpp:1508
+#: fe.cpp:1541
 msgid "START-UP"
 msgstr "시작"
 
-#: fe.cpp:1510
+#: fe.cpp:1543
 msgid "Start the game directly (skip this screen)"
 msgstr "게임 바로 시작(이 화면 건너뛰기)"
 
-#: fe.cpp:1512
+#: fe.cpp:1545
 msgid "Hold Shift while starting the game to see this screen again."
 msgstr "게임을 시작할 때 Shift를 누르고 있으면 이 화면이 다시 나옵니다."
 
-#: fe.cpp:1514
+#: fe.cpp:1547
 msgid "Start the game with --launcher to see this screen again."
 msgstr "--launcher로 게임을 시작하면 이 화면이 다시 나옵니다."
 
-#: fe.cpp:1518
+#: fe.cpp:1551
 msgid "Open the settings file in Notepad"
 msgstr "설정 파일을 메모장으로 열기"
 
-#: fe.cpp:1520
+#: fe.cpp:1553
 msgid "Open the settings file in a text editor"
 msgstr "설정 파일을 텍스트 편집기로 열기"
 
-#: fe.cpp:1523
+#: fe.cpp:1556
 msgid "Open the setup log"
 msgstr "설치 로그 열기"
 
-#: fe.cpp:1524
+#: fe.cpp:1557
 msgid "Check game files and rebuild"
 msgstr "게임 파일 확인 후 다시 빌드"
 
-#: fe.cpp:1528
+#: fe.cpp:1561
 msgid "Metroid Dread recompiled for PC. Metroid Dread is © Nintendo; this program contains none of its files and needs your own copy."
 msgstr "PC용으로 리컴파일한 「메트로이드 드레드」. 「메트로이드 드레드」는 © Nintendo입니다. 이 프로그램에는 그 파일이 전혀 들어 있지 않으며, 본인의 게임이 필요합니다."
 
-#: fe.cpp:1530
+#: fe.cpp:1563
 msgid "Project lead: this Metroid Dread PC version, its testing and its direction."
 msgstr "프로젝트 리더: 이 「메트로이드 드레드」 PC 버전, 테스트와 방향."
 
-#: fe.cpp:1531
+#: fe.cpp:1564
 msgid "AI pair programmer: runtime fixes and performance work, this front end and in-game menu, setup, the Linux build, testing and documentation."
 msgstr "AI 페어 프로그래머: 런타임 수정과 성능 개선, 이 프런트엔드와 게임 내 메뉴, 설치, Linux 빌드, 테스트와 문서."
 
-#: fe.cpp:1532
+#: fe.cpp:1565
 msgid "The static recompiler and runtime this build is made from (Apache-2.0). \"SwitchRecomp by MZ Labs\" credit and NOTICE kept."
 msgstr "이 빌드의 바탕이 된 정적 리컴파일러와 런타임(Apache-2.0). 'SwitchRecomp by MZ Labs' 표기와 NOTICE를 유지했습니다."
 
-#: fe.cpp:1533
+#: fe.cpp:1566
 msgid "Native Vulkan renderer: GPU front end, Maxwell to SPIR-V shader translation (GPL-3.0)."
 msgstr "네이티브 Vulkan 렌더러: GPU 프런트엔드, Maxwell에서 SPIR-V로의 셰이더 변환(GPL-3.0)."
 
-#: fe.cpp:1534
+#: fe.cpp:1567
 msgid "Button-icon mods: Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), downloaded from gamebanana.com when you choose them."
 msgstr "버튼 아이콘 MOD: Switch to XBOX Layout(Krydar), Switch to PS4 Layout(Nova77), Switch to PS5 Layout(xSeRosiSx). 선택할 때 gamebanana.com에서 내려받습니다."
 
-#: fe.cpp:1535
+#: fe.cpp:1568
 msgid "The PlayStation button art in those icon mods."
 msgstr "그 아이콘 MOD들의 PlayStation 버튼 그림."
 
-#: fe.cpp:1536
+#: fe.cpp:1569
 msgid "The program icon: Metroid icon created by Smashicons, flaticon.com/free-icons/metroid (Flaticon licence)."
 msgstr "프로그램 아이콘: Smashicons가 만든 Metroid 아이콘, flaticon.com/free-icons/metroid(Flaticon 라이선스)."
 
-#: fe.cpp:1537
+#: fe.cpp:1570
 msgid "Brazilian Portuguese fan translation (jumpmanclubbrasil.com.br), which you add under Display > Language: MrVtR (Vitor Ribeiro), translator, romhacker and proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader."
 msgstr "브라질 포르투갈어 팬 번역(jumpmanclubbrasil.com.br). '화면 > 언어'에서 추가합니다: MrVtR(Vitor Ribeiro) 번역·롬해킹·교정, CaninosVermelhos(Philipe Rodrigues)·Davi Prado·hhgo cb 번역, EsaanAlencar 교정."
 
-#: fe.cpp:1538
+#: fe.cpp:1571
 msgid "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."
 msgstr "Randovania 시드에 필요한 2.1.0 실행 파일 패치 정의를 이 빌드에 맞게 리컴파일한 것(GPL-3.0, github.com/randovania/open-dread-rando)."
 
-#: fe.cpp:1539
+#: fe.cpp:1572
 msgid "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."
 msgstr "60 FPS 컷신, 21:9 울트라와이드 및 기타 드레드 패치(github.com/theboy181/switch-ptchtxt-mods). 21:9는 Nikorasu081의 의뢰로 제작."
 
-#: fe.cpp:1540
+#: fe.cpp:1573
 msgid "This interface (MIT)."
 msgstr "이 인터페이스(MIT)."
 
-#: fe.cpp:1541
+#: fe.cpp:1574
 msgid "Controller support (zlib licence)."
 msgstr "컨트롤러 지원(zlib 라이선스)."
 
-#: fe.cpp:1542
+#: fe.cpp:1575
 msgid "Fast game-data decompression (zlib licence)."
 msgstr "빠른 게임 데이터 압축 해제(zlib 라이선스)."
 
-#: fe.cpp:1543
+#: fe.cpp:1576
 msgid "VP9 video playback (BSD)."
 msgstr "VP9 동영상 재생(BSD)."
 
-#: fe.cpp:1544
+#: fe.cpp:1577
 msgid "H.264 video decoding (BSD)."
 msgstr "H.264 동영상 디코딩(BSD)."
 
-#: fe.cpp:1545
+#: fe.cpp:1578
 msgid "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."
 msgstr "설치가 먼저 쓰는 동봉 컴파일러(Apache-2.0, LLVM 예외 포함)."
 
-#: fe.cpp:1546
+#: fe.cpp:1579
 msgid "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."
 msgstr "설치의 예비 GCC와 설치를 실행하는 Python(GPL / 런타임 예외 포함 LGPL, ZPL, PSF)."
 
-#: fe.cpp:1547
+#: fe.cpp:1580
 msgid "Public documentation of the Switch audio renderer and services, used as reference."
 msgstr "Switch 오디오 렌더러와 서비스의 공개 문서. 참고 자료로 사용."
 
-#: fe.cpp:1550
+#: fe.cpp:1583
 msgid "LICENCES"
 msgstr "라이선스"
 
-#: fe.cpp:1550
+#: fe.cpp:1583
 msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
 msgstr "라이선스 전문은 게임 옆의 licenses 폴더에 있습니다. 네이티브 Vulkan 렌더러를 넣어 빌드한 런타임은 GPL-3.0이며, 그 소스는 릴리스와 함께 공개됩니다."
 
-#: fe.cpp:1551
+#: fe.cpp:1584
 msgid "Open the licenses folder"
 msgstr "licenses 폴더 열기"
 
-#: fe.cpp:1577
+#: fe.cpp:1610
 msgid "Game version 2.1.0"
 msgstr "게임 버전 2.1.0"
 
-#: fe.cpp:1591
+#: fe.cpp:1624
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "\"%s\"(으)로 설치했습니다 (MOD > 설치됨). 다음에 게임을 시작할 때 적용됩니다"
 
-#: fe.cpp:1629 ov.cpp:662
+#: fe.cpp:1662 ov.cpp:662
 msgid "Select"
 msgstr "선택"
 
-#: fe.cpp:1629
+#: fe.cpp:1662
 msgid "Change"
 msgstr "변경"
 
-#: fe.cpp:1631
+#: fe.cpp:1664
 msgid "Page"
 msgstr "페이지"
 
-#: fe.cpp:1633 ov.cpp:664
+#: fe.cpp:1666 ov.cpp:664
 msgid "Scroll"
 msgstr "스크롤"
 
-#: fe.cpp:1634
+#: fe.cpp:1667
 msgid "Play"
 msgstr "플레이"
 
-#: fe.cpp:1636
+#: fe.cpp:1669
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "화살표: 이동   Enter: 선택   왼쪽 / 오른쪽: 변경   Esc: 뒤로   F11: 전체 화면"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:858
 msgid "Type"
 msgstr "입력"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:858
 msgid "Delete"
 msgstr "삭제"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:858
 msgid "Cursor"
 msgstr "커서"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:861
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:861
 msgid "Symbols"
 msgstr "기호"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:862
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:862
 msgid "Done"
 msgstr "완료"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:862
+#: fe.cpp:1676 fe.cpp:1759 ov.cpp:862
 msgid "Leave"
 msgstr "나가기"
 
-#: fe.cpp:1645 ov.cpp:857
+#: fe.cpp:1678 ov.cpp:857
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "키보드로 입력하세요.   왼쪽 / 오른쪽: 커서   Enter: 완료   Esc: 닫기   마우스: 키 클릭"
 
-#: fe.cpp:1670
+#: fe.cpp:1703
 msgid "Menu buttons reset to the defaults"
 msgstr "메뉴 버튼을 기본값으로 되돌렸습니다"
 
-#: fe.cpp:1722
+#: fe.cpp:1755
 msgid "Port"
 msgstr "포트"
 
-#: fe.cpp:1722
+#: fe.cpp:1755
 msgid "Server address (ip:port)"
 msgstr "서버 주소(ip:포트)"
 
-#: fe.cpp:1722
+#: fe.cpp:1755
 msgid "Player name"
 msgstr "플레이어 이름"
 
-#: fe.cpp:2060 fe.cpp:2208
+#: fe.cpp:2089 fe.cpp:2237
 msgid "%s is reserved: pick another key"
 msgstr "%s은(는) 예약된 키입니다: 다른 키를 고르세요"
 
-#: fe.cpp:2207
+#: fe.cpp:2236
 msgid "This key can't be used: pick another key"
 msgstr "이 키는 쓸 수 없습니다: 다른 키를 고르세요"
 
@@ -3176,15 +3216,31 @@ msgstr "Randovania 내보내기에 romfs 폴더가 없습니다. 출력 폴더 �
 msgid "The Randovania executable patch is incomplete or for another game version. Export the seed again for Metroid Dread 2.1.0."
 msgstr "Randovania 실행 파일 패치가 불완전하거나 다른 게임 버전용입니다. 「메트로이드 드레드」 2.1.0용으로 시드를 다시 내보내세요."
 
-#: fe_randovania.inc:66
+#: fe_randovania.inc:120
+msgid "No Randovania seed there. Choose the folder you exported the seed to (it holds patcher.json and a DreadRandovania or contents folder), or a .zip of it."
+msgstr "그곳에 Randovania 시드가 없습니다. 시드를 내보낸 폴더(patcher.json과 DreadRandovania 또는 contents 폴더가 있음)나 그 .zip을 선택하세요."
+
+#: fe_randovania.inc:136
+msgid "This Randovania export is incomplete: files it lists are missing. Export the seed again into a new, empty folder (or unpack the whole .zip) and add it again."
+msgstr "이 Randovania 내보내기는 불완전합니다: 목록에 있는 파일이 없습니다. 새 빈 폴더에 시드를 다시 내보내고(또는 .zip 전체를 풀고) 다시 추가하세요."
+
+#: fe_randovania.inc:146
+msgid "This seed is already installed. Pick it under RANDOVANIA > Seed."
+msgstr "이 시드는 이미 설치되어 있습니다. RANDOVANIA > 시드에서 선택하세요."
+
+#: fe_randovania.inc:147 fe_randovania.inc:167
 msgid "A mod with this name already exists. Remove it in Mods & Texture Packs before importing this Randovania seed."
 msgstr "같은 이름의 MOD가 이미 있습니다. 이 Randovania 시드를 가져오기 전에 'MOD와 텍스처 팩'에서 삭제하세요."
 
-#: fe_randovania.inc:72
+#: fe_randovania.inc:154
+msgid "The saves of an earlier seed with this name could not be moved aside. Close the game and try again."
+msgstr "같은 이름을 쓰던 이전 시드의 저장 파일을 옮길 수 없었습니다. 게임을 닫고 다시 시도하세요."
+
+#: fe_randovania.inc:173
 msgid "Could not create the Randovania import folder."
 msgstr "Randovania 가져오기 폴더를 만들지 못했습니다."
 
-#: fe_randovania.inc:78
+#: fe_randovania.inc:179
 msgid "Could not finish installing the Randovania seed."
 msgstr "Randovania 시드 설치를 마치지 못했습니다."
 
