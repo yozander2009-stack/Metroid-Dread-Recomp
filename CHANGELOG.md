@@ -2,7 +2,7 @@
 
 Full notes for each version are on the [releases page](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases).
 
-## 0.7.0 (2026-12-11)
+## 0.7.0 (2026-12-13)
 
 ### Menus and controls
 - **Menus in every language the game has** ([#123], [#128]): the Play screen and the in-game menu follow the game's
