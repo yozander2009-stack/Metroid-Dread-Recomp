@@ -24,9 +24,8 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 <p align="center"><img src="docs/images/screenshots/shot1.jpg" alt="Samus at a save station in Metroid Dread Recomp" width="80%"></p>
 <p align="center"><sub>Taken in Metroid Dread Recomp at 2.25x resolution with TAA and ambient occlusion. The game is © Nintendo; you need your own copy to run it.</sub></p>
 
-<!-- Video: replace VIDEO_ID with the YouTube video's id, then remove this comment's markers.
-<p align="center"><a href="https://www.youtube.com/watch?v=VIDEO_ID"><img src="https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg" alt="Watch the showcase on YouTube" width="70%"></a></p>
--->
+<p align="center"><a href="https://www.youtube.com/watch?v=XnMeOuJZ_QY"><img src="https://img.youtube.com/vi/XnMeOuJZ_QY/maxresdefault.jpg" alt="Watch the v0.7.0 trailer on YouTube" width="70%"></a></p>
+<p align="center"><sub>v0.7.0 trailer: click to watch on YouTube.</sub></p>
 
 <p align="center"><img src="docs/images/play-screen.png" alt="The Play screen" width="70%"></p>
 
