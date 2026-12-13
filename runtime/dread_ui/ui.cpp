@@ -952,7 +952,7 @@ static std::vector<Opt> build_options() {
       "30 and 40 save battery on handhelds; 40 looks even only on a screen running at 40 or 120 Hz.");
     B("forced_vsync", "Performance", "Gameplay", "Force VSync", LIVE_YES, "0", "Can lower FPS a lot on slow PCs.");
     B("show_fps", "Graphics", "Gameplay", "FPS counter", LIVE_YES, "0", "Shows the frames per second that reach the screen, in the top-left corner.");
-    B("loading_60fps", "Launcher", "Gameplay", "60 FPS elevators and loading screens", LIVE_YES, "1", "The game draws them at 30.");
+    B("loading_60fps", "Launcher", "Gameplay", "Elevators and loading screens at the frame-rate limit", LIVE_YES, "1", "The game draws them at 30.");
 #ifndef SWR_NO_SKIPCUT
     C("skip_cutscenes", "Gameplay", "Gameplay", "Skip any cutscene", LIVE_YES, "0", {{"0", "Off"}, {"1", "Hold -"}, {"2", "By themselves"}},
       "Hold -: hold - to skip a cutscene, even the first time you see it. A prompt shows in the top-left corner while you can. "

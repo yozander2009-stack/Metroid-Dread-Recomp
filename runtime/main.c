@@ -610,7 +610,7 @@ static const IniOpt INI_CHEATS[]={   /* cheats.c; the cheats themselves are swit
 /* front end (dread_ui/fe.cpp) and in-game menu (dread_ui/ov.cpp); the runtime itself only stores them */
 static const IniOpt INI_LAUNCHER[]={
   {"wait_for_shaders","1","1 = wait for new shaders before drawing (no missing objects, a short stutter the first time);\n;   0 = compile them in the background (no stutter, objects can pop in). Applies on the next start"},
-  {"loading_60fps","1","1 = draw elevator, train and loading screens at 60 FPS (the game draws them at 30)"},
+  {"loading_60fps","1","1 = draw elevator, train and loading screens at the frame-rate limit (the game draws them at 30)"},
   {"cutscenes_60fps","1","1 = cutscenes at the frame-rate limit (port of theboy181's 60fps patch for Dread v2.1.0);\n;   0 = the game's own 30 FPS"},
   {"skip_launcher","0","1 = start the game directly, without the Play screen"},
   {"continue","0","1 = start in the newest save: no title, no menu (--continue for one start). Applies on the next start"},

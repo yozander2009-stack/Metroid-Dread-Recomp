@@ -204,7 +204,7 @@ msgstr "렌더러"
 msgid "Vulkan output"
 msgstr "Vulkan 출력"
 
-#: ui.cpp:922 fe.cpp:630 fe.cpp:1986
+#: ui.cpp:922 fe.cpp:630 fe.cpp:1994
 msgid "Native Vulkan"
 msgstr "네이티브 Vulkan"
 
@@ -429,8 +429,8 @@ msgid "Shows the frames per second that reach the screen, in the top-left corner
 msgstr "화면에 실제로 표시되는 초당 프레임 수를 왼쪽 위에 보여 줍니다."
 
 #: ui.cpp:955
-msgid "60 FPS elevators and loading screens"
-msgstr "60 FPS 엘리베이터와 로딩 화면"
+msgid "Elevators and loading screens at the frame-rate limit"
+msgstr "엘리베이터와 로딩 화면을 프레임 레이트 상한으로 표시"
 
 #: ui.cpp:955
 msgid "The game draws them at 30."
@@ -588,7 +588,7 @@ msgstr "마우스 조준 감도"
 msgid "Percent: higher turns the aim with less mouse movement."
 msgstr "퍼센트입니다. 높을수록 마우스를 조금만 움직여도 조준이 돌아갑니다."
 
-#: ui.cpp:986 fe_store.cpp:36
+#: ui.cpp:986 fe_store.cpp:37
 msgid "Button icons"
 msgstr "버튼 아이콘"
 
@@ -1424,7 +1424,7 @@ msgstr "번역(.zip)을 선택하세요"
 msgid "Zip archive"
 msgstr "Zip 압축 파일"
 
-#: fe.cpp:714 fe_store.cpp:433 fe_store.cpp:477
+#: fe.cpp:714 fe_store.cpp:441 fe_store.cpp:485
 msgid "Installing..."
 msgstr "설치 중..."
 
@@ -1744,7 +1744,7 @@ msgstr "OPTIONS"
 msgid "Create"
 msgstr "만들기"
 
-#: fe.cpp:932 fe.cpp:1665 fe.cpp:2051
+#: fe.cpp:932 fe.cpp:1665 fe.cpp:2059
 msgid "Not changed"
 msgstr "바뀌지 않음"
 
@@ -1912,7 +1912,7 @@ msgstr "설치됨(제작: %s)"
 msgid "%s icons: not installed  (by %s, from GameBanana)"
 msgstr "%s 아이콘: 설치되지 않음(제작: %s, GameBanana)"
 
-#: fe.cpp:1054 fe_store.cpp:415
+#: fe.cpp:1054 fe_store.cpp:421
 msgid "Downloading..."
 msgstr "내려받는 중..."
 
@@ -2184,7 +2184,7 @@ msgstr "GitHub의 전체 변경 내역"
 msgid "ABOUT"
 msgstr "정보"
 
-#: fe.cpp:1208 fe_store.cpp:287
+#: fe.cpp:1208 fe_store.cpp:291
 msgid "Mod"
 msgstr "MOD"
 
@@ -2292,7 +2292,7 @@ msgstr "다시 시도"
 msgid "All types"
 msgstr "모든 종류"
 
-#: fe.cpp:1302 fe.cpp:1361 fe_store.cpp:458
+#: fe.cpp:1302 fe.cpp:1361 fe_store.cpp:466
 msgid "Installed"
 msgstr "설치됨"
 
@@ -2840,11 +2840,11 @@ msgstr "서버 주소(ip:포트)"
 msgid "Player name"
 msgstr "플레이어 이름"
 
-#: fe.cpp:2052 fe.cpp:2200
+#: fe.cpp:2060 fe.cpp:2208
 msgid "%s is reserved: pick another key"
 msgstr "%s은(는) 예약된 키입니다: 다른 키를 고르세요"
 
-#: fe.cpp:2199
+#: fe.cpp:2207
 msgid "This key can't be used: pick another key"
 msgstr "이 키는 쓸 수 없습니다: 다른 키를 고르세요"
 
@@ -3068,99 +3068,99 @@ msgstr "설치되지 않음: 이 MOD에는 프로그램 코드가 들어 있습�
 msgid "This mod's folder name can't be used: nothing was installed."
 msgstr "이 MOD의 폴더 이름은 쓸 수 없습니다: 아무것도 설치하지 않았습니다."
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Textures"
 msgstr "텍스처"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Models"
 msgstr "모델"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Music and sound"
 msgstr "음악과 소리"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Videos"
 msgstr "동영상"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Translation"
 msgstr "번역"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Code mod"
 msgstr "코드 MOD"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Gameplay changes"
 msgstr "게임플레이 변경"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Other"
 msgstr "기타"
 
-#: fe_store.cpp:202 fe_store.cpp:251 fe_store.cpp:285
+#: fe_store.cpp:206 fe_store.cpp:255 fe_store.cpp:289
 msgid "GameBanana's answer was not understood"
 msgstr "GameBanana의 응답을 이해할 수 없습니다"
 
-#: fe_store.cpp:419
+#: fe_store.cpp:427
 msgid "Checking the download..."
 msgstr "받은 파일을 확인하는 중..."
 
-#: fe_store.cpp:420
+#: fe_store.cpp:428
 msgid "The download is not the file GameBanana lists (its size differs): nothing was installed."
 msgstr "받은 파일이 GameBanana에 나온 파일과 다릅니다 (크기가 다름): 아무것도 설치하지 않았습니다."
 
-#: fe_store.cpp:421
+#: fe_store.cpp:429
 msgid "The download is not the file GameBanana lists (its MD5 checksum differs): nothing was installed."
 msgstr "받은 파일이 GameBanana에 나온 파일과 다릅니다 (MD5 체크섬이 다름): 아무것도 설치하지 않았습니다."
 
-#: fe_store.cpp:422
+#: fe_store.cpp:430
 msgid "Unpacking..."
 msgstr "압축을 푸는 중..."
 
-#: fe_store.cpp:424
+#: fe_store.cpp:432
 msgid "The download could not be unpacked."
 msgstr "받은 파일의 압축을 풀 수 없습니다."
 
-#: fe_store.cpp:427 fe_store.cpp:429
+#: fe_store.cpp:435 fe_store.cpp:437
 msgid "The archive's folders differ from GameBanana's list of its contents: nothing was installed."
 msgstr "압축 파일의 폴더가 GameBanana의 내용 목록과 다릅니다: 아무것도 설치하지 않았습니다."
 
-#: fe_store.cpp:431
+#: fe_store.cpp:439
 msgid "Waiting for your answer..."
 msgstr "답변을 기다리는 중..."
 
-#: fe_store.cpp:440
+#: fe_store.cpp:448
 msgid "The mod's folder is in use (is the game running?): nothing was changed."
 msgstr "MOD 폴더를 사용 중입니다 (게임이 실행 중인가요?): 아무것도 바꾸지 않았습니다."
 
-#: fe_store.cpp:451 fe_store.cpp:481
+#: fe_store.cpp:459 fe_store.cpp:489
 msgid "The mod could not be installed."
 msgstr "MOD를 설치할 수 없습니다."
 
-#: fe_store.cpp:451
+#: fe_store.cpp:459
 msgid "The mod could not be installed: the version you had is back."
 msgstr "MOD를 설치할 수 없습니다: 이전 버전으로 되돌렸습니다."
 
-#: fe_store.cpp:467
+#: fe_store.cpp:475
 msgid "This file's contents are not known yet: try again in a moment."
 msgstr "이 파일의 내용을 아직 모릅니다: 잠시 후 다시 시도하세요."
 
-#: fe_store.cpp:468
+#: fe_store.cpp:476
 msgid "GameBanana has not passed this file (virus scan): it is not installed."
 msgstr "이 파일은 GameBanana의 바이러스 검사를 통과하지 않았습니다: 설치하지 않습니다."
 
-#: fe_store.cpp:469
+#: fe_store.cpp:477
 msgid "This file is not a mod the game can load: see the mod's page on GameBanana."
 msgstr "이 파일은 게임이 불러올 수 있는 MOD가 아닙니다: GameBanana의 MOD 페이지를 확인하세요."
 
-#: fe_store.cpp:470
+#: fe_store.cpp:478
 msgid "This file's size is not listed: it is not installed."
 msgstr "이 파일의 크기가 나와 있지 않습니다: 설치하지 않습니다."
 
-#: fe_store.cpp:472
+#: fe_store.cpp:480
 msgid "Starting..."
 msgstr "시작하는 중..."
 
@@ -3220,51 +3220,51 @@ msgstr "숫자 입력"
 msgid "Type here"
 msgstr "여기에 입력"
 
-#: cheats.c:16
+#: cheats.c:17
 msgid "Infinite HP"
 msgstr "에너지 무한"
 
-#: cheats.c:16
+#: cheats.c:17
 msgid "Samus's energy never goes down; the HUD shows an infinity sign for it."
 msgstr "사무스의 에너지가 줄지 않습니다. HUD에는 무한대 기호가 표시됩니다."
 
-#: cheats.c:17
+#: cheats.c:18
 msgid "Infinite ammo"
 msgstr "탄약 무한"
 
-#: cheats.c:17
+#: cheats.c:18
 msgid "Missiles and power bombs never go down; the HUD shows an infinity sign for them."
 msgstr "미사일과 파워 봄이 줄지 않습니다. HUD에는 무한대 기호가 표시됩니다."
 
-#: cheats.c:18
+#: cheats.c:19
 msgid "E.M.M.I. counter always succeeds"
 msgstr "EMMI 카운터 항상 성공"
 
-#: cheats.c:18
+#: cheats.c:19
 msgid "An E.M.M.I. that catches Samus always lets her break free."
 msgstr "EMMI에게 잡혀도 사무스가 반드시 빠져나옵니다."
 
-#: cheats.c:19
+#: cheats.c:20
 msgid "Infinite Aeion"
 msgstr "에이온 무한"
 
-#: cheats.c:19
+#: cheats.c:20
 msgid "Phantom Cloak, Pulse Radar and Flash Shift never drain the Aeion gauge."
 msgstr "팬텀 클로크, 펄스 레이더, 플래시 시프트가 에이온 게이지를 소모하지 않습니다."
 
-#: cheats.c:20
+#: cheats.c:21
 msgid "Free camera"
 msgstr "자유 카메라"
 
-#: cheats.c:20
+#: cheats.c:21
 msgid "The right stick moves the camera around. Hold L3 and use the right stick to turn it all the way around or tilt it; ZR brings it closer and ZL moves it farther away. Samus still plays as usual. Turn it off to bring the camera back."
 msgstr "오른쪽 스틱으로 카메라를 움직입니다. L3를 누른 채 오른쪽 스틱으로 한 바퀴 돌리거나 기울일 수 있고, ZR로 가까이, ZL로 멀리 보냅니다. 사무스는 평소대로 조작할 수 있습니다. 끄면 카메라가 돌아옵니다."
 
-#: cheats.c:22
+#: cheats.c:23
 msgid "Moon jump"
 msgstr "문 점프"
 
-#: cheats.c:22
+#: cheats.c:23
 msgid "Hold the jump button and Samus keeps rising."
 msgstr "점프 버튼을 누르고 있으면 사무스가 계속 올라갑니다."
 

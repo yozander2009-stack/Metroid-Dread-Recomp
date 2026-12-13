@@ -204,7 +204,7 @@ msgstr "算繪器"
 msgid "Vulkan output"
 msgstr "Vulkan 輸出"
 
-#: ui.cpp:922 fe.cpp:630 fe.cpp:1986
+#: ui.cpp:922 fe.cpp:630 fe.cpp:1994
 msgid "Native Vulkan"
 msgstr "原生 Vulkan"
 
@@ -429,8 +429,8 @@ msgid "Shows the frames per second that reach the screen, in the top-left corner
 msgstr "在左上角顯示實際送到螢幕的每秒影格數。"
 
 #: ui.cpp:955
-msgid "60 FPS elevators and loading screens"
-msgstr "60 FPS 電梯和讀取畫面"
+msgid "Elevators and loading screens at the frame-rate limit"
+msgstr "電梯和讀取畫面以影格率上限顯示"
 
 #: ui.cpp:955
 msgid "The game draws them at 30."
@@ -588,7 +588,7 @@ msgstr "滑鼠瞄準靈敏度"
 msgid "Percent: higher turns the aim with less mouse movement."
 msgstr "百分比：數值越高，移動較少的滑鼠距離就能轉動瞄準。"
 
-#: ui.cpp:986 fe_store.cpp:36
+#: ui.cpp:986 fe_store.cpp:37
 msgid "Button icons"
 msgstr "按鈕圖示"
 
@@ -1424,7 +1424,7 @@ msgstr "選擇翻譯（.zip）"
 msgid "Zip archive"
 msgstr "Zip 壓縮檔"
 
-#: fe.cpp:714 fe_store.cpp:433 fe_store.cpp:477
+#: fe.cpp:714 fe_store.cpp:441 fe_store.cpp:485
 msgid "Installing..."
 msgstr "正在安裝..."
 
@@ -1744,7 +1744,7 @@ msgstr "選項"
 msgid "Create"
 msgstr "建立"
 
-#: fe.cpp:932 fe.cpp:1665 fe.cpp:2051
+#: fe.cpp:932 fe.cpp:1665 fe.cpp:2059
 msgid "Not changed"
 msgstr "未變更"
 
@@ -1912,7 +1912,7 @@ msgstr "已安裝（作者：%s）"
 msgid "%s icons: not installed  (by %s, from GameBanana)"
 msgstr "%s 圖示：未安裝（作者：%s，來自 GameBanana）"
 
-#: fe.cpp:1054 fe_store.cpp:415
+#: fe.cpp:1054 fe_store.cpp:421
 msgid "Downloading..."
 msgstr "正在下載..."
 
@@ -2184,7 +2184,7 @@ msgstr "GitHub 上的完整更新記錄"
 msgid "ABOUT"
 msgstr "關於"
 
-#: fe.cpp:1208 fe_store.cpp:287
+#: fe.cpp:1208 fe_store.cpp:291
 msgid "Mod"
 msgstr "模組"
 
@@ -2292,7 +2292,7 @@ msgstr "重試"
 msgid "All types"
 msgstr "所有類型"
 
-#: fe.cpp:1302 fe.cpp:1361 fe_store.cpp:458
+#: fe.cpp:1302 fe.cpp:1361 fe_store.cpp:466
 msgid "Installed"
 msgstr "已安裝"
 
@@ -2840,11 +2840,11 @@ msgstr "伺服器位址（ip:連接埠）"
 msgid "Player name"
 msgstr "玩家名稱"
 
-#: fe.cpp:2052 fe.cpp:2200
+#: fe.cpp:2060 fe.cpp:2208
 msgid "%s is reserved: pick another key"
 msgstr "%s 是保留按鍵：請選擇其他按鍵"
 
-#: fe.cpp:2199
+#: fe.cpp:2207
 msgid "This key can't be used: pick another key"
 msgstr "這個按鍵無法使用：請選擇其他按鍵"
 
@@ -3068,99 +3068,99 @@ msgstr "未安裝：這個模組包含程式碼。"
 msgid "This mod's folder name can't be used: nothing was installed."
 msgstr "這個模組的資料夾名稱無法使用：未安裝任何內容。"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Textures"
 msgstr "材質"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Models"
 msgstr "模型"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Music and sound"
 msgstr "音樂與音效"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Videos"
 msgstr "影片"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Translation"
 msgstr "翻譯"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Code mod"
 msgstr "程式碼模組"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Gameplay changes"
 msgstr "玩法變更"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Other"
 msgstr "其他"
 
-#: fe_store.cpp:202 fe_store.cpp:251 fe_store.cpp:285
+#: fe_store.cpp:206 fe_store.cpp:255 fe_store.cpp:289
 msgid "GameBanana's answer was not understood"
 msgstr "無法理解 GameBanana 的回應"
 
-#: fe_store.cpp:419
+#: fe_store.cpp:427
 msgid "Checking the download..."
 msgstr "正在檢查下載的檔案..."
 
-#: fe_store.cpp:420
+#: fe_store.cpp:428
 msgid "The download is not the file GameBanana lists (its size differs): nothing was installed."
 msgstr "下載的檔案與 GameBanana 列出的不符（大小不同）：未安裝任何內容。"
 
-#: fe_store.cpp:421
+#: fe_store.cpp:429
 msgid "The download is not the file GameBanana lists (its MD5 checksum differs): nothing was installed."
 msgstr "下載的檔案與 GameBanana 列出的不符（MD5 檢查碼不同）：未安裝任何內容。"
 
-#: fe_store.cpp:422
+#: fe_store.cpp:430
 msgid "Unpacking..."
 msgstr "正在解壓縮..."
 
-#: fe_store.cpp:424
+#: fe_store.cpp:432
 msgid "The download could not be unpacked."
 msgstr "無法解壓縮下載的檔案。"
 
-#: fe_store.cpp:427 fe_store.cpp:429
+#: fe_store.cpp:435 fe_store.cpp:437
 msgid "The archive's folders differ from GameBanana's list of its contents: nothing was installed."
 msgstr "壓縮檔中的資料夾與 GameBanana 的內容清單不符：未安裝任何內容。"
 
-#: fe_store.cpp:431
+#: fe_store.cpp:439
 msgid "Waiting for your answer..."
 msgstr "正在等待你的回答..."
 
-#: fe_store.cpp:440
+#: fe_store.cpp:448
 msgid "The mod's folder is in use (is the game running?): nothing was changed."
 msgstr "模組資料夾正在使用中（遊戲正在執行嗎？）：未做任何變更。"
 
-#: fe_store.cpp:451 fe_store.cpp:481
+#: fe_store.cpp:459 fe_store.cpp:489
 msgid "The mod could not be installed."
 msgstr "無法安裝該模組。"
 
-#: fe_store.cpp:451
+#: fe_store.cpp:459
 msgid "The mod could not be installed: the version you had is back."
 msgstr "無法安裝該模組：已還原你原本的版本。"
 
-#: fe_store.cpp:467
+#: fe_store.cpp:475
 msgid "This file's contents are not known yet: try again in a moment."
 msgstr "尚不清楚此檔案的內容：請稍後再試。"
 
-#: fe_store.cpp:468
+#: fe_store.cpp:476
 msgid "GameBanana has not passed this file (virus scan): it is not installed."
 msgstr "此檔案未通過 GameBanana 的病毒掃描：不安裝。"
 
-#: fe_store.cpp:469
+#: fe_store.cpp:477
 msgid "This file is not a mod the game can load: see the mod's page on GameBanana."
 msgstr "此檔案不是遊戲能載入的模組：請查看 GameBanana 上的模組頁面。"
 
-#: fe_store.cpp:470
+#: fe_store.cpp:478
 msgid "This file's size is not listed: it is not installed."
 msgstr "未列出此檔案的大小：不安裝。"
 
-#: fe_store.cpp:472
+#: fe_store.cpp:480
 msgid "Starting..."
 msgstr "正在開始..."
 
@@ -3220,51 +3220,51 @@ msgstr "輸入數字"
 msgid "Type here"
 msgstr "在此輸入"
 
-#: cheats.c:16
+#: cheats.c:17
 msgid "Infinite HP"
 msgstr "無限生命"
 
-#: cheats.c:16
+#: cheats.c:17
 msgid "Samus's energy never goes down; the HUD shows an infinity sign for it."
 msgstr "薩姆斯的能量永不減少；HUD 會為它顯示無限大符號。"
 
-#: cheats.c:17
+#: cheats.c:18
 msgid "Infinite ammo"
 msgstr "無限彈藥"
 
-#: cheats.c:17
+#: cheats.c:18
 msgid "Missiles and power bombs never go down; the HUD shows an infinity sign for them."
 msgstr "導彈和重磅炸彈永不減少；HUD 會為它們顯示無限大符號。"
 
-#: cheats.c:18
+#: cheats.c:19
 msgid "E.M.M.I. counter always succeeds"
 msgstr "EMMI 反擊必定成功"
 
-#: cheats.c:18
+#: cheats.c:19
 msgid "An E.M.M.I. that catches Samus always lets her break free."
 msgstr "EMMI 抓住薩姆斯時，她一定能掙脫。"
 
-#: cheats.c:19
+#: cheats.c:20
 msgid "Infinite Aeion"
 msgstr "無限艾翁"
 
-#: cheats.c:19
+#: cheats.c:20
 msgid "Phantom Cloak, Pulse Radar and Flash Shift never drain the Aeion gauge."
 msgstr "幻影斗篷、脈衝雷達和閃光轉移永不消耗艾翁量表。"
 
-#: cheats.c:20
+#: cheats.c:21
 msgid "Free camera"
 msgstr "自由鏡頭"
 
-#: cheats.c:20
+#: cheats.c:21
 msgid "The right stick moves the camera around. Hold L3 and use the right stick to turn it all the way around or tilt it; ZR brings it closer and ZL moves it farther away. Samus still plays as usual. Turn it off to bring the camera back."
 msgstr "右搖桿可以四處移動鏡頭。按住 L3 並用右搖桿可讓鏡頭旋轉一整圈或上下傾斜；ZR 拉近，ZL 拉遠。薩姆斯仍可正常操作。關閉即可讓鏡頭復位。"
 
-#: cheats.c:22
+#: cheats.c:23
 msgid "Moon jump"
 msgstr "月球跳躍"
 
-#: cheats.c:22
+#: cheats.c:23
 msgid "Hold the jump button and Samus keeps rising."
 msgstr "按住跳躍鍵，薩姆斯就會一直上升。"
 

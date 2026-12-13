@@ -221,3 +221,5 @@ RANDOVANIA.IPS
 RDVHASH
 ABC
 GameBanana
+with turning (360)
+without turning (older game code)

@@ -204,7 +204,7 @@ msgstr "Renderer"
 msgid "Vulkan output"
 msgstr "Vulkan-uitvoer"
 
-#: ui.cpp:922 fe.cpp:630 fe.cpp:1986
+#: ui.cpp:922 fe.cpp:630 fe.cpp:1994
 msgid "Native Vulkan"
 msgstr "Native Vulkan"
 
@@ -429,8 +429,8 @@ msgid "Shows the frames per second that reach the screen, in the top-left corner
 msgstr "Toont linksboven hoeveel beelden per seconde het scherm bereiken."
 
 #: ui.cpp:955
-msgid "60 FPS elevators and loading screens"
-msgstr "Liften en laadschermen op 60 FPS"
+msgid "Elevators and loading screens at the frame-rate limit"
+msgstr "Liften en laadschermen op de framerate-limiet"
 
 #: ui.cpp:955
 msgid "The game draws them at 30."
@@ -588,7 +588,7 @@ msgstr "Gevoeligheid van richten met de muis"
 msgid "Percent: higher turns the aim with less mouse movement."
 msgstr "Procent: hoe hoger, hoe minder muisbeweging nodig is om het richten te draaien."
 
-#: ui.cpp:986 fe_store.cpp:36
+#: ui.cpp:986 fe_store.cpp:37
 msgid "Button icons"
 msgstr "Knoppictogrammen"
 
@@ -1424,7 +1424,7 @@ msgstr "Kies de vertaling (.zip)"
 msgid "Zip archive"
 msgstr "Zip-archief"
 
-#: fe.cpp:714 fe_store.cpp:433 fe_store.cpp:477
+#: fe.cpp:714 fe_store.cpp:441 fe_store.cpp:485
 msgid "Installing..."
 msgstr "Installeren..."
 
@@ -1744,7 +1744,7 @@ msgstr "Options"
 msgid "Create"
 msgstr "Create"
 
-#: fe.cpp:932 fe.cpp:1665 fe.cpp:2051
+#: fe.cpp:932 fe.cpp:1665 fe.cpp:2059
 msgid "Not changed"
 msgstr "Niet gewijzigd"
 
@@ -1912,7 +1912,7 @@ msgstr "Geïnstalleerd  (door %s)"
 msgid "%s icons: not installed  (by %s, from GameBanana)"
 msgstr "%s-pictogrammen: niet geïnstalleerd  (door %s, van GameBanana)"
 
-#: fe.cpp:1054 fe_store.cpp:415
+#: fe.cpp:1054 fe_store.cpp:421
 msgid "Downloading..."
 msgstr "Downloaden..."
 
@@ -2184,7 +2184,7 @@ msgstr "Het volledige wijzigingslog op GitHub"
 msgid "ABOUT"
 msgstr "OVER"
 
-#: fe.cpp:1208 fe_store.cpp:287
+#: fe.cpp:1208 fe_store.cpp:291
 msgid "Mod"
 msgstr "Mod"
 
@@ -2292,7 +2292,7 @@ msgstr "Opnieuw proberen"
 msgid "All types"
 msgstr "Alle soorten"
 
-#: fe.cpp:1302 fe.cpp:1361 fe_store.cpp:458
+#: fe.cpp:1302 fe.cpp:1361 fe_store.cpp:466
 msgid "Installed"
 msgstr "Geïnstalleerd"
 
@@ -2840,11 +2840,11 @@ msgstr "Serveradres (ip:poort)"
 msgid "Player name"
 msgstr "Spelersnaam"
 
-#: fe.cpp:2052 fe.cpp:2200
+#: fe.cpp:2060 fe.cpp:2208
 msgid "%s is reserved: pick another key"
 msgstr "%s is gereserveerd: kies een andere toets"
 
-#: fe.cpp:2199
+#: fe.cpp:2207
 msgid "This key can't be used: pick another key"
 msgstr "Deze toets kan niet gebruikt worden: kies een andere"
 
@@ -3068,99 +3068,99 @@ msgstr "Niet geïnstalleerd: deze mod bevat programmacode."
 msgid "This mod's folder name can't be used: nothing was installed."
 msgstr "De mapnaam van deze mod kan niet gebruikt worden: er is niets geïnstalleerd."
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Textures"
 msgstr "Textures"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Models"
 msgstr "Modellen"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Music and sound"
 msgstr "Muziek en geluid"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Videos"
 msgstr "Video's"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Translation"
 msgstr "Vertaling"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Code mod"
 msgstr "Codemod"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Gameplay changes"
 msgstr "Gameplay-wijzigingen"
 
-#: fe_store.cpp:36
+#: fe_store.cpp:37
 msgid "Other"
 msgstr "Overig"
 
-#: fe_store.cpp:202 fe_store.cpp:251 fe_store.cpp:285
+#: fe_store.cpp:206 fe_store.cpp:255 fe_store.cpp:289
 msgid "GameBanana's answer was not understood"
 msgstr "Het antwoord van GameBanana werd niet begrepen"
 
-#: fe_store.cpp:419
+#: fe_store.cpp:427
 msgid "Checking the download..."
 msgstr "Download controleren..."
 
-#: fe_store.cpp:420
+#: fe_store.cpp:428
 msgid "The download is not the file GameBanana lists (its size differs): nothing was installed."
 msgstr "De download is niet het bestand dat GameBanana vermeldt (grootte wijkt af): er is niets geïnstalleerd."
 
-#: fe_store.cpp:421
+#: fe_store.cpp:429
 msgid "The download is not the file GameBanana lists (its MD5 checksum differs): nothing was installed."
 msgstr "De download is niet het bestand dat GameBanana vermeldt (MD5-controlesom wijkt af): er is niets geïnstalleerd."
 
-#: fe_store.cpp:422
+#: fe_store.cpp:430
 msgid "Unpacking..."
 msgstr "Uitpakken..."
 
-#: fe_store.cpp:424
+#: fe_store.cpp:432
 msgid "The download could not be unpacked."
 msgstr "De download kon niet worden uitgepakt."
 
-#: fe_store.cpp:427 fe_store.cpp:429
+#: fe_store.cpp:435 fe_store.cpp:437
 msgid "The archive's folders differ from GameBanana's list of its contents: nothing was installed."
 msgstr "De mappen in het archief wijken af van de inhoudslijst van GameBanana: er is niets geïnstalleerd."
 
-#: fe_store.cpp:431
+#: fe_store.cpp:439
 msgid "Waiting for your answer..."
 msgstr "Wachten op je antwoord..."
 
-#: fe_store.cpp:440
+#: fe_store.cpp:448
 msgid "The mod's folder is in use (is the game running?): nothing was changed."
 msgstr "De map van de mod is in gebruik (draait het spel?): er is niets gewijzigd."
 
-#: fe_store.cpp:451 fe_store.cpp:481
+#: fe_store.cpp:459 fe_store.cpp:489
 msgid "The mod could not be installed."
 msgstr "De mod kon niet worden geïnstalleerd."
 
-#: fe_store.cpp:451
+#: fe_store.cpp:459
 msgid "The mod could not be installed: the version you had is back."
 msgstr "De mod kon niet worden geïnstalleerd: je vorige versie is terug."
 
-#: fe_store.cpp:467
+#: fe_store.cpp:475
 msgid "This file's contents are not known yet: try again in a moment."
 msgstr "De inhoud van dit bestand is nog niet bekend: probeer het zo opnieuw."
 
-#: fe_store.cpp:468
+#: fe_store.cpp:476
 msgid "GameBanana has not passed this file (virus scan): it is not installed."
 msgstr "GameBanana heeft dit bestand niet goedgekeurd (virusscan): het wordt niet geïnstalleerd."
 
-#: fe_store.cpp:469
+#: fe_store.cpp:477
 msgid "This file is not a mod the game can load: see the mod's page on GameBanana."
 msgstr "Dit bestand is geen mod die het spel kan laden: zie de pagina van de mod op GameBanana."
 
-#: fe_store.cpp:470
+#: fe_store.cpp:478
 msgid "This file's size is not listed: it is not installed."
 msgstr "De grootte van dit bestand staat er niet bij: het wordt niet geïnstalleerd."
 
-#: fe_store.cpp:472
+#: fe_store.cpp:480
 msgid "Starting..."
 msgstr "Starten..."
 
@@ -3220,51 +3220,51 @@ msgstr "Typ een getal"
 msgid "Type here"
 msgstr "Typ hier"
 
-#: cheats.c:16
+#: cheats.c:17
 msgid "Infinite HP"
 msgstr "Oneindige energie"
 
-#: cheats.c:16
+#: cheats.c:17
 msgid "Samus's energy never goes down; the HUD shows an infinity sign for it."
 msgstr "De energie van Samus daalt nooit; de HUD toont er een oneindig-teken voor."
 
-#: cheats.c:17
+#: cheats.c:18
 msgid "Infinite ammo"
 msgstr "Oneindige munitie"
 
-#: cheats.c:17
+#: cheats.c:18
 msgid "Missiles and power bombs never go down; the HUD shows an infinity sign for them."
 msgstr "Raketten en krachtbommen raken nooit op; de HUD toont er een oneindig-teken voor."
 
-#: cheats.c:18
+#: cheats.c:19
 msgid "E.M.M.I. counter always succeeds"
 msgstr "Counter tegen een EMMI lukt altijd"
 
-#: cheats.c:18
+#: cheats.c:19
 msgid "An E.M.M.I. that catches Samus always lets her break free."
 msgstr "Een EMMI die Samus vangt, laat haar altijd ontsnappen."
 
-#: cheats.c:19
+#: cheats.c:20
 msgid "Infinite Aeion"
 msgstr "Oneindig Aeion"
 
-#: cheats.c:19
+#: cheats.c:20
 msgid "Phantom Cloak, Pulse Radar and Flash Shift never drain the Aeion gauge."
 msgstr "Fantoommantel, Pulsradar en Instaflits verbruiken nooit de Aeion-meter."
 
-#: cheats.c:20
+#: cheats.c:21
 msgid "Free camera"
 msgstr "Vrije camera"
 
-#: cheats.c:20
+#: cheats.c:21
 msgid "The right stick moves the camera around. Hold L3 and use the right stick to turn it all the way around or tilt it; ZR brings it closer and ZL moves it farther away. Samus still plays as usual. Turn it off to bring the camera back."
 msgstr "De rechterstick beweegt de camera. Houd L3 ingedrukt en gebruik de rechterstick om hem helemaal rond te draaien of te kantelen; ZR brengt hem dichterbij en ZL verder weg. Samus speel je zoals altijd. Zet hem uit om de camera terug te brengen."
 
-#: cheats.c:22
+#: cheats.c:23
 msgid "Moon jump"
 msgstr "Maansprong"
 
-#: cheats.c:22
+#: cheats.c:23
 msgid "Hold the jump button and Samus keeps rising."
 msgstr "Houd de springknop ingedrukt en Samus blijft stijgen."
 

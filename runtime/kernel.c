@@ -796,13 +796,15 @@ static void swr_svc_(CPU* c, u32 imm){
     /* loading screens at the frame cap: with loading_60fps on, the loading-screen render loop (F_81CCD80; elevators,
        trains, area loads) sleeps 16 ms a frame (the code_014.c patch). Above a 60 FPS cap that sleep lasts one frame at the
        cap instead, so loading screens run at the cap too (the pacing guard's lower rate when particles pile up included:
-       g_pace_fps). Matched by return address like fast loading. SWR_NO_LOADING_AT_CAP=1 = 60 */
+       g_pace_fps). With no cap (g_pace_fps 0) the sleep is 1 ms, so they run as fast as they draw, like gameplay.
+       Matched by return address like fast loading. SWR_NO_LOADING_AT_CAP=1 = 60 */
     if(ns==16000000){ extern volatile int g_pace_fps; static int off=-1; if(off<0) off=getenv("SWR_NO_LOADING_AT_CAP")!=NULL;
-      int fps=g_pace_fps; if(!off && fps>60){ int hit=0; u64 ra=x[30], fp=x[29];
+      int fps=g_pace_fps; if(!off && (fps>60 || fps==0)){ int hit=0; u64 ra=x[30], fp=x[29];
         for(int k=0;k<4 && !hit;k++){ if(ra==0x81CCE30ull) hit=1;
           if(hit || !fp) break; MemBlock b; mem_query(fp,&b); if(!(b.perm&PERM_R) || fp<b.addr || fp+16>b.addr+b.size) break;
           ra=gr64(fp+8); u64 nfp=gr64(fp); if(nfp<=fp) break; fp=nfp; }
-        if(hit){ static u64 n; if(!n++) LOG("loading screens: at the frame cap (%d FPS)\n",fps); ns=1000000000ll/fps; } } }
+        if(hit){ static u64 n; if(!n++){ if(fps) LOG("loading screens: at the frame cap (%d FPS)\n",fps); else LOG("loading screens: no frame cap, 1 ms a frame\n"); }
+          ns= fps? 1000000000ll/fps : 1000000; } } }
     if(ns<=0)plat_yield();else plat_sleep_ns(ns);
     trace_main_call(t,c,imm,x[30],wait_start,(u64)ns);
     if(t->is_main&&x[30]==0x82252bcull){__atomic_add_fetch(&g_guest_poll_ns,plat_ns()-wait_start,__ATOMIC_RELAXED);__atomic_add_fetch(&g_guest_poll_calls,1,__ATOMIC_RELAXED);}
