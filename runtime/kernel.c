@@ -804,7 +804,9 @@ static void swr_svc_(CPU* c, u32 imm){
           if(hit || !fp) break; MemBlock b; mem_query(fp,&b); if(!(b.perm&PERM_R) || fp<b.addr || fp+16>b.addr+b.size) break;
           ra=gr64(fp+8); u64 nfp=gr64(fp); if(nfp<=fp) break; fp=nfp; }
         if(hit){ static u64 n; if(!n++){ if(fps) LOG("loading screens: at the frame cap (%d FPS)\n",fps); else LOG("loading screens: no frame cap, 1 ms a frame\n"); }
-          ns= fps? 1000000000ll/fps : 1000000; } } }
+          ns= fps? 1000000000ll/fps : 1000000; } }
+      { static int tr=-1; if(tr<0) tr=getenv("SWR_TRACE_LOADING_SLEEP")!=NULL;   /* test only: each loading-screen frame's sleep */
+        if(tr) LOG("loading sleep: ra %llx pace %d ns %llu at %llu\n",(unsigned long long)x[30],fps,(unsigned long long)ns,(unsigned long long)plat_ns()); } }
     if(ns<=0)plat_yield();else plat_sleep_ns(ns);
     trace_main_call(t,c,imm,x[30],wait_start,(u64)ns);
     if(t->is_main&&x[30]==0x82252bcull){__atomic_add_fetch(&g_guest_poll_ns,plat_ns()-wait_start,__ATOMIC_RELAXED);__atomic_add_fetch(&g_guest_poll_calls,1,__ATOMIC_RELAXED);}
