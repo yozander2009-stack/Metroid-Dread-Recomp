@@ -75,6 +75,9 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 - **Starting through RecompLauncher when the game code needs a rebuild** (after an update or a code mod): the game
   now starts by itself once the rebuild is done, instead of waiting on the Play screen for another click.
 - Code mods are told the installed version (`runtime_version`, "0.7.0"); release builds reported "dev".
+- **Elevators, trains and loading screens at the frame-rate limit with no cap too:** with no FPS cap they stayed at
+  60; now they run as fast as they draw, as they already did at 90-240 caps. The option is now called "Elevators and
+  loading screens at the frame-rate limit". Loading takes as long as before.
 - **Slow motion at any frame rate** ([#85], [#80], [#21]): above 60 FPS the E.M.M.I. counter and slide now run at
   your frame cap instead of dropping to 60 while they last, and the slide still gets Samus clear. Installs rebuild
   their game code once.
