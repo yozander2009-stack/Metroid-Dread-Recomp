@@ -53,11 +53,15 @@ int video_has_gl(void){ return 1; }
 
 int g_crash_report_wanted;   /* the player chose to report the crash: fatal() starts --crash-report after the log is written (main.c) */
 void win_fatal_box(const char* msg){ extern int g_amd_test; if(g_amd_test || getenv("SWR_TEST_SCRIPT") || getenv("SWR_NO_FATAL_BOX")) return;   /* test runs: the game closes by itself (the .log has the message) */
+  /* before the game's window exists (the Play screen's window waits for it, owned by the window thread): the box gets
+     no owner, stays on top and the frozen Play screen goes. Owned by that window from this thread, the two threads
+     shared one input queue and the Play screen window could stop answering: Windows then closed the game (#136) */
+  HWND own=g_hwnd; UINT top=0; if(g_fe_hwnd && g_fe_hwnd==g_hwnd){ ShowWindowAsync(g_fe_hwnd,SW_HIDE); own=NULL; top=MB_TOPMOST; }
 #ifdef SWR_HAVE_FRONTEND
   char m[4700]; snprintf(m,sizeof m,"%s\n\nPlease report it on GitHub so it can be fixed.\n\nYes: the logs are packed into a zip, its folder opens, and a new GitHub issue opens in your browser with what is known filled in; drag the zip into it.\nNo: just close the game.",msg);
-  if(MessageBoxA(g_hwnd,m,"Metroid Dread - the game stopped",MB_YESNO|MB_ICONERROR|MB_SETFOREGROUND)==IDYES) g_crash_report_wanted=1;
+  if(MessageBoxA(own,m,"Metroid Dread - the game stopped",MB_YESNO|MB_ICONERROR|MB_SETFOREGROUND|top)==IDYES) g_crash_report_wanted=1;
 #else
-  MessageBoxA(g_hwnd,msg,"Metroid Dread",MB_OK|MB_ICONERROR);
+  MessageBoxA(own,msg,"Metroid Dread",MB_OK|MB_ICONERROR|top);
 #endif
 }
 
@@ -342,12 +346,18 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
     /* a held key auto-repeats (bit 30): the one-shot actions below only fire on the first press,
        or holding F7 would start and stop the recording every frame */
     if((l&(1<<30)) && (w==VK_ESCAPE||w==VK_F1||w==VK_F3||w==VK_F4||w==VK_F5||w==VK_F7||w==VK_F8||w==VK_F11)) return 0;
-    if(w==VK_ESCAPE){ extern void ov_escape(void); ov_escape(); return 0; }   /* menu, not an instant quit (#38) */
+    if(w==VK_ESCAPE){ extern int photo_active(void); extern void photo_toggle(const char*);   /* Esc leaves photo mode */
+      if(photo_active()){ photo_toggle("Esc"); return 0; }
+      extern void ov_escape(void); ov_escape(); return 0; }   /* menu, not an instant quit (#38) */
     if(w==VK_F11){ set_fullscreen(!g_fullscreen); return 0; }
     if(w==VK_F1){ return 0; }   /* the in-game menu (ov_wndproc) */
     if(0){ MessageBoxA(h,HELP,"Metroid Dread",MB_OK); }
     if(w==VK_F3){ g_shot_req=1; return 0; }
     if(w==VK_F7){ g_rec_toggle=1; return 0; }
+    { extern int g_opt_freeze_key; extern void swr_freeze_toggle(const char*);   /* freeze game (#129), Pause by default */
+      if(g_opt_freeze_key>7 && (int)w==g_opt_freeze_key){ if(!(l&(1<<30))) swr_freeze_toggle("key"); return 0; } }
+    { extern int g_opt_photo_key, g_opt_photo_mode; extern int photo_active(void); extern void photo_toggle(const char*);   /* photo mode, F9 by default */
+      if(g_opt_photo_key>7 && (int)w==g_opt_photo_key && (g_opt_photo_mode || photo_active())){ if(!(l&(1<<30))) photo_toggle("key"); return 0; } }
     if(w==VK_TAB){ { extern volatile int g_ff_key_held; g_ff_key_held=1; } if(!(l & (1L<<30))){ extern volatile int g_ff_presses; g_ff_presses++; } return 0; }   /* fast forward toggle (fast_forward=1) */
     if(w==VK_F8){ extern volatile int g_shot8_req; g_shot8_req=1; return 0; }
     if(w==VK_F5){ extern void gpu_gl_dump_rts(void); extern void kernel_dump_threads(void); extern __thread FILE* g_log_redirect;
@@ -443,7 +453,7 @@ static void win_thread(void* arg){
        stalled 22 s). Without a message pump here the Play screen window froze and Windows marked it "Not responding"
        after 5 s; players closed it. Pump while waiting; its messages go to DefWindowProc meanwhile. */
     g_fe_hwnd=g_hwnd;
-    for(;;){ DWORD r=MsgWaitForMultipleObjects(1,&g_video_go,FALSE,INFINITE,QS_ALLINPUT);
+    for(;;){ DWORD r=MsgWaitForMultipleObjectsEx(1,&g_video_go,INFINITE,QS_ALLINPUT,0x0004);   /* MWMO_INPUTAVAILABLE: also wakes for input already in the queue (another thread's message box shares it, #136) */
       if(r==WAIT_OBJECT_0) break;
       MSG pm; while(PeekMessageA(&pm,NULL,0,0,PM_REMOVE)){ if(pm.message!=WM_QUIT){ TranslateMessage(&pm); DispatchMessageA(&pm); } } }
     g_fe_hwnd=NULL;
@@ -577,6 +587,49 @@ void* backend_gl_proc(const char* n){
   return backend_gl_proc_raw(n); }
 
 void backend_gl_vsync(int on){ SWI si=(SWI)wglGetProcAddress("wglSwapIntervalEXT"); if(si) si(on?1:0); }   /* GL thread */
+/* Swap interval as WGL takes it (negative = adaptive: WGL_EXT_swap_control_tear). GL thread. */
+void backend_gl_interval(int n){ SWI si=(SWI)wglGetProcAddress("wglSwapIntervalEXT"); if(si) si(n); }
+/* Auto vsync (forced_vsync=0, presentation pacing on): when the frame rate fits the screen (60 FPS on 60 Hz, 30 on 60 Hz,
+   60 on 120 Hz, 144 on 144 Hz) presents wait for the vertical blank: adaptive where the driver has
+   WGL_EXT_swap_control_tear (a late frame shows at once with a tear instead of waiting a whole refresh), else a plain
+   wait. Without it presents went out at any moment and a fullscreen Intel laptop tore (owner, 2026-12-12). The pacer
+   then uses a period a little shorter than the screen's measured one (DWM), so its deadline never lands after the
+   vertical blank it aims for (no doubled frames) while the blank does the exact pacing. A rate that doesn't fit, an
+   unknown screen rate or an unlimited cap: interval 0 as before. SWR_NO_AUTO_VSYNC=1 = old behaviour (tests).
+   Intel graphics only (GL_VENDOR): the tearing was seen there, while on an RTX 5070 at 240 Hz a 240 cap lost on-time
+   frames with it (94.5-98.6% vs 99.6-99.9%, p99 5.2-6.1 vs 4.6-4.8 ms, MEASURED 2026-12-12); other GPUs pace exactly
+   as before.
+   Returns the interval to use (0 = none) and sets *period_ns when vsync paces. */
+int backend_vsync_auto(int pf, u64* period_ns){
+  static int off=-1, tear=-1; static u64 per, at; static int hz; static HMONITOR mon;
+  if(off<0){ off= getenv("SWR_NO_AUTO_VSYNC")!=NULL;
+    if(!off){ typedef const unsigned char* (WINAPI *GGS)(unsigned); GGS ggs=(GGS)backend_gl_proc_raw("glGetString");   /* GL thread */
+      const char* v= ggs? (const char*)ggs(0x1F00) : NULL;   /* GL_VENDOR */
+      if(!v || !strstr(v,"Intel")){ off=1; LOG("vsync: no automatic V-Sync on this GPU (%s): Intel graphics only\n",v? v : "?"); } } }
+  if(off || pf<=0 || !g_hwnd || vkp.on) return 0;   /* Vulkan output presents with its own mode */
+  if(tear<0){ typedef const char* (WINAPI*GES)(void); typedef const char* (WINAPI*GESA)(HDC);   /* ARB list first: drivers may leave it out of the EXT one */
+    GESA ga=(GESA)wglGetProcAddress("wglGetExtensionsStringARB"); GES ges=(GES)wglGetProcAddress("wglGetExtensionsStringEXT");
+    const char* e= ga? ga(wglGetCurrentDC()) : NULL; const char* e2= ges? ges() : NULL;
+    tear= (e && strstr(e,"WGL_EXT_swap_control_tear")) || (e2 && strstr(e2,"WGL_EXT_swap_control_tear"))? 1 : 0; }
+  u64 now=plat_ns(); HMONITOR m=MonitorFromWindow(g_hwnd,MONITOR_DEFAULTTOPRIMARY);
+  if(!at || m!=mon || now-at>10000000000ull){   /* another screen, or the rate changed: look again (every 10 s at most otherwise) */
+    at=now; mon=m; per=0; hz=0;
+    MONITORINFOEXA mi; mi.cbSize=sizeof mi; DEVMODEA dm; memset(&dm,0,sizeof dm); dm.dmSize=sizeof dm;
+    if(GetMonitorInfoA(m,(MONITORINFO*)&mi) && EnumDisplaySettingsA(mi.szDevice,ENUM_CURRENT_SETTINGS,&dm))
+      hz=(int)dm.dmDisplayFrequency;
+    static HRESULT (WINAPI*gti)(HWND,void*); static int got;
+    if(!got){ got=1; HMODULE d=LoadLibraryA("dwmapi.dll"); if(d) *(FARPROC*)&gti=GetProcAddress(d,"DwmGetCompositionTimingInfo"); }
+    unsigned char buf[512]; memset(buf,0,sizeof buf); *(UINT32*)buf=292;   /* sizeof(DWM_TIMING_INFO): packed, 292 bytes */
+    UINT32 rn=0, rd=0;
+    if(gti && gti(NULL,buf)==S_OK){ memcpy(&rn,buf+4,4); memcpy(&rd,buf+8,4); }   /* rateRefresh */
+    if(rn && rd){
+      double r=(double)rn/rd;
+      if(hz>1 && fabs(r-hz)<=1.5) per=(u64)(1e9/r); }   /* the composition rate is this screen's (one screen, or the same rate) */
+    static int said; if(said<4){ said++; LOG("vsync: screen %d Hz, measured period %.4f ms, adaptive %s\n",hz,per/1e6,tear?"yes":"no"); } }
+  if(!per) return 0;
+  for(int k=1;k<=4;k++){ double d=1e9/((double)per*k);   /* rate of every k-th blank */
+    if(fabs(d-pf)<=0.01*pf){ *period_ns=(u64)((double)per*k*0.997); return tear? -k : k; } }
+  return 0; }
 void backend_gl_swap(void){ if(vkp.on) vkp_swap(); else SwapBuffers(g_hdc); }
 
 int backend_gl_worker_current(void){ return g_wctx && wglMakeCurrent(g_hdc,g_wctx); }
@@ -710,6 +763,8 @@ void video_poll(void){
     if(!g_app_active && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
     { extern void ov_pad_rs(int ry); ov_pad_rs(g_app_active || test_replay ? ry : 0); }   /* the right stick scrolls the menu's panes */
     if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; } }
+  { extern int photo_input(u64,int,int,int,int);   /* photo.c: photo mode takes the controls (the game gets none) */
+    if(photo_input(ov_is_open()? 0 : b|(phys&PAD_HOME),lx,ly,rx,ry)){ b=0; lx=ly=rx=ry=0; } }
   if(!ov_is_open()) mouse_apply(&b,&lx,&ly);
   else { InterlockedExchange(&g_mtap,0); InterlockedExchange(&g_mdx,0); InterlockedExchange(&g_mdy,0); }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
   { static int was; int o=ov_is_open(); if(o!=was){ was=o; if(g_hwnd) PostMessageA(g_hwnd,WM_APP+12,(WPARAM)o,0); } }   /* cursor for the menu (#99) */
@@ -783,14 +838,14 @@ void frontend_frame(void){
     const char*stop=getenv("SWR_TEST_EXIT_FRAME"),*stop_ms=getenv("SWR_TEST_EXIT_MS");
     if((stop&&(u64)g_frames>=strtoull(stop,NULL,10)) || (stop_ms&&test_clock_start&&(plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){LOG("test complete: frame=%d\n",g_frames);extern void save_hints(void);save_hints();if(getenv("SWR_VK_RECIPES_RECORD")){extern void snxvk_exit(void);snxvk_exit();}
       {extern void* g_code_mod;extern void* plat_dl_sym(void*,const char*);void(*gd)(void)=g_code_mod?(void(*)(void))plat_dl_sym(g_code_mod,"swr_gcov_dump"):NULL;if(gd){LOG("test: writing the PGO profile\n");gd();}}   /* PGO training builds only */
-      log_flush();fflush(NULL);ExitProcess(0);}
+      log_flush();fflush(NULL);TerminateProcess(GetCurrentProcess(),0);}   /* as a normal quit (main.c): with ExitProcess the graphics driver's DLL detach ran while the GL thread was still in a call, and Intel's OpenGL driver crashed there */
   }
 
   if(g_shot_req){ g_shot_req=0; char p[400]; SYSTEMTIME t; GetLocalTime(&t); path_mkdir(SP_LOGS,"captures");
     snprintf(p,sizeof p,"%scaptures/screenshot_%04d%02d%02d_%02d%02d%02d",path_cwd(SP_LOGS),t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond); gpu_gl_screenshot(p); }
   if(g_seconds && plat_ns()-g_start>=(u64)g_seconds*1000000000ull){
     u64 h=gpu_gl_screenshot(g_shot[0]? g_shot : NULL); fprintf(stderr,"\nframes=%d hash=%016llx\n",g_frames,(unsigned long long)h);
-    extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); ExitProcess(0); }
+    extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); TerminateProcess(GetCurrentProcess(),0); }   /* see the test exit above */
 }
 
 int backend_glq_ok(void){ return 1; }   /* GL calls go through glq */

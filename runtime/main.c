@@ -27,7 +27,7 @@ char g_datadir[1024], g_exename[256], g_exedir[1024];
 #include "paths.inc"   /* where each kind of file lives: game, saves, settings, cache, logs, runtime */
 volatile int g_quit;
 int g_frames;
-int g_opt_video_async_retire=0,g_opt_video_avx2=0,g_opt_video_block_copy=0;
+int g_opt_video_async_retire=0;
 int g_present_pacing_candidate;
 int g_opt_audio_surround_downmix=0;
 /* FPS counter ([Graphics] show_fps): a seven-segment "123 FPS" in the top-left corner as plain rectangles, so every
@@ -213,11 +213,18 @@ static u64 guest_ns_raw(u64 r){ return g_vt_av+(u64)((double)(r-g_vt_ar)*g_vt_s)
    keeps its pitch at every speed. */
 static volatile int g_ff_used; static double g_ff_s=1.0; static u64 g_ff_r0; static i64 g_ff_off; static PMutex g_ff_m;
 static i64 ff_off(u64 r){ return g_ff_s!=1.0? g_ff_off+(i64)((double)(r-g_ff_r0)*(g_ff_s-1.0)) : g_ff_off; }
+/* Freeze game (#129): g_freeze_req = asked for (freeze key, freeze button, in-game menu); g_freeze_on = in effect. The thread
+   that presents parks in vi QUEUE_BUFFER (svc_vi.c freeze_hold) and shows its frame again, the guest clock stands still (rate 0
+   on this clock) and the audio renderer's 5 ms event pauses (svc_core.c audio_clock), so the game stops in place, no pause menu */
+volatile int g_freeze_req, g_freeze_on; int g_opt_freeze_key=19;   /* [Input] freeze_key, 19 = Pause */
+static double g_ff_cur=1.0;   /* the rate ff_poll wants; the freeze puts it back */
 static void ff_set(double s){ static int mi; if(!mi){ pm_init(&g_ff_m); mi=1; } u64 r=plat_ns()-g_t0;
-  pm_lock(&g_ff_m); g_ff_off=ff_off(r); g_ff_r0=r; g_ff_s=s; g_ff_used=1; pm_unlock(&g_ff_m); }
+  pm_lock(&g_ff_m); if(g_freeze_on) s=0.0; g_ff_off=ff_off(r); g_ff_r0=r; g_ff_s=s; g_ff_used=1; pm_unlock(&g_ff_m); }
+void swr_freeze_toggle(const char* by){ g_freeze_req=!g_freeze_req; LOG("freeze: %s (%s)\n",g_freeze_req? "on" : "off",by? by : "?"); }
+void swr_clock_freeze(int on){ if(on){ g_freeze_on=1; ff_set(0.0); } else { g_freeze_on=0; ff_set(g_ff_cur); } }
 volatile int g_ff_presses;   /* Tab presses (backend) */
 volatile int g_ff_key_held;   /* Tab is down (backend): fast_forward_hold */
-static void ff_poll(void){ static double cur=1.0; static int on, seen, pad_prev; double want=1.0;
+static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; double cur=g_ff_cur;
   extern int g_opt_ff, g_opt_ff_speed, g_opt_ff_hold, g_opt_game_speed;
   if(g_opt_ff){   /* Tab, or both stick clicks (L3+R3) on a controller, toggles it; with fast_forward_hold only while held */
     int pad= (g_pad.buttons&0x30)==0x30;
@@ -228,7 +235,7 @@ static void ff_poll(void){ static double cur=1.0; static int on, seen, pad_prev;
   if(on) want= g_opt_ff_speed>=2? (double)g_opt_ff_speed : 3.0;
   else if(g_opt_game_speed>=50 && g_opt_game_speed<100) want=g_opt_game_speed/100.0;   /* slow motion */
   const char* e=getenv("SWR_FF"); if(e && *e && atof(e)>1.0) want=atof(e);   /* test hook (SWR_TEST_SETENV) */
-  if(want!=cur){ cur=want; ff_set(want); LOG("%s: game clock x%.2f\n",want<1.0? "slow motion" : "fast forward",want);
+  if(want!=cur){ g_ff_cur=want; ff_set(want); LOG("%s: game clock x%.2f\n",want<1.0? "slow motion" : "fast forward",want);
     { extern void backend_ff_status(int,int); backend_ff_status(want>1.0,(int)want); } } }
 
 u64 guest_ns(void){
@@ -404,6 +411,13 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"menu_buttons")){ extern int g_opt_menu_swap; g_opt_menu_swap= !strcmp(v,"swap"); }
     else if(!strcmp(k,"remap_in_menus")){ extern int g_opt_remap_in_menus; g_opt_remap_in_menus= *v? atoi(v)!=0 : 1; }
     else if(!strcmp(k,"keyboard_map")){ snprintf(g_opt_kb_map,sizeof g_opt_kb_map,"%s",v); }
+    else if(!strcmp(k,"freeze_key")){ extern int g_opt_freeze_key; g_opt_freeze_key= *v? atoi(v) : 19; if(g_opt_freeze_key<0 || g_opt_freeze_key>255) g_opt_freeze_key=0; }
+    else if(!strcmp(k,"photo_key")){ extern int g_opt_photo_key; g_opt_photo_key= *v? atoi(v) : 120; if(g_opt_photo_key<0 || g_opt_photo_key>255) g_opt_photo_key=0; }   /* photo.c */
+    else if(!strcmp(k,"photo_button")){ extern char g_opt_photo_button[16]; snprintf(g_opt_photo_button,16,"%s",*v? v : "l3_r3"); }
+    else if(!strcmp(k,"menu_shortcut")){ extern char g_photo_menu_sc[16]; snprintf(g_photo_menu_sc,16,"%s",*v? v : "home"); }   /* photo.c: these win over photo_button */
+    else if(!strcmp(k,"freeze_button")){ extern char g_photo_fz[16]; snprintf(g_photo_fz,16,"%s",*v? v : "none"); }
+    else if(!strcmp(k,"photo_mode")){ extern int g_opt_photo_mode; g_opt_photo_mode=atoi(v)!=0; }
+    else if(!strcmp(k,"hud")){ extern int g_opt_hud; g_opt_hud= *v? atoi(v)!=0 : 1; }
     else if(!strcmp(k,"mouse_aim")) g_opt_mouse_aim=atoi(v)!=0;
     else if(!strcmp(k,"mouse_aim_toggle")) g_opt_mouse_toggle=atoi(v)!=0;
     else if(!strcmp(k,"mouse_sensitivity")){ g_opt_mouse_sens=atoi(v); if(g_opt_mouse_sens<10) g_opt_mouse_sens=10; if(g_opt_mouse_sens>1000) g_opt_mouse_sens=1000; }
@@ -428,8 +442,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"recording_fps")){ g_opt_rec_fps=atoi(v); if(g_opt_rec_fps<15) g_opt_rec_fps=15; if(g_opt_rec_fps>60) g_opt_rec_fps=60; }
     else if(!strcmp(k,"fps_limit")) g_opt_fps=atoi(v);
     else if(!strcmp(k,"video_async_retire")) g_opt_video_async_retire=atoi(v)!=0;
-    else if(!strcmp(k,"video_avx2")) g_opt_video_avx2=atoi(v)!=0;
-    else if(!strcmp(k,"video_block_copy")) g_opt_video_block_copy=atoi(v)!=0;
+    else if(!strcmp(k,"video_avx2") || !strcmp(k,"video_block_copy")) {}   /* always on since 0.7.x (same bytes): old .ini values are ignored */
     else if(!strcmp(k,"audio_eos_sample_count")) {}   /* always on since v0.3.1: old .ini values (often 0) are ignored */
     else if(!strcmp(k,"audio_surround_downmix")) g_opt_audio_surround_downmix=atoi(v)!=0;
     else if(!strcmp(k,"audio_channels")){ extern int g_opt_audio_51, g_opt_audio_mono; g_opt_audio_51= !strcmp(v,"5.1"); g_opt_audio_mono= !strcmp(v,"mono"); }
@@ -521,6 +534,8 @@ static const IniOpt INI_GRAPHICS[]={
 #ifndef SWR_NO_SKIPCUT
   {"skip_cutscenes","0","1 = hold - (or + then -) to skip any cutscene the game lets you skip, even the first time; a prompt shows top left.\n;   2 = they skip by themselves, and so do the story pages of a new game"},
 #endif
+  {"hud","1","0 = no HUD (energy, ammo, minimap) while playing; menus, the map and dialogs still show"},
+  {"photo_mode","0","1 = photo_key / photo_button start photo mode: the game holds still, the camera moves freely, no HUD;\n;   A = screenshot (screenshots folder), Y = HUD, X = camera back, B = leave. The in-game menu's START button always works"},
   {"show_fps","0","1 = FPS counter in the top-left corner (frames that reach the screen)"},
   {"antialiasing","0","1 = smooth jagged edges (FXAA on the final picture; OpenGL and native Vulkan). Not needed at\n;   resolution above 1 (the downscale already averages) or with DLAA"},
   {"taa","0","1 = temporal anti-aliasing (OpenGL and native Vulkan): smooths edges and shimmer with the previous frames; restart to apply.\n;   Not used while DLAA runs"},
@@ -547,8 +562,6 @@ static const IniOpt INI_PERF[]={
   {"audio_surround_downmix","0","1 = include all six audio channels in stereo output (experimental)"},
   {"fps_limit","1","1 = 60 FPS (the speed of a Switch), 0 = unlimited, or a cap: 30 and 40 save battery (#39), 90..240 for fast screens.\n;   The game measures real elapsed time, so it keeps its speed at any cap; slow-motion moments run at 60. F4 changes it in game"},
   {"video_async_retire","0","1 = retire obsolete video pictures on a bounded worker (experimental; restart required)"},
-  {"video_avx2","0","1 = exact AVX2 video color conversion when supported (experimental; restart required)"},
-  {"video_block_copy","0","1 = grouped video tiled-row copies (experimental; restart required)"},
   {"forced_vsync","0","1 = always wait for vsync (can lower FPS a lot on slow PCs)"},
   {"memory_gb","0","Memory the game sees: 0 = automatic (3.2 GB like the console, more for games that need it,\n;   e.g. Tears of the Kingdom), 4 = console (3.2 GB), 6 or 8 = extended (like yuzu's extended memory layout)"},
   {"low_priority_shader_compiler","1","1 = compile shaders at low priority (less stutter on weak CPUs)"},
@@ -578,6 +591,10 @@ static const IniOpt INI_INPUT[]={
   {"remap_in_menus","","1 = the game's menus use controller_map too; 0 = in menus the right and bottom buttons stay A and B\n;   (menu_buttons decides which is which). Empty = 1, as for installs that remapped buttons before this setting"},
   {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title and file select): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
   {"keyboard_map","","keyboard keys for A B X Y L3 R3 L R ZL ZR + - D-pad left up right down, then left stick left up right\n;   down and right stick left up right down: 24 comma-separated Windows key codes, two keys joined by + (88+32),\n;   0 = none. Empty = default (the Play screen's Controls page sets it)"},
+  {"freeze_key","19","keyboard key that freezes the game in place (no pause menu; the sound stops too) and lets it run\n;   again: a Windows key code, 19 = Pause, 0 = none. The in-game menu's FREEZE button does the same"},
+  {"photo_key","120","keyboard key for photo mode (with photo_mode=1): a Windows key code, 120 = F9, 0 = none"},
+  {"photo_button","l3_r3","controller buttons for photo mode (with photo_mode=1): none, home, minus_plus, l3_r3"},
+  {"freeze_button","none","controller buttons for the same: none, home = Home / Guide / PS, minus_plus = - and + together,\n;   l3_r3 = both stick clicks together. When it is the in-game menu's button (menu_shortcut) the menu wins"},
   {"mouse_aim","1","1 = mouse free aim: hold the right mouse button (the game's L, free aim) and move the mouse to aim\n;   in any direction; left click shoots (Y), middle click arms missiles (R). The cursor hides over the game"},
   {"mouse_aim_toggle","0","1 = the aim button (right) turns free aim on and off instead of being held: for touchpads, where a\n;   button can't be held while the finger moves"},
   {"mouse_sensitivity","100","mouse free aim: how far the mouse moves for a full turn of the aim, in percent (10-1000)"},
@@ -613,7 +630,7 @@ static const IniOpt INI_CHEATS[]={   /* cheats.c; the cheats themselves are swit
 /* front end (dread_ui/fe.cpp) and in-game menu (dread_ui/ov.cpp); the runtime itself only stores them */
 static const IniOpt INI_LAUNCHER[]={
   {"wait_for_shaders","1","1 = wait for new shaders before drawing (no missing objects, a short stutter the first time);\n;   0 = compile them in the background (no stutter, objects can pop in). Applies on the next start"},
-  {"loading_60fps","1","1 = draw elevator, train and loading screens at 60 FPS (the game draws them at 30)"},
+  {"loading_60fps","1","1 = draw elevator, train and loading screens at the frame-rate limit (the game draws them at 30)"},
   {"cutscenes_60fps","1","1 = cutscenes at the frame-rate limit (port of theboy181's 60fps patch for Dread v2.1.0);\n;   0 = the game's own 30 FPS"},
   {"skip_launcher","0","1 = start the game directly, without the Play screen"},
   {"continue","0","1 = start in the newest save: no title, no menu (--continue for one start). Applies on the next start"},
@@ -814,6 +831,14 @@ u64 pace_period_ns(int pf){ if(pf<30 || pf>240) pf=60; return 1000000000ull/(u64
 void* g_code_mod;   /* the loaded game code module */
 static const volatile int* g_particle_pool;   /* swr_particle_pool in a patched code DLL: the game's particle vertex-buffer
                                                  pool size, set when the game makes the pool (1024 or 2048) */
+static const volatile int* g_slowmo_native;   /* swr_slowmo_native in a patched code DLL (code_043.c, 2026-12-12) */
+/* Game code with the native slow-motion patches (the game's 1 ms step thresholds and the E.M.M.I. contact grab work at any
+   frame rate): above 60 FPS and with no cap, slow motion stays at the cap. MEASURED (lockstep, E.M.M.I. slide save, owner
+   inputs, no pacing): 60, 240 and 360 escape the slide alike (end x 21057.5-21057.9), grab and counter as at 60.
+   SWR_NO_DT_NATIVE=1 (the patches off) keeps the 60 FPS pacing. Caps below 60 keep it too (#39). */
+static int slowmo_native(int f){
+  static int nodt=-1; if(nodt<0) nodt=getenv("SWR_NO_DT_NATIVE")!=NULL;
+  return g_slowmo_native && *g_slowmo_native && !nodt && (f>60 || f==0); }
 static void pace_update(void){
   static int off=-1; if(off<0) off=getenv("SWR_NO_SLOWMO_60")!=NULL;
   int f=g_opt_fps;
@@ -850,8 +875,8 @@ static void pace_update(void){
       int st= kind==2 || (kind==1 && (hp60 || (f>0 && f<60)))? 2 : kind;
       if(st!=was){ was=st;
         if(st==1) LOG("hit pause on (time scale %.3f): staying at the frame cap\n",s);
-        else LOG("slow motion %s (time scale %.3f): pacing at %d FPS\n",st?"on":"ended",s,st?60:f); }
-      if(st==2) f=60; } }
+        else LOG("slow motion %s (time scale %.3f): pacing at %d FPS\n",st?"on":"ended",s,st && !slowmo_native(f)? 60 : f); }
+      if(st==2 && !slowmo_native(f)) f=60; } }
   /* A video the game fast-forwards (a button held on the title screen or in a story video): 2x on the console, but the
      game asks for its pictures faster the more often it runs, so 4x at 144 FPS (#93). Paced at 60 while it lasts
      (host1x.c vp9video.inc v9_rate_note). SWR_NO_VIDEO_FF_60=1 = old behaviour (tests) */
@@ -982,6 +1007,8 @@ static int load_code(void){
   g_code_mod=h;
   g_particle_pool=(const volatile int*)plat_dl_sym(h,"swr_particle_pool");
   if(g_particle_pool) LOG("code: particle pool size from the game patch\n");
+  g_slowmo_native=(const volatile int*)plat_dl_sym(h,"swr_slowmo_native");
+  if(g_slowmo_native) LOG("code: native slow motion (no 60 FPS pacing above 60)\n");
 #if defined(_WIN32)
   { /* tell gcc from tcc builds by the PE linker version (ld 2.x vs tcc 6.0). tcc code is a lot slower */
     const u8* b=(const u8*)h; u32 lf; memcpy(&lf,b+0x3C,4); u8 mj=b[lf+24+2], mn=b[lf+24+3];
@@ -994,7 +1021,29 @@ static int load_code(void){
 static void build_dispatch(void){
   g_code_lo=g_mod->code_lo; g_code_hi=g_mod->code_hi;
   u64 n=(g_code_hi-g_code_lo)/4;
+#ifdef _WIN32
+  /* #136: the range runs from main to the SDK, through main's 1.6 GB of static pools and the empty gap: 3.7 GB of table,
+     which Windows counted in full against its commit limit (RAM + page file) though code fills ~1/30 of it. Reserved
+     instead; the parts that hold code (holes up to 16 MB of code filled) committed now, anything else on first touch */
+  { u64 bytes=(n?n:1)*sizeof(GuestFn), ng=(bytes+0xFFFF)>>16; u8* gm=calloc(ng,1);
+    g_disp=gm? plat_lazy_zeroed(bytes) : NULL;
+    if(g_disp){
+      for(u32 i=0;i<g_mod->nentries;i++){ u64 a=g_mod->entry_addr[i]; if(a>=g_code_lo && a<g_code_hi) gm[((a-g_code_lo)/4*sizeof(GuestFn))>>16]=1; }
+      u64 done=0;
+      for(u64 g=0; g<ng && g_disp; ){ if(!gm[g]){ g++; continue; }
+        u64 last=g; for(u64 e=g+1; e<ng && e-last<=512; e++) if(gm[e]) last=e;
+        u64 s=g<<16, z=(last+1)<<16; if(z>bytes) z=bytes;
+        if(plat_vm_commit((u8*)g_disp+s,z-s)) g_disp=NULL; else done+=z-s;
+        g=last+1; }
+      if(g_disp) LOG("code: dispatch table %.0f MB reserved, %.0f MB in use\n",(double)bytes/1048576.0,(double)done/1048576.0); }
+    free(gm); }
+#else
   g_disp=calloc(n?n:1,sizeof(GuestFn));
+#endif
+  if(!g_disp){ char why[400]; plat_mem_report(why,sizeof why);   /* #136: memory refused at start: say so, don't crash */
+    WARN("memory: no room for the code table (%.0f MB): %s\n",(double)(n*sizeof(GuestFn))/1048576.0,why);
+    fatal("The game could not get the %.0f MB of memory it needs to start (%s).\n\nClose other programs and start the game again.",
+          (double)(n*sizeof(GuestFn))/1048576.0,why); }
   for(u32 i=0;i<g_mod->nentries;i++){ u64 a=g_mod->entry_addr[i]; if(a>=g_code_lo && a<g_code_hi) g_disp[(a-g_code_lo)/4]=g_mod->entry_fn[i]; }
   swr_interp_entry=g_mod->interp;
 }
@@ -1336,7 +1385,7 @@ int swr_main(int argc, char** argv){
   /* 60Hz frontend loop */
   u64 next=plat_ns(); int tick=0;
   while(!g_quit){
-    video_poll(); hid_update(); vsync_tick_vt(); frametimer_poll(); ff_poll(); settings_test_hook(); rando_test_hook(); settings_drain(); continue_poll();
+    video_poll(); hid_update(); vsync_tick_vt(); frametimer_poll(); ff_poll(); { extern void photo_tick(void); photo_tick(); } settings_test_hook(); rando_test_hook(); settings_drain(); continue_poll();
     if(tick%60==0) ini_poll();
     { extern void kernel_heal_mutexes(void); kernel_heal_mutexes(); }
     /* bail out of the slow clock if nothing was presented for 3s */

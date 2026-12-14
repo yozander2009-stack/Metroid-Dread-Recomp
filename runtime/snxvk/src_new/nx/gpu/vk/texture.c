@@ -677,7 +677,26 @@ static Surf* tex_create(u64 gva, u32 w, u32 h, u32 layers, u32 d3, u32 levels, V
         ii.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
         t->storage_capable = 1;
     }
-    if (type != VK_IMAGE_VIEW_TYPE_3D && layers >= 6 && w == h) ii.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+    if (type != VK_IMAGE_VIEW_TYPE_3D && layers >= 6 && w == h) {
+        /* SWR: on AMD's Windows driver only cubes and arrays of whole cubes: the cube flag changes how it lays an image
+           out, and square 2D arrays of other layer counts with it drew rainbow blocks that came and went with the mip
+           level (Savage Wind Recomp #59: an RX 580 and a 7800 XT; NVIDIA and RADV drew them right). Such an image gets
+           no cube views (tex_view). SWR_VK_CUBE_STRICT=0 / 1 (tests) */
+        static int strict = -1;
+        if (strict < 0) {
+            const char* e = getenv("SWR_VK_CUBE_STRICT");
+            strict = e && (*e == '0' || *e == '1') ? *e == '1' : g_vk.amd_proprietary;
+        }
+        if (!strict || type == VK_IMAGE_VIEW_TYPE_CUBE || type == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY || layers % 6 == 0)
+            ii.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+        else {
+            static u32 n_no_cube;
+            t->no_cube = 1;
+            if (++n_no_cube <= 4)
+                LOG("vulkan: a %ux%u array of %u layers made without the cube flag (AMD's driver, SWR_VK_CUBE_STRICT)\n",
+                    w, h, layers);
+        }
+    }
     VkViewFormats vf;
     vk_view_formats(&ii, &vf);
     /* room is made for it under the budget: the caller holds only surfaces it used this present, which stay */
@@ -1145,11 +1164,13 @@ static VkImageView tex_view(Surf* s, VkImageViewType type, int srgb, const VkCom
             layers = s->layers;
             break;
         case VK_IMAGE_VIEW_TYPE_CUBE:
-            if (s->layers < 6 || s->w != s->h || s->type == VK_IMAGE_VIEW_TYPE_3D || s->is_rt) return VK_NULL_HANDLE;
+            if (s->no_cube) LOG_LIMIT(4, "vulkan: a cube view of an array made without the cube flag (not drawn)\n");
+            if (s->layers < 6 || s->w != s->h || s->type == VK_IMAGE_VIEW_TYPE_3D || s->is_rt || s->no_cube)
+                return VK_NULL_HANDLE;
             layers = 6;
             break;
         case VK_IMAGE_VIEW_TYPE_CUBE_ARRAY:
-            if (s->layers < 6 || s->w != s->h || s->type == VK_IMAGE_VIEW_TYPE_3D || s->is_rt ||
+            if (s->layers < 6 || s->w != s->h || s->type == VK_IMAGE_VIEW_TYPE_3D || s->is_rt || s->no_cube ||
                 !g_vk.feat.imageCubeArray)
                 return VK_NULL_HANDLE;
             layers = s->layers / 6 * 6;

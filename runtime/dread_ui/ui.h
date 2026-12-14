@@ -128,6 +128,11 @@ int row_chips(const char* id, const char* label, const std::vector<std::string>&
 bool row_button_list(const char* id, std::string& list);
 int row_buttons(const char* id, const char* label, const std::vector<std::string>& items, const char* detail);   // the button pressed or -1
 void row_status(const char* label, const char* value, ImU32 dot);   // row_text with a coloured dot (0: none)
+// a taller row for a list of things with pictures (the mod store): the picture (tex 0: an empty frame) on the left, a
+// title and two lines of detail, a badge on the right (badge_col 0: cyan). Not translated: the caller's texts as given.
+// True when chosen (click, confirm)
+bool row_tile(const char* id, ImTextureID tex, float aspect, const char* title, const char* line1, const char* line2, const char* badge, ImU32 badge_col);
+void image_row(ImTextureID tex, int w, int h, float max_h);   // a picture, centred, at most max_h tall (not a focus stop)
 void help_text(const char* s);
 void warn_text(const char* s);   // help_text in red
 void section(const char* title);

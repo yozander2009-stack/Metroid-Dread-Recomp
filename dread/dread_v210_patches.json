@@ -197,9 +197,38 @@
     ]
    ]
   },
+  "code_013.c": {
+   "pristine": "eb163f842aa06d47003db93d0b69ae9d2f71144402d1c70604964745c0ad20a5",
+   "result": "8f2829c1749f9362c2329da8c46984fe361b3588b84fd0909de05f6eb20b487d",
+   "hunks": [
+    [
+     16310,
+     16310,
+     [
+      "/* SWR native frame rate: the game's 1 ms thresholds assume 60 FPS steps. swr_dt_gate() is 0.001 scaled by the real frame",
+      "   length / (1/60) (frame timer [[GOT 0x9CBF0E8]] +32 = real elapsed us), never above 0.001. SWR_NO_DT_NATIVE=1: 0.001 (tests) */",
+      "__declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA(const char*,char*,unsigned long);",
+      "static float swr_dt_gate(u8* const M){",
+      "  static int on=-1; if(on<0){ char b[8]; on = !(GetEnvironmentVariableA(\"SWR_NO_DT_NATIVE\",b,sizeof b)>0 && b[0]=='1'); }",
+      "  if(!on) return 0.001f;",
+      "  u64 g=RD64(0x9CBF0E8ull); if(!g) return 0.001f; u64 t=RD64(g); if(!t) return 0.001f;",
+      "  i64 us=(i64)RD64(t+32); if(us<=0 || us>=16667) return 0.001f;",
+      "  return 0.001f*(float)us*(60.0f/1000000.0f); }"
+     ]
+    ],
+    [
+     16326,
+     16326,
+     [
+      "/* SWR: object updates run only when dt > 0.001; scaled for the frame rate (see swr_dt_gate) */",
+      " SETS(0,swr_dt_gate(M));"
+     ]
+    ]
+   ]
+  },
   "code_014.c": {
    "pristine": "c2460052f58de568e42e0965163d19bd4dd6652aabd1d4eac7c291628ee51842",
-   "result": "1dfc7568d394f439c66f64958450361f1b4e6923c9b818037430dd8bee9cd356",
+   "result": "605747459090e1b2f6521bbe4cad0b39b18828471206e655fa953d9ed2637a93",
    "hunks": [
     [
      18147,
@@ -257,19 +286,39 @@
      20948,
      [
       "/* SWR cheats: Free camera (swr_cheats bit 32, code_071.c). F_81BF374 builds a camera's view each frame from its eye",
-      "   (+168/+172/+176) and look-at point (+216/+220/+224). While the cheat is on, swr_cam_off (the runtime moves it with the right",
-      "   stick) is added to both. The game's own values are the base, taken again whenever the game writes new ones, so the offset",
-      "   never piles up on a camera that does not move; off, the game's values are put back */",
+      "   (+168/+172/+176), unit view direction (+180/+184/+188), up vector (+192/+196/+200, Y up) and the point +156 units ahead",
+      "   (+216/+220/+224). While the cheat is on, the runtime moves them by swr_cam_off, a world offset (right stick), and",
+      "   swr_cam_turn: [0] a turn about the vertical axis and [1] a tilt (radians; L3 + right stick, all the way round), [2] how far",
+      "   it has moved along its view (ZR / ZL), as a share of the distance to the turn point: 1 = there, more = past it (through",
+      "   the play plane), negative = farther away; no limit (#129). A camera looking into the play plane (z = 0) turns around the point where",
+      "   its view meets that plane, so the game camera and its background camera stay together. The game's own values are the",
+      "   base, taken again whenever the game writes new ones, so nothing piles up on a camera that does not move; off, the",
+      "   game's values are put back */",
       "extern volatile unsigned swr_cheats;",
-      "SWR_EXPORT volatile f32 swr_cam_off[3];",
-      "static struct { u64 o; f32 base[6], wrote[6]; } swr_fc[8]; static unsigned swr_fcn;",
+      "SWR_EXPORT volatile f32 swr_cam_off[3]; SWR_EXPORT volatile f32 swr_cam_turn[3];",
+      "extern float sqrtf(float); extern float atan2f(float, float);",
+      "static struct { u64 o; f32 base[12], wrote[12]; } swr_fc[8]; static unsigned swr_fcn;",
       "static void swr_freecam(u8* const M, u64 o){",
-      "  static const unsigned F[6]={168,172,176,216,220,224}; union{ u32 u; f32 f; } v; int k=-1, on=(swr_cheats&32u)!=0;",
+      "  static const unsigned F[12]={168,172,176,180,184,188,192,196,200,216,220,224}; union{ u32 u; f32 f; } v;",
+      "  int k=-1, on=(swr_cheats&32u)!=0; f32 p[12];",
       "  for(int i=0;i<8;i++) if(swr_fc[i].o==o){ k=i; break; }",
       "  if(k<0){ if(!on) return; k=(int)(swr_fcn++&7); swr_fc[k].o=o;",
-      "    for(int i=0;i<6;i++){ v.u=(u32)RD32((o+F[i])); swr_fc[k].base[i]=v.f; swr_fc[k].wrote[i]=v.f; } }",
-      "  for(int i=0;i<6;i++){ v.u=(u32)RD32((o+F[i])); if(v.f!=swr_fc[k].wrote[i]) swr_fc[k].base[i]=v.f;",
-      "    v.f=swr_fc[k].base[i]+(on? swr_cam_off[i%3] : 0.0f); WR32((o+F[i]),v.u); swr_fc[k].wrote[i]=v.f; }",
+      "    for(int i=0;i<12;i++){ v.u=(u32)RD32((o+F[i])); swr_fc[k].base[i]=v.f; swr_fc[k].wrote[i]=v.f; } }",
+      "  for(int i=0;i<12;i++){ v.u=(u32)RD32((o+F[i])); if(v.f!=swr_fc[k].wrote[i]) swr_fc[k].base[i]=v.f; p[i]=swr_fc[k].base[i]; }",
+      "  if(on){ for(int i=0;i<3;i++){ p[i]+=swr_cam_off[i]; p[9+i]+=swr_cam_off[i]; }",
+      "    f32 dx=p[3], dy=p[4], dz=p[5];",
+      "    if(p[2]>1.0f && dz<-0.5f){   /* looking into the play plane: turn around where the view meets it */",
+      "      f32 t=p[2]/-dz, cx=p[0]+dx*t, cy=p[1]+dy*t, s=sinf(swr_cam_turn[0]), c=cosf(swr_cam_turn[0]);",
+      "      f32 bx=-dx, bz=-dz, rx=bx*c-bz*s, rz=bx*s+bz*c, h=sqrtf(rx*rx+rz*rz), e=atan2f(-dy,h)+swr_cam_turn[1];",
+      "      if(e>1.45f) e=1.45f; if(e<-1.45f) e=-1.45f;",
+      "      f32 ch=cosf(e), ux, uz, nl=t*(1.0f-swr_cam_turn[2]);   /* below 0: past the turn point, still looking the same way */",
+      "      if(h>1e-6f){ ux=rx/h; uz=rz/h; } else { ux=0.0f; uz=1.0f; }",
+      "      f32 ox=ux*ch, oy=sinf(e), oz=uz*ch;   /* unit vector from the turn point to the eye */",
+      "      p[0]=cx+ox*nl; p[1]=cy+oy*nl; p[2]=oz*nl; p[3]=-ox; p[4]=-oy; p[5]=-oz;",
+      "      f32 d=p[4], upx=-d*p[3], upy=1.0f-d*p[4], upz=-d*p[5], ul=sqrtf(upx*upx+upy*upy+upz*upz);   /* (0,1,0) made square to the view */",
+      "      if(ul>1e-6f){ p[6]=upx/ul; p[7]=upy/ul; p[8]=upz/ul; }",
+      "      v.u=(u32)RD32((o+156)); for(int i=0;i<3;i++) p[9+i]=p[i]+v.f*p[3+i]; } }",
+      "  for(int i=0;i<12;i++){ v.f=p[i]; WR32((o+F[i]),v.u); swr_fc[k].wrote[i]=v.f; }",
       "  if(!on) swr_fc[k].o=0; }"
      ]
     ],
@@ -408,7 +457,7 @@
   },
   "code_043.c": {
    "pristine": "fec56f7c7748830ffcb82c00e522bf5e1bbf76613d289dcab2fc42107ba2a31d",
-   "result": "2b6538202f31f090d3fdd2178c072542b7972df3daeda08dc8291e1b34238dff",
+   "result": "cf8521e98b399f558c5812e7dce981eebd1176ec21a656c8bdb00cb151d3f178",
    "hunks": [
     [
      16245,
@@ -443,6 +492,40 @@
      21923,
      [
       " c->x[8]=(u64)((swr_cheats&4u)? 1u : RD8((c->x[8]+92)));   /* SWR cheats: the E.M.M.I. grab sees Samus's can't-die flag (life +92): she breaks free */"
+     ]
+    ],
+    [
+     27143,
+     27143,
+     [
+      "/* SWR native frame rate: the E.M.M.I. contact grab (chase step fn_710051270c) starts on the first step its conditions",
+      "   hold. A 60 FPS step samples them once per 1/60 s; above 60 the steps catch windows a 60 FPS step never sees (the",
+      "   floor slide: the stand-up and the end of the ignore-grab window are both seen one step late, and that late 60 FPS step",
+      "   is what carries Samus clear). The grab now waits until the conditions have held for 12.5 ms of real time (3/4 of a",
+      "   60 FPS frame, this step included): at 60 FPS and below that is the first step (unchanged). Frame timer",
+      "   [[GOT 0x9CBF0E8]] +32 = real us of this frame, [[GOT 0x9CC12B0]] = frame counter. SWR_NO_DT_NATIVE=1: original. */",
+      "__declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA(const char*,char*,unsigned long);",
+      "/* The runtime (main.c pace_update) keeps slow motion at the frame cap above 60 FPS only when the game code exports this:",
+      "   the three step-threshold fixes (code_013, code_108, code_114) and this grab wait come together in one patch set. */",
+      "SWR_EXPORT int swr_slowmo_native = 1;",
+      "static int swr_grab_wait(u8* const M, u64 self){",
+      "  static int on=-1; static struct { u64 self; u32 fc; i64 held; } s_[4]; static u32 n_=0;",
+      "  if(on<0){ char b[8]; on = !(GetEnvironmentVariableA(\"SWR_NO_DT_NATIVE\",b,sizeof b)>0 && b[0]=='1'); }",
+      "  if(!on) return 0;",
+      "  u64 g=RD64(0x9CBF0E8ull); u64 t=g?RD64(g):0; if(!t) return 0;",
+      "  i64 us=(i64)RD64(t+32); if(us<=0 || us>=12500) return 0;",
+      "  u64 f=RD64(0x9CC12B0ull); u32 fc=f?RD32(f):0;",
+      "  int k=-1; for(int i=0;i<4;i++) if(s_[i].self==self){ k=i; break; }",
+      "  if(k<0){ k=(int)(n_++&3); s_[k].self=self; s_[k].fc=fc-2; s_[k].held=0; }",
+      "  if(s_[k].fc!=fc){ s_[k].held = (s_[k].fc==fc-1) ? s_[k].held+us : us; s_[k].fc=fc; }",
+      "  return s_[k].held<12500; }"
+     ]
+    ],
+    [
+     27390,
+     27390,
+     [
+      " if(swr_grab_wait(M,c->x[19])) goto L_8517B40;   /* SWR: wait one 60 FPS frame, see swr_grab_wait */"
      ]
     ]
    ]
@@ -636,6 +719,66 @@
     ]
    ]
   },
+  "code_108.c": {
+   "pristine": "2857c8ea2771b5f963d196308536aa2ec89dcd3146ee7e11512d47e1135f310f",
+   "result": "1bedc80af0f08846ab492331376853df22e10af356fb44ef077538986accf2d7",
+   "hunks": [
+    [
+     32991,
+     32991,
+     [
+      "/* SWR native frame rate: the game's 1 ms thresholds assume 60 FPS steps. swr_dt_gate() is 0.001 scaled by the real frame",
+      "   length / (1/60) (frame timer [[GOT 0x9CBF0E8]] +32 = real elapsed us), never above 0.001. SWR_NO_DT_NATIVE=1: 0.001 (tests) */",
+      "__declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA(const char*,char*,unsigned long);",
+      "static float swr_dt_gate(u8* const M){",
+      "  static int on=-1; if(on<0){ char b[8]; on = !(GetEnvironmentVariableA(\"SWR_NO_DT_NATIVE\",b,sizeof b)>0 && b[0]=='1'); }",
+      "  if(!on) return 0.001f;",
+      "  u64 g=RD64(0x9CBF0E8ull); if(!g) return 0.001f; u64 t=RD64(g); if(!t) return 0.001f;",
+      "  i64 us=(i64)RD64(t+32); if(us<=0 || us>=16667) return 0.001f;",
+      "  return 0.001f*(float)us*(60.0f/1000000.0f); }"
+     ]
+    ],
+    [
+     33081,
+     33081,
+     [
+      "/* SWR: the animation player does not advance a step of |delta| <= 0.001 (root motion stops); scaled for the frame rate */",
+      " { float g_=swr_dt_gate(M); SETS(2,-g_); SETS(3,g_); }"
+     ]
+    ]
+   ]
+  },
+  "code_114.c": {
+   "pristine": "f734dbc142765075c9e2faa6575ea707d3c2b7e9b98489ea7e144df50c88cb3d",
+   "result": "4fbc3555b2fb25403b792aa63afa1d3200f77ca6555d6c12e1a14baf1c3553ec",
+   "hunks": [
+    [
+     41076,
+     41076,
+     [
+      "/* SWR native frame rate: the game's 1 ms thresholds assume 60 FPS steps. swr_dt_gate() is 0.001 scaled by the real frame",
+      "   length / (1/60) (frame timer [[GOT 0x9CBF0E8]] +32 = real elapsed us), never above 0.001. SWR_NO_DT_NATIVE=1: 0.001 (tests) */",
+      "__declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA(const char*,char*,unsigned long);",
+      "static float swr_dt_gate(u8* const M){",
+      "  static int on=-1; if(on<0){ char b[8]; on = !(GetEnvironmentVariableA(\"SWR_NO_DT_NATIVE\",b,sizeof b)>0 && b[0]=='1'); }",
+      "  if(!on) return 0.001f;",
+      "  u64 g=RD64(0x9CBF0E8ull); if(!g) return 0.001f; u64 t=RD64(g); if(!t) return 0.001f;",
+      "  i64 us=(i64)RD64(t+32); if(us<=0 || us>=16667) return 0.001f;",
+      "  return 0.001f*(float)us*(60.0f/1000000.0f); }"
+     ]
+    ],
+    [
+     41186,
+     41186,
+     [
+      "/* SWR: grounded bodies keep one gravity step of vertical speed ([x22+44]); below ~1.6 ms steps the downward cast misses the",
+      "   floor and the body sinks. Scale that speed back to a 60 FPS step: same cast length as at 60 (see swr_dt_gate) */",
+      " { float k_=0.001f/swr_dt_gate(M); if(k_>1.0f){ u32 b_=RD32((c->x[22]+32)), a_=RD32((c->x[22]+44)), d_=RD32((c->x[22])); float vy_, dt_; memcpy(&vy_,&a_,4); memcpy(&dt_,&d_,4);",
+      "     if(b_==0 && vy_<0.0f && dt_>0.0f && -vy_<=4000.0f*dt_){ vy_*=k_; memcpy(&a_,&vy_,4); WR32((c->x[22]+44),a_); } } }"
+     ]
+    ]
+   ]
+  },
   "code_127.c": {
    "pristine": "85c70563edb6e3e593b5de9e71f32bc2416e1cb5a1066971c8dd96a0e023beb7",
    "result": "9e65e8ffc05ac3dcca4f1c84966569f0616aa51eae0b4120ef88aab51cf5e1e6",
@@ -752,7 +895,7 @@
   },
   "code_150.c": {
    "pristine": "e653615f19899bde6a851c9f0f616f0993e957b3fb9894f4542bcf4aac79d464",
-   "result": "4e196e5be02ba7ae09d04354479c36c9eb864b08ff4d9bf22afb175bb50c7056",
+   "result": "f0d8c050b41f6496d573f1e1d2c636e38cfe925ae19e91a64845e006a7bd1450",
    "hunks": [
     [
      10102,
@@ -764,7 +907,16 @@
       "  u64 g=RD64(RD64(164360192+136)), t= g? RD64(g+10680) : 0, p= t? RD64(t+16) : 0;",
       "  return p && RD64(p+448)==life; }",
       "/* SWR damage_taken (runtime/cheats.c): percent of the damage Samus takes, 100 = the game's own */",
-      "SWR_EXPORT volatile int swr_damage_pct=100;"
+      "SWR_EXPORT volatile int swr_damage_pct=100;",
+      "/* SWR cheats: one-hit kills (swr_cheats bit 64, #129). Only enemies' life components, told apart by their vtable:",
+      "   CEnemyLifeComponent and the per-enemy classes made from it (Autector, Autsharp, Hecathon, Infester ball, Sabotoru, Sclawk,",
+      "   Scourge). Bosses (CBossLifeComponent, the Chozo X commander's and Cooldown X's parts), the E.M.M.I. (beaten by their own",
+      "   Omega sequence), doors, blocks, items and Samus keep the game's damage */",
+      "static int swr_onehit_life(u8* const M, u64 life){",
+      "  static const u64 V[8]={0x9CB8B90ull,0x9A31110ull,0x9A33268ull,0x9A54FC8ull,0x9A57E98ull,0x9A641B0ull,0x9A64CE8ull,0x9A67748ull};",
+      "  u64 vp=RD64(life); for(int i=0;i<8;i++) if(vp==V[i]) return 1;",
+      "  return 0; }",
+      "SWR_EXPORT volatile unsigned swr_onehit_kills;   /* how often it hit, for SWR_CHEAT_TRACE */"
      ]
     ],
     [
@@ -772,7 +924,8 @@
      10155,
      [
       " if(UNLIKELY(swr_damage_pct!=100) && swr_samus_life(M,c->x[20])) SETS(0,c->v[0].f[0]*(f32)swr_damage_pct*0.01f);   /* SWR damage_taken: Samus's hit scaled */",
-      " SETS(0,(UNLIKELY(swr_cheats&8u) && swr_samus_life(M,c->x[20]))? c->v[1].f[0] : c->v[1].f[0]-c->v[0].f[0]);   /* SWR cheats: Samus's energy doesn't go down */"
+      " SETS(0,(UNLIKELY(swr_cheats&8u) && swr_samus_life(M,c->x[20]))? c->v[1].f[0] : c->v[1].f[0]-c->v[0].f[0]);   /* SWR cheats: Samus's energy doesn't go down */",
+      " if(UNLIKELY(swr_cheats&64u) && c->v[0].f[0]>0.0f && swr_onehit_life(M,c->x[20])){ SETS(0,0.0f); swr_onehit_kills++; }   /* SWR cheats: one-hit kills */"
      ]
     ]
    ]

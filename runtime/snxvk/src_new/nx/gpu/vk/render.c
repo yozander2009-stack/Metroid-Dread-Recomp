@@ -2397,6 +2397,7 @@ static int draw_key(const GpuChannel* ch, const DrawShaders* sh, const VkSh* fs,
                            ((cm & 0xF0) ? VK_COLOR_COMPONENT_G_BIT : 0) |
                            ((cm & 0xF00) ? VK_COLOR_COMPONENT_B_BIT : 0) |
                            ((cm & 0xF000) ? VK_COLOR_COMPONENT_A_BIT : 0);
+        if (fs) vk_pipekey_mask_unwritten(k, i, fs->si.sph[18]);
         if (r[0x4D8 + i] && !rt[i]->f.is_int) {
             /* the alpha fields are used even without separate alpha, as on hardware */
             const u32* b = &r[0x780 + i * 8];
@@ -2657,6 +2658,23 @@ retry:
                 if (active && stop_at >= 0 && !done) { done = 1; void swr_vk_dump_rts_now(void); swr_vk_dump_rts_now(); }
             }
             if (stop_state == 2 && active) return;
+        }
+    }
+    { /* SWR: photo mode / [Graphics] hud=0 (photo.c): HUD draws are skipped */
+        extern volatile int g_hud_hide; int swr_hud_code(const u8* code, u32 avail);
+        if (g_hud_hide && sh.fs0) {
+            if (!sh.fs0->hud) {
+                u8* c = malloc(0x10000);
+                if (c) { gmem_read_code(code + r[0x851], c, 0x10000); sh.fs0->hud = swr_hud_code(c, 0x10000) ? 2 : 1; free(c); }
+            }
+            if (sh.fs0->hud == 2) { /* except the game's copy of the scene, which shares a program with the HUD */
+                int swr_hud_copy(const u32* r, const u32* tic); int cp = 0;
+                u64 tb = ((u64)r[0x55D] << 32) | r[0x55E];
+                for (int i = 0; i < sh.fs0->si.ntex && i < 8 && !cp && tb; i++) {
+                    u32 tic[8]; gmem_read(tb + (tex_handle(ch, 4, r[0x982], &sh.fs0->si.tex[i]) & 0xFFFFF) * 32ull, tic, 32); cp = swr_hud_copy(r, tic);
+                }
+                if (!cp) return;
+            }
         }
     }
     cb_prefetch(ch, 0, vs, 0);

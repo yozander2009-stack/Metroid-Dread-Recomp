@@ -84,7 +84,26 @@ static int load_one(const SwrModInfo* mi){
     if(!f && mi->is_nro){ snprintf(p,sizeof p,"%s%s%s.nro",g_datadir,dirs[k],mi->name); f=read_all(p,&fsz); } }
   if(!f){ WARN("Cannot find module %s in %sexefs/\n",mi->name,g_datadir); return -1; }
   u64 size=mi->size;
-  if(mem_map(mi->base,size,MS_CODE,PERM_RW)) { WARN("could not map %s at %llx\n",mi->name,(unsigned long long)mi->base); return -1; }
+  /* main is 1.8 GB (code + the game's big static memory pools). Windows refuses a commit that would pass what it can
+     promise (RAM + page file) and, with a page file it manages, grows the page file meanwhile: such requests can be
+     denied while it grows, so try again for a few seconds before giving up (#136) */
+  int mr=mem_map(mi->base,size,MS_CODE,PERM_RW);
+  for(int t=0;mr==-2 && t<12;t++){
+    char why[400]; plat_mem_report(why,sizeof why);
+    if(!t) WARN("memory: no room for %s (%.0f MB): %s. Trying again\n",mi->name,(double)size/1048576.0,why);
+    plat_sleep_ns(500000000); mr=mem_map(mi->base,size,MS_CODE,PERM_RW); }
+  if(mr==-2){ char why[400]; plat_mem_report(why,sizeof why); free(f);
+    WARN("memory: no room for %s (%.0f MB) at %llx: %s\n",mi->name,(double)size/1048576.0,(unsigned long long)mi->base,why);
+#ifdef _WIN32
+    fatal("Windows could not give the game the %.0f MB of memory it needs to start.\n\n%s.\n\n"
+          "Close other programs and start the game again. If it keeps happening: let Windows manage the page file size "
+          "(Settings > System > About > Advanced system settings > Performance Settings > Advanced > Virtual memory), "
+          "and keep a few GB free on the drive that holds the page file.",(double)size/1048576.0,why);
+#else
+    fatal("The system could not give the game the %.0f MB of memory it needs to start (%s). Close other programs and start the game again.",(double)size/1048576.0,why);
+#endif
+  }
+  if(mr){ WARN("could not map %s at %llx: the game's address range is already in use\n",mi->name,(unsigned long long)mi->base); free(f); return -1; }
   u8* dst=GP(mi->base);
   if(!memcmp(f,"NSO0",4)){
     u32 flags; memcpy(&flags,f+0xC,4); u32 seg[3][3]; for(int i=0;i<3;i++) memcpy(seg[i],f+0x10+i*0x10,12); u32 fs[3]; memcpy(fs,f+0x60,12);

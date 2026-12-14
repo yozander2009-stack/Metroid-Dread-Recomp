@@ -82,6 +82,8 @@ typedef struct {
     VkPhysicalDeviceFeatures feat;
     int has_divisor;      /* VK_EXT_vertex_attribute_divisor: instance divisors above 1 */
     int has_dynamic_stride; /* a binding's stride is dynamic state, which MoltenVK refuses: a pipeline holds it then */
+    int amd_proprietary;    /* SWR: the driver is AMD's own (VK_DRIVER_ID_AMD_PROPRIETARY) */
+    int has_pbin;           /* SWR: pipeline binaries stored by the runtime (VK_KHR_pipeline_binary; device.c, pipeline.c pb_*) */
     /* SWR: VK_EXT_vertex_input_dynamic_state: a draw sets its vertex layout (vkCmdSetVertexInputEXT), so pipelines
        don't depend on it: fewer pipelines, and ones made ahead (recipes) without knowing the meshes' layouts */
     int has_dyn_vi;
@@ -454,6 +456,7 @@ typedef struct Surf {
     int is_rt;
     int storage_capable;  /* image was created with VK_IMAGE_USAGE_STORAGE_BIT */
     int volume;           /* render target layers use 3D block-linear memory rather than array strides */
+    int no_cube;          /* SWR: made without VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT where it would have had it (texture.c) */
     VkImageViewType type; /* what it was created as */
     VkImage img;
     VmaAllocation mem;
@@ -929,6 +932,7 @@ typedef struct VkSh {
     u32 clen, clen_a;
     u64 qh, qh_a;
     struct VkSh* next;
+    int hud; /* SWR: 0 not checked, 1 not a HUD program, 2 a HUD program (photo.c swr_hud_code) */
 } VkSh;
 /* the pipeline layout whose sets have no texture array bindings: compute's, and the one push constants go through
    (every layout has the same push constant range) */
@@ -999,6 +1003,8 @@ typedef struct {
 VkPipeline vk_pipeline_get(const PipeKey* k);
 /* SWR: k as pipelines are made with dynamic vertex input (g_vk.has_dyn_vi): its vertex layout taken out */
 void vk_pipekey_strip_vi(PipeKey* k);
+/* SWR: color target i's write mask 0 when the fragment program (its SPH word 18) has no output for it */
+void vk_pipekey_mask_unwritten(PipeKey* k, u32 i, u32 sph18);
 /* the threads making new pipelines: setting (pipeline_threads) when it is one or more, else a quarter of cpus, two
    to six */
 int vk_pipeline_worker_count(int setting, int cpus);

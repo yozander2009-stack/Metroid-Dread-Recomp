@@ -14,7 +14,7 @@ import os, re, sys, glob
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UI = os.path.dirname(HERE)
-SOURCES = [os.path.join(UI, f) for f in ('ui.cpp', 'fe.cpp', 'ov.cpp', 'fe_mods.cpp', 'fe_randovania.inc', 'osk.cpp')] + [os.path.join(UI, '..', 'cheats.c')]
+SOURCES = [os.path.join(UI, f) for f in ('ui.cpp', 'fe.cpp', 'ov.cpp', 'fe_mods.cpp', 'fe_store.cpp', 'fe_randovania.inc', 'osk.cpp')] + [os.path.join(UI, '..', 'cheats.c')]
 # language files: code -> (C identifier, ui::UiLang name). Order = the UiLang enum after LANG_EN
 LANGS = [('ja', 'ja'), ('fr', 'fr'), ('de', 'de'), ('it', 'it'), ('es', 'es'), ('es_419', 'es_419'), ('zh_hans', 'zh_hans'),
          ('ko', 'ko'), ('nl', 'nl'), ('pt_br', 'pt_br'), ('ru', 'ru'), ('zh_hant', 'zh_hant')]
@@ -110,6 +110,7 @@ def is_ui_text(s):
     if re.fullmatch(r'[a-z0-9_.:+\-/ ]+', s) and ' ' not in s: return False   # keys and values
     if re.search(r'https?://|\.(ttf|ttc|otf|dll|so|exe|txt|ini|json|zip|bin|log|ppm|py)\b|[\\/]\w+[\\/]', s) and ' ' not in s: return False
     if re.fullmatch(r'%[-0-9.]*[a-z]+.*', s) and not re.search(r'[A-Za-z]{3}', re.sub(r'%[-0-9.]*[a-z]+', '', s)): return False
+    if ' ' not in s and (re.fullmatch(r'_\w+', s) or s.startswith('/') or re.search(r'[&=\[\]]', s)): return False   # GameBanana's JSON keys, URL parts, HTML entities
     return True
 
 

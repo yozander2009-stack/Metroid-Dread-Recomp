@@ -6,6 +6,7 @@
 #include <shobjidl.h>
 #include <shellapi.h>
 #include <dxgi.h>
+#include <wincodec.h>   // the mod store's thumbnails (image_decode)
 #include "fe.h"
 #include <cstdio>
 #include <cstring>
@@ -366,6 +367,33 @@ bool zip_extract(const std::string& zip, const std::string& dir, std::string* er
     if (code != 0 && err) *err = "The zip could not be extracted.";
     return code == 0;
 }
+bool archive_extract(const std::string& arc, const std::string& dir, std::string* err) {   // Windows' bsdtar reads zip, rar and 7z
+    if (zip_extract(arc, dir, err)) return true;
+    if (err) *err = "The download could not be unpacked (zip, rar or 7z).";
+    return false;
+}
+// WIC (Windows' own image decoders): JPEG, PNG, GIF, BMP, and WebP where its codec is installed. The GUIDs are
+// written out here so nothing more is linked
+bool image_decode(const std::string& bytes, int* w, int* h, std::vector<unsigned char>* rgba) {
+    static const GUID CLSID_Factory = {0xcacaf262, 0x9370, 0x4615, {0xa1, 0x3b, 0x9f, 0x55, 0x39, 0xda, 0x4c, 0x0a}};   // CLSID_WICImagingFactory1
+    static const GUID IID_Factory = {0xec5ec8a9, 0xc395, 0x4314, {0x9c, 0x77, 0x54, 0xd7, 0xa9, 0x35, 0xff, 0x70}};     // IID_IWICImagingFactory
+    static const GUID RGBA32 = {0xf5c7ad2d, 0x6a8d, 0x43dd, {0xa7, 0xa8, 0xa2, 0x99, 0x35, 0x26, 0x1a, 0xe9}};          // GUID_WICPixelFormat32bppRGBA
+    if (bytes.empty() || bytes.size() > (64u << 20)) return false;
+    HRESULT ci = CoInitializeEx(nullptr, COINIT_MULTITHREADED);   // the store's worker thread
+    IWICImagingFactory* f = nullptr; IWICStream* s = nullptr; IWICBitmapDecoder* d = nullptr; IWICBitmapFrameDecode* fr = nullptr; IWICFormatConverter* cv = nullptr;
+    bool ok = false; UINT W = 0, H = 0;
+    if (SUCCEEDED(CoCreateInstance(CLSID_Factory, nullptr, CLSCTX_INPROC_SERVER, IID_Factory, (void**)&f)) && SUCCEEDED(f->CreateStream(&s)) &&
+        SUCCEEDED(s->InitializeFromMemory((BYTE*)bytes.data(), (DWORD)bytes.size())) &&
+        SUCCEEDED(f->CreateDecoderFromStream(s, nullptr, WICDecodeMetadataCacheOnDemand, &d)) && SUCCEEDED(d->GetFrame(0, &fr)) &&
+        SUCCEEDED(f->CreateFormatConverter(&cv)) && SUCCEEDED(cv->Initialize(fr, RGBA32, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) &&
+        SUCCEEDED(cv->GetSize(&W, &H)) && W > 0 && H > 0 && W <= 4096 && H <= 4096) {
+        rgba->resize((size_t)W * H * 4);
+        if (SUCCEEDED(cv->CopyPixels(nullptr, W * 4, (UINT)rgba->size(), rgba->data()))) { *w = (int)W; *h = (int)H; ok = true; }
+    }
+    if (cv) cv->Release(); if (fr) fr->Release(); if (d) d->Release(); if (s) s->Release(); if (f) f->Release();
+    if (ci == S_OK || ci == S_FALSE) CoUninitialize();
+    return ok;
+}
 void open_url(const std::string& url) { if (url.rfind("https://", 0) == 0) ShellExecuteW(nullptr, L"open", wide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 bool ask_yes_no(const std::string& title, const std::string& text) {
     return MessageBoxW(GetActiveWindow(), wide(text).c_str(), wide(title).c_str(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND) == IDYES;
@@ -459,6 +487,7 @@ static std::string find_romfs(const std::string& root) {
     std::string found; walk(root, "", [&](const std::string& r, bool dir, long long) { if (found.empty() && dir) { size_t s = r.find_last_of('\\'); std::string leaf = s == std::string::npos ? r : r.substr(s + 1); if (leaf == "romfs") found = join(root, r); } });
     if (!found.empty()) return found;
     for (const char* d : {"packs", "textures", "system", "gui", "sounds", "actors"}) if (dir_exists(join(root, d))) return root;
+    if (file_exists(join(root, "config.ini"))) return root;   // the game's own settings file alone (difficulty mods)
     return {};
 }
 static bool create_randovania_stage(const std::string& path) { return CreateDirectoryW(lp(path).c_str(), nullptr) != 0; }

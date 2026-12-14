@@ -80,7 +80,9 @@ static int pl_hook(int k, const char* name, SwrHookFn fn) {
 #ifdef SWR_HAVE_FRONTEND
 extern void fe_open_url(const char* url);
 extern int fe_mod_bug_report(const char* folder, const char* title, char* out, int n);
+extern const char* fe_installed_version(void);
 #else
+static const char* fe_installed_version(void) { return ""; }
 static void fe_open_url(const char* url) { (void)url; }
 static int fe_mod_bug_report(const char* folder, const char* title, char* out, int n) { (void)folder; (void)title; (void)out; (void)n; return 0; }
 #endif
@@ -166,7 +168,7 @@ static void load_one(const char* root, const char* mod, const char* file) {
 #ifdef SWR_VERSION
     a->runtime_version = SWR_VERSION;
 #else
-    a->runtime_version = "dev";
+    { const char* v = fe_installed_version(); a->runtime_version = v && *v ? v : "dev"; }   /* release builds: the installed version */
 #endif
     a->game_version = "2.1.0"; a->mod_name = p->name; a->mod_dir = p->dir; a->data_dir = g_datadir; a->save_dir = g_savedir;
     a->log = SLOTS[k].log; a->setting_get = SLOTS[k].get; a->setting_set = SLOTS[k].set;

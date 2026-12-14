@@ -41,6 +41,19 @@ static void present_slot(int i){
   g_present_count++;
 }
 
+/* Freeze game (#129, main.c swr_freeze_toggle): the thread that queues a frame stays here while the freeze is asked for and shows
+   that frame again about every 16 ms, so the in-game menu (drawn at each present) keeps working. The guest clock stands still
+   meanwhile (main.c swr_clock_freeze). Another thread that queues a frame (the loading screen's) waits on the lock until the
+   freeze ends. The frame's buffer is not given back before, so the game can't draw into it */
+static PMutex g_fz_m;
+static void freeze_hold(int slot){
+  extern volatile int g_freeze_req; extern void swr_clock_freeze(int);
+  pm_lock(&g_fz_m);
+  if(g_freeze_req){ u64 t0=plat_ns(); swr_clock_freeze(1); LOG("freeze: the game stands still\n");
+    while(g_freeze_req){ u64 p0=plat_ns(); present_slot(slot); u64 pt=plat_ns()-p0; if(pt<16000000ull) plat_sleep_ns((i64)(16000000ull-pt)); }
+    swr_clock_freeze(0); LOG("freeze: the game runs again (%.1f s)\n",(plat_ns()-t0)/1e9); }
+  pm_unlock(&g_fz_m); }
+
 static int binder_transact(u32 id, u32 code, PR* in, PW* out){
   (void)id;
   switch(code){
@@ -94,7 +107,8 @@ static int binder_transact(u32 id, u32 code, PR* in, PW* out){
             if(fw>50000000ull) LOG("vi: QUEUE_BUFFER fence %u: syncpt %u wanted %u, now %u, waited %.0f ms%s\n",i,id,val,syncpt_read(id),fw/1e6,ok? "" : " (timed out)"); } } }
       if(len>=0x28){ extern volatile i32 g_vi_crop[4]; extern volatile u32 g_vi_transform; i32 cr[4]; memcpy(cr,qi+0x0C,16); for(int i=0;i<4;i++) g_vi_crop[i]=cr[i]; memcpy((void*)&g_vi_transform,qi+0x20,4);
         { static u32 lt=0xFFFFFFFFu; static i32 lc[4]; if(lt!=g_vi_transform || memcmp(lc,cr,16)){ lt=g_vi_transform; memcpy(lc,cr,16); LOG("vi: crop (%d,%d)-(%d,%d) transform %x\n",cr[0],cr[1],cr[2],cr[3],lt); } } }
-      if(slot>=0 && slot<64){ u64 p0=plat_ns(); present_slot(slot); u64 pt=plat_ns()-p0; if(pt>250000000ull) LOG("vi: QUEUE_BUFFER present took %.0f ms\n",pt/1e6); }
+      if(slot>=0 && slot<64){ u64 p0=plat_ns(); present_slot(slot); u64 pt=plat_ns()-p0; if(pt>250000000ull) LOG("vi: QUEUE_BUFFER present took %.0f ms\n",pt/1e6);
+        { extern volatile int g_freeze_req; if(UNLIKELY(g_freeze_req)) freeze_hold(slot); } }
       pm_lock(&g_vilock); if(slot>=0 && slot<64) slots[slot].queued=0; pc_broadcast(&g_free_cv); pm_unlock(&g_vilock);
       kevent_signal(g_bufavail_ev);
       u32 qo[4]={(u32)g_width,(u32)g_height,0,0}; pw_bytes(out,qo,16); pw_u32(out,0); return 0; }
@@ -168,7 +182,7 @@ static SvcObj* new_vi(void){ return svcobj_new("vi",vi_root,0); }
 void vi_vsync_tick(void){ kevent_signal(g_vsync_ev); }
 
 void svc_vi_init(void){
-  pm_init(&g_vilock); pc_init(&g_free_cv);
+  pm_init(&g_vilock); pc_init(&g_free_cv); pm_init(&g_fz_m);
   g_vsync_ev=kevent_new("vsync",0); g_bufavail_ev=kevent_new("buffer",0); kevent_signal(g_bufavail_ev);
   kobj_ref(&g_vsync_ev->o); kobj_ref(&g_bufavail_ev->o);   /* kept by the runtime, see svc_core_init */
   if(g_opt_docked){ g_width=1920; g_height=1080; }

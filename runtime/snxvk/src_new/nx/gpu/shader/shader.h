@@ -145,6 +145,8 @@ extern int g_shader_float16;
    (SWR: backport of upstream 3963d78b) */
 extern int g_shader_quad;
 extern u32 g_shader_quad_programs;
+/* SWR: TLD4 coordinate bias, the host's sub-texel precision bits (0 = none; device.c) */
+extern u32 g_shader_gather_bias;
 /* the Tessellation capability, which also gives a fragment program PrimitiveId without Geometry */
 extern int g_shader_tessellation;
 /* VK_KHR_shader_clock's scopes: bit 0 subgroup, bit 1 device */

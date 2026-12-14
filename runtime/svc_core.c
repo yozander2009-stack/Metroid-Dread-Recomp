@@ -423,6 +423,7 @@ static void aout_tick(void);
 /* renderer event fires every 5ms (240 samples @ 48k) like HOS */
 static void audio_clock(void* arg){ plat_diag_role("audio-clock"); (void)arg; u64 next=plat_ns();
   for(;;){ next+=5000000ull; u64 now=plat_ns(); if(next>now) plat_sleep_ns((i64)(next-now)); else if(now-next>50000000ull) next=now;
+    { extern volatile int g_freeze_on; if(g_freeze_on) continue; }   /* freeze game (#129): the sound stops where it is */
     kevent_signal(g_aud_ev);
     aout_tick(); } }
 

@@ -186,17 +186,28 @@ static int q_swap_ready(void* p){ (void)p; return g_swaps_sent-__atomic_load_n(&
 static void e_swap(void* p){
   (void)p;static int configured;static FILE*trace;static u64 first,last;static u32 rows;
   if(!configured){configured=1;const char*path=getenv("SWR_TRACE_PRESENTS");if(path&&path[0]){trace=fopen(path,"w");if(trace)fprintf(trace,"swap_index,elapsed_ms,interval_ms,swap_call_ms,guest_present_count,completed_ns\n");else WARN("present trace: cannot open output\n");}}
+  int want_iv=-99;   /* swap interval this frame: -99 = forced_vsync's 1 or 0 */
   {extern int gpu_gl_present_pacing(void);extern int g_opt_fps;static u64 deadline;static int announced;
     if(gpu_gl_present_pacing()){
       if(!announced){announced=1;LOG("pacing: frame cap on presentation thread, guest frame reads synchronized\n");}
       extern volatile int g_pace_fps;int pf=g_pace_fps;   /* g_opt_fps, or 60 during the game's slow motion (main.c pace_update) */
       extern u64 pace_period_ns(int);u64 now=plat_ns(),period=pace_period_ns(pf);   /* 30: cinematics (main.c pace_update); 60: the screen's exact rate */
+#if defined(_WIN32)
+      { extern int g_opt_vsync; extern int backend_vsync_auto(int,u64*); u64 vp=0; int k= g_opt_vsync? 0 : backend_vsync_auto((int)((1000000000ull+period/2)/period),&vp);   /* the paced rate (fps_limit=1 means 60) */
+        if(k && vp){ want_iv=k; if(vp<period) period=vp; } }   /* auto vsync: the rate fits the screen (backend_win32.c) */
+#endif
       u64 next=deadline+period;if(deadline&&now<next)present_wait_deadline(next);now=plat_ns();
       if(pf>=120) deadline= deadline&&(i64)(now-next)<(i64)(period/2)? next : now;   /* high refresh: a late frame starts a new cadence instead of being followed by short catch-up frames */
       else deadline=deadline&&now-deadline<period*2?next:now;
     }else deadline=0;
   }
+#if defined(_WIN32)
+  {extern int g_opt_vsync;extern void backend_gl_interval(int);static int iv=-100;int w= want_iv!=-99? want_iv : g_opt_vsync?1:0;
+    if(iv!=w){iv=w;backend_gl_interval(w);static int said;if(said<6){said++;LOG("vsync: swap interval %d%s\n",w,want_iv!=-99?" (the frame rate fits the screen)":"");}}}   /* forced_vsync applies live */
+#else
+  (void)want_iv;
   {extern int g_opt_vsync;extern void backend_gl_vsync(int);static int vs=-1;if(vs!=g_opt_vsync){vs=g_opt_vsync;backend_gl_vsync(vs);}}   /* forced_vsync applies live */
+#endif
   {extern void gpu_gl_fps_overlay(void);gpu_gl_fps_overlay();}   /* [Graphics] show_fps */
   {extern void gpu_gl_skip_prompt(void);gpu_gl_skip_prompt();}   /* "Hold (-) to skip" during a skippable cutscene */
   {extern void ov_gl_frame(void);ov_gl_frame();}   /* in-game menu (dread_ui/ov.cpp) over the finished picture */

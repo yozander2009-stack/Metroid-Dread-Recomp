@@ -4,9 +4,46 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 ## Unreleased
 
-Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#116], [#119] to [#130]). All new options are off by default.
+Requests from [#129]. Installs rebuild their game code once.
+
+- **Freeze game**: the Pause key stops the game where it is, sound included, with no pause menu; press it again to go
+  on. Another key: Play screen, Controls > Keyboard. A controller button can do it too (Controls > Freeze game button:
+  Home, - and + together, or L3 + R3), and the in-game menu has FREEZE under Gameplay.
+- **One-hit kills** (Cheats): any hit from Samus (beam, missile, melee counter) defeats an ordinary enemy. Bosses and
+  E.M.M.I. keep the game's normal damage, so their fights and the E.M.M.I. Omega sequences play as usual.
+- **Free camera without zoom limits**: ZR flies the camera forward, also past Samus and through the play plane, and ZL
+  back, as far as you like.
+- **Menu button prompts with Confirm / Back swapped**: the game's prompts (for example in Samus Files) now show A and B
+  the way the swapped menus use them.
+- **Photo mode**: holds the game still, hides the HUD and frees the camera. Left stick moves, right stick turns, ZR / ZL
+  fly forward and back, A saves a PNG at the render resolution to `Metroid Dread_data/screenshots`, Y shows or hides
+  the HUD, X puts the camera back and B leaves. Start it from the in-game menu (Gameplay > PHOTO MODE), or turn on the
+  shortcut (Gameplay > Photo mode shortcut) to use F9 (Controls > Keyboard) or a controller button (L3 + R3, Home, or
+  - and + together). Sound keeps playing.
+- **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
+  HUD size isn't offered: the game places each HUD element itself.
+
+## 0.7.0 (2026-12-13)
+
+### Menus and controls
+- **Menus in every language the game has** ([#123], [#128]): the Play screen and the in-game menu follow the game's
+  language (Display > Language, or a menu language of their own): Japanese, Simplified and Traditional Chinese, Korean,
+  Russian, French, Spanish (Spain and Latin America), German, Italian, Dutch and Brazilian Portuguese. Chinese,
+  Japanese and Korean use the fonts Windows or Linux already has; without one the menus stay in English.
+- **Controller buttons per action** ([#129]): Controls > GAME BUTTONS lists each action (Jump, Shoot, Missile Mode,
+  Grapple Beam, ...); SET takes the next button pressed; RESET goes back to the default buttons and APPLY matches the
+  Xbox face letters. The game's menus keep Confirm / Back on the usual buttons unless **Remapped buttons in menus too**
+  is on. The game's button icons show the buttons as remapped.
+- **Mod store**: Mods > GET MODS lets you browse, search and install Metroid Dread mods from GameBanana. Nothing is
+  fetched until the store is opened.
+- **Free camera turns all the way around** (Cheats): hold L3 and use the right stick to turn the camera around what it
+  looks at or tilt it; ZR moves it closer, ZL farther; turning the cheat off brings the game's camera back. Installs
+  rebuild their game code once.
 
 ### New
+
+Contributed by [@simonwjackson](https://github.com/simonwjackson) ([#103] to [#116], [#119] to [#130]). All new options are off by default.
+
 - **Volume per type of sound**: Music, Fanfares, Ambience and Effects/voices rows ([#103]); **Mono** on the Speakers
   row ([#104]).
 - **Controls**: the right stick's own dead zone and sensitivity ([#105]), hold-to-toggle ([#106]) and auto-repeat
@@ -56,6 +93,15 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
   (Controls > Show keyboard keys in prompts) ([#94]).
 
 ### Fixed
+- **Starting through RecompLauncher when the game code needs a rebuild** (after an update or a code mod): the game
+  now starts by itself once the rebuild is done, instead of waiting on the Play screen for another click.
+- Code mods are told the installed version (`runtime_version`, "0.7.0"); release builds reported "dev".
+- **Elevators, trains and loading screens at the frame-rate limit with no cap too:** with no FPS cap they stayed at
+  60; now they run as fast as they draw, as they already did at 90-240 caps. The option is now called "Elevators and
+  loading screens at the frame-rate limit". Loading takes as long as before.
+- **Slow motion at any frame rate** ([#85], [#80], [#21]): above 60 FPS the E.M.M.I. counter and slide now run at
+  your frame cap instead of dropping to 60 while they last, and the slide still gets Samus clear. Installs rebuild
+  their game code once.
 - **Randovania's Export Game output imports directly** ([#117]): the folder Randovania's Export Game button writes
   (or a zip of it) is a seed in Mods & Texture Packs, and seeds already imported as plain mods switch to seed
   mode by themselves ("invalid game version" before). The files it lists in `replacements.json` are read from the
@@ -73,6 +119,30 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 - **One window from the Play screen to the game**: no second window, no second switch to fullscreen, focus stays.
 - **OpenGL start**: loading the shader cache before the game starts is limited to 4 seconds (it took 22-45 s with
   AMD's OpenGL driver); the rest load when first used. The window title shows the progress.
+- **On Intel graphics, V-Sync turns on by itself when the frame cap fits the screen, so laptops no longer tear**
+  (OpenGL). Other graphics cards pace as before.
+- A frame of a background computer-screen video could flash on the title or Game Over screen.
+- **Video playback**: the colour conversion of each video picture costs 5-6x less CPU time (same pictures).
+- **Icon packs (Xbox / PlayStation buttons) now also work with the Portuguese (Brazil) translation** ([#41]): both
+  replace the same font picture; the translation's now gets the pack's button glyphs.
+- **Shader preparation shows in the game picture**: "Preparing shaders" with a bar, on OpenGL and Native Vulkan, so a
+  first start in fullscreen no longer looks like a black screen.
+- **Starting through RecompLauncher** ([#136]): the game no longer asks Windows for 3.7 GB more memory than it uses at
+  start, and when Windows refuses memory it tries again, then shows a clear message instead of hanging until Windows
+  closes it.
+- **Native Vulkan on AMD's Windows driver**: no black picture or lost device after the vertex input mode changed
+  between versions (the driver reused shaders it had cached for the other mode) ([#102]).
+- **Native Vulkan on AMD's Windows driver** ([#68], [#69]): vertex strides are fixed in each pipeline instead of set per
+  draw, as other emulators do on that driver; square texture arrays are only made cube-compatible when they hold whole
+  cubes; the compiled pipelines are kept between starts (the driver kept none, so every start compiled them again).
+- **Native Vulkan on AMD and Intel**: no dark lines on object edges in shadow filtering (texture gathers round as on the
+  Switch's GPU), and no undefined colours in render targets a shader doesn't write.
+- **Native Vulkan on older AMD drivers** (Vega integrated graphics): no dots along triangle edges on Samus or lines
+  across minimap rooms ([#127]).
+- **Linux, Native Vulkan on Mesa 26.3.0 / 26.3.1** (RADV): no crash at the first draw that writes depth from a fragment
+  program ([#131]). A crash on the recording thread now names the Vulkan call.
+- **Linux**: the runtime builds with GCC 14 and newer ([#133]); button-icon packs added by hand (any folder name, a
+  `RomFS` folder) are found, and GET installs them ([#134]).
 
 ## 0.6.1 (2026-12-04)
 
@@ -265,3 +335,12 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#130]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/130
 [#118]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/118
 [#117]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/117
+[#102]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/102
+[#123]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/123
+[#127]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/127
+[#128]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/128
+[#129]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/129
+[#131]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/131
+[#133]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/133
+[#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
+[#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136

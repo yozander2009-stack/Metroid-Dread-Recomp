@@ -420,6 +420,7 @@ static std::string find_romfs(const std::string& root) {
     std::string found; walk(root, "", [&](const std::string& r, bool dir, long long) { if (found.empty() && dir) { size_t s = r.find_last_of('/'); std::string leaf = s == std::string::npos ? r : r.substr(s + 1); if (!strcasecmp(leaf.c_str(), "romfs")) found = join(root, r); } });
     if (!found.empty()) return found;
     for (const char* d : {"packs", "textures", "system", "gui", "sounds", "actors"}) if (dir_exists(join(root, d))) return root;
+    if (file_exists(join(root, "config.ini"))) return root;   // the game's own settings file alone (difficulty mods)
     return {};
 }
 static bool create_randovania_stage(const std::string& path) { return mkdir(path.c_str(), 0755) == 0; }
@@ -508,8 +509,57 @@ bool icon_pack_installed(int i) {
         closedir(dd); }
     return have;
 }
-// GET (#134): downloads the pack with curl and unpacks it with whichever extractor the system has (bsdtar reads zip and
-// rar, as Windows' tar.exe does; 7-Zip; unrar; Python's zipfile for zip). Each refuses paths that leave the target folder
+// whichever extractor the system has (bsdtar reads zip, rar and 7z, as Windows' tar.exe does; 7-Zip; unrar; Python's
+// zipfile for zip). Each refuses paths that leave the target folder
+bool archive_extract(const std::string& arc, const std::string& out, std::string* err) {
+    make_dirs(out);
+    char magic[6] = {0}; if (FILE* f = fopen(arc.c_str(), "rb")) { size_t n = fread(magic, 1, 6, f); (void)n; fclose(f); }
+    bool rar = !memcmp(magic, "Rar!", 4), zip = magic[0] == 'P' && magic[1] == 'K', sz = !memcmp(magic, "7z\xBC\xAF\x27\x1C", 6);
+    std::vector<std::vector<std::string>> tries;
+    if (on_path("bsdtar")) tries.push_back({"bsdtar", "-xf", arc, "-C", out});
+    for (const char* z : {"7z", "7zz", "7za"}) if (on_path(z)) { tries.push_back({z, "x", "-y", "-o" + out, arc}); break; }
+    if (rar && on_path("unrar")) tries.push_back({"unrar", "x", "-o+", "-y", arc, out + "/"});
+    if (zip) tries.push_back({recompiler_python(), "-I", "-m", "zipfile", "-e", arc, out});
+    for (auto& a : tries) { int code = -1; run_capture(a, &code); if (code == 0) return true; remove_tree(out); make_dirs(out); }
+    bool tool = false; for (auto& a : tries) if (a[0] != recompiler_python()) tool = true;
+    if (err) *err = (rar || sz) && !tool
+        ? std::string(rar ? "This download is a .rar" : "This download is a .7z") + ": install bsdtar (libarchive) or 7-Zip, then try again."
+        : std::string("The download could not be extracted.");
+    return false;
+}
+// the mod store's thumbnails: GdkPixbuf from the system (loaded at run time; JPEG, PNG, GIF, WebP with its loader).
+// Without it the store shows no pictures
+bool image_decode(const std::string& bytes, int* w, int* h, std::vector<unsigned char>* rgba) {
+    static void* lib = dlopen("libgdk_pixbuf-2.0.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!lib || bytes.empty() || bytes.size() > (64u << 20)) return false;
+    typedef void* (*New)(void); typedef int (*Write)(void*, const unsigned char*, size_t, void**); typedef int (*Close)(void*, void**);
+    typedef void* (*Get)(void*); typedef int (*Int)(void*); typedef unsigned char* (*Px)(void*); typedef void (*Unref)(void*);
+    static New lnew = (New)dlsym(lib, "gdk_pixbuf_loader_new"); static Write lwrite = (Write)dlsym(lib, "gdk_pixbuf_loader_write");
+    static Close lclose = (Close)dlsym(lib, "gdk_pixbuf_loader_close"); static Get lget = (Get)dlsym(lib, "gdk_pixbuf_loader_get_pixbuf");
+    static Int pw = (Int)dlsym(lib, "gdk_pixbuf_get_width"), ph = (Int)dlsym(lib, "gdk_pixbuf_get_height"), prs = (Int)dlsym(lib, "gdk_pixbuf_get_rowstride");
+    static Int pch = (Int)dlsym(lib, "gdk_pixbuf_get_n_channels"), pbits = (Int)dlsym(lib, "gdk_pixbuf_get_bits_per_sample");
+    static Px ppx = (Px)dlsym(lib, "gdk_pixbuf_get_pixels"); static Unref unref = (Unref)dlsym(lib, "g_object_unref");
+    if (!lnew || !lwrite || !lclose || !lget || !pw || !ph || !prs || !pch || !pbits || !ppx || !unref) return false;
+    void* ld = lnew(); if (!ld) return false;
+    bool ok = false;
+    bool wrote = lwrite(ld, (const unsigned char*)bytes.data(), bytes.size(), nullptr) != 0;
+    bool closed = lclose(ld, nullptr) != 0;
+    void* pb = wrote && closed ? lget(ld) : nullptr;   // owned by the loader
+    if (pb) {
+        int W = pw(pb), H = ph(pb), rs = prs(pb), ch = pch(pb); const unsigned char* src = ppx(pb);
+        if (W > 0 && H > 0 && W <= 4096 && H <= 4096 && pbits(pb) == 8 && (ch == 3 || ch == 4) && src) {
+            rgba->resize((size_t)W * H * 4);
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+                const unsigned char* s = src + (size_t)y * rs + (size_t)x * ch; unsigned char* d = &(*rgba)[((size_t)y * W + x) * 4];
+                d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = ch == 4 ? s[3] : 255;
+            }
+            *w = W; *h = H; ok = true;
+        }
+    }
+    unref(ld);
+    return ok;
+}
+// GET (#134): downloads the pack with curl and unpacks it (archive_extract)
 bool icon_pack_get(int i, std::string* err) {
     const char* t = getenv("TMPDIR"); std::string dir = join(t && *t ? t : "/tmp", "dreadicons_" + now_stamp()); make_dirs(dir);
     std::string arc = join(dir, "pack.bin"), out = join(dir, "x"); make_dirs(out);
@@ -518,22 +568,11 @@ bool icon_pack_get(int i, std::string* err) {
         if (err) *err = code == 127 ? "curl is not installed: download the pack from GameBanana and add it with Mods > Add." : "Download failed: check the internet connection.";
         if (code == 127) open_in_explorer(ICON_PACKS[i].url);
         remove_tree(dir); return false; }
-    char magic[4] = {0}; if (FILE* f = fopen(arc.c_str(), "rb")) { size_t n = fread(magic, 1, 4, f); (void)n; fclose(f); }
-    bool rar = !memcmp(magic, "Rar!", 4), zip = magic[0] == 'P' && magic[1] == 'K';
-    std::vector<std::vector<std::string>> tries;
-    if (on_path("bsdtar")) tries.push_back({"bsdtar", "-xf", arc, "-C", out});
-    for (const char* z : {"7z", "7zz", "7za"}) if (on_path(z)) { tries.push_back({z, "x", "-y", "-o" + out, arc}); break; }
-    if (rar && on_path("unrar")) tries.push_back({"unrar", "x", "-o+", "-y", arc, out + "/"});
-    if (zip) tries.push_back({recompiler_python(), "-I", "-m", "zipfile", "-e", arc, out});
-    bool ok = false;
-    for (auto& a : tries) { code = -1; run_capture(a, &code); if (code == 0) { ok = true; break; } remove_tree(out); make_dirs(out); }
-    if (!ok) {
-        bool rar_tool = false; for (auto& a : tries) if (a[0] != recompiler_python()) rar_tool = true;
-        if (err) *err = rar && !rar_tool
-            ? std::string("This pack is a .rar: install bsdtar (libarchive), 7-Zip or unrar, then press GET again.")
-            : std::string("The download could not be extracted.");
+    std::string e2;
+    if (!archive_extract(arc, out, &e2)) {
+        if (err) *err = e2.find("install bsdtar") != std::string::npos ? std::string("This pack is a .rar: install bsdtar (libarchive), 7-Zip or unrar, then press GET again.") : std::string("The download could not be extracted.");
         remove_tree(dir); return false; }
-    ok = mod_import_folder(out, ICON_PACKS[i].name, err);
+    bool ok = mod_import_folder(out, ICON_PACKS[i].name, err);
     remove_tree(dir);
     return ok;
 }

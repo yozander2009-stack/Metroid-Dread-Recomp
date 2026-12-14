@@ -24,9 +24,8 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 <p align="center"><img src="docs/images/screenshots/shot1.jpg" alt="Samus at a save station in Metroid Dread Recomp" width="80%"></p>
 <p align="center"><sub>Taken in Metroid Dread Recomp at 2.25x resolution with TAA and ambient occlusion. The game is © Nintendo; you need your own copy to run it.</sub></p>
 
-<!-- Video: replace VIDEO_ID with the YouTube video's id, then remove this comment's markers.
-<p align="center"><a href="https://www.youtube.com/watch?v=VIDEO_ID"><img src="https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg" alt="Watch the showcase on YouTube" width="70%"></a></p>
--->
+<p align="center"><a href="https://www.youtube.com/watch?v=XnMeOuJZ_QY"><img src="https://img.youtube.com/vi/XnMeOuJZ_QY/maxresdefault.jpg" alt="Watch the v0.7.0 trailer on YouTube" width="70%"></a></p>
+<p align="center"><sub>v0.7.0 trailer: click to watch on YouTube.</sub></p>
 
 <p align="center"><img src="docs/images/play-screen.png" alt="The Play screen" width="70%"></p>
 
@@ -53,12 +52,12 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 - Two renderers: OpenGL and Native Vulkan
 - TAA, FXAA, NVIDIA DLAA (RTX, downloaded from NVIDIA when you ask for it), sharpening, anisotropic filtering up to
   16x, XeGTAO ambient occlusion, higher shadow resolution, HDR (experimental)
-- Any controller through SDL2, keyboard remapping, mouse aim, rumble and HD rumble (Switch Pro / Joy-Con, DualSense)
-- Xbox / PlayStation button prompts (community packs, fetched on request)
+- Any controller through SDL2, controller buttons per action, keyboard remapping, mouse aim, rumble and HD rumble (Switch Pro / Joy-Con, DualSense)
+- Button prompts that follow your controller and remapped buttons; Xbox / PlayStation icon packs
 - Skip any cutscene, built-in cheats and Atmosphere cheat files, virtual amiibo, [Randovania 2.1.0 seeds](docs/RANDOVANIA.md)
-- Mods and texture packs (LayeredFS layout), 5.1 audio, Brazilian Portuguese fan translation
+- Mods and texture packs (LayeredFS layout), code mods through a plugin API, 5.1 audio, Brazilian Portuguese fan translation
 - AUTO-SET picks settings for your PC; one-click updates with undo and repair; Add to Steam
-- Play screen and in-game menu fully usable with a controller
+- Play screen and in-game menu in every language the game has, fully usable with a controller
 - One button to make a bug report with your logs and system info
 
 ## Get started
