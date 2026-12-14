@@ -1,0 +1,31 @@
+SDL3 3.4.22 (zlib licence, LICENSE-SDL3.txt) with libusb 1.0.30 (LGPL-2.1, LICENSE-libusb.txt): controllers on
+Windows and Linux, and sound on Linux. Loaded at run time by runtime/sdl3.c; the game runs without them (Windows:
+XInput pads only; Linux: no controllers, no sound). libusb lets SDL3 talk to Switch 2 controllers over USB
+(GitHub #64): they have no HID interface until a USB init sequence is sent. SDL loads libusb itself
+(SDL_HIDAPI_LIBUSB_SHARED), so no program links it.
+
+Sources (SHA-256):
+  SDL3-3.4.22.tar.gz        60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+    https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+  libusb-1.0.30.tar.bz2     fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
+    https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2
+  libusb-1.0.30.7z          7fb1dfec805b97983763d7d0ae244320da12add1003d4249c96cc4d586398c79
+    https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.7z (libusb's own Windows binaries)
+    MinGW64/dll/libusb-1.0.dll  5bd409849825009b6fe25861a6147f76d256aab248f07049d78387e3bff12d94 (shipped unchanged)
+(The official SDL3-3.4.22-win32-x64.zip, 274a51d0..., is built without libusb: not used.)
+
+Windows (redist\SDL3.dll, redist\libusb-1.0.dll, redist\libusb-1.0.30.tar.bz2 for make_release.py), built with the
+w64devkit GCC in gcc\bin (cmake, ninja, dlltool):
+  cmake -S SDL3-3.4.22 -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF \
+    -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF -DSDL_HIDAPI=ON -DSDL_HIDAPI_LIBUSB=ON -DSDL_HIDAPI_LIBUSB_SHARED=ON \
+    -DLibUSB_INCLUDE_PATH=<7z>/include -DLibUSB_LIBRARY=<7z>/MinGW64/static/libusb-1.0.dll.a
+  cmake --build build; strip build/SDL3.dll
+  Check: SDL3.dll does NOT import libusb-1.0.dll (objdump -p) and contains the string "libusb-1.0.dll".
+
+Linux: linux/make_appimage.sh downloads both (hashes above), builds libusb (--disable-udev) and SDL3 the same way,
+and puts libSDL3.so.0 and libusb-1.0.so.0 in the AppImage; AppRun copies them to the game's lib/ folder.
+libusb's source tarball ships in licenses (LGPL).
+
+Raw USB on Linux needs write access to the controller's /dev/bus/usb node (a udev rule such as SteamOS's
+60-steam-input.rules or systemd's uaccess for game controllers). Without it SDL falls back to its other drivers and
+the runtime logs that the Switch 2 controller needs USB access.

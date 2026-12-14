@@ -34,6 +34,7 @@
 #endif
 #include "ui.h"
 #include "fe.h"
+#include "../sdl3.h"
 #ifndef _WIN32
 #include "../x11_vk.h"   // X11 keys as Windows key codes, for keyboard_map
 #endif
@@ -1014,21 +1015,23 @@ int icon_pack_family(const char* name) {
 
 static void page_controls() {
 #ifdef _WIN32
-    page_title("CONTROLS", "Pair Bluetooth controllers in Windows Settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, "
-               "DualSense, 8BitDo and Xbox controllers over USB or Bluetooth.");
+    page_title("CONTROLS", "Pair Bluetooth controllers in Windows Settings first. With SDL3 the game supports Switch 2, Switch Pro, Joy-Con, DualShock 4, "
+               "DualSense, 8BitDo and Xbox controllers over USB or Bluetooth. Switch 2 controllers work over USB.");
     section("CONTROLLER");
     draw_opt("controller_api");
-    bool sdl = file_exists(join(P.exedir, "SDL2.dll"));
-    row_text("SDL2", sdl ? "Installed next to the game" : "Not installed: only Xbox (XInput) controllers work", sdl ? C_OK : C_WARN);
-    if (row_button("##sdl", "Use another SDL2.dll", "CHOOSE")) {
-        std::string f = pick_file(g_hwnd, T("Choose SDL2.dll"), L"SDL2", L"SDL2.dll");
-        if (!f.empty()) { if (CopyFileW(wide(f).c_str(), wide(join(P.exedir, "SDL2.dll")).c_str(), FALSE)) flash("SDL2.dll installed: restart the launcher to use it"); else flash("Copy failed"); }
+    bool sdl = file_exists(join(P.exedir, "SDL3.dll"));
+    row_text("SDL3", sdl ? "Installed next to the game" : "Not installed: only Xbox (XInput) controllers work", sdl ? C_OK : C_WARN);
+    if (row_button("##sdl", "Use another SDL3.dll", "CHOOSE")) {
+        std::string f = pick_file(g_hwnd, T("Choose SDL3.dll"), L"SDL3", L"SDL3.dll");
+        if (!f.empty()) { if (CopyFileW(wide(f).c_str(), wide(join(P.exedir, "SDL3.dll")).c_str(), FALSE)) flash("SDL3.dll installed: restart the launcher to use it"); else flash("Copy failed"); }
     }
-#else   // controllers come from the system's SDL2 (backend_x11.c)
-    page_title("CONTROLS", "Pair Bluetooth controllers in your desktop's settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, "
-               "DualSense, 8BitDo, Xbox and Steam Deck controls over USB or Bluetooth.");
+#else   // controllers come from SDL3 (runtime sdl3.c): the one the AppImage brings, else the system's
+    page_title("CONTROLS", "Pair Bluetooth controllers in your desktop's settings first. With SDL3 the game supports Switch 2, Switch Pro, Joy-Con, DualShock 4, "
+               "DualSense, 8BitDo, Xbox and Steam Deck controls over USB or Bluetooth. Switch 2 controllers work over USB.");
     section("CONTROLLER");
-    row_text("SDL2", pads_sdl_loaded() ? "Found on this system" : "Not found: install SDL2 (libSDL2-2.0.so.0) for controllers", pads_sdl_loaded() ? C_OK : C_WARN);
+    row_text("SDL3", pads_sdl_loaded() ? "Found" : "Not found: install SDL3 (libSDL3.so.0) for controllers", pads_sdl_loaded() ? C_OK : C_WARN);
+    if (sdl3_switch2_blocked())   // sdl3.c: plugged in, no USB access (#64)
+        row_text("Switch 2", "Plugged in, but USB access is blocked: the log names the udev rule that allows it", C_WARN);
 #endif
     section("PLAYER 1");
     int cur = atoi(get("controller_index").c_str());
@@ -1056,6 +1059,10 @@ static void page_controls() {
           if (on) dl->AddCircleFilled({x, y}, S(19), IM_COL32(226, 30, 44, 120));
           draw_prompt(dl, {x, y}, S(15), b, st); x += S(50); if (x > q.x + w - S(40)) { x = q.x + S(450); y += S(50); } }
       if (s.phys >> 30 & 1) dl->AddText({q.x + S(450), q.y + h - S(30)}, C_CYAN, T("HOME / GUIDE pressed"));
+      else if (s.paddles) {   // the back buttons held, by the names their options use
+          static const char* const PN[4] = {"Right back button", "Left back button", "Second right back button", "Second left back button"};
+          std::string t; for (int i = 0; i < 4; i++) if (s.paddles >> i & 1) t += (t.empty() ? "" : ", ") + std::string(T(PN[i]));
+          dl->AddText({q.x + S(450), q.y + h - S(30)}, C_CYAN, t.c_str()); }
     }
     section("BUTTON ICONS");
     draw_opt("button_icons");
@@ -1073,6 +1080,10 @@ static void page_controls() {
     help_text("Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start.");
     section("STICKS");
     draw_opt("stick_deadzone"); draw_opt("stick_sensitivity"); draw_opt("stick_deadzone_right"); draw_opt("stick_sensitivity_right"); draw_opt("stick_snapback"); draw_opt("dpad_movement");
+    section("BACK BUTTONS");
+    draw_opt("paddle_right"); draw_opt("paddle_left"); draw_opt("paddle_right2"); draw_opt("paddle_left2");
+    help_text(g_pad.paddles_present ? "This controller has back buttons: hold one to see it in the live test above."
+                                    : "For controllers with back buttons: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5).");
     section("RUMBLE");
     draw_opt("rumble"); draw_opt("hd_rumble"); draw_opt("deck_trackpad_rumble");
 #ifdef _WIN32
@@ -1566,7 +1577,8 @@ static void page_about() {
         {"Open Dread Rando (Randovania)", "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."},
         {"theboy181", "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."},
         {"Dear ImGui by Omar Cornut", "This interface (MIT)."},
-        {"SDL2 (Sam Lantinga and contributors)", "Controller support (zlib licence)."},
+        {"SDL3 (Sam Lantinga and contributors)", "Controller support (zlib licence)."},
+        {"libusb (Johannes Erdfelt, Daniel Drake, Peter Stuge and contributors)", "Switch 2 controllers over USB, through SDL3 (LGPL 2.1; source next to the game in licenses)."},
         {"zlib (Jean-loup Gailly, Mark Adler)", "Fast game-data decompression (zlib licence)."},
         {"libvpx (WebM project)", "VP9 video playback (BSD)."},
         {"OpenH264 (Cisco)", "H.264 video decoding (BSD)."},

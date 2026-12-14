@@ -249,7 +249,8 @@ bool code_patches_stale();
 
 // ---------------------------------------------------------------- controllers (front end only; the game has its own)
 struct PadInfo { int index; std::string name; };
-struct PadState { unsigned long long phys = 0; int lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0; std::string name; bool sdl = false; };
+struct PadState { unsigned long long phys = 0; int lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0; std::string name; bool sdl = false;
+                  unsigned paddles = 0, paddles_present = 0; };   // back buttons (sdl3.h): bit 0 right 1, 1 left 1, 2 right 2, 3 left 2
 void pads_init();
 void pads_shutdown();
 bool pads_sdl_loaded();

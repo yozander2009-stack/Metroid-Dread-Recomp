@@ -1010,8 +1010,8 @@ static std::vector<Opt> build_options() {
     B("remap_in_menus", "Input", "Controls", "Remapped buttons in menus too", LIVE_YES, "0",
       "Off: in the game's menus (pause, map, dialogs, title) the right and bottom buttons stay Confirm and Back, whatever the "
       "gameplay buttons are set to (Confirm / back in menus decides which is which). On: menus use your remapped buttons too.");
-    C("controller_api", "Input", "Controls", "Controller support", LIVE_RESTART, "auto", {{"auto", "Automatic"}, {"sdl", "SDL2"}, {"xinput", "XInput"}},
-      "Automatic: SDL2 (Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL2.dll is next to the game, else XInput.");
+    C("controller_api", "Input", "Controls", "Controller support", LIVE_RESTART, "auto", {{"auto", "Automatic"}, {"sdl", "SDL3"}, {"xinput", "XInput"}},
+      "Automatic: SDL3 (Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL3.dll is next to the game, else XInput.");
     I("controller_index", "Input", "Controls", "Player 1 controller", LIVE_YES, "0", 0, 8, 1, "0 = any connected controller.", false);
     I("stick_deadzone", "Input", "Controls", "Stick dead zone", LIVE_YES, "7000", 0, 20000, 500, "");
     I("stick_sensitivity", "Input", "Controls", "Stick sensitivity", LIVE_YES, "100", 25, 300, 5, "Percent. Above 100 the sticks reach full tilt sooner; below 100 they move more finely.");
@@ -1021,6 +1021,15 @@ static std::vector<Opt> build_options() {
     o.back().empty_label = "Same as left stick";
     B("stick_snapback", "Input", "Controls", "Ignore stick snap-back", LIVE_YES, "0", "When you let go of the left stick it can spring past the centre for a moment, which turns Samus around. On: that bounce is ignored for 60 ms after a release.");
     B("dpad_movement", "Input", "Controls", "Move with the D-pad", LIVE_YES, "0", "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick.");
+    {   // back buttons (sdl3.c sdl3_paddle_positions): each presses one button position, like the button there
+        static std::vector<Choice> pc; if (pc.empty()) { pc.push_back({"", "None"}); static const char* const NUM[16] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"};
+            for (int i = 0; i < 16; i++) pc.push_back({NUM[i], POSITION_NAMES[i]}); }
+        const char* ph = "A back button (Switch 2 GR / GL, Xbox Elite and DualSense Edge paddles, Steam Deck R4 / L4 / R5 / L5) presses the button chosen here. None: it does nothing.";
+        C("paddle_right", "Input", "Controls", "Right back button", LIVE_YES, "", pc, ph);
+        C("paddle_left", "Input", "Controls", "Left back button", LIVE_YES, "", pc, ph);
+        C("paddle_right2", "Input", "Controls", "Second right back button", LIVE_YES, "", pc, ph);
+        C("paddle_left2", "Input", "Controls", "Second left back button", LIVE_YES, "", pc, ph);
+    }
     I("rumble", "Input", "Controls", "Rumble strength", LIVE_YES, "100", 0, 200, 10, "0 = off. Up to 200% boosts soft effects.");
     B("hd_rumble", "Input", "Controls", "HD rumble", LIVE_RESTART, "1", "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch.");
     I("auto_repeat_rate", "Input", "Controls", "Auto-repeat speed", LIVE_YES, "10", 2, 15, 1, "Presses per second while an auto-repeat button is held.");

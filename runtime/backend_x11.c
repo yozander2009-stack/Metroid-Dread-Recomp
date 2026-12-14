@@ -2,7 +2,7 @@
    Licensed under the Apache License 2.0. See LICENSE.txt and NOTICE.txt;
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
 /* X11 + GLX 4.3 backend, the Linux counterpart of backend_win32.c (Wayland desktops run it through
-   XWayland). Controllers come from SDL2, loaded at run time like XInput on Windows.
+   XWayland). Controllers come from SDL3 (sdl3.c), loaded at run time like XInput on Windows.
    F1 menu  F3 screenshot  F4 fps limit  F5 trace  F8 full-res screenshot  F11/Alt+Enter fullscreen  Tab fast forward
    Esc quit. The keyboard follows keyboard_map and the mouse aims freely, as on Windows
    Also what the Xvfb tests run on (screenshots, scripted input). */
@@ -103,78 +103,29 @@ void backend_ini(const char* k, const char* v){
 
 int video_has_gl(void){ return 1; }
 
-/* ---------------------------------------------------------------- SDL2 game controllers, loaded dynamically */
-typedef void SDLGC;
-static struct {
-  int (*Init)(u32); int (*SetHint)(const char*, const char*); int (*NumJoysticks)(void); int (*IsGameController)(int);
-  SDLGC* (*Open)(int); int (*Attached)(SDLGC*); void (*Close)(SDLGC*); void (*Update)(void);
-  u8 (*Button)(SDLGC*, int); i16 (*Axis)(SDLGC*, int); const char* (*Name)(SDLGC*);
-} sdl;
-static SDLGC* g_pad_gc; static u64 g_pad_scan;
-static int (*sdl_rumble)(SDLGC*, u16, u16, u32);
-static SDLGC* g_rumble_pad;   /* the pad rumble last went to: stopped at exit (rumble_stop_all) */
-
-static int (*sdl_gctype)(int);   /* SDL_GameControllerTypeForIndex, SDL 2.0.12+ (optional) */
-static int (*sdl_gcgettype)(SDLGC*);   /* SDL_GameControllerGetType (optional): HD rumble skips SDL rumble on Nintendo pads */
-static void* g_sdl_h;
-static void* sdl_sym(const char* n){ return g_sdl_h? dlsym(g_sdl_h,n) : NULL; }   /* rumble_hd.c */
+/* ---------------------------------------------------------------- SDL3 game controllers (sdl3.c, loaded at run time)
+   The AppImage brings libSDL3 with libusb (Switch 2 controllers over USB); else the system's libSDL3.so.0. */
+#include "sdl3.h"
+static SdlPad* g_pad_gc; static u64 g_pad_scan;
+static SdlPad* g_rumble_pad;   /* the pad rumble last went to: stopped at exit (rumble_stop_all) */
+static int g_sdl_ok;
 static void sdl_load(void){
   static int done; if(done) return; done=1;   /* also called early by backend_pad_family */
-  void* h=dlopen("libSDL2-2.0.so.0",RTLD_NOW|RTLD_LOCAL); if(!h) h=dlopen("libSDL2.so",RTLD_NOW|RTLD_LOCAL);
-  if(!h){ LOG("controllers: SDL2 not found (install libsdl2), keyboard only\n"); return; }
-  void** f[]={(void**)&sdl.Init,(void**)&sdl.SetHint,(void**)&sdl.NumJoysticks,(void**)&sdl.IsGameController,(void**)&sdl.Open,(void**)&sdl.Attached,
-              (void**)&sdl.Close,(void**)&sdl.Update,(void**)&sdl.Button,(void**)&sdl.Axis,(void**)&sdl.Name};
-  const char* n[]={"SDL_Init","SDL_SetHint","SDL_NumJoysticks","SDL_IsGameController","SDL_GameControllerOpen","SDL_GameControllerGetAttached",
-                   "SDL_GameControllerClose","SDL_GameControllerUpdate","SDL_GameControllerGetButton","SDL_GameControllerGetAxis","SDL_GameControllerName"};
-  for(int i=0;i<11;i++){ *f[i]=dlsym(h,n[i]); if(!*f[i]){ memset(&sdl,0,sizeof sdl); return; } }
-  *(void**)&sdl_rumble=dlsym(h,"SDL_GameControllerRumble");   /* SDL 2.0.9+; optional */
-  *(void**)&sdl_gctype=dlsym(h,"SDL_GameControllerTypeForIndex");
-  *(void**)&sdl_gcgettype=dlsym(h,"SDL_GameControllerGetType"); g_sdl_h=h;
-  { extern void hd_rumble_selftest(void); hd_rumble_selftest(); }
-  /* buttons by position like on Windows, also for Nintendo controllers that SDL would map by label */
-  sdl.SetHint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS","0");
-  sdl.SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS","1");
-  if(sdl.Init(0x2000 /* SDL_INIT_GAMECONTROLLER */)){ memset(&sdl,0,sizeof sdl); return; }
-}
+  if(!sdl3_pads_init()){ LOG("controllers: SDL3 not available, keyboard only\n"); return; }
+  g_sdl_ok=1; }
 
 /* the kind of controller connected, for the button icons (svc_fs.c), asked before the window exists: 1 Xbox or any
    other (the Steam Deck's controls and Steam Input pads among them), 2 DualShock 4, 3 DualSense, 4 Switch, 0 none */
 int backend_pad_family(void){
-  sdl_load(); if(!sdl.Init) return 0;
-  for(int i=0;i<sdl.NumJoysticks();i++) if(sdl.IsGameController(i)){
-    int t= sdl_gctype? sdl_gctype(i) : 0;
-    return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
-  return 0; }
-static int g_vpad_type;   /* test only (vpad_test): the type a real pad of that kind reports; SDL types virtual pads 6 */
+  sdl_load(); if(!g_sdl_ok) return 0;
+  sdl3_update(); unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
+  return n? sdl3_family(sdl3_type_id(ids[0])) : 0; }
 /* the same for the pad the game reads now (live button icons, prompts.c), from SDL's controller type */
 int backend_pad_family_live(void){
-  if(!g_pad_gc || !sdl_gcgettype) return 0;
-  int t=sdl_gcgettype(g_pad_gc); static int said=-1;
-  if(t==6 && g_vpad_type) t=g_vpad_type;
-  if(t!=said){ said=t; LOG("controllers: SDL type %d (%s)\n",t,sdl.Name(g_pad_gc)? sdl.Name(g_pad_gc) : "?"); }
-  return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
-/* test only: SWR_TEST_VPAD=SECONDS:KIND,... plugs in an SDL virtual controller of that kind at that time (xbox, ps4,
-   ps5, switch; none = unplug), so a controller change can be checked without hardware. SDL reports every virtual pad
-   as type 6 (virtual), so the type a real pad of that kind reports stands in for it */
-static void vpad_test(void){
-  static const char* plan; static int init, next;
-  static int (*attach)(const void*); static int (*detach)(int); static int (*nj)(void); static int cur=-1; static u64 t0;
-  if(!init){ init=1; plan=getenv("SWR_TEST_VPAD"); if(!plan || !g_sdl_h) { plan=NULL; return; }
-    *(void**)&attach=dlsym(g_sdl_h,"SDL_JoystickAttachVirtualEx"); *(void**)&detach=dlsym(g_sdl_h,"SDL_JoystickDetachVirtual"); nj=sdl.NumJoysticks;
-    if(!attach || !detach){ LOG("test vpad: SDL has no virtual joysticks\n"); plan=NULL; return; } t0=plat_ns(); }
-  if(!plan) return;
-  const char* p=plan; for(int i=0;i<next && p;i++){ p=strchr(p,','); if(p) p++; }
-  if(!p || !*p) return;
-  double at=atof(p); if((plat_ns()-t0)/1e9<at) return;
-  const char* k=strchr(p,':'); next++; if(!k) return; k++;
-  if(cur>=0){ for(int i=nj()-1;i>=0;i--) if(detach(i)==0) break; cur=-1; if(g_pad_gc){ sdl.Close(g_pad_gc); g_pad_gc=NULL; } }
-  u16 vid=0, pid=0; if(!strncmp(k,"xbox",4)){ vid=0x045e; pid=0x028e; g_vpad_type=1; } else if(!strncmp(k,"ps4",3)){ vid=0x054c; pid=0x09cc; g_vpad_type=4; }
-  else if(!strncmp(k,"ps5",3)){ vid=0x054c; pid=0x0ce6; g_vpad_type=7; } else if(!strncmp(k,"switch",6)){ vid=0x057e; pid=0x2009; g_vpad_type=5; }
-  if(!vid){ LOG("test vpad: unplugged\n"); return; }
-  struct { u16 version, type, naxes, nbuttons, nhats, vendor_id, product_id, padding; u32 button_mask, axis_mask; const char* name;
-    void* userdata; void *update, *player, *rumble, *rumble_t, *led, *effect; } d;
-  memset(&d,0,sizeof d); d.version=1; d.type=1; d.naxes=6; d.nbuttons=15; d.vendor_id=vid; d.product_id=pid; d.name=k;
-  cur=attach(&d); LOG("test vpad: %.*s plugged in (SDL device %d)\n",(int)strcspn(k,","),k,cur); g_pad_scan=0; }
+  if(!g_pad_gc) return 0;
+  int t=sdl3_type(g_pad_gc); static int said=-1;
+  if(t!=said){ said=t; LOG("controllers: SDL type %d (%s)\n",t,sdl3_name(g_pad_gc)? sdl3_name(g_pad_gc) : "?"); }
+  return sdl3_family(t); }
 /* stick_deadzone (main.c), round, as on Windows: inside it 0, outside rescaled from its edge in the stick's own direction.
    The old per-axis dead zone was a cross that snapped aiming onto the axes (#40). The right stick uses
    stick_deadzone_right when it is set (svc_hid.c) */
@@ -186,41 +137,44 @@ static void stick_dz(i32* x, i32* y, int right){
   float k=out*32767.0f/m; *x=(i32)lrintf(fx*k); *y=(i32)lrintf(fy*k); }
 
 static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
-  if(!sdl.Init) return;
-  vpad_test();
-  sdl.Update();
-  { extern int hd_rumble_open(void* (*)(const char*)); hd_rumble_open(sdl_sym); }   /* HD rumble (rumble_hd.c, its own thread) */
-  if(g_pad_gc && !sdl.Attached(g_pad_gc)){ if(g_rumble_pad==g_pad_gc) g_rumble_pad=NULL; sdl.Close(g_pad_gc); g_pad_gc=NULL; LOG("controllers: disconnected\n"); }
+  if(!g_sdl_ok) return;
+  sdl3_vpad_test();
+  sdl3_update();
+  { extern int hd_rumble_open(void* (*)(const char*)); hd_rumble_open(sdl3_sym); }   /* HD rumble (rumble_hd.c, its own thread) */
+  if(g_pad_gc && !sdl3_connected(g_pad_gc)){ if(g_rumble_pad==g_pad_gc) g_rumble_pad=NULL; sdl3_close(g_pad_gc); g_pad_gc=NULL; LOG("controllers: disconnected\n"); }
   if(!g_pad_gc){ u64 now=plat_ns(); if(now-g_pad_scan<1000000000ull) return; g_pad_scan=now;
-    for(int i=0;i<sdl.NumJoysticks() && !g_pad_gc;i++) if(sdl.IsGameController(i)) g_pad_gc=sdl.Open(i);
+    unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
+    for(int i=0;i<n && !g_pad_gc;i++) g_pad_gc=sdl3_open(ids[i]);
     if(!g_pad_gc) return;
-    LOG("controllers: %s\n",sdl.Name(g_pad_gc)? sdl.Name(g_pad_gc) : "connected"); }
-  SDLGC* g=g_pad_gc;
+    unsigned pp=sdl3_paddles_present(g_pad_gc);
+    LOG("controllers: %s%s\n",sdl3_name(g_pad_gc)? sdl3_name(g_pad_gc) : "connected",pp? " (has back buttons)" : ""); }
+  SdlPad* g=g_pad_gc;
   /* SDL names buttons by Xbox position: A bottom, B right, X left, Y top */
   static const struct { int sdl, bit; } m[]={{1,0},{0,1},{3,2},{2,3},{7,4},{8,5},{9,6},{10,7},{6,10},{4,11},{13,12},{11,13},{14,14},{12,15}};
-  for(unsigned i=0;i<sizeof m/sizeof m[0];i++) if(sdl.Button(g,m[i].sdl)) *b|=1ull<<m[i].bit;
-  if(sdl.Button(g,5)) *b|=1ull<<30;   /* Guide / Home: the in-game menu only, never the game (video_poll) */
-  if(sdl.Axis(g,4)>7700) *b|=1ull<<8; if(sdl.Axis(g,5)>7700) *b|=1ull<<9;
+  for(unsigned i=0;i<sizeof m/sizeof m[0];i++) if(sdl3_button(g,m[i].sdl)) *b|=1ull<<m[i].bit;
+  if(sdl3_button(g,5)) *b|=1ull<<30;   /* Guide / Home: the in-game menu only, never the game (video_poll) */
+  if(sdl3_axis(g,4)>7700) *b|=1ull<<8; if(sdl3_axis(g,5)>7700) *b|=1ull<<9;
+  { unsigned pd=sdl3_paddles(g); if(pd){ *b|=sdl3_paddle_positions(pd);   /* back buttons: the positions they are set to press */
+      static unsigned said; if(!(said&pd)){ said|=pd; LOG("controllers: back button(s) %x pressed (as %llx)\n",pd,(unsigned long long)sdl3_paddle_positions(pd)); } } }
   /* SDL's Y axes point down, the Switch's up */
-  i32 x=sdl.Axis(g,0), y=-(i32)sdl.Axis(g,1), x2=sdl.Axis(g,2), y2=-(i32)sdl.Axis(g,3);
+  i32 x=sdl3_axis(g,0), y=-(i32)sdl3_axis(g,1), x2=sdl3_axis(g,2), y2=-(i32)sdl3_axis(g,3);
   if(y>32767) y=32767; if(y2>32767) y2=32767;
   stick_dz(&x,&y,0); stick_dz(&x2,&y2,1);
   if(!*lx && !*ly){ *lx=x; *ly=y; } if(!*rx && !*ry){ *rx=x2; *ry=y2; }
-  if(sdl_rumble){ /* rumble (svc_hid.c hid_rumble_get): on a change, else refreshed every 100 ms; on a Steam Deck
-                     Steam Input passes it to the haptics */
+  { /* rumble (svc_hid.c hid_rumble_get): on a change, else refreshed every 100 ms; on a Steam Deck
+       Steam Input passes it to the haptics */
     extern void hid_rumble_get(float*,float*); float lo, hi; hid_rumble_get(&lo,&hi);
     static u16 plo=1, phi=1; static u64 last; u64 now=plat_ns(); u16 ulo=(u16)(lo*65535.0f), uhi=(u16)(hi*65535.0f);
     { extern int hd_rumble_covers(int,const char*);   /* Nintendo pads, DualSense: HD rumble plays it */
-      int t= sdl_gcgettype? sdl_gcgettype(g) : 0; if(hd_rumble_covers(t,sdl.Name(g))) return; }
-    if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now; sdl_rumble(g,ulo,uhi,ulo||uhi? 250 : 0);
+      if(hd_rumble_covers(sdl3_type(g),sdl3_name(g))) return; }
+    if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now; sdl3_rumble(g,ulo,uhi,ulo||uhi? 250 : 0);
       if(!g_rumble_pad){ extern void rumble_stop_all(void); atexit(rumble_stop_all); } g_rumble_pad=g; } }
 }
 /* the pad's motors off when the game closes (normal exit, fatal error, crash): a pad keeps its last rumble (#93) */
 void rumble_stop_all(void){
   extern volatile int g_rumble_mute; static int once; if(once) return; once=1; g_rumble_mute|=2;
-  if(g_rumble_pad && sdl_rumble) sdl_rumble(g_rumble_pad,0,0,0);
+  if(g_rumble_pad) sdl3_rumble(g_rumble_pad,0,0,0);
   plat_sleep_ns(60000000); }
-
 /* ---------------------------------------------------------------- window */
 static void set_fullscreen(int on){
   if(on==g_fullscreen) return;

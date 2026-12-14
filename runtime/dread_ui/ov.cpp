@@ -626,6 +626,7 @@ void tab_content(int t) {
             section("MIX"); opt_row("music_volume"); opt_row("fanfare_volume"); opt_row("ambience_volume"); opt_row("effects_volume"); break;
     case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut"); opt_row("freeze_button"); opt_row("photo_button");
             section("STICKS"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_deadzone_right"); opt_row("stick_sensitivity_right"); opt_row("stick_snapback"); opt_row("dpad_movement");
+            section("BACK BUTTONS"); opt_row("paddle_right"); opt_row("paddle_left"); opt_row("paddle_right2"); opt_row("paddle_left2");
             section("RUMBLE"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble");
             section("HOLD TO TOGGLE"); { std::string l = val("toggle_buttons"); if (row_button_list("##o_tg", l)) change("toggle_buttons", l); }
             help_text("On: one press holds the button down, the next lets it go. Opening a menu lets go of it.");
@@ -651,7 +652,7 @@ void tab_content(int t) {
                                {"L R ZL ZR", "Q  E  1  3"}, {"L3 / R3", "Shift / F"}, {"+ / -", "Enter / Backspace"},
                                {"Controller", "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"}};
         for (auto& r : kb) row_text(r[0], r[1]);
-        section("ABOUT"); help_text("Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL2. Full credits on the Play screen.");
+        section("ABOUT"); help_text("Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL3. Full credits on the Play screen.");
     } }
 }
 

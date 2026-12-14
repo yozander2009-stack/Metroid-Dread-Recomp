@@ -71,7 +71,7 @@ Experimental, Native Vulkan only (Graphics > Renderer > HDR output).
 ## Controls
 
 **My controller doesn't work.**
-Any controller SDL2 knows works (Xbox, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and more). Check
+Any controller SDL3 knows works (Xbox, Switch 2 over USB, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and more). Check
 **Controls** on the Play screen: pick player 1 there and try the buttons in the live tester.
 
 **Keyboard keys and mouse aim?**

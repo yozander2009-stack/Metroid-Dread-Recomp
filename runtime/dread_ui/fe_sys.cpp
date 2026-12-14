@@ -8,6 +8,7 @@
 #include <dxgi.h>
 #include <wincodec.h>   // the mod store's thumbnails (image_decode)
 #include "fe.h"
+#include "../sdl3.h"
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -277,7 +278,7 @@ OldInstall describe_old(const std::string& exe) {
     if (dir_exists(base + "_data\\mods")) { o.mods = base + "_data\\mods"; o.mods_bytes = dir_size(o.mods); }
     if (dir_exists(join(dir, "shader_cache"))) { o.shader_cache = join(dir, "shader_cache"); o.cache_bytes += dir_size(o.shader_cache); }
     if (dir_exists(join(dir, "vulkan_native"))) { o.vk_cache = join(dir, "vulkan_native"); o.cache_bytes += dir_size(o.vk_cache); }
-    if (file_exists(join(dir, "SDL2.dll"))) o.sdl = join(dir, "SDL2.dll");
+    if (file_exists(join(dir, "SDL3.dll"))) o.sdl = join(dir, "SDL3.dll");
     std::string jp = old_json_path(); if (file_exists(jp)) o.json = jp;
     return o;
 }
@@ -333,7 +334,10 @@ after_saves:
         if (!o.vk_cache.empty()) copy_tree(o.vk_cache, join(P.cache, "vulkan_native"), &err, false);
         if (!o.shader_cache.empty() || !o.vk_cache.empty()) m.text += "Shader caches copied.\n";
     }
-    if (!o.sdl.empty() && !file_exists(join(P.exedir, "SDL2.dll"))) CopyFileW(wide(o.sdl).c_str(), wide(join(P.exedir, "SDL2.dll")).c_str(), TRUE);
+    if (!o.sdl.empty() && !file_exists(join(P.exedir, "SDL3.dll"))) {   // SDL3 and the libusb it uses for Switch 2 controllers
+        CopyFileW(wide(o.sdl).c_str(), wide(join(P.exedir, "SDL3.dll")).c_str(), TRUE);
+        std::string u = join(o.sdl.substr(0, o.sdl.find_last_of("\\/")), "libusb-1.0.dll");
+        if (file_exists(u)) CopyFileW(wide(u).c_str(), wide(join(P.exedir, "libusb-1.0.dll")).c_str(), TRUE); }
     return m;
 }
 
@@ -615,30 +619,14 @@ typedef struct { WORD b; BYTE lt, rt; SHORT lx, ly, rx, ry; } XGP;
 typedef struct { DWORD pkt; XGP g; } XST;
 typedef DWORD(WINAPI* XGet)(DWORD, XST*); typedef DWORD(WINAPI* XSet)(DWORD, void*);
 static XGet xget, xget_ex; static XSet xset; static int x_last = -1;
-typedef void* GC;
-static int (*s_init)(unsigned); static void (*s_quit)(void); static int (*s_hint)(const char*, const char*); static int (*s_num)(void);
-static int (*s_isgc)(int); static GC (*s_open)(int); static void (*s_close)(GC); static const char* (*s_name_i)(int);
-static unsigned char (*s_btn)(GC, int); static short (*s_axis)(GC, int); static void (*s_update)(void); static void (*s_pump)(void);
-static int (*s_rumble)(GC, unsigned short, unsigned short, unsigned); static int (*s_attached)(GC);
-static HMODULE s_mod; static volatile bool s_ok; static GC s_pad[8]; static int s_n; static DWORD s_scan;
+// SDL3 (runtime sdl3.c), shared with the game in this process: started once here, the game's sdl_load finds it running
+static volatile bool s_ok; static SdlPad* s_pad[8]; static int s_n; static DWORD s_scan;
 static HANDLE s_init_th;   // SDL starts on its own thread: see pads_init
 extern "C" void logf_(int lvl, const char* f, ...);   // plat.c
 static DWORD WINAPI sdl_start(LPVOID) {
-#define L(v, n) *(FARPROC*)&v = GetProcAddress(s_mod, n); if (!v) return 0;
-    L(s_init, "SDL_Init") L(s_quit, "SDL_Quit") L(s_hint, "SDL_SetHint") L(s_num, "SDL_NumJoysticks") L(s_isgc, "SDL_IsGameController") L(s_open, "SDL_GameControllerOpen")
-    L(s_close, "SDL_GameControllerClose") L(s_name_i, "SDL_GameControllerNameForIndex") L(s_btn, "SDL_GameControllerGetButton") L(s_axis, "SDL_GameControllerGetAxis")
-    L(s_update, "SDL_GameControllerUpdate") L(s_pump, "SDL_PumpEvents") L(s_attached, "SDL_GameControllerGetAttached")
-#undef L
-    *(FARPROC*)&s_rumble = GetProcAddress(s_mod, "SDL_GameControllerRumble");
-    // the same hints the game uses (backend_win32.c sdl_load), so SDL behaves the same in both
-    const char* hints[][2] = {{"SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0"}, {"SDL_JOYSTICK_HIDAPI_PS4", "1"}, {"SDL_JOYSTICK_HIDAPI_PS5", "1"},
-        {"SDL_JOYSTICK_HIDAPI_PS4_RUMBLE", "1"}, {"SDL_JOYSTICK_HIDAPI_PS5_RUMBLE", "1"},
-        {"SDL_JOYSTICK_HIDAPI_SWITCH", "1"}, {"SDL_JOYSTICK_HIDAPI_JOY_CONS", "1"}, {"SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS", "1"},
-        {"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"}, {"SDL_JOYSTICK_RAWINPUT", "0"}, {"SDL_JOYSTICK_THREAD", "1"}};
-    for (auto& h : hints) s_hint(h[0], h[1]);
     DWORD t0 = GetTickCount();
     if (const char* d = getenv("SWR_TEST_SDL_DELAY_MS")) Sleep((DWORD)atoi(d));   // test: a PC where the controller search is slow
-    bool ok = s_init(0x00002000u | 0x00000200u) == 0;
+    bool ok = sdl3_pads_init() != 0;   // the same hints the game uses (sdl3.c)
     DWORD ms = GetTickCount() - t0; if (ms > 1000) logf_(1, "front end: controllers (SDL) took %lu ms to start\n", (unsigned long)ms);
     MemoryBarrier(); s_ok = ok;
     return 0;
@@ -649,8 +637,7 @@ static DWORD WINAPI sdl_start(LPVOID) {
 void pads_init() {
     const char* xs[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
     for (int i = 0; i < 3 && !xget; i++) { HMODULE h = LoadLibraryA(xs[i]); if (h) { xget = (XGet)GetProcAddress(h, "XInputGetState"); xset = (XSet)GetProcAddress(h, "XInputSetState"); if (i < 2) xget_ex = (XGet)GetProcAddress(h, (LPCSTR)(size_t)100); } }
-    s_mod = LoadLibraryW(wide(join(P.exedir, "SDL2.dll")).c_str());
-    if (!s_mod) return;
+    if (!sdl3_load()) return;
     s_init_th = CreateThread(nullptr, 0, sdl_start, nullptr, 0, nullptr);
     if (!s_init_th) sdl_start(nullptr);
 }
@@ -667,36 +654,42 @@ static void sdl_start_wait() {
 void pads_shutdown() {
     sdl_start_wait();
     pads_rumble_off();
-    // SDL stays initialised: the game (backend_win32.c sdl_load) loads the same SDL2.dll with the same hints, so its
-    // SDL_Init only counts up instead of looking for every controller again. That search took 22 s on one player's PC
-    // (field log, issue #127: between "npdm" and "input: SDL2"), with the Play screen frozen. SWR_FE_SDL_QUIT=1 = old.
-    if (s_ok) { for (int i = 0; i < s_n; i++) s_close(s_pad[i]); s_n = 0; if (getenv("SWR_FE_SDL_QUIT")) s_quit(); s_ok = false; }
+    // SDL stays initialised: the game (backend_win32.c sdl_load) finds it running, so it doesn't look for every
+    // controller again. That search took 22 s on one player's PC (field log, issue #127), with the Play screen
+    // frozen. SWR_FE_SDL_QUIT=1 = old.
+    if (s_ok) { for (int i = 0; i < s_n; i++) sdl3_close(s_pad[i]); s_n = 0; if (getenv("SWR_FE_SDL_QUIT")) sdl3_pads_quit(); s_ok = false; }
 }
 bool pads_sdl_loaded() { return s_ok; }
 static void sdl_rescan() {
-    if (!s_ok) return; DWORD now = GetTickCount(); if (now - s_scan < 1000 && s_scan) return; s_scan = now; s_pump();
-    for (int i = 0; i < s_n;) if (!s_attached(s_pad[i])) { s_close(s_pad[i]); s_pad[i] = s_pad[--s_n]; } else i++;
-    int n = s_num();
-    for (int j = 0; j < n && s_n < 8; j++) { if (!s_isgc(j)) continue; GC g = s_open(j); if (!g) continue; bool have = false; for (int i = 0; i < s_n; i++) if (s_pad[i] == g) have = true; if (have) s_close(g); else s_pad[s_n++] = g; }
+    if (!s_ok) return; DWORD now = GetTickCount(); if (now - s_scan < 1000 && s_scan) return; s_scan = now; sdl3_pump(); sdl3_update();
+    for (int i = 0; i < s_n;) if (!sdl3_connected(s_pad[i])) { sdl3_close(s_pad[i]); s_pad[i] = s_pad[--s_n]; } else i++;
+    unsigned ids[16]; int n = sdl3_pad_ids(ids, 16);
+    for (int j = 0; j < n && s_n < 8; j++) { bool have = false; for (int i = 0; i < s_n; i++) if (sdl3_id(s_pad[i]) == ids[j]) have = true;
+        if (have) continue; SdlPad* g = sdl3_open(ids[j]); if (g) s_pad[s_n++] = g; }
 }
 std::vector<PadInfo> pads_list() {
     std::vector<PadInfo> r;
-    if (s_ok) { s_pump(); int n = s_num(); int k = 0; for (int j = 0; j < n; j++) if (s_isgc(j)) { const char* nm = s_name_i(j); r.push_back({++k, nm ? nm : "Controller"}); } }
+    if (s_ok) { sdl3_pump(); sdl3_update(); unsigned ids[16]; int n = sdl3_pad_ids(ids, 16);
+        for (int j = 0; j < n; j++) { const char* nm = sdl3_name_id(ids[j]); r.push_back({j + 1, nm ? nm : "Controller"}); } }
     if (xget) for (DWORD i = 0; i < 4; i++) { XST s; if (xget(i, &s) == 0) r.push_back({-(int)i - 1, "Xbox controller (XInput " + std::to_string(i + 1) + ")"}); }
     return r;
 }
 PadState pads_read(int api, int index) {
-    PadState st;
+    PadState st; SdlPad* named = nullptr;
     if (api != 2 && s_ok) {
-        sdl_rescan(); s_update();
+        sdl3_vpad_test();
+        sdl_rescan(); sdl3_update();
         int first = index > 0 ? index - 1 : 0, last = index > 0 ? index : s_n;
-        for (int i = first; i < last && i < s_n; i++) { GC g = s_pad[i]; unsigned long long b = 0;
+        for (int i = first; i < last && i < s_n; i++) { SdlPad* g = s_pad[i]; unsigned long long b = 0;
             static const int map[16] = {1, 0, 3, 2, 7, 8, 9, 10, -1, -1, 6, 4, 13, 11, 14, 12};
-            for (int k = 0; k < 16; k++) if (map[k] >= 0 && s_btn(g, map[k])) b |= 1ull << k;
-            int lt = s_axis(g, 4), rt = s_axis(g, 5); if (lt > 8000) b |= 1 << 8; if (rt > 8000) b |= 1 << 9;
-            if (s_btn(g, 5)) b |= 1ull << 30;
-            if (b || !st.phys) { st.phys |= b; st.lx = s_axis(g, 0); st.ly = -s_axis(g, 1); st.rx = s_axis(g, 2); st.ry = -s_axis(g, 3); st.lt = lt; st.rt = rt; st.sdl = true; }
+            for (int k = 0; k < 16; k++) if (map[k] >= 0 && sdl3_button(g, map[k])) b |= 1ull << k;
+            int lt = sdl3_axis(g, 4), rt = sdl3_axis(g, 5); if (lt > 8000) b |= 1 << 8; if (rt > 8000) b |= 1 << 9;
+            if (sdl3_button(g, 5)) b |= 1ull << 30;
+            unsigned pd = sdl3_paddles(g);
+            if (b || pd || !st.phys) { st.phys |= b; st.paddles |= pd; st.lx = sdl3_axis(g, 0); st.ly = -sdl3_axis(g, 1); st.rx = sdl3_axis(g, 2); st.ry = -sdl3_axis(g, 3); st.lt = lt; st.rt = rt; st.sdl = true; }
+            st.paddles_present |= sdl3_paddles_present(g);
         }
+        if (s_n) { int i = index > 0 ? index - 1 : 0; if (i < s_n) named = s_pad[i]; }
     }
     if (api != 1 && xget) {
         for (DWORD i = 0; i < 4; i++) { XST s; if ((xget_ex ? xget_ex : xget)(i, &s)) continue; WORD x = s.g.b; unsigned long long b = 0;
@@ -706,16 +699,16 @@ PadState pads_read(int api, int index) {
             st.phys |= b; if (!st.lx && !st.ly) { st.lx = s.g.lx; st.ly = s.g.ly; st.rx = s.g.rx; st.ry = s.g.ry; st.lt = s.g.lt * 128; st.rt = s.g.rt * 128; }
             if (st.name.empty()) st.name = "Xbox controller"; x_last = (int)i; break; }
     }
-    if (st.sdl && s_n) { int i = index > 0 ? index - 1 : 0; if (i < s_n) { int n = s_num(); for (int j = 0, k = 0; j < n; j++) if (s_isgc(j)) { if (k++ == i) { const char* nm = s_name_i(j); st.name = nm ? nm : "Controller"; } } } }
+    if (st.sdl && named) { const char* nm = sdl3_name(named); st.name = nm ? nm : "Controller"; }
     auto dz = [](int& v) { if (v > -7000 && v < 7000) v = 0; }; dz(st.lx); dz(st.ly); dz(st.rx); dz(st.ry);
     return st;
 }
 void pads_rumble(int pct) {
     unsigned short v = (unsigned short)(65535 * std::min(1.0, std::max(0.0, pct / 100.0 * 0.5)));
-    if (s_ok && s_rumble) for (int i = 0; i < s_n; i++) s_rumble(s_pad[i], v, v, 250);
+    if (s_ok) for (int i = 0; i < s_n; i++) sdl3_rumble(s_pad[i], v, v, 250);
     if (xset) for (DWORD i = 0; i < 4; i++) { WORD m[2] = {v, v}; xset(i, m); }
 }
-void pads_rumble_off() { if (xset) for (DWORD i = 0; i < 4; i++) { WORD m[2] = {0, 0}; xset(i, m); } if (s_ok && s_rumble) for (int i = 0; i < s_n; i++) s_rumble(s_pad[i], 0, 0, 0); }
+void pads_rumble_off() { if (xset) for (DWORD i = 0; i < 4; i++) { WORD m[2] = {0, 0}; xset(i, m); } if (s_ok) for (int i = 0; i < s_n; i++) sdl3_rumble(s_pad[i], 0, 0, 0); }
 
 // ---------------------------------------------------------------- hardware
 // one graphics adapter: keeps it in h if it ranks above what was seen so far (the best card of the PC is what plays)

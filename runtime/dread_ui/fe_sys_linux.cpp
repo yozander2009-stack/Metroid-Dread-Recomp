@@ -1,7 +1,8 @@
 // Front end, Linux side of fe.h (fe_sys.cpp is the Windows one): files, the setup process, save backups, mods,
-// controllers (SDL2, loaded at run time like the game does) and hardware detection. Folder pickers are zenity or
+// controllers (SDL3, loaded at run time like the game does) and hardware detection. Folder pickers are zenity or
 // kdialog, "open" is xdg-open. Updates, the Steam shortcut and moving an older installation over are Windows-only.
 #include "fe.h"
+#include "../sdl3.h"
 #include <cstdio>
 #include <cstring>
 #include <strings.h>
@@ -582,64 +583,53 @@ bool mod_remove(const std::string& name) {
 }
 // Add to Steam: fe_steam.cpp; updates: fe_update_linux.cpp
 
-// ---------------------------------------------------------------- controllers: SDL2 from the system, as the game loads it (backend_x11.c)
-typedef void* GC;
-static int (*s_init)(unsigned); static void (*s_quit)(void); static int (*s_hint)(const char*, const char*); static int (*s_num)(void);
-static int (*s_isgc)(int); static GC (*s_open)(int); static void (*s_close)(GC); static const char* (*s_name_i)(int);
-static unsigned char (*s_btn)(GC, int); static short (*s_axis)(GC, int); static void (*s_update)(void); static void (*s_pump)(void);
-static int (*s_rumble)(GC, unsigned short, unsigned short, unsigned); static int (*s_attached)(GC);
-static void* s_mod; static bool s_ok; static GC s_pad[8]; static int s_n; static long long s_scan;
+// ---------------------------------------------------------------- controllers: SDL3 as the game loads it (runtime sdl3.c, backend_x11.c)
+static bool s_ok; static SdlPad* s_pad[8]; static int s_n; static long long s_scan;
 static long long now_ms() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
-void pads_init() {
-    s_mod = dlopen("libSDL2-2.0.so.0", RTLD_NOW | RTLD_LOCAL); if (!s_mod) s_mod = dlopen("libSDL2.so", RTLD_NOW | RTLD_LOCAL);
-    if (!s_mod) return;
-#define L(v, n) *(void**)&v = dlsym(s_mod, n); if (!v) return;
-    L(s_init, "SDL_Init") L(s_quit, "SDL_Quit") L(s_hint, "SDL_SetHint") L(s_num, "SDL_NumJoysticks") L(s_isgc, "SDL_IsGameController") L(s_open, "SDL_GameControllerOpen")
-    L(s_close, "SDL_GameControllerClose") L(s_name_i, "SDL_GameControllerNameForIndex") L(s_btn, "SDL_GameControllerGetButton") L(s_axis, "SDL_GameControllerGetAxis")
-    L(s_update, "SDL_GameControllerUpdate") L(s_pump, "SDL_PumpEvents") L(s_attached, "SDL_GameControllerGetAttached")
-#undef L
-    *(void**)&s_rumble = dlsym(s_mod, "SDL_GameControllerRumble");
-    s_hint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0"); s_hint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");   // the hints the game sets
-    s_ok = s_init(0x00002000u | 0x00000200u) == 0;
-}
+void pads_init() { s_ok = sdl3_pads_init() != 0; }   // the hints the game sets (sdl3.c)
 void pads_shutdown() {
     pads_rumble_off();
-    if (s_ok) { for (int i = 0; i < s_n; i++) s_close(s_pad[i]); s_n = 0; s_quit(); s_ok = false; }   // the game starts SDL again with its own state
+    if (s_ok) { for (int i = 0; i < s_n; i++) sdl3_close(s_pad[i]); s_n = 0; sdl3_pads_quit(); s_ok = false; }   // the game starts SDL again with its own state
 }
 bool pads_sdl_loaded() { return s_ok; }
 static void sdl_rescan() {
-    if (!s_ok) return; long long now = now_ms(); if (now - s_scan < 1000 && s_scan) return; s_scan = now; s_pump();
-    for (int i = 0; i < s_n;) if (!s_attached(s_pad[i])) { s_close(s_pad[i]); s_pad[i] = s_pad[--s_n]; } else i++;
-    int n = s_num();
-    for (int j = 0; j < n && s_n < 8; j++) { if (!s_isgc(j)) continue; GC g = s_open(j); if (!g) continue; bool have = false; for (int i = 0; i < s_n; i++) if (s_pad[i] == g) have = true; if (have) s_close(g); else s_pad[s_n++] = g; }
+    if (!s_ok) return; long long now = now_ms(); if (now - s_scan < 1000 && s_scan) return; s_scan = now; sdl3_pump(); sdl3_update();
+    for (int i = 0; i < s_n;) if (!sdl3_connected(s_pad[i])) { sdl3_close(s_pad[i]); s_pad[i] = s_pad[--s_n]; } else i++;
+    unsigned ids[16]; int n = sdl3_pad_ids(ids, 16);
+    for (int j = 0; j < n && s_n < 8; j++) { bool have = false; for (int i = 0; i < s_n; i++) if (sdl3_id(s_pad[i]) == ids[j]) have = true;
+        if (have) continue; SdlPad* g = sdl3_open(ids[j]); if (g) s_pad[s_n++] = g; }
 }
 std::vector<PadInfo> pads_list() {
     std::vector<PadInfo> r;
-    if (s_ok) { s_pump(); int n = s_num(); int k = 0; for (int j = 0; j < n; j++) if (s_isgc(j)) { const char* nm = s_name_i(j); r.push_back({++k, nm ? nm : "Controller"}); } }
+    if (s_ok) { sdl3_pump(); sdl3_update(); unsigned ids[16]; int n = sdl3_pad_ids(ids, 16);
+        for (int j = 0; j < n; j++) { const char* nm = sdl3_name_id(ids[j]); r.push_back({j + 1, nm ? nm : "Controller"}); } }
     return r;
 }
 PadState pads_read(int, int index) {
     PadState st;
     if (s_ok) {
-        sdl_rescan(); s_update();
+        sdl3_vpad_test();
+        sdl_rescan(); sdl3_update();
         int first = index > 0 ? index - 1 : 0, last = index > 0 ? index : s_n;
-        for (int i = first; i < last && i < s_n; i++) { GC g = s_pad[i]; unsigned long long b = 0;
+        for (int i = first; i < last && i < s_n; i++) { SdlPad* g = s_pad[i]; unsigned long long b = 0;
             static const int map[16] = {1, 0, 3, 2, 7, 8, 9, 10, -1, -1, 6, 4, 13, 11, 14, 12};
-            for (int k = 0; k < 16; k++) if (map[k] >= 0 && s_btn(g, map[k])) b |= 1ull << k;
-            int lt = s_axis(g, 4), rt = s_axis(g, 5); if (lt > 8000) b |= 1 << 8; if (rt > 8000) b |= 1 << 9;
-            if (s_btn(g, 5)) b |= 1ull << 30;
-            if (b || !st.phys) { st.phys |= b; st.lx = s_axis(g, 0); st.ly = -s_axis(g, 1); st.rx = s_axis(g, 2); st.ry = -s_axis(g, 3); st.lt = lt; st.rt = rt; st.sdl = true; }
+            for (int k = 0; k < 16; k++) if (map[k] >= 0 && sdl3_button(g, map[k])) b |= 1ull << k;
+            int lt = sdl3_axis(g, 4), rt = sdl3_axis(g, 5); if (lt > 8000) b |= 1 << 8; if (rt > 8000) b |= 1 << 9;
+            if (sdl3_button(g, 5)) b |= 1ull << 30;
+            unsigned pd = sdl3_paddles(g);
+            if (b || pd || !st.phys) { st.phys |= b; st.paddles |= pd; st.lx = sdl3_axis(g, 0); st.ly = -sdl3_axis(g, 1); st.rx = sdl3_axis(g, 2); st.ry = -sdl3_axis(g, 3); st.lt = lt; st.rt = rt; st.sdl = true; }
+            st.paddles_present |= sdl3_paddles_present(g);
         }
-        if (st.sdl && s_n) { int i = index > 0 ? index - 1 : 0; if (i < s_n) { int n = s_num(); for (int j = 0, k = 0; j < n; j++) if (s_isgc(j)) { if (k++ == i) { const char* nm = s_name_i(j); st.name = nm ? nm : "Controller"; } } } }
+        if (st.sdl && s_n) { int i = index > 0 ? index - 1 : 0; if (i < s_n) { const char* nm = sdl3_name(s_pad[i]); st.name = nm ? nm : "Controller"; } }
     }
     auto dz = [](int& v) { if (v > -7000 && v < 7000) v = 0; }; dz(st.lx); dz(st.ly); dz(st.rx); dz(st.ry);
     return st;
 }
 void pads_rumble(int pct) {
     unsigned short v = (unsigned short)(65535 * std::min(1.0, std::max(0.0, pct / 100.0 * 0.5)));
-    if (s_ok && s_rumble) for (int i = 0; i < s_n; i++) s_rumble(s_pad[i], v, v, 250);
+    if (s_ok) for (int i = 0; i < s_n; i++) sdl3_rumble(s_pad[i], v, v, 250);
 }
-void pads_rumble_off() { if (s_ok && s_rumble) for (int i = 0; i < s_n; i++) s_rumble(s_pad[i], 0, 0, 0); }
+void pads_rumble_off() { if (s_ok) for (int i = 0; i < s_n; i++) sdl3_rumble(s_pad[i], 0, 0, 0); }
 
 // ---------------------------------------------------------------- hardware: screen and GPU come from the front end's window (fe.cpp fe_x11_*)
 extern void fe_x11_screen(int* w, int* h, int* hz);

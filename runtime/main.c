@@ -146,6 +146,7 @@ char g_opt_kb_map[256]="";    /* keyboard keys per game button (backend_win32.c 
 int g_opt_ctrl_api=0, g_opt_ctrl_index=0, g_opt_deadzone=7000;
 char g_opt_button_icons[16]="auto";
 int g_opt_mouse_aim=1, g_opt_mouse_sens=100, g_opt_mouse_toggle=0;   /* [Input] mouse free aim (backend_win32.c / backend_x11.c mouse_apply) */
+int g_opt_paddle[4]={-1,-1,-1,-1};   /* [Input] paddle_*: back buttons (sdl3.c) */
 char g_opt_mouse_buttons[64]="y,l,r,-,-";   /* left, right, middle, back, forward -> Switch buttons */   /* [Input] button_icons: auto, switch, xbox, ps4, ps5 (svc_fs.c romfs_apply_mods) */   /* [Input]: api 0 auto, 1 SDL2, 2 XInput */
 int g_opt_diag=0;
 int g_opt_docked=0, g_opt_lang=1, g_opt_res=1, g_opt_fps=1, g_opt_vsync=0, g_opt_drs=0;
@@ -431,6 +432,9 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"stick_sensitivity")){ extern int g_opt_stick_sens; g_opt_stick_sens=atoi(v); if(g_opt_stick_sens<25) g_opt_stick_sens=25; if(g_opt_stick_sens>300) g_opt_stick_sens=300; }
     else if(!strcmp(k,"stick_snapback")){ extern int g_opt_snapback; g_opt_snapback=atoi(v)!=0; }
     else if(!strcmp(k,"dpad_movement")){ extern int g_opt_dpad_move; g_opt_dpad_move=atoi(v)!=0; }
+    else if(!strncmp(k,"paddle_",7)){   /* back buttons (sdl3.c): the button position each presses, empty / -1 = none */
+      static const char* const PK[4]={"paddle_right","paddle_left","paddle_right2","paddle_left2"};
+      for(int i=0;i<4;i++) if(!strcmp(k,PK[i])){ int p= *v? atoi(v) : -1; g_opt_paddle[i]= p>=0 && p<16? p : -1; } }
     else if(!strcmp(k,"deck_trackpad_rumble")){ extern int g_opt_deck_pads; g_opt_deck_pads=atoi(v)!=0; }   /* rumble_hd.c */
     else if(!strcmp(k,"rumble")){ extern int g_opt_rumble; g_opt_rumble=atoi(v); if(g_opt_rumble<0) g_opt_rumble=0; if(g_opt_rumble>200) g_opt_rumble=200; }   /* svc_hid.c */
     else if(!strcmp(k,"stick_deadzone")){ g_opt_deadzone=atoi(v); if(g_opt_deadzone<0) g_opt_deadzone=0; if(g_opt_deadzone>30000) g_opt_deadzone=30000; }
@@ -602,17 +606,21 @@ static const IniOpt INI_INPUT[]={
   {"button_icons","auto","the game's button pictures: auto = from the controller connected at start (Xbox and Steam Deck:\n;   Xbox icons, DualShock 4: PS4, DualSense: PS5, Switch or none: the originals), or switch, xbox, ps4, ps5.\n;   Needs the icon packs in Metroid Dread_data\\mods (the Play screen downloads them: Controls > Button icons).\n;   The packs cover the Latin font only: in Chinese, Japanese, Korean, Russian and the Portuguese translation the\n;   runtime draws that pack's icons itself"},
   {"live_button_icons","0","1 = the runtime draws the button icons itself, from the game's own font: they follow\n;   button_icons (auto: the controller in use, live), controller_map and menu_buttons, with no icon pack;\n;   0 = the game's own icons, or the icon packs above"},
   {"keyboard_icons","1","1 = while you play with the keyboard (or mouse), the game's button prompts show your keys from\n;   keyboard_map; a controller's input brings its icons back. 0 = controller icons only"},
-  {"controller_api","auto","auto = SDL2 when SDL2.dll is next to the game (Bluetooth/USB Switch Pro, DualShock 4,\n;   DualSense, 8BitDo, Xbox...), else XInput. sdl or xinput to force one"},
+  {"controller_api","auto","auto = SDL3 when SDL3.dll is next to the game (Switch 2 over USB, Bluetooth/USB Switch Pro,\n;   DualShock 4, DualSense, 8BitDo, Xbox...), else XInput. sdl or xinput to force one"},
   {"controller_index","0","0 = first connected controller, 1.. = that controller (in connection order) is player 1"},
   {"stick_deadzone","7000","stick dead zone (0..30000, out of 32767)"},
   {"rumble","100","controller rumble strength in percent (0 = off, up to 200): the game's HD rumble on the pad's two motors"},
-  {"hd_rumble","1","1 = HD rumble on Switch Pro Controller, Joy-Con and DualSense: the game's own vibration frequencies,\n;   left and right (needs SDL2 2.0.18+). Other pads always use their two motors"},
+  {"hd_rumble","1","1 = HD rumble on Switch Pro Controller, Joy-Con and DualSense: the game's own vibration frequencies,\n;   left and right. Other pads always use their two motors"},
   {"stick_sensitivity","100","stick sensitivity in percent after the dead zone (25..300; 100 = as read)"},
   {"stick_deadzone_right","","the right stick's own dead zone (0..30000); empty = the same as stick_deadzone"},
   {"stick_sensitivity_right","","the right stick's own sensitivity in percent (25..300); empty = the same as stick_sensitivity"},
   {"toggle_buttons","","buttons that toggle instead of being held: one press holds the button down, the next lets it go.\n;   Comma-separated game buttons: a b x y l r zl zr lstick rstick (l = free aim). Empty = none. Opening a menu\n;   (the in-game menu, or the game's pause menu, map or a dialog) lets go of every held one"},
   {"stick_snapback","0","1 = ignore the left stick springing back past the centre for 60 ms after a release (no accidental turns)"},
   {"dpad_movement","0","1 = the D-pad also moves Samus (8-way, full tilt); the D-pad's own buttons move to the right stick"},
+  {"paddle_right","","back button (Switch 2 GR, Elite / Edge paddle, Deck R4): the button position it presses, 0-15 as controller_map; empty = none"},
+  {"paddle_left","","back button (Switch 2 GL, Elite / Edge paddle, Deck L4): the button position it presses; empty = none"},
+  {"paddle_right2","","second right back button (Elite paddle, Deck R5): the button position it presses; empty = none"},
+  {"paddle_left2","","second left back button (Elite paddle, Deck L5): the button position it presses; empty = none"},
   {"auto_repeat_buttons","","buttons that repeat while held: the game sees them pressed and let go auto_repeat_rate times a\n;   second, for prompts that ask for fast presses. Comma-separated game buttons: a b x y l r zl zr lstick rstick\n;   (y = shoot). Empty = none. Stops while a menu is open"},
   {"auto_repeat_rate","10","auto_repeat_buttons: presses per second (2..15)"},
   {"deck_trackpad_rumble","0","1 = on a Steam Deck the trackpads also play the game's vibration frequencies, on top of the grip motors"},

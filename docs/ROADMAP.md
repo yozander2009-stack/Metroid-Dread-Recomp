@@ -82,7 +82,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 ### Controls
 | | |
 |---|---|
-| ✅ | SDL2 controllers, keyboard remapping, mouse aim, button prompts |
+| ✅ | SDL3 controllers (Switch 2 over USB, back buttons), keyboard remapping, mouse aim, button prompts |
 | ✅ | Rumble and HD rumble (Switch Pro, Joy-Con, DualSense) |
 | ✅ | D-pad movement ([#79]) |
 | ✅ | Stick snap-back filter that catches fast bounces ([#54]) |

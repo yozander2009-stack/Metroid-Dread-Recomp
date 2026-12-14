@@ -9,7 +9,7 @@ dumped copy of Metroid Dread 2.1.0.
      Metroid Dread_data/romfs/   the RomFS with the 2.1.0 update merged in (system, packs, ...)
 2. Start it with ./run.sh (on a Steam Deck: add run.sh to Steam as a non-Steam game, in Desktop mode).
 
-Needs: an OpenGL 4.3 driver (Mesa or NVIDIA), SDL2 (controllers and audio) and zlib, which SteamOS and most
+Needs: an OpenGL 4.3 driver (Mesa or NVIDIA), SDL3 (controllers and audio) and zlib, which SteamOS and most
 desktop distributions already have. Under Wayland the game runs through XWayland.
 
 Settings: "Metroid Dread.ini" (rewritten with every option explained on the first start). In game: F1 or the

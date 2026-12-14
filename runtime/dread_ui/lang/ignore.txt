@@ -48,6 +48,8 @@ DREAD
 8K
 OpenGL
 SDL2
+SDL3
+Switch 2
 XInput
 Xbox
 PlayStation
@@ -102,6 +104,8 @@ JumpmanClub Brasil
 Open Dread Rando (Randovania)
 Dear ImGui by Omar Cornut
 SDL2 (Sam Lantinga and contributors)
+SDL3 (Sam Lantinga and contributors)
+libusb (Johannes Erdfelt, Daniel Drake, Peter Stuge and contributors)
 zlib (Jean-loup Gailly, Mark Adler)
 libvpx (WebM project)
 OpenH264 (Cisco)

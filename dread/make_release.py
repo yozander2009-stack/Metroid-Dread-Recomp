@@ -84,7 +84,7 @@ LICENSES = [
     ('runtime/oh264/LICENSE', 'OpenH264-BSD.txt'), ('runtime/bcn/LICENSE_texture2ddecoder.txt', 'texture2ddecoder.txt'),
     ('python/LICENSE_PYTHON.txt', 'Python-PSF.txt'), ('runtime/xegtao/LICENSE.txt', 'XeGTAO-MIT.txt'), ('runtime/ryujinx-reverb/LICENSE.txt', 'Ryujinx-reverb-MIT.txt'),
 ]
-ZLIB_TXT = """zlib (zlib1.dll) and SDL2 (SDL2.dll) are under the zlib licence:
+ZLIB_TXT = """zlib (zlib1.dll) and SDL3 (SDL3.dll) are under the zlib licence:
 
 This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held
 liable for any damages arising from the use of this software. Permission is granted to anyone to use this software for
@@ -95,7 +95,9 @@ restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
-zlib: Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler.  SDL2: Copyright (C) 1997-2024 Sam Lantinga.
+zlib: Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler.  SDL3: Copyright (C) 1997-2026 Sam Lantinga.
+libusb-1.0.dll (libusb 1.0.30, used by SDL3 for Switch 2 controllers over USB) is under the LGPL 2.1
+(libusb-LGPL-2.1.txt); its source is libusb-1.0.30.tar.bz2 in this folder.
 """
 GCC_TXT = """recompiler\\gcc is GCC %s and GNU binutils (MinGW-w64, built by Brecht Sanders / winlibs.com).
 GCC and binutils are GPL-3.0; the GCC runtime library exception covers code they compile. The MinGW-w64 runtime and headers
@@ -119,13 +121,13 @@ setup compiles it on your PC. No Nintendo files, keys or firmware are included.
 3. Then it opens to the Play screen. Settings, controller set-up, mods and save backups are all there.
    In the game, F1 (or the Home / Guide button) opens the menu; most settings change right away.
 
-Controllers: Xbox controllers work as they are; SDL2.dll (included) adds Switch Pro, Joy-Con, DualShock 4, DualSense
-and 8BitDo over USB or Bluetooth. Keyboard: arrows = D-pad, WASD = stick, X/Z/C/V = A/B/X/Y, Enter = +, Backspace = -.
+Controllers: Xbox controllers work as they are; SDL3.dll (included) adds Switch 2 (USB), Switch Pro, Joy-Con,
+DualShock 4, DualSense and 8BitDo over USB or Bluetooth. Keyboard: arrows = D-pad, WASD = stick, X/Z/C/V = A/B/X/Y, Enter = +, Backspace = -.
 
 Made by yozander2009-stack (project lead) with Claude by Anthropic (AI pair programmer).
 Credits: SwitchRecomp by MZ Labs (recompiler and runtime); ScarletNX (native Vulkan renderer); Open Dread Rando
 (Randovania seed support: its 2.1.0 executable patch definitions, GPL-3.0); theboy181 (60 FPS cutscenes,
-21:9); Krydar, Nova77, xSeRosiSx (button-icon mods, downloaded on request; art: Xelu's FREE Controller Prompts); program icon: Metroid icon created by Smashicons - Flaticon (https://www.flaticon.com/free-icons/metroid); Intel XeGTAO (ambient occlusion); Dear ImGui; SDL2; zlib; libvpx; OpenH264; GCC / MinGW-w64; Python. Licences are in the licenses folder; the EXE is
+21:9); Krydar, Nova77, xSeRosiSx (button-icon mods, downloaded on request; art: Xelu's FREE Controller Prompts); program icon: Metroid icon created by Smashicons - Flaticon (https://www.flaticon.com/free-icons/metroid); Intel XeGTAO (ambient occlusion); Dear ImGui; SDL3; libusb; zlib; libvpx; OpenH264; GCC / MinGW-w64; Python. Licences are in the licenses folder; the EXE is
 GPL-3.0 (it contains the ScarletNX renderer) and its source is published with this release.
 Metroid Dread is (c) Nintendo. This project is not affiliated with or endorsed by Nintendo.
 """
@@ -136,8 +138,8 @@ def redist(name):
     for d in ('redist', 'games'):
         p = os.path.join(ROOT, d, name)
         if os.path.isfile(p): return p
-    raise SystemExit('%s not found: put it in %s. zlib1.dll: zlib 1.3.1 built for x64 (MinGW); SDL2.dll: SDL 2.x x64 '
-                     'release (github.com/libsdl-org/SDL/releases)' % (name, os.path.join(ROOT, 'redist')))
+    raise SystemExit('%s not found: put it in %s. zlib1.dll: zlib 1.3.1 built for x64 (MinGW); SDL3.dll, libusb-1.0.dll, '
+                     'libusb-1.0.30.tar.bz2: see runtime/sdl3/README.txt' % (name, os.path.join(ROOT, 'redist')))
 
 
 MANIFEST_UPDATER = 1   # see update_files
@@ -226,7 +228,7 @@ def release(out, exe, version):
         raise SystemExit('%s exists: choose a new folder' % dst)
     os.makedirs(dst)
     cp(exe, os.path.join(dst, 'Metroid Dread.exe'))
-    for f in ('zlib1.dll', 'SDL2.dll'):
+    for f in ('zlib1.dll', 'SDL3.dll', 'libusb-1.0.dll'):
         cp(redist(f), os.path.join(dst, f))
     # Native Vulkan's pipeline list (shader hashes and pipeline state, no game code): its pipelines built at start
     # (and the vertex layouts its pipelines need where the GPU has no dynamic vertex input, as on AMD's driver)
@@ -246,7 +248,9 @@ def release(out, exe, version):
     lic = os.path.join(dst, 'licenses')
     for s, d in LICENSES:
         cp(os.path.join(ROOT, s), os.path.join(lic, d))
-    open(os.path.join(lic, 'zlib-and-SDL2.txt'), 'w').write(ZLIB_TXT)
+    open(os.path.join(lic, 'zlib-and-SDL3.txt'), 'w').write(ZLIB_TXT)
+    cp(os.path.join(ROOT, 'runtime', 'sdl3', 'LICENSE-libusb.txt'), os.path.join(lic, 'libusb-LGPL-2.1.txt'))
+    cp(redist('libusb-1.0.30.tar.bz2'), os.path.join(lic, 'libusb-1.0.30.tar.bz2'))   # LGPL: its source with it
     open(os.path.join(lic, 'GCC-binutils-MinGW.txt'), 'w').write(GCC_TXT % gcc_version())
     cp(os.path.join(CLANG, 'LICENSE.TXT'), os.path.join(lic, 'LLVM-mingw-Apache-2.0-with-LLVM-exception.txt'))
     open(os.path.join(lic, 'theboy181-patches.txt'), 'w').write(

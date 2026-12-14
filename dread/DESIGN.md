@@ -34,7 +34,7 @@ second window are involved.
 
 - `Metroid Dread.exe`
 - `recompiler\`: Python, GCC (C only), the translator, the Dread v2.1.0 patch set
-- `zlib1.dll`, `SDL2.dll`
+- `zlib1.dll`, `SDL3.dll`, `libusb-1.0.dll`
 - licences
 
 Setup writes, next to the EXE:
@@ -134,7 +134,7 @@ Other Python-launcher features:
 - [ ] Resolution presets, Native button, effective pixel size *inside the slider* for 16:9 / 21:9 /
       16:10 / handheld.
 - [ ] Controls:
-  - SDL2 present or not, and an install button;
+  - SDL3 present or not, and an install button;
   - controller list, player-1 pick, live tester, dead zone, rumble with a test pulse;
   - game button mapping with presets;
   - launcher navigation bindings with a lockout-proof reset;
