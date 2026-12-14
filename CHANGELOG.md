@@ -23,6 +23,11 @@ Requests from [#129]. Installs rebuild their game code once.
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.
 
+### Fixes
+- **In-game menu crash on Linux systems such as Bazzite or Fedora** ([#138]): opening the menu (F1 / Home) after
+  starting from the Play screen crashed the game when none of the menu's usual fonts was installed. The menu now also
+  finds Noto Sans and DejaVu Sans in Fedora's font folders.
+
 ## 0.7.0 (2026-12-13)
 
 ### Menus and controls
@@ -344,3 +349,4 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#133]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/133
 [#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
 [#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
+[#138]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/138
