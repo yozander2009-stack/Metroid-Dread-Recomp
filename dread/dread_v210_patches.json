@@ -2,6 +2,29 @@
  "format": 2,
  "randovania_compatibility": 1,
  "files": {
+  "code_000.c": {
+   "pristine": "7cbaff5c7b54f63a721f5618b23295bca49e065ee6ce9d38b5abbfe1d0025b37",
+   "result": "56c8827d4fd8989400553f609ae4fd44956e19d27f6e4b6ad23370cc0db1cf70",
+   "hunks": [
+    [
+     3892,
+     3892,
+     [
+      "/* SWR speedrun (runtime speedrun.c): F_8005790(name, format, ...) runs a Lua function of the game's scripts by name, e.g.",
+      "   \"CurrentScenario.OnBossDeath\". While the speedrun timer is on the runtime sets swr_script_cb, which gets each call's",
+      "   name, format and argument registers x2..x4 first; the call itself is unchanged. NULL (the default) = nothing extra */",
+      "SWR_EXPORT void (*volatile swr_script_cb)(const u8*, u64, u64, const u64*);"
+     ]
+    ],
+    [
+     3896,
+     3896,
+     [
+      " if(UNLIKELY(swr_script_cb!=0)) swr_script_cb(M,c->x[0],c->x[1],&c->x[2]);   /* SWR speedrun: the script call, for the timer's splits */"
+     ]
+    ]
+   ]
+  },
   "code_006.c": {
    "pristine": "8e58e3ecb5aa0d2005a7a918f1d0eef25ced955f820d2d837abf8f7cc7b3ab60",
    "result": "e6233bf1383307d7ef2ae02c95cb6c725666fb1d838f9a9e04d252b6f2978177",

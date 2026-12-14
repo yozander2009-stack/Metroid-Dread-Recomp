@@ -39,6 +39,10 @@ runtime's functions by dynamic linking, which only the Linux build exports).
   when `abi_version` or the build id does not fit.
 - **`chk_runtime_info()`**: runtime name and version, game title, title id, the main module's build id, the guest
   memory base and size, every code module's name, base, size and build id.
+- **`chk_game_state()`** (optional; look it up with `dlsym`, NULL = not offered): what the game reported through
+  its own script calls: area, room, the speedrun timer, and a ring of the last 32 events (`newgame`, `load`, `area`,
+  `room`, `item`, `boss`, `emmi`, `death`). Call it inside `chk_frame` only and copy what you need. Metroid Dread's
+  events are listed in [speedrun.md](speedrun.md).
 - **`chk_guest_read(addr, buf, n)`**: at most 16 MiB. The runtime checks the range against its mapped guest memory,
   then copies with `process_vm_readv` on its own process, so a page that goes away returns an error instead of
   crashing. Any thread may call it; only reads inside `chk_frame` are frame-consistent.
@@ -126,7 +130,7 @@ The server speaks first. Then the client sends `read` messages; the server answe
 | `modules[].size` | integer | bytes |
 | `modules[].build_id` | string | 64 hex digits |
 | `guest_size` | integer | size of the guest address space (128 GiB) |
-| `caps` | array of strings | what this server can do. Draft 0: `["read"]`. Ignore names you do not know |
+| `caps` | array of strings | what this server can do: `"read"`, and `"state"` when the runtime offers game events (5.5). Ignore names you do not know |
 | `limits` | object | the limits in section 7 |
 
 Ignore unknown fields: later drafts only add fields.
@@ -185,13 +189,40 @@ A failed range does not fail the read: the other ranges are still copied from th
 | `code` | string | section 6 |
 | `message` | string | for people; do not parse it |
 
+### 5.5 `state` (client → server, when `caps` has `"state"`)
+
+```json
+{"type":"state","id":9,"since":12}
+```
+
+The answer comes at once, from a copy the module makes at the end of each frame (no wait for the next frame):
+
+```json
+{"type":"state","id":9,"frame":5385,"run":"running","splits":2,"real_ns":44070000000,"game_ns":44070000000,
+ "area":"s208_bossrush_strong_rcs_x2","room":"collision_camera_021","event_seq":14,
+ "events":[{"seq":13,"frame":4159,"kind":"boss","name":"SP_RCW_000A_chozorobotsoldier"},
+           {"seq":14,"frame":5385,"kind":"boss","name":"SP_RCW_001_chozorobotsoldier"}]}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `since` | integer, optional | send only events with a higher `seq` (default 0: all the ring holds) |
+| `frame` | integer | the frame the copy was made at |
+| `run` | string | the speedrun timer: `"idle"`, `"running"` or `"finished"` |
+| `splits`, `real_ns`, `game_ns` | integer | splits made, real time and time without loads of the run |
+| `area`, `room` | string | the game's own names (`s010_cave`, `collision_camera_002`), `""` before the first |
+| `event_seq` | integer | `seq` of the newest event; poll with `since` set to it |
+| `events[]` | array | oldest first; the ring holds the last 32, so a client that polls less than once per 32 events misses some (it sees a gap in `seq`) |
+| `events[].kind` | string | `newgame`, `load`, `area`, `room`, `item`, `boss`, `emmi`, `death` |
+| `events[].name` | string | what the game named: the area, room, boss spawn point, starting area of a new game; may be `""` |
+
 ## 6. Errors
 
 | `code` | When | Connection |
 |---|---|---|
 | `bad_json` | not one JSON object; a key or `type` that is not a plain string; a number that is negative, fractional, has an exponent or is ≥ 2^53; a range that is not a pair of integers; bytes after the object | stays open |
-| `unknown_type` | `type` missing or not `"read"` | stays open |
-| `bad_request` | `read` without an integer `id`; no `ranges` or an empty list; a range of length 0 | stays open |
+| `unknown_type` | `type` missing, or not `"read"` (or `"state"` when offered) | stays open |
+| `bad_request` | `read` or `state` without an integer `id`; no `ranges` or an empty list; a range of length 0 | stays open |
 | `too_large` | more than 256 ranges; lengths over 1,048,576 together | stays open |
 | `too_large` | a message longer than 65,536 bytes (`id` `null`) | **closed** after the error |
 | `busy` | 8 reads of this connection already wait for a frame; or the server is out of memory | stays open |
@@ -316,5 +347,6 @@ for i in range(2, 602):                  # about 10 s at 60 FPS
 
 ## 11. Not in draft 0
 
-Writes, calls into the game, events, input, drawing, shared memory for bulk data, Windows, and any game knowledge in
-the runtime. Each would be a separate, opt-in change.
+Writes, calls into the game, input, drawing, shared memory for bulk data and Windows. Each would be a separate,
+opt-in change. Game events (5.5) are the one place the runtime brings game knowledge: the event names come from the
+game's own script calls, listed in [speedrun.md](speedrun.md).

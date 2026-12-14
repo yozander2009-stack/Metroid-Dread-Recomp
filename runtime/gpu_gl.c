@@ -1389,11 +1389,11 @@ static void state_dirty(void){ g_state_ok=0; g_gs_ok=0; }
 void gpu_gl_state_dirty(void){ state_dirty(); }   /* the in-game menu drew with its own GL state (dread_ui/ov.cpp) */
 /* FPS counter (main.c fps_overlay_rects) onto the window's framebuffer, as scissored clears */
 void gpu_gl_fps_overlay(void){
-  extern int fps_overlay_rects(int,int,int(*)[5],int); int (*r)[5]; int buf[64][5]; r=buf; int w=1,h=1; backend_window_size(&w,&h);
-  int n=fps_overlay_rects(w,h,r,64); if(!n) return;
+  extern int fps_overlay_rects(int,int,int(*)[5],int); int (*r)[5]; int buf[256][5]; r=buf; int w=1,h=1; backend_window_size(&w,&h);
+  int n=fps_overlay_rects(w,h,r,256); if(!n) return;
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0); glEnable(GL_SCISSOR_TEST); glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
   for(int i=0;i<n;i++){ glScissor(r[i][0],h-r[i][1]-r[i][3],r[i][2],r[i][3]);
-    if(r[i][4]) glClearColor(1.0f,0.92f,0.2f,1.0f); else glClearColor(0.0f,0.0f,0.0f,1.0f);
+    { extern void overlay_rgb(int,float*); float c[3]; overlay_rgb(r[i][4],c); glClearColor(c[0],c[1],c[2],1.0f); }   /* FPS counter, speedrun timer */
     glClear(GL_COLOR_BUFFER_BIT); }
   glDisable(GL_SCISSOR_TEST); state_dirty(); }
 
@@ -1510,13 +1510,13 @@ static float sk_text(const char* s, float x, float y, float k, float a, int draw
     x+=g[6]*k; }
   return x; }
 void gpu_gl_skip_prompt(void){
-  extern volatile int g_skip_prompt; extern volatile float g_skip_hold; extern int g_opt_show_fps;
+  extern volatile int g_skip_prompt; extern volatile float g_skip_hold; extern int overlay_lines(void);
   static float alpha; static u64 last; u64 now=plat_ns(); float dt= last? (float)(now-last)/1e9f : 0; last=now; if(dt>0.1f) dt=0.1f;
   float want= g_skip_prompt? 1.0f : 0.0f; alpha+= (want-alpha)*(dt*8.0f>1? 1 : dt*8.0f); if(alpha<0.01f && !want){ alpha=0; return; }
   if(g_sk_state==0) g_sk_state= skip_prompt_load()? 1 : -1;
   if(g_sk_state<0 || g_gles) return;
   int w=1,h=1; backend_window_size(&w,&h); float k=(float)h/1080.0f; if(k<0.5f) k=0.5f;
-  float x=48*k, y=(g_opt_show_fps? 96 : 44)*k, ts=0.95f*k;
+  float x=48*k, y=(44+52*overlay_lines())*k, ts=0.95f*k;
   glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,w,h); glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
   glDisable(GL_STENCIL_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glColorMaski(0,1,1,1,1);
   glEnable(GL_BLEND); glBlendFuncSeparatei(0,GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA); glBlendEquationSeparatei(0,GL_FUNC_ADD,GL_FUNC_ADD);

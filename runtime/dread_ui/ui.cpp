@@ -974,6 +974,15 @@ static std::vector<Opt> build_options() {
       "Photo mode saves screenshots this many times larger than the render resolution: the game is drawn again at that size for the shot. "
       "Your graphics card may hold less; the \"Saved\" message says the real size. Also D-pad left / right in photo mode.");
     B("hud", "Graphics", "Gameplay", "HUD", LIVE_YES, "1", "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show.");
+    C("speedrun_timer", "Graphics", "Gameplay", "Speedrun timer", LIVE_YES, "0", {{"0", "Off"}, {"1", "Real time"}, {"2", "Without loads"}, {"3", "Both"}},
+      "A run timer in the top-left corner. Without loads stops while the game loads: loading screens, elevators and black screens longer than 0.1 s. "
+      "It starts with a new game and stops at Raven Beak X's defeat.");
+    C("speedrun_start", "Graphics", "Gameplay", "Timer starts", LIVE_YES, "0", {{"0", "New game"}, {"1", "Any save loaded (practice)"}},
+      "Any save loaded: the timer starts again each time a save or a checkpoint is loaded, also after a death, and at each Boss Rush fight.");
+    C("speedrun_splits", "Graphics", "Gameplay", "Automatic splits", LIVE_YES, "1", {{"0", "Bosses"}, {"1", "Bosses and items"}, {"2", "Bosses, items and areas"}, {"3", "Every room"}},
+      "Bosses include mini-bosses and E.M.M.I.s. Every room adds a split at each room change, on top of the others.");
+    B("livesplit", "Graphics", "Gameplay", "Send splits to LiveSplit", LIVE_YES, "0",
+      "Sends the start, each split and the time without loads to LiveSplit. In LiveSplit: right-click, Control, Start TCP Server (port 16834).");
     B("loading_60fps", "Launcher", "Gameplay", "Elevators and loading screens at the frame-rate limit", LIVE_YES, "1", "The game draws them at 30.");
 #ifndef SWR_NO_SKIPCUT
     C("skip_cutscenes", "Gameplay", "Gameplay", "Skip any cutscene", LIVE_YES, "0", {{"0", "Off"}, {"1", "Hold -"}, {"2", "By themselves"}},

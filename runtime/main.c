@@ -119,7 +119,7 @@ u64 skip_hold_filter(u64 b){   /* Switch button bits: 10 = +, 11 = - */
     else { seq=now; LOG("cutscene: hold - to skip\n"); } }
   return b;
 }
-int fps_overlay_rects(int W,int H,int (*r)[5],int max){
+static int fps_rects(int W,int H,int (*r)[5],int max){
   static u64 t0;static u32 frames;static int fps=-1;
   if(!g_opt_show_fps){t0=0;frames=0;fps=-1;return 0;}
   u64 now=plat_ns();if(!t0)t0=now;else frames++;
@@ -140,6 +140,16 @@ int fps_overlay_rects(int W,int H,int (*r)[5],int max){
     for(int k=0;k<7&&n<max;k++)if(glyph[i]>>k&1){r[n][0]=seg[k][0];r[n][1]=seg[k][1];r[n][2]=seg[k][2];r[n][3]=seg[k][3];r[n][4]=1;n++;}}
   return n;
 }
+/* the FPS counter, then the speedrun timer below it (speedrun.c speedrun_overlay_rects) */
+int fps_overlay_rects(int W,int H,int (*r)[5],int max){
+  extern int speedrun_overlay_rects(int,int,int,int(*)[5],int);
+  int n=fps_rects(W,H,r,max); return n+speedrun_overlay_rects(W,H,n>0,r+n,max-n); }
+/* colour of an overlay rectangle (r[4] of fps_overlay_rects), sRGB 0..1 */
+void overlay_rgb(int code, float c[3]){
+  static const float t[6][3]={{0,0,0},{1.0f,0.92f,0.2f},{1,1,1},{0.35f,1.0f,0.45f},{0.6f,0.6f,0.6f},{0.45f,0.8f,1.0f}};
+  int i= code>=0 && code<6? code : 2; c[0]=t[i][0]; c[1]=t[i][1]; c[2]=t[i][2]; }
+/* lines of seven-segment text in the top-left corner (the skip prompt goes below them) */
+int overlay_lines(void){ extern int speedrun_overlay_lines(void); return (g_opt_show_fps? 1 : 0)+speedrun_overlay_lines(); }
 int g_opt_audio_eos_sample_count=1;   /* always on (cinematic clock ~2x and cut music without it); SWR_AUDIO_OLD_EOS=1 = off, tests only */
 char g_opt_pad_map[128]="";   /* physical-position button remapping, empty = identity */
 char g_opt_kb_map[256]="";    /* keyboard keys per game button (backend_win32.c keymap), empty = default */
@@ -482,6 +492,11 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"antialiasing")){ extern int g_opt_aa; g_opt_aa=atoi(v)!=0; }
     else if(!strcmp(k,"sharpening")){ extern int g_opt_sharp; g_opt_sharp=atoi(v); if(g_opt_sharp<0) g_opt_sharp=0; if(g_opt_sharp>100) g_opt_sharp=100; }   /* gpu_gl.c present pass, snxvk hdr.c */   /* FXAA: gpu_gl.c present pass, snxvk hdr.c */
     else if(!strcmp(k,"show_fps")) g_opt_show_fps=atoi(v)!=0;   /* FPS counter, live */
+    else if(!strcmp(k,"speedrun_timer")){ extern int g_opt_sr; g_opt_sr=atoi(v); if(g_opt_sr<0||g_opt_sr>3) g_opt_sr=0; }   /* speedrun.c, live */
+    else if(!strcmp(k,"speedrun_start")){ extern int g_opt_sr_start; g_opt_sr_start=atoi(v)!=0; }
+    else if(!strcmp(k,"speedrun_splits")){ extern int g_opt_sr_splits; g_opt_sr_splits=atoi(v); if(g_opt_sr_splits<0||g_opt_sr_splits>3) g_opt_sr_splits=1; }
+    else if(!strcmp(k,"livesplit")){ extern int g_opt_livesplit; g_opt_livesplit=atoi(v)!=0; }
+    else if(!strcmp(k,"livesplit_port")){ extern int g_opt_ls_port; int p=atoi(v); g_opt_ls_port= p>0 && p<65536? p : 16834; }
     else if(!strcmp(k,"colour_filter")){ extern int g_opt_cfilter; g_opt_cfilter= !strcmp(v,"protanopia")? 1 : !strcmp(v,"deuteranopia")? 2 : !strcmp(v,"tritanopia")? 3 : 0; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
     else if(!strcmp(k,"brightness")){ extern int g_opt_bright; g_opt_bright=atoi(v); if(g_opt_bright<50) g_opt_bright=50; if(g_opt_bright>150) g_opt_bright=150; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
     else if(!strcmp(k,"contrast")){ extern int g_opt_contrast; g_opt_contrast=atoi(v); if(g_opt_contrast<50) g_opt_contrast=50; if(g_opt_contrast>150) g_opt_contrast=150; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
@@ -550,6 +565,11 @@ static const IniOpt INI_GRAPHICS[]={
   {"photo_mode","0","1 = photo_key / photo_button start photo mode: the game holds still, the camera moves freely, no HUD;\n;   A = screenshot (screenshots folder), Y = HUD, X = camera back, B = leave. The in-game menu's START button always works.\n;   D-pad up / down = field of view, D-pad left / right = screenshot size"},
   {"photo_scale","1","photo mode screenshots at 1, 2 or 4 times the render resolution (D-pad left / right in photo mode)"},
   {"show_fps","0","1 = FPS counter in the top-left corner (frames that reach the screen)"},
+  {"speedrun_timer","0","Speedrun timer in the top-left corner: 0 = off, 1 = real time, 2 = time without loads, 3 = both.\n;   It starts with a new game (speedrun_start) and stops at Raven Beak X's defeat; splits go to LiveSplit (livesplit)"},
+  {"speedrun_start","0","0 = the timer starts when a new game starts, 1 = when any save is loaded (practice)"},
+  {"speedrun_splits","1","Automatic splits: 0 = bosses, 1 = bosses and upgrades, 2 = also each area, 3 = also each room"},
+  {"livesplit","0","1 = send the run to LiveSplit (start, splits, game time without loads) through LiveSplit's TCP server\n;   (in LiveSplit: right-click > Control > Start TCP Server)"},
+  {"livesplit_port","16834","Port of LiveSplit's TCP server (LiveSplit's default is 16834)"},
   {"antialiasing","0","1 = smooth jagged edges (FXAA on the final picture; OpenGL and native Vulkan). Not needed at\n;   resolution above 1 (the downscale already averages) or with DLAA"},
   {"taa","0","1 = temporal anti-aliasing (OpenGL and native Vulkan): smooths edges and shimmer with the previous frames; restart to apply.\n;   Not used while DLAA runs"},
   {"ambient_occlusion","0","0 = off, 1..100 = ambient occlusion strength (Intel XeGTAO; darkens creases and contact areas;\n;   OpenGL and native Vulkan)"},
@@ -967,7 +987,7 @@ void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layou
     static u64 last_g; u64 g=guest_ns(), next=last_g+per, t0=plat_ns();
     if(last_g && g<next && next-g<per*2){ while(g<next && plat_ns()-t0<1000000000ull){ plat_sleep_ns(500000); g=guest_ns(); } }
     g=guest_ns(); last_g= (last_g && g-last_g<2*per)? next : g; g_last_present=plat_ns();
-    { extern void companion_frame(void); companion_frame(); }   /* companion.c: chk_frame, main thread only */
+    { extern void companion_frame(void), speedrun_frame(void); speedrun_frame(); companion_frame(); }   /* speedrun.c: timer, splits, game events; companion.c: chk_frame (sees this frame's events); main thread only */
     return; }
   {extern int gpu_gl_present_pacing(void);extern void gpu_gl_frame_consumed(void);
     { extern int snxvk_pacing(void); if(snxvk_pacing()){ g_last_present=plat_ns(); goto limiter_finished; } }   /* native Vulkan paces before its present */
@@ -989,7 +1009,7 @@ void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layou
     now=plat_ns();if(limiter_trace&&trace_sleep)trace_actual=now-trace_begin;
     g_last_present= (g_last_present && now-g_last_present<2*per)? next : now; }
 limiter_finished:
-  { extern void companion_frame(void); companion_frame(); }   /* companion.c: chk_frame, main thread only */
+  { extern void companion_frame(void), speedrun_frame(void); speedrun_frame(); companion_frame(); }   /* speedrun.c: timer, splits, game events; companion.c: chk_frame (sees this frame's events); main thread only */
   if(limiter_trace){extern u64 kernel_current_thread_id(void);u64 end=plat_ns();
     fprintf(limiter_trace,"%d,%llu,%llu,%llu,%llu,%llu,%.6f,%.6f,%llu\n",g_frames,(unsigned long long)kernel_current_thread_id(),(unsigned long long)trace_enter,(unsigned long long)trace_enqueued,(unsigned long long)trace_begin,(unsigned long long)end,trace_sleep/1e6,trace_actual/1e6,(unsigned long long)trace_deadline);
     if((++trace_rows&255)==0)fflush(limiter_trace);

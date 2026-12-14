@@ -96,6 +96,35 @@ enum {
    reads made inside chk_frame are frame-consistent. Returns CHK_OK or a CHK_ERR_* value. */
 int chk_guest_read(uint64_t addr, void *buf, size_t n);
 
+/* ---------------------------------------------------------------- game events (optional, added within ABI 1)
+   What the game itself reported through its script calls, for trackers and autosplitters that should not need
+   per-version memory offsets. A runtime that does not have it simply lacks the symbol: look it up with dlsym and
+   treat NULL as "not offered". Metroid Dread: the event kinds and names are listed in docs/speedrun.md. */
+struct chk_game_event {
+  uint32_t seq;                  /* 1, 2, 3, ... in the order the game reported them; never reused */
+  uint64_t frame;                /* chk_frame_info.frame when the runtime saw it */
+  const char *kind;              /* "newgame", "load", "area", "room", "item", "boss", "emmi", "death" */
+  const char *name;              /* what the game named: the area, room, boss spawn point, ...; may be "" */
+};
+struct chk_game_state {
+  uint32_t struct_size;          /* sizeof(struct chk_game_state) of the runtime */
+  uint32_t run;                  /* the speedrun timer: 0 not started, 1 running, 2 finished */
+  uint32_t splits;               /* splits made in this run */
+  uint64_t real_ns;              /* the run's real time */
+  uint64_t game_ns;              /* the run's time without loads */
+  const char *area;              /* current area (the game's scenario name, e.g. "s010_cave"), "" before the first */
+  const char *room;              /* current room (the game's sub-area name, e.g. "collision_camera_002"), or "" */
+  uint32_t event_seq;            /* seq of the newest event, 0 = none yet */
+  uint32_t event_count;          /* valid entries in events (at most event_ring) */
+  uint32_t event_ring;           /* size of the ring: events[(seq - 1) % event_ring] holds event seq */
+  const struct chk_game_event *events;
+};
+
+/* The runtime's game state. Call it inside chk_frame only (the game's main thread writes it between frames); copy
+   what you need, the strings change in place. Events keep arriving only while something needs them (a loaded
+   module, the speedrun timer or LiveSplit). */
+const struct chk_game_state *chk_game_state(void);
+
 #ifdef __cplusplus
 }
 #endif

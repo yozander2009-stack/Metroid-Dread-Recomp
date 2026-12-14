@@ -15,6 +15,7 @@
      pending read asks for, and never waits for a lock: when the server thread holds it, the reads run next frame. */
 #define _GNU_SOURCE 1
 #include "../runtime/companion.h"
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -59,6 +60,18 @@ static Req *g_pending;              /* reads waiting for a frame, in arrival ord
 static Req *g_done, **g_done_tail = &g_done;   /* reads done, in order, for the server thread to answer */
 static Req *g_hold;                 /* game thread only: done reads the lock was too busy to hand over */
 static uint32_t g_stat[1000]; static uint64_t g_stat_frame; static int g_stat_ready;   /* CHK_SOCKET_STATS, under g_lock */
+
+/* ---------------------------------------------------------------- game events (runtimes that offer chk_game_state) */
+typedef const struct chk_game_state *(*GameStateFn)(void);
+static GameStateFn g_gs;            /* NULL: this runtime has no game events; hello leaves "state" out of caps */
+#define SNAP_EV 32
+typedef struct {
+  int ok; uint64_t frame; uint32_t run, splits, seq; uint64_t real_ns, game_ns; char area[64], room[64];
+  struct { uint32_t seq; uint64_t frame; char kind[16], name[64]; } ev[SNAP_EV];
+} Snap;
+static pthread_mutex_t g_slock = PTHREAD_MUTEX_INITIALIZER;
+static Snap g_snap;                 /* copied by chk_frame, read by the server thread; both under g_slock */
+static void cpy(char *d, size_t n, const char *s) { snprintf(d, n, "%s", s ? s : ""); }
 
 /* ---------------------------------------------------------------- clients (server thread only) */
 typedef struct {
@@ -140,8 +153,8 @@ static void send_hello(int i) {
     if (k) B_LIT(&b, ",");
     B_LIT(&b, "{\"name\":"); b_str(&b, m->name);
     b_fmt(&b, ",\"base\":%llu,\"size\":%llu,\"build_id\":", (unsigned long long)m->base, (unsigned long long)m->size); b_hex(&b, m->build_id, 32); B_LIT(&b, "}"); }
-  b_fmt(&b, "],\"guest_size\":%llu,\"caps\":[\"read\"],\"limits\":{\"max_message\":%u,\"max_ranges\":%u,\"max_read_bytes\":%u,\"max_pending\":%u,\"max_clients\":%u}}",
-        (unsigned long long)r->guest_size, MAX_IN, MAX_RANGES, MAX_READ_BYTES, MAX_PENDING, MAX_CLIENTS);
+  b_fmt(&b, "],\"guest_size\":%llu,\"caps\":[\"read\"%s],\"limits\":{\"max_message\":%u,\"max_ranges\":%u,\"max_read_bytes\":%u,\"max_pending\":%u,\"max_clients\":%u}}",
+        (unsigned long long)r->guest_size, g_gs ? ",\"state\"" : "", MAX_IN, MAX_RANGES, MAX_READ_BYTES, MAX_PENDING, MAX_CLIENTS);
   cl_queue(i, &b); free(b.p); }
 static void send_read(Req *q) {
   int i = q->client; if (g_cl[i].fd < 0 || g_cl[i].gen != q->gen) return;
@@ -156,6 +169,24 @@ static void send_read(Req *q) {
     if (q->rc[k] == CHK_OK) { B_LIT(&b, "{\"ok\":true,\"data\":"); b_b64(&b, q->data + off, q->len[k]); B_LIT(&b, "}"); }
     else b_fmt(&b, "{\"ok\":false,\"error\":\"%s\"}", q->rc[k] == CHK_ERR_UNMAPPED ? "unmapped" : q->rc[k] == CHK_ERR_ARGS ? "bad_range" : "platform");
     off += q->len[k]; }
+  B_LIT(&b, "]}"); cl_queue(i, &b); free(b.p); }
+
+/* the game state as of the newest frame, and the events after seq `since` (server thread) */
+static void send_state(int i, uint64_t id, uint64_t since) {
+  static const char *RUN[] = {"idle", "running", "finished"};
+  Snap s; pthread_mutex_lock(&g_slock); s = g_snap; pthread_mutex_unlock(&g_slock);
+  Buf b = {0};
+  b_fmt(&b, "{\"type\":\"state\",\"id\":%llu,\"frame\":%llu,\"run\":\"%s\",\"splits\":%u,\"real_ns\":%llu,\"game_ns\":%llu,\"area\":",
+        (unsigned long long)id, (unsigned long long)s.frame, s.run < 3 ? RUN[s.run] : "idle", s.splits, (unsigned long long)s.real_ns, (unsigned long long)s.game_ns);
+  b_str(&b, s.area); B_LIT(&b, ",\"room\":"); b_str(&b, s.room); b_fmt(&b, ",\"event_seq\":%u,\"events\":[", s.seq);
+  int first = 1;
+  for (uint32_t q = s.seq > SNAP_EV ? s.seq - SNAP_EV + 1 : 1; s.seq && q <= s.seq; q++) {
+    if (q <= since) continue;
+    if (s.ev[(q - 1) % SNAP_EV].seq != q) continue;
+    if (!first) { B_LIT(&b, ","); }
+    first = 0;
+    b_fmt(&b, "{\"seq\":%u,\"frame\":%llu,\"kind\":", q, (unsigned long long)s.ev[(q - 1) % SNAP_EV].frame);
+    b_str(&b, s.ev[(q - 1) % SNAP_EV].kind); B_LIT(&b, ",\"name\":"); b_str(&b, s.ev[(q - 1) % SNAP_EV].name); B_LIT(&b, "}"); }
   B_LIT(&b, "]}"); cl_queue(i, &b); free(b.p); }
 
 /* ---------------------------------------------------------------- a small JSON reader, enough for requests */
@@ -185,13 +216,14 @@ static void j_skip(J *j, int depth) {   /* any value */
 
 /* one message from client i */
 static void handle(int i, const char *m, size_t n) {
-  J j = {m, m + n, 0}; char type[32] = ""; int has_id = 0; uint64_t id = 0; int has_ranges = 0;
+  J j = {m, m + n, 0}; char type[32] = ""; int has_id = 0; uint64_t id = 0; int has_ranges = 0; uint64_t since = 0;
   Req *q = calloc(1, sizeof *q); if (!q) { send_error(i, 0, 0, "busy", "out of memory"); return; }
   if (!j_ch(&j, '{')) { send_error(i, 0, 0, "bad_json", "a message is one JSON object"); free(q); return; }
   if (!j_ch(&j, '}')) for (;;) {
     char key[32]; j_str(&j, key, sizeof key); if (j.err || !j_ch(&j, ':')) { j.err = 1; break; }
     if (!strcmp(key, "type")) j_str(&j, type, sizeof type);
     else if (!strcmp(key, "id")) { if (j_u64(&j, &id)) has_id = 1; }
+    else if (!strcmp(key, "since")) j_u64(&j, &since);
     else if (!strcmp(key, "ranges")) { has_ranges = 1;
       if (!j_ch(&j, '[')) { j.err = 1; break; }
       if (!j_ch(&j, ']')) for (;;) {
@@ -208,7 +240,10 @@ static void handle(int i, const char *m, size_t n) {
     if (!j_ch(&j, ',')) { j.err = 1; break; } }
   j_ws(&j); if (!j.err && j.s != j.e) j.err = 1;
   if (j.err) { send_error(i, has_id, id, "bad_json", "not a JSON object of the expected shape"); free(q); return; }
-  if (strcmp(type, "read")) { send_error(i, has_id, id, "unknown_type", type[0] ? "this server knows only read" : "no type"); free(q); return; }
+  if (!strcmp(type, "state") && g_gs) {
+    free(q); if (!has_id) { send_error(i, 0, 0, "bad_request", "state needs an integer id"); return; }
+    send_state(i, id, since); return; }
+  if (strcmp(type, "read")) { send_error(i, has_id, id, "unknown_type", type[0] ? (g_gs ? "this server knows read and state" : "this server knows only read") : "no type"); free(q); return; }
   if (!has_id) { send_error(i, 0, 0, "bad_request", "read needs an integer id"); free(q); return; }
   if (!has_ranges || !q->n) { send_error(i, 1, id, "bad_request", "read needs ranges: [[addr, len], ...], at least one"); free(q); return; }
   if (q->n > MAX_RANGES) { send_error(i, 1, id, "too_large", "more ranges than limits.max_ranges"); free(q); return; }
@@ -285,6 +320,7 @@ static int fail(const char *what) { fprintf(stderr, "chk_socket: %s (errno %d)\n
 int chk_module_load(const struct chk_runtime_info *info) {
   if (!info || info->abi_version < 1 || info->struct_size < sizeof(struct chk_runtime_info)) return 2;
   g_ri = info;
+  g_gs = (GameStateFn)dlsym(RTLD_DEFAULT, "chk_game_state");   /* optional: a runtime without it has no game events */
   for (int i = 0; i < MAX_CLIENTS; i++) g_cl[i].fd = -1;
   const char *x = getenv("XDG_RUNTIME_DIR");
   if (!x || x[0] != '/') { fprintf(stderr, "chk_socket: XDG_RUNTIME_DIR is not set: no socket\n"); return 3; }
@@ -320,8 +356,21 @@ int chk_module_load(const struct chk_runtime_info *info) {
    frame and finished ones are kept (g_hold) until a later frame can hand them over; the server thread looks for
    finished reads by itself (drain_done). */
 static void hand_over(Req *q) { if (!q) return; *g_done_tail = q; while (q->next) q = q->next; g_done_tail = &q->next; }
+static void snap_state(const struct chk_frame_info *f) {
+  const struct chk_game_state *g = g_gs();
+  if (!g || g->struct_size < sizeof *g || pthread_mutex_trylock(&g_slock)) return;   /* busy: the next frame copies */
+  Snap *s = &g_snap; s->ok = 1; s->frame = f->frame; s->run = g->run; s->splits = g->splits;
+  s->real_ns = g->real_ns; s->game_ns = g->game_ns; cpy(s->area, sizeof s->area, g->area); cpy(s->room, sizeof s->room, g->room);
+  for (uint32_t q = s->seq + 1; g->events && g->event_ring && q <= g->event_seq; q++) {   /* only the new events */
+    if (g->event_seq - q >= g->event_ring || g->event_seq - q >= SNAP_EV) continue;
+    const struct chk_game_event *e = &g->events[(q - 1) % g->event_ring]; if (e->seq != q) continue;
+    s->ev[(q - 1) % SNAP_EV].seq = q; s->ev[(q - 1) % SNAP_EV].frame = e->frame;
+    cpy(s->ev[(q - 1) % SNAP_EV].kind, sizeof s->ev[0].kind, e->kind); cpy(s->ev[(q - 1) % SNAP_EV].name, sizeof s->ev[0].name, e->name); }
+  s->seq = g->event_seq;
+  pthread_mutex_unlock(&g_slock); }
 void chk_frame(const struct chk_frame_info *f) {
   uint64_t t0 = now_ns();
+  if (g_gs) snap_state(f);
   if (pthread_mutex_trylock(&g_lock)) return;
   Req *q = g_pending; g_pending = NULL;
   hand_over(g_hold); g_hold = NULL;

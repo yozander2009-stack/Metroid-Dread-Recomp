@@ -25,6 +25,12 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Internal resolution changes at once on Native Vulkan** too (it used to wait for the next start).
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.
+- **Speedrun timer and LiveSplit** (Gameplay > SPEEDRUN, off by default): a timer in the top-left corner with real
+  time, time without loads, or both, on OpenGL and Native Vulkan. It starts with a new game (or, for practice, at each
+  save load and Boss Rush fight) and ends at Raven Beak X. Automatic splits at bosses, items, areas or every room, sent
+  to LiveSplit through its own TCP server (right-click > Control > Start TCP Server), with LiveSplit's game time kept
+  equal to the time without loads. The splits come from the game's own events, not from memory addresses. On Linux the
+  same events reach companion apps (`state` message of the companion hook). See [docs/speedrun.md](docs/speedrun.md).
 
 - **Randovania seeds are easier to add** ([#117]): Mods > RANDOVANIA is always shown, with **Add a seed** (folder or
   .zip), a COPY button for the RomFS path Randovania asks for, the export settings to use and a link to the
