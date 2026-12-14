@@ -66,7 +66,8 @@ Raise **Resolution** and turn on **Sharpening** (Graphics). TAA also adds light 
 some rooms end at the edge of the screen, where the extra width is black ([#19]).
 
 **HDR?**
-Experimental, Native Vulkan only (Graphics > Renderer > HDR output).
+Experimental, Windows only, OpenGL and Native Vulkan (Graphics > HDR output). Turn on "Use HDR" in Windows display
+settings first; without it the picture stays SDR.
 
 ## Controls
 

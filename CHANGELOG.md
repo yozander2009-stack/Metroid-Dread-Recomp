@@ -22,6 +22,10 @@ Requests from [#129]. Installs rebuild their game code once.
   - and + together). Sound keeps playing.
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.
+- **HDR output** (still experimental, Windows, [#8]): works with OpenGL too (shown through Vulkan), not only Native
+  Vulkan. Only the game's 3D picture is expanded: the HUD, menus, text, title screen and videos stay at paper white,
+  and blacks stay black. Paper white follows Windows' "SDR content brightness" by default; HDR paper white and HDR
+  peak brightness can be changed in the menu while playing. Without "Use HDR" in Windows the picture stays SDR.
 
 ## 0.7.0 (2026-12-13)
 
@@ -254,6 +258,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#3]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/3
 [#5]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/5
 [#7]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/7
+[#8]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/8
 [#11]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/11
 [#12]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/12
 [#13]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/13
