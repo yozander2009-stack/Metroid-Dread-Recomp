@@ -151,6 +151,10 @@ static void merge_font_file(ImGuiIO& io, const std::string& p, int index) {
 
 void load_fonts(ImGuiIO& io) {
     ImFontConfig cfg; cfg.OversampleH = 2;
+    // #138: each ImGui context has its own atlas. The Play screen's font died with its context, so it must not count
+    // as this one's body font (it skipped the default font below, then the merges below hit an empty atlas: crash)
+    g_fonts.body = g_fonts.head = nullptr;
+    static const bool no_sys = getenv("SWR_TEST_NO_UI_FONT") != nullptr;   // test only: as if no listed body font exists
 #ifdef _WIN32
     std::string dir = font_dir();
     const char* names[] = {"bahnschrift.ttf", "segoeui.ttf", "arial.ttf"};
@@ -159,22 +163,27 @@ void load_fonts(ImGuiIO& io) {
     std::string dir;
     const char* names[] = {"/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/TTF/NotoSans-Regular.ttf",
                            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
-                           "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"};
+                           "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+                           /* Fedora / Bazzite */ "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
+                           "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf"};
     auto exists = [](const std::string& p) { return access(p.c_str(), R_OK) == 0; };
 #endif
     for (const char* n : names) {
         std::string p = dir + n;
-        if (!exists(p)) continue;
+        if (no_sys || !exists(p)) continue;
         g_fonts.body = io.Fonts->AddFontFromFileTTF(p.c_str(), 20.0f, &cfg);
         if (g_fonts.body) break;
     }
     if (!g_fonts.body) g_fonts.body = io.Fonts->AddFontDefault();
+    g_fonts.head = g_fonts.body;
+    if (!g_fonts.body || io.Fonts->Fonts.Size == 0) return;   // nothing to merge into (ImGui then uses its own font)
 #ifdef _WIN32
     // a symbol font for arrows and prompt glyphs, merged into the body font
     std::string sym = dir + "seguisym.ttf";
     if (exists(sym)) { ImFontConfig m; m.MergeMode = true; io.Fonts->AddFontFromFileTTF(sym.c_str(), 20.0f, &m); }
 #else   // DejaVu has the arrows and shapes Noto Sans lacks (the Play screen's "CHANGE ▸")
-    for (const char* sym : {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"})
+    for (const char* sym : {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+                            "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"})
         if (exists(sym)) { ImFontConfig m; m.MergeMode = true; io.Fonts->AddFontFromFileTTF(sym, 20.0f, &m); break; }
 #endif
     // Chinese, Japanese and Korean from the system's fonts, the UI language's first (Chinese and Japanese draw the same
