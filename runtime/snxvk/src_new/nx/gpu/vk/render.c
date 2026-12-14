@@ -2655,6 +2655,23 @@ retry:
             if (stop_state == 2 && active) return;
         }
     }
+    { /* SWR: photo mode / [Graphics] hud=0 (photo.c): HUD draws are skipped */
+        extern volatile int g_hud_hide; int swr_hud_code(const u8* code, u32 avail);
+        if (g_hud_hide && sh.fs0) {
+            if (!sh.fs0->hud) {
+                u8* c = malloc(0x10000);
+                if (c) { gmem_read_code(code + r[0x851], c, 0x10000); sh.fs0->hud = swr_hud_code(c, 0x10000) ? 2 : 1; free(c); }
+            }
+            if (sh.fs0->hud == 2) { /* except the game's copy of the scene, which shares a program with the HUD */
+                int swr_hud_copy(const u32* r, const u32* tic); int cp = 0;
+                u64 tb = ((u64)r[0x55D] << 32) | r[0x55E];
+                for (int i = 0; i < sh.fs0->si.ntex && i < 8 && !cp && tb; i++) {
+                    u32 tic[8]; gmem_read(tb + (tex_handle(ch, 4, r[0x982], &sh.fs0->si.tex[i]) & 0xFFFFF) * 32ull, tic, 32); cp = swr_hud_copy(r, tic);
+                }
+                if (!cp) return;
+            }
+        }
+    }
     cb_prefetch(ch, 0, vs, 0);
     if (fs) cb_prefetch(ch, 4, fs, 0);
     draw_indices_prefetch(ch, indexed, first, count, 0);

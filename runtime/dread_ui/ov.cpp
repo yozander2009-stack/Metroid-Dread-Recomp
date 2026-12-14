@@ -37,9 +37,10 @@ bool osk_key(ImGuiKey key); bool osk_char(unsigned c); void osk_mouse(float x, f
 void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
 
 extern "C" { int cheats_count(void); const char* cheats_name(int); int cheats_is_on(int); int cheats_is_master(int); int cheats_is_builtin(int); int cheats_kind(int); void cheats_set(int, int); }   // runtime cheats.c
+extern "C" { extern volatile int g_freeze_req; void swr_freeze_toggle(const char* by); }   // main.c: freeze game (#129)
+extern "C" { int photo_active(void); int photo_bar(void); const char* photo_flash(void); void photo_toggle(const char* by); int photo_hud_shown(void); }   // photo.c
 #ifdef _WIN32
 extern "C" int backend_gpu_amd(void);   // backend_win32.c
-extern "C" { extern volatile int g_freeze_req; void swr_freeze_toggle(const char* by); }   // main.c: freeze game (#129)
 #else
 static int backend_gpu_amd(void) { return 0; }
 #endif
@@ -530,6 +531,29 @@ SwrUi swr_ui(float W, float H) {
 struct Notice { std::string text; double t0; float secs; };
 std::mutex g_nm; std::vector<Notice> g_notices;
 bool notices_active() { std::lock_guard<std::mutex> l(g_nm); return !g_notices.empty(); }
+// photo mode (photo.c): its controls along the bottom for a few seconds after a button, and "Saved ..." after a screenshot.
+// Drawn over the window only: screenshots are taken from the game's own picture
+static void photo_draw(float W, float H) {
+    ImDrawList* dl = ImGui::GetForegroundDrawList(); ImFont* f = ImGui::GetFont(); float fs = S(20), r = S(12);
+    if (photo_bar()) {
+        struct It { int btn; const char* t; } it[] = {{0, T("Screenshot")}, {3, photo_hud_shown() ? T("Hide HUD") : T("Show HUD")}, {2, T("Reset camera")}, {1, T("Leave")}};
+        const char* sticks = T("Left stick: move   Right stick: turn   ZR / ZL: forward / back");
+        float w = 0; for (auto& i : it) w += r * 2 + S(8) + f->CalcTextSizeA(fs, FLT_MAX, 0, i.t).x + S(26);
+        float ws = f->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0, sticks).x; float pw = std::max(w, ws) + S(48), ph = fs * 2.2f + S(30);
+        float x = (W - pw) / 2, y1 = H - S(40), y0 = y1 - ph;
+        chamfer_rect(dl, {x, y0}, {x + pw, y1}, S(10), IM_COL32(5, 10, 19, 225), (C_CYAN & 0xFFFFFF) | (200u << 24), 1);
+        dl->AddRectFilled({x, y0}, {x + S(4), y1}, C_RED);
+        float tx = x + (pw - w) / 2 + S(13), cy = y0 + S(14) + fs / 2;
+        for (auto& i : it) { button_glyph(dl, {tx + r, cy}, r, i.btn, 1.0f); tx += r * 2 + S(8);
+            dl->AddText(f, fs, {tx, cy - fs / 2}, C_TEXT, i.t); tx += f->CalcTextSizeA(fs, FLT_MAX, 0, i.t).x + S(26); }
+        dl->AddText(f, fs * 0.85f, {x + (pw - ws) / 2, cy + fs * 0.75f}, C_DIM, sticks);
+    }
+    if (const char* m = photo_flash()) {
+        float w = f->CalcTextSizeA(fs, FLT_MAX, 0, m).x + S(40), x = (W - w) / 2, y0 = S(40);
+        chamfer_rect(dl, {x, y0}, {x + w, y0 + fs + S(20)}, S(8), IM_COL32(5, 10, 19, 225), (C_CYAN & 0xFFFFFF) | (200u << 24), 1);
+        dl->AddText(f, fs, {x + S(20), y0 + S(10)}, C_TEXT, m);
+    }
+}
 void draw_notices(float W, float H) {
     std::vector<Notice> v; double now = now_s();
     { std::lock_guard<std::mutex> l(g_nm); g_notices.erase(std::remove_if(g_notices.begin(), g_notices.end(), [&](const Notice& n) { return now - n.t0 > n.secs; }), g_notices.end()); v = g_notices; }
@@ -575,6 +599,10 @@ void tab_content(int t) {
             section("FREEZE");   // #129: the game stops where it is, no pause menu
             if (row_button("##ovfz", g_freeze_req ? "The game is frozen" : "Freeze the game where it is", g_freeze_req ? "RESUME" : "FREEZE")) swr_freeze_toggle("menu");
             help_text("The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls).");
+            section("PHOTO MODE");   // photo.c: the game holds still, the camera is free, no HUD
+            if (row_button("##ovph", "Hold the game still and move the camera", "START")) { { Lock k; g_q.open = false; } photo_toggle("menu"); }
+            help_text("A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back.");
+            opt_row("photo_mode"); opt_row("hud");
             { static int seen = -100, nseeds; if (g_frames - seen > 30) { amiibo_rescan(); nseeds = rando_scan(); } seen = g_frames;   // re-read the folders each time the menu opens
                 if (nseeds > 0) {   // Randovania: the seed is applied when the game starts, so a change here takes a restart
                     section("RANDOVANIA");
@@ -596,7 +624,7 @@ void tab_content(int t) {
                                                   : "The next start opens the Play screen (updates, rebuilds, all settings)."); break;
     case 3: section("SOUND"); opt_row("volume"); opt_row("audio_channels"); opt_row("audio_surround_downmix");
             section("MIX"); opt_row("music_volume"); opt_row("fanfare_volume"); opt_row("ambience_volume"); opt_row("effects_volume"); break;
-    case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut"); opt_row("freeze_button");
+    case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut"); opt_row("freeze_button"); opt_row("photo_button");
             section("STICKS"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_deadzone_right"); opt_row("stick_sensitivity_right"); opt_row("stick_snapback"); opt_row("dpad_movement");
             section("RUMBLE"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble");
             section("HOLD TO TOGGLE"); { std::string l = val("toggle_buttons"); if (row_button_list("##o_tg", l)) change("toggle_buttons", l); }
@@ -886,7 +914,8 @@ static bool ov_begin(int w, int h, bool vk) {
     }
     static bool was_open;
     // menu closed: a HUD-only frame when a plugin draws one or a notice shows (plugin/swr_plugin.h)
-    bool hud = !open && (plugin_hud_count() > 0 || notices_active());
+    bool pm = !open && (photo_bar() || photo_flash());   // photo mode's controls or its "Saved" message
+    bool hud = !open && (plugin_hud_count() > 0 || notices_active() || pm);
     {   // the HUD took or gave back the keyboard: keys held across the change (the Enter that sent a chat line) would
         // stay down in ImGui and repeat into the next field
         static bool was_kb; bool kb = hud && plugin_hud_keyboard();
@@ -940,6 +969,7 @@ static bool ov_begin(int w, int h, bool vk) {
         SwrUi u = swr_ui((float)w, (float)h); plugin_hud_draw(&u);
         osk_draw((float)w, (float)h, osk_prompts);
         draw_notices((float)w, (float)h);
+        if (pm) photo_draw((float)w, (float)h);
         ImGui::Render();
         return true;
     }

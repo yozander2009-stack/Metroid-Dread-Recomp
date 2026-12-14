@@ -952,6 +952,10 @@ static std::vector<Opt> build_options() {
       "30 and 40 save battery on handhelds; 40 looks even only on a screen running at 40 or 120 Hz.");
     B("forced_vsync", "Performance", "Gameplay", "Force VSync", LIVE_YES, "0", "Can lower FPS a lot on slow PCs.");
     B("show_fps", "Graphics", "Gameplay", "FPS counter", LIVE_YES, "0", "Shows the frames per second that reach the screen, in the top-left corner.");
+    B("photo_mode", "Graphics", "Gameplay", "Photo mode shortcut", LIVE_YES, "0",
+      "F9 (or the photo mode button, Controls) holds the game still, frees the camera and hides the HUD. A takes a screenshot (screenshots folder), "
+      "Y shows the HUD, X puts the camera back, B leaves. The in-game menu's START button works without it.");
+    B("hud", "Graphics", "Gameplay", "HUD", LIVE_YES, "1", "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show.");
     B("loading_60fps", "Launcher", "Gameplay", "Elevators and loading screens at the frame-rate limit", LIVE_YES, "1", "The game draws them at 30.");
 #ifndef SWR_NO_SKIPCUT
     C("skip_cutscenes", "Gameplay", "Gameplay", "Skip any cutscene", LIVE_YES, "0", {{"0", "Off"}, {"1", "Hold -"}, {"2", "By themselves"}},
@@ -1029,6 +1033,8 @@ static std::vector<Opt> build_options() {
       "F1 on the keyboard always opens the menu.");
     C("freeze_button", "Input", "Controls", "Freeze game button", LIVE_YES, "none", {{"none", "None"}, {"home", "Home / Guide / PS"}, {"minus_plus", "- and + together"}, {"l3_r3", "L3 + R3 together"}},
       "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins.");
+    C("photo_button", "Input", "Controls", "Photo mode button", LIVE_YES, "l3_r3", {{"none", "None"}, {"home", "Home / Guide / PS"}, {"minus_plus", "- and + together"}, {"l3_r3", "L3 + R3 together"}},
+      "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win.");
     B("skip_launcher", "Launcher", "Advanced", "Start the game directly (skip the Play screen)", LIVE_YES, "0", "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again.");
     B("continue", "Launcher", "Advanced", "Start in the newest save", LIVE_RESTART, "0", "The game starts in the file you saved last, without the title or a menu.");
     return o;

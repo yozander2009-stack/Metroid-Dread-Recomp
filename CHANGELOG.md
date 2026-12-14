@@ -15,6 +15,13 @@ Requests from [#129]. Installs rebuild their game code once.
   back, as far as you like.
 - **Menu button prompts with Confirm / Back swapped**: the game's prompts (for example in Samus Files) now show A and B
   the way the swapped menus use them.
+- **Photo mode**: holds the game still, hides the HUD and frees the camera. Left stick moves, right stick turns, ZR / ZL
+  fly forward and back, A saves a PNG at the render resolution to `Metroid Dread_data/screenshots`, Y shows or hides
+  the HUD, X puts the camera back and B leaves. Start it from the in-game menu (Gameplay > PHOTO MODE), or turn on the
+  shortcut (Gameplay > Photo mode shortcut) to use F9 (Controls > Keyboard) or a controller button (L3 + R3, Home, or
+  - and + together). Sound keeps playing.
+- **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
+  HUD size isn't offered: the game places each HUD element itself.
 
 ## 0.7.0 (2026-12-13)
 

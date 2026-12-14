@@ -412,6 +412,12 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"remap_in_menus")){ extern int g_opt_remap_in_menus; g_opt_remap_in_menus= *v? atoi(v)!=0 : 1; }
     else if(!strcmp(k,"keyboard_map")){ snprintf(g_opt_kb_map,sizeof g_opt_kb_map,"%s",v); }
     else if(!strcmp(k,"freeze_key")){ extern int g_opt_freeze_key; g_opt_freeze_key= *v? atoi(v) : 19; if(g_opt_freeze_key<0 || g_opt_freeze_key>255) g_opt_freeze_key=0; }
+    else if(!strcmp(k,"photo_key")){ extern int g_opt_photo_key; g_opt_photo_key= *v? atoi(v) : 120; if(g_opt_photo_key<0 || g_opt_photo_key>255) g_opt_photo_key=0; }   /* photo.c */
+    else if(!strcmp(k,"photo_button")){ extern char g_opt_photo_button[16]; snprintf(g_opt_photo_button,16,"%s",*v? v : "l3_r3"); }
+    else if(!strcmp(k,"menu_shortcut")){ extern char g_photo_menu_sc[16]; snprintf(g_photo_menu_sc,16,"%s",*v? v : "home"); }   /* photo.c: these win over photo_button */
+    else if(!strcmp(k,"freeze_button")){ extern char g_photo_fz[16]; snprintf(g_photo_fz,16,"%s",*v? v : "none"); }
+    else if(!strcmp(k,"photo_mode")){ extern int g_opt_photo_mode; g_opt_photo_mode=atoi(v)!=0; }
+    else if(!strcmp(k,"hud")){ extern int g_opt_hud; g_opt_hud= *v? atoi(v)!=0 : 1; }
     else if(!strcmp(k,"mouse_aim")) g_opt_mouse_aim=atoi(v)!=0;
     else if(!strcmp(k,"mouse_aim_toggle")) g_opt_mouse_toggle=atoi(v)!=0;
     else if(!strcmp(k,"mouse_sensitivity")){ g_opt_mouse_sens=atoi(v); if(g_opt_mouse_sens<10) g_opt_mouse_sens=10; if(g_opt_mouse_sens>1000) g_opt_mouse_sens=1000; }
@@ -528,6 +534,8 @@ static const IniOpt INI_GRAPHICS[]={
 #ifndef SWR_NO_SKIPCUT
   {"skip_cutscenes","0","1 = hold - (or + then -) to skip any cutscene the game lets you skip, even the first time; a prompt shows top left.\n;   2 = they skip by themselves, and so do the story pages of a new game"},
 #endif
+  {"hud","1","0 = no HUD (energy, ammo, minimap) while playing; menus, the map and dialogs still show"},
+  {"photo_mode","0","1 = photo_key / photo_button start photo mode: the game holds still, the camera moves freely, no HUD;\n;   A = screenshot (screenshots folder), Y = HUD, X = camera back, B = leave. The in-game menu's START button always works"},
   {"show_fps","0","1 = FPS counter in the top-left corner (frames that reach the screen)"},
   {"antialiasing","0","1 = smooth jagged edges (FXAA on the final picture; OpenGL and native Vulkan). Not needed at\n;   resolution above 1 (the downscale already averages) or with DLAA"},
   {"taa","0","1 = temporal anti-aliasing (OpenGL and native Vulkan): smooths edges and shimmer with the previous frames; restart to apply.\n;   Not used while DLAA runs"},
@@ -584,6 +592,8 @@ static const IniOpt INI_INPUT[]={
   {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title and file select): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
   {"keyboard_map","","keyboard keys for A B X Y L3 R3 L R ZL ZR + - D-pad left up right down, then left stick left up right\n;   down and right stick left up right down: 24 comma-separated Windows key codes, two keys joined by + (88+32),\n;   0 = none. Empty = default (the Play screen's Controls page sets it)"},
   {"freeze_key","19","keyboard key that freezes the game in place (no pause menu; the sound stops too) and lets it run\n;   again: a Windows key code, 19 = Pause, 0 = none. The in-game menu's FREEZE button does the same"},
+  {"photo_key","120","keyboard key for photo mode (with photo_mode=1): a Windows key code, 120 = F9, 0 = none"},
+  {"photo_button","l3_r3","controller buttons for photo mode (with photo_mode=1): none, home, minus_plus, l3_r3"},
   {"freeze_button","none","controller buttons for the same: none, home = Home / Guide / PS, minus_plus = - and + together,\n;   l3_r3 = both stick clicks together. When it is the in-game menu's button (menu_shortcut) the menu wins"},
   {"mouse_aim","1","1 = mouse free aim: hold the right mouse button (the game's L, free aim) and move the mouse to aim\n;   in any direction; left click shoots (Y), middle click arms missiles (R). The cursor hides over the game"},
   {"mouse_aim_toggle","0","1 = the aim button (right) turns free aim on and off instead of being held: for touchpads, where a\n;   button can't be held while the finger moves"},
@@ -1375,7 +1385,7 @@ int swr_main(int argc, char** argv){
   /* 60Hz frontend loop */
   u64 next=plat_ns(); int tick=0;
   while(!g_quit){
-    video_poll(); hid_update(); vsync_tick_vt(); frametimer_poll(); ff_poll(); settings_test_hook(); rando_test_hook(); settings_drain(); continue_poll();
+    video_poll(); hid_update(); vsync_tick_vt(); frametimer_poll(); ff_poll(); { extern void photo_tick(void); photo_tick(); } settings_test_hook(); rando_test_hook(); settings_drain(); continue_poll();
     if(tick%60==0) ini_poll();
     { extern void kernel_heal_mutexes(void); kernel_heal_mutexes(); }
     /* bail out of the slow clock if nothing was presented for 3s */

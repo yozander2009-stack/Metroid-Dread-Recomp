@@ -461,8 +461,11 @@ static void key_down(XKeyEvent* e){
   if(k==XK_Return && (e->state&Mod1Mask)){ if(once) set_fullscreen(!g_fullscreen); return; }
   { extern int g_opt_freeze_key; extern void swr_freeze_toggle(const char*);   /* freeze game (#129), Pause by default */
     if(g_opt_freeze_key>7 && x11_vk(k)==g_opt_freeze_key){ if(once) swr_freeze_toggle("key"); return; } }
+  { extern int g_opt_photo_key, g_opt_photo_mode; extern int photo_active(void); extern void photo_toggle(const char*);   /* photo mode, F9 by default */
+    if(g_opt_photo_key>7 && x11_vk(k)==g_opt_photo_key && (g_opt_photo_mode || photo_active())){ if(once) photo_toggle("key"); return; } }
   switch(k){
-    case XK_Escape: if(once){ extern void ov_escape(void); ov_escape(); } return;   /* menu, not an instant quit (#38) */
+    case XK_Escape: if(once){ extern int photo_active(void); extern void photo_toggle(const char*);   /* Esc leaves photo mode */
+        if(photo_active()) photo_toggle("Esc"); else { extern void ov_escape(void); ov_escape(); } } return;   /* menu, not an instant quit (#38) */
     case XK_F11: if(once) set_fullscreen(!g_fullscreen); return;
     case XK_Tab: case XK_ISO_Left_Tab: { extern volatile int g_ff_key_held; g_ff_key_held=1; } if(once){ extern volatile int g_ff_presses; g_ff_presses++; } return;   /* fast forward toggle (fast_forward=1) */
     case XK_F3: if(once) g_shot_req=1; return;
@@ -606,6 +609,8 @@ void video_poll(void){
   if(!g_focus && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
   { extern void ov_pad_rs(int ry); ov_pad_rs(g_focus || test_replay ? ry : 0); }   /* the right stick scrolls the menu's panes */
   if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; }   /* the menu has the controller (and the game neutral input) */
+  { extern int photo_input(u64,int,int,int,int);   /* photo.c: photo mode takes the controls (the game gets none) */
+    if(photo_input(ov_is_open()? 0 : b|(phys&(1ull<<30)),lx,ly,rx,ry)){ b=0; lx=ly=rx=ry=0; } }
   if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else { g_mtap=0; g_mdx=g_mdy=0; }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
   { static int was; int o=ov_is_open(); if(o!=was){ was=o; extern int g_opt_mouse_aim, g_opt_mouse_toggle;   /* the pointer is free for the menu (#99), then aims again */
       if(o) XUngrabPointer(dpy,CurrentTime);

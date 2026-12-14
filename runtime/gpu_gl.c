@@ -839,7 +839,7 @@ static GLuint sampler_get(const u32* tsc){
 extern int g_glsl_version;
 struct WJob;
 typedef struct Sh { u64 hash; u32 key2; int stage; GLuint gl; ShaderInfo si; struct Sh* next; int failed; char* src;
-  GLuint sp; GLint uloc; int sps; struct WJob* sj; u32 clen; u64 qh; float lu[4]; int lu_ok; u64 skey; int xfb; } Sh;   /* sp: this shader's own separable program */
+  GLuint sp; GLint uloc; int sps; struct WJob* sj; u32 clen; u64 qh; float lu[4]; int lu_ok; u64 skey; int xfb; int hud; } Sh;   /* sp: this shader's own separable program */
 static Sh* shh[1024];
 /* per-address cache. shader_hash walks the whole program (~50us per stage per draw on big shaders),
    within a submit a quick hash of the same range is enough */
@@ -3051,6 +3051,11 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
     fs=&nullfs; }
   if(!vs || !fs){ st_noshader++; trace_note("DRAW SKIPPED: no shader\n"); return; }
   if(vs->failed || fs->failed){ st_shfail++; trace_note("DRAW SKIPPED: failed shader vs=%016llx(%d) fs=%016llx(%d)\n",(unsigned long long)vs->hash,vs->failed,(unsigned long long)fs->hash,fs->failed); return; }
+  { extern volatile int g_hud_hide; extern int swr_hud_code(const u8*,u32);   /* photo mode / [Graphics] hud=0 (photo.c): no HUD draws */
+    if(g_hud_hide && (r[0x850]&1)){ if(!fs->hud){ u8* c=malloc(0x10000); if(c){ gmem_read(code+r[0x801+5*0x10],c,0x10000); fs->hud= swr_hud_code(c,0x10000)? 2 : 1; free(c); } }
+      if(fs->hud==2){ extern int swr_hud_copy(const u32*,const u32*); int cp=0; u64 tb=((u64)r[0x55D]<<32)|r[0x55E];
+        for(int i=0;i<fs->si.ntex && i<8 && !cp && tb;i++){ u32 tic[8]; gmem_read(tb+(sh_tex_handle(4,r[0x982],&fs->si.tex[i])&0xFFFFF)*32ull,tic,32); cp=swr_hud_copy(r,tic); }
+        if(!cp) return; } } }
   Prog* p=NULL; GLuint vpp=0, atp=0; GLint vpl=-1, atl=-1;
   /* draws into tables (3D/array RTs, or <= 64x64) usually happen once at level load. if we skip them while the
      shader compiles the table stays empty forever, so wait for the compile here (one hitch) */

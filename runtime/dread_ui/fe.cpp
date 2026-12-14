@@ -760,6 +760,7 @@ static void page_graphics() {
 static void page_gameplay() {
     page_title("GAMEPLAY", "Frame rate, cinematics and loading.");
     section("FRAME RATE"); draw_opt("fps_limit"); draw_opt("forced_vsync"); draw_opt("show_fps");
+    section("PHOTO MODE AND HUD"); draw_opt("photo_mode"); draw_opt("hud");
     section("CUTSCENES AND LOADING"); draw_opt("cutscenes_60fps"); draw_opt("loading_60fps");
 #ifndef SWR_NO_SKIPCUT
     draw_opt("skip_cutscenes");
@@ -980,16 +981,23 @@ static bool kb_reserved(int vk) { return vk == 27 || vk == 9 || (vk >= 0x70 && v
 // freeze_key (#129, main.c, backend_win32.c / backend_x11.c): capture row 24; empty = 19 (Pause), 0 = none
 static const int KB_FREEZE = 24;
 static int freeze_key() { std::string v = get("freeze_key"); return v.empty() ? 19 : atoi(v.c_str()); }
+// photo_key (photo.c): capture row 25; empty = 120 (F9), 0 = none. F9 may be picked although F keys are otherwise kept
+static const int KB_PHOTO = 25;
+static int photo_key() { std::string v = get("photo_key"); return v.empty() ? 120 : atoi(v.c_str()); }
+static bool kb_reserved_now(int vk) { return kb_reserved(vk) && !(g_kb_capture == KB_PHOTO && vk == 0x78); }
 static void kb_assign(int vk) {
     if (g_kb_capture == KB_FREEZE && vk < 8) { flash("Freeze game needs a key, not a mouse button"); return; }
+    if (g_kb_capture == KB_PHOTO && vk < 8) { flash("Photo mode needs a key, not a mouse button"); return; }
     int k[24][2]; kb_parse(get("keyboard_map"), k); std::string moved;
     for (int i = 0; i < 24; i++) for (int j = 0; j < 2; j++) if (i != g_kb_capture && k[i][j] == vk) {   // a key does one thing
         k[i][j] = 0; if (j == 0) { k[i][0] = k[i][1]; k[i][1] = 0; } moved = KB_ACTIONS[i]; }
     if (g_kb_capture != KB_FREEZE && vk == freeze_key()) { set("freeze_key", "0"); moved = "Freeze game"; }
+    if (g_kb_capture != KB_PHOTO && vk == photo_key()) { set("photo_key", "0"); moved = "Photo mode"; }
     if (g_kb_capture == KB_FREEZE) set("freeze_key", std::to_string(vk));
+    else if (g_kb_capture == KB_PHOTO) set("photo_key", std::to_string(vk));
     else { k[g_kb_capture][0] = vk; k[g_kb_capture][1] = 0; }
     std::string v = kb_string(k); set("keyboard_map", v == KB_DEFAULT ? "" : v);
-    const char* what = g_kb_capture == KB_FREEZE ? "Freeze game" : KB_ACTIONS[g_kb_capture];
+    const char* what = g_kb_capture == KB_FREEZE ? "Freeze game" : g_kb_capture == KB_PHOTO ? "Photo mode" : KB_ACTIONS[g_kb_capture];
     flash(moved.empty() ? fmt("%s = %s", T(what), key_name(vk).c_str())
                         : fmt(T("%s = %s (taken from %s)"), T(what), key_name(vk).c_str(), T(moved.c_str())));
     g_kb_capture = -1;
@@ -1104,7 +1112,7 @@ static void page_controls() {
     help_text("With buttons changed here the game's button icons show your buttons (the same drawing as Draw the button icons live).");
     section("MENUS");
     draw_opt("menu_shortcut");
-    draw_opt("freeze_button");
+    draw_opt("freeze_button"); draw_opt("photo_button");
     { bool en = get("launcher_nav") != "0"; if (row_bool("##nav", "Navigate menus with a controller", &en)) { set("launcher_nav", en ? "1" : "0"); g_nav.enabled = en; } }
     bool gl = game_layout();
     { bool v = gl; if (row_bool("##ngl", "Menus use the game's buttons", &v)) { set("menu_game_layout", v ? "1" : "0"); gl = v; if (!v) nav_restore(); } }
@@ -1133,6 +1141,11 @@ static void page_controls() {
         if (row_button("##kbfz", fmt("%s:  %s", T("Freeze game"), keys.c_str()).c_str(), g_kb_capture == KB_FREEZE ? "CANCEL" : "SET"))
             g_kb_capture = g_kb_capture == KB_FREEZE ? -1 : KB_FREEZE;
         if (fk && row_button("##kbfz0", "Freeze game without a key", "CLEAR")) set("freeze_key", "0"); }
+      { int pk = photo_key();   // photo mode (photo.c), with Photo mode shortcut on (Gameplay)
+        std::string keys = g_kb_capture == KB_PHOTO ? std::string(T("press a key...")) : pk ? key_name(pk) : std::string(T("no key"));
+        if (row_button("##kbph", fmt("%s:  %s", T("Photo mode"), keys.c_str()).c_str(), g_kb_capture == KB_PHOTO ? "CANCEL" : "SET"))
+            g_kb_capture = g_kb_capture == KB_PHOTO ? -1 : KB_PHOTO;
+        if (pk && row_button("##kbph0", "Photo mode without a key", "CLEAR")) set("photo_key", "0"); }
       if (row_button("##kbr", "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)", "RESET")) { set("keyboard_map", ""); g_kb_capture = -1; flash("Keyboard reset to the default keys"); } }
     draw_opt("mouse_aim"); if (getb("mouse_aim")) { draw_opt("mouse_aim_toggle"); draw_opt("mouse_sensitivity"); }
 
@@ -2072,7 +2085,7 @@ extern "C" int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l
     if (g_kb_capture >= 0 && (m == WM_KEYDOWN || m == WM_SYSKEYDOWN) && !(l & (1LL << 30))) {   // Controls > Keyboard: SET waits for a key
         int vk = (int)w;
         if (vk == VK_ESCAPE) { g_kb_capture = -1; flash("Not changed"); }
-        else if (kb_reserved(vk)) flash(fmt(T("%s is reserved: pick another key"), key_name(vk).c_str()));
+        else if (kb_reserved_now(vk)) flash(fmt(T("%s is reserved: pick another key"), key_name(vk).c_str()));
         else if (vk > 0 && vk < 256) kb_assign(vk);
         *result = 0; return 1;
     }
@@ -2220,7 +2233,7 @@ static void x_events() {
                 int vk = x11_vk(XLookupKeysym(&e.xkey, 0));
                 if (vk == 27) { g_kb_capture = -1; flash("Not changed"); }
                 else if (!vk) flash("This key can't be used: pick another key");
-                else if (kb_reserved(vk)) flash(fmt(T("%s is reserved: pick another key"), key_name(vk).c_str()));
+                else if (kb_reserved_now(vk)) flash(fmt(T("%s is reserved: pick another key"), key_name(vk).c_str()));
                 else kb_assign(vk);
                 break; }
             io.AddKeyEvent(ImGuiMod_Ctrl, (st & ControlMask) != 0); io.AddKeyEvent(ImGuiMod_Shift, (st & ShiftMask) != 0); io.AddKeyEvent(ImGuiMod_Alt, (st & Mod1Mask) != 0);
