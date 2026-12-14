@@ -2,6 +2,20 @@
 
 Full notes for each version are on the [releases page](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases).
 
+## Unreleased
+
+Requests from [#129]. Installs rebuild their game code once.
+
+- **Freeze game**: the Pause key stops the game where it is, sound included, with no pause menu; press it again to go
+  on. Another key: Play screen, Controls > Keyboard. A controller button can do it too (Controls > Freeze game button:
+  Home, - and + together, or L3 + R3), and the in-game menu has FREEZE under Gameplay.
+- **One-hit kills** (Cheats): any hit from Samus (beam, missile, melee counter) defeats an ordinary enemy. Bosses and
+  E.M.M.I. keep the game's normal damage, so their fights and the E.M.M.I. Omega sequences play as usual.
+- **Free camera without zoom limits**: ZR flies the camera forward, also past Samus and through the play plane, and ZL
+  back, as far as you like.
+- **Menu button prompts with Confirm / Back swapped**: the game's prompts (for example in Samus Files) now show A and B
+  the way the swapped menus use them.
+
 ## 0.7.0 (2026-12-13)
 
 ### Menus and controls

@@ -16,7 +16,7 @@ msgstr "中国語（繁体字）"
 msgid "Confirm"
 msgstr "決定"
 
-#: ui.cpp:218 fe.cpp:1629
+#: ui.cpp:218 fe.cpp:1642
 msgid "Back"
 msgstr "戻る"
 
@@ -136,7 +136,7 @@ msgstr "TVモード"
 msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
 msgstr "TVモード：ゲームを1600×900で描画します。携帯モード：1280×720。"
 
-#: ui.cpp:897 fe.cpp:1130 ov.cpp:617
+#: ui.cpp:897 fe.cpp:1143 ov.cpp:620
 msgid "Fullscreen"
 msgstr "フルスクリーン"
 
@@ -204,7 +204,7 @@ msgstr "レンダラー"
 msgid "Vulkan output"
 msgstr "Vulkan出力"
 
-#: ui.cpp:922 fe.cpp:630 fe.cpp:1994
+#: ui.cpp:922 fe.cpp:630 fe.cpp:2007
 msgid "Native Vulkan"
 msgstr "ネイティブVulkan"
 
@@ -832,11 +832,11 @@ msgstr "CPUプロファイラー（10秒ごとに profile.txt）"
 msgid "In-game menu button"
 msgstr "ゲーム内メニューのボタン"
 
-#: ui.cpp:1028
+#: ui.cpp:1028 ui.cpp:1030
 msgid "Home / Guide / PS"
 msgstr "Home / Guide / PS"
 
-#: ui.cpp:1028
+#: ui.cpp:1028 ui.cpp:1030
 msgid "- and + together"
 msgstr "- と + を同時に"
 
@@ -849,26 +849,42 @@ msgid "F1 on the keyboard always opens the menu."
 msgstr "キーボードのF1でいつでもメニューが開きます。"
 
 #: ui.cpp:1030
+msgid "Freeze game button"
+msgstr "ゲーム停止ボタン"
+
+#: ui.cpp:1030 fe.cpp:1114
+msgid "None"
+msgstr "なし"
+
+#: ui.cpp:1030
+msgid "L3 + R3 together"
+msgstr "L3 + R3 を同時に"
+
+#: ui.cpp:1031
+msgid "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins."
+msgstr "ポーズメニューを出さずにその場でゲームを止めます（音も止まります）。同じボタンで再開します。キーボードでは Pause（キーボードとマウス）。ゲーム内メニューのボタンと同じ場合はメニューが優先されます。"
+
+#: ui.cpp:1032
 msgid "Start the game directly (skip the Play screen)"
 msgstr "ゲームを直接起動（プレイ画面をスキップ）"
 
-#: ui.cpp:1030
+#: ui.cpp:1032
 msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
 msgstr "起動時にShiftを押したままにするか、ゲーム内メニュー（ゲームプレイ > 起動）でオフにすると、プレイ画面がまた表示されます。"
 
-#: ui.cpp:1031
+#: ui.cpp:1033
 msgid "Start in the newest save"
 msgstr "最新のセーブデータから始める"
 
-#: ui.cpp:1031
+#: ui.cpp:1033
 msgid "The game starts in the file you saved last, without the title or a menu."
 msgstr "タイトルやメニューを通らず、最後にセーブしたファイルからゲームを始めます。"
 
-#: ui.cpp:1039
+#: ui.cpp:1041
 msgid "fan translation"
 msgstr "ファン翻訳"
 
-#: fe.cpp:72 fe.cpp:1524
+#: fe.cpp:72 fe.cpp:1537
 msgid "SETUP"
 msgstr "セットアップ"
 
@@ -892,7 +908,7 @@ msgstr "ゲームプレイ"
 msgid "AUDIO"
 msgstr "サウンド"
 
-#: fe.cpp:72 fe.cpp:1002 fe.cpp:1013
+#: fe.cpp:72 fe.cpp:1009 fe.cpp:1020
 msgid "CONTROLS"
 msgstr "操作"
 
@@ -904,11 +920,11 @@ msgstr "MOD"
 msgid "CHEATS"
 msgstr "チート"
 
-#: fe.cpp:72 fe.cpp:1484
+#: fe.cpp:72 fe.cpp:1497
 msgid "ADVANCED"
 msgstr "詳細設定"
 
-#: fe.cpp:72 fe.cpp:1528
+#: fe.cpp:72 fe.cpp:1541
 msgid "CREDITS"
 msgstr "クレジット"
 
@@ -928,7 +944,7 @@ msgstr "プリセット"
 msgid "Presets set the picture height (4K = 2160 lines). SCREEN = your screen's height, %s. Above your screen it is averaged down (smoother edges, no shimmer)."
 msgstr "プリセットは画面の高さを設定します（4K = 2160ライン）。「画面に合わせる」= お使いの画面の高さ、%s。画面を超える分は平均して縮小されます（輪郭がなめらかになり、ちらつきません）。"
 
-#: fe.cpp:281 fe.cpp:1004 fe.cpp:1015
+#: fe.cpp:281 fe.cpp:1011 fe.cpp:1022
 msgid "CONTROLLER"
 msgstr "コントローラー"
 
@@ -1092,7 +1108,7 @@ msgstr "%s   ·   経過 %d:%02d%s"
 msgid "Try again (continues where it stopped)"
 msgstr "やり直す（中断したところから）"
 
-#: fe.cpp:428 fe.cpp:1296 fe.cpp:1368
+#: fe.cpp:428 fe.cpp:1309 fe.cpp:1381
 msgid "RETRY"
 msgstr "やり直す"
 
@@ -1100,7 +1116,7 @@ msgstr "やり直す"
 msgid "Choose other game files"
 msgstr "ほかのゲームファイルを選ぶ"
 
-#: fe.cpp:429 fe.cpp:1179 fe.cpp:1292
+#: fe.cpp:429 fe.cpp:1192 fe.cpp:1305
 msgid "BACK"
 msgstr "戻る"
 
@@ -1116,7 +1132,7 @@ msgstr "開く"
 msgid "The game code was rebuilt for this version"
 msgstr "このバージョン用にゲームコードを作り直しました"
 
-#: fe.cpp:436 fe.cpp:579 ov.cpp:581
+#: fe.cpp:436 fe.cpp:579 ov.cpp:584
 msgid "RESTART"
 msgstr "再起動"
 
@@ -1128,7 +1144,7 @@ msgstr "続ける"
 msgid "Stop setup (you can continue it later)"
 msgstr "セットアップを中止（あとで続けられます）"
 
-#: fe.cpp:439 fe.cpp:1087 fe.cpp:1120
+#: fe.cpp:439 fe.cpp:1094 fe.cpp:1128
 msgid "CANCEL"
 msgstr "キャンセル"
 
@@ -1164,7 +1180,7 @@ msgstr "修復"
 msgid "Get the faster game compiler (Clang, %lld MB): the game code is then rebuilt with it, ~6%% faster in heavy scenes"
 msgstr "より速いゲーム用コンパイラー（Clang、%lld MB）を入手：ゲームコードをこれで作り直し、重い場面で約6%%速くなります"
 
-#: fe.cpp:567 fe.cpp:747 fe.cpp:1053
+#: fe.cpp:567 fe.cpp:747 fe.cpp:1060
 msgid "GET"
 msgstr "入手"
 
@@ -1172,7 +1188,7 @@ msgstr "入手"
 msgid "Version %s is available (you have %s)"
 msgstr "バージョン%sが公開されています（現在は%s）"
 
-#: fe.cpp:570 fe.cpp:1147 fe.cpp:1195
+#: fe.cpp:570 fe.cpp:1160 fe.cpp:1208
 msgid "UPDATE"
 msgstr "アップデート"
 
@@ -1204,7 +1220,7 @@ msgstr "バージョン%sをインストールしました。ゲームコード�
 msgid "Checking..."
 msgstr "確認中..."
 
-#: fe.cpp:587 fe.cpp:588 fe.cpp:1209
+#: fe.cpp:587 fe.cpp:588 fe.cpp:1222
 msgid "Version"
 msgstr "バージョン"
 
@@ -1248,7 +1264,7 @@ msgstr "変更  ▸"
 msgid "BEST SETTINGS FOR THIS PC"
 msgstr "このPCに最適な設定"
 
-#: fe.cpp:649 fe.cpp:1488
+#: fe.cpp:649 fe.cpp:1501
 msgid "Detected"
 msgstr "検出結果"
 
@@ -1312,7 +1328,7 @@ msgstr "セーブデータのフォルダーを開く"
 msgid "Add Metroid Dread to Steam as a non-Steam game"
 msgstr "『メトロイド ドレッド』を非Steamゲームとして Steam に追加"
 
-#: fe.cpp:662 fe.cpp:875 fe.cpp:1444
+#: fe.cpp:662 fe.cpp:875 fe.cpp:1457
 msgid "ADD"
 msgstr "追加"
 
@@ -1332,7 +1348,7 @@ msgstr "アップデート"
 msgid "Check for a new version now"
 msgstr "今すぐ新しいバージョンを確認"
 
-#: fe.cpp:671 fe.cpp:1198
+#: fe.cpp:671 fe.cpp:1211
 msgid "CHECK"
 msgstr "確認"
 
@@ -1360,7 +1376,7 @@ msgstr "問題"
 msgid "Report a problem: pack the logs and open the bug report page"
 msgstr "問題を報告：ログをまとめて不具合報告のページを開く"
 
-#: fe.cpp:678 fe.cpp:1222
+#: fe.cpp:678 fe.cpp:1235
 msgid "REPORT"
 msgstr "報告"
 
@@ -1420,7 +1436,7 @@ msgstr "ダウンロードした .zip を追加"
 msgid "Choose the translation (.zip)"
 msgstr "翻訳（.zip）を選んでください"
 
-#: fe.cpp:713 fe.cpp:1446
+#: fe.cpp:713 fe.cpp:1459
 msgid "Zip archive"
 msgstr "Zipアーカイブ"
 
@@ -1540,11 +1556,11 @@ msgstr "そのフォルダーにはチートの .txt ファイルがありませ
 msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
 msgstr "内蔵チートはこのPC版のために作られています。バージョン2.1.0用のAtmosphereのチートファイル（.txt）は、値（エネルギー、ミサイル、アイテム）を変えるものなら使えます。ゲームのコードを書き換えるものは、内蔵チートのどれかに当たる場合を除いてここでは効きません。変更はゲーム起動時に反映され、プレイ中はゲーム内メニュー（F1）で切り替えられます。"
 
-#: fe.cpp:859 ov.cpp:606
+#: fe.cpp:859 ov.cpp:609
 msgid "DAMAGE"
 msgstr "ダメージ"
 
-#: fe.cpp:860 ov.cpp:609
+#: fe.cpp:860 ov.cpp:612
 msgid "BUILT-IN"
 msgstr "内蔵"
 
@@ -1560,7 +1576,7 @@ msgstr "チートファイル"
 msgid "None yet: add a file or folder below."
 msgstr "まだありません：下からファイルかフォルダーを追加してください。"
 
-#: fe.cpp:870 ov.cpp:611
+#: fe.cpp:870 ov.cpp:614
 msgid "PATCHES GAME CODE: NO EFFECT"
 msgstr "ゲームコードを書き換える：効果なし"
 
@@ -1624,11 +1640,11 @@ msgstr "チートのフォルダーを開く"
 msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
 msgstr "チートファイルはAtmosphereの形式です：[名前] の行のあとにコードが続きます。別のバージョンのビルドIDが名前のファイルは読み飛ばします（このバージョンは %s）。フォルダーを選ぶと、AtmosphereやYuzuのチートフォルダーも含めて .txt ファイルを探します。"
 
-#: fe.cpp:890 ov.cpp:593
+#: fe.cpp:890 ov.cpp:596
 msgid "SOUND"
 msgstr "サウンド"
 
-#: fe.cpp:891 ov.cpp:594
+#: fe.cpp:891 ov.cpp:597
 msgid "MIX"
 msgstr "ミックス"
 
@@ -1744,7 +1760,7 @@ msgstr "OPTIONS"
 msgid "Create"
 msgstr "クリエイト"
 
-#: fe.cpp:932 fe.cpp:1665 fe.cpp:2059
+#: fe.cpp:932 fe.cpp:1678 fe.cpp:2072
 msgid "Not changed"
 msgstr "変更なし"
 
@@ -1756,7 +1772,7 @@ msgstr "%s = %s（%s は %s に移動）"
 msgid "%s = %s (%s has no button now)"
 msgstr "%s = %s（%s はボタンなしになりました）"
 
-#: fe.cpp:960 fe.cpp:1131
+#: fe.cpp:960 fe.cpp:1144
 msgid "Left mouse button"
 msgstr "マウスの左ボタン"
 
@@ -1764,7 +1780,7 @@ msgstr "マウスの左ボタン"
 msgid "Right mouse button"
 msgstr "マウスの右ボタン"
 
-#: fe.cpp:960 fe.cpp:1131
+#: fe.cpp:960 fe.cpp:1144
 msgid "Middle mouse button"
 msgstr "マウスの中ボタン"
 
@@ -1776,7 +1792,7 @@ msgstr "マウスボタン4（戻る）"
 msgid "Mouse button 5 (forward)"
 msgstr "マウスボタン5（進む）"
 
-#: fe.cpp:967 fe.cpp:1643 fe.cpp:1726
+#: fe.cpp:967 fe.cpp:1656 fe.cpp:1739
 msgid "Space"
 msgstr "スペース"
 
@@ -1804,7 +1820,7 @@ msgstr "↑キー"
 msgid "Down arrow"
 msgstr "↓キー"
 
-#: fe.cpp:969 fe.cpp:1643 fe.cpp:1726
+#: fe.cpp:969 fe.cpp:1656 fe.cpp:1739
 msgid "Shift"
 msgstr "Shift"
 
@@ -1812,1039 +1828,1059 @@ msgstr "Shift"
 msgid "Key %d"
 msgstr "キー%d"
 
-#: fe.cpp:987
+#: fe.cpp:984
+msgid "Freeze game needs a key, not a mouse button"
+msgstr "ゲーム停止にはマウスボタンではなくキーが必要です"
+
+#: fe.cpp:988 fe.cpp:992 fe.cpp:1133
+msgid "Freeze game"
+msgstr "ゲーム停止"
+
+#: fe.cpp:994
 msgid "%s = %s (taken from %s)"
 msgstr "%s = %s（%s から移動）"
 
-#: fe.cpp:1002
+#: fe.cpp:1009
 msgid "Pair Bluetooth controllers in Windows Settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and Xbox controllers over USB or Bluetooth."
 msgstr "BluetoothのコントローラーはWindowsの設定で先にペアリングしてください。SDL2を使うと、USBまたはBluetoothで接続した Switch Pro、Joy-Con、DualShock 4、DualSense、8BitDo、Xbox のコントローラーに対応します。"
 
-#: fe.cpp:1007
+#: fe.cpp:1014
 msgid "Installed next to the game"
 msgstr "ゲームのフォルダーにあります"
 
-#: fe.cpp:1007
+#: fe.cpp:1014
 msgid "Not installed: only Xbox (XInput) controllers work"
 msgstr "未インストール：Xbox（XInput）コントローラーのみ使えます"
 
-#: fe.cpp:1008
+#: fe.cpp:1015
 msgid "Use another SDL2.dll"
 msgstr "別のSDL2.dllを使う"
 
-#: fe.cpp:1009
+#: fe.cpp:1016
 msgid "Choose SDL2.dll"
 msgstr "SDL2.dll を選んでください"
 
-#: fe.cpp:1010
+#: fe.cpp:1017
 msgid "SDL2.dll installed: restart the launcher to use it"
 msgstr "SDL2.dll をインストールしました：ランチャーを再起動すると使えます"
 
-#: fe.cpp:1010
+#: fe.cpp:1017
 msgid "Copy failed"
 msgstr "コピーできませんでした"
 
-#: fe.cpp:1013
+#: fe.cpp:1020
 msgid "Pair Bluetooth controllers in your desktop's settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox and Steam Deck controls over USB or Bluetooth."
 msgstr "BluetoothのコントローラーはデスクトップのOSの設定で先にペアリングしてください。SDL2を使うと、USBまたはBluetoothで接続した Switch Pro、Joy-Con、DualShock 4、DualSense、8BitDo、Xbox のコントローラーと Steam Deck の操作に対応します。"
 
-#: fe.cpp:1016
+#: fe.cpp:1023
 msgid "Found on this system"
 msgstr "このシステムにあります"
 
-#: fe.cpp:1016
+#: fe.cpp:1023
 msgid "Not found: install SDL2 (libSDL2-2.0.so.0) for controllers"
 msgstr "見つかりません：コントローラーを使うにはSDL2（libSDL2-2.0.so.0）をインストールしてください"
 
-#: fe.cpp:1018
+#: fe.cpp:1025
 msgid "PLAYER 1"
 msgstr "プレイヤー1"
 
-#: fe.cpp:1021
+#: fe.cpp:1028
 msgid "Any connected controller"
 msgstr "接続されている任意のコントローラー"
 
-#: fe.cpp:1021 fe.cpp:1024
+#: fe.cpp:1028 fe.cpp:1031
 msgid "SELECTED"
 msgstr "選択中"
 
-#: fe.cpp:1021 fe.cpp:1024
+#: fe.cpp:1028 fe.cpp:1031
 msgid "USE"
 msgstr "使う"
 
-#: fe.cpp:1026
+#: fe.cpp:1033
 msgid "Connected"
 msgstr "接続中"
 
-#: fe.cpp:1026
+#: fe.cpp:1033
 msgid "No controller found. Connect or pair one."
 msgstr "コントローラーが見つかりません。接続するか、ペアリングしてください。"
 
-#: fe.cpp:1028
+#: fe.cpp:1035
 msgid "LIVE TEST"
 msgstr "入力テスト"
 
-#: fe.cpp:1035
+#: fe.cpp:1042
 msgid "R stick"
 msgstr "右スティック"
 
-#: fe.cpp:1035
+#: fe.cpp:1042
 msgid "L stick"
 msgstr "左スティック"
 
-#: fe.cpp:1043
+#: fe.cpp:1050
 msgid "HOME / GUIDE pressed"
 msgstr "HOME / GUIDE が押されました"
 
-#: fe.cpp:1045
+#: fe.cpp:1052
 msgid "BUTTON ICONS"
 msgstr "ボタンアイコン"
 
-#: fe.cpp:1052
+#: fe.cpp:1059
 msgid "%s icons"
 msgstr "%sアイコン"
 
-#: fe.cpp:1052
+#: fe.cpp:1059
 msgid "Installed  (by %s)"
 msgstr "インストール済み（作者：%s）"
 
-#: fe.cpp:1053
+#: fe.cpp:1060
 msgid "%s icons: not installed  (by %s, from GameBanana)"
 msgstr "%sアイコン：未インストール（作者：%s、GameBananaから）"
 
-#: fe.cpp:1054 fe_store.cpp:421
+#: fe.cpp:1061 fe_store.cpp:421
 msgid "Downloading..."
 msgstr "ダウンロード中..."
 
-#: fe.cpp:1055
+#: fe.cpp:1062
 msgid "%s icons installed"
 msgstr "%sアイコンをインストールしました"
 
-#: fe.cpp:1058
+#: fe.cpp:1065
 msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
 msgstr "アイコンパックは gamebanana.com のコミュニティMODで、「入手」を押したときだけダウンロードします。次回のゲーム起動から有効です。"
 
-#: fe.cpp:1059 ov.cpp:596
+#: fe.cpp:1066 ov.cpp:599
 msgid "STICKS"
 msgstr "スティック"
 
-#: fe.cpp:1061 ov.cpp:597
+#: fe.cpp:1068 ov.cpp:600
 msgid "RUMBLE"
 msgstr "振動"
 
-#: fe.cpp:1064 fe.cpp:1066
+#: fe.cpp:1071 fe.cpp:1073
 msgid "Test rumble"
 msgstr "振動テスト"
 
-#: fe.cpp:1064 fe.cpp:1066
+#: fe.cpp:1071 fe.cpp:1073
 msgid "PULSE"
 msgstr "振動"
 
-#: fe.cpp:1068 ov.cpp:598
+#: fe.cpp:1075 ov.cpp:601
 msgid "HOLD TO TOGGLE"
 msgstr "押すたびに切り替え"
 
-#: fe.cpp:1070
+#: fe.cpp:1077
 msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
 msgstr "オン：1回押すとボタンが押されたままになり、もう1回で離します。メニュー（ゲームのポーズメニュー、マップ、ダイアログ、またはゲーム内メニュー）を開くと離されます。"
 
-#: fe.cpp:1071 ov.cpp:600
+#: fe.cpp:1078 ov.cpp:603
 msgid "AUTO-REPEAT"
 msgstr "連打"
 
-#: fe.cpp:1074
+#: fe.cpp:1081
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open (the game's pause menu, map or a dialog, or the in-game menu)."
 msgstr "オン：押している間ボタンが何度も押され、すばやい連打を求められる場面で役立ちます。メニュー（ゲームのポーズメニュー、マップ、ダイアログ、またはゲーム内メニュー）を開いている間は止まります。"
 
-#: fe.cpp:1075
+#: fe.cpp:1082
 msgid "GAME BUTTONS"
 msgstr "ゲームのボタン"
 
-#: fe.cpp:1076
+#: fe.cpp:1083
 msgid "Press SET, then the controller button that should do that action. A button does one thing: the action it did moves to the button the changed action leaves. Esc cancels. Applies in the game right away; the keyboard and the sticks are unchanged."
 msgstr "「設定」を押してから、その操作をさせたいコントローラーのボタンを押してください。1つのボタンは1つの操作だけです：そのボタンが持っていた操作は、変更した操作の空いたボタンに移ります。Escで取り消せます。ゲームにすぐ反映され、キーボードとスティックは変わりません。"
 
-#: fe.cpp:1084 fe.cpp:1119
+#: fe.cpp:1091 fe.cpp:1127
 msgid " or "
 msgstr " または"
 
-#: fe.cpp:1085
+#: fe.cpp:1092
 msgid "press a controller button..."
 msgstr "コントローラーのボタンを押してください..."
 
-#: fe.cpp:1086
+#: fe.cpp:1093
 msgid "no button"
 msgstr "ボタンなし"
 
-#: fe.cpp:1087 fe.cpp:1120
+#: fe.cpp:1094 fe.cpp:1128 fe.cpp:1133
 msgid "SET"
 msgstr "設定"
 
-#: fe.cpp:1092
+#: fe.cpp:1099
 msgid "Default buttons"
 msgstr "初期設定のボタン"
 
-#: fe.cpp:1092 fe.cpp:1112 fe.cpp:1123
+#: fe.cpp:1099 fe.cpp:1120 fe.cpp:1136
 msgid "RESET"
 msgstr "リセット"
 
-#: fe.cpp:1092
+#: fe.cpp:1099
 msgid "Controller buttons reset to the defaults"
 msgstr "コントローラーのボタンを初期設定に戻しました"
 
-#: fe.cpp:1093
+#: fe.cpp:1100
 msgid "Match Xbox face letters (A bottom, B right)"
 msgstr "Xboxの文字の配置に合わせる（Aが下、Bが右）"
 
-#: fe.cpp:1093 fe.cpp:1491
+#: fe.cpp:1100 fe.cpp:1504
 msgid "APPLY"
 msgstr "適用"
 
-#: fe.cpp:1097
+#: fe.cpp:1104
 msgid "With buttons changed here the game's button icons show your buttons (the same drawing as Draw the button icons live)."
 msgstr "ここでボタンを変えると、ゲームのボタンアイコンに変更後のボタンが表示されます（「ボタンアイコンをその場で描く」と同じ描き方です）。"
 
-#: fe.cpp:1098
+#: fe.cpp:1105
 msgid "MENUS"
 msgstr "メニュー"
 
-#: fe.cpp:1100
+#: fe.cpp:1108
 msgid "Navigate menus with a controller"
 msgstr "コントローラーでメニューを操作"
 
-#: fe.cpp:1102
+#: fe.cpp:1110
 msgid "Menus use the game's buttons"
 msgstr "メニューでゲームのボタンを使う"
 
-#: fe.cpp:1103
+#: fe.cpp:1111
 msgid "Confirm and Back are the buttons that confirm and go back in the game's menus (Game buttons and Confirm / back in menus above), and the prompts show the game's button icons (Button icons)."
 msgstr "決定と戻るは、ゲームのメニューで決定・戻るに使うボタンになり（上の「ゲームのボタン」と「メニューの決定 / 戻る」）、案内にはゲームのボタンアイコン（ボタンアイコン）が表示されます。"
 
-#: fe.cpp:1104
+#: fe.cpp:1112
 msgid "Positions"
 msgstr "位置"
 
-#: fe.cpp:1105
+#: fe.cpp:1113
 msgid "Button prompts"
 msgstr "ボタン案内"
 
-#: fe.cpp:1106
-msgid "None"
-msgstr "なし"
-
-#: fe.cpp:1111
+#: fe.cpp:1119
 msgid "Two actions share a button: pick a different one (not saved until each action has its own)"
 msgstr "2つの操作が同じボタンになっています：別のボタンを選んでください（すべての操作が別々のボタンになるまで保存されません）"
 
-#: fe.cpp:1112
+#: fe.cpp:1120
 msgid "Reset menu buttons"
 msgstr "メニューのボタンをリセット"
 
-#: fe.cpp:1112
+#: fe.cpp:1120
 msgid "Menu buttons reset"
 msgstr "メニューのボタンをリセットしました"
 
-#: fe.cpp:1113
+#: fe.cpp:1121
 msgid "Locked out? Hold + and - together for 3 seconds on any screen, or use the keyboard (arrows, Enter, Esc) or the mouse."
 msgstr "操作できなくなったら：どの画面でも + と - を同時に3秒押すか、キーボード（矢印キー、Enter、Esc）かマウスを使ってください。"
 
-#: fe.cpp:1114
+#: fe.cpp:1122
 msgid "KEYBOARD AND MOUSE"
 msgstr "キーボードとマウス"
 
-#: fe.cpp:1115
+#: fe.cpp:1123
 msgid "Press SET, then a key or a mouse button. A key does one thing: giving it to another action takes it from the old one. Esc cancels. Esc, Tab and the F keys keep their jobs. A mouse button set here does that instead of its free-aim job below."
 msgstr "「設定」を押してから、キーかマウスボタンを押してください。1つのキーは1つの操作だけです：別の操作に割り当てると、前の操作からは外れます。Escで取り消せます。Esc、Tab、Fキーは本来の役割のままです。ここで設定したマウスボタンは、下のフリーエイム用の役割の代わりにその操作をします。"
 
-#: fe.cpp:1119
+#: fe.cpp:1127
 msgid "press a key or mouse button..."
 msgstr "キーかマウスボタンを押してください..."
 
-#: fe.cpp:1123
+#: fe.cpp:1132
+msgid "press a key..."
+msgstr "キーを押してください..."
+
+#: fe.cpp:1132
+msgid "no key"
+msgstr "キーなし"
+
+#: fe.cpp:1135
+msgid "Freeze game without a key"
+msgstr "キーなしでゲーム停止"
+
+#: fe.cpp:1135
+msgid "CLEAR"
+msgstr "クリア"
+
+#: fe.cpp:1136
 msgid "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)"
 msgstr "初期設定のキー（WASD、X/スペース、Z、C、V、Shift、F、矢印キー）"
 
-#: fe.cpp:1123
+#: fe.cpp:1136
 msgid "Keyboard reset to the default keys"
 msgstr "キーボードを初期設定のキーに戻しました"
 
-#: fe.cpp:1126 fe.cpp:1352 ov.cpp:617
+#: fe.cpp:1139 fe.cpp:1365 ov.cpp:620
 msgid "Screenshot"
 msgstr "スクリーンショット"
 
-#: fe.cpp:1126
+#: fe.cpp:1139
 msgid "F3 (F8 full resolution)"
 msgstr "F3（F8でフル解像度）"
 
-#: fe.cpp:1128 ov.cpp:617
+#: fe.cpp:1141 ov.cpp:620
 msgid "Record video"
 msgstr "動画を録画"
 
-#: fe.cpp:1130 ov.cpp:617
+#: fe.cpp:1143 ov.cpp:620
 msgid "F11 or Alt+Enter"
 msgstr "F11 または Alt+Enter"
 
-#: fe.cpp:1130
+#: fe.cpp:1143
 msgid "Fast forward"
 msgstr "早送り"
 
-#: fe.cpp:1130
+#: fe.cpp:1143
 msgid "Quit"
 msgstr "終了"
 
-#: fe.cpp:1131
+#: fe.cpp:1144
 msgid "Free aim (L)"
 msgstr "フリーエイム（L）"
 
-#: fe.cpp:1131
+#: fe.cpp:1144
 msgid "Hold right mouse button, move the mouse"
 msgstr "マウスの右ボタンを押したままマウスを動かす"
 
-#: fe.cpp:1131
+#: fe.cpp:1144
 msgid "Shoot (Y)"
 msgstr "射撃（Y）"
 
-#: fe.cpp:1131
+#: fe.cpp:1144
 msgid "Missiles (R)"
 msgstr "ミサイル（R）"
 
-#: fe.cpp:1147
+#: fe.cpp:1160
 msgid "%s: %s available (%s; installed %s)"
 msgstr "%s：%s があります（%s、インストール済み %s）"
 
-#: fe.cpp:1150
+#: fe.cpp:1163
 msgid "Installing %s..."
 msgstr "%s をインストール中..."
 
-#: fe.cpp:1151
+#: fe.cpp:1164
 msgid "Updated to %s"
 msgstr "%s にアップデートしました"
 
-#: fe.cpp:1154
+#: fe.cpp:1167
 msgid "Checking GitHub..."
 msgstr "GitHubを確認中..."
 
-#: fe.cpp:1155
+#: fe.cpp:1168
 msgid "%s is the newest (%s)"
 msgstr "%s が最新です（%s）"
 
-#: fe.cpp:1178
+#: fe.cpp:1191
 msgid "Back (B / Esc) returns to the mod list."
 msgstr "戻る（B / Esc）でMODの一覧に戻ります。"
 
-#: fe.cpp:1179 fe.cpp:1346
+#: fe.cpp:1192 fe.cpp:1359
 msgid "Back to the mod list"
 msgstr "MODの一覧に戻る"
 
-#: fe.cpp:1181
+#: fe.cpp:1194
 msgid "OPTIONS"
 msgstr "オプション"
 
-#: fe.cpp:1188
+#: fe.cpp:1201
 msgid "(empty)"
 msgstr "（空）"
 
-#: fe.cpp:1188
+#: fe.cpp:1201
 msgid "EDIT"
 msgstr "編集"
 
-#: fe.cpp:1192
+#: fe.cpp:1205
 msgid "Options apply the next time the game starts."
 msgstr "オプションは次回のゲーム起動から有効です。"
 
-#: fe.cpp:1198
+#: fe.cpp:1211
 msgid "Check for a new version"
 msgstr "新しいバージョンを確認"
 
-#: fe.cpp:1199
+#: fe.cpp:1212
 msgid "WHAT'S NEW"
 msgstr "新機能"
 
-#: fe.cpp:1202
+#: fe.cpp:1215
 msgid "What's New from GitHub"
 msgstr "GitHubの新機能"
 
-#: fe.cpp:1202
+#: fe.cpp:1215
 msgid "LOAD"
 msgstr "読み込む"
 
-#: fe.cpp:1203
+#: fe.cpp:1216
 msgid "Changelog"
 msgstr "変更履歴"
 
-#: fe.cpp:1203 fe.cpp:1366
+#: fe.cpp:1216 fe.cpp:1379
 msgid "Loading..."
 msgstr "読み込み中..."
 
-#: fe.cpp:1205
+#: fe.cpp:1218
 msgid "The full changelog on GitHub"
 msgstr "GitHubの変更履歴をすべて見る"
 
-#: fe.cpp:1207 fe.cpp:1354 ov.cpp:622
+#: fe.cpp:1220 fe.cpp:1367 ov.cpp:625
 msgid "ABOUT"
 msgstr "このソフトについて"
 
-#: fe.cpp:1208 fe_store.cpp:291
+#: fe.cpp:1221 fe_store.cpp:291
 msgid "Mod"
 msgstr "MOD"
 
-#: fe.cpp:1210
+#: fe.cpp:1223
 msgid "Created by"
 msgstr "作者"
 
-#: fe.cpp:1211
+#: fe.cpp:1224
 msgid "License"
 msgstr "ライセンス"
 
-#: fe.cpp:1211
+#: fe.cpp:1224
 msgid "Not stated"
 msgstr "記載なし"
 
-#: fe.cpp:1212
+#: fe.cpp:1225
 msgid "Folder"
 msgstr "フォルダー"
 
-#: fe.cpp:1215
+#: fe.cpp:1228
 msgid "The license's full text"
 msgstr "ライセンスの全文"
 
-#: fe.cpp:1217
+#: fe.cpp:1230
 msgid "Open the mod's folder"
 msgstr "MODのフォルダーを開く"
 
-#: fe.cpp:1218
+#: fe.cpp:1231
 msgid "FOUND A BUG?"
 msgstr "不具合を見つけたら"
 
-#: fe.cpp:1219
+#: fe.cpp:1232
 msgid "Packs this mod's logs with the game's into a zip you can send to its author."
 msgstr "このMODのログをゲームのログと一緒にzipにまとめます。作者に送ることができます。"
 
-#: fe.cpp:1220
+#: fe.cpp:1233
 msgid "Packs this mod's logs with the game's into a zip, shows it, and opens a new issue on the mod's GitHub page: describe what happened, then drag the zip into it."
 msgstr "このMODのログをゲームのログと一緒にzipにまとめて表示し、MODのGitHubページで新しいissueを開きます。何が起きたかを書いて、zipをドラッグしてください。"
 
-#: fe.cpp:1222
+#: fe.cpp:1235
 msgid "Report a bug in this mod"
 msgstr "このMODの不具合を報告"
 
-#: fe.cpp:1256
+#: fe.cpp:1269
 msgid "Not passed by GameBanana's virus scan: not installed"
 msgstr "GameBananaのウイルス検査を通過していません: インストールしません"
 
-#: fe.cpp:1258
+#: fe.cpp:1271
 msgid "Save files: never installed (they would replace your own saves)"
 msgstr "セーブデータ: インストールしません（あなたのセーブデータが置き換わるため）"
 
-#: fe.cpp:1259
+#: fe.cpp:1272
 msgid "A program for your PC, not a mod: see the mod's page"
 msgstr "MODではなくPC用のプログラムです: MODのページを見てください"
 
-#: fe.cpp:1260
+#: fe.cpp:1273
 msgid "Randovania files: open them in Randovania"
 msgstr "Randovaniaのファイル: Randovaniaで開いてください"
 
-#: fe.cpp:1261
+#: fe.cpp:1274
 msgid "A ReShade add-on: see the mod's page"
 msgstr "ReShadeのアドオンです: MODのページを見てください"
 
-#: fe.cpp:1262
+#: fe.cpp:1275
 msgid "An archive inside the archive: install it by hand (Mods > Add)"
 msgstr "アーカイブの中のアーカイブです: 手動でインストールしてください（MOD > 追加）"
 
-#: fe.cpp:1263
+#: fe.cpp:1276
 msgid "Not laid out as a mod (no RomFS): see the mod's page"
 msgstr "MODの形になっていません（RomFSなし）: MODのページを見てください"
 
-#: fe.cpp:1269
+#: fe.cpp:1282
 msgid "Search"
 msgstr "検索"
 
-#: fe.cpp:1277
+#: fe.cpp:1290
 msgid "Name, author or type"
 msgstr "名前、作者、種類"
 
-#: fe.cpp:1291 fe.cpp:1405
+#: fe.cpp:1304 fe.cpp:1418
 msgid "GET MODS"
 msgstr "MODを探す"
 
-#: fe.cpp:1291
+#: fe.cpp:1304
 msgid "Mods made by the Metroid Dread community, from gamebanana.com. Each mod belongs to its author: their name and the mod's GameBanana page are on every entry."
 msgstr "Metroid DreadのコミュニティがつくったMODです（gamebanana.com）。MODは作者のものです: どの項目にも作者名とGameBananaのページがあります。"
 
-#: fe.cpp:1292
+#: fe.cpp:1305
 msgid "Back to your mods"
 msgstr "自分のMODに戻る"
 
-#: fe.cpp:1293
+#: fe.cpp:1306
 msgid "Loading the mod list..."
 msgstr "MODの一覧を読み込んでいます..."
 
-#: fe.cpp:1295
+#: fe.cpp:1308
 msgid "The mod list could not be loaded: %s"
 msgstr "MODの一覧を読み込めませんでした: %s"
 
-#: fe.cpp:1296 fe.cpp:1368
+#: fe.cpp:1309 fe.cpp:1381
 msgid "Try again"
 msgstr "もう一度"
 
-#: fe.cpp:1301
+#: fe.cpp:1314
 msgid "All types"
 msgstr "すべての種類"
 
-#: fe.cpp:1302 fe.cpp:1361 fe_store.cpp:466
+#: fe.cpp:1315 fe.cpp:1374 fe_store.cpp:466
 msgid "Installed"
 msgstr "インストール済み"
 
-#: fe.cpp:1303
+#: fe.cpp:1316
 msgid "Show"
 msgstr "表示"
 
-#: fe.cpp:1304
+#: fe.cpp:1317
 msgid "Sort by"
 msgstr "並べ替え"
 
-#: fe.cpp:1304
+#: fe.cpp:1317
 msgid "Recently updated"
 msgstr "最近の更新"
 
-#: fe.cpp:1304
+#: fe.cpp:1317
 msgid "Most downloaded"
 msgstr "ダウンロード数"
 
-#: fe.cpp:1304
+#: fe.cpp:1317
 msgid "Most liked"
 msgstr "いいね数"
 
-#: fe.cpp:1304
+#: fe.cpp:1317
 msgid "Name"
 msgstr "名前"
 
-#: fe.cpp:1322
+#: fe.cpp:1335
 msgid "%d MODS"
 msgstr "%d 件のMOD"
 
-#: fe.cpp:1323 fe.cpp:1420
+#: fe.cpp:1336 fe.cpp:1433
 msgid "Mods"
 msgstr "MOD"
 
-#: fe.cpp:1323
+#: fe.cpp:1336
 msgid "GameBanana lists no mods for Metroid Dread."
 msgstr "GameBananaにMetroid DreadのMODはありません。"
 
-#: fe.cpp:1323
+#: fe.cpp:1336
 msgid "No mod matches."
 msgstr "一致するMODはありません。"
 
-#: fe.cpp:1329
+#: fe.cpp:1342
 msgid "by %s  ·  %s  ·  %s"
 msgstr "作者 %s  ·  %s  ·  %s"
 
-#: fe.cpp:1330
+#: fe.cpp:1343
 msgid "%lld downloads"
 msgstr "%lld ダウンロード"
 
-#: fe.cpp:1330
+#: fe.cpp:1343
 msgid "updated %s"
 msgstr "更新 %s"
 
-#: fe.cpp:1332 fe.cpp:1419
+#: fe.cpp:1345 fe.cpp:1432
 msgid "INSTALLED"
 msgstr "インストール済み"
 
-#: fe.cpp:1335
+#: fe.cpp:1348
 msgid "Reading what %d more files hold (for their types)..."
 msgstr "あと %d 個のファイルの中身を確認しています（種類を調べるため）..."
 
-#: fe.cpp:1336
+#: fe.cpp:1349
 msgid "Mods, pictures and texts come from gamebanana.com and belong to their authors. INSTALL downloads the file from GameBanana and installs it only if its size and MD5 checksum are GameBanana's and GameBanana's virus scan passed it. Save files and programs are never installed. Nothing is downloaded until you open this list."
 msgstr "MOD、画像、文章はgamebanana.comのもので、作者に帰属します。「インストール」はGameBananaからファイルをダウンロードし、サイズとMD5チェックサムがGameBananaのものと一致し、GameBananaのウイルス検査を通過している場合だけインストールします。セーブデータとプログラムはインストールしません。この一覧を開くまで何もダウンロードしません。"
 
-#: fe.cpp:1345
+#: fe.cpp:1358
 msgid "by %s, on gamebanana.com"
 msgstr "作者 %s（gamebanana.com）"
 
-#: fe.cpp:1355
+#: fe.cpp:1368
 msgid "Author"
 msgstr "作者"
 
-#: fe.cpp:1356
+#: fe.cpp:1369
 msgid "Credits"
 msgstr "クレジット"
 
-#: fe.cpp:1357
+#: fe.cpp:1370
 msgid "Mod type"
 msgstr "MODの種類"
 
-#: fe.cpp:1359
+#: fe.cpp:1372
 msgid "Downloads"
 msgstr "ダウンロード数"
 
-#: fe.cpp:1360
+#: fe.cpp:1373
 msgid "Updated"
 msgstr "更新日"
 
-#: fe.cpp:1361
+#: fe.cpp:1374
 msgid "in Mods as \"%s\""
 msgstr "MODに「%s」としてあります"
 
-#: fe.cpp:1362
+#: fe.cpp:1375
 msgid "The mod's page on GameBanana"
 msgstr "GameBananaのMODのページ"
 
-#: fe.cpp:1363
+#: fe.cpp:1376
 msgid "%s on GameBanana"
 msgstr "GameBananaの %s"
 
-#: fe.cpp:1364 fe.cpp:1516
+#: fe.cpp:1377 fe.cpp:1529
 msgid "FILES"
 msgstr "ファイル"
 
-#: fe.cpp:1366 fe.cpp:1367
+#: fe.cpp:1379 fe.cpp:1380
 msgid "Files"
 msgstr "ファイル"
 
-#: fe.cpp:1367
+#: fe.cpp:1380
 msgid "Could not load this mod's details: %s"
 msgstr "このMODの詳細を読み込めませんでした: %s"
 
-#: fe.cpp:1373
+#: fe.cpp:1386
 msgid "Could not read what it holds"
 msgstr "中身を確認できませんでした"
 
-#: fe.cpp:1373
+#: fe.cpp:1386
 msgid "Reading what it holds..."
 msgstr "中身を確認しています..."
 
-#: fe.cpp:1377
+#: fe.cpp:1390
 msgid "(the main one)"
 msgstr "（メイン）"
 
-#: fe.cpp:1379
+#: fe.cpp:1392
 msgid "Version to install"
 msgstr "インストールするバージョン"
 
-#: fe.cpp:1381
+#: fe.cpp:1394
 msgid "REINSTALL"
 msgstr "再インストール"
 
-#: fe.cpp:1381
+#: fe.cpp:1394
 msgid "INSTALL"
 msgstr "インストール"
 
-#: fe.cpp:1383
+#: fe.cpp:1396
 msgid "Another mod is being installed: wait for it to finish"
 msgstr "別のMODをインストール中です: 終わるまでお待ちください"
 
-#: fe.cpp:1389
+#: fe.cpp:1402
 msgid "A code mod (mod.json): if it holds program code you are asked first, with its program files named."
 msgstr "コードMOD（mod.json）です: プログラムコードを含む場合は、そのファイル名を示してから確認します。"
 
-#: fe.cpp:1390
+#: fe.cpp:1403
 msgid "This file holds several versions: pick one. Each version you install becomes its own mod."
 msgstr "このファイルには複数のバージョンがあります: 1つ選んでください。インストールした各バージョンはそれぞれ別のMODになります。"
 
-#: fe.cpp:1393
+#: fe.cpp:1406
 msgid "DESCRIPTION"
 msgstr "説明"
 
-#: fe.cpp:1395
+#: fe.cpp:1408
 msgid "LICENCE"
 msgstr "ライセンス"
 
-#: fe.cpp:1402
+#: fe.cpp:1415
 msgid "MODS & TEXTURE PACKS"
 msgstr "MODとテクスチャパック"
 
-#: fe.cpp:1402
+#: fe.cpp:1415
 msgid "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. Changes apply on the next game start."
 msgstr "MODはゲームのファイル（RomFS）を置き換えます：テクスチャパック、モデル、テキスト、音。2つのMODが同じファイルを変える場合は、リストの下にあるほうが優先されます。変更は次回のゲーム起動から有効です。"
 
-#: fe.cpp:1406
+#: fe.cpp:1419
 msgid "Browse Metroid Dread mods on GameBanana"
 msgstr "GameBananaでMetroid DreadのMODを探す"
 
-#: fe.cpp:1406
+#: fe.cpp:1419
 msgid "BROWSE"
 msgstr "見る"
 
-#: fe.cpp:1407
+#: fe.cpp:1420
 msgid "Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it."
 msgstr "gamebanana.comにあるコミュニティのMODを探し、説明を読み、ここでインストールできます。一覧は開いたときにインターネットから読み込みます。"
 
-#: fe.cpp:1414 ov.cpp:579
+#: fe.cpp:1427 ov.cpp:582
 msgid "Seed"
 msgstr "シード"
 
-#: fe.cpp:1415
+#: fe.cpp:1428
 msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's."
 msgstr "一度に1つのシードを、ゲーム起動時に適用します。ゲーム内メニュー（ゲームプレイ）で切り替えて再起動できます。シードごとに、通常のゲームとは別のセーブファイルを使います。"
 
-#: fe.cpp:1420
+#: fe.cpp:1433
 msgid "None installed yet."
 msgstr "まだ何もインストールされていません。"
 
-#: fe.cpp:1425
+#: fe.cpp:1438
 msgid "Button icons: chosen under Controls"
 msgstr "ボタンアイコン：「操作」で選びます"
 
-#: fe.cpp:1426
+#: fe.cpp:1439
 msgid "Portuguese text: applies with Display > Language > Portuguese"
 msgstr "ポルトガル語のテキスト：「画面 > 言語 > ポルトガル語」で有効になります"
 
-#: fe.cpp:1429
+#: fe.cpp:1442
 msgid "%s   (%d files, %.1f MB)"
 msgstr "%s   （%d個のファイル、%.1f MB）"
 
-#: fe.cpp:1436
+#: fe.cpp:1449
 msgid "SELECTED: %s"
 msgstr "選択中：%s"
 
-#: fe.cpp:1437
+#: fe.cpp:1450
 msgid "Options, updates, what's new, about, report a bug"
 msgstr "オプション、アップデート、新機能、情報、不具合の報告"
 
-#: fe.cpp:1439
+#: fe.cpp:1452
 msgid "Move up (lower priority)"
 msgstr "上へ（優先度が下がる）"
 
-#: fe.cpp:1439
+#: fe.cpp:1452
 msgid "UP"
 msgstr "上へ"
 
-#: fe.cpp:1440
+#: fe.cpp:1453
 msgid "Move down (higher priority)"
 msgstr "下へ（優先度が上がる）"
 
-#: fe.cpp:1440
+#: fe.cpp:1453
 msgid "DOWN"
 msgstr "下へ"
 
-#: fe.cpp:1441
+#: fe.cpp:1454
 msgid "Remove (to the Recycle Bin)"
 msgstr "削除（ごみ箱へ）"
 
-#: fe.cpp:1441
+#: fe.cpp:1454
 msgid "REMOVE"
 msgstr "削除"
 
-#: fe.cpp:1441
+#: fe.cpp:1454
 msgid "Mod moved to the Recycle Bin"
 msgstr "MODをごみ箱に移動しました"
 
-#: fe.cpp:1446
+#: fe.cpp:1459
 msgid "Add a .zip"
 msgstr ".zip を追加"
 
-#: fe.cpp:1446
+#: fe.cpp:1459
 msgid "Choose a mod or texture pack (.zip)"
 msgstr "MODかテクスチャパック（.zip）を選んでください"
 
-#: fe.cpp:1447
+#: fe.cpp:1460
 msgid "Extracting..."
 msgstr "展開中..."
 
-#: fe.cpp:1447 fe.cpp:1449
+#: fe.cpp:1460 fe.cpp:1462
 msgid "Mod installed"
 msgstr "MODをインストールしました"
 
-#: fe.cpp:1448
+#: fe.cpp:1461
 msgid "Add a folder"
 msgstr "フォルダーを追加"
 
-#: fe.cpp:1448
+#: fe.cpp:1461
 msgid "Choose a mod folder (with romfs or mod.json inside)"
 msgstr "MODのフォルダー（中に romfs か mod.json があるもの）を選んでください"
 
-#: fe.cpp:1450
+#: fe.cpp:1463
 msgid "Open the mods folder"
 msgstr "MODのフォルダーを開く"
 
-#: fe.cpp:1451
+#: fe.cpp:1464
 msgid "A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised."
 msgstr "MODは中に「romfs」があるフォルダーで、ゲーム本来のRomFSと同じ構成です。または mod.json の付いたコードMODです（プラグインとファイルをまとめて入れます。新しいバージョンを取り込むとアップデートされます）。Atmosphere形式のzip（atmosphere/contents/010093801237C000/romfs）も認識します。"
 
-#: fe.cpp:1464
+#: fe.cpp:1477
 msgid "Couldn't open that file"
 msgstr "そのファイルを開けませんでした"
 
-#: fe.cpp:1468
+#: fe.cpp:1481
 msgid "That isn't a yuzu-style pipeline cache (vulkan.bin)"
 msgstr "yuzu形式のパイプラインキャッシュ（vulkan.bin）ではありません"
 
-#: fe.cpp:1469
+#: fe.cpp:1482
 msgid "That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far"
 msgstr "そのキャッシュは形式%uです：今のところ読めるのは形式5（yuzu、2021～2022）だけです"
 
-#: fe.cpp:1473
+#: fe.cpp:1486
 msgid "Couldn't write to the vulkan_native folder"
 msgstr "vulkan_native フォルダーに書き込めませんでした"
 
-#: fe.cpp:1479
+#: fe.cpp:1492
 msgid "Cache imported: Native Vulkan builds its pipelines at the next start"
 msgstr "キャッシュを取り込みました：次回の起動時にネイティブVulkanがパイプラインを作成します"
 
-#: fe.cpp:1479
+#: fe.cpp:1492
 msgid "Couldn't copy the cache"
 msgstr "キャッシュをコピーできませんでした"
 
-#: fe.cpp:1484
+#: fe.cpp:1497
 msgid "Shaders, CPU, memory, diagnostics and recommendations."
 msgstr "シェーダー、CPU、メモリ、診断、おすすめ設定。"
 
-#: fe.cpp:1485
+#: fe.cpp:1498
 msgid "RECOMMENDED FOR THIS PC"
 msgstr "このPCへのおすすめ設定"
 
-#: fe.cpp:1489
+#: fe.cpp:1502
 msgid " Also: docked, shaders saved as you play, 60 FPS loading screens."
 msgstr " ほかに：TVモード、プレイしながらシェーダーを保存、60 FPSのロード画面。"
 
-#: fe.cpp:1490
+#: fe.cpp:1503
 msgid " Also: docked, shaders built before playing, 60 FPS loading screens."
 msgstr " ほかに：TVモード、プレイ前にシェーダーを作成、60 FPSのロード画面。"
 
-#: fe.cpp:1491
+#: fe.cpp:1504
 msgid "Apply the recommended settings"
 msgstr "おすすめ設定を適用"
 
-#: fe.cpp:1491
+#: fe.cpp:1504
 msgid "Recommended settings applied"
 msgstr "おすすめ設定を適用しました"
 
-#: fe.cpp:1494
+#: fe.cpp:1507
 msgid "SHADERS"
 msgstr "シェーダー"
 
-#: fe.cpp:1495
+#: fe.cpp:1508
 msgid "Native Vulkan comes with the game's pipelines listed, and builds them in the background at start. You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only the list is used, the shaders always come from your game files."
 msgstr "ネイティブVulkanにはゲームのパイプラインの一覧が付いており、起動時にバックグラウンドで作成します。yuzuのパイプラインキャッシュ（yuzuのシェーダーフォルダーにある『メトロイド ドレッド』の vulkan.bin）を追加することもできます。使うのは一覧だけで、シェーダーは必ずお手持ちのゲームファイルから作られます。"
 
-#: fe.cpp:1498
+#: fe.cpp:1511
 msgid "Import a yuzu pipeline cache (vulkan.bin)"
 msgstr "yuzuのパイプラインキャッシュ（vulkan.bin）を取り込む"
 
-#: fe.cpp:1499
+#: fe.cpp:1512
 msgid "Choose a yuzu pipeline cache (vulkan.bin)"
 msgstr "yuzuのパイプラインキャッシュ（vulkan.bin）を選んでください"
 
-#: fe.cpp:1499
+#: fe.cpp:1512
 msgid "Pipeline cache"
 msgstr "パイプラインキャッシュ"
 
-#: fe.cpp:1503
+#: fe.cpp:1516
 msgid "MEMORY"
 msgstr "メモリ"
 
-#: fe.cpp:1505
+#: fe.cpp:1518
 msgid "RECORDING (F7)"
 msgstr "録画（F7）"
 
-#: fe.cpp:1507
+#: fe.cpp:1520
 msgid "DIAGNOSTICS"
 msgstr "診断"
 
-#: fe.cpp:1508
+#: fe.cpp:1521
 msgid "START-UP"
 msgstr "起動"
 
-#: fe.cpp:1510
+#: fe.cpp:1523
 msgid "Start the game directly (skip this screen)"
 msgstr "ゲームを直接起動（この画面をスキップ）"
 
-#: fe.cpp:1512
+#: fe.cpp:1525
 msgid "Hold Shift while starting the game to see this screen again."
 msgstr "ゲームの起動時にShiftを押したままにすると、この画面がまた表示されます。"
 
-#: fe.cpp:1514
+#: fe.cpp:1527
 msgid "Start the game with --launcher to see this screen again."
 msgstr "--launcher を付けてゲームを起動すると、この画面がまた表示されます。"
 
-#: fe.cpp:1518
+#: fe.cpp:1531
 msgid "Open the settings file in Notepad"
 msgstr "設定ファイルをメモ帳で開く"
 
-#: fe.cpp:1520
+#: fe.cpp:1533
 msgid "Open the settings file in a text editor"
 msgstr "設定ファイルをテキストエディターで開く"
 
-#: fe.cpp:1523
+#: fe.cpp:1536
 msgid "Open the setup log"
 msgstr "セットアップのログを開く"
 
-#: fe.cpp:1524
+#: fe.cpp:1537
 msgid "Check game files and rebuild"
 msgstr "ゲームファイルを確認して作り直す"
 
-#: fe.cpp:1528
+#: fe.cpp:1541
 msgid "Metroid Dread recompiled for PC. Metroid Dread is © Nintendo; this program contains none of its files and needs your own copy."
 msgstr "PC向けにリコンパイルした『メトロイド ドレッド』。『メトロイド ドレッド』は © Nintendo です。このプログラムにはそのファイルは一切含まれず、ご自身のゲームが必要です。"
 
-#: fe.cpp:1530
+#: fe.cpp:1543
 msgid "Project lead: this Metroid Dread PC version, its testing and its direction."
 msgstr "プロジェクトリーダー：この『メトロイド ドレッド』PC版、そのテストと方向性。"
 
-#: fe.cpp:1531
+#: fe.cpp:1544
 msgid "AI pair programmer: runtime fixes and performance work, this front end and in-game menu, setup, the Linux build, testing and documentation."
 msgstr "AIペアプログラマー：ランタイムの修正と性能改善、このフロントエンドとゲーム内メニュー、セットアップ、Linux版、テスト、ドキュメント。"
 
-#: fe.cpp:1532
+#: fe.cpp:1545
 msgid "The static recompiler and runtime this build is made from (Apache-2.0). \"SwitchRecomp by MZ Labs\" credit and NOTICE kept."
 msgstr "このビルドの元になった静的リコンパイラーとランタイム（Apache-2.0）。「SwitchRecomp by MZ Labs」のクレジットとNOTICEはそのまま残しています。"
 
-#: fe.cpp:1533
+#: fe.cpp:1546
 msgid "Native Vulkan renderer: GPU front end, Maxwell to SPIR-V shader translation (GPL-3.0)."
 msgstr "ネイティブVulkanレンダラー：GPUフロントエンド、MaxwellからSPIR-Vへのシェーダー変換（GPL-3.0）。"
 
-#: fe.cpp:1534
+#: fe.cpp:1547
 msgid "Button-icon mods: Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), downloaded from gamebanana.com when you choose them."
 msgstr "ボタンアイコンのMOD：Switch to XBOX Layout（Krydar）、Switch to PS4 Layout（Nova77）、Switch to PS5 Layout（xSeRosiSx）。選んだときに gamebanana.com からダウンロードします。"
 
-#: fe.cpp:1535
+#: fe.cpp:1548
 msgid "The PlayStation button art in those icon mods."
 msgstr "それらのアイコンMODのPlayStationボタンの絵。"
 
-#: fe.cpp:1536
+#: fe.cpp:1549
 msgid "The program icon: Metroid icon created by Smashicons, flaticon.com/free-icons/metroid (Flaticon licence)."
 msgstr "プログラムのアイコン：Smashicons によるMetroidアイコン、flaticon.com/free-icons/metroid（Flaticonライセンス）。"
 
-#: fe.cpp:1537
+#: fe.cpp:1550
 msgid "Brazilian Portuguese fan translation (jumpmanclubbrasil.com.br), which you add under Display > Language: MrVtR (Vitor Ribeiro), translator, romhacker and proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader."
 msgstr "ブラジルポルトガル語のファン翻訳（jumpmanclubbrasil.com.br）。「画面 > 言語」で追加します：MrVtR（Vitor Ribeiro）翻訳・ROMハック・校正、CaninosVermelhos（Philipe Rodrigues）、Davi Prado、hhgo cb 翻訳、EsaanAlencar 校正。"
 
-#: fe.cpp:1538
+#: fe.cpp:1551
 msgid "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."
 msgstr "Randovaniaのシードに必要な2.1.0実行ファイル用のパッチ定義を、このビルド向けにリコンパイルしたもの（GPL-3.0、github.com/randovania/open-dread-rando）。"
 
-#: fe.cpp:1539
+#: fe.cpp:1552
 msgid "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."
 msgstr "60 FPSのムービー、21:9ウルトラワイド、そのほかの『ドレッド』用パッチ（github.com/theboy181/switch-ptchtxt-mods）。21:9は Nikorasu081 さんの依頼で作成。"
 
-#: fe.cpp:1540
+#: fe.cpp:1553
 msgid "This interface (MIT)."
 msgstr "このインターフェース（MIT）。"
 
-#: fe.cpp:1541
+#: fe.cpp:1554
 msgid "Controller support (zlib licence)."
 msgstr "コントローラー対応（zlibライセンス）。"
 
-#: fe.cpp:1542
+#: fe.cpp:1555
 msgid "Fast game-data decompression (zlib licence)."
 msgstr "ゲームデータの高速展開（zlibライセンス）。"
 
-#: fe.cpp:1543
+#: fe.cpp:1556
 msgid "VP9 video playback (BSD)."
 msgstr "VP9の動画再生（BSD）。"
 
-#: fe.cpp:1544
+#: fe.cpp:1557
 msgid "H.264 video decoding (BSD)."
 msgstr "H.264の動画デコード（BSD）。"
 
-#: fe.cpp:1545
+#: fe.cpp:1558
 msgid "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."
 msgstr "セットアップが最初に使う同梱コンパイラー（Apache-2.0、LLVM例外付き）。"
 
-#: fe.cpp:1546
+#: fe.cpp:1559
 msgid "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."
 msgstr "セットアップの予備のGCCと、セットアップを動かすPython（GPL / ランタイム例外付きLGPL、ZPL、PSF）。"
 
-#: fe.cpp:1547
+#: fe.cpp:1560
 msgid "Public documentation of the Switch audio renderer and services, used as reference."
 msgstr "Switchのオーディオレンダラーとサービスの公開資料。参考として使用。"
 
-#: fe.cpp:1550
+#: fe.cpp:1563
 msgid "LICENCES"
 msgstr "ライセンス"
 
-#: fe.cpp:1550
+#: fe.cpp:1563
 msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
 msgstr "ライセンスの全文は、ゲームの隣の licenses フォルダーにあります。ネイティブVulkanレンダラー入りでビルドしたランタイムはGPL-3.0で、そのソースはリリースと一緒に公開しています。"
 
-#: fe.cpp:1551
+#: fe.cpp:1564
 msgid "Open the licenses folder"
 msgstr "licenses フォルダーを開く"
 
-#: fe.cpp:1577
+#: fe.cpp:1590
 msgid "Game version 2.1.0"
 msgstr "ゲームバージョン 2.1.0"
 
-#: fe.cpp:1591
+#: fe.cpp:1604
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "「%s」としてインストールしました（MOD > インストール済み）。次にゲームを起動したときに反映されます"
 
-#: fe.cpp:1629 ov.cpp:662
+#: fe.cpp:1642 ov.cpp:665
 msgid "Select"
 msgstr "選択"
 
-#: fe.cpp:1629
+#: fe.cpp:1642
 msgid "Change"
 msgstr "変更"
 
-#: fe.cpp:1631
+#: fe.cpp:1644
 msgid "Page"
 msgstr "ページ"
 
-#: fe.cpp:1633 ov.cpp:664
+#: fe.cpp:1646 ov.cpp:667
 msgid "Scroll"
 msgstr "スクロール"
 
-#: fe.cpp:1634
+#: fe.cpp:1647
 msgid "Play"
 msgstr "プレイ"
 
-#: fe.cpp:1636
+#: fe.cpp:1649
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "矢印キー：移動   Enter：選択   左 / 右：変更   Esc：戻る   F11：フルスクリーン"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1656 fe.cpp:1739 ov.cpp:869
 msgid "Type"
 msgstr "入力"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1656 fe.cpp:1739 ov.cpp:869
 msgid "Delete"
 msgstr "削除"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:858
+#: fe.cpp:1656 fe.cpp:1739 ov.cpp:869
 msgid "Cursor"
 msgstr "カーソル"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:861
+#: fe.cpp:1656 fe.cpp:1739 ov.cpp:872
 msgid "Symbols"
 msgstr "記号"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:862
+#: fe.cpp:1656 fe.cpp:1739 ov.cpp:873
 msgid "Done"
 msgstr "完了"
 
-#: fe.cpp:1643 fe.cpp:1726 ov.cpp:862
+#: fe.cpp:1656 fe.cpp:1739 ov.cpp:873
 msgid "Leave"
 msgstr "やめる"
 
-#: fe.cpp:1645 ov.cpp:857
+#: fe.cpp:1658 ov.cpp:868
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "キーボードで入力。   左 / 右：カーソル   Enter：完了   Esc：閉じる   マウス：キーをクリック"
 
-#: fe.cpp:1670
+#: fe.cpp:1683
 msgid "Menu buttons reset to the defaults"
 msgstr "メニューのボタンを初期設定に戻しました"
 
-#: fe.cpp:1722
+#: fe.cpp:1735
 msgid "Port"
 msgstr "ポート"
 
-#: fe.cpp:1722
+#: fe.cpp:1735
 msgid "Server address (ip:port)"
 msgstr "サーバーのアドレス（ip:ポート）"
 
-#: fe.cpp:1722
+#: fe.cpp:1735
 msgid "Player name"
 msgstr "プレイヤー名"
 
-#: fe.cpp:2060 fe.cpp:2208
+#: fe.cpp:2073 fe.cpp:2221
 msgid "%s is reserved: pick another key"
 msgstr "%s は予約されています：別のキーを選んでください"
 
-#: fe.cpp:2207
+#: fe.cpp:2220
 msgid "This key can't be used: pick another key"
 msgstr "このキーは使えません：別のキーを選んでください"
 
@@ -2852,7 +2888,7 @@ msgstr "このキーは使えません：別のキーを選んでください"
 msgid "HELP"
 msgstr "ヘルプ"
 
-#: ov.cpp:115 ov.cpp:579
+#: ov.cpp:115 ov.cpp:582
 msgid "NEXT START"
 msgstr "次回の起動から"
 
@@ -2864,159 +2900,183 @@ msgstr "メッセージ"
 msgid "AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."
 msgstr "AMDのグラフィックカード：OpenGL（およびVulkan出力）は、多くのPCでAMDのドライバー内でクラッシュします。ネイティブVulkanをおすすめします。"
 
-#: ov.cpp:581
+#: ov.cpp:574 ov.cpp:575
+msgid "FREEZE"
+msgstr "停止"
+
+#: ov.cpp:575
+msgid "The game is frozen"
+msgstr "ゲームは停止中です"
+
+#: ov.cpp:575
+msgid "Freeze the game where it is"
+msgstr "その場でゲームを停止"
+
+#: ov.cpp:575
+msgid "RESUME"
+msgstr "再開"
+
+#: ov.cpp:576
+msgid "The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls)."
+msgstr "もう一度押すまでゲームと音が止まります。Pause キー（別のキー：プレイ画面、操作）とゲーム停止ボタン（操作）でも使えます。"
+
+#: ov.cpp:584
 msgid "Restart the game now to use it"
 msgstr "今すぐゲームを再起動して使う"
 
-#: ov.cpp:582
+#: ov.cpp:585
 msgid "Progress since the last save is lost. Each seed plays on its own save files."
 msgstr "最後にセーブしてからの進行は失われます。シードごとに専用のセーブファイルを使います。"
 
-#: ov.cpp:583
+#: ov.cpp:586
 msgid "Playing without a Randovania seed (normal save files)."
 msgstr "Randovaniaのシードなしでプレイ中（通常のセーブファイル）。"
 
-#: ov.cpp:583
+#: ov.cpp:586
 msgid "Playing seed %s on its own save files."
 msgstr "シード %s を専用のセーブファイルでプレイ中。"
 
-#: ov.cpp:586
+#: ov.cpp:589
 msgid "SCAN"
 msgstr "スキャン"
 
-#: ov.cpp:588
+#: ov.cpp:591
 msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
 msgstr "「スキャン」でamiiboをリーダーに置きます。ゲームがamiiboを求めたときに読み込まれます。"
 
-#: ov.cpp:589
+#: ov.cpp:592
 msgid "Put amiibo dumps (.bin) in %s"
 msgstr "amiiboのダンプ（.bin）を %s に入れてください"
 
-#: ov.cpp:590
+#: ov.cpp:593
 msgid "STARTUP"
 msgstr "起動"
 
-#: ov.cpp:591
+#: ov.cpp:594
 msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
 msgstr "次回はゲームを直接起動します。プレイ画面（アップデート、作り直し、すべての設定）をまた表示するには、これをオフにしてください。"
 
-#: ov.cpp:592
+#: ov.cpp:595
 msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
 msgstr "次回はプレイ画面（アップデート、作り直し、すべての設定）を開きます。"
 
-#: ov.cpp:599
+#: ov.cpp:602
 msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
 msgstr "オン：1回押すとボタンが押されたままになり、もう1回で離します。メニューを開くと離されます。"
 
-#: ov.cpp:601
+#: ov.cpp:604
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "オン：押している間ボタンが何度も押され、すばやい連打を求められる場面で役立ちます。メニューを開いている間は止まります。"
 
-#: ov.cpp:603
+#: ov.cpp:606
 msgid "MOUSE"
 msgstr "マウス"
 
-#: ov.cpp:604
+#: ov.cpp:607
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
 msgstr "コントローラーのボタン、キーボードのキー、マウスボタン、メニュー操作は、プレイ画面の「操作」ページで設定します。"
 
-#: ov.cpp:609
+#: ov.cpp:612
 msgid "CHEAT FILES"
 msgstr "チートファイル"
 
-#: ov.cpp:613
+#: ov.cpp:616
 msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
 msgstr "チートはまだありません。プレイ画面の「チート」ページでチートファイル（AtmosphereまたはYuzuの .txt）を追加してください。"
 
-#: ov.cpp:614
+#: ov.cpp:617
 msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
 msgstr "チートはすぐに反映されます。チートファイルはプレイ画面の「チート」ページで追加します。"
 
-#: ov.cpp:616
+#: ov.cpp:619
 msgid "KEYS"
 msgstr "キー"
 
-#: ov.cpp:617
+#: ov.cpp:620
 msgid "F3 (F8: full resolution PNG)"
 msgstr "F3（F8：フル解像度のPNG）"
 
-#: ov.cpp:618
+#: ov.cpp:621
 msgid "Fast forward (if on)"
 msgstr "早送り（オンの場合）"
 
-#: ov.cpp:618
+#: ov.cpp:621
 msgid "Tab, or L3 + R3"
 msgstr "Tab、または L3 + R3"
 
-#: ov.cpp:618
+#: ov.cpp:621
+msgid "Pause (another key: Play screen, Controls)"
+msgstr "Pause（別のキー：プレイ画面、操作）"
+
+#: ov.cpp:621
 msgid "Menu / quit"
 msgstr "メニュー / 終了"
 
-#: ov.cpp:618
+#: ov.cpp:621
 msgid "Esc (quit: QUIT below)"
 msgstr "Esc（終了：下の「ゲームを終了」）"
 
-#: ov.cpp:618
+#: ov.cpp:621
 msgid "Move / aim"
 msgstr "移動 / エイム"
 
-#: ov.cpp:620
+#: ov.cpp:623
 msgid "Controller"
 msgstr "コントローラー"
 
-#: ov.cpp:620
+#: ov.cpp:623
 msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
 msgstr "上下で行、左右で値、ZL/ZRでページ、L/Rでタブ、+でゲームに戻る"
 
-#: ov.cpp:622
+#: ov.cpp:625
 msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL2. Full credits on the Play screen."
 msgstr "PC向けにリコンパイルした『メトロイド ドレッド』。SwitchRecomp by MZ Labs、ネイティブVulkan：ScarletNX、60 FPSムービー：theboy181、Dear ImGui、SDL2。すべてのクレジットはプレイ画面にあります。"
 
-#: ov.cpp:638 ov.cpp:639
+#: ov.cpp:641 ov.cpp:642
 msgid "MENU"
 msgstr "メニュー"
 
-#: ov.cpp:657
+#: ov.cpp:660
 msgid "RETURN TO GAME"
 msgstr "ゲームに戻る"
 
-#: ov.cpp:659
+#: ov.cpp:662
 msgid "QUIT: SURE?"
 msgstr "本当に終了しますか？"
 
-#: ov.cpp:659
+#: ov.cpp:662
 msgid "QUIT GAME"
 msgstr "ゲームを終了"
 
-#: ov.cpp:662
+#: ov.cpp:665
 msgid "Return to game"
 msgstr "ゲームに戻る"
 
-#: ov.cpp:662
+#: ov.cpp:665
 msgid "Page / tab"
 msgstr "ページ / タブ"
 
-#: ov.cpp:667
+#: ov.cpp:670
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game"
 msgstr "矢印キー、Enter、左 / 右、PgUp / PgDnでタブ、Tabでセクション、Escでゲームに戻る"
 
-#: ov.cpp:667
+#: ov.cpp:670
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
 msgstr "矢印キー、Enter、左 / 右、PgUp / PgDnでタブ、Escでゲームに戻る"
 
-#: ov.cpp:681
+#: ov.cpp:684
 msgid "Keep these display settings?"
 msgstr "この画面設定を保持しますか？"
 
-#: ov.cpp:682
+#: ov.cpp:685
 msgid "They change back in %d s unless you keep them."
 msgstr "保持しないと、%d秒後に元に戻ります。"
 
-#: ov.cpp:684
+#: ov.cpp:687
 msgid "KEEP"
 msgstr "保持"
 
-#: ov.cpp:686
+#: ov.cpp:689
 msgid "REVERT"
 msgstr "元に戻す"
 
@@ -3252,19 +3312,27 @@ msgstr "エイオン無限"
 msgid "Phantom Cloak, Pulse Radar and Flash Shift never drain the Aeion gauge."
 msgstr "ファントムクローク、パルスレーダー、フラッシュシフトでエイオンゲージが減りません。"
 
-#: cheats.c:21
+#: cheats.c:22
+msgid "One-hit kills"
+msgstr "一撃必殺"
+
+#: cheats.c:22
+msgid "Any hit from Samus (beam, missile, melee counter) defeats an ordinary enemy. Bosses and E.M.M.I. take the game's normal damage."
+msgstr "サムスの攻撃（ビーム、ミサイル、メレーカウンター）は一撃で通常の敵を倒します。ボスとE.M.M.I.はゲーム本来のダメージを受けます。"
+
+#: cheats.c:23
 msgid "Free camera"
 msgstr "フリーカメラ"
 
-#: cheats.c:21
-msgid "The right stick moves the camera around. Hold L3 and use the right stick to turn it all the way around or tilt it; ZR brings it closer and ZL moves it farther away. Samus still plays as usual. Turn it off to bring the camera back."
-msgstr "右スティックでカメラを動かせます。L3を押したまま右スティックで一周回したり上下に傾けたりでき、ZRで近づき、ZLで離れます。サムスは普段どおり操作できます。オフにするとカメラが戻ります。"
-
 #: cheats.c:23
+msgid "The right stick moves the camera around. Hold L3 and use the right stick to turn it all the way around or tilt it; ZR flies it forward (also past Samus) and ZL back, without a limit. Samus still plays as usual. Turn it off to bring the camera back."
+msgstr "右スティックでカメラを動かします。L3 を押しながら右スティックで一回転させたり傾けたりできます。ZR で前へ（サムスの先へも）、ZL で後ろへ、制限なく飛ばせます。サムスは普段どおり操作できます。オフにするとカメラが戻ります。"
+
+#: cheats.c:25
 msgid "Moon jump"
 msgstr "ムーンジャンプ"
 
-#: cheats.c:23
+#: cheats.c:25
 msgid "Hold the jump button and Samus keeps rising."
 msgstr "ジャンプボタンを押している間、サムスが上昇し続けます。"
 

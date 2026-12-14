@@ -228,7 +228,7 @@
   },
   "code_014.c": {
    "pristine": "c2460052f58de568e42e0965163d19bd4dd6652aabd1d4eac7c291628ee51842",
-   "result": "10c2d3a28d865fff0e7518f3b1714d104db87de034d31aa1a0712499c920213d",
+   "result": "605747459090e1b2f6521bbe4cad0b39b18828471206e655fa953d9ed2637a93",
    "hunks": [
     [
      18147,
@@ -288,14 +288,15 @@
       "/* SWR cheats: Free camera (swr_cheats bit 32, code_071.c). F_81BF374 builds a camera's view each frame from its eye",
       "   (+168/+172/+176), unit view direction (+180/+184/+188), up vector (+192/+196/+200, Y up) and the point +156 units ahead",
       "   (+216/+220/+224). While the cheat is on, the runtime moves them by swr_cam_off, a world offset (right stick), and",
-      "   swr_cam_turn: [0] a turn about the vertical axis and [1] a tilt (radians; L3 + right stick, all the way round), [2] closer",
-      "   (+) or farther (-) as a power of e (ZR / ZL). A camera looking into the play plane (z = 0) turns around the point where",
+      "   swr_cam_turn: [0] a turn about the vertical axis and [1] a tilt (radians; L3 + right stick, all the way round), [2] how far",
+      "   it has moved along its view (ZR / ZL), as a share of the distance to the turn point: 1 = there, more = past it (through",
+      "   the play plane), negative = farther away; no limit (#129). A camera looking into the play plane (z = 0) turns around the point where",
       "   its view meets that plane, so the game camera and its background camera stay together. The game's own values are the",
       "   base, taken again whenever the game writes new ones, so nothing piles up on a camera that does not move; off, the",
       "   game's values are put back */",
       "extern volatile unsigned swr_cheats;",
       "SWR_EXPORT volatile f32 swr_cam_off[3]; SWR_EXPORT volatile f32 swr_cam_turn[3];",
-      "extern float sqrtf(float); extern float atan2f(float, float); extern float expf(float);",
+      "extern float sqrtf(float); extern float atan2f(float, float);",
       "static struct { u64 o; f32 base[12], wrote[12]; } swr_fc[8]; static unsigned swr_fcn;",
       "static void swr_freecam(u8* const M, u64 o){",
       "  static const unsigned F[12]={168,172,176,180,184,188,192,196,200,216,220,224}; union{ u32 u; f32 f; } v;",
@@ -310,7 +311,7 @@
       "      f32 t=p[2]/-dz, cx=p[0]+dx*t, cy=p[1]+dy*t, s=sinf(swr_cam_turn[0]), c=cosf(swr_cam_turn[0]);",
       "      f32 bx=-dx, bz=-dz, rx=bx*c-bz*s, rz=bx*s+bz*c, h=sqrtf(rx*rx+rz*rz), e=atan2f(-dy,h)+swr_cam_turn[1];",
       "      if(e>1.45f) e=1.45f; if(e<-1.45f) e=-1.45f;",
-      "      f32 ch=cosf(e), ux, uz, nl=t*expf(-swr_cam_turn[2]); if(nl<30.0f) nl=30.0f;",
+      "      f32 ch=cosf(e), ux, uz, nl=t*(1.0f-swr_cam_turn[2]);   /* below 0: past the turn point, still looking the same way */",
       "      if(h>1e-6f){ ux=rx/h; uz=rz/h; } else { ux=0.0f; uz=1.0f; }",
       "      f32 ox=ux*ch, oy=sinf(e), oz=uz*ch;   /* unit vector from the turn point to the eye */",
       "      p[0]=cx+ox*nl; p[1]=cy+oy*nl; p[2]=oz*nl; p[3]=-ox; p[4]=-oy; p[5]=-oz;",
@@ -894,7 +895,7 @@
   },
   "code_150.c": {
    "pristine": "e653615f19899bde6a851c9f0f616f0993e957b3fb9894f4542bcf4aac79d464",
-   "result": "4e196e5be02ba7ae09d04354479c36c9eb864b08ff4d9bf22afb175bb50c7056",
+   "result": "f0d8c050b41f6496d573f1e1d2c636e38cfe925ae19e91a64845e006a7bd1450",
    "hunks": [
     [
      10102,
@@ -906,7 +907,16 @@
       "  u64 g=RD64(RD64(164360192+136)), t= g? RD64(g+10680) : 0, p= t? RD64(t+16) : 0;",
       "  return p && RD64(p+448)==life; }",
       "/* SWR damage_taken (runtime/cheats.c): percent of the damage Samus takes, 100 = the game's own */",
-      "SWR_EXPORT volatile int swr_damage_pct=100;"
+      "SWR_EXPORT volatile int swr_damage_pct=100;",
+      "/* SWR cheats: one-hit kills (swr_cheats bit 64, #129). Only enemies' life components, told apart by their vtable:",
+      "   CEnemyLifeComponent and the per-enemy classes made from it (Autector, Autsharp, Hecathon, Infester ball, Sabotoru, Sclawk,",
+      "   Scourge). Bosses (CBossLifeComponent, the Chozo X commander's and Cooldown X's parts), the E.M.M.I. (beaten by their own",
+      "   Omega sequence), doors, blocks, items and Samus keep the game's damage */",
+      "static int swr_onehit_life(u8* const M, u64 life){",
+      "  static const u64 V[8]={0x9CB8B90ull,0x9A31110ull,0x9A33268ull,0x9A54FC8ull,0x9A57E98ull,0x9A641B0ull,0x9A64CE8ull,0x9A67748ull};",
+      "  u64 vp=RD64(life); for(int i=0;i<8;i++) if(vp==V[i]) return 1;",
+      "  return 0; }",
+      "SWR_EXPORT volatile unsigned swr_onehit_kills;   /* how often it hit, for SWR_CHEAT_TRACE */"
      ]
     ],
     [
@@ -914,7 +924,8 @@
      10155,
      [
       " if(UNLIKELY(swr_damage_pct!=100) && swr_samus_life(M,c->x[20])) SETS(0,c->v[0].f[0]*(f32)swr_damage_pct*0.01f);   /* SWR damage_taken: Samus's hit scaled */",
-      " SETS(0,(UNLIKELY(swr_cheats&8u) && swr_samus_life(M,c->x[20]))? c->v[1].f[0] : c->v[1].f[0]-c->v[0].f[0]);   /* SWR cheats: Samus's energy doesn't go down */"
+      " SETS(0,(UNLIKELY(swr_cheats&8u) && swr_samus_life(M,c->x[20]))? c->v[1].f[0] : c->v[1].f[0]-c->v[0].f[0]);   /* SWR cheats: Samus's energy doesn't go down */",
+      " if(UNLIKELY(swr_cheats&64u) && c->v[0].f[0]>0.0f && swr_onehit_life(M,c->x[20])){ SETS(0,0.0f); swr_onehit_kills++; }   /* SWR cheats: one-hit kills */"
      ]
     ]
    ]

@@ -22,14 +22,17 @@ static Cheat* g_ch; static int g_nch;
 static u64 g_main_base, g_main_size, g_text_lo, g_text_hi;
 volatile u64 g_cheat_keys;   /* the buttons the game gets (backends), for the keypress conditional (8kkkkkkk) */
 
-enum { CB_MISSILES=1, CB_PBOMBS=2, CB_EMMI=4, CB_HP=8, CB_AEION=16, CB_FREECAM=32 };   /* swr_cheats bits, as the game patches read them */
+enum { CB_MISSILES=1, CB_PBOMBS=2, CB_EMMI=4, CB_HP=8, CB_AEION=16, CB_FREECAM=32, CB_ONEHIT=64 };   /* swr_cheats bits, as the game patches read them */
 /* the built-in cheats: game patches (bits), or a cheat in the usual dmnt format that the VM below runs (code) */
 static const struct { const char* name; const char* help; u32 bits; const char* code; } BUILTIN[]={
   {"Infinite HP","Samus's energy never goes down; the HUD shows an infinity sign for it.",CB_HP,NULL},
   {"Infinite ammo","Missiles and power bombs never go down; the HUD shows an infinity sign for them.",CB_MISSILES|CB_PBOMBS,NULL},
   {"E.M.M.I. counter always succeeds","An E.M.M.I. that catches Samus always lets her break free.",CB_EMMI,NULL},
   {"Infinite Aeion","Phantom Cloak, Pulse Radar and Flash Shift never drain the Aeion gauge.",CB_AEION,NULL},
-  {"Free camera","The right stick moves the camera around. Hold L3 and use the right stick to turn it all the way around or tilt it; ZR brings it closer and ZL moves it farther away. Samus still plays as usual. Turn it off to bring the camera back.",CB_FREECAM,NULL},
+  /* code_150.c F_916546C: enemies' life components only (CEnemyLifeComponent and its per-enemy classes). Bosses keep their
+     fights and the E.M.M.I. their Omega sequence */
+  {"One-hit kills","Any hit from Samus (beam, missile, melee counter) defeats an ordinary enemy. Bosses and E.M.M.I. take the game's normal damage.",CB_ONEHIT,NULL},
+  {"Free camera","The right stick moves the camera around. Hold L3 and use the right stick to turn it all the way around or tilt it; ZR flies it forward (also past Samus) and ZL back, without a limit. Samus still plays as usual. Turn it off to bring the camera back.",CB_FREECAM,NULL},
   /* while B (jump) is held: Samus's vertical speed set to 1536 up (a jump starts at ~1600). Samus as the game finds her
      (F_8DF4CD4): the game object (the pointer in GOT slot main+0x1CBA088), its +0x2998 -> +0x10 = her entity; her
      movement component at +0x1F0, vertical speed (float, up positive) at +0x1DC. Plain dmnt: works on a console too */
@@ -272,6 +275,7 @@ void cheats_init(void){
   g_ch=calloc(CH_MAX,sizeof *g_ch); if(!g_ch) return;
   for(int k=0;k<NBUILTIN;k++){   /* game-patch ones only with game code that has the patches */
     if(BUILTIN[k].bits && !g_swr_cheats) continue;
+    { extern void* g_code_mod; if((BUILTIN[k].bits&CB_ONEHIT) && !plat_dl_sym(g_code_mod,"swr_onehit_kills")) continue; }   /* patch of #129 */
     Cheat* c=&g_ch[g_nch];
     if(BUILTIN[k].code){ if(parse_text(BUILTIN[k].code,strlen(BUILTIN[k].code),c,1)!=1) continue; }
     else memset(c,0,sizeof *c);
@@ -356,7 +360,9 @@ static void freecam_tick(void){
     float t=turn[1]-ry*1.2f*dt; if(t>1.5f) t=1.5f; if(t<-1.5f) t=-1.5f; turn[1]=t; }   /* stick up looks up */
   else { float c=cosf(turn[0]), s=sinf(turn[0]); off[0]+=rx*sp*c; off[2]+=rx*sp*s; off[1]+=ry*sp; }
   float z=((g_pad.buttons&0x200)? 1.f : 0.f)-((g_pad.buttons&0x100)? 1.f : 0.f);   /* ZR closer, ZL farther */
-  float d=turn[2]+z*dt; if(d>2.5f) d=2.5f; if(d<-2.f) d=-2.f; turn[2]=d; }   /* distance x e^-d: 1/12 .. 7x the game's */
+  /* along the view, as a share of the game's distance (0.6 of it a second): 1 = at the turn point, past it through the play
+     plane, below 0 farther away. No limit (#129); +-50 only keeps the float sane */
+  float d=turn[2]+z*0.6f*dt; if(d>50.f) d=50.f; if(d<-50.f) d=-50.f; turn[2]=d; }
 
 void cheats_tick(void){
   if(g_swr_damage && *g_swr_damage!=g_damage_pct){ *g_swr_damage=g_damage_pct; LOG("cheats: damage taken %d%%\n",g_damage_pct); }
@@ -368,7 +374,10 @@ void cheats_tick(void){
   for(int i=0;i<g_nch;i++) if(g_ch[i].on){ bits|=g_ch[i].bits; if(g_ch[i].n) run(&g_ch[i]); }
   bits|=g_fbits;
   if(g_swr_cheats && *g_swr_cheats!=bits){ *g_swr_cheats=bits;
-    LOG("cheats: game patches:%s%s%s%s%s%s\n",bits&CB_HP? " infinite HP" : "",bits&CB_MISSILES? " infinite missiles" : "",
+    LOG("cheats: game patches:%s%s%s%s%s%s%s\n",bits&CB_HP? " infinite HP" : "",bits&CB_MISSILES? " infinite missiles" : "",
         bits&CB_PBOMBS? " infinite power bombs" : "",bits&CB_EMMI? " E.M.M.I. break-free" : "",bits&CB_AEION? " infinite Aeion" : "",
-        bits&CB_FREECAM? " free camera" : "",bits? "" : " none"); }
-  if(g_trace) samus_trace(); }
+        bits&CB_FREECAM? " free camera" : "",bits&CB_ONEHIT? " one-hit kills" : "",bits? "" : " none"); }
+  if(g_trace){ samus_trace();
+    static volatile unsigned* k; static int t; static unsigned said;
+    if(!t){ t=1; extern void* g_code_mod; if(g_code_mod) k=(volatile unsigned*)plat_dl_sym(g_code_mod,"swr_onehit_kills"); }
+    if(k && *k!=said){ said=*k; LOG("cheats: one-hit kills so far %u\n",said); } } }

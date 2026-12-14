@@ -39,6 +39,7 @@ void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
 extern "C" { int cheats_count(void); const char* cheats_name(int); int cheats_is_on(int); int cheats_is_master(int); int cheats_is_builtin(int); int cheats_kind(int); void cheats_set(int, int); }   // runtime cheats.c
 #ifdef _WIN32
 extern "C" int backend_gpu_amd(void);   // backend_win32.c
+extern "C" { extern volatile int g_freeze_req; void swr_freeze_toggle(const char* by); }   // main.c: freeze game (#129)
 #else
 static int backend_gpu_amd(void) { return 0; }
 #endif
@@ -571,6 +572,9 @@ void tab_content(int t) {
 #endif
             opt_row("fast_loading"); opt_row("fast_forward"); if (val("fast_forward") == "1") { opt_row("fast_forward_speed"); opt_row("fast_forward_hold"); }
             opt_row("game_speed");
+            section("FREEZE");   // #129: the game stops where it is, no pause menu
+            if (row_button("##ovfz", g_freeze_req ? "The game is frozen" : "Freeze the game where it is", g_freeze_req ? "RESUME" : "FREEZE")) swr_freeze_toggle("menu");
+            help_text("The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls).");
             { static int seen = -100, nseeds; if (g_frames - seen > 30) { amiibo_rescan(); nseeds = rando_scan(); } seen = g_frames;   // re-read the folders each time the menu opens
                 if (nseeds > 0) {   // Randovania: the seed is applied when the game starts, so a change here takes a restart
                     section("RANDOVANIA");
@@ -592,7 +596,7 @@ void tab_content(int t) {
                                                   : "The next start opens the Play screen (updates, rebuilds, all settings)."); break;
     case 3: section("SOUND"); opt_row("volume"); opt_row("audio_channels"); opt_row("audio_surround_downmix");
             section("MIX"); opt_row("music_volume"); opt_row("fanfare_volume"); opt_row("ambience_volume"); opt_row("effects_volume"); break;
-    case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut");
+    case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut"); opt_row("freeze_button");
             section("STICKS"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_deadzone_right"); opt_row("stick_sensitivity_right"); opt_row("stick_snapback"); opt_row("dpad_movement");
             section("RUMBLE"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble");
             section("HOLD TO TOGGLE"); { std::string l = val("toggle_buttons"); if (row_button_list("##o_tg", l)) change("toggle_buttons", l); }
@@ -615,7 +619,7 @@ void tab_content(int t) {
     default: {
         section("KEYS");
         const char* kb[][2] = {{"Menu", "F1"}, {"Screenshot", "F3 (F8: full resolution PNG)"}, {"Record video", "F7"}, {"Fullscreen", "F11 or Alt+Enter"},
-                               {"Fast forward (if on)", "Tab, or L3 + R3"}, {"Menu / quit", "Esc (quit: QUIT below)"}, {"Move / aim", "W A S D / I J K L"}, {"A B X Y", "X  Z  C  V"},
+                               {"Fast forward (if on)", "Tab, or L3 + R3"}, {"Freeze game", "Pause (another key: Play screen, Controls)"}, {"Menu / quit", "Esc (quit: QUIT below)"}, {"Move / aim", "W A S D / I J K L"}, {"A B X Y", "X  Z  C  V"},
                                {"L R ZL ZR", "Q  E  1  3"}, {"L3 / R3", "Shift / F"}, {"+ / -", "Enter / Backspace"},
                                {"Controller", "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"}};
         for (auto& r : kb) row_text(r[0], r[1]);
@@ -784,6 +788,13 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     if (sc == "home" && (pressed >> 30 & 1)) toggle = true;
     if (sc == "minus_plus" && (phys >> 10 & 1) && (phys >> 11 & 1) && ((pressed >> 10 & 1) || (pressed >> 11 & 1))) toggle = true;
     if (sc == "l3_r3") { bool both = (phys >> 4 & 1) && (phys >> 5 & 1); if (both) { if (!g_hold_t0) g_hold_t0 = now; else if (g_hold_t0 > 0 && now - g_hold_t0 >= 1.0) { toggle = true; g_hold_t0 = -1; } } else g_hold_t0 = 0; }
+    {   // freeze game (#129): freeze_button, unless it is the menu's own shortcut; its buttons don't reach the game (g_latch, below)
+        std::string fz = settings_get("freeze_button", "none"); bool f = false;
+        if (fz != sc && !g_q.open) {
+            if (fz == "home" && (pressed >> 30 & 1)) f = true;
+            if (fz == "minus_plus" && (phys >> 10 & 1) && (phys >> 11 & 1) && ((pressed >> 10 & 1) || (pressed >> 11 & 1))) f = true;
+            if (fz == "l3_r3" && (phys >> 4 & 1) && (phys >> 5 & 1) && ((pressed >> 4 & 1) || (pressed >> 5 & 1))) f = true; }
+        if (f) { swr_freeze_toggle("controller"); g_latch = true; } }
     if (pressed || lx * lx + ly * ly > 16000 * 16000) osk_input_was_pad(true);   // a controller: text fields bring the on-screen keyboard
     g_prev_phys = phys;
     bool open;

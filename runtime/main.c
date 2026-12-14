@@ -213,11 +213,18 @@ static u64 guest_ns_raw(u64 r){ return g_vt_av+(u64)((double)(r-g_vt_ar)*g_vt_s)
    keeps its pitch at every speed. */
 static volatile int g_ff_used; static double g_ff_s=1.0; static u64 g_ff_r0; static i64 g_ff_off; static PMutex g_ff_m;
 static i64 ff_off(u64 r){ return g_ff_s!=1.0? g_ff_off+(i64)((double)(r-g_ff_r0)*(g_ff_s-1.0)) : g_ff_off; }
+/* Freeze game (#129): g_freeze_req = asked for (freeze key, freeze button, in-game menu); g_freeze_on = in effect. The thread
+   that presents parks in vi QUEUE_BUFFER (svc_vi.c freeze_hold) and shows its frame again, the guest clock stands still (rate 0
+   on this clock) and the audio renderer's 5 ms event pauses (svc_core.c audio_clock), so the game stops in place, no pause menu */
+volatile int g_freeze_req, g_freeze_on; int g_opt_freeze_key=19;   /* [Input] freeze_key, 19 = Pause */
+static double g_ff_cur=1.0;   /* the rate ff_poll wants; the freeze puts it back */
 static void ff_set(double s){ static int mi; if(!mi){ pm_init(&g_ff_m); mi=1; } u64 r=plat_ns()-g_t0;
-  pm_lock(&g_ff_m); g_ff_off=ff_off(r); g_ff_r0=r; g_ff_s=s; g_ff_used=1; pm_unlock(&g_ff_m); }
+  pm_lock(&g_ff_m); if(g_freeze_on) s=0.0; g_ff_off=ff_off(r); g_ff_r0=r; g_ff_s=s; g_ff_used=1; pm_unlock(&g_ff_m); }
+void swr_freeze_toggle(const char* by){ g_freeze_req=!g_freeze_req; LOG("freeze: %s (%s)\n",g_freeze_req? "on" : "off",by? by : "?"); }
+void swr_clock_freeze(int on){ if(on){ g_freeze_on=1; ff_set(0.0); } else { g_freeze_on=0; ff_set(g_ff_cur); } }
 volatile int g_ff_presses;   /* Tab presses (backend) */
 volatile int g_ff_key_held;   /* Tab is down (backend): fast_forward_hold */
-static void ff_poll(void){ static double cur=1.0; static int on, seen, pad_prev; double want=1.0;
+static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; double cur=g_ff_cur;
   extern int g_opt_ff, g_opt_ff_speed, g_opt_ff_hold, g_opt_game_speed;
   if(g_opt_ff){   /* Tab, or both stick clicks (L3+R3) on a controller, toggles it; with fast_forward_hold only while held */
     int pad= (g_pad.buttons&0x30)==0x30;
@@ -228,7 +235,7 @@ static void ff_poll(void){ static double cur=1.0; static int on, seen, pad_prev;
   if(on) want= g_opt_ff_speed>=2? (double)g_opt_ff_speed : 3.0;
   else if(g_opt_game_speed>=50 && g_opt_game_speed<100) want=g_opt_game_speed/100.0;   /* slow motion */
   const char* e=getenv("SWR_FF"); if(e && *e && atof(e)>1.0) want=atof(e);   /* test hook (SWR_TEST_SETENV) */
-  if(want!=cur){ cur=want; ff_set(want); LOG("%s: game clock x%.2f\n",want<1.0? "slow motion" : "fast forward",want);
+  if(want!=cur){ g_ff_cur=want; ff_set(want); LOG("%s: game clock x%.2f\n",want<1.0? "slow motion" : "fast forward",want);
     { extern void backend_ff_status(int,int); backend_ff_status(want>1.0,(int)want); } } }
 
 u64 guest_ns(void){
@@ -404,6 +411,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"menu_buttons")){ extern int g_opt_menu_swap; g_opt_menu_swap= !strcmp(v,"swap"); }
     else if(!strcmp(k,"remap_in_menus")){ extern int g_opt_remap_in_menus; g_opt_remap_in_menus= *v? atoi(v)!=0 : 1; }
     else if(!strcmp(k,"keyboard_map")){ snprintf(g_opt_kb_map,sizeof g_opt_kb_map,"%s",v); }
+    else if(!strcmp(k,"freeze_key")){ extern int g_opt_freeze_key; g_opt_freeze_key= *v? atoi(v) : 19; if(g_opt_freeze_key<0 || g_opt_freeze_key>255) g_opt_freeze_key=0; }
     else if(!strcmp(k,"mouse_aim")) g_opt_mouse_aim=atoi(v)!=0;
     else if(!strcmp(k,"mouse_aim_toggle")) g_opt_mouse_toggle=atoi(v)!=0;
     else if(!strcmp(k,"mouse_sensitivity")){ g_opt_mouse_sens=atoi(v); if(g_opt_mouse_sens<10) g_opt_mouse_sens=10; if(g_opt_mouse_sens>1000) g_opt_mouse_sens=1000; }
@@ -575,6 +583,8 @@ static const IniOpt INI_INPUT[]={
   {"remap_in_menus","","1 = the game's menus use controller_map too; 0 = in menus the right and bottom buttons stay A and B\n;   (menu_buttons decides which is which). Empty = 1, as for installs that remapped buttons before this setting"},
   {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title and file select): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
   {"keyboard_map","","keyboard keys for A B X Y L3 R3 L R ZL ZR + - D-pad left up right down, then left stick left up right\n;   down and right stick left up right down: 24 comma-separated Windows key codes, two keys joined by + (88+32),\n;   0 = none. Empty = default (the Play screen's Controls page sets it)"},
+  {"freeze_key","19","keyboard key that freezes the game in place (no pause menu; the sound stops too) and lets it run\n;   again: a Windows key code, 19 = Pause, 0 = none. The in-game menu's FREEZE button does the same"},
+  {"freeze_button","none","controller buttons for the same: none, home = Home / Guide / PS, minus_plus = - and + together,\n;   l3_r3 = both stick clicks together. When it is the in-game menu's button (menu_shortcut) the menu wins"},
   {"mouse_aim","1","1 = mouse free aim: hold the right mouse button (the game's L, free aim) and move the mouse to aim\n;   in any direction; left click shoots (Y), middle click arms missiles (R). The cursor hides over the game"},
   {"mouse_aim_toggle","0","1 = the aim button (right) turns free aim on and off instead of being held: for touchpads, where a\n;   button can't be held while the finger moves"},
   {"mouse_sensitivity","100","mouse free aim: how far the mouse moves for a full turn of the aim, in percent (10-1000)"},

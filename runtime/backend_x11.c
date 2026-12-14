@@ -459,6 +459,8 @@ static void key_down(XKeyEvent* e){
     { char c[8]; KeySym ks; int n=XLookupString(e,c,sizeof c,&ks,NULL); if(n==1 && (unsigned char)c[0]>=32) ov_input_char((unsigned char)c[0]); }
     return; }
   if(k==XK_Return && (e->state&Mod1Mask)){ if(once) set_fullscreen(!g_fullscreen); return; }
+  { extern int g_opt_freeze_key; extern void swr_freeze_toggle(const char*);   /* freeze game (#129), Pause by default */
+    if(g_opt_freeze_key>7 && x11_vk(k)==g_opt_freeze_key){ if(once) swr_freeze_toggle("key"); return; } }
   switch(k){
     case XK_Escape: if(once){ extern void ov_escape(void); ov_escape(); } return;   /* menu, not an instant quit (#38) */
     case XK_F11: if(once) set_fullscreen(!g_fullscreen); return;

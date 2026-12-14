@@ -140,6 +140,7 @@ Spanish (Latin America)
  E.M.M.I. break-free
  infinite Aeion
  free camera
+ one-hit kills
  none
  (master code)
  (patches game code: that part does nothing)

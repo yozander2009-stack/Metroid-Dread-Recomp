@@ -977,14 +977,21 @@ static bool kb_reserved(int vk) { return vk == VK_ESCAPE || vk == VK_TAB || (vk 
 static std::string key_name(int vk) { if (const char* mn = mouse_name(vk)) return mn; char b[32]; return x11_vk_name(vk, b, sizeof b); }
 static bool kb_reserved(int vk) { return vk == 27 || vk == 9 || (vk >= 0x70 && vk <= 0x87) || vk == 0x5B || vk == 0x5C; }   // Esc, Tab, F keys, Super
 #endif
+// freeze_key (#129, main.c, backend_win32.c / backend_x11.c): capture row 24; empty = 19 (Pause), 0 = none
+static const int KB_FREEZE = 24;
+static int freeze_key() { std::string v = get("freeze_key"); return v.empty() ? 19 : atoi(v.c_str()); }
 static void kb_assign(int vk) {
+    if (g_kb_capture == KB_FREEZE && vk < 8) { flash("Freeze game needs a key, not a mouse button"); return; }
     int k[24][2]; kb_parse(get("keyboard_map"), k); std::string moved;
     for (int i = 0; i < 24; i++) for (int j = 0; j < 2; j++) if (i != g_kb_capture && k[i][j] == vk) {   // a key does one thing
         k[i][j] = 0; if (j == 0) { k[i][0] = k[i][1]; k[i][1] = 0; } moved = KB_ACTIONS[i]; }
-    k[g_kb_capture][0] = vk; k[g_kb_capture][1] = 0;
+    if (g_kb_capture != KB_FREEZE && vk == freeze_key()) { set("freeze_key", "0"); moved = "Freeze game"; }
+    if (g_kb_capture == KB_FREEZE) set("freeze_key", std::to_string(vk));
+    else { k[g_kb_capture][0] = vk; k[g_kb_capture][1] = 0; }
     std::string v = kb_string(k); set("keyboard_map", v == KB_DEFAULT ? "" : v);
-    flash(moved.empty() ? fmt("%s = %s", T(KB_ACTIONS[g_kb_capture]), key_name(vk).c_str())
-                        : fmt(T("%s = %s (taken from %s)"), T(KB_ACTIONS[g_kb_capture]), key_name(vk).c_str(), T(moved.c_str())));
+    const char* what = g_kb_capture == KB_FREEZE ? "Freeze game" : KB_ACTIONS[g_kb_capture];
+    flash(moved.empty() ? fmt("%s = %s", T(what), key_name(vk).c_str())
+                        : fmt(T("%s = %s (taken from %s)"), T(what), key_name(vk).c_str(), T(moved.c_str())));
     g_kb_capture = -1;
 }
 
@@ -1097,6 +1104,7 @@ static void page_controls() {
     help_text("With buttons changed here the game's button icons show your buttons (the same drawing as Draw the button icons live).");
     section("MENUS");
     draw_opt("menu_shortcut");
+    draw_opt("freeze_button");
     { bool en = get("launcher_nav") != "0"; if (row_bool("##nav", "Navigate menus with a controller", &en)) { set("launcher_nav", en ? "1" : "0"); g_nav.enabled = en; } }
     bool gl = game_layout();
     { bool v = gl; if (row_bool("##ngl", "Menus use the game's buttons", &v)) { set("menu_game_layout", v ? "1" : "0"); gl = v; if (!v) nav_restore(); } }
@@ -1120,6 +1128,11 @@ static void page_controls() {
           if (row_button(fmt("##kb%d", i).c_str(), fmt("%s:  %s", T(KB_ACTIONS[i]), keys.c_str()).c_str(), g_kb_capture == i ? "CANCEL" : "SET"))
               g_kb_capture = g_kb_capture == i ? -1 : i;
       }
+      { int fk = freeze_key();   // #129: stops the game in place, the same key lets it run again
+        std::string keys = g_kb_capture == KB_FREEZE ? std::string(T("press a key...")) : fk ? key_name(fk) : std::string(T("no key"));
+        if (row_button("##kbfz", fmt("%s:  %s", T("Freeze game"), keys.c_str()).c_str(), g_kb_capture == KB_FREEZE ? "CANCEL" : "SET"))
+            g_kb_capture = g_kb_capture == KB_FREEZE ? -1 : KB_FREEZE;
+        if (fk && row_button("##kbfz0", "Freeze game without a key", "CLEAR")) set("freeze_key", "0"); }
       if (row_button("##kbr", "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)", "RESET")) { set("keyboard_map", ""); g_kb_capture = -1; flash("Keyboard reset to the default keys"); } }
     draw_opt("mouse_aim"); if (getb("mouse_aim")) { draw_opt("mouse_aim_toggle"); draw_opt("mouse_sensitivity"); }
 

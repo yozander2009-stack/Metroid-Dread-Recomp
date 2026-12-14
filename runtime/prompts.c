@@ -541,7 +541,11 @@ void prompts_tick(void){
   /* changed game buttons (#129): the game's own icons and the packs would show the wrong buttons, so they are drawn live */
   int remapped=0; for(int i=0;i<16;i++) if(map[i]!=i) remapped=1;
   int live= g_opt_live_icons || remapped;
-  int kb= g_opt_kb_icons && g_kb_last, pk=pack_auto(), on= live || kb || pk;   /* keyboard keys (#94) also without live icons */
+  /* menu_buttons=swap (#129 comment): in a menu the bottom button confirms, so the A and B cells change places. With an icon
+     pack or the game's own icons (nothing else drawn live) the atlas's own glyphs move: the pack's art is by position, so
+     its bottom-button picture lands on Confirm (an Xbox pack's A, not its B) */
+  int swaponly= g_opt_menu_swap && !live;
+  int kb= g_opt_kb_icons && g_kb_last, pk=pack_auto(), on= live || kb || pk || swaponly;   /* keyboard keys (#94) also without live icons */
   if(F.reload && !F.locating){   /* another font set was loaded first: put its cells back, then load the language's */
     F.reload=0;
     if(F.state>0 && F.gva && g_applied_key>=0 && verify_at(F.gva,F.cur)){ int z[16]={0}; apply(0,FAM_NINTENDO,z,z,0); }
@@ -557,6 +561,7 @@ void prompts_tick(void){
   int kbk[16]; prompts_parse_kb(g_opt_kb_map,kbk);
   int fam=prompts_family(g_opt_button_icons,backend_pad_family_live(),&g_last_family), swap=g_opt_menu_swap && g_menu_swap_now;
   if(pk && !live){ int last=FAM_NINTENDO; fam=prompts_family(g_icon_pack_choice,0,&last); }   /* the pack's own */
+  else if(swaponly) fam=FAM_NINTENDO;   /* move the atlas's own glyphs (above) */
   if(kb) fam=FAM_KEY;
   unsigned uk= on? 1u+(unsigned)fam*2u+(unsigned)swap : 0u;
   if(fam==FAM_KEY) for(int i=0;i<16;i++) uk=uk*257u+(unsigned)kbk[i]+1u; else for(int i=0;i<16;i++) uk=uk*31u+(unsigned)map[i]+1u;
@@ -566,7 +571,7 @@ void prompts_tick(void){
   if(!verify_at(F.gva,F.cur)){ LOG("button icons: the font atlas moved: looking for it again\n"); F.gva=0; F.located_said=0; memcpy(F.cur,F.sw,F.swn); g_applied_key=-1; return; }
   apply(on,fam,map,kbk,swap);
   { static int said; if(said<8){ said++; static const char* N[4]={"Nintendo","Xbox","PlayStation","keyboard keys"};
-      LOG("button icons: %s%s%s\n",on? N[fam] : "the game's own",swap? ", A and B swapped (menu)" : "",
+      LOG("button icons: %s%s%s\n",!on? "the game's own" : swaponly && !pk && !kb? "the atlas's own (menu_buttons=swap)" : N[fam],swap? ", A and B swapped (menu)" : "",
           fam==FAM_KEY? (g_opt_kb_map[0]? ", keyboard_map applied" : "") : g_opt_pad_map[0]? ", controller_map applied" : ""); } }
   g_applied_key= on? key : -1; }
 unsigned prompts_generation(void){ return A.gen; }
