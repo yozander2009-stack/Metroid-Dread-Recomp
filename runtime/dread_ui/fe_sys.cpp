@@ -7,6 +7,8 @@
 #include <shellapi.h>
 #include <dxgi.h>
 #include <wincodec.h>   // the mod store's thumbnails (image_decode)
+#define VK_NO_PROTOTYPES
+#include <vulkan/vulkan.h>   // vk_ray_queries: loaded at run time from vulkan-1.dll
 #include "fe.h"
 #include "../sdl3.h"
 #include <cstdio>
@@ -745,6 +747,58 @@ Hardware detect_hardware() {
     if (h.gpu.empty()) { h.gpu = "unknown graphics card"; h.tier = "low"; }
     MEMORYSTATUSEX ms = {sizeof ms}; if (GlobalMemoryStatusEx(&ms)) h.ram_gb = (int)((ms.ullTotalPhys + (1ull << 30) - 1) >> 30);   // Windows reports a little less than is fitted: round up
     return h;
+}
+
+// Ray-traced AO: can the graphics card Native Vulkan picks (discrete, else integrated; Vulkan 1.3) run ray queries
+// (VK_KHR_ray_query + VK_KHR_acceleration_structure)? Asked once on its own thread: making a Vulkan instance can take
+// a moment (driver, overlays). -1 = not known yet, 0 = no, 1 = yes.
+static volatile LONG g_rtq = -1;
+static DWORD WINAPI rtq_thread(void*) {
+    LONG ok = 0;
+    HMODULE vk = LoadLibraryA("vulkan-1.dll");
+    PFN_vkGetInstanceProcAddr gipa = vk ? (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(vk, "vkGetInstanceProcAddr") : nullptr;
+    PFN_vkCreateInstance create = gipa ? (PFN_vkCreateInstance)gipa(nullptr, "vkCreateInstance") : nullptr;
+    VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO}; app.apiVersion = VK_API_VERSION_1_3;
+    VkInstanceCreateInfo ci = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO}; ci.pApplicationInfo = &app;
+    VkInstance inst = VK_NULL_HANDLE;
+    if (create && create(&ci, nullptr, &inst) == VK_SUCCESS) {
+        auto enumd = (PFN_vkEnumeratePhysicalDevices)gipa(inst, "vkEnumeratePhysicalDevices");
+        auto props = (PFN_vkGetPhysicalDeviceProperties)gipa(inst, "vkGetPhysicalDeviceProperties");
+        auto exts = (PFN_vkEnumerateDeviceExtensionProperties)gipa(inst, "vkEnumerateDeviceExtensionProperties");
+        auto destroy = (PFN_vkDestroyInstance)gipa(inst, "vkDestroyInstance");
+        uint32_t n = 0;
+        if (enumd && props && exts && enumd(inst, &n, nullptr) == VK_SUCCESS && n) {
+            std::vector<VkPhysicalDevice> pd(n);
+            enumd(inst, &n, pd.data());
+            int best = 0; VkPhysicalDevice pick = VK_NULL_HANDLE;
+            for (uint32_t i = 0; i < n; i++) {
+                VkPhysicalDeviceProperties p; props(pd[i], &p);
+                int r = p.apiVersion < VK_API_VERSION_1_3 ? 0 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3
+                      : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
+                if (r > best) { best = r; pick = pd[i]; }
+            }
+            uint32_t m = 0;
+            if (pick && exts(pick, nullptr, &m, nullptr) == VK_SUCCESS && m) {
+                std::vector<VkExtensionProperties> e(m);
+                exts(pick, nullptr, &m, e.data());
+                int got = 0;
+                for (auto& x : e) got |= (!strcmp(x.extensionName, VK_KHR_RAY_QUERY_EXTENSION_NAME) ? 1 : 0)
+                                       | (!strcmp(x.extensionName, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) ? 2 : 0);
+                ok = got == 3;
+            }
+        }
+        if (destroy) destroy(inst, nullptr);
+    }
+    InterlockedExchange(&g_rtq, ok);
+    return 0;
+}
+int vk_ray_queries() {
+    static LONG started;
+    if (!InterlockedExchange(&started, 1)) {
+        HANDLE t = CreateThread(nullptr, 0, rtq_thread, nullptr, 0, nullptr);
+        if (t) CloseHandle(t); else InterlockedExchange(&g_rtq, 0);
+    }
+    return (int)g_rtq;
 }
 
 } // namespace fe

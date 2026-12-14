@@ -827,7 +827,11 @@ static void page_graphics() {
     }
 #endif
     draw_opt("sharpening");
-    section("LIGHTING AND SHADOWS"); draw_opt("shadows"); draw_opt("shadow_resolution"); draw_opt("ambient_occlusion"); draw_opt("bloom_quality");
+    section("LIGHTING AND SHADOWS"); draw_opt("shadows"); draw_opt("shadow_resolution"); draw_opt("ambient_occlusion");
+#ifdef _WIN32
+    if (get("renderer") == "vulkan_native" && vk_ray_queries() == 1) draw_opt("ray_traced_ao");   // ray-query GPUs only
+#endif
+    draw_opt("bloom_quality");
     section("TEXTURES"); draw_opt("anisotropy");
     section("ACCESSIBILITY"); draw_opt("colour_filter"); draw_opt("brightness"); draw_opt("contrast"); draw_opt("flash_damping");
 }

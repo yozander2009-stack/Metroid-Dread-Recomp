@@ -41,6 +41,7 @@ extern "C" { extern volatile int g_freeze_req; void swr_freeze_toggle(const char
 extern "C" { int photo_active(void); int photo_bar(void); const char* photo_flash(void); void photo_toggle(const char* by); int photo_hud_shown(void); }   // photo.c
 #ifdef _WIN32
 extern "C" int backend_gpu_amd(void);   // backend_win32.c
+extern "C" int g_rt_supported;   // main.c, set by snxvk_glue.c: the Native Vulkan device can ray-trace (ray-traced AO row)
 #else
 static int backend_gpu_amd(void) { return 0; }
 #endif
@@ -586,7 +587,11 @@ void tab_content(int t) {
                     if (now != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."); } }
             opt_row("hdr");
             section("ANTI-ALIASING AND SHARPNESS"); opt_row("taa"); opt_row("antialiasing"); opt_row("sharpening");
-            section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion"); opt_row("bloom_quality");
+            section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion");
+#ifdef _WIN32
+            if (g_rt_supported) opt_row("ray_traced_ao");   // the running Native Vulkan device can ray-trace
+#endif
+            opt_row("bloom_quality");
             section("TEXTURES"); opt_row("anisotropy");
             section("ACCESSIBILITY"); opt_row("colour_filter"); opt_row("brightness"); opt_row("contrast"); opt_row("flash_damping"); break;
     case 2: section("FRAME RATE"); opt_row("fps_limit"); opt_row("forced_vsync"); opt_row("show_fps");

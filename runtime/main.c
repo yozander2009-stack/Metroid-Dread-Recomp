@@ -157,6 +157,8 @@ int g_opt_docked=0, g_opt_lang=1, g_opt_res=1, g_opt_fps=1, g_opt_vsync=0, g_opt
 #endif
 int g_opt_media_turns=MEDIA_TURNS;   /* serialize_media_threads, read by kernel.c core0_member */
 int g_opt_ao=0;           /* ambient_occlusion 0..100, read by gpu_gl.c / snxvk dlss.c (XeGTAO) */
+int g_opt_rtao=0;         /* ray_traced_ao 0..100, read by snxvk dlss.c (native Vulkan, ray queries; Windows only; restart) */
+int g_rt_supported=0;     /* the native Vulkan device can ray-trace (snxvk_glue.c, after the device starts): the F1 menu's row */
 int g_opt_taa=0;          /* taa, read by gpu_gl.c (restart: it changes the vertex shaders) */
 int g_opt_fast_load=0;     /* fast_loading, read by kernel.c SleepThread */
 int g_opt_sleep_waits=1;   /* sleep_waits, read by glq.c */
@@ -471,6 +473,11 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"prebuild_shaders")){ extern int g_opt_prebuild; g_opt_prebuild=atoi(v); }   /* gpu_gl.c prebuild_shaders */
     else if(!strcmp(k,"taa")) g_opt_taa=atoi(v)!=0;
     else if(!strcmp(k,"ambient_occlusion")){ g_opt_ao=atoi(v); if(g_opt_ao<0) g_opt_ao=0; if(g_opt_ao>100) g_opt_ao=100; }
+    else if(!strcmp(k,"ray_traced_ao")){ g_opt_rtao=atoi(v); if(g_opt_rtao<0) g_opt_rtao=0; if(g_opt_rtao>100) g_opt_rtao=100;
+#ifndef _WIN32
+      g_opt_rtao=0;   /* Windows only (off on Linux and the Steam Deck) */
+#endif
+    }
     else if(!strcmp(k,"antialiasing")){ extern int g_opt_aa; g_opt_aa=atoi(v)!=0; }
     else if(!strcmp(k,"sharpening")){ extern int g_opt_sharp; g_opt_sharp=atoi(v); if(g_opt_sharp<0) g_opt_sharp=0; if(g_opt_sharp>100) g_opt_sharp=100; }   /* gpu_gl.c present pass, snxvk hdr.c */   /* FXAA: gpu_gl.c present pass, snxvk hdr.c */
     else if(!strcmp(k,"show_fps")) g_opt_show_fps=atoi(v)!=0;   /* FPS counter, live */
@@ -544,6 +551,7 @@ static const IniOpt INI_GRAPHICS[]={
   {"antialiasing","0","1 = smooth jagged edges (FXAA on the final picture; OpenGL and native Vulkan). Not needed at\n;   resolution above 1 (the downscale already averages) or with DLAA"},
   {"taa","0","1 = temporal anti-aliasing (OpenGL and native Vulkan): smooths edges and shimmer with the previous frames; restart to apply.\n;   Not used while DLAA runs"},
   {"ambient_occlusion","0","0 = off, 1..100 = ambient occlusion strength (Intel XeGTAO; darkens creases and contact areas;\n;   OpenGL and native Vulkan)"},
+  {"ray_traced_ao","0","0 = off, 1..100 = ray-traced ambient occlusion strength (native Vulkan on Windows, graphics cards with\n;   ray queries: RTX, Radeon RX 6000 and newer; replaces ambient_occlusion while it runs; restart to apply)"},
   {"sharpening","0","0 = off, 1..100 = sharpen the final picture (contrast-adaptive, like AMD CAS; OpenGL and native Vulkan)"},
   {"colour_filter","off","off, protanopia, deuteranopia or tritanopia: a colour filter for colour-blind players on the final picture\n;   (daltonize: colours this eye confuses are shifted to ones it tells apart; OpenGL and native Vulkan; menus stay as they are)"},
   {"brightness","100","50..150, 100 = as the game draws it: above 100 lifts dark parts of the final picture, below darkens them;\n;   black stays black and white stays white (OpenGL and native Vulkan; menus stay as they are)"},

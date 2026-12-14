@@ -1,0 +1,47 @@
+#version 460
+// SWR ray-traced AO (dlss.c): the traced visibility up to full size, each pixel from the traced ones around it that lie at
+// its depth (no AO bleeding across silhouettes), and the depth edges XeGTAO's denoise passes (ao_den.comp) need. Output as
+// ao_main.comp's: visibility / 1.5 (the last denoise pass scales back) and the packed edges.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D vz;
+layout(set = 0, binding = 1) uniform sampler2D tAO;
+layout(set = 0, binding = 2) uniform sampler2D tZ;
+layout(set = 0, binding = 3, r32f) writeonly uniform image2D oAO;
+layout(set = 0, binding = 4, r32f) writeonly uniform image2D oEd;
+layout(push_constant) uniform PC { vec4 sz; } pc; // full w h, trace step, debug
+float fz(ivec2 p) { return texelFetch(vz, clamp(p, ivec2(0), ivec2(pc.sz.xy) - 1), 0).r; }
+vec4 edges(float c, float l, float r, float t, float b) {
+    vec4 e = vec4(l, r, t, b) - c;
+    float slr = (e.y - e.x) * 0.5, stb = (e.w - e.z) * 0.5;
+    vec4 ea = e + vec4(slr, -slr, stb, -stb);
+    e = min(abs(e), abs(ea));
+    return clamp(1.25 - e / (c * 0.011), 0.0, 1.0);
+}
+float packE(vec4 e) { e = floor(clamp(e, 0.0, 1.0) * 2.9 + 0.5); return dot(e, vec4(64.0, 16.0, 4.0, 1.0) / 255.0); }
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, ivec2(pc.sz.xy)))) return;
+    float z = fz(p);
+    if (!(z < 1.0e7)) { imageStore(oEd, p, vec4(0.0)); imageStore(oAO, p, vec4(1.0 / 1.5)); return; }
+    float lz = fz(p + ivec2(-1, 0)), rz = fz(p + ivec2(1, 0)), tz = fz(p + ivec2(0, -1)), bz = fz(p + ivec2(0, 1));
+    lz = lz < 1.0e7 ? lz : z; rz = rz < 1.0e7 ? rz : z; tz = tz < 1.0e7 ? tz : z; bz = bz < 1.0e7 ? bz : z;
+    imageStore(oEd, p, vec4(packE(edges(z, lz, rz, tz, bz))));
+    int step = int(pc.sz.z);
+    ivec2 tsz = textureSize(tAO, 0), c = p / step;
+    float sum = 0.0, sw = 0.0, best = 1.0, bd = 3.0e38;
+    for (int j = -1; j <= 1; j++)
+        for (int i = -1; i <= 1; i++) {
+            ivec2 t = c + ivec2(i, j);
+            if (any(lessThan(t, ivec2(0))) || any(greaterThanEqual(t, tsz))) continue;
+            ivec2 at = t * step + ((t.x + t.y) & 1) * (step - 1) * ivec2(1, 0); // where rtao_trace.comp traced it
+            float tzv = texelFetch(tZ, t, 0).r, a = texelFetch(tAO, t, 0).r;
+            if (!(tzv > 0.0)) continue;
+            vec2 dp = vec2(at - p) / float(step);
+            float dz = abs(tzv - z) / (z * 0.01 + 0.5);
+            float w = exp(-dot(dp, dp)) * exp(-dz * dz);
+            sum += a * w; sw += w;
+            if (dz < bd) { bd = dz; best = a; }
+        }
+    float vis = sw > 1e-4 ? sum / sw : best;
+    imageStore(oAO, p, vec4(clamp(vis / 1.5, 0.0, 1.0)));
+}

@@ -1904,6 +1904,13 @@ static void pf_key(char* out, size_t n, size_t* guest) {
         snprintf(out + *guest, n - *guest, " %s%s driver=%u api=%u uuid=%s ftz=%d sizes=%u,%u vertex_bounds=%d", snx_build_info(), exe,
                  d->driverVersion, d->apiVersion, uuid, g_vk_ftz, (unsigned)sizeof(ShaderInfo),
                  (unsigned)sizeof(PfShader), g_vk.has_vertex_robustness2);
+    /* SWR: vertex shaders that hand their position to transform feedback (dlss.c: DLSS, ray-traced AO) are other
+       SPIR-V; the key is unchanged without */
+    int vk_dlss_xfb_wanted(void);
+    if (*guest && vk_dlss_xfb_wanted()) {
+        size_t l = strlen(out);
+        if (l < n) snprintf(out + l, n - l, " xfb_position=1");
+    }
 }
 
 /* ---- the shaders of the programs the game ships (gpu/shipped_pass.c finds them), translated before a draw asks */

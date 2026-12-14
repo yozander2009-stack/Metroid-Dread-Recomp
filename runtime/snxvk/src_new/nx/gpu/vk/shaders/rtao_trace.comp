@@ -1,0 +1,110 @@
+#version 460
+#extension GL_EXT_ray_query : require
+// SWR ray-traced AO (dlss.c, ini ray_traced_ao). Camera space as rtao_cvt.comp makes it: the camera at the origin,
+// z = view distance, x / z and y / z = the pixel's NDC divided by P00 / P11. Per traced pixel: a ray from the camera finds
+// the surface the pixel shows (exact position and the triangle's own normal; where the scene depth disagrees - glass,
+// effects, alpha cut-outs, draws that were not captured - the depth's position and a normal from the depth instead), then
+// cosine-weighted rays over its hemisphere, up to the radius: a hit closer in occludes more. Only geometry the frame
+// drew is in the scene (nothing off screen). Optional contact shadow: one short ray toward pc.light.xyz (w > 0).
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D vz;                   // view distance per full-size pixel (ao_pre)
+layout(set = 0, binding = 1) uniform accelerationStructureEXT tlas;
+layout(std430, set = 0, binding = 2) readonly buffer V { vec4 v[]; }; // camera-space vertices, 3 per triangle
+layout(set = 0, binding = 3, r32f) writeonly uniform image2D oAO;    // trace-size visibility
+layout(set = 0, binding = 4, r32f) writeonly uniform image2D oZ;     // trace-size view distance it is for
+layout(push_constant) uniform PC {
+    vec4 vp;    // the scene draws' viewport x y w h (render pixels)
+    vec4 cam;   // 1/P00, 1/P11, radius, rays
+    vec4 sz;    // full w h, trace step (1 or 2), debug
+    vec4 light; // contact shadow: direction (camera space, toward the light), w = its length (0 = none)
+} pc;
+const float PI = 3.14159265;
+vec3 ray_dir(vec2 px) {
+    vec2 ndc = (px - pc.vp.xy) / pc.vp.zw * 2.0 - 1.0;
+    return vec3(ndc * pc.cam.xy, 1.0);
+}
+float fz(ivec2 p) { return texelFetch(vz, clamp(p, ivec2(0), ivec2(pc.sz.xy) - 1), 0).r; }
+uint hilbert(uint x, uint y) {
+    uint i = 0u;
+    for (uint c = 32u; c > 0u; c /= 2u) {
+        uint rx = (x & c) > 0u ? 1u : 0u, ry = (y & c) > 0u ? 1u : 0u;
+        i += c * c * ((3u * rx) ^ ry);
+        if (ry == 0u) {
+            if (rx == 1u) { x = 63u - x; y = 63u - y; }
+            uint tt = x; x = y; y = tt;
+        }
+    }
+    return i;
+}
+// the closest hit along a ray, or -1
+float trace(vec3 o, vec3 d, float tmin, float tmax, out uint prim) {
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, tlas, gl_RayFlagsOpaqueEXT, 0xFFu, o, tmin, d, tmax);
+    while (rayQueryProceedEXT(q)) {}
+    prim = 0u;
+    if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionTriangleEXT) return -1.0;
+    prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true));
+    return rayQueryGetIntersectionTEXT(q, true);
+}
+bool hit_any(vec3 o, vec3 d, float tmax) {
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFFu, o, 0.0, d, tmax);
+    while (rayQueryProceedEXT(q)) {}
+    return rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionTriangleEXT;
+}
+void main() {
+    ivec2 tp = ivec2(gl_GlobalInvocationID.xy);
+    int step = int(pc.sz.z);
+    ivec2 tsz = (ivec2(pc.sz.xy) + step - 1) / step;
+    if (any(greaterThanEqual(tp, tsz))) return;
+    ivec2 p = min(tp * step + ((tp.x + tp.y) & 1) * (step - 1) * ivec2(1, 0), ivec2(pc.sz.xy) - 1);
+    float d = fz(p);
+    imageStore(oZ, tp, vec4(d < 1.0e7 ? d : 0.0));
+    if (!(d < 1.0e7)) { imageStore(oAO, tp, vec4(1.0)); return; } // the void beyond the room: no AO
+    vec3 rd = ray_dir(vec2(p) + 0.5);
+    vec3 P = rd * d;
+    // the surface from the scene's triangles, when it is the one the depth shows
+    vec3 N = vec3(0.0);
+    uint prim;
+    float L = length(rd);
+    float th = trace(vec3(0.0), rd / L, 0.0, L * d * 1.05 + 4.0, prim);
+    int how = 0;
+    if (th > 0.0 && abs(th / L - d) < max(1.0, d * 0.004)) {
+        vec3 a = v[prim * 3u].xyz, b = v[prim * 3u + 1u].xyz, c = v[prim * 3u + 2u].xyz;
+        vec3 n = cross(b - a, c - a);
+        if (dot(n, n) > 1e-12) { N = normalize(n); P = rd / L * th; how = 1; }
+    }
+    if (how == 0) { // a normal from the depth: the flatter of the two neighbours on each axis
+        vec2 sp = vec2(p) + 0.5;
+        float lz = fz(p - ivec2(1, 0)), rz = fz(p + ivec2(1, 0)), tz = fz(p - ivec2(0, 1)), bz = fz(p + ivec2(0, 1));
+        vec3 pl = ray_dir(sp - vec2(1, 0)) * lz, pr = ray_dir(sp + vec2(1, 0)) * rz;
+        vec3 pt = ray_dir(sp - vec2(0, 1)) * tz, pb = ray_dir(sp + vec2(0, 1)) * bz;
+        vec3 dx = abs(lz - d) < abs(rz - d) ? P - pl : pr - P;
+        vec3 dy = abs(tz - d) < abs(bz - d) ? P - pt : pb - P;
+        vec3 n = cross(dx, dy);
+        N = dot(n, n) > 1e-12 ? normalize(n) : -normalize(P);
+        how = 2;
+    }
+    if (dot(N, P) > 0.0) N = -N; // toward the camera
+    if (pc.sz.w > 1.5) { // debug 2: red = surface from the triangles, green = from the depth
+        imageStore(oAO, tp, vec4(how == 1 ? 1.0 : 0.25));
+        return;
+    }
+    float R = pc.cam.z, bias = max(0.25, d * 0.0015);
+    vec3 O = P + N * bias;
+    vec3 T = normalize(abs(N.z) < 0.9 ? cross(N, vec3(0, 0, 1)) : cross(N, vec3(1, 0, 0))), B = cross(N, T);
+    uint h = hilbert(uint(p.x) & 63u, uint(p.y) & 63u); // the same pattern every frame: the AO stays still
+    int n = int(pc.cam.w);
+    float occ = 0.0;
+    for (int i = 0; i < n; i++) {
+        vec2 u = fract(0.5 + float(h * uint(n) + uint(i)) * vec2(0.75487766624669276, 0.569840290998053266));
+        float r = sqrt(u.x), ph = 2.0 * PI * u.y;
+        vec3 dir = T * (r * cos(ph)) + B * (r * sin(ph)) + N * sqrt(max(1.0 - u.x, 0.0));
+        float t = trace(O, dir, 0.0, R, prim);
+        if (t >= 0.0) { float k = t / R; occ += 1.0 - k * k; }
+    }
+    float vis = 1.0 - occ / float(max(n, 1));
+    if (pc.light.w > 0.0 && dot(N, pc.light.xyz) > 0.0 && hit_any(O, pc.light.xyz, pc.light.w)) vis *= 0.6;
+    if (isnan(vis) || isinf(vis)) vis = 1.0;
+    imageStore(oAO, tp, vec4(clamp(vis, 0.0, 1.0)));
+}

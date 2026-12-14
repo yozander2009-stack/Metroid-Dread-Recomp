@@ -275,5 +275,6 @@ struct Hardware {
     int vram_mb = 0, ram_gb = 0; bool integrated = false;   // integrated: under 1 GB of dedicated video memory
 };
 Hardware detect_hardware();
+int vk_ray_queries();   // Windows: the Native Vulkan GPU has ray queries (-1 = still checking, 0 no, 1 yes)
 
 } // namespace fe
