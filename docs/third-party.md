@@ -32,6 +32,7 @@
 | Clang / LLVM (llvm-mingw on Windows) | bundled compiler | Apache-2.0 with LLVM exception |
 | GCC, binutils, MinGW-w64 | fallback compiler | GPL / LGPL with runtime exception |
 | Python | runs setup | PSF |
+| [dread-decomp](https://github.com/var-flotsam/dread-decomp) by var-flotsam | game-function names, addresses and sizes for log and profile tools (`work-profiler/decomp_names.py`; no decompiled code) | MIT |
 
 The Ryujinx and yuzu projects' public documentation of the Switch audio renderer and services was used as reference.
 
