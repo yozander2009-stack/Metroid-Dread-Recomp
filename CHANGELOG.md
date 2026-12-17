@@ -31,6 +31,8 @@ Requests from [#129]. Installs rebuild their game code once.
   Windows and in the Linux AppImage, so a Switch 2 Pro Controller works over USB without re-plugging. Back buttons (Switch 2 GR / GL, Xbox Elite and DualSense Edge paddles, Steam Deck R4 / L4 / R5 / L5) can
   press any button: Play screen, Controls > Back buttons. On Linux the controller's USB device must be writable: if it
   isn't, the Controls page says so and the log names the udev rule that allows it.
+- **Ambient occlusion outlines on far backgrounds**: ambient occlusion no longer draws dark outlines around carvings and
+  machinery far behind the play area (for example the statue rooms and boss arenas); nearby objects keep it.
 
 ## 0.7.0 (2026-12-13)
 

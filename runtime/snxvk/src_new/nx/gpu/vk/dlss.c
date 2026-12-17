@@ -646,7 +646,8 @@ int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int pla
                           const VkViewport* vp, const VkViewport* vpj);
 int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, u64 key, u32 verts,
                           const VkViewport* vp, const VkViewport* vpj) {
-    if (!depth_write || !plain_tris || !scene_draw(zt) || verts < 3) return 0;
+    if (!depth_write || !plain_tris || verts < 3) return 0;
+    if (!scene_draw(zt) && !(dl_ao() && g_dl.chosen && !g_dl.done && zt && zt->gva == g_dl.chosen_z)) return 0; /* SWR: AO alone needs the camera too (its background fade) */
     u32 c = g_mv.cur, bytes = verts / 3 * 3 * 16;
     if (!g_mv.camok[c] && g_mv.cb3 && g_mv.cb3_size >= 128) { /* SWR: this frame's camera, from its first depth-writing scene draw */
         float m[32];
@@ -1493,9 +1494,9 @@ static VkPipeline ao_compute(const u32* words, size_t n, VkPipelineLayout pl) {
 static int ao_setup(void) {
     if (g_aov.pre) return 1;
     const VkDescriptorType S = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, I = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-    VkDescriptorType t0[6] = {S, I, I, I, I, I}, t1[4] = {S, I, I, S}, t2[4] = {S, S, I, S}, t3[1] = {S};
-    g_aov.dsl[0] = ao_dsl(t0, 6); g_aov.dsl[1] = ao_dsl(t1, 4); g_aov.dsl[2] = ao_dsl(t2, 4); g_aov.dsl[3] = ao_dsl(t3, 1);
-    u32 pcs[4] = {16, 48, 16, 16};
+    VkDescriptorType t0[6] = {S, I, I, I, I, I}, t1[4] = {S, I, I, S}, t2[4] = {S, S, I, S}, t3[2] = {S, S};
+    g_aov.dsl[0] = ao_dsl(t0, 6); g_aov.dsl[1] = ao_dsl(t1, 4); g_aov.dsl[2] = ao_dsl(t2, 4); g_aov.dsl[3] = ao_dsl(t3, 2);
+    u32 pcs[4] = {16, 48, 16, 48};
     for (int i = 0; i < 4; i++) {
         if (!g_aov.dsl[i]) return 0;
         VkPushConstantRange pr = {VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, pcs[i]};
@@ -1601,7 +1602,7 @@ static int ao_images(u32 w, u32 h) {
     return 1;
 }
 static void ao_sets(VkImageView zv, VkImageView tv, VkImageView nv) {
-    VkDescriptorImageInfo d[19] = {
+    VkDescriptorImageInfo d[20] = {
         {g_aov.samp, zv, VK_IMAGE_LAYOUT_GENERAL},
         {VK_NULL_HANDLE, g_aov.vz_lv[0], VK_IMAGE_LAYOUT_GENERAL}, {VK_NULL_HANDLE, g_aov.vz_lv[1], VK_IMAGE_LAYOUT_GENERAL},
         {VK_NULL_HANDLE, g_aov.vz_lv[2], VK_IMAGE_LAYOUT_GENERAL}, {VK_NULL_HANDLE, g_aov.vz_lv[3], VK_IMAGE_LAYOUT_GENERAL},
@@ -1612,16 +1613,17 @@ static void ao_sets(VkImageView zv, VkImageView tv, VkImageView nv) {
         {VK_NULL_HANDLE, g_aov.mid_v, VK_IMAGE_LAYOUT_GENERAL}, {g_aov.samp, tv, VK_IMAGE_LAYOUT_GENERAL},
         {g_aov.samp, g_aov.fin_v, VK_IMAGE_LAYOUT_GENERAL},
         {g_aov.samp, g_aov.mid_v, VK_IMAGE_LAYOUT_GENERAL}, {g_aov.samp, g_aov.ed_v, VK_IMAGE_LAYOUT_GENERAL},
-        {VK_NULL_HANDLE, g_aov.fin_v, VK_IMAGE_LAYOUT_GENERAL}, {g_aov.samp, tv, VK_IMAGE_LAYOUT_GENERAL}};
-    const int setof[19] = {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4, 4, 4};
-    const int bind[19] = {0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 0, 1, 2, 3, 0, 0, 1, 2, 3};
-    VkWriteDescriptorSet wr[19];
-    for (int i = 0; i < 19; i++)
+        {VK_NULL_HANDLE, g_aov.fin_v, VK_IMAGE_LAYOUT_GENERAL}, {g_aov.samp, tv, VK_IMAGE_LAYOUT_GENERAL},
+        {g_aov.samp, g_aov.vz_all, VK_IMAGE_LAYOUT_GENERAL}}; /* SWR: the apply pass's view depth (background fade) */
+    const int setof[20] = {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4, 4, 4, 3};
+    const int bind[20] = {0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 0, 1, 2, 3, 0, 0, 1, 2, 3, 1};
+    VkWriteDescriptorSet wr[20];
+    for (int i = 0; i < 20; i++)
         wr[i] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_aov.set[setof[i]], .dstBinding = (u32)bind[i],
                                        .descriptorCount = 1,
                                        .descriptorType = d[i].sampler ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                                        .pImageInfo = &d[i]};
-    vkUpdateDescriptorSets(g_vk.dev, 19, wr, 0, NULL);
+    vkUpdateDescriptorSets(g_vk.dev, 20, wr, 0, NULL);
 }
 static void ao_barrier(VkCommandBuffer cb, VkPipelineStageFlags2 dst) {
     VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
@@ -1629,6 +1631,29 @@ static void ao_barrier(VkCommandBuffer cb, VkPipelineStageFlags2 dst) {
                            .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT};
     VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
     vkCmdPipelineBarrier2(cb, &di);
+}
+/* AO's background fade, as the OpenGL renderer's ao_plane (gpu_gl.c, which says why): AO fades out from 1500 to 3000
+   game units behind world z=0 (the side away from the camera). SWR_AO_NO_FADE=1 = old; SWR_AO_PLANE=axis,value,start,end
+   (tests). ap[4..7] = the plane in view space, ap[8..11] = P00, P11, fade start, end */
+static void ao_plane(float* ap) {
+    static int cfg, axis = 2;
+    static float val = 0.f, f0 = 1500.f, f1 = 3000.f;
+    if (!cfg) {
+        cfg = 1;
+        const char* e = getenv("SWR_AO_PLANE");
+        if (getenv("SWR_AO_NO_FADE")) f1 = f0 = 0;
+        else if (e && (sscanf(e, "%d,%f,%f,%f", &axis, &val, &f0, &f1) != 4 || axis < 0 || axis > 2 || !(f1 > f0))) f1 = f0 = 0;
+    }
+    u32 c = g_mv.cur;
+    float iv[16];
+    ap[8] = g_vproj.p00; ap[9] = g_vproj.p11; ap[10] = ap[11] = 0;
+    if (!(f1 > f0) || !g_mv.camok[c] || !cam_inv4(g_mv.cam[c] + 16, iv)) return;
+    const float* r = iv + axis * 4;
+    float sg = r[3] > val ? -1.f : 1.f; /* r[3]: the camera's position on that axis */
+    for (int i = 0; i < 3; i++) ap[4 + i] = sg * r[i];
+    ap[7] = sg * (r[3] - val); ap[10] = f0; ap[11] = f1;
+    static int said;
+    if (!said) { said = 1; LOG("ao (vulkan): background fade behind world %c=%g, %g..%g units\n", "xyz"[axis], val, f0, f1); }
 }
 static void evaluate_ao(Surf* t, Surf* z) {
     u32 w = t->sw, h = t->sh;
@@ -1665,7 +1690,8 @@ static void evaluate_ao(Surf* t, Surf* z) {
     float tx = 1.f / g_vproj.p00, ty = 1.f / g_vproj.p11, radius = 30.f; /* game units (~cm): contact shadows, not a broad haze */
     float dep[4] = {mul, add, radius, 0};
     float mp[12] = {(float)w, (float)h, 1.f / (float)w, 1.f / (float)h, tx * 2.f, ty * -2.f, -tx, ty, radius, 3.f, 3.f, nv ? 1.f : 0.f};
-    float ap[4] = {(float)g_opt_ao / 100.f, 0, 0, 0};
+    float ap[12] = {(float)g_opt_ao / 100.f, 0, 0, 0};
+    ao_plane(ap);
     /* 1: view depth MIPs from the scene depth */
     vk_surf_use(cb, z, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
     ao_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT); /* last frame's AO reads before this frame's writes */
@@ -1707,7 +1733,7 @@ static void evaluate_ao(Surf* t, Surf* z) {
     vkCmdSetViewport(cb, 0, 1, &v);
     vkCmdSetScissor(cb, 0, 1, &sc);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_aov.pl[3], 0, 1, &g_aov.set[3], 0, NULL);
-    vkCmdPushConstants(cb, g_aov.pl[3], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, ap);
+    vkCmdPushConstants(cb, g_aov.pl[3], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48, ap);
     vkCmdDraw(cb, 3, 1, 0, 0);
     vkCmdEndRendering(cb);
     t->wgen++;
