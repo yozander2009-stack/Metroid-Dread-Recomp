@@ -441,6 +441,9 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
 #ifndef _WIN32
         if (g_moving && done && !running && g_ss == SS_RUNNING) {   // the new folder is remembered: start from there
             g_ss = SS_DONE; g_ini_dirty = false; g_do_restart = true; g_quit = true;
+            // the move's log went to the old folder's setup.log, which is gone now: into the new one's
+            if (FILE* f = fopen(join(g_move_dest, "setup.log").c_str(), "ab")) {
+                setup_lock(); fprintf(f, "\n===== move to this folder, %s =====\n", now_stamp().c_str()); for (auto& l : g_job.log) fprintf(f, "%s\n", l.c_str()); setup_unlock(); fclose(f); }
         }
 #endif
         if (done && !running && g_ss == SS_RUNNING) {
