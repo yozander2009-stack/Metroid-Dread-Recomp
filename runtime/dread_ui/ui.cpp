@@ -1006,7 +1006,7 @@ static std::vector<Opt> build_options() {
     C("audio_channels", "Audio", "Audio", "Speakers", LIVE_RESTART, "stereo", {{"stereo", "Stereo"}, {"mono", "Mono"}, {"5.1", "5.1 surround"}},
       "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down.");
     C("menu_buttons", "Input", "Controls", "Confirm / back in menus", LIVE_YES, "game", {{"game", "As in the game"}, {"swap", "Swapped (A = bottom)"}},
-      "Swapped: in the game's menus (pause, map, options, dialogs, title) A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same.");
+      "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same.");
     B("remap_in_menus", "Input", "Controls", "Remapped buttons in menus too", LIVE_YES, "0",
       "Off: in the game's menus (pause, map, dialogs, title) the right and bottom buttons stay Confirm and Back, whatever the "
       "gameplay buttons are set to (Confirm / back in menus decides which is which). On: menus use your remapped buttons too.");

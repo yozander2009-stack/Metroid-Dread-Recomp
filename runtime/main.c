@@ -593,7 +593,7 @@ static const IniOpt INI_FG[]={
 static const IniOpt INI_INPUT[]={
   {"controller_map","","16 comma-separated button destinations (0..15, -1 disabled); empty = default. Keyboard and sticks unchanged."},
   {"remap_in_menus","","1 = the game's menus use controller_map too; 0 = in menus the right and bottom buttons stay A and B\n;   (menu_buttons decides which is which). Empty = 1, as for installs that remapped buttons before this setting"},
-  {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title and file select): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
+  {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title and file select)\n;   and while a dialogue box is open (ADAM, other conversations): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
   {"keyboard_map","","keyboard keys for A B X Y L3 R3 L R ZL ZR + - D-pad left up right down, then left stick left up right\n;   down and right stick left up right down: 24 comma-separated Windows key codes, two keys joined by + (88+32),\n;   0 = none. Empty = default (the Play screen's Controls page sets it)"},
   {"freeze_key","19","keyboard key that freezes the game in place (no pause menu; the sound stops too) and lets it run\n;   again: a Windows key code, 19 = Pause, 0 = none. The in-game menu's FREEZE button does the same"},
   {"photo_key","120","keyboard key for photo mode (with photo_mode=1): a Windows key code, 120 = F9, 0 = none"},
@@ -1179,8 +1179,9 @@ static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(vo
 /* menu_buttons=swap (#13): A and B exchanged while the game shows a menu, so confirm is on the bottom button and
    back on the right one there, while jump stays where it is. In a menu = no scenario loaded yet (title, file select:
    game object [[GOT 0x9CBF088]] +0x220 is 0) or the game is paused (+0x231C = 1: pause menu, map, options, dialogs,
-   Game Over), MEASURED over the regression route (menu2). The swap only changes while neither A nor B is held, so a
-   press never turns into the other button halfway. Called by the backends before the test replay. */
+   Game Over), MEASURED over the regression route (menu2), or a dialogue box is open (swr_game_dialog). The swap
+   only changes while neither A nor B is held, so a press never turns into the other button halfway. Called by the
+   backends before the test replay. */
 int g_opt_menu_swap;
 int g_opt_remap_in_menus=1;   /* #129: 0 = A and B stay on the right and bottom buttons in menus (pad_remap.h) */
 volatile int g_pad_menu_now; /* pad_remap.h: the menu map is in use now (prompts.c shows its buttons) */
@@ -1193,13 +1194,24 @@ void swr_pad_menu_map(const int map[16], int out[16]){
 int swr_game_menu(void){   /* 1 = the game shows a menu (above); svc_hid.c's toggled and repeated buttons stop there too */
   u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
   return !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0; }
+/* #141: a dialogue box is open (ADAM, other conversations). The game is not paused then, so swr_game_menu says 0.
+   The game object's +0x2260 is the dialogue's GUI reference (like +0x2258 for pop-ups), its +0x10 the
+   GUI::CDialogComposition (vtable 0x9A9EF28), whose byte +0xB4 is 1 while it is shown. MEASURED: 1 from the first
+   line of ADAM's talk at the Network Station; with A and B as in the game only A turns the page there. */
+static int swr_game_dialog(void){
+  u64 g=*(volatile u64*)GP(0x9CBF088ull); if(!guest_readable(g,8)) return 0;
+  u64 o=*(volatile u64*)GP(g); if(!guest_readable(o+0x2260,8)) return 0;
+  u64 r=*(volatile u64*)GP(o+0x2260); if(!guest_readable(r+0x10,8)) return 0;
+  u64 d=*(volatile u64*)GP(r+0x10); if(!guest_readable(d,0xb8) || *(volatile u64*)GP(d)!=0x9A9EF28ull) return 0;
+  return *(volatile u8*)GP(d+0xb4)!=0; }
 u64 swr_menu_buttons(u64 b){
   static int active;
   if(!g_opt_menu_swap){ active=0; return b; }
-  if(!(b&3)){ int menu=swr_game_menu();
-    if(menu!=active){ active=menu; static int said; if(said<4){ said++; LOG("input: menu buttons %s\n",menu? "swapped (menu)" : "as in the game"); } } }
+  if(!(b&3)){ int menu=swr_game_menu()? 1 : swr_game_dialog()? 2 : 0;
+    if(!menu!=!active){ static int said; if(said<16){ said++; LOG("input: menu buttons %s\n",menu==1? "swapped (menu)" : menu? "swapped (dialogue)" : "as in the game"); } }
+    active=menu; }
   if(active) b=(b&~3ull)|((b&1)<<1)|((b>>1)&1);
-  { extern int g_menu_swap_now; g_menu_swap_now=active; }   /* prompts.c: A and B swapped now */
+  { extern int g_menu_swap_now; g_menu_swap_now=!!active; }   /* prompts.c: A and B swapped now */
   return b; }
 
 /* a save has been loaded at least once this run (game object +0x220, the scenario, is 0 at boot, the title and file

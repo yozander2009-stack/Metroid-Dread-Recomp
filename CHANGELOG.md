@@ -31,6 +31,8 @@ Requests from [#129]. Installs rebuild their game code once.
   Windows and in the Linux AppImage, so a Switch 2 Pro Controller works over USB without re-plugging. Back buttons (Switch 2 GR / GL, Xbox Elite and DualSense Edge paddles, Steam Deck R4 / L4 / R5 / L5) can
   press any button: Play screen, Controls > Back buttons. On Linux the controller's USB device must be writable: if it
   isn't, the Controls page says so and the log names the udev rule that allows it.
+- **Confirm / back swap in conversations** ([#141]): with Controls > Confirm / back in menus set to Swapped, the
+  bottom button now also turns the page in ADAM's and other conversations, as it does in menus.
 - **Ambient occlusion outlines on far backgrounds**: ambient occlusion no longer draws dark outlines around carvings and
   machinery far behind the play area (for example the statue rooms and boss arenas); nearby objects keep it.
 
@@ -356,4 +358,5 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
 [#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
 [#138]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/138
+[#141]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/141
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
