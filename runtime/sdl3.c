@@ -36,6 +36,7 @@ F(bool, s_GetGamepadButton, (void*, int)) F(short, s_GetGamepadAxis, (void*, int
 F(int, s_GetGamepadType, (void*)) F(int, s_GetGamepadTypeForID, (unsigned)) F(unsigned short, s_GetGamepadVendor, (void*)) F(unsigned short, s_GetGamepadProduct, (void*))
 F(unsigned short, s_GetGamepadVendorForID, (unsigned)) F(unsigned short, s_GetGamepadProductForID, (unsigned)) F(bool, s_GamepadHasButton, (void*, int))
 F(void, s_SetGamepadEventsEnabled, (bool)) F(void, s_SetJoystickEventsEnabled, (bool))
+F(char*, s_GetGamepadMapping, (void*)) F(int, s_AddGamepadMapping, (const char*))   /* optional: looked up, not required */
 #undef F
 
 void* sdl3_sym(const char* n){
@@ -84,10 +85,13 @@ int sdl3_load(void){
   L(s_GetGamepadVendorForID,"SDL_GetGamepadVendorForID") L(s_GetGamepadProductForID,"SDL_GetGamepadProductForID") L(s_GamepadHasButton,"SDL_GamepadHasButton")
   L(s_SetGamepadEventsEnabled,"SDL_SetGamepadEventsEnabled") L(s_SetJoystickEventsEnabled,"SDL_SetJoystickEventsEnabled")
 #undef L
+  *(void**)&s_GetGamepadMapping=sdl3_sym("SDL_GetGamepadMapping"); *(void**)&s_AddGamepadMapping=sdl3_sym("SDL_AddGamepadMapping");
   { int v=s_GetVersion(); LOG("input: SDL %d.%d.%d from %s\n",v/1000000,v/1000%1000,v%1000,g_where); }
   return 1; }
 
 int sdl3_pads_ok(void){ return g_pads==1; }
+/* SWR_NO_S2_FACE_FIX=1: none of the #139 Switch 2 handling below (no added mappings, no swap) = old behaviour */
+static int s2_fix_off(void){ static int v=-1; if(v<0){ const char* e=getenv("SWR_NO_S2_FACE_FIX"); v= e && *e=='1'; } return v; }
 int sdl3_pads_init(void){
   if(g_pads) return g_pads==1;
   if(!sdl3_load()){ g_pads=-1; return 0; }
@@ -108,6 +112,19 @@ int sdl3_pads_init(void){
   if(!s_Init(0x00002000u)){ LOG("input: SDL3 could not start its controllers: %s\n",s_GetError()); g_pads=-1; return 0; }   /* SDL_INIT_GAMEPAD */
   /* nothing reads SDL's event queue: the state is polled, so the events would only pile up */
   s_SetGamepadEventsEnabled(0); s_SetJoystickEventsEnabled(0);
+#ifndef _WIN32
+  /* Linux 7.4's own Switch 2 driver (hid-nintendo) reports the face buttons by their printed letters (A = BTN_SOUTH,
+     X = BTN_NORTH), and SDL 3.4.22 has no mapping for it, so its guess put A on the bottom button and X on the left one
+     (#139: melee counter on Y, shooting on X). These are SDL's own mappings for that driver (libsdl-org/SDL commit
+     8c59fed, zlib licence), which later SDL versions ship; a player's SDL_GAMECONTROLLERCONFIG keeps the last word */
+  if(s_AddGamepadMapping && !getenv("SDL_GAMECONTROLLERCONFIG") && !s2_fix_off()){
+    static const char* const M[]={
+      "030000007e0500006920000011010000,Nintendo Switch 2 Pro Controller,crc:6902,a:b1,b:b0,back:b9,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b11,leftshoulder:b5,leftstick:b12,lefttrigger:b7,leftx:a0,lefty:a1,misc1:b16,paddle1:b15,paddle2:b14,rightshoulder:b6,rightstick:b13,righttrigger:b8,rightx:a2,righty:a3,start:b10,x:b4,y:b3,",
+      "030000007e0500006720000011010000,Nintendo Joy-Con 2 (L),a:b6,b:b5,guide:b11,leftshoulder:b9,leftstick:b3,leftx:a1,lefty:a0~,paddle2:b0,paddle4:b1,rightshoulder:b10,start:b2,x:b4,y:b7,",
+      "030000007e0500006620000011010000,Nintendo Joy-Con 2 (R),a:b0,b:b3,guide:b8,leftshoulder:b12,leftstick:b9,leftx:a1~,lefty:a0,misc1:b2,paddle1:b5,paddle3:b6,rightshoulder:b10,start:b7,x:b1,y:b4,",
+      "030000007e0500007320000011010000,Nintendo GameCube Controller,crc:7142,a:b0,b:b3,back:b9,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b11,leftshoulder:b5,lefttrigger:a2,leftx:a0,lefty:a1,misc1:b12,rightshoulder:b6,righttrigger:a5,rightx:a3,righty:a4,start:b10,x:b1,y:b4,hint:!SDL_GAMECONTROLLER_USE_GAMECUBE_LABELS:=1,"};
+    for(unsigned i=0;i<sizeof M/sizeof M[0];i++) s_AddGamepadMapping(M[i]); }
+#endif
   g_pads=1; return 1; }
 void sdl3_pads_quit(void){ if(g_pads==1) s_QuitSubSystem(0x00002000u); g_pads=0; }
 
@@ -156,13 +173,67 @@ int sdl3_pad_ids(unsigned* ids, int max){
 #endif
   int n=0; unsigned* l=s_GetGamepads(&n); if(!l) return 0;
   if(n>max) n=max; memcpy(ids,l,sizeof(unsigned)*(size_t)n); s_free(l); return n; }
-SdlPad* sdl3_open(unsigned id){ return g_pads==1? (SdlPad*)s_OpenGamepad(id) : NULL; }
-void sdl3_close(SdlPad* g){ if(g && g_pads==1) s_CloseGamepad(g); }
+/* #139: a Switch 2 Pro Controller that reaches SDL through the system's driver (Linux evdev, not SDL's own Switch 2
+   driver) under a mapping that is not one of the above (another driver version or device name: SDL guesses from the
+   key codes) gets its face buttons by letter, not by position. That driver's codes run A, B, X, Y in that order
+   (BTN_SOUTH < BTN_EAST < BTN_NORTH < BTN_WEST), so a position-correct mapping has a above b and x above y, and the
+   guessed one has them the other way round. sdl3_button then swaps them back. SDL's own driver, Xbox, PlayStation and
+   Switch 1 pads are never touched. SWR_TEST_S2_SYSDRIVER=1 (tests) treats SDL virtual pads as the system's driver */
+enum { FIX_AB=1, FIX_XY=2 };
+static struct { SdlPad* g; int fix, refs; } g_fix[16];   /* SDL hands out the same pointer to every opener */
+static int map_target(const char* m, const char* key){   /* ",a:b5" -> 5; -1 when absent or not a button */
+  const char* p=strstr(m,key); if(!p) return -1; p+=strlen(key);
+  return *p=='b' && p[1]>='0' && p[1]<='9'? atoi(p+1) : -1; }
+static unsigned hex_le16(const char* s){   /* 4 hex digits, little-endian byte order (GUID fields) */
+  char t[5]={s[2],s[3],s[0],s[1],0}; return (unsigned)strtoul(t,NULL,16); }
+int sdl3_face_fix_for_mapping(const char* m, int sys_driver, int sys_virtual){
+  if(!m || strlen(m)<33 || m[32]!=',') return 0;
+  for(int i=0;i<32;i++) if(!strchr("0123456789abcdefABCDEF",m[i])) return 0;
+  char sg[3]={m[28],m[29],0};
+  unsigned vid=hex_le16(m+8), pid=hex_le16(m+16), sig=(unsigned)strtoul(sg,NULL,16);
+  if(vid!=0x057E || pid!=0x2069) return 0;
+  if(!((sys_driver && sig==0) || (sys_virtual && sig=='v'))) return 0;   /* GUID driver byte: 0 = the system's (evdev) */
+  int a=map_target(m,",a:"), b=map_target(m,",b:"), x=map_target(m,",x:"), y=map_target(m,",y:"), f=0;
+  if(a>=0 && b>=0 && a<b) f|=FIX_AB;
+  if(x>=0 && y>=0 && x<y) f|=FIX_XY;
+  return f; }
+SdlPad* sdl3_open(unsigned id){
+  SdlPad* g= g_pads==1? (SdlPad*)s_OpenGamepad(id) : NULL;
+  if(!g) return NULL;
+  int fix=0; char* m= s_GetGamepadMapping? s_GetGamepadMapping(g) : NULL;
+  if(m){
+    static int sysv=-1; if(sysv<0){ const char* e=getenv("SWR_TEST_S2_SYSDRIVER"); sysv= e && *e=='1'; }
+#ifdef _WIN32
+    fix=sdl3_face_fix_for_mapping(m,0,sysv);   /* Windows: a Switch 2 pad comes through SDL's own driver or not at all */
+#else
+    fix=sdl3_face_fix_for_mapping(m,1,sysv);
+#endif
+    if(s2_fix_off()) fix=0;
+    unsigned short pv=s_GetGamepadProduct(g);
+    if(s_GetGamepadVendor(g)==0x057E && pv>=0x2066 && pv<=0x2073)   /* Switch 2 pads: which way SDL reads them */
+      LOG("input: Switch 2 controller %s (SDL GUID %.32s, a:b%d b:b%d x:b%d y:b%d)%s\n",
+          s_GetGamepadName(g)? s_GetGamepadName(g) : "?",m,map_target(m,",a:"),map_target(m,",b:"),map_target(m,",x:"),
+          map_target(m,",y:"),fix==3? ": A/B and X/Y came by letter, set back to positions" : fix==1? ": A/B came by letter, "
+          "set back to positions" : fix==2? ": X/Y came by letter, set back to positions" : "");
+    s_free(m); }
+  int slot=-1; for(int i=0;i<16;i++) if(g_fix[i].g==g){ slot=i; break; }
+  if(slot<0) for(int i=0;i<16;i++) if(!g_fix[i].g){ slot=i; g_fix[i].refs=0; break; }
+  if(slot>=0){ g_fix[slot].g=g; g_fix[slot].fix=fix; g_fix[slot].refs++; }
+  return g; }
+void sdl3_close(SdlPad* g){
+  for(int i=0;i<16;i++) if(g_fix[i].g==g && --g_fix[i].refs<=0){ g_fix[i].g=NULL; g_fix[i].fix=0; g_fix[i].refs=0; }
+  if(g && g_pads==1) s_CloseGamepad(g); }
 int sdl3_connected(SdlPad* g){ return g && s_GamepadConnected(g); }
 unsigned sdl3_id(SdlPad* g){ return g? s_GetGamepadID(g) : 0; }
 const char* sdl3_name(SdlPad* g){ return g? s_GetGamepadName(g) : NULL; }
 const char* sdl3_name_id(unsigned id){ return g_pads==1? s_GetGamepadNameForID(id) : NULL; }
-int sdl3_button(SdlPad* g, int b){ return g && s_GetGamepadButton(g,b); }
+int sdl3_button(SdlPad* g, int b){
+  if(!g) return 0;
+  if(b<4) for(int i=0;i<16;i++) if(g_fix[i].g==g){   /* #139: south 0, east 1, west 2, north 3 */
+    if((g_fix[i].fix&FIX_AB) && b<2) b^=1;
+    if((g_fix[i].fix&FIX_XY) && b>=2) b^=1;
+    break; }
+  return s_GetGamepadButton(g,b); }
 int sdl3_axis(SdlPad* g, int a){ return g? s_GetGamepadAxis(g,a) : 0; }
 int sdl3_rumble(SdlPad* g, unsigned short lo, unsigned short hi, unsigned ms){ return g && s_RumbleGamepad(g,lo,hi,ms); }
 

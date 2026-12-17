@@ -37,6 +37,9 @@ Requests from [#129]. Installs rebuild their game code once.
   isn't, the Controls page says so and the log names the udev rule that allows it.
 - **Confirm / back swap in conversations** ([#141]): with Controls > Confirm / back in menus set to Swapped, the
   bottom button now also turns the page in ADAM's and other conversations, as it does in menus.
+- **Switch 2 Pro Controller X / Y swapped on Linux** ([#139]): with the controller on the Linux kernel's own Switch 2
+  driver (Linux 7.4 and later) the face buttons followed their printed letters, so X and Y did each other's job. They
+  now work by position, as on any other controller.
 - **Ambient occlusion outlines on far backgrounds**: ambient occlusion no longer draws dark outlines around carvings and
   machinery far behind the play area (for example the statue rooms and boss arenas); nearby objects keep it.
 
@@ -363,6 +366,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
 [#137]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/137
 [#138]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/138
+[#139]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/139
 [#141]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/141
 [#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64

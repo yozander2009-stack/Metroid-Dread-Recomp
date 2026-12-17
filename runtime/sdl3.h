@@ -27,6 +27,10 @@ int  sdl3_button(SdlPad* g, int button);   /* SDL_GamepadButton: 0..14 as SDL2's
                                               start, sticks, shoulders, D-pad up/down/left/right), 16..19 the paddles */
 int  sdl3_axis(SdlPad* g, int axis);       /* left x/y, right x/y, left/right trigger, -32768..32767 (y down) */
 int  sdl3_rumble(SdlPad* g, unsigned short lo, unsigned short hi, unsigned ms);
+/* #139: for SDL_GetGamepadMapping's string, 1 = swap south/east, 2 = swap west/north (a Switch 2 Pro Controller on
+   the system's Linux driver read by letter; 0 for every other pad). sys_driver: count the system's driver (Linux);
+   sys_virtual: count SDL virtual pads (tests) */
+int  sdl3_face_fix_for_mapping(const char* mapping, int sys_driver, int sys_virtual);
 /* the controller kind in SDL2's SDL_GameControllerType numbers, which the rest of the runtime keeps using (1/2 Xbox,
    3 PS3, 4 PS4, 5 Switch Pro, 7 PS5, 11-13 Joy-Con), and 100 for Switch 2 controllers and GameCube pads (Nintendo
    buttons, but not the Switch Pro's rumble reports: HD rumble leaves them to SDL) */
