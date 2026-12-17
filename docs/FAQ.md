@@ -89,7 +89,8 @@ downloaded from GameBanana when you choose them.
 
 **Where are my saves?**
 - Windows: `Metroid Dread_data\save` next to `Metroid Dread.exe`
-- Linux / Steam Deck: `~/.local/share/MetroidDreadRecomp/Metroid Dread_data/save`
+- Linux / Steam Deck: `~/.local/share/MetroidDreadRecomp/Metroid Dread_data/save` (or `Metroid Dread_data/save` in the
+  folder the game was moved to: Play screen, Folders)
 
 Close the game and copy the whole folder to back up.
 

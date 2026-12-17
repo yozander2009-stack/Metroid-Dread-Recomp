@@ -71,6 +71,16 @@ bool setup_start(SetupJob& j);
 void setup_cancel(SetupJob& j);
 void setup_lock(); void setup_unlock();
 std::string recompiler_python();
+#ifndef _WIN32
+// moving the AppImage's game folder to another folder or drive (linux/move_install.py, issues #137 #142); the move runs
+// as a SetupJob, so the setup screen shows its progress
+struct MoveCheck { std::string mode, dest, error; long long bytes = 0, free = 0; };   // mode: move, copy, use
+bool install_move_available();   // an AppImage whose folder neither METROID_DREAD_HOME nor a --*-dir / SWR_*_DIR set
+MoveCheck install_move_check(const std::string& picked);
+bool install_move_start(SetupJob& j, const std::string& dest);
+bool install_use(const std::string& dest, std::string* err);   // an installation already there: only remembered
+long long free_bytes(const std::string& dir);   // -1 = unknown
+#endif
 
 // ---------------------------------------------------------------- migration from an existing installation
 struct OldInstall {

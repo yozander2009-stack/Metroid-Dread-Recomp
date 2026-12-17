@@ -76,6 +76,8 @@ cp -L "$SL/lib/libSDL3.so.0" "$SL/lib/libusb-1.0.so.0" "$A/usr/lib/"   # AppRun 
 cp "$W/dread/pipeline_recipes_shipped.bin" "$W/dread/pipeline_recipes_layouts.bin" "$A/usr/share/metroid-dread/"   # Native Vulkan's pipeline list (AppRun)
 # the recompiler, laid out as dread_setup.py expects it (as in the Windows release's recompiler folder)
 cp "$W"/{switchrecomp,codegen,a64,nxloader,metroid_perf}.py "$W/dread/dread_setup.py" "$R/"
+# moving the installation to another folder (Play screen MOVE): outside the recompiler, whose hash means "rebuild"
+cp "$W/linux/move_install.py" "$A/usr/share/metroid-dread/"
 cp "$W/dread/dread_v210_patches.json" "$W/dread/romfs_v210.manifest" "$W/dread/randovania.py" "$W/dread/plugin_hooks.py" "$R/dread/"
 cp "$W/runtime/cpu.h" "$W/runtime/cpu_helpers.c" "$R/runtime/"
 mkdir -p "$R/runtime/plugin"; cp "$W/runtime/plugin/swr_plugin.h" "$R/runtime/plugin/"   # code mods build against it (as on Windows)

@@ -346,6 +346,37 @@ static std::string hw_line(bool tr = true) {   // tr = false: English, for probl
                g_hw.ram_gb ? fmt(t("  \xC2\xB7  %d GB memory"), g_hw.ram_gb).c_str() : "");
 }
 
+#ifndef _WIN32
+// moving the game folder (issues #137 #142): the move runs as g_job on the setup screen, then the game restarts there
+static bool g_moving; static Page g_move_back = PG_PLAY; static std::string g_move_dest;
+static std::string gbs(long long n) { return fmt("%.1f GB", n / 1073741824.0); }
+static void move_start(const std::string& dest, Page back) {
+    if (g_ini_dirty) { g_ini.save(); g_ini_dirty = false; }   // the settings go with it
+    g_moving = true; g_move_back = back; g_move_dest = dest;
+    g_job = SetupJob(); g_job.t0 = ImGui::GetTime();
+    g_ss = install_move_start(g_job, dest) ? SS_RUNNING : SS_FAILED; go(PG_SETUP); g_page_changed = true;
+}
+// a picked folder: checked, asked, then moved (ask = false: tests, no dialogs)
+static void move_to(const std::string& picked, Page back, bool ask) {
+    MoveCheck c = install_move_check(picked);
+    if (!c.error.empty()) { flash(c.error); return; }
+    if (c.mode == "use") {
+        if (ask && !ask_yes_no(T("Metroid Dread"), fmt(T("%s already has a Metroid Dread installation. Use that one from now on? This one stays where it is."), c.dest.c_str()))) return;
+        std::string err; if (!install_use(c.dest, &err)) { flash(err); return; }
+        if (g_ini_dirty) { g_ini.save(); g_ini_dirty = false; }
+        g_do_restart = true; g_quit = true; return;
+    }
+    std::string q = c.mode == "move" ? fmt(T("Move the game to %s? It is on the same drive, so this takes a moment. Saves, settings and mods go with it, and the game restarts from there."), c.dest.c_str())
+                                     : fmt(T("Copy the game (%s) to %s, then remove it from %s? %s free there. Saves, settings and mods go with it, and the game restarts from there."),
+                                           gbs(c.bytes).c_str(), c.dest.c_str(), P.exedir.c_str(), gbs(c.free).c_str());
+    if (ask && !ask_yes_no(T("Move Metroid Dread"), q)) return;
+    move_start(c.dest, back);
+}
+static void move_pick(Page back) {
+    std::string p = pick_folder(g_hwnd, T("Choose where to install Metroid Dread (a drive, or a folder on it)"));
+    if (!p.empty()) move_to(p, back, true);
+}
+#endif
 // ---------------------------------------------------------------- setup screens
 static std::string g_base, g_update;
 // the compiler setup will use: the bundled Clang when it is there (setup falls back to GCC if it doesn't start), else GCC
@@ -377,6 +408,15 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
         if (row_button("##upd", "Update folder (if extracted separately)", ul.c_str())) { std::string p = pick_folder(g_hwnd, T("Choose the extracted 2.1.0 update folder")); g_update = p; set("setup_update", p); }
         help_text("Only if your base game and the 2.1.0 update were extracted to separate folders. The update's ExeFS is used, and its RomFS files are "
                   "layered over the base game's. Every file is then checked against the 2.1.0 file list, so a partial or unmerged update is caught.");
+#ifndef _WIN32
+        if (install_move_available()) {
+            section("INSTALL FOLDER");
+            std::string il = P.exedir; if (il.size() > 48) il = "..." + il.substr(il.size() - 45);
+            long long fb = free_bytes(P.exedir);
+            if (row_button("##instdir", fb >= 0 ? fmt(T("The game is installed here (%s free)"), gbs(fb).c_str()).c_str() : T("The game is installed here"), il.c_str())) move_pick(PG_SETUP);
+            help_text("Short of space on this drive? Choose a folder on another drive: the game is installed there instead, and starts from there from now on.");
+        }
+#endif
         if (!g_old.empty()) {
             section("BRING OVER FROM YOUR EXISTING INSTALLATION");
             const OldInstall& o = g_old[0];
@@ -398,6 +438,11 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
         float pct = g_job.pct; std::string stage = g_job.stage, msg = g_job.message, err = g_job.error; bool running = g_job.running, done = g_job.done, failed = g_job.failed;
         std::vector<std::string> tail(g_job.log.end() - std::min<size_t>(g_job.log.size(), 400), g_job.log.end());
         setup_unlock();
+#ifndef _WIN32
+        if (g_moving && done && !running && g_ss == SS_RUNNING) {   // the new folder is remembered: start from there
+            g_ss = SS_DONE; g_ini_dirty = false; g_do_restart = true; g_quit = true;
+        }
+#endif
         if (done && !running && g_ss == SS_RUNNING) {
             g_ss = SS_DONE; g_focus_first = true;
 #ifdef _WIN32
@@ -410,6 +455,12 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
             }
         }
         if (failed && !running && g_ss == SS_RUNNING) { g_ss = SS_FAILED; g_focus_first = true; }
+#ifndef _WIN32
+        if (g_moving) page_title(g_ss == SS_DONE ? "GAME MOVED" : g_ss == SS_FAILED ? "MOVE STOPPED" : "MOVING THE GAME",
+                                 g_ss == SS_RUNNING ? fmt(T("To %s. The game keeps its current folder until everything is copied and checked."), g_move_dest.c_str()).c_str()
+                                                    : g_ss == SS_FAILED ? T("Nothing was removed: the game still starts from its current folder.") : "");
+        else
+#endif
         page_title(g_ss == SS_DONE ? "SETUP COMPLETE" : g_ss == SS_FAILED ? "SETUP STOPPED" : "BUILDING METROID DREAD",
                    g_ss == SS_RUNNING ? "You can leave this running. Everything is kept if it stops: Retry continues where it left off." : "");
         double el = ImGui::GetTime() - g_job.t0;
@@ -426,8 +477,17 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
             chamfer_rect(ImGui::GetWindowDrawList(), p, {p.x + w, p.y + ts.y + S(28)}, S(8), IM_COL32(60, 12, 12, 200), C_BAD);
             ImGui::SetCursorScreenPos({p.x + S(14), p.y + S(14)}); ImGui::TextUnformatted(err.c_str()); ImGui::PopTextWrapPos();
             ImGui::SetCursorScreenPos({p.x, p.y + ts.y + S(36)});
+#ifndef _WIN32
+            if (g_moving) {
+                if (row_button("##mretry", "Try again (continues where it stopped)", "RETRY", true)) move_start(g_move_dest, g_move_back);
+                if (row_button("##mback", "Keep the game where it is", "BACK")) { g_moving = false; g_ss = SS_WELCOME; if (g_move_back == PG_SETUP) g_page_changed = true; else go(g_move_back); }
+            } else {
+#endif
             if (row_button("##retry", "Try again (continues where it stopped)", "RETRY", true)) { g_job.t0 = ImGui::GetTime(); if (setup_start(g_job)) g_ss = SS_RUNNING; }
             if (row_button("##other", "Choose other game files", "BACK")) { g_ss = SS_WELCOME; g_page_changed = true; }
+#ifndef _WIN32
+            }
+#endif
             if (row_button("##log", "Open the full log (setup.log)", "OPEN")) open_in_notepad(join(P.logs, "setup.log"));
         } else if (g_ss == SS_DONE) {
             if (g_play_after_setup && !g_restart_after_setup) { g_play_after_setup = false; g_ini.load(P.ini); go(PG_PLAY); g_play = true; }
@@ -437,6 +497,10 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
             if (big_button("##cont", g_restart_after_setup ? "RESTART" : "CONTINUE", {S(320), S(64)})) {
                 if (g_restart_after_setup) { g_do_restart = true; g_quit = true; } else { g_ini.load(P.ini); go(PG_PLAY); } }
         } else {
+#ifndef _WIN32
+            if (g_moving) { if (row_button("##mcancel", "Stop moving (the game stays where it is)", "CANCEL")) setup_cancel(g_job); }
+            else
+#endif
             if (row_button("##cancel", "Stop setup (you can continue it later)", "CANCEL")) setup_cancel(g_job);
         }
         section("LOG");
@@ -684,6 +748,13 @@ static void page_play() {
 #endif
     section("FOLDERS");
     if (row_button("##gf", "Game folder", "OPEN")) open_in_explorer(P.exedir);
+#ifndef _WIN32
+    if (install_move_available()) {
+        long long fb = free_bytes(P.exedir);
+        if (row_button("##mvgame", "Move the game to another folder or drive", "MOVE")) move_pick(PG_PLAY);
+        help_text(fmt(T("Now in %s%s. Saves, settings and mods go with it."), P.exedir.c_str(), fb >= 0 ? fmt(T(" (%s free on that drive)"), gbs(fb).c_str()).c_str() : "").c_str());
+    }
+#endif
     if (row_button("##sc", "Screenshots and recordings", "OPEN")) { make_dirs(P.captures); open_in_explorer(P.captures); }
 }
 
@@ -1835,6 +1906,14 @@ static void test_tick() {
     if (pf && g_ss == SS_DONE) { g_ini.load(P.ini); g_page = PG_PLAY; g_play = true; }
     if (as && g_ss == SS_FAILED && !g_job.running && getenv("SWR_FE_QUIT_ON_FAIL")) g_quit = true;
     if (ef && g_frame_no >= atoi(ef)) g_quit = true;
+#ifndef _WIN32
+    // SWR_FE_MOVE_TO=folder: at frame 30, the game folder is moved there as with MOVE, without the questions; the check's
+    // answer into SWR_FE_RESULT ("move check ...")
+    if (const char* mt = getenv("SWR_FE_MOVE_TO")) { static bool moved; if (!moved && g_frame_no >= 30 && !g_job.running && (g_page != PG_SETUP || g_ss == SS_WELCOME)) { moved = true;
+        MoveCheck c = install_move_check(mt); const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
+        if (f) { fprintf(f, "move check available=%d mode=%s dest=%s bytes=%lld free=%lld error=%s\n", (int)install_move_available(), c.mode.c_str(), c.dest.c_str(), c.bytes, c.free, c.error.c_str()); fclose(f); }
+        if (c.error.empty() && install_move_available()) move_to(mt, g_page, false); } }
+#endif
     // the mod store. SWR_FE_STORE=1: MODS > GET MODS open (SWR_FE_STORE_MOD=id: that mod's page) for screenshots.
     // SWR_FE_STORE_INSTALL="mod:file[:version],...": presses INSTALL on each once its contents are known, one after
     // another; each result into SWR_FE_RESULT ("store install ..."); then quits (SWR_STORE_API etc.: a local server)

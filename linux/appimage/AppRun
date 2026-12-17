@@ -1,10 +1,26 @@
 #!/bin/sh
-# Metroid Dread AppImage: the game is installed outside the (read-only) AppImage, in METROID_DREAD_HOME or
-# ~/.local/share/MetroidDreadRecomp. The runtime finds its .ini, _code.so and _data next to itself, so a copy of it lives
-# there, refreshed when this AppImage brings a different one. The Play / setup screen (dread_ui/fe.cpp) gets the
-# recompiler, GCC and Python from inside the AppImage through SWR_RECOMPILER.
+# Metroid Dread AppImage: the game is installed outside the (read-only) AppImage, in METROID_DREAD_HOME, else the
+# folder named in ~/.config/MetroidDreadRecomp/game-folder (the Play screen's MOVE / setup's install folder write it,
+# issues #137 #142), else ~/.local/share/MetroidDreadRecomp. The runtime finds its .ini, _code.so and _data next to
+# itself, so a copy of it lives there, refreshed when this AppImage brings a different one. The Play / setup screen
+# (dread_ui/fe.cpp) gets the recompiler, GCC and Python from inside the AppImage through SWR_RECOMPILER, and where the
+# folder came from through METROID_DREAD_HOME_FROM (env, config or default).
 HERE="$(dirname "$(readlink -f "$0")")"
-GAME="${METROID_DREAD_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/MetroidDreadRecomp}"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/MetroidDreadRecomp/game-folder"
+if [ -n "$METROID_DREAD_HOME" ]; then
+  GAME="$METROID_DREAD_HOME"; FROM=env
+elif [ -s "$CONF" ] && GAME="$(head -n 1 "$CONF")" && [ -n "$GAME" ]; then
+  FROM=config
+  if [ ! -d "$GAME" ]; then   # a drive that is not mounted (yet): never a fresh install somewhere else
+    M="The game folder $GAME can't be found. Connect or mount the drive it is on, then start the game again. (To install the game in its default folder instead, delete $CONF.)"
+    zenity --error --no-markup --title="Metroid Dread" --text="$M" 2>/dev/null ||
+      kdialog --title "Metroid Dread" --error "$M" 2>/dev/null || echo "$M" >&2
+    exit 1
+  fi
+else
+  GAME="${XDG_DATA_HOME:-$HOME/.local/share}/MetroidDreadRecomp"; FROM=default
+fi
+export METROID_DREAD_HOME_FROM="$FROM"
 mkdir -p "$GAME" || { echo "Cannot create the game folder $GAME" >&2; exit 1; }
 if ! cmp -s "$HERE/usr/bin/metroid-dread" "$GAME/Metroid Dread"; then
   cp -f "$HERE/usr/bin/metroid-dread" "$GAME/Metroid Dread.new" && chmod +x "$GAME/Metroid Dread.new" && mv -f "$GAME/Metroid Dread.new" "$GAME/Metroid Dread"
@@ -34,5 +50,6 @@ for f in pipeline_recipes_shipped.bin pipeline_recipes_layouts.bin; do
 done
 cmp -s "$HERE/metroid-dread.png" "$GAME/metroid-dread.png" || cp -f "$HERE/metroid-dread.png" "$GAME/metroid-dread.png" 2>/dev/null
 export SWR_RECOMPILER="$HERE/usr/share/metroid-dread/recompiler"
+export SWR_MOVER="$HERE/usr/share/metroid-dread/move_install.py"
 cd "$GAME" || exit 1
 exec "./Metroid Dread" "$@"

@@ -19,6 +19,7 @@
 #include <dlfcn.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <sys/resource.h>
 
@@ -282,17 +283,11 @@ static void reader(SetupJob* jp, int rd, pid_t pid) {
     if (lf) fclose(lf);
 }
 
-bool setup_start(SetupJob& j) {
-    std::string py = recompiler_python(), script = join(P.recompiler, "dread_setup.py");
-    if (!file_exists(script)) script = join(P.recompiler, "dread/dread_setup.py");   // SWR_RECOMPILER pointing at the repository
-    if (!file_exists(script)) { j.failed = true; j.error = "The recompiler is missing: expected " + script + "."; return false; }
-    if (py == "python3" && !on_path("python3")) { j.failed = true; j.error = "Python 3 was not found: install python3, or use the AppImage (it brings its own)."; return false; }
-    make_dirs(P.game);   // a game folder set by --game-dir may not exist yet
-    std::vector<std::string> argv = {py, "-I", "-u", script, "--out", P.game, "--name", P.exename, "--base", j.base};
-    if (!j.update.empty()) { argv.push_back("--update"); argv.push_back(j.update); }
+// runs a recompiler script with its output read as setup's (@@P / @@E / @@D lines, all into setup.log)
+static bool job_start(SetupJob& j, const std::vector<std::string>& argv, const char* what) {
     int fd[2]; if (pipe(fd)) return false;
     j.log.clear(); j.error.clear(); j.pct = 0; j.done = j.failed = j.cancelled = false; j.running = true; j.stage = "Starting"; j.message = "";
-    { FILE* f = fopen(join(P.logs, "setup.log").c_str(), "ab"); if (f) { fprintf(f, "\n===== setup %s =====\n", now_stamp().c_str()); fclose(f); } }
+    { FILE* f = fopen(join(P.logs, "setup.log").c_str(), "ab"); if (f) { fprintf(f, "\n===== %s %s =====\n", what, now_stamp().c_str()); fclose(f); } }
     pid_t pid = fork();
     if (pid == 0) {
         // its own process group, so cancel ends python and every gcc it started; below normal priority, as on Windows
@@ -309,6 +304,66 @@ bool setup_start(SetupJob& j) {
     j.proc = (void*)(intptr_t)pid;
     std::thread(reader, &j, fd[0], pid).detach();
     return true;
+}
+bool setup_start(SetupJob& j) {
+    std::string py = recompiler_python(), script = join(P.recompiler, "dread_setup.py");
+    if (!file_exists(script)) script = join(P.recompiler, "dread/dread_setup.py");   // SWR_RECOMPILER pointing at the repository
+    if (!file_exists(script)) { j.failed = true; j.error = "The recompiler is missing: expected " + script + "."; return false; }
+    if (py == "python3" && !on_path("python3")) { j.failed = true; j.error = "Python 3 was not found: install python3, or use the AppImage (it brings its own)."; return false; }
+    make_dirs(P.game);   // a game folder set by --game-dir may not exist yet
+    std::vector<std::string> argv = {py, "-I", "-u", script, "--out", P.game, "--name", P.exename, "--base", j.base};
+    if (!j.update.empty()) { argv.push_back("--update"); argv.push_back(j.update); }
+    return job_start(j, argv, "setup");
+}
+
+// ---------------------------------------------------------------- moving the game folder (AppImage, issues #137 #142)
+// linux/move_install.py, next to the recompiler in the AppImage (AppRun: SWR_MOVER)
+static std::string mover() { const char* m = getenv("SWR_MOVER"); return m && *m ? m : join(P.recompiler, "../move_install.py"); }
+static std::string folder_conf() {   // read by AppRun
+    const char* x = getenv("XDG_CONFIG_HOME"); const char* h = getenv("HOME");
+    return join(join(x && *x ? std::string(x) : std::string(h ? h : ".") + "/.config", "MetroidDreadRecomp"), "game-folder");
+}
+static std::string real(const std::string& p) { char b[4096]; return realpath(p.c_str(), b) ? std::string(b) : p; }
+// what stays where it is: the save backups (always in ~/.local/share/MetroidDreadRecomp, the default game folder) and
+// the AppImage, if it was put in the game folder
+static std::vector<std::string> move_extras() {
+    std::vector<std::string> a;
+    if (real(P.exedir) == real(P.appdata)) { a.push_back("--keep"); a.push_back("save-backups"); }
+    const char* ai = getenv("APPIMAGE"); if (ai && *ai) { a.push_back("--skip"); a.push_back(ai); }
+    return a;
+}
+bool install_move_available() {
+    const char* ai = getenv("APPIMAGE"); const char* from = getenv("METROID_DREAD_HOME_FROM");
+    if (!ai || !*ai || !from || !strcmp(from, "env") || !file_exists(mover())) return false;
+    for (int k = 0; k < 6; k++) if (path_set(k)) return false;
+    return true;
+}
+long long free_bytes(const std::string& dir) { struct statvfs v; return statvfs(dir.c_str(), &v) == 0 ? (long long)v.f_bavail * (long long)v.f_frsize : -1; }
+static std::string line_after(const std::string& out, const char* tag) {
+    size_t i = out.find(tag); if (i == std::string::npos) return {};
+    i += strlen(tag); size_t e = out.find('\n', i); return out.substr(i, e == std::string::npos ? std::string::npos : e - i);
+}
+MoveCheck install_move_check(const std::string& picked) {
+    MoveCheck c; int code = 0;
+    std::vector<std::string> argv = {recompiler_python(), "-I", "-u", mover(), "check", P.exedir, picked};
+    for (auto& x : move_extras()) argv.push_back(x);
+    std::string out = run_capture(argv, &code), l = line_after(out, "@@I ");
+    char mode[16] = {0}; long long b = 0, f = 0; int n = 0;
+    if (!l.empty() && sscanf(l.c_str(), "%15s %lld %lld %n", mode, &b, &f, &n) >= 3 && n > 0) { c.mode = mode; c.bytes = b; c.free = f; c.dest = l.substr((size_t)n); }
+    if (c.mode.empty()) { c.error = line_after(out, "@@E "); if (c.error.empty()) c.error = "The folder could not be checked (exit code " + std::to_string(code) + ")."; }
+    { FILE* lf = fopen(join(P.logs, "setup.log").c_str(), "ab"); if (lf) { fprintf(lf, "\n===== move check %s =====\n%s -> %s\n%s\n", now_stamp().c_str(), P.exedir.c_str(), picked.c_str(), out.c_str()); fclose(lf); } }
+    return c;
+}
+bool install_move_start(SetupJob& j, const std::string& dest) {
+    std::vector<std::string> argv = {recompiler_python(), "-I", "-u", mover(), "move", P.exedir, dest, folder_conf()};
+    for (auto& x : move_extras()) argv.push_back(x);
+    return job_start(j, argv, "move");
+}
+bool install_use(const std::string& dest, std::string* err) {
+    int code = 0; std::string out = run_capture({recompiler_python(), "-I", "-u", mover(), "use", dest, folder_conf()}, &code);
+    if (code == 0 && out.find("@@D") != std::string::npos) return true;
+    if (err) { *err = line_after(out, "@@E "); if (err->empty()) *err = "That folder could not be used."; }
+    return false;
 }
 void setup_cancel(SetupJob& j) { setup_lock(); if (j.running && j.proc) { j.cancelled = true; kill(-(pid_t)(intptr_t)j.proc, SIGKILL); } setup_unlock(); }
 

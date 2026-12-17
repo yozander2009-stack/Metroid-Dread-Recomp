@@ -24,6 +24,10 @@ Requests from [#129]. Installs rebuild their game code once.
   HUD size isn't offered: the game places each HUD element itself.
 
 ### Fixes
+- **Linux: install on another drive** ([#137], [#142]): first-time setup has an **Install folder** row, and the
+  Play screen **Folders > MOVE**, to put the game on another drive or folder. Saves, settings and mods go with it;
+  the old copy is removed only after the new one is checked, and the AppImage starts the game from the new folder.
+  A drive that can't run programs (FAT32, `noexec`) or lacks space is refused before anything is copied.
 - **In-game menu crash on Linux systems such as Bazzite or Fedora** ([#138]): opening the menu (F1 / Home) after
   starting from the Play screen crashed the game when none of the menu's usual fonts was installed. The menu now also
   finds Noto Sans and DejaVu Sans in Fedora's font folders.
@@ -357,6 +361,8 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#133]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/133
 [#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
 [#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
+[#137]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/137
 [#138]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/138
 [#141]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/141
+[#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
