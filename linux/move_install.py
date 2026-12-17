@@ -207,6 +207,12 @@ def file_hash(p):
     return h.hexdigest()
 
 
+def live(rel):
+    # the game's own log and lock and the setup log are written while the move runs (the move logs into
+    # setup.log): copied, but not compared
+    return os.sep not in rel and rel.endswith(('.log', '.lock'))
+
+
 def copy_one(s, d, on_bytes):
     st = os.lstat(s)
     if stat.S_ISLNK(st.st_mode):
@@ -282,6 +288,10 @@ def move(src, dest, conf, keep, skip):
             if isdir:
                 continue
             s, d = os.path.join(src, rel), os.path.join(dest, rel)
+            if live(rel):
+                if not os.path.isfile(d):
+                    bad.append(rel)
+                continue
             if os.path.islink(s):
                 if not os.path.lexists(d):
                     bad.append(rel)
