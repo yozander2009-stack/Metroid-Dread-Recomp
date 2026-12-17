@@ -1879,7 +1879,10 @@ static void pf_key(char* out, size_t n, size_t* guest) {
                                  3 = SHFL within a fragment quad as a quad operation (upstream 3963d78b),
                                  4 = helper lanes follow their quad in the flow loop (#127) */,
                   (u32)g_shader_helper_loop_cap, (u32)g_shader_quad,
-                  (u32)g_shader_maximal_reconvergence + 2u * (u32)g_shader_helper_follow,
+                  /* SWR (#143): 4 = derivatives-only programs structured without maximal reconvergence. Only on
+                     such a device: elsewhere the translation is the same, and so is the key */
+                  (u32)g_shader_maximal_reconvergence + 2u * (u32)g_shader_helper_follow +
+                      4u * (u32)(g_shader_deriv_structured && !g_shader_maximal_reconvergence),
                   g_shader_gather_bias /* SWR: TLD4 coordinate bias (device.c) */,
                   (u32)g_vk.has_pbin /* SWR: maintenance5 + pipeline binaries on (device.c) */};
     /* a tree with changes builds under one commit name: the runtime's own bytes tell those builds apart. Not its

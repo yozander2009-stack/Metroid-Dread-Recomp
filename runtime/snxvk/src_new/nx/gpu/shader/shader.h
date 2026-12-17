@@ -158,6 +158,11 @@ extern int g_shader_maximal_reconvergence;
    FSWZADD whose lanes differ), helper lanes run when their quad's other lanes do (spirv_translate.c quad_lowest),
    instead of at their own pace. On where the device has no maximal reconvergence (device.c) */
 extern int g_shader_helper_follow;
+/* SWR (#143, #127): on a device without maximal reconvergence, a fragment program whose lanes must reconverge only for
+   derivatives (implicit-LOD samples, TMML; no subgroup operation or barrier) takes structured control flow without the
+   guarantee, as a native program does, instead of the flow loop (spirv_translate.c). 1 by default; 0 with
+   SWR_VK_DERIV_LOOP=1 (tests: the flow loop as before) (device.c) */
+extern int g_shader_deriv_structured;
 /* in clip_enable: a later stage before rasterization (tessellation or geometry) follows, and the last one applies
    the depth mode and the clip distances */
 #define SNX_SH_NOT_LAST (1u << 31)

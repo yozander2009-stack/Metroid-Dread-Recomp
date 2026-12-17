@@ -85,6 +85,7 @@ int g_shader_tessellation = 1;
 int g_shader_clock_scopes;
 int g_shader_maximal_reconvergence;
 int g_shader_helper_follow;
+int g_shader_deriv_structured = 1;
 
 /* the Function variable of a register, predicate or flag (z, s, c, o) */
 static u32 var_of(const DirectCtx* c, u32 v) {
@@ -4598,7 +4599,15 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
        different iterations, and VOTE, SHFL and BAR would see part of the warp. Each iteration runs only the lanes
        at the subgroup's lowest pc, as the hardware reconverges: lanes ahead wait for the others to reach them. */
     converge = has_flow && can_subgroup && (needs_subgroup || has_barrier || needs_derivatives);
-    /* SWR (#127): helpers follow their quad in the flow loop (quad_lowest), which needs the pixel's position */
+    /* SWR (#143, #127): lanes that must reconverge only for derivatives. On a device without maximal reconvergence
+       (AMD's Polaris / Vega driver) the flow loop ran these programs with their helper lanes at their own pace: the
+       quads on a triangle's edge (the ones with helpers) sampled with wrong derivatives, a character model's edges
+       drawn as lines ("wireframe", #143) or dots (#127). Structured flow is what every native program runs: the driver
+       keeps a quad together for its derivatives where the program's constructs merge */
+    int deriv_only = converge && !needs_subgroup && !has_barrier;
+    /* SWR (#127): helpers follow their quad in the flow loop (quad_lowest), which needs the pixel's position. Not for
+       derivatives only (#143): quad_lowest in those programs crashed NVIDIA's compiler (forced no-MR test); where one
+       can't be structured it keeps the loop as before */
     if (stage == ST_FS && converge && reads_lanes && g_shader_helper_follow) needs_fragcoord = 1;
     /* FTZ per instruction: without the execution mode, or with it where some FADD, FMUL or FFMA keeps subnormals (the
        mode is the whole module's). Never on a device that flushes by itself, which also flushes those that keep them:
@@ -5348,9 +5357,15 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
            again as the program's code. Lanes that must reconverge for subgroup operations, barriers or derivatives
            take them where the device reconverges them at each construct's merge (MaximallyReconvergesKHR), as the
            hardware does at its SYNC targets, and keep the loop otherwise, which runs the lowest pc first */
-        if (!dynamic_stack && !has_calls && (!converge || g_shader_maximal_reconvergence) && !unknown_brx)
+        if (!dynamic_stack && !has_calls &&
+            (!converge || g_shader_maximal_reconvergence || (deriv_only && g_shader_deriv_structured)) && !unknown_brx)
             structure = shader_structure(insn, n, block_start, pop_targets);
-        if (structure && converge) { /* the guarantee those lanes need */
+        if (!structure && deriv_only && stage == ST_FS && !g_shader_maximal_reconvergence && g_shader_deriv_structured) {
+            static int said; /* #143: such a program keeps the flow loop (helpers at their own pc), as before */
+            if (!said++) LOG("vulkan: a fragment program that needs derivatives can't be structured: it keeps the flow loop\n");
+        }
+        /* the guarantee those lanes need, where the device gives it (#143: derivatives only, structured without it) */
+        if (structure && converge && g_shader_maximal_reconvergence) {
             spv_emit_extension(&c->emit, "SPV_KHR_maximal_reconvergence");
             spv_emit_execution_mode(&c->emit, fn, 6023, 0, 0); /* MaximallyReconvergesKHR */
         }
