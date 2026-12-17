@@ -105,7 +105,10 @@ def programs_run(folder):
     try:
         with os.fdopen(fd, 'w') as f:
             f.write('#!/bin/sh\nexit 0\n')
-        os.chmod(path, 0o755)
+        try:
+            os.chmod(path, 0o755)
+        except OSError:                                 # FAT: no permissions to set (then starting it tells)
+            pass
         try:
             r = subprocess.run([path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
         except OSError as e:
