@@ -854,7 +854,7 @@ static void aw_write(const char* path, const void* d, size_t n, int append);
 
 /* common epilogue stuff: alpha test for FS, Y flip for VS */
 
-#define TR_VERSION 0x5175u   /* bump when the GLSL output changes, invalidates caches */
+#define TR_VERSION 0x5176u  /* bump when the GLSL output changes, invalidates caches */
 static const char* translated_path(void){ static char p[400]; if(!p[0]) snprintf(p,sizeof p,"%sshader_cache/translated_v5175.bin",path_cwd(SP_CACHE)); return p; }   /* paths.inc */
 #define TRANSLATED_PATH translated_path()
 typedef struct {u32 idx,off,value;} TransDep;

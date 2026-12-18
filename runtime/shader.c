@@ -420,8 +420,12 @@ static void inst(Ctx* c, u32 idx, u64 w, const Op* op){
     setrf(c,d,fsat(T("(%s + %s)",A,Bv),B(w,50,1))); break; }
   case O_FADD32I: { char* A=fneg_abs(RF(c,a),B(w,56,1),B(w,54,1)); char* Bv=fneg_abs(imm32f(w),B(w,53,1),B(w,57,1)); setrf(c,d,T("(%s + %s)",A,Bv)); break; }
   case O_FMUL_R: case O_FMUL_C: case O_FMUL_I: {
-    char* Bv=opBf(c,w,id-O_FMUL_R); if(B(w,48,1)) Bv=T("(-%s)",Bv);
-    char* e= B(w,44,2)==2? T("fmz(%s, %s)",RF(c,a),Bv) : T("(%s * %s)",RF(c,a),Bv); u32 sc=B(w,41,3);   /* 0*x=0 only matters for .FMZ */
+    /* a negated operand is written as -(a * b), not a * (-b) (same IEEE result, signed zero included): NVIDIA's OpenGL
+       compiler can turn a * (-b) into a multiply plus an INTEGER negate (MOV.U d, -s) when the value is carried across a
+       branch, flipping the float's bits into garbage (#33: a screen-centre brightness split, the sign of view.x * n.x).
+       Seen in 24 of 732 Dread fragment shaders, 0 with this form (work-profiler\glasm). fmz keeps the old form */
+    int fneg=B(w,48,1); char* Bv=opBf(c,w,id-O_FMUL_R); if(fneg && B(w,44,2)==2) Bv=T("(-%s)",Bv);
+    char* e= B(w,44,2)==2? T("fmz(%s, %s)",RF(c,a),Bv) : fneg? T("(-(%s * %s))",RF(c,a),Bv) : T("(%s * %s)",RF(c,a),Bv); u32 sc=B(w,41,3);   /* 0*x=0 only matters for .FMZ */
     static const char* scl[8]={"","*0.5","*0.25","*0.125","*8.0","*4.0","*2.0",""}; if(sc) e=T("(%s%s)",e,scl[sc]);
     setrf(c,d,fsat(e,B(w,50,1))); break; }
   case O_FMUL32I: setrf(c,d,fsat(B(w,53,2)==2? T("fmz(%s, %s)",RF(c,a),imm32f(w)) : T("(%s * %s)",RF(c,a),imm32f(w)),B(w,55,1))); break;

@@ -42,6 +42,9 @@ Requests from [#129]. Installs rebuild their game code once.
   now work by position, as on any other controller.
 - **Ambient occlusion outlines on far backgrounds**: ambient occlusion no longer draws dark outlines around carvings and
   machinery far behind the play area (for example the statue rooms and boss arenas); nearby objects keep it.
+- **Line down the middle of the screen on OpenGL** ([#33]): on NVIDIA cards some shiny surfaces were brighter on one
+  side of the screen than the other, split by a vertical line at the centre. The OpenGL shaders now write one kind of
+  multiplication so that NVIDIA's driver compiles it correctly. Native Vulkan was not affected.
 
 ## 0.7.0 (2026-12-13)
 
@@ -291,6 +294,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#30]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/30
 [#31]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/31
 [#32]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/32
+[#33]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/33
 [#34]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/34
 [#35]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/35
 [#36]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/36
