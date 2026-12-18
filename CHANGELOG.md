@@ -45,6 +45,8 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Line down the middle of the screen on OpenGL** ([#33]): on NVIDIA cards some shiny surfaces were brighter on one
   side of the screen than the other, split by a vertical line at the centre. The OpenGL shaders now write one kind of
   multiplication so that NVIDIA's driver compiles it correctly. Native Vulkan was not affected.
+- **Hologram screens flickering** ([#96]): where two hologram videos play at once (the E.M.M.I. zones), each screen
+  sometimes showed a picture from the other video. Each video now always shows its own pictures. Both renderers.
 
 ## 0.7.0 (2026-12-13)
 
@@ -333,6 +335,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#86]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/86
 [#94]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/94
 [#95]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/95
+[#96]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/96
 [#99]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/99
 [#97]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/97
 [#41]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/41
