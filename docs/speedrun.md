@@ -86,3 +86,7 @@ game.
 The same events are available to second-screen apps (trackers, maps, other autosplitters) through the
 [companion hook](companion-hook.md): layer 0 has `chk_game_state()`, the socket has a `state` message. They arrive
 whenever a companion module is loaded, even with the timer off.
+
+Inside the runtime, other features can follow the same events with `game_event_listen(fn)` (`runtime/speedrun.c`):
+`fn(kind, name)` runs on the game's main thread for each event, and the hook stays on while a listener is registered,
+also with the timer off.

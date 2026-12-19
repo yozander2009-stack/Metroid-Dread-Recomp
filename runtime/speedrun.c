@@ -202,11 +202,22 @@ static struct chk_game_event g_gev[GEV_N];
 static char g_gev_kind[GEV_N][16], g_gev_name[GEV_N][64];
 static struct chk_game_state g_gst;
 static u32 g_gev_seq;
+/* Other in-process consumers (Discord Rich Presence, ...): game_event_listen(fn) keeps the script hook on and calls
+   fn(kind, name) on the main thread for every game event, with the same kinds and names as the companion ring
+   (newgame load area room item boss emmi death). chk_game_state() gives the current area, room and timer.
+   Up to 4 listeners; returns 0 when full. */
+typedef void (*GameEventFn)(const char* kind, const char* name);
+static GameEventFn g_listen[4]; static int g_nlisten;
+int game_event_listen(GameEventFn fn){
+  for(int i=0;i<g_nlisten;i++) if(g_listen[i]==fn) return 1;
+  if(!fn || g_nlisten>=4) return 0;
+  g_listen[g_nlisten++]=fn; return 1; }
 static void game_event(const char* kind, const char* name){
   u32 i=g_gev_seq%GEV_N; g_gev_seq++;
   cpy(g_gev_kind[i],sizeof g_gev_kind[i],kind); cpy(g_gev_name[i],sizeof g_gev_name[i],name);
   g_gev[i].seq=g_gev_seq; g_gev[i].frame=(u64)(unsigned)g_frames; g_gev[i].kind=g_gev_kind[i]; g_gev[i].name=g_gev_name[i];
-  if(g_trace) LOG("speedrun: event %u %s %s\n",g_gev_seq,kind,name? name : ""); }
+  if(g_trace) LOG("speedrun: event %u %s %s\n",g_gev_seq,kind,name? name : "");
+  for(int k=0;k<g_nlisten;k++) g_listen[k](kind,name? name : ""); }
 const struct chk_game_state* chk_game_state(void){
   struct chk_game_state* g=&g_gst; u64 rt, gt; int st=speedrun_times(&rt,&gt);
   g->struct_size=sizeof *g; g->area=g_area; g->room=g_room; g->run=(u32)st; g->splits=(u32)g_nsplit; g->real_ns=rt; g->game_ns=gt;
@@ -246,7 +257,7 @@ static void handle(const SEv* e){
 void speedrun_frame(void){
   if(g_trace<0) g_trace= getenv("SWR_TRACE_SCRIPT")!=NULL;
   extern int companion_active(void);
-  if(!g_opt_sr && !g_opt_livesplit && !g_trace && !companion_active()){ if(g_cb_slot && *g_cb_slot){ *g_cb_slot=NULL; } return; }
+  if(!g_opt_sr && !g_opt_livesplit && !g_trace && !g_nlisten && !companion_active()){ if(g_cb_slot && *g_cb_slot){ *g_cb_slot=NULL; } return; }
   KThread* t=kthread_cur(); if(!t || !t->is_main) return;
   if(!g_ev_lock_ok){ g_ev_lock_ok=1; pm_init(&g_ev_lock); pm_init(&g_ls_lock); }
   { static int tried; if(!tried){ tried=1; extern void* g_code_mod;
