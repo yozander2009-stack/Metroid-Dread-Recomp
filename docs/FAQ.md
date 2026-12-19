@@ -72,7 +72,7 @@ settings first; without it the picture stays SDR.
 ## Controls
 
 **My controller doesn't work.**
-Any controller SDL2 knows works (Xbox, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and more). Check
+Any controller SDL3 knows works (Xbox, Switch 2 over USB, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and more). Check
 **Controls** on the Play screen: pick player 1 there and try the buttons in the live tester.
 
 **Keyboard keys and mouse aim?**
@@ -90,7 +90,8 @@ downloaded from GameBanana when you choose them.
 
 **Where are my saves?**
 - Windows: `Metroid Dread_data\save` next to `Metroid Dread.exe`
-- Linux / Steam Deck: `~/.local/share/MetroidDreadRecomp/Metroid Dread_data/save`
+- Linux / Steam Deck: `~/.local/share/MetroidDreadRecomp/Metroid Dread_data/save` (or `Metroid Dread_data/save` in the
+  folder the game was moved to: Play screen, Folders)
 
 Close the game and copy the whole folder to back up.
 
@@ -100,9 +101,10 @@ and on/off. RomFS mods work. General ExeFS (code) mods do not; the supported Ran
 recompiled implementation.
 
 **Randovania randomizers?**
-Step-by-step guide: [Randovania seeds](RANDOVANIA.md). Use Randovania's **Export Game** button with an empty output
-folder, then import that whole folder (or a zip of it) through **Mods & Texture Packs**. Single-player Metroid Dread
-2.1.0 seeds only. PLAY rebuilds the game code once after an update when needed. Pick the seed under **Mods & Texture Packs > Randovania** before starting, or in the in-game menu
+Step-by-step guide: [Randovania seeds](RANDOVANIA.md). In Randovania's **Export Game**: Input Path = the game's RomFS
+(**Mods & Texture Packs > Randovania > COPY** puts it on the clipboard), target Ryujinx or Atmosphère, the **Custom
+Path** tab and a new, empty folder. Then add that folder (or a zip of it) under **Mods & Texture Packs > Randovania >
+Add a seed**. Single-player Metroid Dread 2.1.0 seeds only. PLAY rebuilds the game code once after an update when needed. Pick the seed under **Mods & Texture Packs > Randovania** before starting, or in the in-game menu
 (**Gameplay > Randovania**), which restarts the game to switch. One seed runs at a time, and each seed has its own save
 files (`save/randovania/<seed>`), apart from the normal game's.
 
@@ -111,10 +113,9 @@ Aeion-message, controller-input and door-capacity changes together with the vers
 restores the normal behavior on the next launch. Remove an older RomFS-only import from the Mods list before
 importing that seed again.
 
-Loose-file exports (`replacements.json`), unique save slots (`RDVHASH`), multiworld/Remote Lua and other Exlaunch
-features are not supported. Export with PKG output and unique save slots disabled. Keep a backup of saves;
-the randomizer's own seed check remains active. An unrecognized or incomplete executable patch is
-rejected instead of being partly applied.
+Export Game's output (loose files listed in `replacements.json`) and the command-line PKG export both work.
+Multiworld, the auto tracker connection and other Exlaunch network features are not supported. An unrecognized
+executable patch or an incomplete export is rejected instead of being partly installed.
 
 **Cheats?**
 The **Cheats** page has built-in cheats (infinite energy and ammo, E.M.M.I. counter, moon jump) and takes Atmosphere

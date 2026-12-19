@@ -20,14 +20,37 @@ import codegen
 MAIN_ID = bytes.fromhex('646761f643afebb379edd5e6a5151af2cef93dc1')
 MAIN_BASE = 0x8005000
 FLAG = 'swr_randovania_enabled'
-MARKER = '/* Randovania compatibility, revision 2 */'
+MARKER = '/* Randovania compatibility, revision 4 */'
 PATH_HOOK = 'swr_randovania_path'
+LUA_HOOK = 'swr_randovania_lua'
 
 # open-dread-rando-exlaunch's depackager hooks CFilePathStrId's constructor (main+0x166C8 in 2.1.0) and replaces
 # the path argument (x1) of every file listed in romfs/replacements.json with "rom:/<path>", so the game reads the
 # loose RomFS file instead of the copy in its .pkg. The recompiled constructor gets the same entry: the runtime
 # (svc_fs.c) sets the exported pointer only while a seed with replacements.json is on.
 PATH_CTOR_OFFSET = 0x166C8
+
+# Randovania's game connection: the module adds its Lua libraries (RemoteLua, GameVersion, ...) right after the game
+# opens its own (main+0x10AED50 in 2.1.0: base, string, table, math), before system/scripts/init.lc runs. The runtime
+# (rdv_remote.c) sets the exported pointer while a seed is on and gets the lua_State (x0 at entry).
+LUA_OPEN_OFFSET = 0x10AED50
+
+# The console module's gameplay fixes, each by a hook on one game function (main offsets in 2.1.0, from the module's
+# own offset list). The runtime (rdv_remote.c) puts a host function in swr_randovania_hook[index] while a seed is on;
+# it gets the original and decides when to run it. The order is the table index: keep it in step with rdv_remote.c.
+HOOK_TABLE = 'swr_randovania_hook'
+GAME_HOOKS = (
+    0x8C6BCC,    # 0 demolition block OnHit: damage only from the block's own damage sources
+    0xB422A8,    # 1 teleporter pairs: grow the map icon table first (global teleport crash)
+    0x938FCC,    # 2 suit model change: effects follow the new model
+    0x9D0E28,    # 3 pickup collected
+    0x9D16C4,    # 4 pickup sound
+    0xB5FD9C,    # 5 pickup message: a short popup instead when Randovania turns messages off
+    0xFD90D8,    # 6 sound with a callback: music back after that pickup sound
+    0x859D0C,    # 7 spin attack start: effect for the split beams
+    0x840828,    # 8 spin attack beam name: vanilla names for the split beams
+    0x1094820,   # 9 Game.LogWarn (empty in the game): Randovania's debug log
+)
 
 # Upstream-authored replacements, offsets relative to main (not the NSO header).
 # The two BL encodings and lua_pushinteger call in DEBUG_WORDS are PC-relative.
@@ -145,6 +168,29 @@ def wrap_path_ctor(name, current):
     return normal + '\n' + wrapper
 
 
+def wrap_lua_open(name, current, entry):
+    """After the game's Lua libraries are open, on a normal return only (a Lua error unwinds past it)."""
+    declaration = 'void %s(CPU* RESTRICT c, u64 e){' % name
+    if not current.startswith(declaration):
+        raise PatchConflict('Unexpected generated declaration for ' + name)
+    normal = current.replace(declaration, 'static void %s_vanilla(CPU* RESTRICT c, u64 e){' % name, 1)
+    wrapper = ('%s\n u64 L__=c->x[0], r__=c->x[30];\n %s_vanilla(c,e);\n'
+               ' if(%s && %s && e==%dull && c->pc==r__) %s(c,L__);\n}'
+               % (declaration, name, FLAG, LUA_HOOK, entry, LUA_HOOK))
+    return normal + '\n' + wrapper
+
+
+def wrap_game_hook(name, current, entry, index):
+    """The host function gets the original and its entry; other entry points into the body stay unchanged."""
+    declaration = 'void %s(CPU* RESTRICT c, u64 e){' % name
+    if not current.startswith(declaration):
+        raise PatchConflict('Unexpected generated declaration for ' + name)
+    normal = current.replace(declaration, 'static void %s_vanilla(CPU* RESTRICT c, u64 e){' % name, 1)
+    wrapper = ('%s\n if(%s && %s[%d] && e==%dull){ %s[%d](c,%s_vanilla,e); return; }\n %s_vanilla(c,e);\n}'
+               % (declaration, FLAG, HOOK_TABLE, index, entry, HOOK_TABLE, index, name, name))
+    return normal + '\n' + wrapper
+
+
 def apply(prog, build, files):
     """Patch fresh generated output after dread_setup.apply_patches; fail closed.
 
@@ -207,14 +253,46 @@ def apply(prog, build, files):
     sources[path] = sources[path][:match.start()] + wrap_path_ctor(ctor.name, match.group()) + sources[path][match.end():]
     changed.add(path)
 
+    lua_open = prog.funcs.get(main.base + LUA_OPEN_OFFSET)
+    if lua_open is None or lua_open.start != main.base + LUA_OPEN_OFFSET or lua_open.start in affected:
+        raise ValueError('Expected the generated Lua library setup at main+%X' % LUA_OPEN_OFFSET)
+    pattern = re.compile(r'^void ' + re.escape(lua_open.name) + r'\(CPU\* RESTRICT c, u64 e\)\{\n.*?^\}', re.M | re.S)
+    matches = [(path, match) for path, source in sources.items() for match in pattern.finditer(source)]
+    if len(matches) != 1:
+        raise ValueError('Expected one generated body for ' + lua_open.name)
+    path, match = matches[0]
+    sources[path] = (sources[path][:match.start()] + wrap_lua_open(lua_open.name, match.group(), lua_open.start)
+                     + sources[path][match.end():])
+    changed.add(path)
+
+    taken = set(affected) | {ctor.start, lua_open.start}
+    for index, offset in enumerate(GAME_HOOKS):
+        function = prog.funcs.get(main.base + offset)
+        if function is None or function.start != main.base + offset or function.start in taken:
+            raise ValueError('Expected a separate generated function at main+%X for Randovania' % offset)
+        taken.add(function.start)
+        pattern = re.compile(r'^void ' + re.escape(function.name) + r'\(CPU\* RESTRICT c, u64 e\)\{\n.*?^\}', re.M | re.S)
+        matches = [(path, match) for path, source in sources.items() for match in pattern.finditer(source)]
+        if len(matches) != 1:
+            raise ValueError('Expected one generated body for ' + function.name)
+        path, match = matches[0]
+        sources[path] = (sources[path][:match.start()] + wrap_game_hook(function.name, match.group(), function.start, index)
+                         + sources[path][match.end():])
+        changed.add(path)
+
     for path in changed:
         # New debug-input calls may reference functions not previously used by this chunk.
         refs = sorted(set(re.findall(r'\bF_[0-9A-F]+\b', sources[path])))
         prototypes = ''.join('void %s(CPU* RESTRICT c, u64 e);\n' % name for name in refs)
         sources[path] = sources[path].replace('#include "cpu.h"\n', '#include "cpu.h"\n' + MARKER + '\nextern unsigned ' + FLAG
-                                              + ';\nextern u64 (*' + PATH_HOOK + ')(u64);\n' + prototypes, 1)
+                                              + ';\nextern u64 (*' + PATH_HOOK + ')(u64);\nextern void (*' + LUA_HOOK
+                                              + ')(CPU*,u64);\nextern void (*' + HOOK_TABLE
+                                              + '[])(CPU*,GuestFn,u64);\n' + prototypes, 1)
     sources[module] += ('\n' + MARKER + '\nSWR_EXPORT unsigned ' + FLAG + ' = 0;\n'
-                        + 'SWR_EXPORT u64 (*' + PATH_HOOK + ')(u64) = 0;\n')
+                        + 'SWR_EXPORT u64 (*' + PATH_HOOK + ')(u64) = 0;\n'
+                        + 'SWR_EXPORT void (*' + LUA_HOOK + ')(CPU*,u64) = 0;\n'
+                        + 'SWR_EXPORT unsigned ' + HOOK_TABLE + '_count = %d;\n' % len(GAME_HOOKS)
+                        + 'SWR_EXPORT void (*' + HOOK_TABLE + '[%d])(CPU*,GuestFn,u64);\n' % len(GAME_HOOKS))
     changed.add(module)
     for path in changed:
         path.write_bytes(sources[path].replace('\n', endings[path]).encode('latin-1'))

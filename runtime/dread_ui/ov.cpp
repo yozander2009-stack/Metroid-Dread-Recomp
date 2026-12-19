@@ -38,13 +38,14 @@ void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
 
 extern "C" { int cheats_count(void); const char* cheats_name(int); int cheats_is_on(int); int cheats_is_master(int); int cheats_is_builtin(int); int cheats_kind(int); void cheats_set(int, int); }   // runtime cheats.c
 extern "C" { extern volatile int g_freeze_req; void swr_freeze_toggle(const char* by); }   // main.c: freeze game (#129)
-extern "C" { int photo_active(void); int photo_bar(void); const char* photo_flash(void); void photo_toggle(const char* by); int photo_hud_shown(void); }   // photo.c
+extern "C" { int photo_active(void); int photo_bar(void); const char* photo_flash(void); void photo_toggle(const char* by); int photo_hud_shown(void); float photo_fov(void); int photo_scale(void); }   // photo.c
 #ifdef _WIN32
 extern "C" int backend_gpu_amd(void);   // backend_win32.c
+extern "C" int g_rt_supported;   // main.c, set by snxvk_glue.c: the Native Vulkan device can ray-trace (ray-traced AO row)
 #else
 static int backend_gpu_amd(void) { return 0; }
 #endif
-extern "C" { int rando_scan(void); const char* rando_name(int); const char* rando_running(void); const char* rando_chosen(void); int rando_choose(const char*); void rando_restart(void); }   // runtime svc_fs.c / svc_launcher.c
+extern "C" { int rando_scan(void); const char* rando_name(int); const char* rando_running(void); const char* rando_chosen(void); int rando_choose(const char*); void rando_restart(void); int rdv_remote_state(void); }   // runtime svc_fs.c / svc_launcher.c / rdv_remote.c
 extern "C" { int plugin_tab_count(void); const char* plugin_tab_title(int); void plugin_tab_draw(int, const SwrUi*); int plugin_hud_count(void);
              void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); int plugin_key(int); }   // runtime plugin/plugin.c
 extern "C" { int prompts_kb_last(void); void prompts_parse_kb(const char*, int[16]); void prompts_parse_map(const char*, int[16]); int prompts_position(int, const int[16], int);
@@ -132,7 +133,7 @@ void opt_row(const char* key) {
         float v = empty ? o->lo : (float)atof(cur.c_str());
         std::string t = o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%.2f", v);
         if (!strcmp(key, "resolution")) { bool d = val("docked") == "1"; std::string a = val("aspect"); t = res_text(v, d, a.c_str()); }
-        if (!strcmp(key, "mouse_sensitivity")) t = fmt("%d%%", (int)lroundf(v));
+        if (!strcmp(key, "mouse_sensitivity") || !strcmp(key, "gyro_sensitivity")) t = fmt("%d%%", (int)lroundf(v));
         if (!strcmp(key, "volume") || !strcmp(key, "music_volume") || !strcmp(key, "fanfare_volume") || !strcmp(key, "ambience_volume") || !strcmp(key, "effects_volume") || !strcmp(key, "rumble")) t = (int)v == 0 ? "Off" : fmt("%d%%", (int)lroundf(v));
         if (!strcmp(key, "stick_deadzone") || !strcmp(key, "stick_deadzone_right")) t = fmt("%d%%", (int)(v * 100 / 32767));
         if (empty) t = o->empty_label;
@@ -536,7 +537,10 @@ bool notices_active() { std::lock_guard<std::mutex> l(g_nm); return !g_notices.e
 static void photo_draw(float W, float H) {
     ImDrawList* dl = ImGui::GetForegroundDrawList(); ImFont* f = ImGui::GetFont(); float fs = S(20), r = S(12);
     if (photo_bar()) {
-        struct It { int btn; const char* t; } it[] = {{0, T("Screenshot")}, {3, photo_hud_shown() ? T("Hide HUD") : T("Show HUD")}, {2, T("Reset camera")}, {1, T("Leave")}};
+        char fov[32], size[32]; float fv = photo_fov();   // D-pad up / down: FOV (-1 = older game code: none); left / right: shot size
+        snprintf(fov, sizeof fov, "%s %.0f", T("FOV"), fv); snprintf(size, sizeof size, "%s %dx", T("Size"), photo_scale());
+        struct It { int btn; const char* t; } all[] = {{0, T("Screenshot")}, {3, photo_hud_shown() ? T("Hide HUD") : T("Show HUD")}, {2, T("Reset camera")}, {1, T("Leave")}, {13, fov}, {14, size}};
+        std::vector<It> it; for (auto& i : all) if (i.btn != 13 || fv >= 0) it.push_back(i);
         const char* sticks = T("Left stick: move   Right stick: turn   ZR / ZL: forward / back");
         float w = 0; for (auto& i : it) w += r * 2 + S(8) + f->CalcTextSizeA(fs, FLT_MAX, 0, i.t).x + S(26);
         float ws = f->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0, sticks).x; float pw = std::max(w, ws) + S(48), ph = fs * 2.2f + S(30);
@@ -589,7 +593,11 @@ void tab_content(int t) {
             if (val("hdr") == "1") { opt_row("hdr_paper_white"); opt_row("hdr_peak"); }
 #endif
             section("ANTI-ALIASING AND SHARPNESS"); opt_row("taa"); opt_row("antialiasing"); opt_row("sharpening");
-            section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion"); opt_row("bloom_quality");
+            section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion");
+#ifdef _WIN32
+            if (g_rt_supported) opt_row("ray_traced_ao");   // the running Native Vulkan device can ray-trace
+#endif
+            opt_row("bloom_quality");
             section("TEXTURES"); opt_row("anisotropy");
             section("ACCESSIBILITY"); opt_row("colour_filter"); opt_row("brightness"); opt_row("contrast"); opt_row("flash_damping"); break;
     case 2: section("FRAME RATE"); opt_row("fps_limit"); opt_row("forced_vsync"); opt_row("show_fps");
@@ -599,13 +607,16 @@ void tab_content(int t) {
 #endif
             opt_row("fast_loading"); opt_row("fast_forward"); if (val("fast_forward") == "1") { opt_row("fast_forward_speed"); opt_row("fast_forward_hold"); }
             opt_row("game_speed");
+            section("SPEEDRUN"); opt_row("speedrun_timer"); opt_row("livesplit");
+            if (val("speedrun_timer") != "0" || val("livesplit") == "1") { opt_row("speedrun_start"); opt_row("speedrun_splits"); }
+            section("DISCORD"); opt_row("discord_presence");
             section("FREEZE");   // #129: the game stops where it is, no pause menu
             if (row_button("##ovfz", g_freeze_req ? "The game is frozen" : "Freeze the game where it is", g_freeze_req ? "RESUME" : "FREEZE")) swr_freeze_toggle("menu");
             help_text("The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls).");
             section("PHOTO MODE");   // photo.c: the game holds still, the camera is free, no HUD
             if (row_button("##ovph", "Hold the game still and move the camera", "START")) { { Lock k; g_q.open = false; } photo_toggle("menu"); }
-            help_text("A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back.");
-            opt_row("photo_mode"); opt_row("hud");
+            help_text("A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back. D-pad up / down: field of view, left / right: screenshot size.");
+            opt_row("photo_mode"); opt_row("photo_scale"); opt_row("hud");
             { static int seen = -100, nseeds; if (g_frames - seen > 30) { amiibo_rescan(); nseeds = rando_scan(); } seen = g_frames;   // re-read the folders each time the menu opens
                 if (nseeds > 0) {   // Randovania: the seed is applied when the game starts, so a change here takes a restart
                     section("RANDOVANIA");
@@ -616,6 +627,14 @@ void tab_content(int t) {
                         if (row_button("##ovrrs", "Restart the game now to use it", "RESTART", true)) rando_restart();
                         warn_text("Progress since the last save is lost. Each seed plays on its own save files.");
                     } else help_text(run.empty() ? "Playing without a Randovania seed (normal save files)." : fmt(T("Playing seed %s on its own save files."), run.c_str()).c_str());
+                    if (!run.empty()) switch (rdv_remote_state()) {   // rdv_remote.c: the game connection (auto-tracker, multiworld)
+                    case 2: row_text("Game connection", "Connected to Randovania", C_OK); break;
+                    case 1: row_text("Game connection", "Waiting for Randovania", C_WARN);
+                        help_text("In Randovania open the game connection, choose Dread, then Ryujinx. It connects by itself, also after a restart."); break;
+                    case 3: row_text("Game connection", "Port 6969 is in use", C_BAD);
+                        warn_text("Another program has Randovania's port: close Ryujinx or a second copy of this game. The game keeps trying."); break;
+                    default: row_text("Game connection", "Not used by this seed", C_DIM);
+                        help_text("For the auto-tracker or multiworld, export the seed from Randovania with its game connection (remote Lua) on."); }
                 }
                 section("AMIIBO");
                 for (int i = 0; i < amiibo_count(); i++) if (row_button(fmt("##ovam%d", i).c_str(), amiibo_name(i), "SCAN")) amiibo_place(i);
@@ -629,6 +648,8 @@ void tab_content(int t) {
             section("MIX"); opt_row("music_volume"); opt_row("fanfare_volume"); opt_row("ambience_volume"); opt_row("effects_volume"); break;
     case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut"); opt_row("freeze_button"); opt_row("photo_button");
             section("STICKS"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_deadzone_right"); opt_row("stick_sensitivity_right"); opt_row("stick_snapback"); opt_row("dpad_movement");
+            section("GYRO AIM"); opt_row("gyro_aim"); if (val("gyro_aim") != "0") { opt_row("gyro_sensitivity"); opt_row("gyro_invert_x"); opt_row("gyro_invert_y"); }
+            section("BACK BUTTONS"); opt_row("paddle_right"); opt_row("paddle_left"); opt_row("paddle_right2"); opt_row("paddle_left2");
             section("RUMBLE"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble");
             section("HOLD TO TOGGLE"); { std::string l = val("toggle_buttons"); if (row_button_list("##o_tg", l)) change("toggle_buttons", l); }
             help_text("On: one press holds the button down, the next lets it go. Opening a menu lets go of it.");
@@ -654,7 +675,7 @@ void tab_content(int t) {
                                {"L R ZL ZR", "Q  E  1  3"}, {"L3 / R3", "Shift / F"}, {"+ / -", "Enter / Backspace"},
                                {"Controller", "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"}};
         for (auto& r : kb) row_text(r[0], r[1]);
-        section("ABOUT"); help_text("Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL2. Full credits on the Play screen.");
+        section("ABOUT"); help_text("Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL3. Full credits on the Play screen.");
     } }
 }
 

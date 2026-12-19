@@ -151,6 +151,10 @@ static void merge_font_file(ImGuiIO& io, const std::string& p, int index) {
 
 void load_fonts(ImGuiIO& io) {
     ImFontConfig cfg; cfg.OversampleH = 2;
+    // #138: each ImGui context has its own atlas. The Play screen's font died with its context, so it must not count
+    // as this one's body font (it skipped the default font below, then the merges below hit an empty atlas: crash)
+    g_fonts.body = g_fonts.head = nullptr;
+    static const bool no_sys = getenv("SWR_TEST_NO_UI_FONT") != nullptr;   // test only: as if no listed body font exists
 #ifdef _WIN32
     std::string dir = font_dir();
     const char* names[] = {"bahnschrift.ttf", "segoeui.ttf", "arial.ttf"};
@@ -159,22 +163,27 @@ void load_fonts(ImGuiIO& io) {
     std::string dir;
     const char* names[] = {"/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/TTF/NotoSans-Regular.ttf",
                            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
-                           "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"};
+                           "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+                           /* Fedora / Bazzite */ "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
+                           "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf"};
     auto exists = [](const std::string& p) { return access(p.c_str(), R_OK) == 0; };
 #endif
     for (const char* n : names) {
         std::string p = dir + n;
-        if (!exists(p)) continue;
+        if (no_sys || !exists(p)) continue;
         g_fonts.body = io.Fonts->AddFontFromFileTTF(p.c_str(), 20.0f, &cfg);
         if (g_fonts.body) break;
     }
     if (!g_fonts.body) g_fonts.body = io.Fonts->AddFontDefault();
+    g_fonts.head = g_fonts.body;
+    if (!g_fonts.body || io.Fonts->Fonts.Size == 0) return;   // nothing to merge into (ImGui then uses its own font)
 #ifdef _WIN32
     // a symbol font for arrows and prompt glyphs, merged into the body font
     std::string sym = dir + "seguisym.ttf";
     if (exists(sym)) { ImFontConfig m; m.MergeMode = true; io.Fonts->AddFontFromFileTTF(sym.c_str(), 20.0f, &m); }
 #else   // DejaVu has the arrows and shapes Noto Sans lacks (the Play screen's "CHANGE ▸")
-    for (const char* sym : {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"})
+    for (const char* sym : {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+                            "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"})
         if (exists(sym)) { ImFontConfig m; m.MergeMode = true; io.Fonts->AddFontFromFileTTF(sym, 20.0f, &m); break; }
 #endif
     // Chinese, Japanese and Korean from the system's fonts, the UI language's first (Chinese and Japanese draw the same
@@ -913,7 +922,7 @@ static std::vector<Opt> build_options() {
       "The language of the Play screen and the in-game menu (F1). Chinese, Japanese and Korean need a font for them on this PC "
       "(Windows has them; on Linux, Noto Sans CJK); without one the menus stay in English.");
     // Graphics
-    F("resolution", "Graphics", "Graphics", "Internal resolution", LIVE_GL, "1", 0.25f, 9.6f, 0.05f,
+    F("resolution", "Graphics", "Graphics", "Internal resolution", LIVE_YES, "1", 0.25f, 9.6f, 0.05f,
       "The game's 3D resolution. Above your screen's size it is averaged down (smoother edges, no shimmer).");
     C("renderer", "Graphics", "Graphics", "Renderer", LIVE_RESTART, "opengl", {{"opengl", "OpenGL"},
 #ifdef _WIN32
@@ -926,6 +935,11 @@ static std::vector<Opt> build_options() {
     B("taa", "Graphics", "Graphics", "Temporal anti-aliasing (TAA)", LIVE_RESTART, "0", "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA runs.");
     C("ambient_occlusion", "Graphics", "Graphics", "Ambient occlusion (XeGTAO)", LIVE_YES, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
       "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL, and Native Vulkan after a restart.");
+#ifdef _WIN32
+    C("ray_traced_ao", "Graphics", "Graphics", "Ray-traced ambient occlusion", LIVE_RESTART, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
+      "Native Vulkan on graphics cards with ray tracing (RTX, Radeon RX 6000 and newer). Traces rays against the frame's own "
+      "geometry for the corner and contact shadows instead of reading the depth image. Replaces the ambient occlusion above while on.");
+#endif
     C("sharpening", "Graphics", "Graphics", "Sharpening", LIVE_YES, "0", {{"0", "Off"}, {"25", "Low"}, {"50", "Medium"}, {"75", "High"}, {"100", "Maximum"}},
       "Sharpens the final picture. Helps when the game looks soft, most at 1\xC3\x97 resolution.");
     C("colour_filter", "Graphics", "Graphics", "Colour filter", LIVE_YES, "off", {{"off", "Off"}, {"protanopia", "Protanopia (red-blind)"}, {"deuteranopia", "Deuteranopia (green-blind)"}, {"tritanopia", "Tritanopia (blue-blind)"}},
@@ -957,8 +971,23 @@ static std::vector<Opt> build_options() {
     B("show_fps", "Graphics", "Gameplay", "FPS counter", LIVE_YES, "0", "Shows the frames per second that reach the screen, in the top-left corner.");
     B("photo_mode", "Graphics", "Gameplay", "Photo mode shortcut", LIVE_YES, "0",
       "F9 (or the photo mode button, Controls) holds the game still, frees the camera and hides the HUD. A takes a screenshot (screenshots folder), "
-      "Y shows the HUD, X puts the camera back, B leaves. The in-game menu's START button works without it.");
+      "Y shows the HUD, X puts the camera back, B leaves. D-pad up / down changes the field of view, left / right the screenshot size. "
+      "The in-game menu's START button works without it.");
+    C("photo_scale", "Graphics", "Gameplay", "Photo mode screenshot size", LIVE_YES, "1", {{"1", "1x (the render resolution)"}, {"2", "2x"}, {"4", "4x"}},
+      "Photo mode saves screenshots this many times larger than the render resolution: the game is drawn again at that size for the shot. "
+      "Your graphics card may hold less; the \"Saved\" message says the real size. Also D-pad left / right in photo mode.");
     B("hud", "Graphics", "Gameplay", "HUD", LIVE_YES, "1", "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show.");
+    C("speedrun_timer", "Graphics", "Gameplay", "Speedrun timer", LIVE_YES, "0", {{"0", "Off"}, {"1", "Real time"}, {"2", "Without loads"}, {"3", "Both"}},
+      "A run timer in the top-left corner. Without loads stops while the game loads: loading screens, elevators and black screens longer than 0.1 s. "
+      "It starts with a new game and stops at Raven Beak X's defeat.");
+    C("speedrun_start", "Graphics", "Gameplay", "Timer starts", LIVE_YES, "0", {{"0", "New game"}, {"1", "Any save loaded (practice)"}},
+      "Any save loaded: the timer starts again each time a save or a checkpoint is loaded, also after a death, and at each Boss Rush fight.");
+    C("speedrun_splits", "Graphics", "Gameplay", "Automatic splits", LIVE_YES, "1", {{"0", "Bosses"}, {"1", "Bosses and items"}, {"2", "Bosses, items and areas"}, {"3", "Every room"}},
+      "Bosses include mini-bosses and E.M.M.I.s. Every room adds a split at each room change, on top of the others.");
+    B("livesplit", "Graphics", "Gameplay", "Send splits to LiveSplit", LIVE_YES, "0",
+      "Sends the start, each split and the time without loads to LiveSplit. In LiveSplit: right-click, Control, Start TCP Server (port 16834).");
+    B("discord_presence", "Graphics", "Gameplay", "Show the game in Discord", LIVE_YES, "0",
+      "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off.");
     B("loading_60fps", "Launcher", "Gameplay", "Elevators and loading screens at the frame-rate limit", LIVE_YES, "1", "The game draws them at 30.");
 #ifndef SWR_NO_SKIPCUT
     C("skip_cutscenes", "Gameplay", "Gameplay", "Skip any cutscene", LIVE_YES, "0", {{"0", "Off"}, {"1", "Hold -"}, {"2", "By themselves"}},
@@ -990,6 +1019,11 @@ static std::vector<Opt> build_options() {
     B("mouse_aim_toggle", "Input", "Controls", "Aim button toggles (touchpads)", LIVE_YES, "0",
       "A right click turns free aim on, the next one off, so a touchpad aims with one finger and taps to shoot.");
     I("mouse_sensitivity", "Input", "Controls", "Mouse aim sensitivity", LIVE_YES, "100", 25, 400, 5, "Percent: higher turns the aim with less mouse movement.");
+    B("gyro_aim", "Input", "Controls", "Gyro aim", LIVE_YES, "0",
+      "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck.");
+    I("gyro_sensitivity", "Input", "Controls", "Gyro aim sensitivity", LIVE_YES, "100", 25, 400, 5, "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning).");
+    B("gyro_invert_x", "Input", "Controls", "Invert gyro left and right", LIVE_YES, "0", "");
+    B("gyro_invert_y", "Input", "Controls", "Invert gyro up and down", LIVE_YES, "0", "");
     C("button_icons", "Input", "Controls", "Button icons", LIVE_RESTART, "auto",
       {{"auto", "Automatic"}, {"switch", "Switch (original)"}, {"xbox", "Xbox"}, {"ps4", "PlayStation 4"}, {"ps5", "PlayStation 5"}},
       "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals. In Chinese, Japanese, Korean, Russian and the Portuguese translation the packs don't reach the text, so the same icons are drawn as with Draw the button icons live.");
@@ -1000,12 +1034,12 @@ static std::vector<Opt> build_options() {
     C("audio_channels", "Audio", "Audio", "Speakers", LIVE_RESTART, "stereo", {{"stereo", "Stereo"}, {"mono", "Mono"}, {"5.1", "5.1 surround"}},
       "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down.");
     C("menu_buttons", "Input", "Controls", "Confirm / back in menus", LIVE_YES, "game", {{"game", "As in the game"}, {"swap", "Swapped (A = bottom)"}},
-      "Swapped: in the game's menus (pause, map, options, dialogs, title) A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same.");
+      "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same.");
     B("remap_in_menus", "Input", "Controls", "Remapped buttons in menus too", LIVE_YES, "0",
       "Off: in the game's menus (pause, map, dialogs, title) the right and bottom buttons stay Confirm and Back, whatever the "
       "gameplay buttons are set to (Confirm / back in menus decides which is which). On: menus use your remapped buttons too.");
-    C("controller_api", "Input", "Controls", "Controller support", LIVE_RESTART, "auto", {{"auto", "Automatic"}, {"sdl", "SDL2"}, {"xinput", "XInput"}},
-      "Automatic: SDL2 (Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL2.dll is next to the game, else XInput.");
+    C("controller_api", "Input", "Controls", "Controller support", LIVE_RESTART, "auto", {{"auto", "Automatic"}, {"sdl", "SDL3"}, {"xinput", "XInput"}},
+      "Automatic: SDL3 (Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL3.dll is next to the game, else XInput.");
     I("controller_index", "Input", "Controls", "Player 1 controller", LIVE_YES, "0", 0, 8, 1, "0 = any connected controller.", false);
     I("stick_deadzone", "Input", "Controls", "Stick dead zone", LIVE_YES, "7000", 0, 20000, 500, "");
     I("stick_sensitivity", "Input", "Controls", "Stick sensitivity", LIVE_YES, "100", 25, 300, 5, "Percent. Above 100 the sticks reach full tilt sooner; below 100 they move more finely.");
@@ -1015,6 +1049,15 @@ static std::vector<Opt> build_options() {
     o.back().empty_label = "Same as left stick";
     B("stick_snapback", "Input", "Controls", "Ignore stick snap-back", LIVE_YES, "0", "When you let go of the left stick it can spring past the centre for a moment, which turns Samus around. On: that bounce is ignored for 60 ms after a release.");
     B("dpad_movement", "Input", "Controls", "Move with the D-pad", LIVE_YES, "0", "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick.");
+    {   // back buttons (sdl3.c sdl3_paddle_positions): each presses one button position, like the button there
+        static std::vector<Choice> pc; if (pc.empty()) { pc.push_back({"", "None"}); static const char* const NUM[16] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"};
+            for (int i = 0; i < 16; i++) pc.push_back({NUM[i], POSITION_NAMES[i]}); }
+        const char* ph = "A back button (Switch 2 GR / GL, Xbox Elite and DualSense Edge paddles, Steam Deck R4 / L4 / R5 / L5) presses the button chosen here. None: it does nothing.";
+        C("paddle_right", "Input", "Controls", "Right back button", LIVE_YES, "", pc, ph);
+        C("paddle_left", "Input", "Controls", "Left back button", LIVE_YES, "", pc, ph);
+        C("paddle_right2", "Input", "Controls", "Second right back button", LIVE_YES, "", pc, ph);
+        C("paddle_left2", "Input", "Controls", "Second left back button", LIVE_YES, "", pc, ph);
+    }
     I("rumble", "Input", "Controls", "Rumble strength", LIVE_YES, "100", 0, 200, 10, "0 = off. Up to 200% boosts soft effects.");
     B("hd_rumble", "Input", "Controls", "HD rumble", LIVE_RESTART, "1", "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch.");
     I("auto_repeat_rate", "Input", "Controls", "Auto-repeat speed", LIVE_YES, "10", 2, 15, 1, "Presses per second while an auto-repeat button is held.");

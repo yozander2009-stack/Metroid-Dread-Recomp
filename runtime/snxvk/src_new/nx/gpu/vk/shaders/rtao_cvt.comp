@@ -1,0 +1,22 @@
+#version 460
+// SWR ray-traced AO (dlss.c, ini ray_traced_ao): the frame's captured depth-prepass positions (clip space, the game's own
+// vertex shaders, transform feedback) into the camera space the rays use: x / P00, y / P11, w (the view distance). Exact
+// for any w (the game's projection has no off-centre terms: dlss.c checks), so triangles crossing the camera plane stay
+// right. Draws with another camera (table entry 0) and non-finite positions become inactive triangles (NaN x).
+layout(local_size_x = 64) in;
+layout(std430, set = 0, binding = 0) readonly buffer Src { vec4 s[]; };
+layout(std430, set = 0, binding = 1) writeonly buffer Dst { vec4 d[]; };
+layout(std430, set = 0, binding = 2) readonly buffer Tab { uvec2 t[]; }; // (first vertex, 1 = same camera), sorted
+layout(push_constant) uniform PC { vec4 p; uvec4 n; } pc;                 // p.xy 1/P00 1/P11; n.x vertices, n.y entries
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.n.x) return;
+    uint lo = 0u, hi = pc.n.y;
+    while (hi - lo > 1u) {
+        uint m = (lo + hi) / 2u;
+        if (t[m].x <= i) lo = m; else hi = m;
+    }
+    vec4 c = s[i];
+    bool bad = t[lo].y == 0u || any(isnan(c)) || any(isinf(c));
+    d[i] = bad ? vec4(uintBitsToFloat(0x7FC00000u)) : vec4(c.x * pc.p.x, c.y * pc.p.y, c.w, 1.0);
+}

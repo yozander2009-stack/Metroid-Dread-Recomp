@@ -23,15 +23,18 @@ HEADERS = [('hdr_spv.h', 'hdr_out', 'g_hdr_out',
            ('taa_spv.h', 'taa', 'g_taa',
             '/* generated from shaders/taa.frag by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */')] + [
            ('%s_spv.h' % b, b, 'g_' + b, '/* generated from shaders/%s.%s by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */' % (b, e))
-           for b, e in (('ao_pre', 'comp'), ('ao_main', 'comp'), ('ao_den', 'comp'), ('ao_apply', 'frag'), ('cam_mv', 'comp'), ('flash', 'comp'))]
-STAGES = {'shrink': ('frag',), 'up': ('frag',), 'taa': ('frag',), 'ao_pre': ('comp',), 'ao_main': ('comp',), 'ao_den': ('comp',), 'ao_apply': ('frag',), 'cam_mv': ('comp',), 'flash': ('comp',)}   # the others have a vertex and a fragment shader
+           for b, e in (('ao_pre', 'comp'), ('ao_main', 'comp'), ('ao_den', 'comp'), ('ao_apply', 'frag'), ('cam_mv', 'comp'), ('flash', 'comp'), ('rtao_cvt', 'comp'), ('rtao_trace', 'comp'), ('rtao_up', 'comp'))]
+STAGES = {'shrink': ('frag',), 'up': ('frag',), 'taa': ('frag',), 'ao_pre': ('comp',), 'ao_main': ('comp',), 'ao_den': ('comp',), 'ao_apply': ('frag',), 'cam_mv': ('comp',), 'flash': ('comp',), 'rtao_cvt': ('comp',), 'rtao_trace': ('comp',), 'rtao_up': ('comp',)}   # the others have a vertex and a fragment shader
+TARGET = {'rtao_trace': 'vulkan1.2'}   # ray queries need SPIR-V 1.4
 VARIANTS = {'hdr_pic_spv.h': (('frag',), ('SWR_PICTURE',))}   # header: (stages, defines), for a second build of a shader
 
 
 def words(src, defines=()):
+    env = TARGET.get(os.path.basename(src).split('.')[0])
     with tempfile.TemporaryDirectory() as t:
         out = os.path.join(t, 'o.spv')
-        subprocess.run([GLSLANG, '-V'] + ['-D' + d for d in defines] + [src, '-o', out], check=True, capture_output=True)
+        subprocess.run([GLSLANG, '-V'] + (['--target-env', env] if env else []) + ['-D' + d for d in defines] + [src, '-o', out],
+                       check=True, capture_output=True)
         d = open(out, 'rb').read()
     return struct.unpack('<%dI' % (len(d) // 4), d)
 

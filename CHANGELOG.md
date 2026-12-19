@@ -16,16 +16,76 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Menu button prompts with Confirm / Back swapped**: the game's prompts (for example in Samus Files) now show A and B
   the way the swapped menus use them.
 - **Photo mode**: holds the game still, hides the HUD and frees the camera. Left stick moves, right stick turns, ZR / ZL
-  fly forward and back, A saves a PNG at the render resolution to `Metroid Dread_data/screenshots`, Y shows or hides
-  the HUD, X puts the camera back and B leaves. Start it from the in-game menu (Gameplay > PHOTO MODE), or turn on the
-  shortcut (Gameplay > Photo mode shortcut) to use F9 (Controls > Keyboard) or a controller button (L3 + R3, Home, or
-  - and + together). Sound keeps playing.
+  fly forward and back, D-pad up / down changes the field of view, A saves a PNG to `Metroid Dread_data/screenshots`,
+  Y shows or hides the HUD, X puts the camera and the field of view back and B leaves. Screenshots can be 1x, 2x or 4x
+  the render resolution: D-pad left / right, or Gameplay > Photo mode screenshot size (the game is drawn again at that
+  size for the shot). The game's sound is muted while photo mode is on. Start it from the in-game menu (Gameplay >
+  PHOTO MODE), or turn on the shortcut (Gameplay > Photo mode shortcut) to use F9 (Controls > Keyboard) or a controller
+  button (L3 + R3, Home, or - and + together).
+- **Internal resolution changes at once on Native Vulkan** too (it used to wait for the next start).
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.
 - **HDR output** (still experimental, Windows, [#8]): works with OpenGL too (shown through Vulkan), not only Native
   Vulkan. Only the game's 3D picture is expanded: the HUD, menus, text, title screen and videos stay at paper white,
   and blacks stay black. Paper white follows Windows' "SDR content brightness" by default; HDR paper white and HDR
   peak brightness can be changed in the menu while playing. Without "Use HDR" in Windows the picture stays SDR.
+- **Speedrun timer and LiveSplit** (Gameplay > SPEEDRUN, off by default): a timer in the top-left corner with real
+  time, time without loads, or both, on OpenGL and Native Vulkan. It starts with a new game (or, for practice, at each
+  save load and Boss Rush fight) and ends at Raven Beak X. Automatic splits at bosses, items, areas or every room, sent
+  to LiveSplit through its own TCP server (right-click > Control > Start TCP Server), with LiveSplit's game time kept
+  equal to the time without loads. The splits come from the game's own events, not from memory addresses. On Linux the
+  same events reach companion apps (`state` message of the companion hook). See [docs/speedrun.md](docs/speedrun.md).
+- **Discord status** (Gameplay > DISCORD, off by default): Discord shows the area, the boss being fought and the time
+  played. It talks to the Discord app on the same computer directly (Windows and Linux, also Flatpak and Snap Discord);
+  no Discord SDK is included and nothing is sent while the setting is off. See [docs/discord.md](docs/discord.md).
+
+- **Randovania seeds are easier to add** ([#117]): Mods > RANDOVANIA is always shown, with **Add a seed** (folder or
+  .zip), a COPY button for the RomFS path Randovania asks for, the export settings to use and a link to the
+  [guide](docs/RANDOVANIA.md). A seed in Randovania's default `DreadRandovania` folder is named after its seed code,
+  so a second one no longer fails with "A mod with this name already exists". An incomplete export is refused (it used
+  to install and then hang on a black screen after the difficulty screen). Saves left by an earlier seed of the same
+  name are moved aside instead of being reused. Seeds are labelled in the INSTALLED list.
+- **Randovania auto-tracker and multiworld**: while a seed exported with Randovania's game connection plays, the game
+  opens it by itself (port 6969, this PC only). In Randovania pick **Dread**, then **Ryujinx**. The game shows
+  "Randovania connected", and the in-game menu (Gameplay > Randovania) shows whether it is connected, waiting, or the
+  port is taken by another program. It reconnects by itself after a restart.
+- **Randovania game fixes**: seeds' "item pop-ups off" (a short message at the top instead), debug logging, and the
+  fixes the console version carries: no crash with global teleport, demolition blocks hit by bombs, Samus's effects
+  after a suit change, the spin-jump effect of split beams, and the map and sound functions seeds call.
+- **Gyro aim** (Controls > GYRO AIM, off by default): a DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2
+  controller or the Steam Deck aims Samus's free aim by turning and tilting it while free aim (L) is held, like mouse
+  free aim. Sensitivity and invert left/right and up/down are offered. On the Steam Deck, turn Steam Input off for
+  the game: with it on, the game gets Steam's own controller, which has no gyro.
+  The turn directions have not been checked with a real controller yet: if the aim moves the wrong way, use the
+  invert options.
+
+### Fixes
+- **Linux: install on another drive** ([#137], [#142]): first-time setup has an **Install folder** row, and the
+  Play screen **Folders > MOVE**, to put the game on another drive or folder. Saves, settings and mods go with it;
+  the old copy is removed only after the new one is checked, and the AppImage starts the game from the new folder.
+  A drive that can't run programs (FAT32, `noexec`) or lacks space is refused before anything is copied.
+- **In-game menu crash on Linux systems such as Bazzite or Fedora** ([#138]): opening the menu (F1 / Home) after
+  starting from the Play screen crashed the game when none of the menu's usual fonts was installed. The menu now also
+  finds Noto Sans and DejaVu Sans in Fedora's font folders.
+- **Switch 2 controllers and back buttons** ([#64]): controllers (and sound on Linux) now use SDL3 3.4 with libusb, on
+  Windows and in the Linux AppImage, so a Switch 2 Pro Controller works over USB without re-plugging. Back buttons (Switch 2 GR / GL, Xbox Elite and DualSense Edge paddles, Steam Deck R4 / L4 / R5 / L5) can
+  press any button: Play screen, Controls > Back buttons. On Linux the controller's USB device must be writable: if it
+  isn't, the Controls page says so and the log names the udev rule that allows it.
+- **Confirm / back swap in conversations** ([#141]): with Controls > Confirm / back in menus set to Swapped, the
+  bottom button now also turns the page in ADAM's and other conversations, as it does in menus.
+- **Switch 2 Pro Controller X / Y swapped on Linux** ([#139]): with the controller on the Linux kernel's own Switch 2
+  driver (Linux 7.4 and later) the face buttons followed their printed letters, so X and Y did each other's job. They
+  now work by position, as on any other controller.
+- **Ambient occlusion outlines on far backgrounds**: ambient occlusion no longer draws dark outlines around carvings and
+  machinery far behind the play area (for example the statue rooms and boss arenas); nearby objects keep it.
+- **Line down the middle of the screen on OpenGL** ([#33]): on NVIDIA cards some shiny surfaces were brighter on one
+  side of the screen than the other, split by a vertical line at the centre. The OpenGL shaders now write one kind of
+  multiplication so that NVIDIA's driver compiles it correctly. Native Vulkan was not affected.
+- **Hologram screens flickering** ([#96]): where two hologram videos play at once (the E.M.M.I. zones), each screen
+  sometimes showed a picture from the other video. Each video now always shows its own pictures. Both renderers.
+- **Crash at start with a damaged translation file** ([#145]): a mod's language text file that the game can't read
+  (for example one saved by a text editor, which turns its zero bytes into spaces) is no longer used, so the game
+  starts with its own text instead of crashing. The log names the file.
 
 ## 0.7.0 (2026-12-13)
 
@@ -276,6 +336,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#30]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/30
 [#31]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/31
 [#32]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/32
+[#33]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/33
 [#34]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/34
 [#35]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/35
 [#36]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/36
@@ -314,6 +375,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#86]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/86
 [#94]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/94
 [#95]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/95
+[#96]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/96
 [#99]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/99
 [#97]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/97
 [#41]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/41
@@ -349,3 +411,10 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#133]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/133
 [#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
 [#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
+[#137]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/137
+[#138]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/138
+[#139]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/139
+[#141]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/141
+[#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
+[#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
+[#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64

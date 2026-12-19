@@ -91,6 +91,16 @@ static u8* iova_ptr(u64 iova, u64 len){
   for(int i=0;i<g_niom;i++){ IoMap* m=&g_iom[i]; if(m->refs && iova>=m->iova && len<=m->size && iova+len>=iova && iova+len<=(u64)m->iova+m->size) return GP(m->addr+(iova-m->iova)); }
   return NULL; }
 
+/* SWR (#96): a decoded picture's key is the GUEST address of its buffer, not the iova. The game maps each decoder
+   buffer into VIC's space at a new iova per job, so VIC's input iova never matched NVDEC's and every job fell back to
+   "same size, most recent picture": two computer screens of one size (the HOLO videos) swapped pictures (flicker).
+   MEASURED (work-profiler/video-20261211 runs): each VIC input guest buffer is the one an earlier NVDEC job of the right
+   video decoded into (the decoder runs ~10 frames ahead), i.e. what the hardware reads. SWR_VIC_IOVA_KEYS=1 = old */
+static u64 surf_key(u64 iova){
+  static int old=-1; if(old<0) old=getenv("SWR_VIC_IOVA_KEYS")!=NULL;
+  if(!iova || old) return iova;
+  u8* q=iova_ptr(iova,1); return q? ((u64)(q-GP(0)) | (1ull<<63)) : iova; }
+
 /* Host-written video surfaces: renderer checks revisions instead of texture polling.
    host1x_ioctl serializes writers. Atomic fields keep renderer reads lock-free,
    avoiding a lock-order dependency between the renderer and video services. */
@@ -189,19 +199,20 @@ static u8* g_fy; static u8* g_fuv; static u32 g_fw, g_fh, g_fcap, g_fuv_cap; sta
 /* NVDEC current-picture surfaces are addressed by VIC's input plane offsets.
    Keep independent pictures instead of converting whichever stream decoded last. */
 typedef struct {u64 luma,display,used,owner;u8*y,*uv;u32 w,h,cap,frame;u64 cid_owner;u32 cid_frame;} DecodedSurface;  /* cid: whose picture the pixels are (VIC skip) */
-static DecodedSurface decoded_surfaces[32];static u64 decoded_clock;
+#define DEC_SURF 48   /* ~12 buffers per stream: both HOLO screens + Game Over + a title video */
+static DecodedSurface decoded_surfaces[DEC_SURF];static u64 decoded_clock;
 static void decoded_surface_save(u32*r,u64 owner,u32 frame,int cached){
-  u64 luma=(u64)r[0x43c/4]<<8,display=(u64)r[0x428/4]<<8;
+  u64 luma=surf_key((u64)r[0x43c/4]<<8),display=surf_key((u64)r[0x428/4]<<8);
   if(!luma)luma=display;if(!luma||!g_fw||!g_fh||!g_fy||!g_fuv)return;
-  u8*sy=g_fy,*suv=g_fuv;u32 w=g_fw,h=g_fh;if(cached){DecodedSurface*prior=NULL;for(int i=0;i<32;i++)if(decoded_surfaces[i].used&&decoded_surfaces[i].owner==owner){if(decoded_surfaces[i].frame==frame){prior=&decoded_surfaces[i];break;}if(!prior||decoded_surfaces[i].used>prior->used)prior=&decoded_surfaces[i];}if(!prior)return;sy=prior->y;suv=prior->uv;w=prior->w;h=prior->h;}
-  u64 cid_o=owner; u32 cid_f=frame; if(cached){ for(int i=0;i<32;i++) if(decoded_surfaces[i].used&&decoded_surfaces[i].y==sy){ cid_o=decoded_surfaces[i].cid_owner; cid_f=decoded_surfaces[i].cid_frame; break; } }
-  int k=-1;for(int i=0;i<32;i++)if(decoded_surfaces[i].luma==luma){k=i;break;}
-  if(k<0){k=0;for(int i=1;i<32;i++)if(decoded_surfaces[i].used<decoded_surfaces[k].used)k=i;}
+  u8*sy=g_fy,*suv=g_fuv;u32 w=g_fw,h=g_fh;if(cached){DecodedSurface*prior=NULL;for(int i=0;i<DEC_SURF;i++)if(decoded_surfaces[i].used&&decoded_surfaces[i].owner==owner){if(decoded_surfaces[i].frame==frame){prior=&decoded_surfaces[i];break;}if(!prior||decoded_surfaces[i].used>prior->used)prior=&decoded_surfaces[i];}if(!prior)return;sy=prior->y;suv=prior->uv;w=prior->w;h=prior->h;}
+  u64 cid_o=owner; u32 cid_f=frame; if(cached){ for(int i=0;i<DEC_SURF;i++) if(decoded_surfaces[i].used&&decoded_surfaces[i].y==sy){ cid_o=decoded_surfaces[i].cid_owner; cid_f=decoded_surfaces[i].cid_frame; break; } }
+  int k=-1;for(int i=0;i<DEC_SURF;i++)if(decoded_surfaces[i].luma==luma){k=i;break;}
+  if(k<0){k=0;for(int i=1;i<DEC_SURF;i++)if(decoded_surfaces[i].used<decoded_surfaces[k].used)k=i;}
   DecodedSurface*d=&decoded_surfaces[k];u32 need=w*h;if(d->cap<need){u8*y=malloc(need),*uv=malloc(need/2+w+16);if(!y||!uv){free(y);free(uv);return;}free(d->y);free(d->uv);d->y=y;d->uv=uv;d->cap=need;}
   d->luma=luma;d->display=display;d->w=w;d->h=h;d->owner=owner;d->frame=frame;d->used=++decoded_clock;d->cid_owner=cid_o;d->cid_frame=cid_f;if(d->y!=sy)memcpy(d->y,sy,need);if(d->uv!=suv)memcpy(d->uv,suv,(size_t)w*((h+1)/2));
   if(getenv("SWR_TRACE_VIC")){static u64 seen[64];static u32 ns;u64 key=luma^((u64)g_fw<<32)^g_fh;int i;for(i=0;i<ns;i++)if(seen[i]==key)break;if(i==ns&&ns<64){seen[ns++]=key;LOG("nvdec surface: current=%llx display=%llx picture=%ux%u planes=%x,%x,%x,%x,%x,%x,%x,%x current16=%x picindex=%x\n",(unsigned long long)luma,(unsigned long long)display,g_fw,g_fh,r[0x430/4],r[0x434/4],r[0x438/4],r[0x43c/4],r[0x440/4],r[0x444/4],r[0x448/4],r[0x44c/4],r[0x470/4],r[0x40c/4]);}}
 }
-static DecodedSurface*decoded_surface_find(u64 luma){if(!luma)return NULL;for(int i=0;i<32;i++)if(decoded_surfaces[i].used&&(decoded_surfaces[i].luma==luma||decoded_surfaces[i].display==luma))return &decoded_surfaces[i];return NULL;}
+static DecodedSurface*decoded_surface_find(u64 luma){if(!luma)return NULL;for(int i=0;i<DEC_SURF;i++)if(decoded_surfaces[i].used&&(decoded_surfaces[i].luma==luma||decoded_surfaces[i].display==luma))return &decoded_surfaces[i];return NULL;}
 
 static u8 g_last_hdr[512]; static u32 g_last_hdr_n;
 
@@ -400,10 +411,10 @@ static void vic_execute(u32* r){
      keeps its last picture). SWR_VIC_OLD_PICK=1 = old */
   static int oldpick=-1; if(oldpick<0) oldpick=getenv("SWR_VIC_OLD_PICK")!=NULL;
   #define VIC_SIZE_OK(w,h,o) (oldpick || !iw || ((w)+16>=iw && (w)<=iw+16 && (h)+16>=ih && (h)<=ih+16) || ((o) && v9_sub_for((const char*)(uintptr_t)(o))))
-  DecodedSurface*picture=decoded_surface_find((u64)r[0x400/4]<<8);
-  g_vt_how= picture? (picture->luma==((u64)r[0x400/4]<<8)? 1 : 2) : 0; if(g_vt_on){ u8* q=iova_ptr((u64)r[0x400/4]<<8,1); g_vt_in= q? (u64)(q-GP(0)) : 0; }
+  u64 in_key=surf_key((u64)r[0x400/4]<<8); DecodedSurface*picture=decoded_surface_find(in_key);
+  g_vt_how= picture? (picture->luma==in_key? 1 : 2) : 0; if(g_vt_on){ u8* q=iova_ptr((u64)r[0x400/4]<<8,1); g_vt_in= q? (u64)(q-GP(0)) : 0; }
   if(picture && !VIC_SIZE_OK(picture->w,picture->h,picture->owner)){ picture=NULL; g_vt_how=4; }
-  if(!picture && iw){ for(int i=0;i<32;i++){DecodedSurface*d=&decoded_surfaces[i];if(d->used&&d->w==iw&&d->h==ih&&(!picture||d->used>picture->used))picture=d;} if(picture) g_vt_how= g_vt_how==4? 5 : 3; }
+  if(!picture && iw){ for(int i=0;i<DEC_SURF;i++){DecodedSurface*d=&decoded_surfaces[i];if(d->used&&d->w==iw&&d->h==ih&&(!picture||d->used>picture->used))picture=d;} if(picture) g_vt_how= g_vt_how==4? 5 : 3; }
   if(picture){fy=picture->y;fuv=picture->uv;fw=picture->w;fh=picture->h;}
   else if(!VIC_SIZE_OK(fw,fh,0) && !g_pic_sub){ static u32 skipped; if(skipped++<4 || skipped%600==0) LOG("video: VIC job skipped, no %ux%u picture decoded (the last one is %ux%u; %u so far)\n",iw,ih,fw,fh,skipped);
     g_vt_how=6; g_vt_pic=(fw<<16)|fh; return; }
@@ -415,7 +426,7 @@ static void vic_execute(u32* r){
   u32 sw=(u32)((cfg>>32)&0x3FFF)+1, sh=(u32)((cfg>>46)&0x3FFF)+1;
   if(!cs){ fmt=0x44; sw=fw; sh=fh; }
   {static int checked;static FILE*csv;if(!checked){checked=1;const char*e=getenv("SWR_VIC_JOB_CSV");if(e&&*e){csv=fopen(e,"w");if(csv)fprintf(csv,"ns,input,selected_owner,selected_frame,selected_used,exact_owner,exact_frame,exact_used,width,height\n");}}
-    if(csv){u64 input=(u64)r[0x400/4]<<8;DecodedSurface*exact=NULL;for(int i=0;i<32;i++)if(decoded_surfaces[i].used&&decoded_surfaces[i].luma==input)exact=&decoded_surfaces[i];
+    if(csv){u64 input=in_key;DecodedSurface*exact=NULL;for(int i=0;i<DEC_SURF;i++)if(decoded_surfaces[i].used&&decoded_surfaces[i].luma==input)exact=&decoded_surfaces[i];
       fprintf(csv,"%llu,%llu,%s,%d,%llu,%s,%d,%llu,%u,%u\n",(unsigned long long)plat_ns(),(unsigned long long)input,picture&&picture->owner?(const char*)(uintptr_t)picture->owner:"",picture?(int)picture->frame:-1,(unsigned long long)(picture?picture->used:0),exact&&exact->owner?(const char*)(uintptr_t)exact->owner:"",exact?(int)exact->frame:-1,(unsigned long long)(exact?exact->used:0),fw,fh);fflush(csv);}}
 
   if(getenv("SWR_VIC_FMT")) fmt=(u32)strtoul(getenv("SWR_VIC_FMT"),0,0);

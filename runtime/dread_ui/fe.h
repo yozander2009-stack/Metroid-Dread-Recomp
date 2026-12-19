@@ -71,6 +71,16 @@ bool setup_start(SetupJob& j);
 void setup_cancel(SetupJob& j);
 void setup_lock(); void setup_unlock();
 std::string recompiler_python();
+#ifndef _WIN32
+// moving the AppImage's game folder to another folder or drive (linux/move_install.py, issues #137 #142); the move runs
+// as a SetupJob, so the setup screen shows its progress
+struct MoveCheck { std::string mode, dest, error; long long bytes = 0, free = 0; };   // mode: move, copy, use
+bool install_move_available();   // an AppImage whose folder neither METROID_DREAD_HOME nor a --*-dir / SWR_*_DIR set
+MoveCheck install_move_check(const std::string& picked);
+bool install_move_start(SetupJob& j, const std::string& dest);
+bool install_use(const std::string& dest, std::string* err);   // an installation already there: only remembered
+long long free_bytes(const std::string& dir);   // -1 = unknown
+#endif
 
 // ---------------------------------------------------------------- migration from an existing installation
 struct OldInstall {
@@ -103,6 +113,8 @@ bool pt_pack_installed();
 bool pt_pack_import(const std::string& folder_or_zip, std::string* err);   // the download as it comes (Yuzu layout is fine)
 bool mod_remove(const std::string& name);
 bool mod_is_seed(const std::string& name);   // a Randovania seed: randovania.ips next to its romfs (fe_randovania.inc)
+const std::string& randovania_last_import();  // the seed the last mod import installed ("" if none)
+void randovania_seeds_only(bool on);         // mod imports refuse anything that is not a Randovania seed while on
 // cheats (runtime cheats.c): the built-in cheats, then <data>/cheats/*.txt in Atmosphere format; which run is cheats/enabled.txt.
 // kind: 0 changes values, 1 its code patches switch a built-in game patch, 2 patches other game code (no effect here)
 struct CheatEntry { std::string name, file, help; bool on, master, builtin; int kind; };
@@ -249,7 +261,8 @@ bool code_patches_stale();
 
 // ---------------------------------------------------------------- controllers (front end only; the game has its own)
 struct PadInfo { int index; std::string name; };
-struct PadState { unsigned long long phys = 0; int lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0; std::string name; bool sdl = false; };
+struct PadState { unsigned long long phys = 0; int lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0; std::string name; bool sdl = false;
+                  unsigned paddles = 0, paddles_present = 0; bool gyro = false; };   // gyro: a pad SDL reads a gyro from (gyro aim)   // back buttons (sdl3.h): bit 0 right 1, 1 left 1, 2 right 2, 3 left 2
 void pads_init();
 void pads_shutdown();
 bool pads_sdl_loaded();
@@ -264,5 +277,6 @@ struct Hardware {
     int vram_mb = 0, ram_gb = 0; bool integrated = false;   // integrated: under 1 GB of dedicated video memory
 };
 Hardware detect_hardware();
+int vk_ray_queries();   // Windows: the Native Vulkan GPU has ray queries (-1 = still checking, 0 no, 1 yes)
 
 } // namespace fe

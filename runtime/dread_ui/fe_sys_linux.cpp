@@ -1,7 +1,8 @@
 // Front end, Linux side of fe.h (fe_sys.cpp is the Windows one): files, the setup process, save backups, mods,
-// controllers (SDL2, loaded at run time like the game does) and hardware detection. Folder pickers are zenity or
+// controllers (SDL3, loaded at run time like the game does) and hardware detection. Folder pickers are zenity or
 // kdialog, "open" is xdg-open. Updates, the Steam shortcut and moving an older installation over are Windows-only.
 #include "fe.h"
+#include "../sdl3.h"
 #include <cstdio>
 #include <cstring>
 #include <strings.h>
@@ -18,6 +19,7 @@
 #include <dlfcn.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <sys/resource.h>
 
@@ -281,17 +283,11 @@ static void reader(SetupJob* jp, int rd, pid_t pid) {
     if (lf) fclose(lf);
 }
 
-bool setup_start(SetupJob& j) {
-    std::string py = recompiler_python(), script = join(P.recompiler, "dread_setup.py");
-    if (!file_exists(script)) script = join(P.recompiler, "dread/dread_setup.py");   // SWR_RECOMPILER pointing at the repository
-    if (!file_exists(script)) { j.failed = true; j.error = "The recompiler is missing: expected " + script + "."; return false; }
-    if (py == "python3" && !on_path("python3")) { j.failed = true; j.error = "Python 3 was not found: install python3, or use the AppImage (it brings its own)."; return false; }
-    make_dirs(P.game);   // a game folder set by --game-dir may not exist yet
-    std::vector<std::string> argv = {py, "-I", "-u", script, "--out", P.game, "--name", P.exename, "--base", j.base};
-    if (!j.update.empty()) { argv.push_back("--update"); argv.push_back(j.update); }
+// runs a recompiler script with its output read as setup's (@@P / @@E / @@D lines, all into setup.log)
+static bool job_start(SetupJob& j, const std::vector<std::string>& argv, const char* what) {
     int fd[2]; if (pipe(fd)) return false;
     j.log.clear(); j.error.clear(); j.pct = 0; j.done = j.failed = j.cancelled = false; j.running = true; j.stage = "Starting"; j.message = "";
-    { FILE* f = fopen(join(P.logs, "setup.log").c_str(), "ab"); if (f) { fprintf(f, "\n===== setup %s =====\n", now_stamp().c_str()); fclose(f); } }
+    { FILE* f = fopen(join(P.logs, "setup.log").c_str(), "ab"); if (f) { fprintf(f, "\n===== %s %s =====\n", what, now_stamp().c_str()); fclose(f); } }
     pid_t pid = fork();
     if (pid == 0) {
         // its own process group, so cancel ends python and every gcc it started; below normal priority, as on Windows
@@ -308,6 +304,66 @@ bool setup_start(SetupJob& j) {
     j.proc = (void*)(intptr_t)pid;
     std::thread(reader, &j, fd[0], pid).detach();
     return true;
+}
+bool setup_start(SetupJob& j) {
+    std::string py = recompiler_python(), script = join(P.recompiler, "dread_setup.py");
+    if (!file_exists(script)) script = join(P.recompiler, "dread/dread_setup.py");   // SWR_RECOMPILER pointing at the repository
+    if (!file_exists(script)) { j.failed = true; j.error = "The recompiler is missing: expected " + script + "."; return false; }
+    if (py == "python3" && !on_path("python3")) { j.failed = true; j.error = "Python 3 was not found: install python3, or use the AppImage (it brings its own)."; return false; }
+    make_dirs(P.game);   // a game folder set by --game-dir may not exist yet
+    std::vector<std::string> argv = {py, "-I", "-u", script, "--out", P.game, "--name", P.exename, "--base", j.base};
+    if (!j.update.empty()) { argv.push_back("--update"); argv.push_back(j.update); }
+    return job_start(j, argv, "setup");
+}
+
+// ---------------------------------------------------------------- moving the game folder (AppImage, issues #137 #142)
+// linux/move_install.py, next to the recompiler in the AppImage (AppRun: SWR_MOVER)
+static std::string mover() { const char* m = getenv("SWR_MOVER"); return m && *m ? m : join(P.recompiler, "../move_install.py"); }
+static std::string folder_conf() {   // read by AppRun
+    const char* x = getenv("XDG_CONFIG_HOME"); const char* h = getenv("HOME");
+    return join(join(x && *x ? std::string(x) : std::string(h ? h : ".") + "/.config", "MetroidDreadRecomp"), "game-folder");
+}
+static std::string real(const std::string& p) { char b[4096]; return realpath(p.c_str(), b) ? std::string(b) : p; }
+// what stays where it is: the save backups (always in ~/.local/share/MetroidDreadRecomp, the default game folder) and
+// the AppImage, if it was put in the game folder
+static std::vector<std::string> move_extras() {
+    std::vector<std::string> a;
+    if (real(P.exedir) == real(P.appdata)) { a.push_back("--keep"); a.push_back("save-backups"); }
+    const char* ai = getenv("APPIMAGE"); if (ai && *ai) { a.push_back("--skip"); a.push_back(ai); }
+    return a;
+}
+bool install_move_available() {
+    const char* ai = getenv("APPIMAGE"); const char* from = getenv("METROID_DREAD_HOME_FROM");
+    if (!ai || !*ai || !from || !strcmp(from, "env") || !file_exists(mover())) return false;
+    for (int k = 0; k < 6; k++) if (path_set(k)) return false;
+    return true;
+}
+long long free_bytes(const std::string& dir) { struct statvfs v; return statvfs(dir.c_str(), &v) == 0 ? (long long)v.f_bavail * (long long)v.f_frsize : -1; }
+static std::string line_after(const std::string& out, const char* tag) {
+    size_t i = out.find(tag); if (i == std::string::npos) return {};
+    i += strlen(tag); size_t e = out.find('\n', i); return out.substr(i, e == std::string::npos ? std::string::npos : e - i);
+}
+MoveCheck install_move_check(const std::string& picked) {
+    MoveCheck c; int code = 0;
+    std::vector<std::string> argv = {recompiler_python(), "-I", "-u", mover(), "check", P.exedir, picked};
+    for (auto& x : move_extras()) argv.push_back(x);
+    std::string out = run_capture(argv, &code), l = line_after(out, "@@I ");
+    char mode[16] = {0}; long long b = 0, f = 0; int n = 0;
+    if (!l.empty() && sscanf(l.c_str(), "%15s %lld %lld %n", mode, &b, &f, &n) >= 3 && n > 0) { c.mode = mode; c.bytes = b; c.free = f; c.dest = l.substr((size_t)n); }
+    if (c.mode.empty()) { c.error = line_after(out, "@@E "); if (c.error.empty()) c.error = "The folder could not be checked (exit code " + std::to_string(code) + ")."; }
+    { FILE* lf = fopen(join(P.logs, "setup.log").c_str(), "ab"); if (lf) { fprintf(lf, "\n===== move check %s =====\n%s -> %s\n%s\n", now_stamp().c_str(), P.exedir.c_str(), picked.c_str(), out.c_str()); fclose(lf); } }
+    return c;
+}
+bool install_move_start(SetupJob& j, const std::string& dest) {
+    std::vector<std::string> argv = {recompiler_python(), "-I", "-u", mover(), "move", P.exedir, dest, folder_conf()};
+    for (auto& x : move_extras()) argv.push_back(x);
+    return job_start(j, argv, "move");
+}
+bool install_use(const std::string& dest, std::string* err) {
+    int code = 0; std::string out = run_capture({recompiler_python(), "-I", "-u", mover(), "use", dest, folder_conf()}, &code);
+    if (code == 0 && out.find("@@D") != std::string::npos) return true;
+    if (err) { *err = line_after(out, "@@E "); if (err->empty()) *err = "That folder could not be used."; }
+    return false;
 }
 void setup_cancel(SetupJob& j) { setup_lock(); if (j.running && j.proc) { j.cancelled = true; kill(-(pid_t)(intptr_t)j.proc, SIGKILL); } setup_unlock(); }
 
@@ -429,23 +485,27 @@ static void clean_randovania_stage(const std::string& path) { remove_tree(path);
 #include "fe_randovania.inc"
 
 bool mod_import_folder(const std::string& src, const std::string& name, std::string* err) {
-    int code = mod_import_code(src, name, err);   // a mod with a mod.json (a code mod) goes in whole
-    if (code >= 0) return code == 1;
+    g_rando_last.clear();
+    if (!g_rando_only) {
+        int code = mod_import_code(src, name, err);   // a mod with a mod.json (a code mod) goes in whole
+        if (code >= 0) return code == 1;
+    }
     std::string rf = find_romfs(src);
     std::string patch;
     if (!randovania_import_info(src, rf, patch, err)) return false;
-    if (rf.empty()) { if (err) *err = "No 'romfs' folder in this mod. Import a RomFS mod or a Randovania output folder."; return false; }
-    const std::string target = join(mods_dir(), name);
-    if (!patch.empty()) {
-        if (!import_randovania(rf, patch, target, err)) return false;
-    } else {
-        if (file_exists(join(target, SWR_RANDOVANIA_MARKER))) {
-            if (err) *err = "A Randovania seed already uses this mod name. Remove it or use a different name.";
-            return false;
-        }
-        if (!copy_tree(rf, join(target, "romfs"), err, true)) return false;
+    if (patch.empty() && g_rando_only) {   // the Randovania section's buttons take seeds only
+        if (err) *err = RANDOVANIA_NOT_A_SEED;
+        return false;
     }
-    auto m = mods_list(); if (!patch.empty()) randovania_only(m, name); mods_write(m); return true;
+    if (rf.empty()) { if (err) *err = "No 'romfs' folder in this mod. Import a RomFS mod or a Randovania output folder."; return false; }
+    if (!patch.empty()) return randovania_install(src, rf, patch, name, err);   // a Randovania seed (fe_randovania.inc)
+    const std::string target = join(mods_dir(), name);
+    if (file_exists(join(target, SWR_RANDOVANIA_MARKER))) {
+        if (err) *err = "A Randovania seed already uses this mod name. Remove it or use a different name.";
+        return false;
+    }
+    if (!copy_tree(rf, join(target, "romfs"), err, true)) return false;
+    auto m = mods_list(); mods_write(m); return true;
 }
 bool mod_import_zip(const std::string& zip, std::string* err) {
     const char* t = getenv("TMPDIR"); std::string dir = join(t && *t ? t : "/tmp", "dreadmod_" + now_stamp()); make_dirs(dir);
@@ -582,64 +642,54 @@ bool mod_remove(const std::string& name) {
 }
 // Add to Steam: fe_steam.cpp; updates: fe_update_linux.cpp
 
-// ---------------------------------------------------------------- controllers: SDL2 from the system, as the game loads it (backend_x11.c)
-typedef void* GC;
-static int (*s_init)(unsigned); static void (*s_quit)(void); static int (*s_hint)(const char*, const char*); static int (*s_num)(void);
-static int (*s_isgc)(int); static GC (*s_open)(int); static void (*s_close)(GC); static const char* (*s_name_i)(int);
-static unsigned char (*s_btn)(GC, int); static short (*s_axis)(GC, int); static void (*s_update)(void); static void (*s_pump)(void);
-static int (*s_rumble)(GC, unsigned short, unsigned short, unsigned); static int (*s_attached)(GC);
-static void* s_mod; static bool s_ok; static GC s_pad[8]; static int s_n; static long long s_scan;
+// ---------------------------------------------------------------- controllers: SDL3 as the game loads it (runtime sdl3.c, backend_x11.c)
+static bool s_ok; static SdlPad* s_pad[8]; static int s_n; static long long s_scan;
 static long long now_ms() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
-void pads_init() {
-    s_mod = dlopen("libSDL2-2.0.so.0", RTLD_NOW | RTLD_LOCAL); if (!s_mod) s_mod = dlopen("libSDL2.so", RTLD_NOW | RTLD_LOCAL);
-    if (!s_mod) return;
-#define L(v, n) *(void**)&v = dlsym(s_mod, n); if (!v) return;
-    L(s_init, "SDL_Init") L(s_quit, "SDL_Quit") L(s_hint, "SDL_SetHint") L(s_num, "SDL_NumJoysticks") L(s_isgc, "SDL_IsGameController") L(s_open, "SDL_GameControllerOpen")
-    L(s_close, "SDL_GameControllerClose") L(s_name_i, "SDL_GameControllerNameForIndex") L(s_btn, "SDL_GameControllerGetButton") L(s_axis, "SDL_GameControllerGetAxis")
-    L(s_update, "SDL_GameControllerUpdate") L(s_pump, "SDL_PumpEvents") L(s_attached, "SDL_GameControllerGetAttached")
-#undef L
-    *(void**)&s_rumble = dlsym(s_mod, "SDL_GameControllerRumble");
-    s_hint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0"); s_hint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");   // the hints the game sets
-    s_ok = s_init(0x00002000u | 0x00000200u) == 0;
-}
+void pads_init() { s_ok = sdl3_pads_init() != 0; }   // the hints the game sets (sdl3.c)
 void pads_shutdown() {
     pads_rumble_off();
-    if (s_ok) { for (int i = 0; i < s_n; i++) s_close(s_pad[i]); s_n = 0; s_quit(); s_ok = false; }   // the game starts SDL again with its own state
+    if (s_ok) { for (int i = 0; i < s_n; i++) sdl3_close(s_pad[i]); s_n = 0; sdl3_pads_quit(); s_ok = false; }   // the game starts SDL again with its own state
 }
 bool pads_sdl_loaded() { return s_ok; }
 static void sdl_rescan() {
-    if (!s_ok) return; long long now = now_ms(); if (now - s_scan < 1000 && s_scan) return; s_scan = now; s_pump();
-    for (int i = 0; i < s_n;) if (!s_attached(s_pad[i])) { s_close(s_pad[i]); s_pad[i] = s_pad[--s_n]; } else i++;
-    int n = s_num();
-    for (int j = 0; j < n && s_n < 8; j++) { if (!s_isgc(j)) continue; GC g = s_open(j); if (!g) continue; bool have = false; for (int i = 0; i < s_n; i++) if (s_pad[i] == g) have = true; if (have) s_close(g); else s_pad[s_n++] = g; }
+    if (!s_ok) return; long long now = now_ms(); if (now - s_scan < 1000 && s_scan) return; s_scan = now; sdl3_pump(); sdl3_update();
+    for (int i = 0; i < s_n;) if (!sdl3_connected(s_pad[i])) { sdl3_close(s_pad[i]); s_pad[i] = s_pad[--s_n]; } else i++;
+    unsigned ids[16]; int n = sdl3_pad_ids(ids, 16);
+    for (int j = 0; j < n && s_n < 8; j++) { bool have = false; for (int i = 0; i < s_n; i++) if (sdl3_id(s_pad[i]) == ids[j]) have = true;
+        if (have) continue; SdlPad* g = sdl3_open(ids[j]); if (g) s_pad[s_n++] = g; }
 }
 std::vector<PadInfo> pads_list() {
     std::vector<PadInfo> r;
-    if (s_ok) { s_pump(); int n = s_num(); int k = 0; for (int j = 0; j < n; j++) if (s_isgc(j)) { const char* nm = s_name_i(j); r.push_back({++k, nm ? nm : "Controller"}); } }
+    if (s_ok) { sdl3_pump(); sdl3_update(); unsigned ids[16]; int n = sdl3_pad_ids(ids, 16);
+        for (int j = 0; j < n; j++) { const char* nm = sdl3_name_id(ids[j]); r.push_back({j + 1, nm ? nm : "Controller"}); } }
     return r;
 }
 PadState pads_read(int, int index) {
     PadState st;
     if (s_ok) {
-        sdl_rescan(); s_update();
+        sdl3_vpad_test();
+        sdl_rescan(); sdl3_update();
         int first = index > 0 ? index - 1 : 0, last = index > 0 ? index : s_n;
-        for (int i = first; i < last && i < s_n; i++) { GC g = s_pad[i]; unsigned long long b = 0;
+        for (int i = first; i < last && i < s_n; i++) { SdlPad* g = s_pad[i]; unsigned long long b = 0;
             static const int map[16] = {1, 0, 3, 2, 7, 8, 9, 10, -1, -1, 6, 4, 13, 11, 14, 12};
-            for (int k = 0; k < 16; k++) if (map[k] >= 0 && s_btn(g, map[k])) b |= 1ull << k;
-            int lt = s_axis(g, 4), rt = s_axis(g, 5); if (lt > 8000) b |= 1 << 8; if (rt > 8000) b |= 1 << 9;
-            if (s_btn(g, 5)) b |= 1ull << 30;
-            if (b || !st.phys) { st.phys |= b; st.lx = s_axis(g, 0); st.ly = -s_axis(g, 1); st.rx = s_axis(g, 2); st.ry = -s_axis(g, 3); st.lt = lt; st.rt = rt; st.sdl = true; }
+            for (int k = 0; k < 16; k++) if (map[k] >= 0 && sdl3_button(g, map[k])) b |= 1ull << k;
+            int lt = sdl3_axis(g, 4), rt = sdl3_axis(g, 5); if (lt > 8000) b |= 1 << 8; if (rt > 8000) b |= 1 << 9;
+            if (sdl3_button(g, 5)) b |= 1ull << 30;
+            unsigned pd = sdl3_paddles(g);
+            if (b || pd || !st.phys) { st.phys |= b; st.paddles |= pd; st.lx = sdl3_axis(g, 0); st.ly = -sdl3_axis(g, 1); st.rx = sdl3_axis(g, 2); st.ry = -sdl3_axis(g, 3); st.lt = lt; st.rt = rt; st.sdl = true; }
+            st.paddles_present |= sdl3_paddles_present(g);
+            if (sdl3_has_gyro(g)) st.gyro = true;
         }
-        if (st.sdl && s_n) { int i = index > 0 ? index - 1 : 0; if (i < s_n) { int n = s_num(); for (int j = 0, k = 0; j < n; j++) if (s_isgc(j)) { if (k++ == i) { const char* nm = s_name_i(j); st.name = nm ? nm : "Controller"; } } } }
+        if (st.sdl && s_n) { int i = index > 0 ? index - 1 : 0; if (i < s_n) { const char* nm = sdl3_name(s_pad[i]); st.name = nm ? nm : "Controller"; } }
     }
     auto dz = [](int& v) { if (v > -7000 && v < 7000) v = 0; }; dz(st.lx); dz(st.ly); dz(st.rx); dz(st.ry);
     return st;
 }
 void pads_rumble(int pct) {
     unsigned short v = (unsigned short)(65535 * std::min(1.0, std::max(0.0, pct / 100.0 * 0.5)));
-    if (s_ok && s_rumble) for (int i = 0; i < s_n; i++) s_rumble(s_pad[i], v, v, 250);
+    if (s_ok) for (int i = 0; i < s_n; i++) sdl3_rumble(s_pad[i], v, v, 250);
 }
-void pads_rumble_off() { if (s_ok && s_rumble) for (int i = 0; i < s_n; i++) s_rumble(s_pad[i], 0, 0, 0); }
+void pads_rumble_off() { if (s_ok) for (int i = 0; i < s_n; i++) sdl3_rumble(s_pad[i], 0, 0, 0); }
 
 // ---------------------------------------------------------------- hardware: screen and GPU come from the front end's window (fe.cpp fe_x11_*)
 extern void fe_x11_screen(int* w, int* h, int* hz);

@@ -116,6 +116,9 @@ void companion_init(void){
 #endif
 }
 
+/* 1 while a module is loaded: speedrun.c then keeps the game events coming (chk_game_state) */
+int companion_active(void){ return g_chk_frame!=0; }
+
 /* main.c, vi_show_buffer, after the pacing wait: once per present, on the presenting thread */
 void companion_frame(void){
   if(!g_chk_frame) return;

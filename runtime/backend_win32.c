@@ -97,84 +97,48 @@ static void xinput_load(void){
 }
 void xinput_rumble_off(void){ if(xset){ XVIB v={0,0}; for(DWORD i=0;i<4;i++) xset(i,&v); } }   /* a motor left on would keep going after exit */
 
-/* ---------------------------------------------------------------- SDL2 game controllers, loaded dynamically
-   SDL2.dll next to the game (or on PATH) adds every controller SDL knows over USB and Bluetooth:
-   Switch Pro / Joy-Con pair, DualShock 4, DualSense, 8BitDo, Xbox. Buttons map by position like
-   XInput (Switch A = right face button), using SDL's positional layout for Nintendo pads.
+/* ---------------------------------------------------------------- SDL3 game controllers (sdl3.c, loaded at run time)
+   SDL3.dll next to the game adds every controller SDL knows over USB and Bluetooth: Switch Pro / Joy-Con pair, Switch 2
+   Pro / Joy-Con / GameCube (USB, through libusb-1.0.dll), DualShock 4, DualSense, 8BitDo, Xbox. Buttons map by position
+   like XInput (Switch A = right face button). Back buttons (paddles) press the positions [Input] paddle_* name.
    [Input] controller_api: auto (SDL when available, else XInput), sdl, xinput. */
-typedef void* SDLGC;
-static int (*sdl_init)(unsigned); static int (*sdl_sethint)(const char*,const char*);
-static int (*sdl_numjoy)(void); static int (*sdl_isgc)(int); static SDLGC (*sdl_gcopen)(int);
-static int (*sdl_gcattached)(SDLGC); static void (*sdl_gcclose)(SDLGC); static const char* (*sdl_gcname)(SDLGC);
-static unsigned char (*sdl_gcbutton)(SDLGC,int); static short (*sdl_gcaxis)(SDLGC,int); static void (*sdl_gcupdate)(void);
-static void (*sdl_pump)(void);
-static int (*sdl_gcrumble)(SDLGC,unsigned short,unsigned short,unsigned);
-static int sdl_ok; static SDLGC sdl_pad[8]; static int sdl_npad; static u64 sdl_rescan;
-static int (*sdl_gctype)(int);   /* SDL_GameControllerTypeForIndex, SDL 2.0.12+ (optional) */
-static int (*sdl_gcgettype)(SDLGC);   /* SDL_GameControllerGetType (optional): HD rumble skips SDL rumble on Nintendo pads */
-static HMODULE g_sdl_h;
-static void* sdl_sym(const char* n){ return g_sdl_h? (void*)GetProcAddress(g_sdl_h,n) : NULL; }   /* rumble_hd.c */
+#include "sdl3.h"
+#include "gyro.h"
+static int sdl_ok; static SdlPad* sdl_pad[8]; static int sdl_npad; static u64 sdl_rescan;
 static void sdl_load(void){
   static int done; if(done) return; done=1;   /* also called early by backend_pad_family */
   extern int g_opt_ctrl_api;
-  if(g_opt_ctrl_api==2){   /* XInput only: the Play screen leaves SDL running (fe_sys.cpp pads_shutdown): stop it */
-    HMODULE m=GetModuleHandleA("SDL2.dll"); void (*q)(void)= m? (void(*)(void))(void*)GetProcAddress(m,"SDL_Quit") : NULL; if(q) q(); return; }
-  extern char g_exedir[]; char p[1200]; snprintf(p,sizeof p,"%sSDL2.dll",g_exedir);
-  HMODULE h=LoadLibraryA(p); if(!h) h=LoadLibraryA("SDL2.dll");
-  if(!h){ if(g_opt_ctrl_api==1) LOG("input: controller_api=sdl but SDL2.dll was not found next to the game\n"); return; }
-#define SDLF(v,n) *(FARPROC*)&v=GetProcAddress(h,n); if(!v){ LOG("input: SDL2.dll lacks %s, using XInput\n",n); return; }
-  SDLF(sdl_init,"SDL_Init") SDLF(sdl_sethint,"SDL_SetHint") SDLF(sdl_numjoy,"SDL_NumJoysticks") SDLF(sdl_isgc,"SDL_IsGameController")
-  SDLF(sdl_gcopen,"SDL_GameControllerOpen") SDLF(sdl_gcattached,"SDL_GameControllerGetAttached") SDLF(sdl_gcclose,"SDL_GameControllerClose")
-  SDLF(sdl_gcname,"SDL_GameControllerName") SDLF(sdl_gcbutton,"SDL_GameControllerGetButton") SDLF(sdl_gcaxis,"SDL_GameControllerGetAxis")
-  SDLF(sdl_gcupdate,"SDL_GameControllerUpdate") SDLF(sdl_pump,"SDL_PumpEvents")
-#undef SDLF
-  *(FARPROC*)&sdl_gcrumble=GetProcAddress(h,"SDL_GameControllerRumble");
-  *(FARPROC*)&sdl_gctype=GetProcAddress(h,"SDL_GameControllerTypeForIndex");   /* SDL 2.0.9+; optional: no rumble without it */
-  *(FARPROC*)&sdl_gcgettype=GetProcAddress(h,"SDL_GameControllerGetType"); g_sdl_h=h;
-  { extern void hd_rumble_selftest(void); hd_rumble_selftest(); }
-  sdl_sethint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS","0");   /* positions, not printed labels */
-  sdl_sethint("SDL_JOYSTICK_HIDAPI_PS4","1"); sdl_sethint("SDL_JOYSTICK_HIDAPI_PS5","1");
-  /* PS4/PS5 pads rumble over Bluetooth only with these (SDL2 keeps their simple report mode otherwise): a DualSense
-     felt nothing in game (MEASURED 2026-10-29, GitHub #20) */
-  sdl_sethint("SDL_JOYSTICK_HIDAPI_PS4_RUMBLE","1"); sdl_sethint("SDL_JOYSTICK_HIDAPI_PS5_RUMBLE","1");
-  sdl_sethint("SDL_JOYSTICK_HIDAPI_SWITCH","1"); sdl_sethint("SDL_JOYSTICK_HIDAPI_JOY_CONS","1"); sdl_sethint("SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS","1");
-  sdl_sethint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS","1");
-  /* We poll from the game's input thread, not the thread that started SDL, and pump events only once a second.
-     RawInput (SDL's default for XInput pads) only updates through window messages, so it would see no presses:
-     use the XInput backend for those pads and let SDL service device messages on its own thread. */
-  sdl_sethint("SDL_JOYSTICK_RAWINPUT","0"); sdl_sethint("SDL_JOYSTICK_THREAD","1");
-  if(sdl_init(0x00002000u|0x00000200u)!=0){ LOG("input: SDL2 could not start, using XInput\n"); return; }   /* GAMECONTROLLER|JOYSTICK */
-  sdl_ok=1; LOG("input: SDL2 controllers active (XInput pads also read)\n"); }
+  if(g_opt_ctrl_api==2){ sdl3_pads_quit(); return; }   /* XInput only: the Play screen leaves SDL running (fe_sys.cpp pads_shutdown): stop it */
+  if(!sdl3_pads_init()){ if(g_opt_ctrl_api==1) LOG("input: controller_api=sdl but SDL3 is not available\n"); return; }
+  sdl_ok=1; LOG("input: SDL3 controllers active (XInput pads also read)\n"); }
 /* the kind of controller player 1 has, for the button icons (svc_fs.c), asked before the window and the input thread
    exist: 1 Xbox (or any other), 2 DualShock 4, 3 DualSense, 4 Switch controllers, 0 none */
-static int sdl_family(int i){
-  int t= sdl_gctype? sdl_gctype(i) : 0;   /* SDL_GameControllerType: 1/2 Xbox, 3 PS3, 4 PS4, 5 Switch Pro, 7 PS5, 11-13 Joy-Con */
-  return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
 static int g_live_family;   /* the kind of the SDL pad that last sent input (sdl_poll), 0 before any */
 /* live button icons (prompts.c): the pad that last sent input, else player 1's; XInput pads are Xbox */
 int backend_pad_family_live(void){
   if(g_live_family) return g_live_family;
-  if(sdl_ok && sdl_npad && sdl_gcgettype){ int t=sdl_gcgettype(sdl_pad[0]); return t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; }
+  if(sdl_ok && sdl_npad) return sdl3_family(sdl3_type(sdl_pad[0]));
   if(xget){ XST s; if(xget(0,&s)==0) return 1; }
   return 0; }
 /* a pad with a button down or a stick out of its dead zone is the one that last sent input (live button icons) */
-static void pad_seen(SDLGC g){
-  int on=0; for(int k=0;k<15 && !on;k++) on=sdl_gcbutton(g,k);
-  for(int k=0;k<6 && !on;k++) on= abs(sdl_gcaxis(g,k))>12000;
-  if(on){ int t= sdl_gcgettype? sdl_gcgettype(g) : 0; g_live_family= t==4||t==3? 2 : t==7? 3 : t==5||t==11||t==12||t==13? 4 : 1; } }
+static void pad_seen(SdlPad* g){
+  int on=0; for(int k=0;k<15 && !on;k++) on=sdl3_button(g,k);
+  for(int k=0;k<6 && !on;k++) on= abs(sdl3_axis(g,k))>12000;
+  if(on) g_live_family=sdl3_family(sdl3_type(g)); }
 int backend_pad_family(void){
   extern int g_opt_ctrl_index; sdl_load(); xinput_load();
-  if(sdl_ok){ sdl_pump(); int n=sdl_numjoy(), k=0;
-    for(int j=0;j<n;j++) if(sdl_isgc(j)){ k++; if(g_opt_ctrl_index<=0 || k==g_opt_ctrl_index) return sdl_family(j); } }
+  if(sdl_ok){ sdl3_update(); unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
+    for(int j=0;j<n;j++) if(g_opt_ctrl_index<=0 || j+1==g_opt_ctrl_index) return sdl3_family(sdl3_type_id(ids[j])); }
   if(xget){ for(DWORD i=0;i<4;i++){ XST s; if(xget(i,&s)==0) return 1; } }
   return 0; }
 static void sdl_scan(void){
-  for(int i=0;i<sdl_npad;) if(!sdl_gcattached(sdl_pad[i])){ LOG("input: controller disconnected: %s\n",sdl_gcname(sdl_pad[i])? sdl_gcname(sdl_pad[i]) : "?"); sdl_gcclose(sdl_pad[i]); sdl_pad[i]=sdl_pad[--sdl_npad]; } else i++;
-  int n=sdl_numjoy();
-  for(int j=0;j<n && sdl_npad<8;j++){ if(!sdl_isgc(j)) continue; SDLGC g=sdl_gcopen(j); if(!g) continue;
-    int have=0; for(int i=0;i<sdl_npad;i++) if(sdl_pad[i]==g) have=1;
-    if(have) sdl_gcclose(g);   /* Open on an open pad only adds a reference */
-    else { sdl_pad[sdl_npad++]=g; LOG("input: controller %d connected: %s\n",sdl_npad,sdl_gcname(g)? sdl_gcname(g) : "?"); } } }
+  for(int i=0;i<sdl_npad;) if(!sdl3_connected(sdl_pad[i])){ LOG("input: controller disconnected: %s\n",sdl3_name(sdl_pad[i])? sdl3_name(sdl_pad[i]) : "?"); gyro_pad_closed(sdl_pad[i]); sdl3_close(sdl_pad[i]); sdl_pad[i]=sdl_pad[--sdl_npad]; } else i++;
+  unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
+  for(int j=0;j<n && sdl_npad<8;j++){ int have=0; for(int i=0;i<sdl_npad;i++) if(sdl3_id(sdl_pad[i])==ids[j]) have=1;
+    if(have) continue;
+    SdlPad* g=sdl3_open(ids[j]); if(!g) continue;
+    sdl_pad[sdl_npad++]=g; unsigned pp=sdl3_paddles_present(g);
+    LOG("input: controller %d connected: %s%s\n",sdl_npad,sdl3_name(g)? sdl3_name(g) : "?",pp? " (has back buttons)" : ""); } }
 /* stick_deadzone (main.c), round: a stick inside it reads 0, outside it is rescaled from the dead zone's edge to full,
    in its own direction. Per axis it was a cross: aiming near an axis snapped onto it, and diagonals came in late
    (GitHub #20). The right stick uses stick_deadzone_right when it is set (svc_hid.c) */
@@ -187,21 +151,25 @@ static void stick_dz(i32* x, i32* y, int right){
 /* returns 1 when SDL handled input this frame */
 static int sdl_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   if(!sdl_ok) return 0;
-  u64 now=plat_ns(); if(now-sdl_rescan>1000000000ull){ sdl_rescan=now; sdl_pump(); sdl_scan(); }
-  sdl_gcupdate();
+  sdl3_vpad_test();
+  u64 now=plat_ns(); if(now-sdl_rescan>1000000000ull){ sdl_rescan=now; sdl3_pump(); sdl3_update(); sdl_scan(); }
+  sdl3_update();
   extern int g_opt_ctrl_index, g_opt_deadzone;
   int first= g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0, last= g_opt_ctrl_index>0? g_opt_ctrl_index : sdl_npad;
-  for(int i=first;i<last && i<sdl_npad;i++){ SDLGC g=sdl_pad[i]; pad_seen(g);
+  for(int i=first;i<last && i<sdl_npad;i++){ SdlPad* g=sdl_pad[i]; pad_seen(g);
     /* SDL: 0 A(south) 1 B(east) 2 X(west) 3 Y(north) 4 back 5 guide 6 start 7 lstick 8 rstick 9 lb 10 rb 11 up 12 down 13 left 14 right */
-    if(sdl_gcbutton(g,1)) *b|=1<<0; if(sdl_gcbutton(g,0)) *b|=1<<1; if(sdl_gcbutton(g,3)) *b|=1<<2; if(sdl_gcbutton(g,2)) *b|=1<<3;
-    if(sdl_gcbutton(g,7)) *b|=1<<4; if(sdl_gcbutton(g,8)) *b|=1<<5; if(sdl_gcbutton(g,9)) *b|=1<<6; if(sdl_gcbutton(g,10)) *b|=1<<7;
-    if(sdl_gcaxis(g,4)>8000) *b|=1<<8; if(sdl_gcaxis(g,5)>8000) *b|=1<<9;
-    if(sdl_gcbutton(g,6)) *b|=1<<10; if(sdl_gcbutton(g,4)) *b|=1<<11; if(sdl_gcbutton(g,5)) *b|=PAD_HOME;
-    if(sdl_gcbutton(g,13)) *b|=1<<12; if(sdl_gcbutton(g,11)) *b|=1<<13; if(sdl_gcbutton(g,14)) *b|=1<<14; if(sdl_gcbutton(g,12)) *b|=1<<15;
-    i32 ax=sdl_gcaxis(g,0), ay=-(i32)sdl_gcaxis(g,1), bx=sdl_gcaxis(g,2), by=-(i32)sdl_gcaxis(g,3);
+    if(sdl3_button(g,1)) *b|=1<<0; if(sdl3_button(g,0)) *b|=1<<1; if(sdl3_button(g,3)) *b|=1<<2; if(sdl3_button(g,2)) *b|=1<<3;
+    if(sdl3_button(g,7)) *b|=1<<4; if(sdl3_button(g,8)) *b|=1<<5; if(sdl3_button(g,9)) *b|=1<<6; if(sdl3_button(g,10)) *b|=1<<7;
+    if(sdl3_axis(g,4)>8000) *b|=1<<8; if(sdl3_axis(g,5)>8000) *b|=1<<9;
+    if(sdl3_button(g,6)) *b|=1<<10; if(sdl3_button(g,4)) *b|=1<<11; if(sdl3_button(g,5)) *b|=PAD_HOME;
+    if(sdl3_button(g,13)) *b|=1<<12; if(sdl3_button(g,11)) *b|=1<<13; if(sdl3_button(g,14)) *b|=1<<14; if(sdl3_button(g,12)) *b|=1<<15;
+    { unsigned pd=sdl3_paddles(g); if(pd){ *b|=sdl3_paddle_positions(pd);   /* back buttons: the positions they are set to press */
+        static unsigned said; if(!(said&pd)){ said|=pd; LOG("input: back button(s) %x pressed (as %llx)\n",pd,(unsigned long long)sdl3_paddle_positions(pd)); } } }
+    i32 ax=sdl3_axis(g,0), ay=-(i32)sdl3_axis(g,1), bx=sdl3_axis(g,2), by=-(i32)sdl3_axis(g,3);
     if(ay<-32767) ay=-32767; if(ay>32767) ay=32767; if(by<-32767) by=-32767; if(by>32767) by=32767;   /* SDL y is down-positive */
     stick_dz(&ax,&ay,0); stick_dz(&bx,&by,1);
-    if(!*lx && !*ly){ *lx=ax; *ly=ay; } if(!*rx && !*ry){ *rx=bx; *ry=by; } }
+    if(!*lx && !*ly){ *lx=ax; *ly=ay; } if(!*rx && !*ry){ *rx=bx; *ry=by; }
+    gyro_pad_read(g); }   /* gyro aim (gyro.c) */
   return 1; }
 
 /* Windows sets the cursor on the next mouse move: set it now (wndproc's WM_SETCURSOR rules), so it shows or hides at once */
@@ -731,7 +699,7 @@ void video_poll(void){
   i32 lx=axis(k,40,42), ly=axis(k,43,41), rx=axis(k,44,46), ry=axis(k,47,45);
   int sdl_on=sdl_poll(&b,&lx,&ly,&rx,&ry);
   extern int g_opt_ctrl_api;
-  { static int seen; if(sdl_on && !(seen&1) && (b&0xFFFF)){ seen|=1; LOG("input: first button press seen through SDL2\n"); } }
+  { static int seen; if(sdl_on && !(seen&1) && (b&0xFFFF)){ seen|=1; LOG("input: first button press seen through SDL3\n"); } }
   if(xget && (!sdl_on || g_opt_ctrl_api!=1)){   /* auto: XInput pads also read directly, so they work even if SDL misses them */
     for(DWORD i=0;i<4;i++){ XST s; if((xget_ex? xget_ex : xget)(i,&s)) continue; XGP* g=&s.Gamepad; WORD x=g->wButtons; if(x&0x0400) b|=PAD_HOME;
       /* map by position like a Switch pad: A right (xbox B), B bottom (xbox A), X top, Y left */
@@ -763,25 +731,27 @@ void video_poll(void){
     if(!g_app_active && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
     { extern void ov_pad_rs(int ry); ov_pad_rs(g_app_active || test_replay ? ry : 0); }   /* the right stick scrolls the menu's panes */
     if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; } }
+  int photo_on=0;
   { extern int photo_input(u64,int,int,int,int);   /* photo.c: photo mode takes the controls (the game gets none) */
-    if(photo_input(ov_is_open()? 0 : b|(phys&PAD_HOME),lx,ly,rx,ry)){ b=0; lx=ly=rx=ry=0; } }
+    if(photo_input(ov_is_open()? 0 : b|(phys&PAD_HOME),lx,ly,rx,ry)){ b=0; lx=ly=rx=ry=0; photo_on=1; } }
   if(!ov_is_open()) mouse_apply(&b,&lx,&ly);
   else { InterlockedExchange(&g_mtap,0); InterlockedExchange(&g_mdx,0); InterlockedExchange(&g_mdy,0); }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
+  gyro_apply(&b,&lx,&ly,ov_is_open() || photo_on);   /* gyro aim (gyro.c), after the mouse */
   { static int was; int o=ov_is_open(); if(o!=was){ was=o; if(g_hwnd) PostMessageA(g_hwnd,WM_APP+12,(WPARAM)o,0); } }   /* cursor for the menu (#99) */
   { /* rumble (svc_hid.c hid_rumble_get) to the pads input comes from: on a change, else refreshed every 100 ms
        (SDL's rumble runs for the duration given, so it stops by itself when the game stops sending) */
     extern void hid_rumble_get(float*,float*); float lo, hi; hid_rumble_get(&lo,&hi);
     { extern int hd_rumble_open(void* (*)(const char*));   /* HD rumble (rumble_hd.c, its own thread) */
-      if(sdl_ok) hd_rumble_open(sdl_sym); }
+      if(sdl_ok) hd_rumble_open(sdl3_sym); }
     static unsigned short plo=1, phi=1; static u64 last; u64 now=plat_ns();
     unsigned short ulo=(unsigned short)(lo*65535.0f), uhi=(unsigned short)(hi*65535.0f);
     if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now;
       extern int g_opt_ctrl_index;
       extern int hd_rumble_covers(int,const char*);
-      if(sdl_ok && sdl_gcrumble){ int first= g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0, lastp= g_opt_ctrl_index>0? g_opt_ctrl_index : sdl_npad;
-        for(int i=first;i<lastp && i<sdl_npad;i++){ int t= sdl_gcgettype? sdl_gcgettype(sdl_pad[i]) : 0;
+      if(sdl_ok){ int first= g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0, lastp= g_opt_ctrl_index>0? g_opt_ctrl_index : sdl_npad;
+        for(int i=first;i<lastp && i<sdl_npad;i++){ int t=sdl3_type(sdl_pad[i]);
           if(hd_rumble_covers(t,NULL)) continue;   /* a Nintendo pad / DualSense: HD rumble (rumble_hd.c) plays it */
-          sdl_gcrumble(sdl_pad[i],ulo,uhi,ulo||uhi? 250 : 0); } }
+          sdl3_rumble(sdl_pad[i],ulo,uhi,ulo||uhi? 250 : 0); } }
       if(xset && g_xpad>=0){ XVIB v={ulo,uhi}; xset((DWORD)g_xpad,&v); } } }
   { static int reg; if(!reg && sdl_ok){ reg=1; extern void rumble_stop_all(void); atexit(rumble_stop_all); } }
   { extern u64 skip_hold_filter(u64); if(!ov_is_open()) b=skip_hold_filter(b); }   /* main.c: hold - to skip a cutscene */
@@ -798,7 +768,7 @@ void video_poll(void){
 void rumble_stop_all(void){
   extern volatile int g_rumble_mute; static volatile LONG once; if(InterlockedExchange(&once,1)) return;
   InterlockedOr((volatile LONG*)&g_rumble_mute,2);
-  if(sdl_ok && sdl_gcrumble) for(int i=0;i<sdl_npad;i++) sdl_gcrumble(sdl_pad[i],0,0,0);
+  if(sdl_ok) for(int i=0;i<sdl_npad;i++) sdl3_rumble(sdl_pad[i],0,0,0);
   xinput_rumble_off();
   Sleep(60); }
 
@@ -835,6 +805,8 @@ void frontend_frame(void){
     static u64 heartbeat;u64 now=plat_ns();if(!heartbeat||now-heartbeat>=1000000000ull){heartbeat=now;LOG("test heartbeat: frame=%d fps_limit=%d ns=%llu\n",g_frames,g_opt_fps,(unsigned long long)now);}
     /* SWR_TEST_CRASH_FRAME=N: a crash inside a C-library DLL on this runtime thread (tests the crash report) */
     { const char*cr=getenv("SWR_TEST_CRASH_FRAME"); if(cr&&(u64)g_frames>=strtoull(cr,NULL,10)){ void*(*volatile ms)(void*,int,size_t)=memset; ms((void*)(uintptr_t)0x10,0,16); } }
+    /* SWR_TEST_FREEZE_FRAME=N: freeze the game there (#129 freeze), so desktop grabs of runs with other settings show the same frame */
+    { static int fz; const char*f=getenv("SWR_TEST_FREEZE_FRAME"); if(f&&!fz&&(u64)g_frames>=strtoull(f,NULL,10)){ extern void swr_freeze_toggle(const char*); fz=1; swr_freeze_toggle("test"); } }
     const char*stop=getenv("SWR_TEST_EXIT_FRAME"),*stop_ms=getenv("SWR_TEST_EXIT_MS");
     if((stop&&(u64)g_frames>=strtoull(stop,NULL,10)) || (stop_ms&&test_clock_start&&(plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){LOG("test complete: frame=%d\n",g_frames);extern void save_hints(void);save_hints();if(getenv("SWR_VK_RECIPES_RECORD")){extern void snxvk_exit(void);snxvk_exit();}
       {extern void* g_code_mod;extern void* plat_dl_sym(void*,const char*);void(*gd)(void)=g_code_mod?(void(*)(void))plat_dl_sym(g_code_mod,"swr_gcov_dump"):NULL;if(gd){LOG("test: writing the PGO profile\n");gd();}}   /* PGO training builds only */

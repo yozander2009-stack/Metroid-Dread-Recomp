@@ -1608,6 +1608,153 @@ void vk_surf_forget_all(void) {
         while (g_surfh[k]) surf_evict(g_surfh[k]);
 }
 
+/* SWR: the resolution scale changed while the game runs (photo mode's large screenshots, the in-game menu): every render
+   target whose size follows it gets an image of its new size with its pixels scaled over (depth targets and formats
+   that can't be blitted start undefined: the game draws them again). Its copies and views go, as surf_evict's do. Room
+   is made first (vk_mem_trim, before any target is picked, as it frees idle surfaces), then every new image is made
+   before any target changes: when one finds no memory, all of them go again and the scale stays (0). Between frames,
+   under the renderer's lock */
+typedef struct {
+    Surf* s;
+    u32 a, b;
+    VkImage img;
+    VmaAllocation mem;
+    u64 bytes;
+} RtNew;
+static int rescale_size(const Surf* s, u32* a, u32* b) {
+    float k = vk_rt_scale(s->w, s->h);
+    *a = (u32)((float)s->w * k + 0.5f);
+    *b = (u32)((float)s->h * k + 0.5f);
+    if (!*a) *a = 1;
+    if (!*b) *b = 1;
+    return *a != s->sw || *b != s->sh;
+}
+static void rescale_info(const Surf* s, u32 a, u32 b, VkImageCreateInfo* ii, VkViewFormats* vf, u64* bytes) {
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                              (s->f.depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+    if (!s->f.depth && g_vk.has_feedback) usage |= VK_IMAGE_USAGE_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT;
+    if (s->storage_capable) usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    *ii = (VkImageCreateInfo){.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+                              .imageType = VK_IMAGE_TYPE_2D,
+                              .format = s->f.vk,
+                              .extent = {a, b, 1},
+                              .mipLevels = 1,
+                              .arrayLayers = s->layers,
+                              .samples = VK_SAMPLE_COUNT_1_BIT,
+                              .tiling = VK_IMAGE_TILING_OPTIMAL,
+                              .usage = usage,
+                              .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+                              .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
+    vk_view_formats(ii, vf);
+    VkDeviceImageMemoryRequirements q = {.sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS, .pCreateInfo = ii};
+    VkMemoryRequirements2 req = {.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2};
+    vkGetDeviceImageMemoryRequirements(g_vk.dev, &q, &req);
+    *bytes = req.memoryRequirements.size;
+}
+int vk_rt_rescale(float ns) {
+    if (ns == g_vk_scale) return 1;
+    float was = g_vk_scale;
+    g_vk_scale = ns; /* vk_rt_scale gives the new sizes */
+    u64 need = 0;
+    u32 n = 0, cap = 0, moved = 0, cleared = 0;
+    for (u32 k = 0; k < SURFH; k++)
+        for (Surf* s = g_surfh[k]; s; s = s->next) {
+            u32 a, b;
+            if (s->is_rt && rescale_size(s, &a, &b)) {
+                VkImageCreateInfo ii;
+                VkViewFormats vf;
+                u64 by;
+                rescale_info(s, a, b, &ii, &vf, &by);
+                need += by;
+            }
+        }
+    vk_mem_trim(need, 0);
+    RtNew* list = NULL;
+    int ok = 1;
+    for (u32 k = 0; k < SURFH && ok; k++)
+        for (Surf* s = g_surfh[k]; s && ok; s = s->next) {
+            u32 a, b;
+            if (!s->is_rt || !rescale_size(s, &a, &b)) continue;
+            if (n == cap) {
+                RtNew* l = realloc(list, (cap = cap ? cap * 2 : 256) * sizeof *l);
+                if (!l) {
+                    ok = 0;
+                    break;
+                }
+                list = l;
+            }
+            RtNew* e = &list[n];
+            VkImageCreateInfo ii;
+            VkViewFormats vf;
+            VkResult res;
+            *e = (RtNew){.s = s, .a = a, .b = b};
+            rescale_info(s, a, b, &ii, &vf, &e->bytes);
+            if (!vk_image_create_r(&ii, &e->img, &e->mem, &res)) ok = 0;
+            else n++;
+        }
+    if (!ok) { /* nothing changed yet: the new images go, the targets stay as they are */
+        for (u32 i = 0; i < n; i++) vk_image_destroy(list[i].img, list[i].mem);
+        free(list);
+        g_vk_scale = was;
+        LOG("vulkan: not enough video memory for resolution x%.2f (%.0f MB more): it stays x%.2f\n", ns,
+            need / 1048576.0, was);
+        return 0;
+    }
+    vk_render_end();
+    vk_render_forget_state();
+    for (u32 i = 0; i < n; i++) {
+        Surf* s = list[i].s;
+        Surf t = {0}; /* the new image, for its barriers */
+        t.img = list[i].img;
+        t.f = s->f;
+        t.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        VkCommandBuffer cb = vk_cmd();
+        if (s->layout != VK_IMAGE_LAYOUT_UNDEFINED && !s->f.depth &&
+            blit_ok(s->f.vk, VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT)) {
+            vk_surf_use(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                        VK_ACCESS_2_TRANSFER_READ_BIT);
+            vk_surf_use(cb, &t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            for (u32 l = 0; l < s->layers; l++)
+                scale_blit(cb, s->img, s->sw, s->sh, l, t.img, list[i].a, list[i].b, l, s->f.is_int);
+        } else if (s->layout != VK_IMAGE_LAYOUT_UNDEFINED)
+            cleared++;
+        u64 old = s->bytes;
+        for (Surf *c = s->crop, *nx; c; c = nx) {
+            nx = c->next;
+            old += c->bytes;
+            surf_free(c);
+        }
+        s->crop = NULL;
+        for (int v = 0; v < s->nsv; v++) vk_defer_image(VK_NULL_HANDLE, VK_NULL_HANDLE, s->sv[v].v, VK_NULL_HANDLE);
+        s->nsv = 0;
+        vk_defer_image(s->img, s->mem, s->att, s->att_linear);
+        vk_defer_bytes(old);
+        if (s->lru) g_held[lru_kind(s)].bytes += list[i].bytes - s->bytes;
+        s->bytes = list[i].bytes;
+        s->img = t.img;
+        s->mem = list[i].mem;
+        s->sw = list[i].a;
+        s->sh = list[i].b;
+        s->att_linear = VK_NULL_HANDLE;
+        VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+                                    .image = s->img,
+                                    .viewType = s->type,
+                                    .format = s->f.vk,
+                                    .subresourceRange = {vk_aspect(&s->f), 0, 1, 0, s->layers}};
+        VK_OK(vkCreateImageView(g_vk.dev, &vi, NULL, &s->att));
+        s->layout = t.layout;
+        s->stage = t.stage;
+        s->access = t.access;
+        memset(s->copied, 0, sizeof s->copied);
+        moved++;
+    }
+    free(list);
+    g_vk_surf_epoch++;
+    LOG("vulkan: resolution x%.2f -> x%.2f: %u render targets resized (%u started empty)\n", was, ns, moved, cleared);
+    return 1;
+}
+
 /* a save state's save: every render target whose pixels memory doesn't hold yet writes them back, so the state's guest
    memory has them (one a format the CPU can't take, a depth target or a scaled one, can't: it has none to write) */
 static int flush_wanted(const Surf* s) {

@@ -779,6 +779,23 @@ static void vkr_present_buffer(u64 cpu_addr, u32 w, u32 h, u32 pitch, u32 layout
     PH(2);
     show(src, x1 - x0, y1 - y0, transform, 1);
     __atomic_store_n(&g_shown_ns, plat_ns(), __ATOMIC_RELAXED);
+    if (g_vk_cap_dim) { /* SWR: resolution= changed while running (photo mode, the in-game menu): the targets follow */
+        extern float g_opt_resf;
+        extern float swr_res_cap(float s, int max_dim, int vram_mb, const char* who);
+        static float failed; /* a scale that found no memory: not tried again until another is asked for */
+        float want = swr_res_cap(g_opt_resf, g_vk_cap_dim, g_vk_cap_mb, "vulkan");
+        if ((want > g_vk_scale + 0.005f || want < g_vk_scale - 0.005f) && want != failed) {
+            u32 ow = g_last ? g_last->sw : 1, oh = g_last ? g_last->sh : 1;
+            if (!vk_rt_rescale(want))
+                failed = want;
+            else if (g_last && (g_last->sw != ow || g_last->sh != oh)) { /* the frame vkr_refresh shows, in its new pixels */
+                g_last_x = (u32)((u64)g_last_x * g_last->sw / ow);
+                g_last_y = (u32)((u64)g_last_y * g_last->sh / oh);
+                g_last_w = (u32)((u64)g_last_w * g_last->sw / ow);
+                g_last_h = (u32)((u64)g_last_h * g_last->sh / oh);
+            }
+        }
+    }
     vk_unlock();
     {
         u64 end = plat_ns();

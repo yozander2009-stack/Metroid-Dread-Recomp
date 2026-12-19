@@ -34,6 +34,7 @@
 #endif
 #include "ui.h"
 #include "fe.h"
+#include "../sdl3.h"
 #ifndef _WIN32
 #include "../x11_vk.h"   // X11 keys as Windows key codes, for keyboard_map
 #endif
@@ -345,6 +346,37 @@ static std::string hw_line(bool tr = true) {   // tr = false: English, for probl
                g_hw.ram_gb ? fmt(t("  \xC2\xB7  %d GB memory"), g_hw.ram_gb).c_str() : "");
 }
 
+#ifndef _WIN32
+// moving the game folder (issues #137 #142): the move runs as g_job on the setup screen, then the game restarts there
+static bool g_moving; static Page g_move_back = PG_PLAY; static std::string g_move_dest;
+static std::string gbs(long long n) { return fmt("%.1f GB", n / 1073741824.0); }
+static void move_start(const std::string& dest, Page back) {
+    if (g_ini_dirty) { g_ini.save(); g_ini_dirty = false; }   // the settings go with it
+    g_moving = true; g_move_back = back; g_move_dest = dest;
+    g_job = SetupJob(); g_job.t0 = ImGui::GetTime();
+    g_ss = install_move_start(g_job, dest) ? SS_RUNNING : SS_FAILED; go(PG_SETUP); g_page_changed = true;
+}
+// a picked folder: checked, asked, then moved (ask = false: tests, no dialogs)
+static void move_to(const std::string& picked, Page back, bool ask) {
+    MoveCheck c = install_move_check(picked);
+    if (!c.error.empty()) { flash(c.error); return; }
+    if (c.mode == "use") {
+        if (ask && !ask_yes_no(T("Metroid Dread"), fmt(T("%s already has a Metroid Dread installation. Use that one from now on? This one stays where it is."), c.dest.c_str()))) return;
+        std::string err; if (!install_use(c.dest, &err)) { flash(err); return; }
+        if (g_ini_dirty) { g_ini.save(); g_ini_dirty = false; }
+        g_do_restart = true; g_quit = true; return;
+    }
+    std::string q = c.mode == "move" ? fmt(T("Move the game to %s? It is on the same drive, so this takes a moment. Saves, settings and mods go with it, and the game restarts from there."), c.dest.c_str())
+                                     : fmt(T("Copy the game (%s) to %s, then remove it from %s? %s free there. Saves, settings and mods go with it, and the game restarts from there."),
+                                           gbs(c.bytes).c_str(), c.dest.c_str(), P.exedir.c_str(), gbs(c.free).c_str());
+    if (ask && !ask_yes_no(T("Move Metroid Dread"), q)) return;
+    move_start(c.dest, back);
+}
+static void move_pick(Page back) {
+    std::string p = pick_folder(g_hwnd, T("Choose where to install Metroid Dread (a drive, or a folder on it)"));
+    if (!p.empty()) move_to(p, back, true);
+}
+#endif
 // ---------------------------------------------------------------- setup screens
 static std::string g_base, g_update;
 // the compiler setup will use: the bundled Clang when it is there (setup falls back to GCC if it doesn't start), else GCC
@@ -376,6 +408,15 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
         if (row_button("##upd", "Update folder (if extracted separately)", ul.c_str())) { std::string p = pick_folder(g_hwnd, T("Choose the extracted 2.1.0 update folder")); g_update = p; set("setup_update", p); }
         help_text("Only if your base game and the 2.1.0 update were extracted to separate folders. The update's ExeFS is used, and its RomFS files are "
                   "layered over the base game's. Every file is then checked against the 2.1.0 file list, so a partial or unmerged update is caught.");
+#ifndef _WIN32
+        if (install_move_available()) {
+            section("INSTALL FOLDER");
+            std::string il = P.exedir; if (il.size() > 48) il = "..." + il.substr(il.size() - 45);
+            long long fb = free_bytes(P.exedir);
+            if (row_button("##instdir", fb >= 0 ? fmt(T("The game is installed here (%s free)"), gbs(fb).c_str()).c_str() : T("The game is installed here"), il.c_str())) move_pick(PG_SETUP);
+            help_text("Short of space on this drive? Choose a folder on another drive: the game is installed there instead, and starts from there from now on.");
+        }
+#endif
         if (!g_old.empty()) {
             section("BRING OVER FROM YOUR EXISTING INSTALLATION");
             const OldInstall& o = g_old[0];
@@ -397,6 +438,14 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
         float pct = g_job.pct; std::string stage = g_job.stage, msg = g_job.message, err = g_job.error; bool running = g_job.running, done = g_job.done, failed = g_job.failed;
         std::vector<std::string> tail(g_job.log.end() - std::min<size_t>(g_job.log.size(), 400), g_job.log.end());
         setup_unlock();
+#ifndef _WIN32
+        if (g_moving && done && !running && g_ss == SS_RUNNING) {   // the new folder is remembered: start from there
+            g_ss = SS_DONE; g_ini_dirty = false; g_do_restart = true; g_quit = true;
+            // the move's log went to the old folder's setup.log, which is gone now: into the new one's
+            if (FILE* f = fopen(join(g_move_dest, "setup.log").c_str(), "ab")) {
+                setup_lock(); fprintf(f, "\n===== move to this folder, %s =====\n", now_stamp().c_str()); for (auto& l : g_job.log) fprintf(f, "%s\n", l.c_str()); setup_unlock(); fclose(f); }
+        }
+#endif
         if (done && !running && g_ss == SS_RUNNING) {
             g_ss = SS_DONE; g_focus_first = true;
 #ifdef _WIN32
@@ -409,6 +458,12 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
             }
         }
         if (failed && !running && g_ss == SS_RUNNING) { g_ss = SS_FAILED; g_focus_first = true; }
+#ifndef _WIN32
+        if (g_moving) page_title(g_ss == SS_DONE ? "GAME MOVED" : g_ss == SS_FAILED ? "MOVE STOPPED" : "MOVING THE GAME",
+                                 g_ss == SS_RUNNING ? fmt(T("To %s. The game keeps its current folder until everything is copied and checked."), g_move_dest.c_str()).c_str()
+                                                    : g_ss == SS_FAILED ? T("Nothing was removed: the game still starts from its current folder.") : "");
+        else
+#endif
         page_title(g_ss == SS_DONE ? "SETUP COMPLETE" : g_ss == SS_FAILED ? "SETUP STOPPED" : "BUILDING METROID DREAD",
                    g_ss == SS_RUNNING ? "You can leave this running. Everything is kept if it stops: Retry continues where it left off." : "");
         double el = ImGui::GetTime() - g_job.t0;
@@ -425,8 +480,17 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
             chamfer_rect(ImGui::GetWindowDrawList(), p, {p.x + w, p.y + ts.y + S(28)}, S(8), IM_COL32(60, 12, 12, 200), C_BAD);
             ImGui::SetCursorScreenPos({p.x + S(14), p.y + S(14)}); ImGui::TextUnformatted(err.c_str()); ImGui::PopTextWrapPos();
             ImGui::SetCursorScreenPos({p.x, p.y + ts.y + S(36)});
+#ifndef _WIN32
+            if (g_moving) {
+                if (row_button("##mretry", "Try again (continues where it stopped)", "RETRY", true)) move_start(g_move_dest, g_move_back);
+                if (row_button("##mback", "Keep the game where it is", "BACK")) { g_moving = false; g_ss = SS_WELCOME; if (g_move_back == PG_SETUP) g_page_changed = true; else go(g_move_back); }
+            } else {
+#endif
             if (row_button("##retry", "Try again (continues where it stopped)", "RETRY", true)) { g_job.t0 = ImGui::GetTime(); if (setup_start(g_job)) g_ss = SS_RUNNING; }
             if (row_button("##other", "Choose other game files", "BACK")) { g_ss = SS_WELCOME; g_page_changed = true; }
+#ifndef _WIN32
+            }
+#endif
             if (row_button("##log", "Open the full log (setup.log)", "OPEN")) open_in_notepad(join(P.logs, "setup.log"));
         } else if (g_ss == SS_DONE) {
             if (g_play_after_setup && !g_restart_after_setup) { g_play_after_setup = false; g_ini.load(P.ini); go(PG_PLAY); g_play = true; }
@@ -436,6 +500,10 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
             if (big_button("##cont", g_restart_after_setup ? "RESTART" : "CONTINUE", {S(320), S(64)})) {
                 if (g_restart_after_setup) { g_do_restart = true; g_quit = true; } else { g_ini.load(P.ini); go(PG_PLAY); } }
         } else {
+#ifndef _WIN32
+            if (g_moving) { if (row_button("##mcancel", "Stop moving (the game stays where it is)", "CANCEL")) setup_cancel(g_job); }
+            else
+#endif
             if (row_button("##cancel", "Stop setup (you can continue it later)", "CANCEL")) setup_cancel(g_job);
         }
         section("LOG");
@@ -683,6 +751,13 @@ static void page_play() {
 #endif
     section("FOLDERS");
     if (row_button("##gf", "Game folder", "OPEN")) open_in_explorer(P.exedir);
+#ifndef _WIN32
+    if (install_move_available()) {
+        long long fb = free_bytes(P.exedir);
+        if (row_button("##mvgame", "Move the game to another folder or drive", "MOVE")) move_pick(PG_PLAY);
+        help_text(fmt(T("Now in %s%s. Saves, settings and mods go with it."), P.exedir.c_str(), fb >= 0 ? fmt(T(" (%s free on that drive)"), gbs(fb).c_str()).c_str() : "").c_str());
+    }
+#endif
     if (row_button("##sc", "Screenshots and recordings", "OPEN")) { make_dirs(P.captures); open_in_explorer(P.captures); }
 }
 
@@ -755,7 +830,11 @@ static void page_graphics() {
     }
 #endif
     draw_opt("sharpening");
-    section("LIGHTING AND SHADOWS"); draw_opt("shadows"); draw_opt("shadow_resolution"); draw_opt("ambient_occlusion"); draw_opt("bloom_quality");
+    section("LIGHTING AND SHADOWS"); draw_opt("shadows"); draw_opt("shadow_resolution"); draw_opt("ambient_occlusion");
+#ifdef _WIN32
+    if (get("renderer") == "vulkan_native" && vk_ray_queries() == 1) draw_opt("ray_traced_ao");   // ray-query GPUs only
+#endif
+    draw_opt("bloom_quality");
     section("TEXTURES"); draw_opt("anisotropy");
     section("ACCESSIBILITY"); draw_opt("colour_filter"); draw_opt("brightness"); draw_opt("contrast"); draw_opt("flash_damping");
 }
@@ -763,7 +842,10 @@ static void page_graphics() {
 static void page_gameplay() {
     page_title("GAMEPLAY", "Frame rate, cinematics and loading.");
     section("FRAME RATE"); draw_opt("fps_limit"); draw_opt("forced_vsync"); draw_opt("show_fps");
-    section("PHOTO MODE AND HUD"); draw_opt("photo_mode"); draw_opt("hud");
+    section("PHOTO MODE AND HUD"); draw_opt("photo_mode"); draw_opt("photo_scale"); draw_opt("hud");
+    section("SPEEDRUN"); draw_opt("speedrun_timer"); draw_opt("livesplit");
+    if ((get("speedrun_timer") != "0" && !get("speedrun_timer").empty()) || getb("livesplit")) { draw_opt("speedrun_start"); draw_opt("speedrun_splits"); }
+    section("DISCORD"); draw_opt("discord_presence");
     section("CUTSCENES AND LOADING"); draw_opt("cutscenes_60fps"); draw_opt("loading_60fps");
 #ifndef SWR_NO_SKIPCUT
     draw_opt("skip_cutscenes");
@@ -1017,21 +1099,23 @@ int icon_pack_family(const char* name) {
 
 static void page_controls() {
 #ifdef _WIN32
-    page_title("CONTROLS", "Pair Bluetooth controllers in Windows Settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, "
-               "DualSense, 8BitDo and Xbox controllers over USB or Bluetooth.");
+    page_title("CONTROLS", "Pair Bluetooth controllers in Windows Settings first. With SDL3 the game supports Switch 2, Switch Pro, Joy-Con, DualShock 4, "
+               "DualSense, 8BitDo and Xbox controllers over USB or Bluetooth. Switch 2 controllers work over USB.");
     section("CONTROLLER");
     draw_opt("controller_api");
-    bool sdl = file_exists(join(P.exedir, "SDL2.dll"));
-    row_text("SDL2", sdl ? "Installed next to the game" : "Not installed: only Xbox (XInput) controllers work", sdl ? C_OK : C_WARN);
-    if (row_button("##sdl", "Use another SDL2.dll", "CHOOSE")) {
-        std::string f = pick_file(g_hwnd, T("Choose SDL2.dll"), L"SDL2", L"SDL2.dll");
-        if (!f.empty()) { if (CopyFileW(wide(f).c_str(), wide(join(P.exedir, "SDL2.dll")).c_str(), FALSE)) flash("SDL2.dll installed: restart the launcher to use it"); else flash("Copy failed"); }
+    bool sdl = file_exists(join(P.exedir, "SDL3.dll"));
+    row_text("SDL3", sdl ? "Installed next to the game" : "Not installed: only Xbox (XInput) controllers work", sdl ? C_OK : C_WARN);
+    if (row_button("##sdl", "Use another SDL3.dll", "CHOOSE")) {
+        std::string f = pick_file(g_hwnd, T("Choose SDL3.dll"), L"SDL3", L"SDL3.dll");
+        if (!f.empty()) { if (CopyFileW(wide(f).c_str(), wide(join(P.exedir, "SDL3.dll")).c_str(), FALSE)) flash("SDL3.dll installed: restart the launcher to use it"); else flash("Copy failed"); }
     }
-#else   // controllers come from the system's SDL2 (backend_x11.c)
-    page_title("CONTROLS", "Pair Bluetooth controllers in your desktop's settings first. With SDL2 the game supports Switch Pro, Joy-Con, DualShock 4, "
-               "DualSense, 8BitDo, Xbox and Steam Deck controls over USB or Bluetooth.");
+#else   // controllers come from SDL3 (runtime sdl3.c): the one the AppImage brings, else the system's
+    page_title("CONTROLS", "Pair Bluetooth controllers in your desktop's settings first. With SDL3 the game supports Switch 2, Switch Pro, Joy-Con, DualShock 4, "
+               "DualSense, 8BitDo, Xbox and Steam Deck controls over USB or Bluetooth. Switch 2 controllers work over USB.");
     section("CONTROLLER");
-    row_text("SDL2", pads_sdl_loaded() ? "Found on this system" : "Not found: install SDL2 (libSDL2-2.0.so.0) for controllers", pads_sdl_loaded() ? C_OK : C_WARN);
+    row_text("SDL3", pads_sdl_loaded() ? "Found" : "Not found: install SDL3 (libSDL3.so.0) for controllers", pads_sdl_loaded() ? C_OK : C_WARN);
+    if (sdl3_switch2_blocked())   // sdl3.c: plugged in, no USB access (#64)
+        row_text("Switch 2", "Plugged in, but USB access is blocked: the log names the udev rule that allows it", C_WARN);
 #endif
     section("PLAYER 1");
     int cur = atoi(get("controller_index").c_str());
@@ -1059,6 +1143,10 @@ static void page_controls() {
           if (on) dl->AddCircleFilled({x, y}, S(19), IM_COL32(226, 30, 44, 120));
           draw_prompt(dl, {x, y}, S(15), b, st); x += S(50); if (x > q.x + w - S(40)) { x = q.x + S(450); y += S(50); } }
       if (s.phys >> 30 & 1) dl->AddText({q.x + S(450), q.y + h - S(30)}, C_CYAN, T("HOME / GUIDE pressed"));
+      else if (s.paddles) {   // the back buttons held, by the names their options use
+          static const char* const PN[4] = {"Right back button", "Left back button", "Second right back button", "Second left back button"};
+          std::string t; for (int i = 0; i < 4; i++) if (s.paddles >> i & 1) t += (t.empty() ? "" : ", ") + std::string(T(PN[i]));
+          dl->AddText({q.x + S(450), q.y + h - S(30)}, C_CYAN, t.c_str()); }
     }
     section("BUTTON ICONS");
     draw_opt("button_icons");
@@ -1076,6 +1164,14 @@ static void page_controls() {
     help_text("Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start.");
     section("STICKS");
     draw_opt("stick_deadzone"); draw_opt("stick_sensitivity"); draw_opt("stick_deadzone_right"); draw_opt("stick_sensitivity_right"); draw_opt("stick_snapback"); draw_opt("dpad_movement");
+    section("GYRO AIM");
+    draw_opt("gyro_aim"); if (get("gyro_aim") != "0") { draw_opt("gyro_sensitivity"); draw_opt("gyro_invert_x"); draw_opt("gyro_invert_y"); }
+    help_text(g_pad.gyro ? "This controller has a gyro."
+                         : "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro.");
+    section("BACK BUTTONS");
+    draw_opt("paddle_right"); draw_opt("paddle_left"); draw_opt("paddle_right2"); draw_opt("paddle_left2");
+    help_text(g_pad.paddles_present ? "This controller has back buttons: hold one to see it in the live test above."
+                                    : "For controllers with back buttons: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5).");
     section("RUMBLE");
     draw_opt("rumble"); draw_opt("hd_rumble"); draw_opt("deck_trackpad_rumble");
 #ifdef _WIN32
@@ -1424,6 +1520,21 @@ static void page_store_mod() {
     if (!m.license.empty()) { section("LICENCE"); help_text(m.license.c_str()); }
 }
 
+// The Randovania section: its import result stays under the buttons (a long message; a flash goes by too fast)
+#define RANDOVANIA_GUIDE_URL "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/blob/main/docs/RANDOVANIA.md"
+static std::string g_rando_msg; static bool g_rando_msg_err;
+static void seed_import_done(bool ok, const std::string& err) {
+    const std::string& s = randovania_last_import();
+    if (!ok) { g_rando_msg = T(err); g_rando_msg_err = true; flash(err); return; }
+    g_rando_msg = fmt(T("Seed \"%s\" is installed and turned on. Press PLAY and start a new file: the seed has its own save files."), s.c_str());
+    g_rando_msg_err = false; flash(g_rando_msg);
+}
+static bool seed_import(bool zip, const std::string& path, std::string* err) {   // the Randovania buttons: seeds only
+    randovania_seeds_only(true);
+    bool ok = zip ? mod_import_zip(path, err) : mod_import_folder(path, path.substr(path.find_last_of("\\/") + 1), err);
+    randovania_seeds_only(false);
+    return ok;
+}
 static void page_mods() {
     if (g_store_view == 1) { store_open(); page_store_list(); return; }
     if (g_store_view == 2) { page_store_mod(); return; }
@@ -1434,16 +1545,33 @@ static void page_mods() {
     section("GET MODS");
     if (row_button("##store", "Browse Metroid Dread mods on GameBanana", "BROWSE", true)) { g_store_local_stale = true; store_open(); store_leave(1); }
     help_text("Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it.");
-    {   // Randovania: one seed at a time, applied when the game starts; each seed plays on its own saves (svc_fs.c)
+    {   // Randovania: one seed at a time, applied when the game starts; each seed plays on its own saves (svc_fs.c).
+        // Always shown, so a player who has no seed yet finds where one goes and what Randovania needs (docs/RANDOVANIA.md)
         std::vector<std::string> items{"Off"}; std::vector<int> at{-1}; int idx = 0;
         for (int i = 0; i < (int)g_mods.size(); i++) if (mod_is_seed(g_mods[i].name)) {
             items.push_back(g_mods[i].name); at.push_back(i); if (g_mods[i].enabled && !idx) idx = (int)at.size() - 1; }
+        section("RANDOVANIA");
         if (items.size() > 1) {
-            section("RANDOVANIA");
-            if (row_choice("##rando", "Seed", &idx, items)) { for (int k = 1; k < (int)at.size(); k++) g_mods[at[k]].enabled = k == idx; mods_write(g_mods); }
+            if (row_choice("##rando", "Seed", &idx, items)) { for (int k = 1; k < (int)at.size(); k++) g_mods[at[k]].enabled = k == idx; mods_write(g_mods); g_rando_msg.clear(); }
             help_text("One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. "
-                      "Each seed keeps its own save files, apart from the normal game's.");
+                      "Each seed keeps its own save files, apart from the normal game's. Off = the normal game.");
         }
+        std::string err;
+        if (row_button("##raddf", "Add a seed: the folder you exported it to", "CHOOSE", items.size() == 1)) {
+            std::string d = pick_folder(g_hwnd, T("Choose the folder Randovania exported the seed to"));
+            if (!d.empty()) { bool ok = seed_import(false, d, &err); g_mods = mods_list(); seed_import_done(ok, err); } }
+        if (row_button("##raddz", "Add a seed from a .zip of that folder", "CHOOSE")) {
+            std::string z = pick_file(g_hwnd, T("Choose a Randovania seed (.zip)"), L"Zip archive", L"*.zip");
+            if (!z.empty()) { bool ok = seed_import(true, z, &err); g_mods = mods_list(); seed_import_done(ok, err); } }
+        if (!g_rando_msg.empty()) { if (g_rando_msg_err) warn_text(g_rando_msg.c_str()); else help_text(g_rando_msg.c_str()); }
+        const std::string romfs = join(P.data, "romfs");
+        if (row_button("##rromfs", "Randovania's Input Path: your RomFS folder", "COPY")) {
+            ImGui::SetClipboardText(romfs.c_str()); flash("RomFS path copied: paste it into Randovania's Input Path"); }
+        help_text(fmt(T("Make a seed in Randovania (Metroid Dread), then Export Game: Input Path = %s, target Ryujinx or Atmosphere, "
+                        "the Custom Path tab, and a new, empty folder. Add that folder here. Randovania only reads your RomFS."), romfs.c_str()).c_str());
+        help_text("Auto-tracker and multiworld: in Randovania open the game connection, choose Dread, then Ryujinx. The game opens the "
+                  "connection by itself while a seed exported with it plays; the in-game menu (Gameplay) shows whether Randovania is connected.");
+        if (row_button("##rguide", "Step-by-step guide and troubleshooting", "OPEN")) open_url(RANDOVANIA_GUIDE_URL);
     }
     section("INSTALLED");
     if (g_mods.empty()) row_text("Mods", "None installed yet.", C_DIM);
@@ -1455,6 +1583,7 @@ static void page_mods() {
         if (m.name == PT_PACK_NAME) { row_text(m.name.c_str(), "Portuguese text: applies with Display > Language > Portuguese", C_DIM); continue; }
         const ModInfo& mi = info_of(m.name);
         std::string label = mi.manifest ? fmt("%s %s   (%s)", mi.title.c_str(), mi.version.c_str(), m.name.c_str())
+                          : mod_is_seed(m.name) ? fmt(T("%s   (Randovania seed)"), m.name.c_str())
                                         : fmt(T("%s   (%d files, %.1f MB)"), m.name.c_str(), m.files, m.bytes / 1048576.0);
         if (row_bool(fmt("##mod%d", i).c_str(), label.c_str(), &en)) { m.enabled = en; ch = true;
             if (en && mod_is_seed(m.name)) for (int k = 0; k < (int)g_mods.size(); k++) if (k != i && mod_is_seed(g_mods[k].name)) g_mods[k].enabled = false; }
@@ -1473,9 +1602,11 @@ static void page_mods() {
     section("ADD");
     std::string err;
     if (row_button("##az", "Add a .zip", "CHOOSE")) { std::string z = pick_file(g_hwnd, T("Choose a mod or texture pack (.zip)"), L"Zip archive", L"*.zip");
-        if (!z.empty()) { flash("Extracting..."); if (mod_import_zip(z, &err)) flash("Mod installed"); else flash(err); g_mods = mods_list(); } }
+        if (!z.empty()) { bool ok = mod_import_zip(z, &err); g_mods = mods_list();
+            if (!ok) flash(err); else if (randovania_last_import().empty()) flash("Mod installed"); else seed_import_done(true, err); } }
     if (row_button("##af", "Add a folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, T("Choose a mod folder (with romfs or mod.json inside)"));
-        if (!d.empty()) { std::string n = d.substr(d.find_last_of("\\/") + 1); if (mod_import_folder(d, n, &err)) flash("Mod installed"); else flash(err); g_mods = mods_list(); } }
+        if (!d.empty()) { bool ok = mod_import_folder(d, d.substr(d.find_last_of("\\/") + 1), &err); g_mods = mods_list();
+            if (!ok) flash(err); else if (randovania_last_import().empty()) flash("Mod installed"); else seed_import_done(true, err); } }
     if (row_button("##om", "Open the mods folder", "OPEN")) { make_dirs(mods_dir()); open_in_explorer(mods_dir()); }
     help_text("A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised.");
 }
@@ -1569,7 +1700,8 @@ static void page_about() {
         {"Open Dread Rando (Randovania)", "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."},
         {"theboy181", "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."},
         {"Dear ImGui by Omar Cornut", "This interface (MIT)."},
-        {"SDL2 (Sam Lantinga and contributors)", "Controller support (zlib licence)."},
+        {"SDL3 (Sam Lantinga and contributors)", "Controller support (zlib licence)."},
+        {"libusb (Johannes Erdfelt, Daniel Drake, Peter Stuge and contributors)", "Switch 2 controllers over USB, through SDL3 (LGPL 2.1; source next to the game in licenses)."},
         {"zlib (Jean-loup Gailly, Mark Adler)", "Fast game-data decompression (zlib licence)."},
         {"libvpx (WebM project)", "VP9 video playback (BSD)."},
         {"OpenH264 (Cisco)", "H.264 video decoding (BSD)."},
@@ -1826,6 +1958,14 @@ static void test_tick() {
     if (pf && g_ss == SS_DONE) { g_ini.load(P.ini); g_page = PG_PLAY; g_play = true; }
     if (as && g_ss == SS_FAILED && !g_job.running && getenv("SWR_FE_QUIT_ON_FAIL")) g_quit = true;
     if (ef && g_frame_no >= atoi(ef)) g_quit = true;
+#ifndef _WIN32
+    // SWR_FE_MOVE_TO=folder: at frame 30, the game folder is moved there as with MOVE, without the questions; the check's
+    // answer into SWR_FE_RESULT ("move check ...")
+    if (const char* mt = getenv("SWR_FE_MOVE_TO")) { static bool moved; if (!moved && g_frame_no >= 30 && !g_job.running && (g_page != PG_SETUP || g_ss == SS_WELCOME)) { moved = true;
+        MoveCheck c = install_move_check(mt); const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
+        if (f) { fprintf(f, "move check available=%d mode=%s dest=%s bytes=%lld free=%lld error=%s\n", (int)install_move_available(), c.mode.c_str(), c.dest.c_str(), c.bytes, c.free, c.error.c_str()); fclose(f); }
+        if (c.error.empty() && install_move_available()) move_to(mt, g_page, false); } }
+#endif
     // the mod store. SWR_FE_STORE=1: MODS > GET MODS open (SWR_FE_STORE_MOD=id: that mod's page) for screenshots.
     // SWR_FE_STORE_INSTALL="mod:file[:version],...": presses INSTALL on each once its contents are known, one after
     // another; each result into SWR_FE_RESULT ("store install ..."); then quits (SWR_STORE_API etc.: a local server)
@@ -1871,11 +2011,13 @@ static void test_tick() {
     if (getenv("SWR_FE_MOD_IMPORT") && g_frame_no == 30) {   // Mods page ADD: a folder (named as the button names it) or a
         // .zip, writes the result and each mod (name, on/off, seed), quits
         std::string p = getenv("SWR_FE_MOD_IMPORT"), err; bool ok;
-        if (p.size() > 4 && (p.compare(p.size() - 4, 4, ".zip") == 0 || p.compare(p.size() - 4, 4, ".ZIP") == 0)) ok = mod_import_zip(p, &err);
-        else ok = mod_import_folder(p, p.substr(p.find_last_of("\\/") + 1), &err);
+        // SWR_FE_SEED_ONLY=1: as the RANDOVANIA section's buttons do (seeds only, their message)
+        bool zip = p.size() > 4 && (p.compare(p.size() - 4, 4, ".zip") == 0 || p.compare(p.size() - 4, 4, ".ZIP") == 0);
+        if (getenv("SWR_FE_SEED_ONLY")) { ok = seed_import(zip, p, &err); seed_import_done(ok, err); }
+        else ok = zip ? mod_import_zip(p, &err) : mod_import_folder(p, p.substr(p.find_last_of("\\/") + 1), &err);
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
         if (f) {
-            fprintf(f, "mod_import ok=%d err=%s\n", ok, err.c_str());
+            fprintf(f, "mod_import ok=%d err=%s seed=%s msg=%s\n", ok, err.c_str(), randovania_last_import().c_str(), g_rando_msg.c_str());
             for (auto& m : mods_list()) fprintf(f, "mod %s on=%d seed=%d\n", m.name.c_str(), m.enabled, mod_is_seed(m.name));
             fclose(f);
         }
@@ -1896,12 +2038,6 @@ static void test_tick() {
         int i = atoi(getenv("SWR_FE_ICON_GET")); std::string err; bool ok = i >= 0 && i < 3 && icon_pack_get(i, &err);
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
         if (f) { fprintf(f, "icon_get %d ok=%d err=%s installed=%d%d%d\n", i, ok, err.c_str(), icon_pack_installed(0), icon_pack_installed(1), icon_pack_installed(2)); fclose(f); }
-        g_quit = true;
-    }
-    if (getenv("SWR_FE_MOD_IMPORT") && g_frame_no == 30) {   // MODS > Add a .zip with that zip; writes the result and the mods' order, quits
-        std::string err; bool ok = mod_import_zip(getenv("SWR_FE_MOD_IMPORT"), &err);
-        const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
-        if (f) { fprintf(f, "mod_import ok=%d err=%s mods=", ok, err.c_str()); for (auto& m : mods_list()) fprintf(f, "%s%s,", m.enabled ? "" : "-", m.name.c_str()); fprintf(f, "\n"); fclose(f); }
         g_quit = true;
     }
     if ((getenv("SWR_FE_CHEAT_IMPORT") || getenv("SWR_FE_CHEAT_ON")) && g_frame_no == 30) {   // Cheats page: imports a file or folder as

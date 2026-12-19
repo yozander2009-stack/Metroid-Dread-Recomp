@@ -720,12 +720,21 @@ static void trace_main_call(KThread*t,CPU*c,u32 svc,u64 caller,u64 start,u64 obj
   LOG("main stall: svc=%x caller=%llx %.2f ms object=%llx\n",svc,(unsigned long long)caller,elapsed/1e6,(unsigned long long)object);
   u64 fp=c->x[29];for(int k=0;k<8&&fp;k++){MemBlock b;mem_query(fp,&b);if(!(b.perm&PERM_R)||fp<b.addr||fp+16>b.addr+b.size)break;u64 next=gr64(fp),ret=gr64(fp+8);LOG("main stall: stack[%d]=%llx\n",k,(unsigned long long)ret);if(next<=fp)break;fp=next;}
 }
+/* the main thread's service call in progress, for main.c's hang watchdog: g_msvc_in 1 while in one, g_msvc_seq counts the
+   finished ones (the watchdog times how long it stays unchanged: no clock read here) */
+volatile u64 g_msvc_lr, g_msvc_fp; volatile u32 g_msvc_imm, g_msvc_in, g_msvc_seq;
+static void test_hang(void){   /* SWR_TEST_HANG=FRAME:MS (tests): the main thread stops in a service call once */
+  static int f=-2, ms; if(f==-2){ const char* e=getenv("SWR_TEST_HANG"); f=-1; if(e && sscanf(e,"%d:%d",&f,&ms)!=2) f=-1; }
+  if(f>=0 && g_frames>=f){ f=-1; LOG("test: the main thread stops for %d ms\n",ms); plat_sleep_ns((i64)ms*1000000); } }
 void swr_svc(CPU* c, u32 imm){
   u64 a0=c->x[0],a1=c->x[1],a2=c->x[2];
   u64 a3=c->x[3];
   KThread* ct=c->thread;
+  int ism= ct && ct->is_main;
+  if(ism){ g_msvc_imm=imm; g_msvc_lr=c->x[30]; g_msvc_fp=c->x[29]; g_msvc_in=1; test_hang(); }
   if(ct && ct->c0_held && (imm==0x0B || imm==0x21 || imm==0x22 || imm==0x43 || imm==0x44)) core0_release(ct);   /* sleep/yield, IPC */
   swr_svc_(c,imm);
+  if(ism){ g_msvc_in=0; g_msvc_seq++; }
   if(ct){ if(core0_member(ct)) core0_acquire(ct); else core0_release(ct); }   /* also follows priority/core changes */
   { KThread* t=kthread_cur(); if(t){ u32 k=t->svc_hist_n;
       if(k && t->svc_hist[(k-1)%24].imm==imm && t->svc_hist[(k-1)%24].lr==c->x[30]) t->svc_hist[(k-1)%24].n++;

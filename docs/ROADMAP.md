@@ -44,11 +44,12 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Start on Windows N / KN editions (no Media Feature Pack needed) |
 | ✅ | Native Vulkan crash on Mesa RADV 26.3 ([#131]) and AMD picture faults ([#102], [#127]) |
 | ✅ | Linux build with GCC 14 and newer ([#133]) |
+| 🔧 | In-game menu crash on Linux systems without the menu's usual fonts, such as Bazzite and Fedora ([#138]) |
 | ⬜ | AMD OpenGL driver crash: Native Vulkan works around it ([#12], [#39], [#49], [#55], [#45], [#71]) |
-| ⬜ | Native Vulkan on some AMD cards ([#68], [#69]): first fixes on `main`, more in testing |
+| ⬜ | Native Vulkan on some AMD cards ([#68], [#69]): first fixes released, more in testing |
 | ⬜ | Crash in the E.M.M.I. chase in Ghavoran ([#66]) |
 | ⬜ | Memory growth at the Corpius boss ([#65]) |
-| ⬜ | Instant death loop ([#80]) |
+| ✅ | Instant death loop ([#80]), fixed with the slow-motion change in 0.7.0 |
 | ✅ | Updater that finishes by itself: automatic rebuild and restart, resumes cut-off updates and downloads, REPAIR ([#83], [#72]) |
 
 ### High frame rates
@@ -58,9 +59,9 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | 30 and 40 FPS caps for handhelds ([#39]) |
 | ✅ | Cutscenes and loading screens at the frame-rate limit |
 | ✅ | Map panning and hit pauses (parries) at any frame rate |
-| ⬜ | Slow-motion sequences above 60 ([#85]): currently paced at 60, should run at the full rate (in progress) |
+| ✅ | Slow-motion sequences (E.M.M.I. counter and slide) at any frame rate ([#85]) |
 | ⬜ | Cutscene audio sync above 60 ([#81]) |
-| ⬜ | Quick-time event timing ([#21]) |
+| ✅ | Quick-time event timing above 60 ([#21]) |
 | ⬜ | Slowdown in E.M.M.I. zones and boss rematches ([#58]) |
 
 ### Graphics
@@ -81,7 +82,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 ### Controls
 | | |
 |---|---|
-| ✅ | SDL2 controllers, keyboard remapping, mouse aim, button prompts |
+| ✅ | SDL3 controllers (Switch 2 over USB, back buttons), keyboard remapping, mouse aim, button prompts |
 | ✅ | Rumble and HD rumble (Switch Pro, Joy-Con, DualSense) |
 | ✅ | D-pad movement ([#79]) |
 | ✅ | Stick snap-back filter that catches fast bounces ([#54]) |
@@ -122,6 +123,11 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Audio: music, fanfare, ambience and effects volume; mono |
 | ✅ | Picture shape that fills any window |
 | ✅ | Start straight in the newest save |
+| 🔧 | Freeze game: a Pause key (or controller button) stops the game where it is ([#129]) |
+| 🔧 | Photo mode: game held still, HUD hidden, free camera, PNG screenshots ([#129]) |
+| 🔧 | HUD off option |
+| 🔧 | One-hit kills cheat; free camera without zoom limits |
+| 🔧 | Menu button prompts follow swapped Confirm / Back |
 
 ## Android and macOS (0.9)
 
@@ -210,3 +216,4 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#133]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/133
 [#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
 [#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
+[#138]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/138

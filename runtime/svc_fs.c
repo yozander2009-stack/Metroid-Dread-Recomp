@@ -106,6 +106,30 @@ static int mod_romfs(const char* root, const char* name, char* p, size_t n){
   int ok=0; while(!ok && plat_dir_next(&d)) if(d.is_dir && ci_eq(d.name,"romfs")) ok= snprintf(p,n,"%s/%s",m,d.name)<(int)n;
   plat_dir_close(&d); return ok; }
 static int g_mod_replaced, g_mod_added;
+/* #145: the game's language loader (fn_710119cb44 in dread-decomp) reads a system/localization/*.txt after its 8-byte
+   header as entries of a name (bytes up to a 0, at most 512 read) and a text (2-byte units up to a 0, at most 4096
+   read). A name with no 0 among its first 512 bytes gets no block from the 512-byte string heap, and the game then
+   copies the name through a null block and crashes (strcpy in StringPool_Insert). A text editor that saves the file's
+   zero bytes as spaces makes such a file. What is wrong with a mod's file (NULL = the game can read it), *at = where */
+static const char* btxt_damage(const char* path, u64* at){
+  FILE* f=fopen(path,"rb"); if(!f) return NULL;
+  u8* b=NULL; long n=-1;
+  if(!fseek(f,0,SEEK_END) && (n=ftell(f))>=0 && !fseek(f,0,SEEK_SET) && (b=malloc((size_t)n+1)) && fread(b,1,(size_t)n,f)!=(size_t)n) n=-1;
+  fclose(f);
+  const char* why=NULL; u64 p=8, N= n>0? (u64)n : 0; *at=0;
+  if(!b || n<0){ free(b); return NULL; }   /* can't read it here: left to the game's own read */
+  if(N<8) why="it is shorter than the 8-byte header";
+  else while(p<N){ u64 k=p;
+    while(k<N && k-p<512 && b[k]) k++;
+    if(k>=N){ why="it ends inside a text's name"; break; }
+    if(k-p>=512){ why="a text's name has no end within 512 bytes"; break; }
+    u64 v=k+1, u=0;
+    while(v+1<N && u<4096 && (b[v] | b[v+1])){ v+=2; u++; }
+    if(v+1>=N){ why="it ends inside a text"; p=k+1; break; }
+    if(u>=4096){ why="a text has no end within 4096 characters"; p=k+1; break; }
+    p=v+2; }
+  if(why) *at=p;
+  free(b); return why; }
 static void overlay_scan(const char* host, int di){
   PDir d; if(plat_dir_open(&d,host)) return;
   while(plat_dir_next(&d)){
@@ -116,7 +140,13 @@ static void overlay_scan(const char* host, int di){
       overlay_scan(p,c); }
     else { int f=find_file_in(di,d.name);
       if(f>=0){ size_t nl=strlen(d.name); u32 gw=0,gh=0,mw=0,mh=0; extern int vp9_webm_size(const char*,u32*,u32*); extern void vp9_substitute(const char*,const char*);
-        if(nl>5 && !strcmp(d.name+nl-5,".webm") && vp9_webm_size(fn[f].host,&gw,&gh) && vp9_webm_size(p,&mw,&mh) && (gw!=mw || gh!=mh)){
+        const char* bad=NULL; u64 at=0; int pd=dn[di].parent;
+        if(nl>4 && !strcmp(d.name+nl-4,".txt") && di>0 && !strcmp(dn[di].name,"localization") && pd>0 && !dn[pd].parent
+           && !strcmp(dn[pd].name,"system") && (bad=btxt_damage(p,&at))){
+          /* #145: a damaged text file crashes the game at start: it keeps its own (English etc.) text instead */
+          WARN("mods: %s can't be read by the game (%s, at byte %llu; a text editor that saves its zero bytes as spaces "
+               "does this): the game's own file is used. Download the mod again.\n",p,bad,(unsigned long long)at); }
+        else if(nl>5 && !strcmp(d.name+nl-5,".webm") && vp9_webm_size(fn[f].host,&gw,&gh) && vp9_webm_size(p,&mw,&mh) && (gw!=mw || gh!=mh)){
           /* a video of another size: the game's decoder only takes its own size, so the game keeps its file and the
              runtime shows the mod's in its place (#31) */
           vp9_substitute(fn[f].host,p); g_mod_replaced++;

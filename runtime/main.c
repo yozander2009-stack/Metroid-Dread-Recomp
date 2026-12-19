@@ -119,7 +119,7 @@ u64 skip_hold_filter(u64 b){   /* Switch button bits: 10 = +, 11 = - */
     else { seq=now; LOG("cutscene: hold - to skip\n"); } }
   return b;
 }
-int fps_overlay_rects(int W,int H,int (*r)[5],int max){
+static int fps_rects(int W,int H,int (*r)[5],int max){
   static u64 t0;static u32 frames;static int fps=-1;
   if(!g_opt_show_fps){t0=0;frames=0;fps=-1;return 0;}
   u64 now=plat_ns();if(!t0)t0=now;else frames++;
@@ -140,12 +140,23 @@ int fps_overlay_rects(int W,int H,int (*r)[5],int max){
     for(int k=0;k<7&&n<max;k++)if(glyph[i]>>k&1){r[n][0]=seg[k][0];r[n][1]=seg[k][1];r[n][2]=seg[k][2];r[n][3]=seg[k][3];r[n][4]=1;n++;}}
   return n;
 }
+/* the FPS counter, then the speedrun timer below it (speedrun.c speedrun_overlay_rects) */
+int fps_overlay_rects(int W,int H,int (*r)[5],int max){
+  extern int speedrun_overlay_rects(int,int,int,int(*)[5],int);
+  int n=fps_rects(W,H,r,max); return n+speedrun_overlay_rects(W,H,n>0,r+n,max-n); }
+/* colour of an overlay rectangle (r[4] of fps_overlay_rects), sRGB 0..1 */
+void overlay_rgb(int code, float c[3]){
+  static const float t[6][3]={{0,0,0},{1.0f,0.92f,0.2f},{1,1,1},{0.35f,1.0f,0.45f},{0.6f,0.6f,0.6f},{0.45f,0.8f,1.0f}};
+  int i= code>=0 && code<6? code : 2; c[0]=t[i][0]; c[1]=t[i][1]; c[2]=t[i][2]; }
+/* lines of seven-segment text in the top-left corner (the skip prompt goes below them) */
+int overlay_lines(void){ extern int speedrun_overlay_lines(void); return (g_opt_show_fps? 1 : 0)+speedrun_overlay_lines(); }
 int g_opt_audio_eos_sample_count=1;   /* always on (cinematic clock ~2x and cut music without it); SWR_AUDIO_OLD_EOS=1 = off, tests only */
 char g_opt_pad_map[128]="";   /* physical-position button remapping, empty = identity */
 char g_opt_kb_map[256]="";    /* keyboard keys per game button (backend_win32.c keymap), empty = default */
 int g_opt_ctrl_api=0, g_opt_ctrl_index=0, g_opt_deadzone=7000;
 char g_opt_button_icons[16]="auto";
 int g_opt_mouse_aim=1, g_opt_mouse_sens=100, g_opt_mouse_toggle=0;   /* [Input] mouse free aim (backend_win32.c / backend_x11.c mouse_apply) */
+int g_opt_paddle[4]={-1,-1,-1,-1};   /* [Input] paddle_*: back buttons (sdl3.c) */
 char g_opt_mouse_buttons[64]="y,l,r,-,-";   /* left, right, middle, back, forward -> Switch buttons */   /* [Input] button_icons: auto, switch, xbox, ps4, ps5 (svc_fs.c romfs_apply_mods) */   /* [Input]: api 0 auto, 1 SDL2, 2 XInput */
 int g_opt_diag=0;
 int g_opt_docked=0, g_opt_lang=1, g_opt_res=1, g_opt_fps=1, g_opt_vsync=0, g_opt_drs=0;
@@ -156,6 +167,8 @@ int g_opt_docked=0, g_opt_lang=1, g_opt_res=1, g_opt_fps=1, g_opt_vsync=0, g_opt
 #endif
 int g_opt_media_turns=MEDIA_TURNS;   /* serialize_media_threads, read by kernel.c core0_member */
 int g_opt_ao=0;           /* ambient_occlusion 0..100, read by gpu_gl.c / snxvk dlss.c (XeGTAO) */
+int g_opt_rtao=0;         /* ray_traced_ao 0..100, read by snxvk dlss.c (native Vulkan, ray queries; Windows only; restart) */
+int g_rt_supported=0;     /* the native Vulkan device can ray-trace (snxvk_glue.c, after the device starts): the F1 menu's row */
 int g_opt_taa=0;          /* taa, read by gpu_gl.c (restart: it changes the vertex shaders) */
 int g_opt_fast_load=0;     /* fast_loading, read by kernel.c SleepThread */
 int g_opt_sleep_waits=1;   /* sleep_waits, read by glq.c */
@@ -333,6 +346,31 @@ static void rt_wfe(CPU* c){ (void)c; plat_yield(); }
 const RtAPI g_rtapi={swr_svc,rt_undef,rt_note_hint,rt_ticks,rt_brk,rt_fpcr,rt_sev,rt_wfe};
 
 /* ============================================================ system errors */
+/* Hang watchdog. A hang used to leave a log that just stops: the player kills the game and nothing says where it stood.
+   This thread only looks: when the game has queued no picture for 10 s (not counting a freeze or the photo mode, which
+   hold the picture on purpose) it logs once where the main thread is and what the renderer was doing, and when pictures
+   come back, after how long. SWR_NO_WATCHDOG=1 = off */
+static void watchdog_thread(void* a){ (void)a;
+  extern volatile u32 g_vi_presents; extern volatile u64 g_msvc_lr, g_msvc_fp; extern volatile u32 g_msvc_imm, g_msvc_in, g_msvc_seq;
+  extern volatile int g_freeze_req, g_freeze_on;
+  u32 last=0, seq=g_msvc_seq, seq_pic=seq; u64 t_last=plat_ns(), t_seq=t_last; int said=0;
+  for(;;){ plat_sleep_ns(1000000000ll);
+    u32 n=g_vi_presents, s=g_msvc_seq; u64 now=plat_ns();
+    if(s!=seq){ seq=s; t_seq=now; }   /* the main thread finished a service call since the last look */
+    if(n!=last || g_freeze_req || g_freeze_on){ if(said) LOG("watchdog: pictures again after %.1f s\n",(now-t_last)/1e9); said=0; last=n; t_last=now; seq_pic=s; continue; }
+    if(!n || said || g_exiting || now-t_last<10000000000ull) continue;
+    said=1;
+    u32 imm=g_msvc_imm; u64 lr=g_msvc_lr, fp=g_msvc_fp; int in=g_msvc_in && now-t_seq>=1500000000ull;
+    if(in) logf_(0,"\n*** watchdog: no new picture for %.0f s; the game's main thread has been in service call 0x%x for about %.0f s (called from game code %llx) ***\n",
+                 (now-t_last)/1e9,imm,(now-t_seq)/1e9,(unsigned long long)lr);
+    else logf_(0,"\n*** watchdog: no new picture for %.0f s; the game's main thread still runs (%u service calls since the last picture, the last 0x%x from game code %llx) ***\n",
+               (now-t_last)/1e9,s-seq_pic,imm,(unsigned long long)lr);
+    if(in) for(int k=0;k<8&&fp;k++){ MemBlock b; mem_query(fp,&b); if(!(b.perm&PERM_R)||fp<b.addr||fp+16>b.addr+b.size) break;
+        u64 next=gr64(fp),ret=gr64(fp+8); logf_(0,"  main thread stack[%d]=%llx\n",k,(unsigned long long)ret); if(next<=fp) break; fp=next; }
+    { extern void glq_crash_note(void); glq_crash_note(); }
+    { extern void snxvk_crash_note(void); snxvk_crash_note(); } } }
+static void watchdog_start(void){ if(!getenv("SWR_NO_WATCHDOG")) plat_thread(watchdog_thread,NULL,256*1024); }
+
 void crash_report(void* host_pc, void* fault, int sig){
   KThread* t=kthread_cur();
   u64 ga=(u64)((u8*)fault-g_mem);
@@ -417,8 +455,13 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"menu_shortcut")){ extern char g_photo_menu_sc[16]; snprintf(g_photo_menu_sc,16,"%s",*v? v : "home"); }   /* photo.c: these win over photo_button */
     else if(!strcmp(k,"freeze_button")){ extern char g_photo_fz[16]; snprintf(g_photo_fz,16,"%s",*v? v : "none"); }
     else if(!strcmp(k,"photo_mode")){ extern int g_opt_photo_mode; g_opt_photo_mode=atoi(v)!=0; }
+    else if(!strcmp(k,"photo_scale")){ extern int g_opt_photo_scale; int s=atoi(v); g_opt_photo_scale= s>=4? 4 : s>=2? 2 : 1; }   /* photo.c */
     else if(!strcmp(k,"hud")){ extern int g_opt_hud; g_opt_hud= *v? atoi(v)!=0 : 1; }
     else if(!strcmp(k,"mouse_aim")) g_opt_mouse_aim=atoi(v)!=0;
+    else if(!strcmp(k,"gyro_aim")){ extern int g_opt_gyro_aim; g_opt_gyro_aim= atoi(v)!=0; }   /* gyro.c */
+    else if(!strcmp(k,"gyro_sensitivity")){ extern int g_opt_gyro_sens; g_opt_gyro_sens= *v? atoi(v) : 100; if(g_opt_gyro_sens<10) g_opt_gyro_sens=10; if(g_opt_gyro_sens>1000) g_opt_gyro_sens=1000; }
+    else if(!strcmp(k,"gyro_invert_x")){ extern int g_opt_gyro_inv_x; g_opt_gyro_inv_x=atoi(v)!=0; }
+    else if(!strcmp(k,"gyro_invert_y")){ extern int g_opt_gyro_inv_y; g_opt_gyro_inv_y=atoi(v)!=0; }
     else if(!strcmp(k,"mouse_aim_toggle")) g_opt_mouse_toggle=atoi(v)!=0;
     else if(!strcmp(k,"mouse_sensitivity")){ g_opt_mouse_sens=atoi(v); if(g_opt_mouse_sens<10) g_opt_mouse_sens=10; if(g_opt_mouse_sens>1000) g_opt_mouse_sens=1000; }
     else if(!strcmp(k,"mouse_buttons")){ snprintf(g_opt_mouse_buttons,sizeof g_opt_mouse_buttons,"%s",v); extern void mouse_map_reset(void); mouse_map_reset(); }
@@ -431,6 +474,9 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"stick_sensitivity")){ extern int g_opt_stick_sens; g_opt_stick_sens=atoi(v); if(g_opt_stick_sens<25) g_opt_stick_sens=25; if(g_opt_stick_sens>300) g_opt_stick_sens=300; }
     else if(!strcmp(k,"stick_snapback")){ extern int g_opt_snapback; g_opt_snapback=atoi(v)!=0; }
     else if(!strcmp(k,"dpad_movement")){ extern int g_opt_dpad_move; g_opt_dpad_move=atoi(v)!=0; }
+    else if(!strncmp(k,"paddle_",7)){   /* back buttons (sdl3.c): the button position each presses, empty / -1 = none */
+      static const char* const PK[4]={"paddle_right","paddle_left","paddle_right2","paddle_left2"};
+      for(int i=0;i<4;i++) if(!strcmp(k,PK[i])){ int p= *v? atoi(v) : -1; g_opt_paddle[i]= p>=0 && p<16? p : -1; } }
     else if(!strcmp(k,"deck_trackpad_rumble")){ extern int g_opt_deck_pads; g_opt_deck_pads=atoi(v)!=0; }   /* rumble_hd.c */
     else if(!strcmp(k,"rumble")){ extern int g_opt_rumble; g_opt_rumble=atoi(v); if(g_opt_rumble<0) g_opt_rumble=0; if(g_opt_rumble>200) g_opt_rumble=200; }   /* svc_hid.c */
     else if(!strcmp(k,"stick_deadzone")){ g_opt_deadzone=atoi(v); if(g_opt_deadzone<0) g_opt_deadzone=0; if(g_opt_deadzone>30000) g_opt_deadzone=30000; }
@@ -467,9 +513,25 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"prebuild_shaders")){ extern int g_opt_prebuild; g_opt_prebuild=atoi(v); }   /* gpu_gl.c prebuild_shaders */
     else if(!strcmp(k,"taa")) g_opt_taa=atoi(v)!=0;
     else if(!strcmp(k,"ambient_occlusion")){ g_opt_ao=atoi(v); if(g_opt_ao<0) g_opt_ao=0; if(g_opt_ao>100) g_opt_ao=100; }
+    else if(!strcmp(k,"ray_traced_ao")){ g_opt_rtao=atoi(v); if(g_opt_rtao<0) g_opt_rtao=0; if(g_opt_rtao>100) g_opt_rtao=100;
+#ifndef _WIN32
+      g_opt_rtao=0;   /* Windows only (off on Linux and the Steam Deck) */
+#endif
+    }
     else if(!strcmp(k,"antialiasing")){ extern int g_opt_aa; g_opt_aa=atoi(v)!=0; }
     else if(!strcmp(k,"sharpening")){ extern int g_opt_sharp; g_opt_sharp=atoi(v); if(g_opt_sharp<0) g_opt_sharp=0; if(g_opt_sharp>100) g_opt_sharp=100; }   /* gpu_gl.c present pass, snxvk hdr.c */   /* FXAA: gpu_gl.c present pass, snxvk hdr.c */
     else if(!strcmp(k,"show_fps")) g_opt_show_fps=atoi(v)!=0;   /* FPS counter, live */
+    else if(!strcmp(k,"speedrun_timer")){ extern int g_opt_sr; g_opt_sr=atoi(v); if(g_opt_sr<0||g_opt_sr>3) g_opt_sr=0; }   /* speedrun.c, live */
+    else if(!strcmp(k,"speedrun_start")){ extern int g_opt_sr_start; g_opt_sr_start=atoi(v)!=0; }
+    else if(!strcmp(k,"speedrun_splits")){ extern int g_opt_sr_splits; g_opt_sr_splits=atoi(v); if(g_opt_sr_splits<0||g_opt_sr_splits>3) g_opt_sr_splits=1; }
+    else if(!strcmp(k,"livesplit")){ extern int g_opt_livesplit; g_opt_livesplit=atoi(v)!=0; }
+    else if(!strcmp(k,"livesplit_port")){ extern int g_opt_ls_port; int p=atoi(v); g_opt_ls_port= p>0 && p<65536? p : 16834; }
+    else if(!strcmp(k,"discord_presence")){ extern int g_opt_discord; g_opt_discord=atoi(v)!=0; }   /* discord.c, live */
+    else if(!strcmp(k,"discord_app_id")){ extern char g_opt_discord_app[32]; size_t n=strlen(v), ok=n>0 && n<32;   /* digits only */
+      for(size_t i=0;ok && i<n;i++) if(v[i]<'0' || v[i]>'9') ok=0;
+      extern const char* discord_default_app(void);
+      if(ok || !n) snprintf(g_opt_discord_app,32,"%s",n? v : discord_default_app()); else LOG("discord: discord_app_id \"%s\" is not a Discord application ID (digits): ignored\n",v); }
+    else if(!strcmp(k,"discord_image")){ extern char g_opt_discord_image[64]; snprintf(g_opt_discord_image,64,"%s",v); }
     else if(!strcmp(k,"colour_filter")){ extern int g_opt_cfilter; g_opt_cfilter= !strcmp(v,"protanopia")? 1 : !strcmp(v,"deuteranopia")? 2 : !strcmp(v,"tritanopia")? 3 : 0; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
     else if(!strcmp(k,"brightness")){ extern int g_opt_bright; g_opt_bright=atoi(v); if(g_opt_bright<50) g_opt_bright=50; if(g_opt_bright>150) g_opt_bright=150; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
     else if(!strcmp(k,"contrast")){ extern int g_opt_contrast; g_opt_contrast=atoi(v); if(g_opt_contrast<50) g_opt_contrast=50; if(g_opt_contrast>150) g_opt_contrast=150; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
@@ -535,11 +597,21 @@ static const IniOpt INI_GRAPHICS[]={
   {"skip_cutscenes","0","1 = hold - (or + then -) to skip any cutscene the game lets you skip, even the first time; a prompt shows top left.\n;   2 = they skip by themselves, and so do the story pages of a new game"},
 #endif
   {"hud","1","0 = no HUD (energy, ammo, minimap) while playing; menus, the map and dialogs still show"},
-  {"photo_mode","0","1 = photo_key / photo_button start photo mode: the game holds still, the camera moves freely, no HUD;\n;   A = screenshot (screenshots folder), Y = HUD, X = camera back, B = leave. The in-game menu's START button always works"},
+  {"photo_mode","0","1 = photo_key / photo_button start photo mode: the game holds still, the camera moves freely, no HUD;\n;   A = screenshot (screenshots folder), Y = HUD, X = camera back, B = leave. The in-game menu's START button always works.\n;   D-pad up / down = field of view, D-pad left / right = screenshot size"},
+  {"photo_scale","1","photo mode screenshots at 1, 2 or 4 times the render resolution (D-pad left / right in photo mode)"},
   {"show_fps","0","1 = FPS counter in the top-left corner (frames that reach the screen)"},
+  {"speedrun_timer","0","Speedrun timer in the top-left corner: 0 = off, 1 = real time, 2 = time without loads, 3 = both.\n;   It starts with a new game (speedrun_start) and stops at Raven Beak X's defeat; splits go to LiveSplit (livesplit)"},
+  {"speedrun_start","0","0 = the timer starts when a new game starts, 1 = when any save is loaded (practice)"},
+  {"speedrun_splits","1","Automatic splits: 0 = bosses, 1 = bosses and upgrades, 2 = also each area, 3 = also each room"},
+  {"livesplit","0","1 = send the run to LiveSplit (start, splits, game time without loads) through LiveSplit's TCP server\n;   (in LiveSplit: right-click > Control > Start TCP Server)"},
+  {"livesplit_port","16834","Port of LiveSplit's TCP server (LiveSplit's default is 16834)"},
+  {"discord_presence","0","1 = Discord shows the area, the boss being fought and the time played (Discord app running on this PC)"},
+  {"discord_app_id","","Discord application ID that names the game in Discord (digits); empty = the built-in one"},
+  {"discord_image","logo","Picture in Discord: an art asset key of that application, or an https URL; empty = none"},
   {"antialiasing","0","1 = smooth jagged edges (FXAA on the final picture; OpenGL and native Vulkan). Not needed at\n;   resolution above 1 (the downscale already averages) or with DLAA"},
   {"taa","0","1 = temporal anti-aliasing (OpenGL and native Vulkan): smooths edges and shimmer with the previous frames; restart to apply.\n;   Not used while DLAA runs"},
   {"ambient_occlusion","0","0 = off, 1..100 = ambient occlusion strength (Intel XeGTAO; darkens creases and contact areas;\n;   OpenGL and native Vulkan)"},
+  {"ray_traced_ao","0","0 = off, 1..100 = ray-traced ambient occlusion strength (native Vulkan on Windows, graphics cards with\n;   ray queries: RTX, Radeon RX 6000 and newer; replaces ambient_occlusion while it runs; restart to apply)"},
   {"sharpening","0","0 = off, 1..100 = sharpen the final picture (contrast-adaptive, like AMD CAS; OpenGL and native Vulkan)"},
   {"colour_filter","off","off, protanopia, deuteranopia or tritanopia: a colour filter for colour-blind players on the final picture\n;   (daltonize: colours this eye confuses are shifted to ones it tells apart; OpenGL and native Vulkan; menus stay as they are)"},
   {"brightness","100","50..150, 100 = as the game draws it: above 100 lifts dark parts of the final picture, below darkens them;\n;   black stays black and white stays white (OpenGL and native Vulkan; menus stay as they are)"},
@@ -589,7 +661,7 @@ static const IniOpt INI_FG[]={
 static const IniOpt INI_INPUT[]={
   {"controller_map","","16 comma-separated button destinations (0..15, -1 disabled); empty = default. Keyboard and sticks unchanged."},
   {"remap_in_menus","","1 = the game's menus use controller_map too; 0 = in menus the right and bottom buttons stay A and B\n;   (menu_buttons decides which is which). Empty = 1, as for installs that remapped buttons before this setting"},
-  {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title and file select): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
+  {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title and file select)\n;   and while a dialogue box is open (ADAM, other conversations): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
   {"keyboard_map","","keyboard keys for A B X Y L3 R3 L R ZL ZR + - D-pad left up right down, then left stick left up right\n;   down and right stick left up right down: 24 comma-separated Windows key codes, two keys joined by + (88+32),\n;   0 = none. Empty = default (the Play screen's Controls page sets it)"},
   {"freeze_key","19","keyboard key that freezes the game in place (no pause menu; the sound stops too) and lets it run\n;   again: a Windows key code, 19 = Pause, 0 = none. The in-game menu's FREEZE button does the same"},
   {"photo_key","120","keyboard key for photo mode (with photo_mode=1): a Windows key code, 120 = F9, 0 = none"},
@@ -598,21 +670,29 @@ static const IniOpt INI_INPUT[]={
   {"mouse_aim","1","1 = mouse free aim: hold the right mouse button (the game's L, free aim) and move the mouse to aim\n;   in any direction; left click shoots (Y), middle click arms missiles (R). The cursor hides over the game"},
   {"mouse_aim_toggle","0","1 = the aim button (right) turns free aim on and off instead of being held: for touchpads, where a\n;   button can't be held while the finger moves"},
   {"mouse_sensitivity","100","mouse free aim: how far the mouse moves for a full turn of the aim, in percent (10-1000)"},
+  {"gyro_aim","0","controller gyro aim (DualSense, DualShock 4, Switch Pro / Joy-Con / Switch 2, Steam Deck): 1 = while free\n;   aim (L) is held, turning the controller aims like the mouse does; 0 = off.\n;   Steam Deck: turn Steam Input off for this game (with it on, the game gets Steam's controller, which has no gyro)"},
+  {"gyro_sensitivity","100","gyro aim: how far the controller turns for full aim, in percent (100 = 20 degrees; 10-1000)"},
+  {"gyro_invert_x","0","1 = gyro aim left and right swapped"},
+  {"gyro_invert_y","0","1 = gyro aim up and down swapped"},
   {"mouse_buttons","y,l,r,-,-","mouse buttons left, right, middle, back, forward as Switch buttons: a b x y l r zl zr plus\n;   minus lstick rstick, - for none. The one set to l aims with the mouse while held"},
   {"button_icons","auto","the game's button pictures: auto = from the controller connected at start (Xbox and Steam Deck:\n;   Xbox icons, DualShock 4: PS4, DualSense: PS5, Switch or none: the originals), or switch, xbox, ps4, ps5.\n;   Needs the icon packs in Metroid Dread_data\\mods (the Play screen downloads them: Controls > Button icons).\n;   The packs cover the Latin font only: in Chinese, Japanese, Korean, Russian and the Portuguese translation the\n;   runtime draws that pack's icons itself"},
   {"live_button_icons","0","1 = the runtime draws the button icons itself, from the game's own font: they follow\n;   button_icons (auto: the controller in use, live), controller_map and menu_buttons, with no icon pack;\n;   0 = the game's own icons, or the icon packs above"},
   {"keyboard_icons","1","1 = while you play with the keyboard (or mouse), the game's button prompts show your keys from\n;   keyboard_map; a controller's input brings its icons back. 0 = controller icons only"},
-  {"controller_api","auto","auto = SDL2 when SDL2.dll is next to the game (Bluetooth/USB Switch Pro, DualShock 4,\n;   DualSense, 8BitDo, Xbox...), else XInput. sdl or xinput to force one"},
+  {"controller_api","auto","auto = SDL3 when SDL3.dll is next to the game (Switch 2 over USB, Bluetooth/USB Switch Pro,\n;   DualShock 4, DualSense, 8BitDo, Xbox...), else XInput. sdl or xinput to force one"},
   {"controller_index","0","0 = first connected controller, 1.. = that controller (in connection order) is player 1"},
   {"stick_deadzone","7000","stick dead zone (0..30000, out of 32767)"},
   {"rumble","100","controller rumble strength in percent (0 = off, up to 200): the game's HD rumble on the pad's two motors"},
-  {"hd_rumble","1","1 = HD rumble on Switch Pro Controller, Joy-Con and DualSense: the game's own vibration frequencies,\n;   left and right (needs SDL2 2.0.18+). Other pads always use their two motors"},
+  {"hd_rumble","1","1 = HD rumble on Switch Pro Controller, Joy-Con and DualSense: the game's own vibration frequencies,\n;   left and right. Other pads always use their two motors"},
   {"stick_sensitivity","100","stick sensitivity in percent after the dead zone (25..300; 100 = as read)"},
   {"stick_deadzone_right","","the right stick's own dead zone (0..30000); empty = the same as stick_deadzone"},
   {"stick_sensitivity_right","","the right stick's own sensitivity in percent (25..300); empty = the same as stick_sensitivity"},
   {"toggle_buttons","","buttons that toggle instead of being held: one press holds the button down, the next lets it go.\n;   Comma-separated game buttons: a b x y l r zl zr lstick rstick (l = free aim). Empty = none. Opening a menu\n;   (the in-game menu, or the game's pause menu, map or a dialog) lets go of every held one"},
   {"stick_snapback","0","1 = ignore the left stick springing back past the centre for 60 ms after a release (no accidental turns)"},
   {"dpad_movement","0","1 = the D-pad also moves Samus (8-way, full tilt); the D-pad's own buttons move to the right stick"},
+  {"paddle_right","","back button (Switch 2 GR, Elite / Edge paddle, Deck R4): the button position it presses, 0-15 as controller_map; empty = none"},
+  {"paddle_left","","back button (Switch 2 GL, Elite / Edge paddle, Deck L4): the button position it presses; empty = none"},
+  {"paddle_right2","","second right back button (Elite paddle, Deck R5): the button position it presses; empty = none"},
+  {"paddle_left2","","second left back button (Elite paddle, Deck L5): the button position it presses; empty = none"},
   {"auto_repeat_buttons","","buttons that repeat while held: the game sees them pressed and let go auto_repeat_rate times a\n;   second, for prompts that ask for fast presses. Comma-separated game buttons: a b x y l r zl zr lstick rstick\n;   (y = shoot). Empty = none. Stops while a menu is open"},
   {"auto_repeat_rate","10","auto_repeat_buttons: presses per second (2..15)"},
   {"deck_trackpad_rumble","0","1 = on a Steam Deck the trackpads also play the game's vibration frequencies, on top of the grip motors"},
@@ -949,7 +1029,7 @@ void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layou
     static u64 last_g; u64 g=guest_ns(), next=last_g+per, t0=plat_ns();
     if(last_g && g<next && next-g<per*2){ while(g<next && plat_ns()-t0<1000000000ull){ plat_sleep_ns(500000); g=guest_ns(); } }
     g=guest_ns(); last_g= (last_g && g-last_g<2*per)? next : g; g_last_present=plat_ns();
-    { extern void companion_frame(void); companion_frame(); }   /* companion.c: chk_frame, main thread only */
+    { extern void companion_frame(void), speedrun_frame(void), discord_frame(void); speedrun_frame(); companion_frame(); discord_frame(); }   /* speedrun.c: timer, splits, game events; companion.c: chk_frame (sees this frame's events); discord.c; main thread only */
     return; }
   {extern int gpu_gl_present_pacing(void);extern void gpu_gl_frame_consumed(void);
     { extern int snxvk_pacing(void); if(snxvk_pacing()){ g_last_present=plat_ns(); goto limiter_finished; } }   /* native Vulkan paces before its present */
@@ -971,7 +1051,7 @@ void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layou
     now=plat_ns();if(limiter_trace&&trace_sleep)trace_actual=now-trace_begin;
     g_last_present= (g_last_present && now-g_last_present<2*per)? next : now; }
 limiter_finished:
-  { extern void companion_frame(void); companion_frame(); }   /* companion.c: chk_frame, main thread only */
+  { extern void companion_frame(void), speedrun_frame(void), discord_frame(void); speedrun_frame(); companion_frame(); discord_frame(); }   /* speedrun.c: timer, splits, game events; companion.c: chk_frame (sees this frame's events); discord.c; main thread only */
   if(limiter_trace){extern u64 kernel_current_thread_id(void);u64 end=plat_ns();
     fprintf(limiter_trace,"%d,%llu,%llu,%llu,%llu,%llu,%.6f,%.6f,%llu\n",g_frames,(unsigned long long)kernel_current_thread_id(),(unsigned long long)trace_enter,(unsigned long long)trace_enqueued,(unsigned long long)trace_begin,(unsigned long long)end,trace_sleep/1e6,trace_actual/1e6,(unsigned long long)trace_deadline);
     if((++trace_rows&255)==0)fflush(limiter_trace);
@@ -1171,8 +1251,9 @@ static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(vo
 /* menu_buttons=swap (#13): A and B exchanged while the game shows a menu, so confirm is on the bottom button and
    back on the right one there, while jump stays where it is. In a menu = no scenario loaded yet (title, file select:
    game object [[GOT 0x9CBF088]] +0x220 is 0) or the game is paused (+0x231C = 1: pause menu, map, options, dialogs,
-   Game Over), MEASURED over the regression route (menu2). The swap only changes while neither A nor B is held, so a
-   press never turns into the other button halfway. Called by the backends before the test replay. */
+   Game Over), MEASURED over the regression route (menu2), or a dialogue box is open (swr_game_dialog). The swap
+   only changes while neither A nor B is held, so a press never turns into the other button halfway. Called by the
+   backends before the test replay. */
 int g_opt_menu_swap;
 int g_opt_remap_in_menus=1;   /* #129: 0 = A and B stay on the right and bottom buttons in menus (pad_remap.h) */
 volatile int g_pad_menu_now; /* pad_remap.h: the menu map is in use now (prompts.c shows its buttons) */
@@ -1185,13 +1266,24 @@ void swr_pad_menu_map(const int map[16], int out[16]){
 int swr_game_menu(void){   /* 1 = the game shows a menu (above); svc_hid.c's toggled and repeated buttons stop there too */
   u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
   return !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0; }
+/* #141: a dialogue box is open (ADAM, other conversations). The game is not paused then, so swr_game_menu says 0.
+   The game object's +0x2260 is the dialogue's GUI reference (like +0x2258 for pop-ups), its +0x10 the
+   GUI::CDialogComposition (vtable 0x9A9EF28), whose byte +0xB4 is 1 while it is shown. MEASURED: 1 from the first
+   line of ADAM's talk at the Network Station; with A and B as in the game only A turns the page there. */
+static int swr_game_dialog(void){
+  u64 g=*(volatile u64*)GP(0x9CBF088ull); if(!guest_readable(g,8)) return 0;
+  u64 o=*(volatile u64*)GP(g); if(!guest_readable(o+0x2260,8)) return 0;
+  u64 r=*(volatile u64*)GP(o+0x2260); if(!guest_readable(r+0x10,8)) return 0;
+  u64 d=*(volatile u64*)GP(r+0x10); if(!guest_readable(d,0xb8) || *(volatile u64*)GP(d)!=0x9A9EF28ull) return 0;
+  return *(volatile u8*)GP(d+0xb4)!=0; }
 u64 swr_menu_buttons(u64 b){
   static int active;
   if(!g_opt_menu_swap){ active=0; return b; }
-  if(!(b&3)){ int menu=swr_game_menu();
-    if(menu!=active){ active=menu; static int said; if(said<4){ said++; LOG("input: menu buttons %s\n",menu? "swapped (menu)" : "as in the game"); } } }
+  if(!(b&3)){ int menu=swr_game_menu()? 1 : swr_game_dialog()? 2 : 0;
+    if(!menu!=!active){ static int said; if(said<16){ said++; LOG("input: menu buttons %s\n",menu==1? "swapped (menu)" : menu? "swapped (dialogue)" : "as in the game"); } }
+    active=menu; }
   if(active) b=(b&~3ull)|((b&1)<<1)|((b>>1)&1);
-  { extern int g_menu_swap_now; g_menu_swap_now=active; }   /* prompts.c: A and B swapped now */
+  { extern int g_menu_swap_now; g_menu_swap_now=!!active; }   /* prompts.c: A and B swapped now */
   return b; }
 
 /* a save has been loaded at least once this run (game object +0x220, the scenario, is 0 at boot, the title and file
@@ -1201,6 +1293,10 @@ int swr_scenario_seen(void){
   if(!seen){ u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
     if(o && o<(1ull<<40) && *(volatile u64*)GP(o+0x220)!=0) seen=1; }
   return seen; }
+/* a scenario is loaded right now (0 at the title and the file select): discord.c's "Main menu" */
+int swr_in_scenario(void){
+  u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
+  return o && o<(1ull<<40) && *(volatile u64*)GP(o+0x220)!=0; }
 
 void services_init(void){
   extern void svc_core_init(void), svc_hid_init(void), svc_fs_init(void), svc_vi_init(void), svc_pl_init(void), svc_launcher_init(void);
@@ -1357,7 +1453,7 @@ int swr_main(int argc, char** argv){
 #endif
   path_in(g_hints_path,sizeof g_hints_path,SP_CACHE,g_exedir,"%s.hints",g_exename);   /* g_datadir: paths_init */
   pm_init(&g_hint_lock); pm_init(&g_flock);
-  plat_install_crash_handler();
+  plat_install_crash_handler(); watchdog_start();
   g_t0=plat_ns(); g_t0_ticks=plat_ticks_raw();
   g_present_pacing_candidate=!getenv("SWR_NO_PRESENT_PACING")&&(getenv("SWR_PRESENT_PACING")!=NULL||!strcmp(g_exename,"Metroid Dread"));
   LOG("%s (recompiled; SwitchRecomp runtime by MZ Labs)\n",g_exename); LOG("settings: startup fps_limit=%d, forced_vsync=%d\n",g_opt_fps,g_opt_vsync);

@@ -22,6 +22,12 @@ PY_SHA=ffa8f85f1b56e88b687f08d743d817015524b86a9365fd921243132b80f1a36d
 TOOL_URL=https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
 LLVM_URL=https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/LLVM-23.1.4-Linux-X64.tar.xz   # 1.9 GB, kept in the cache
 LLVM_SHA=25d814fda50d5fb0084b42be09605d8b1595d49d5e2e03a3345d7e112ff6f9f3
+# SDL3 (controllers, sound) with libusb (Switch 2 controllers over USB, GitHub #64), built here: the systems' SDL is
+# often older than 3.4 or built without libusb
+SDL_URL=https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+SDL_SHA=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+USB_URL=https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2
+USB_SHA=fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
 
 fetch() {   # fetch FILE URL [SHA256]
   local f="$C/$1"
@@ -34,6 +40,8 @@ fetch gcc.tar.xz "$GCC_URL" "$GCC_SHA"
 fetch python.tar.gz "$PY_URL" "$PY_SHA"
 fetch appimagetool "$TOOL_URL"
 fetch llvm.tar.xz "$LLVM_URL" "$LLVM_SHA"
+fetch SDL3-3.4.22.tar.gz "$SDL_URL" "$SDL_SHA"
+fetch libusb-1.0.30.tar.bz2 "$USB_URL" "$USB_SHA"
 chmod +x "$C/appimagetool"
 
 # the runtime as released on Windows (SWR_RELEASE: no frame generation, no DLSS notes), with the front end
@@ -43,11 +51,33 @@ need "$(command -v glslang || command -v glslangValidator || echo glslang)" "gls
 SWR_RELEASE=1 bash "$W/linux/setup_and_build_runtime.sh" > /dev/null
 grep -qa "FIRST-TIME SETUP" "$RUNTIME" || { echo "error: the runtime was built without the front end (SWR_NO_LINUX_FRONTEND?)" >&2; exit 1; }
 
-rm -rf "$A"; mkdir -p "$A/usr/bin" "$R/dread" "$R/runtime" "$R/linux" "$A/usr/share/metroid-dread/licenses"
+# libusb 1.0.30 (LGPL-2.1, no udev: hotplug by netlink) and SDL3 3.4.22 (zlib) using it, built once into the cache.
+# SDL loads libusb itself (SDL_HIDAPI_LIBUSB_SHARED); the runtime loads both from the game's lib/ folder (sdl3.c)
+need cmake "cmake"; need ninja "ninja-build"
+SL="$C/sdl3-3.4.22-usb1.0.30"
+if [ ! -f "$SL/lib/libSDL3.so.0" ] || [ ! -f "$SL/lib/libusb-1.0.so.0" ]; then
+  rm -rf "$C/sdlb"; mkdir -p "$C/sdlb"
+  tar -xjf "$C/libusb-1.0.30.tar.bz2" -C "$C/sdlb"; tar -xzf "$C/SDL3-3.4.22.tar.gz" -C "$C/sdlb"
+  ( cd "$C/sdlb/libusb-1.0.30" && ./configure --prefix="$SL" --disable-static --disable-udev -q && make -s -j"$(nproc)" && make -s install )
+  PKG_CONFIG_PATH="$SL/lib/pkgconfig" cmake -S "$C/sdlb/SDL3-3.4.22" -B "$C/sdlb/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$SL" -DCMAKE_INSTALL_LIBDIR=lib -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF \
+    -DSDL_EXAMPLES=OFF -DSDL_HIDAPI=ON -DSDL_HIDAPI_LIBUSB=ON -DSDL_HIDAPI_LIBUSB_SHARED=ON -DSDL_VIDEO=OFF -DSDL_RENDER=OFF -DSDL_GPU=OFF \
+    -DSDL_CAMERA=OFF -DSDL_DIALOG=OFF -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_ALSA=ON -DSDL_PULSEAUDIO=ON -DSDL_PIPEWIRE=ON > "$C/sdlb/cmake.txt"
+  grep -q "HIDAPI_LIBUSB.*ON" "$C/sdlb/build/CMakeCache.txt" || { echo "error: SDL3 configured without libusb" >&2; exit 1; }
+  cmake --build "$C/sdlb/build" > /dev/null && cmake --install "$C/sdlb/build" > /dev/null
+  strip --strip-unneeded "$SL/lib/libSDL3.so.0" "$SL/lib/libusb-1.0.so.0"
+  cp "$C/sdlb/SDL3-3.4.22/LICENSE.txt" "$SL/LICENSE-SDL3.txt"; cp "$C/sdlb/libusb-1.0.30/COPYING" "$SL/LICENSE-libusb.txt"
+  rm -rf "$C/sdlb"
+fi
+
+rm -rf "$A"; mkdir -p "$A/usr/bin" "$A/usr/lib" "$R/dread" "$R/runtime" "$R/linux" "$A/usr/share/metroid-dread/licenses"
 cp "$RUNTIME" "$A/usr/bin/metroid-dread"
+cp -L "$SL/lib/libSDL3.so.0" "$SL/lib/libusb-1.0.so.0" "$A/usr/lib/"   # AppRun copies them to the game's lib/
 cp "$W/dread/pipeline_recipes_shipped.bin" "$W/dread/pipeline_recipes_layouts.bin" "$A/usr/share/metroid-dread/"   # Native Vulkan's pipeline list (AppRun)
 # the recompiler, laid out as dread_setup.py expects it (as in the Windows release's recompiler folder)
 cp "$W"/{switchrecomp,codegen,a64,nxloader,metroid_perf}.py "$W/dread/dread_setup.py" "$R/"
+# moving the installation to another folder (Play screen MOVE): outside the recompiler, whose hash means "rebuild"
+cp "$W/linux/move_install.py" "$A/usr/share/metroid-dread/"
 cp "$W/dread/dread_v210_patches.json" "$W/dread/romfs_v210.manifest" "$W/dread/randovania.py" "$W/dread/plugin_hooks.py" "$R/dread/"
 cp "$W/runtime/cpu.h" "$W/runtime/cpu_helpers.c" "$R/runtime/"
 mkdir -p "$R/runtime/plugin"; cp "$W/runtime/plugin/swr_plugin.h" "$R/runtime/plugin/"   # code mods build against it (as on Windows)
@@ -55,6 +85,7 @@ cp "$W/linux/lx_compat.h" "$R/linux/"
 LIC="$A/usr/share/metroid-dread/licenses"
 cp "$W/LICENSE.txt" "$LIC/LICENSE-SwitchRecomp.txt"; cp "$W/NOTICE.txt" "$W/LICENSE-GPL-3.0.txt" "$LIC/"
 cp "$W/third_party/imgui-1.92.5/LICENSE.txt" "$LIC/LICENSE-ImGui.txt"; cp "$W/runtime/vp9/LICENSE-libvpx.txt" "$LIC/"
+cp "$SL/LICENSE-SDL3.txt" "$SL/LICENSE-libusb.txt" "$LIC/"; cp "$C/libusb-1.0.30.tar.bz2" "$LIC/"   # LGPL: libusb's source with it
 
 # GCC: only what compiling and linking C needs (no C++, gdb and its Python, sanitizers, docs)
 echo "unpacking GCC"

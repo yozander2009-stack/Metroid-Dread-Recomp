@@ -13,7 +13,8 @@
 #include <audioclient.h>
 #endif
 #elif !defined(__ANDROID__)
-#include <dlfcn.h>   /* SDL2 audio, loaded at run time */
+#include "sdl3.h"   /* SDL3 audio, loaded at run time (sdl3.c) */
+#include <stdbool.h>
 #endif
 #define AF 240
 int g_opt_audio_51;   /* [Audio] audio_channels=5.1 (main.c): aoutput6 below, Windows */
@@ -265,39 +266,39 @@ static void aoutput(const i16*pcm){
   }
   ReleaseSRWLockExclusive(&lock);
 #elif !defined(__ANDROID__)
-  /* Linux / Steam Deck: SDL2's queued audio (PipeWire, PulseAudio or ALSA, whichever the system has), loaded at run
+  /* Linux / Steam Deck: an SDL3 audio stream (PipeWire, PulseAudio or ALSA, whichever the system has), loaded at run
      time like the controllers (backend_x11.c). Same format and the same cap as the Windows path: 32 chunks of
      5 ms queued at most, a chunk past that is dropped rather than letting latency grow. The queue has no reserve of
      its own: chunks arrive every 5 ms, PipeWire takes them in larger periods, and whatever it finds short it fills
      with silence. So at the start and whenever the queue ran dry it gets 40 ms of silence first, and from then on it
      rides out late chunks (SWR_AUDIO_RESERVE=N chunks, 0 = none) */
-  typedef struct { int freq; u16 format; u8 channels, silence; u16 samples, padding; u32 size; void* callback; void* userdata; } SdlSpec;
-  static int attempted, reserve=8; static u32 dev, minq=~0u; static u64 writes, dropped, dry, maxgap;
-  static int (*init_sub)(u32); static u32 (*open_dev)(const char*,int,const SdlSpec*,SdlSpec*,int);
-  static void (*pause_dev)(u32,int); static int (*queue)(u32,const void*,u32); static u32 (*queued)(u32);
+  typedef struct { int format, channels, freq; } SdlSpec;   /* SDL_AudioSpec (SDL3) */
+  static int attempted, reserve=8; static void* dev; static u32 minq=~0u; static u64 writes, dropped, dry, maxgap;
+  static bool (*init_sub)(u32); static void* (*open_dev)(u32,const SdlSpec*,void*,void*); static bool (*resume_dev)(void*);
+  static bool (*queue)(void*,const void*,int); static int (*queued)(void*); static bool (*set_hint)(const char*,const char*);
   if(!attempted){ attempted=1;
     { const char* e=getenv("SWR_AUDIO_RESERVE"); if(e) reserve=atoi(e); if(reserve<0) reserve=0; if(reserve>24) reserve=24; }
     if(!getenv("SWR_MUTE_AUDIO")){
-      void* h=dlopen("libSDL2-2.0.so.0",RTLD_NOW|RTLD_LOCAL); if(!h) h=dlopen("libSDL2.so",RTLD_NOW|RTLD_LOCAL);
-      if(h){ *(void**)&init_sub=dlsym(h,"SDL_InitSubSystem"); *(void**)&open_dev=dlsym(h,"SDL_OpenAudioDevice"); *(void**)&pause_dev=dlsym(h,"SDL_PauseAudioDevice");
-        *(void**)&queue=dlsym(h,"SDL_QueueAudio"); *(void**)&queued=dlsym(h,"SDL_GetQueuedAudioSize"); }
-      if(init_sub && open_dev && pause_dev && queue && queued && init_sub(0x10)==0){   /* SDL_INIT_AUDIO */
-        SdlSpec want={48000,0x8010,2,0,AF,0,0,NULL,NULL}, have;   /* AUDIO_S16LSB, stereo, one chunk per period */
-        memset(&have,0,sizeof have);
-        dev=open_dev(NULL,0,&want,&have,0);
-        if(dev){ pause_dev(dev,0); LOG("audio: SDL2 output opened, stereo PCM16 at 48000 Hz\n"); }
-        else WARN("audio: SDL2 could not open an output device\n"); }
-      else WARN("audio: no sound (libSDL2-2.0.so.0 not found or its audio failed to start)\n"); } }
+      if(sdl3_load()){ *(void**)&init_sub=sdl3_sym("SDL_InitSubSystem"); *(void**)&open_dev=sdl3_sym("SDL_OpenAudioDeviceStream");
+        *(void**)&resume_dev=sdl3_sym("SDL_ResumeAudioStreamDevice"); *(void**)&queue=sdl3_sym("SDL_PutAudioStreamData");
+        *(void**)&queued=sdl3_sym("SDL_GetAudioStreamQueued"); *(void**)&set_hint=sdl3_sym("SDL_SetHint"); }
+      if(init_sub && open_dev && resume_dev && queue && queued && set_hint){
+        char fr[16]; snprintf(fr,sizeof fr,"%d",AF); set_hint("SDL_AUDIO_DEVICE_SAMPLE_FRAMES",fr);   /* one chunk per period, as before */
+        SdlSpec want={0x8010,2,48000};   /* SDL_AUDIO_S16LE, stereo */
+        if(init_sub(0x10)) dev=open_dev(0xFFFFFFFFu,&want,NULL,NULL);   /* SDL_INIT_AUDIO, SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK */
+        if(dev){ resume_dev(dev); LOG("audio: SDL3 output opened, stereo PCM16 at 48000 Hz\n"); }
+        else { const char* (*err)(void)=(const char*(*)(void))sdl3_sym("SDL_GetError"); WARN("audio: SDL3 could not open an output device (%s)\n",err? err() : "?"); } }
+      else WARN("audio: no sound (SDL3 not found or too old)\n"); } }
   if(dev){
-    u32 q=queued(dev);
+    int qn=queued(dev); u32 q= qn>0? (u32)qn : 0;
     { static u64 last; u64 now=plat_ns(); if(last && now-last>maxgap) maxgap=now-last; last=now; if(writes && q<minq) minq=q; }
     if(!q){ static const i16 quiet[AF*2]; if(writes) dry++; for(int k=0;k<reserve;k++) queue(dev,quiet,AF*4); }
     /* the game's chunks and the sound device run on different clocks: the Deck's device takes a little more than the game makes (MEASURED: the queue fell
        from 90 ms to empty in 60 s with chunks on time, a cut each time; the owner's save-room stutter). So the queue is held between 40 and 120 ms by one
        sample frame more or less in a chunk, 0.4% for as long as it takes, which isn't heard. SWR_AUDIO_RESERVE=0 = old */
     if(q < 32u*AF*4u){ u32 lo=40u*192u, hi=120u*192u, bytes=AF*4; static i16 st[(AF+1)*2];
-      if(reserve && q<lo){ memcpy(st,pcm,AF*4); st[AF*2]=pcm[AF*2-2]; st[AF*2+1]=pcm[AF*2-1]; if(queue(dev,st,(AF+1)*4)==0) writes++; }
-      else { if(reserve && q>hi) bytes=(AF-1)*4; if(queue(dev,pcm,bytes)==0) writes++; } } else dropped++;
+      if(reserve && q<lo){ memcpy(st,pcm,AF*4); st[AF*2]=pcm[AF*2-2]; st[AF*2+1]=pcm[AF*2-1]; if(queue(dev,st,(AF+1)*4)) writes++; }
+      else { if(reserve && q>hi) bytes=(AF-1)*4; if(queue(dev,pcm,(int)bytes)) writes++; } } else dropped++;
     if(writes && writes%2000==0){ LOG("audio: %llu chunks queued, %llu overflow drops, ran dry %llu times; last 10 s: queue never under %.1f ms, longest gap between chunks %.1f ms\n",(unsigned long long)writes,(unsigned long long)dropped,(unsigned long long)dry,minq/192.0,maxgap/1e6); minq=~0u; maxgap=0; } }
 #else
   (void)pcm;
@@ -605,6 +606,19 @@ static int at_wsd(const AtLoc*loc,u32 index,const AtLoc*warc,u32 nwarc,int type,
     if(x>=nid||(u64)idt+4+(u64)x*8+8>b.n)continue;u32 wa=atb32(b,(u64)idt+4+(u64)x*8)&0xFFFFFF,wi=atb32(b,(u64)idt+8+(u64)x*8);
     if(wa<nwarc)got+=at_fwav(&warc[wa],wi,type,t,n,clash);}
   free(d);return got;}
+/* boss music for Discord presence (discord.c): the channels' coefficient sets of each sounds/streams/s_boss_* file */
+int discord_boss_of_stream(const char*file);int discord_wants_audio(void);void discord_boss_heard(int boss);
+#define AT_BOSS_N 96
+static struct { u8 key[32];int boss; } g_at_boss[AT_BOSS_N];static int g_at_nboss;   /* filled by the builder before g_at_done */
+static int at_boss_stream(const AtF*f,int boss){
+  u64 at,size;if(!at_section(f,0,0x4000,&at,&size))return 0;u8*d=at_read(f,at,size);if(!d)return 0;
+  AtB b={d,size};i64 tab=atb_ref(b,8+16,8);int got=0;
+  for(u32 c=0;c<atb_count(b,tab)&&c<16&&g_at_nboss<AT_BOSS_N;c++){i64 ch=atb_item(b,tab,c);if(ch<0)continue;i64 a=atb_ref(b,(u64)ch,(u64)ch);
+    if(a>=0&&(u64)a+32<=b.n){memcpy(g_at_boss[g_at_nboss].key,b.p+a,32);g_at_boss[g_at_nboss].boss=boss;g_at_nboss++;got++;}}
+  free(d);return got;}
+static int at_voice_boss(const u8*vi){
+  if(!g_at_nboss||vi[0xB]!=6)return 0;u64 ep=au64(vi+0x48);if(au64(vi+0x50)<32||!avalid(ep,32))return 0;const u8*k=GP(ep);
+  for(int i=0;i<g_at_nboss;i++)if(!memcmp(g_at_boss[i].key,k,32))return g_at_boss[i].boss;return 0;}
 static PMutex g_at_lock;static AtSlot*g_at_pub;static int g_at_done;   /* set once by the builder, under the lock */
 static void at_build(void*arg){
   (void)arg;u64 t0=plat_ns();AtSlot*t=calloc(AT_SLOTS,sizeof *t);AtList snd={0},streams={0},groups={0};u8*head=NULL;const char*why=NULL;
@@ -652,6 +666,8 @@ static void at_build(void*arg){
       const char*rel=p;while(!strncmp(rel,"../",3))rel+=3;char full[320];snprintf(full,sizeof full,"/%s",rel);
       AtF*f=at_find(&streams,full);if(f&&at_stream(f,type,t,&n,&clash)){typed[type]++;files++;}}
   }
+  {int nb=0;for(int i=0;i<streams.n;i++){const char*nm=streams.f[i].name+strlen("/sounds/streams/");int b=discord_boss_of_stream(nm);if(b&&at_boss_stream(&streams.f[i],b))nb++;}
+    if(nb)LOG("audio: boss music: %d streams, %d coefficient sets\n",nb,g_at_nboss);}
   if(why){free(t);t=NULL;WARN("audio: per-type volume is off: %s\n",why);}
   else LOG("audio: per-type volume ready: %u music, %u fanfare and %u ambience sounds, %u coefficient sets, %u claimed twice, %.0f ms\n",
            typed[AT_MUSIC],typed[AT_FANFARE],typed[AT_AMBIENCE],n,clash,(plat_ns()-t0)/1e6);
@@ -665,7 +681,7 @@ static const AtSlot*at_frame(void){
   if(g_at_trace<0)g_at_trace=getenv("SWR_AUDIO_TYPE_TRACE")!=NULL;
   int v[AT_N]={g_opt_effects_volume,g_opt_music_volume,g_opt_fanfare_volume,g_opt_ambience_volume},any=0;
   for(int i=0;i<AT_N;i++){if(v[i]<0)v[i]=0;if(v[i]>100)v[i]=100;any|=v[i]!=100;}
-  if(!any&&!g_at_trace)return NULL;
+  if(!any&&!g_at_trace&&!discord_wants_audio())return NULL;   /* every row at 100: gains of 1, the mix as before */
   if(!state){pm_init(&g_at_lock);state=1;if(plat_thread(at_build,NULL,256*1024)){state=3;WARN("audio: per-type volume is off: no thread\n");}}
   if(state==1){pm_lock(&g_at_lock);if(g_at_done){table=g_at_pub;state=table?2:3;}pm_unlock(&g_at_lock);}
   if(state!=2)return NULL;
@@ -676,7 +692,7 @@ static int at_voice_type(const AtSlot*t,const u8*vi){
 void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,u32 count,u8*status){
   audio_eos_env();
   if(!o->u[4]){ARenderer*r=calloc(1,sizeof *r);if(!r)return;r->voices=calloc(AV,sizeof(AVoice));r->samples=calloc(AM*24*AF,sizeof(float));if(!r->voices||!r->samples){free(r->voices);free(r->samples);free(r);return;}o->u[4]=(u64)(size_t)r;}
-  ARenderer*r=(ARenderer*)(size_t)o->u[4];aroutes(r,ih,input,size);const AtSlot*at=at_frame();u32 at_active[AT_N]={0};aroute_trace(r,ih,input,size,voices,count);memset(r->samples,0,AM*24*AF*sizeof(float));u32 active=0;
+  ARenderer*r=(ARenderer*)(size_t)o->u[4];aroutes(r,ih,input,size);const AtSlot*at=at_frame();u32 at_active[AT_N]={0};int boss_heard=0,want_boss=at&&discord_wants_audio();aroute_trace(r,ih,input,size,voices,count);memset(r->samples,0,AM*24*AF*sizeof(float));u32 active=0;
   for(u32 i=0;i<count;i++){const u8*vi=voices+i*0x170;u32 id=au32(vi)&(AV-1);AVoice*v=&r->voices[id];u8 in_use=vi[9],play=vi[0xA];
     if(vi[8]){atrace_voice("new",id,v,vi,NULL);aclear(v,1);memset(v,0,sizeof *v);}
     if(!in_use){if(v->nq){atrace_voice("unused",id,v,vi,NULL);aclear(v,1);}v->was_playing=0;}
@@ -690,7 +706,8 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
       if(play==1&&v->was_playing){atrace_voice("stop",id,v,vi,NULL);aclear(v,1);memset(v->filter,0,sizeof v->filter);}
       v->was_playing=play!=1;
       if(play==0&&v->nq&&o->u[3]==0){active++;u32 rate=au32(vi+0xC);float pitch=af32(vi+0x1C),volume=af32(vi+0x20)*adam_crackle_gain(vi);if(!rate||rate>192000)rate=48000;if(!(pitch>0)||pitch>8)pitch=1;
-        double*ate=NULL;if(at){int ty=at_voice_type(at,vi);volume*=g_at_gain[ty];at_active[ty]++;if(g_at_trace>0)ate=&g_at_energy[ty];}   /* [Audio] *_volume per type */
+        double*ate=NULL;if(at){int ty=at_voice_type(at,vi);volume*=g_at_gain[ty];at_active[ty]++;if(g_at_trace>0)ate=&g_at_energy[ty];
+          if(want_boss&&!boss_heard&&af32(vi+0x20)>0.001f)boss_heard=at_voice_boss(vi);}   /* [Audio] *_volume per type; boss music for discord.c */
         double step=(double)rate*pitch/48000.0;u32 mix=au32(vi+0x58);if(mix>=AM)mix=0;u32 nc=r->mix[mix].valid?r->mix[mix].count:2;if(nc>24)nc=24;
         if(!r->logged_voice){r->logged_voice=1;LOG("audio: first voice %u, format %u, %u channels, %u Hz, volume %.3f, mix %u, %u buffers\n",id,vi[0xB],au32(vi+0x18),rate,volume,mix,v->nq);}
         if(!g_lz_ok)alz_init();if(g_lz_lin<0)g_lz_lin=getenv("SWR_AUDIO_LINEAR")!=NULL;
@@ -715,6 +732,7 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
     }
     memcpy(status+i*16,&v->played,8);memcpy(status+i*16+8,&v->consumed,4);
   }
+  if(boss_heard)discord_boss_heard(boss_heard);
   if(at&&g_at_trace>0&&r->ticks%200==0){double db[AT_N];for(int k=0;k<AT_N;k++){db[k]=g_at_energy[k]>0?10*log10(g_at_energy[k]/48000.0):-120;g_at_energy[k]=0;}
     LOG("audio types: playing voices: music %u, fanfare %u, ambience %u, effects %u (at %.0f, %.0f, %.0f, %.0f %%); level of the last second, dB: music %.1f, fanfare %.1f, ambience %.1f, effects %.1f\n",
     at_active[AT_MUSIC],at_active[AT_FANFARE],at_active[AT_AMBIENCE],at_active[AT_OTHER],g_at_gain[AT_MUSIC]*100,g_at_gain[AT_FANFARE]*100,g_at_gain[AT_AMBIENCE]*100,g_at_gain[AT_OTHER]*100,
@@ -731,6 +749,7 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
     if(!progressed)break;}
   aeffects(r,0);
   if(o->u[3]==0){i16 pcm[AF*2];extern int g_opt_volume;float final_volume=(r->mix[0].valid?r->mix[0].volume:1)*(float)g_opt_volume*0.01f;   /* [Audio] volume, live */float peak=0;
+    { extern volatile int g_photo_on; if(g_photo_on) final_volume=0; }   /* photo mode (photo.c): the game's sound is muted */
     {static int checked;static FILE*csv;if(!checked){checked=1;const char*e=getenv("SWR_AUDIO_MIX_CSV");if(e&&*e){csv=fopen(e,"w");if(csv)fprintf(csv,"ns,tick,active,sink_count,input,source,rms,peak\n");}}
       if(csv&&r->ticks%40==0){for(u32 ch=0;ch<r->sink_count;ch++){u32 source=r->sink_inputs[ch];if(source>=24)continue;double sum=0;float peak=0;for(int n=0;n<AF;n++){float value=r->samples[(size_t)source*AF+n]*final_volume;sum+=(double)value*value;if(fabsf(value)>peak)peak=fabsf(value);}fprintf(csv,"%llu,%llu,%u,%u,%u,%u,%.8f,%.8f\n",(unsigned long long)plat_ns(),(unsigned long long)r->ticks,active,r->sink_count,ch,source,sqrt(sum/AF),peak);}fflush(csv);}}
     for(int n=0;n<AF;n++)for(int ch=0;ch<2;ch++){float sample=g_opt_audio_mono?(astereo_sample(r,n,0,final_volume)+astereo_sample(r,n,1,final_volume))*0.5f   /* mono: the same for both */

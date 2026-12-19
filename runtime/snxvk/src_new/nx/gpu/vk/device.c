@@ -687,6 +687,12 @@ static int create_device(void) {
         const char* hf = getenv("SWR_VK_HELPER_FOLLOW");
         g_shader_helper_follow = hf && *hf ? *hf != '0' : !g_shader_maximal_reconvergence;
     }
+    /* SWR (#143): derivatives-only fragment programs structured without maximal reconvergence. SWR_VK_DERIV_LOOP=1
+       (tests): in the flow loop as before */
+    g_shader_deriv_structured = !getenv("SWR_VK_DERIV_LOOP");
+    if (!g_shader_maximal_reconvergence)
+        LOG("vulkan: no maximal reconvergence: fragment programs that need derivatives take %s\n",
+            g_shader_deriv_structured ? "structured flow (#143)" : "the flow loop (SWR_VK_DERIV_LOOP)");
     g_shader_clock_scopes =
         has_shader_clock ? (qclock.shaderSubgroupClock ? 1 : 0) | (qclock.shaderDeviceClock ? 2 : 0) : 0;
     g_vk.has_divisor = g_vk.has_divisor && fdiv.vertexAttributeInstanceRateDivisor;
@@ -707,8 +713,13 @@ static int create_device(void) {
     g_vk.has_shader_draw_parameters = q11.shaderDrawParameters != 0;
     /* Enable mirror clamp and vertex shader Layer output when the device supports them. */
     g_vk.has_mirror_clamp = q12.samplerMirrorClampToEdge;
+    /* SWR: ray-traced AO (dlss.c, ini ray_traced_ao): its extensions and features only when it is on and the GPU has
+       them; buffer device addresses for the acceleration structures */
+    int vk_rtao_probe(VkPhysicalDevice pd);
+    int rtao = vk_rtao_probe(g_vk.phys);
     VkPhysicalDeviceVulkan12Features f12 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                             .pNext = &f11,
+                                            .bufferDeviceAddress = rtao ? VK_TRUE : VK_FALSE,
                                             .samplerMirrorClampToEdge = q12.samplerMirrorClampToEdge,
                                             .timelineSemaphore = VK_TRUE,
                                             .shaderFloat16 = q12.shaderFloat16,
@@ -966,7 +977,8 @@ static int create_device(void) {
                                   .preferredLargeHeapBlockSize = g_vk.alloc_cap < (256ull << 20) ? g_vk.alloc_cap : 0,
                                   .vulkanApiVersion = VK_API_VERSION_1_3,
                                   .pVulkanFunctions = &vf,
-                                  .flags = has_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0};
+                                  .flags = (has_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0) |
+                                           (rtao ? VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT : 0)};
     if (!VK_OK(vmaCreateAllocator(&vai, &g_vk.vma))) return 0;
     vk_dlss_init();
     ck_init(); /* SWR: the GPU markers' ring and buffer */

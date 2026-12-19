@@ -854,7 +854,7 @@ static void aw_write(const char* path, const void* d, size_t n, int append);
 
 /* common epilogue stuff: alpha test for FS, Y flip for VS */
 
-#define TR_VERSION 0x5175u   /* bump when the GLSL output changes, invalidates caches */
+#define TR_VERSION 0x5176u  /* bump when the GLSL output changes, invalidates caches */
 static const char* translated_path(void){ static char p[400]; if(!p[0]) snprintf(p,sizeof p,"%sshader_cache/translated_v5175.bin",path_cwd(SP_CACHE)); return p; }   /* paths.inc */
 #define TRANSLATED_PATH translated_path()
 typedef struct {u32 idx,off,value;} TransDep;
@@ -1389,11 +1389,11 @@ static void state_dirty(void){ g_state_ok=0; g_gs_ok=0; }
 void gpu_gl_state_dirty(void){ state_dirty(); }   /* the in-game menu drew with its own GL state (dread_ui/ov.cpp) */
 /* FPS counter (main.c fps_overlay_rects) onto the window's framebuffer, as scissored clears */
 void gpu_gl_fps_overlay(void){
-  extern int fps_overlay_rects(int,int,int(*)[5],int); int (*r)[5]; int buf[64][5]; r=buf; int w=1,h=1; backend_window_size(&w,&h);
-  int n=fps_overlay_rects(w,h,r,64); if(!n) return;
+  extern int fps_overlay_rects(int,int,int(*)[5],int); int (*r)[5]; int buf[256][5]; r=buf; int w=1,h=1; backend_window_size(&w,&h);
+  int n=fps_overlay_rects(w,h,r,256); if(!n) return;
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0); glEnable(GL_SCISSOR_TEST); glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
   for(int i=0;i<n;i++){ glScissor(r[i][0],h-r[i][1]-r[i][3],r[i][2],r[i][3]);
-    if(r[i][4]) glClearColor(1.0f,0.92f,0.2f,1.0f); else glClearColor(0.0f,0.0f,0.0f,1.0f);
+    { extern void overlay_rgb(int,float*); float c[3]; overlay_rgb(r[i][4],c); glClearColor(c[0],c[1],c[2],1.0f); }   /* FPS counter, speedrun timer */
     glClear(GL_COLOR_BUFFER_BIT); }
   glDisable(GL_SCISSOR_TEST); state_dirty(); }
 
@@ -1510,13 +1510,13 @@ static float sk_text(const char* s, float x, float y, float k, float a, int draw
     x+=g[6]*k; }
   return x; }
 void gpu_gl_skip_prompt(void){
-  extern volatile int g_skip_prompt; extern volatile float g_skip_hold; extern int g_opt_show_fps;
+  extern volatile int g_skip_prompt; extern volatile float g_skip_hold; extern int overlay_lines(void);
   static float alpha; static u64 last; u64 now=plat_ns(); float dt= last? (float)(now-last)/1e9f : 0; last=now; if(dt>0.1f) dt=0.1f;
   float want= g_skip_prompt? 1.0f : 0.0f; alpha+= (want-alpha)*(dt*8.0f>1? 1 : dt*8.0f); if(alpha<0.01f && !want){ alpha=0; return; }
   if(g_sk_state==0) g_sk_state= skip_prompt_load()? 1 : -1;
   if(g_sk_state<0 || g_gles) return;
   int w=1,h=1; backend_window_size(&w,&h); float k=(float)h/1080.0f; if(k<0.5f) k=0.5f;
-  float x=48*k, y=(g_opt_show_fps? 96 : 44)*k, ts=0.95f*k;
+  float x=48*k, y=(44+52*overlay_lines())*k, ts=0.95f*k;
   glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,w,h); glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
   glDisable(GL_STENCIL_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glColorMaski(0,1,1,1,1);
   glEnable(GL_BLEND); glBlendFuncSeparatei(0,GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA); glBlendEquationSeparatei(0,GL_FUNC_ADD,GL_FUNC_ADD);
@@ -1957,7 +1957,8 @@ static struct { GLuint buf[2]; u32 used[2], nrec[2], cur; DmvRec rec[2][DMV_MAX]
 static int dlg_scene_draw(void);
 static void dlg_cam_note(u32* r){
   u32 c=g_dmv.cur;
-  if(g_dmv.camok[c] || !dlg_scene_draw() || !(r[0x4BA] && r[0x4B3]) || ((r[0x820]|r[0x830]|r[0x840])&1)) return;
+  /* also with AO alone (its background fade, ao_pass, needs the view matrix) */
+  if(g_dmv.camok[c] || !(dlg_aa() || dlg_ao()) || !g_dlg.chosen || g_dlg.done || !g_zt || g_zt->gva!=g_dlg.chosen_z || !(r[0x4BA] && r[0x4B3]) || ((r[0x820]|r[0x830]|r[0x840])&1)) return;
   u64 ca=g_cb.cb[0][3]; u32 sz=g_cb.cbsize[0][3]; float m[32];
   if(!ca || sz<128) return;
   gmem_read(ca,m,128);
@@ -2409,6 +2410,7 @@ static const char* AO_DEN_CS="#version 430 core\nlayout(local_size_x=8,local_siz
   "  imageStore(oF,p,vec4(u_last>0? clamp(sum/sw*1.5,0.0,1.0) : sum/sw)); }\n";
 static const char* AO_APPLY_FS="#version 430 core\nlayout(binding=0) uniform sampler2D aoF; layout(binding=1) uniform sampler2D vzT; uniform vec4 u_a; out vec4 o;\n"
   "uniform int u_lv;\n"
+  "uniform vec4 u_pl; uniform vec4 u_pp;   /* background fade (ao_plane): the plane in view space; P00 P11, fade start, end */\n"
   "void main(){ ivec2 f=ivec2(gl_FragCoord.xy); float a;\n"
   "  if(u_lv==0) a=texelFetch(aoF,f,0).r;\n"
   /* half resolution: the 2x2 nearest AO texels, bilinear weights times depth similarity to this pixel (each texel was
@@ -2419,6 +2421,8 @@ static const char* AO_APPLY_FS="#version 430 core\nlayout(binding=0) uniform sam
   "      float bw=(d.x==1? fr.x : 1.0-fr.x)*(d.y==1? fr.y : 1.0-fr.y), dz=abs(zq-zc)/max(min(zc,zq),1.0);\n"
   "      float w=bw*exp(-dz*40.0); s+=aq*w; ws+=w; if(bw>0.0 && dz<bd){ bd=dz; ba=aq; } }\n"
   "    a= ws>1e-4? s/ws : ba; }\n"
+  "  if(u_pp.w>u_pp.z){ float d=texelFetch(vzT,f,0).r; vec2 sp=(vec2(f)+0.5)/vec2(textureSize(vzT,0));\n"
+  "    vec3 v=vec3((2.0*sp.x-1.0)*d/u_pp.x,(1.0-2.0*sp.y)*d/u_pp.y,-d); a=mix(1.0,a,1.0-smoothstep(u_pp.z,u_pp.w,dot(u_pl.xyz,v)+u_pl.w)); }\n"
   "  o=vec4(vec3(mix(1.0,a,u_a.x)),1.0); }\n";
 static struct { GLuint pre, mainp, den, app, vao, fbo, vz, ao, ed, fin, mid; u32 w, h, n, lv; GLint pre_dep, main_vp, main_ndc, main_p, den_vp, app_a, main_lv, den_lv, app_lv, main_nrm, den_last; } g_ao;
 /* the G-buffer's normal target: Dread's G-buffer draws write 5 targets, rt2 the normals (RGBA8, n*0.5+0.5, unit length,
@@ -2432,6 +2436,24 @@ static void ao_tex(GLuint* t, GLenum f, u32 w, u32 h, int levels){
   glGenTextures(1,t); glBindTexture(GL_TEXTURE_2D,*t); glTexStorage2D(GL_TEXTURE_2D,levels,f,(GLsizei)w,(GLsizei)h);
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,levels>1? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE); }
+/* AO's background fade: Dread lights its deep background flatly (hazy walls, a statue, machinery thousands of units
+   behind the play area), and AO there drew dark outlines around carvings the art leaves flat. AO fades out from 1500 to
+   3000 game units behind the gameplay plane (world z=0, the side away from the camera; from the game's view matrix);
+   near geometry keeps it. MEASURED (Native Vulkan grabs, statue room / Corpius / save station / lab): the outlines go,
+   AO on Samus, bosses and nearby machinery stays. SWR_AO_NO_FADE=1 = old; SWR_AO_PLANE=axis,value,start,end (tests) */
+static int ao_plane(float pl[4], float pp[4]){
+  static int cfg, axis=2; static float val=0.f, f0=1500.f, f1=3000.f;
+  if(!cfg){ cfg=1; const char* e=getenv("SWR_AO_PLANE");
+    if(getenv("SWR_AO_NO_FADE")) f1=f0=0;
+    else if(e && (sscanf(e,"%d,%f,%f,%f",&axis,&val,&f0,&f1)!=4 || axis<0 || axis>2 || !(f1>f0))) f1=f0=0; }
+  u32 c=g_dmv.cur; float iv[16];
+  pp[0]=g_proj.p00; pp[1]=g_proj.p11; pp[2]=pp[3]=0; pl[0]=pl[1]=pl[2]=pl[3]=0;
+  if(!(f1>f0) || !g_dmv.camok[c] || !inv4(g_dmv.cam[c]+16,iv)) return 0;
+  const float* r=iv+axis*4; float sg= r[3]>val? -1.f : 1.f;   /* r[3]: the camera's position on that axis */
+  for(int i=0;i<3;i++) pl[i]=sg*r[i];
+  pl[3]=sg*(r[3]-val); pp[2]=f0; pp[3]=f1;
+  static int said; if(!said){ said=1; LOG("ao: background fade behind world %c=%g, %g..%g units\n","xyz"[axis],val,f0,f1); }
+  return 1; }
 static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
   if(!g_proj.ok){ static int said; if(!said){ said=1; LOG("ao: no camera projection found yet: AO waits\n"); } return 0; }
   if(z->target!=GL_TEXTURE_2D) return 0;
@@ -2506,6 +2528,7 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
   { static int dbg=-1; if(dbg<0) dbg=getenv("SWR_AO_DEBUG")!=NULL;   /* test: the AO term alone in place of the scene */
     if(!dbg){ glEnablei(GL_BLEND,0); glBlendEquationSeparatei(0,GL_FUNC_ADD,GL_FUNC_ADD); glBlendFuncSeparatei(0,GL_ZERO,GL_SRC_COLOR,GL_ZERO,GL_ONE); } else glDisablei(GL_BLEND,0); }
   glUseProgram(g_ao.app); { float a[4]={(float)g_opt_ao/100.f,0,(float)w,(float)h}; glUniform4fv(g_ao.app_a,1,a); } glUniform1i(g_ao.app_lv,(GLint)lv);
+  { float pl[4], pp[4]; ao_plane(pl,pp); glUniform4fv(glGetUniformLocation(g_ao.app,"u_pl"),1,pl); glUniform4fv(glGetUniformLocation(g_ao.app,"u_pp"),1,pp); }
   glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,g_ao.fin); glActiveTexture(GL_TEXTURE0+1); glBindTexture(GL_TEXTURE_2D,g_ao.vz);
   glActiveTexture(GL_TEXTURE0); glBindVertexArray(g_ao.vao);
   glDrawArrays(GL_TRIANGLES,0,3);
@@ -2517,6 +2540,17 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
       if(px){ glBindTexture(GL_TEXTURE_2D,g_ao.fin); glPixelStorei(GL_PACK_ALIGNMENT,1); glGetTexImage(GL_TEXTURE_2D,0,GL_RED,GL_UNSIGNED_BYTE,px); mb_reset();
         char fn[600]; snprintf(fn,sizeof fn,"%s%d.pgm",pre,g_frames); FILE* f=fopen(fn,"wb");
         if(f){ fprintf(f,"P5\n%u %u\n255\n",aw,ah); fwrite(px,1,(size_t)aw*ah,f); fclose(f); } free(px); } } }
+  { /* test: SWR_AO_DUMP_Z=F:prefix writes the view distance (R32F, rows as GL stores them) as prefix<F>.f32 and the camera
+       (bank 3: projection then view, 32 floats) as prefix<F>.txt */
+    static int cfg, fz=-1; static char pre[512]; extern int g_frames;
+    if(!cfg){ cfg=1; const char* e=getenv("SWR_AO_DUMP_Z"); const char* c= e? strchr(e,':') : NULL; if(c && sscanf(e,"%d",&fz)==1) snprintf(pre,sizeof pre,"%s",c+1); }
+    if(g_frames==fz){ float* px=malloc((size_t)w*h*4);
+      if(px){ glBindTexture(GL_TEXTURE_2D,g_ao.vz); glPixelStorei(GL_PACK_ALIGNMENT,4); glGetTexImage(GL_TEXTURE_2D,0,GL_RED,GL_FLOAT,px); mb_reset();
+        char fn[600]; snprintf(fn,sizeof fn,"%s%d.f32",pre,g_frames); FILE* f=fopen(fn,"wb"); if(f){ fwrite(px,4,(size_t)w*h,f); fclose(f); }
+        snprintf(fn,sizeof fn,"%s%d.txt",pre,g_frames); f=fopen(fn,"w");
+        if(f){ u32 c=g_dmv.cur; fprintf(f,"%u %u %d\n",w,h,g_dmv.camok[c]); for(int i=0;i<32;i++) fprintf(f,"%.9g%c",g_dmv.cam[c][i],i%4==3? '\n' : ' ');
+          fprintf(f,"proj %.9g %.9g %.9g %.9g\n",g_proj.p00,g_proj.p11,g_proj.a,g_proj.b); fclose(f); }
+        free(px); } } }
   state_dirty(); g_fb_sig_ok=0; g_clip_mode=-1; g_pipe_on=0; mb_reset();
   return 1; }
 
@@ -4511,6 +4545,8 @@ void gpu_gl_present_cpu(const u32* px, int w, int h, int stride){
 void gpu_gl_present_buffer(u64 cpu_addr, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt){
   Work k; memset(&k,0,sizeof k); k.kind=WK_PRESENT_ADDR; k.addr=cpu_addr; k.w=(int)w; k.h=(int)h; k.fmt=fmt|(layout<<8)|(bhl<<12); k.n=pitch; q_push(&k); }
 
+/* the resolution scale the renderer runs at now (photo.c: bigger screenshots wait for it) */
+float gpu_render_scale(void){ extern int g_snxvk_on; extern float snxvk_render_scale(void); return g_snxvk_on? snxvk_render_scale() : g_scale; }
 u64 gpu_gl_screenshot(const char* path){
   { extern int g_snxvk_on; extern u64 snxvk_screenshot(const char*); if(g_snxvk_on) return snxvk_screenshot(path); }   /* renderer=vulkan_native */
   if(!g_gl) return 0;

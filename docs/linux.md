@@ -7,8 +7,12 @@ Download `Metroid_Dread-x86_64.AppImage` from the
 (right-click > Properties > Allow executing, or `chmod +x`) and run it. It has everything it needs inside: the
 program, the recompiler, a compiler (Clang, with GCC as a fallback) and Python. No game files are inside.
 
-- The game is installed in `~/.local/share/MetroidDreadRecomp` (or `METROID_DREAD_HOME`).
-- Needs glibc 2.38 or newer (SteamOS 3.5+), an OpenGL 4.3 driver, and SDL2 for controllers.
+- The game is installed in `~/.local/share/MetroidDreadRecomp`. To put it on another drive, choose the folder under
+  **Install folder** in first-time setup, or use **Folders > MOVE** on the Play screen later: saves, settings and mods
+  go with it, and the AppImage starts the game from there (the folder is remembered in
+  `~/.config/MetroidDreadRecomp/game-folder`). The drive must let programs run from it (ext4, btrfs, NTFS or exFAT, not
+  mounted `noexec`; not FAT32). `METROID_DREAD_HOME` still overrides it.
+- Needs glibc 2.38 or newer (SteamOS 3.5+), and an OpenGL 4.3 driver. The AppImage brings SDL3 (controllers, sound).
 - Native Vulkan needs Linux 6.7 or later; OpenGL is used otherwise.
 - The AppImage updates itself from the Play screen.
 - **Steam Deck:** set it up in Desktop Mode, then **Add to Steam** on the Play screen to play from Game Mode.
@@ -21,7 +25,7 @@ Native Linux (X11, or Wayland through XWayland), built from this repository with
 own Metroid Dread 2.1.0 extracted to an ExeFS and a RomFS folder, as for Windows.
 
 ```
-bash linux/install_deps.sh                    # gcc, X11/OpenGL headers, static libvpx, SDL2 (asks for sudo)
+bash linux/install_deps.sh                    # gcc, X11/OpenGL headers, static libvpx, SDL3 (asks for sudo)
 bash linux/setup_and_build_runtime.sh         # bin/runtime_linux_x11, with the in-game menu
 bash linux/setup_game.sh GAME_FOLDER [UPDATE_FOLDER]   # checks the files, compiles games/Metroid Dread_code.so
 bash linux/run.sh                             # play; settings in games/Metroid Dread.ini, log in games/Metroid Dread.log

@@ -2,6 +2,29 @@
  "format": 2,
  "randovania_compatibility": 1,
  "files": {
+  "code_000.c": {
+   "pristine": "7cbaff5c7b54f63a721f5618b23295bca49e065ee6ce9d38b5abbfe1d0025b37",
+   "result": "56c8827d4fd8989400553f609ae4fd44956e19d27f6e4b6ad23370cc0db1cf70",
+   "hunks": [
+    [
+     3892,
+     3892,
+     [
+      "/* SWR speedrun (runtime speedrun.c): F_8005790(name, format, ...) runs a Lua function of the game's scripts by name, e.g.",
+      "   \"CurrentScenario.OnBossDeath\". While the speedrun timer is on the runtime sets swr_script_cb, which gets each call's",
+      "   name, format and argument registers x2..x4 first; the call itself is unchanged. NULL (the default) = nothing extra */",
+      "SWR_EXPORT void (*volatile swr_script_cb)(const u8*, u64, u64, const u64*);"
+     ]
+    ],
+    [
+     3896,
+     3896,
+     [
+      " if(UNLIKELY(swr_script_cb!=0)) swr_script_cb(M,c->x[0],c->x[1],&c->x[2]);   /* SWR speedrun: the script call, for the timer's splits */"
+     ]
+    ]
+   ]
+  },
   "code_006.c": {
    "pristine": "8e58e3ecb5aa0d2005a7a918f1d0eef25ced955f820d2d837abf8f7cc7b3ab60",
    "result": "e6233bf1383307d7ef2ae02c95cb6c725666fb1d838f9a9e04d252b6f2978177",
@@ -228,7 +251,7 @@
   },
   "code_014.c": {
    "pristine": "c2460052f58de568e42e0965163d19bd4dd6652aabd1d4eac7c291628ee51842",
-   "result": "605747459090e1b2f6521bbe4cad0b39b18828471206e655fa953d9ed2637a93",
+   "result": "1a2d7d327f24b53811b812b857d79825e524deb9d8e4c90801dda38b19ea13c8",
    "hunks": [
     [
      18147,
@@ -247,11 +270,14 @@
       "static int swr_hpcull_on(void){ static int v=-1; if(v<0){ char b[8];",
       "  v= !(GetEnvironmentVariableA(\"SWR_NO_HORPLUS\",b,sizeof b)>0 && b[0]=='1') && !(GetEnvironmentVariableA(\"SWR_NO_HORPLUS_CULL\",b,sizeof b)>0 && b[0]=='1'); }",
       "  return v; }",
+      "extern volatile f32 swr_photo_fov;   /* code_017.c: photo mode's horizontal field of view in degrees, 0 = the game's */",
       "static void swr_hpcull(u8* const M, u64 cam){",
-      "  if(!swr_hpcull_on()) return;",
-      "  f32 asp=RDF32(cam+148), hfov=RDF32(cam+128);",
-      "  if(!(asp>16.0f/9.0f+0.001f) || !(asp<10.0f) || !(hfov>1.0f) || !(hfov<170.0f)) return;",
-      "  double t=tan((double)hfov*0.5*3.14159265358979323846/180.0)*(double)asp*(9.0/16.0)*1.04;   /* 4% cushion */",
+      "  f32 asp=RDF32(cam+148), hfov=RDF32(cam+128), pf=swr_photo_fov;",
+      "  /* photo mode with a wider field of view than the game's: the culling data follows it too (any aspect) */",
+      "  int wide= swr_hpcull_on() && asp>16.0f/9.0f+0.001f, ph= pf>hfov;",
+      "  if((!wide && !ph) || !(asp<10.0f) || !(hfov>1.0f) || !(hfov<170.0f)) return;",
+      "  if(ph) hfov= pf<170.0f? pf : 170.0f;",
+      "  double t=tan((double)hfov*0.5*3.14159265358979323846/180.0)*(wide? (double)asp*(9.0/16.0) : 1.0)*1.04;   /* 4% cushion */",
       "  double he=atan(t);",
       "  f32 a=(f32)he+0.0174532924f;   /* the game's +1 degree */",
       "  if(!(a<1.5533f)) a=1.5533f;    /* < 89 degrees */",
@@ -383,7 +409,7 @@
   },
   "code_017.c": {
    "pristine": "edff8041521b19ebad7c077414343c68aa513e72abf1f1bf65f73746e895270c",
-   "result": "f0a6b12000394e51792e82ae12e6445a2c84684862cc147fb8a2d72fa59349de",
+   "result": "f43dfc01c6f08c06210f6a25f3fe1e459ca6756f3bb5b275ebc6f6b3bf37a8fa",
    "hunks": [
     [
      30139,
@@ -404,7 +430,11 @@
       "   Z-57 spawn check in F_821E588, the game plays as at 16:9 and the extra rows only show more. Bit-by-bit MEASURED:",
       "   each of the calls returning to 8769E90 / 876A788 / 8A263D0 alone stopped the jump, render-side calls change the picture */",
       "static int swr_cam_logic(u64 ra){ switch(ra){ case 0x87691A4: case 0x8769E90: case 0x876A5A8: case 0x876A788: case 0x879D5AC:",
-      "  case 0x8A263D0: case 0x8E99F34: case 0x90EA48C: case 0x90EA5A4: return 1; } return 0; }"
+      "  case 0x8A263D0: case 0x8E99F34: case 0x90EA48C: case 0x90EA5A4: return 1; } return 0; }",
+      "/* SWR photo mode FOV: the runtime (photo.c) sets swr_photo_fov, a horizontal field of view in degrees, while photo mode",
+      "   is on (D-pad up / down); 0 = the game's own. Only the renderer's calls take it (not swr_cam_logic's), so the game camera",
+      "   keeps its room limits. swr_game_hfov: the game's own value at the last renderer call, where photo mode starts from */",
+      "SWR_EXPORT volatile f32 swr_photo_fov; SWR_EXPORT volatile f32 swr_game_hfov;"
      ]
     ],
     [
@@ -412,7 +442,8 @@
      30155,
      [
       " if(swr_horplus() && c->v[8].f[0]>16.0f/9.0f) c->v[8].f[0]=16.0f/9.0f;   /* SWR Hor+: the aspect capped at 16:9 */",
-      " if(c->v[8].f[0]<16.0f/9.0f && swr_cam_logic(c->x[30])) c->v[8].f[0]=16.0f/9.0f;   /* SWR 16:10 camera (#83): game camera logic sees 16:9 */"
+      " if(c->v[8].f[0]<16.0f/9.0f && swr_cam_logic(c->x[30])) c->v[8].f[0]=16.0f/9.0f;   /* SWR 16:10 camera (#83): game camera logic sees 16:9 */",
+      " if(!swr_cam_logic(c->x[30])){ swr_game_hfov=(f32)c->v[0].df[0]; if(swr_photo_fov>0.0f) c->v[0].df[0]=(f64)swr_photo_fov; }   /* SWR photo mode FOV (d0 = hfov degrees) */"
      ]
     ],
     [

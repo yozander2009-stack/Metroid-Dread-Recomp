@@ -23,26 +23,30 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <wchar.h>
+#include <stdbool.h>
 #include "rt.h"
 
-typedef struct HidInfo {   /* SDL_hid_device_info (SDL 2.0.18+) */
+typedef struct HidInfo {   /* SDL_hid_device_info (SDL3) */
     char* path; unsigned short vendor_id, product_id; wchar_t* serial_number; unsigned short release_number;
     wchar_t* manufacturer_string; wchar_t* product_string; unsigned short usage_page, usage;
-    int interface_number, interface_class, interface_subclass, interface_protocol; struct HidInfo* next;
+    int interface_number, interface_class, interface_subclass, interface_protocol;
+    int bus_type;   /* SDL_hid_bus_type: 1 USB, 2 Bluetooth */
+    struct HidInfo* next;
 } HidInfo;
 static HidInfo* (*hdr_enum)(unsigned short, unsigned short);
 static void (*hdr_free)(HidInfo*);
-static void* (*hdr_open)(const char*, int);
+static void* (*hdr_open)(const char*);
 static int (*hdr_write)(void*, const unsigned char*, size_t);
 static int (*hdr_feature)(void*, const unsigned char*, size_t);
 static void (*hdr_close)(void*);
-typedef struct { int freq; u16 format; u8 channels, silence; u16 samples, padding; u32 size;
-                 void (*callback)(void*, u8*, int); void* userdata; } SdlSpec;   /* SDL_AudioSpec */
-static int (*sa_init)(u32);
-static int (*sa_count)(int);
-static const char* (*sa_name)(int, int);
-static u32 (*sa_open)(const char*, int, const SdlSpec*, SdlSpec*, int);
-static void (*sa_pause)(u32, int);
+typedef struct { int format, channels, freq; } SdlSpec;   /* SDL_AudioSpec (SDL3) */
+static bool (*sa_init)(u32);
+static u32* (*sa_list)(int*);
+static const char* (*sa_name)(u32);
+static void* (*sa_open)(u32, const SdlSpec*, void (*)(void*, void*, int, int), void*);
+static bool (*sa_resume)(void*);
+static bool (*sa_put)(void*, const void*, int);
+static void (*sa_free)(void*);
 
 int g_opt_hd_rumble = 1;   /* ini [Input] hd_rumble */
 int g_opt_deck_pads = 0;   /* ini [Input] deck_trackpad_rumble: Steam Deck trackpads on top of the grip motors */
@@ -231,32 +235,36 @@ static int ds_bt_tick(Dev* d, u64 now) {
     d->next_ns += 10666667ull; g_sent++;
     return hdr_write(d->h, r, sizeof r) >= 0;
 }
-static void ds_usb_cb(void* u, u8* stream, int len) {
-    (void)u; static const int ch[2] = {2, 3};
-    float* o = (float*)stream; int frames = len / 16;
-    for (int i = 0; i < frames * 4; i++) o[i] = 0;   /* channels 1-2: the speaker / headphones, silent */
-    dsp_fill(&g_ds_usb_dsp, g_ds_tgt, o, frames, 4, ch);
+static void ds_usb_cb(void* u, void* stream, int need, int total) {   /* SDL_AudioStreamCallback: SDL wants `need` more bytes */
+    (void)u; (void)total; static const int ch[2] = {2, 3}; static float o[256 * 4];
+    while (need > 0) {
+        int frames = need / 16; if (frames > 256) frames = 256; if (frames < 1) frames = 1;
+        for (int i = 0; i < frames * 4; i++) o[i] = 0;   /* channels 1-2: the speaker / headphones, silent */
+        dsp_fill(&g_ds_usb_dsp, g_ds_tgt, o, frames, 4, ch);
+        sa_put(stream, o, frames * 16); need -= frames * 16;
+    }
 }
-static u32 g_ds_audio;
+static void* g_ds_audio;
 static int ds_usb_open(void) {   /* the controller's own audio device: 4 channels, voice coils on 3 and 4 */
     static int tried; if (g_ds_audio) return 1; if (tried) return 0; tried = 1;
-    *(void**)&sa_init = g_sym("SDL_InitSubSystem"); *(void**)&sa_count = g_sym("SDL_GetNumAudioDevices");
-    *(void**)&sa_name = g_sym("SDL_GetAudioDeviceName"); *(void**)&sa_open = g_sym("SDL_OpenAudioDevice");
-    *(void**)&sa_pause = g_sym("SDL_PauseAudioDevice");
-    if (!sa_init || !sa_count || !sa_name || !sa_open || !sa_pause || sa_init(0x10) != 0) return 0;
-    int n = sa_count(0);
-    for (int i = 0; i < n; i++) {
-        const char* nm = sa_name(i, 0);
+    *(void**)&sa_init = g_sym("SDL_InitSubSystem"); *(void**)&sa_list = g_sym("SDL_GetAudioPlaybackDevices");
+    *(void**)&sa_name = g_sym("SDL_GetAudioDeviceName"); *(void**)&sa_open = g_sym("SDL_OpenAudioDeviceStream");
+    *(void**)&sa_resume = g_sym("SDL_ResumeAudioStreamDevice"); *(void**)&sa_put = g_sym("SDL_PutAudioStreamData");
+    *(void**)&sa_free = g_sym("SDL_free");
+    if (!sa_init || !sa_list || !sa_name || !sa_open || !sa_resume || !sa_put || !sa_free || !sa_init(0x10)) return 0;
+    int n = 0; u32* ids = sa_list(&n);
+    for (int i = 0; ids && i < n; i++) {
+        const char* nm = sa_name(ids[i]);
         if (!nm || (!strstr(nm, "DualSense") && !strstr(nm, "Wireless Controller"))) continue;
-        SdlSpec want, have; memset(&want, 0, sizeof want);
-        want.freq = DS_RATE; want.format = 0x8120; want.channels = 4; want.samples = 256; want.callback = ds_usb_cb;   /* AUDIO_F32 */
+        SdlSpec want = {0x8120, 4, DS_RATE};   /* SDL_AUDIO_F32 */
         dsp_init(&g_ds_usb_dsp);
-        u32 id = sa_open(nm, 0, &want, &have, 0);
-        if (!id) continue;
-        sa_pause(id, 0); g_ds_audio = id;
+        void* st = sa_open(ids[i], &want, ds_usb_cb, NULL);
+        if (!st) continue;
+        sa_resume(st); g_ds_audio = st;
         LOG("input: DualSense haptics through its audio device \"%s\"\n", nm);
-        return 1;
+        sa_free(ids); return 1;
     }
+    if (ids) sa_free(ids);
     LOG("input: a DualSense is connected by USB, but its audio device was not found: plain rumble\n");
     return 0;
 }
@@ -288,6 +296,7 @@ static int deck_tick(Dev* d, const Side cur[2], u64 now) {
 
 /* ------------------------------------------------------------------ devices and the thread */
 static int path_bt(const HidInfo* i) {
+    if (i->bus_type == 2) return 1;   /* SDL_HID_API_BUS_BLUETOOTH */
 #ifdef _WIN32
     return i->path && (strstr(i->path, "00001124-0000-1000-8000-00805f9b34fb") || strstr(i->path, "00001124-0000-1000-8000-00805F9B34FB"));
 #else
@@ -312,7 +321,7 @@ static void scan(void) {
         else if (v == 0x28DE && p == 0x1205 && i->interface_number == 2 && hdr_feature && g_opt_deck_pads) kind = K_DECK;  /* Steam Deck */
         if (kind < 0 || !i->path || known(i->path)) continue;
         if (kind == K_DS_USB && !ds_usb_open()) continue;
-        void* h = kind == K_DS_USB ? NULL : hdr_open(i->path, 0);
+        void* h = kind == K_DS_USB ? NULL : hdr_open(i->path);
         if (kind != K_DS_USB && !h) continue;
         Dev* d = &g_dev[g_ndev++]; memset(d, 0, sizeof *d);
         d->h = h; d->kind = kind; d->pid = p; d->bt = kind == K_DS_BT || (kind == K_SWITCH && path_bt(i)); d->path = strdup(i->path);
@@ -352,7 +361,7 @@ static void hd_thread(void* a) {
     }
 }
 
-/* the backend's SDL symbol lookup (SDL 2.0.18+ for SDL_hid_*); starts the thread once */
+/* the backend's SDL3 symbol lookup (sdl3_sym); starts the thread once */
 int hd_rumble_open(void* (*sym)(const char*)) {
     if (g_started) return g_cover != 0;
     g_started = 1;
@@ -362,7 +371,7 @@ int hd_rumble_open(void* (*sym)(const char*)) {
     *(void**)&hdr_enum = sym("SDL_hid_enumerate"); *(void**)&hdr_free = sym("SDL_hid_free_enumeration");
     *(void**)&hdr_open = sym("SDL_hid_open_path"); *(void**)&hdr_write = sym("SDL_hid_write"); *(void**)&hdr_close = sym("SDL_hid_close");
     *(void**)&hdr_feature = sym("SDL_hid_send_feature_report");
-    if (!hdr_enum || !hdr_free || !hdr_open || !hdr_write || !hdr_close) return 0;   /* SDL older than 2.0.18 */
+    if (!hdr_enum || !hdr_free || !hdr_open || !hdr_write || !hdr_close) return 0;
     plat_thread(hd_thread, NULL, 256 * 1024);
     return 0;
 }

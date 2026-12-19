@@ -24,13 +24,15 @@
 | Dear ImGui | launcher and in-game menu | MIT |
 | Intel XeGTAO | ambient occlusion, ported to GLSL | MIT |
 | Ryujinx | reverb port (audio) | MIT |
-| SDL2 | controllers, Linux audio | zlib |
+| SDL3 | controllers, Linux audio | zlib |
+| libusb | Switch 2 controllers over USB (through SDL3) | LGPL-2.1 (source shipped beside it) |
 | zlib | game-data decompression | zlib |
 | libvpx | VP9 video | BSD |
 | OpenH264 | H.264 video | BSD |
 | Clang / LLVM (llvm-mingw on Windows) | bundled compiler | Apache-2.0 with LLVM exception |
 | GCC, binutils, MinGW-w64 | fallback compiler | GPL / LGPL with runtime exception |
 | Python | runs setup | PSF |
+| [dread-decomp](https://github.com/var-flotsam/dread-decomp) by var-flotsam | game-function names, addresses and sizes for log and profile tools (`work-profiler/decomp_names.py`; no decompiled code) | MIT |
 
 The Ryujinx and yuzu projects' public documentation of the Switch audio renderer and services was used as reference.
 

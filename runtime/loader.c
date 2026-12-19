@@ -145,6 +145,7 @@ void loader_enable_randovania(void){
     fatal("Randovania: the version sentinel does not match the verified 2.1.0 executable.");
   memcpy(GP(main->base+off),sentinel,sizeof sentinel);
   *enabled=1;
+  { extern void rdv_remote_enable(void); rdv_remote_enable(); }   /* Randovania's game connection (rdv_remote.c) */
   LOG("Randovania: enabled 2.1.0 compatibility (Corpius, Aeion, controller input, door capacity, version sentinel)\n");
 }
 

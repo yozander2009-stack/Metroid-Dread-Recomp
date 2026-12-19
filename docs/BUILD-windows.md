@@ -47,8 +47,9 @@ set SWR_RELEASE=1 && python\python.exe switchrecomp.py --build-runtime --cc gcc
 python\python.exe dread\make_release.py release <empty folder> --version X.Y.Z --exe bin\runtime_win64_win32.exe
 ```
 
-The release step also needs `redist\zlib1.dll` (zlib 1.3.1, x64) and `redist\SDL2.dll` (SDL 2.x x64 release), the two
-DLLs the game ships beside it. They are not in this repository.
+The release step also needs `redist\zlib1.dll` (zlib 1.3.1, x64), `redist\SDL3.dll` and `redist\libusb-1.0.dll` (the
+DLLs the game ships beside it) and `redist\libusb-1.0.30.tar.bz2` (libusb's source, shipped for its LGPL). They are not
+in this repository: `runtime/sdl3/README.txt` has the downloads, hashes and the SDL3 build (with libusb).
 
 A release must attach `update.txt`, `update-<version>.zip` and `clang-<version>.zip` (made by `make_release.py`) along
 with the zip, or installed copies won't see the update.
