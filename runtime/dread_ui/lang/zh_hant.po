@@ -16,7 +16,7 @@ msgstr "繁體中文"
 msgid "Confirm"
 msgstr "確認"
 
-#: ui.cpp:227 fe.cpp:1778
+#: ui.cpp:227 fe.cpp:1780
 msgid "Back"
 msgstr "返回"
 
@@ -136,7 +136,7 @@ msgstr "TV 模式（主機）"
 msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
 msgstr "TV 模式：遊戲以 1600×900 算繪。手提模式：1280×720。"
 
-#: ui.cpp:906 fe.cpp:1245 ov.cpp:655
+#: ui.cpp:906 fe.cpp:1245 ov.cpp:663
 msgid "Fullscreen"
 msgstr "全螢幕"
 
@@ -204,7 +204,7 @@ msgstr "算繪器"
 msgid "Vulkan output"
 msgstr "Vulkan 輸出"
 
-#: ui.cpp:931 fe.cpp:698 fe.cpp:2147
+#: ui.cpp:931 fe.cpp:698 fe.cpp:2149
 msgid "Native Vulkan"
 msgstr "原生 Vulkan"
 
@@ -936,7 +936,7 @@ msgstr "遊戲直接從你最後儲存的檔案開始，不經過標題畫面和
 msgid "fan translation"
 msgstr "粉絲翻譯"
 
-#: fe.cpp:73 fe.cpp:1672
+#: fe.cpp:73 fe.cpp:1674
 msgid "SETUP"
 msgstr "安裝"
 
@@ -972,11 +972,11 @@ msgstr "模組"
 msgid "CHEATS"
 msgstr "金手指"
 
-#: fe.cpp:73 fe.cpp:1632
+#: fe.cpp:73 fe.cpp:1634
 msgid "ADVANCED"
 msgstr "進階"
 
-#: fe.cpp:73 fe.cpp:1676
+#: fe.cpp:73 fe.cpp:1678
 msgid "CREDITS"
 msgstr "製作人員"
 
@@ -1380,7 +1380,7 @@ msgstr "變更  ▸"
 msgid "BEST SETTINGS FOR THIS PC"
 msgstr "適合這台電腦的最佳設定"
 
-#: fe.cpp:717 fe.cpp:1636
+#: fe.cpp:717 fe.cpp:1638
 msgid "Detected"
 msgstr "偵測到"
 
@@ -1444,7 +1444,7 @@ msgstr "開啟存檔資料夾"
 msgid "Add Metroid Dread to Steam as a non-Steam game"
 msgstr "將《密特羅德 生存恐懼》以非 Steam 遊戲加入 Steam"
 
-#: fe.cpp:730 fe.cpp:955 fe.cpp:1590
+#: fe.cpp:730 fe.cpp:955 fe.cpp:1592
 msgid "ADD"
 msgstr "加入"
 
@@ -1568,7 +1568,7 @@ msgstr "加入下載的 .zip"
 msgid "Choose the translation (.zip)"
 msgstr "選擇翻譯（.zip）"
 
-#: fe.cpp:788 fe.cpp:1554 fe.cpp:1592
+#: fe.cpp:788 fe.cpp:1554 fe.cpp:1594
 msgid "Zip archive"
 msgstr "Zip 壓縮檔"
 
@@ -1692,11 +1692,11 @@ msgstr "該資料夾中沒有金手指 .txt 檔案"
 msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
 msgstr "內建金手指是專為此 PC 版製作的。適用於 2.1.0 版的 Atmosphere 金手指檔案（.txt）在修改數值（能量、導彈、道具）時有效；修改遊戲程式碼的金手指在這裡沒有效果，除非該修補屬於內建金手指之一。變更會在遊戲啟動時生效，遊玩時可在遊戲內選單（F1）中切換。"
 
-#: fe.cpp:939 ov.cpp:644
+#: fe.cpp:939 ov.cpp:652
 msgid "DAMAGE"
 msgstr "傷害"
 
-#: fe.cpp:940 ov.cpp:647
+#: fe.cpp:940 ov.cpp:655
 msgid "BUILT-IN"
 msgstr "內建"
 
@@ -1712,7 +1712,7 @@ msgstr "金手指檔案"
 msgid "None yet: add a file or folder below."
 msgstr "還沒有：請在下方加入檔案或資料夾。"
 
-#: fe.cpp:950 ov.cpp:649
+#: fe.cpp:950 ov.cpp:657
 msgid "PATCHES GAME CODE: NO EFFECT"
 msgstr "修改遊戲程式碼：無效"
 
@@ -1776,11 +1776,11 @@ msgstr "開啟金手指資料夾"
 msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
 msgstr "金手指檔案使用 Atmosphere 的格式：一行 [名稱]，後接其代碼。以其他版本的組建 ID 命名的檔案會被略過（此版本為 %s）。加入資料夾時會搜尋其中的 .txt 檔案，包括 Atmosphere 和 Yuzu 的金手指資料夾。"
 
-#: fe.cpp:970 ov.cpp:630
+#: fe.cpp:970 ov.cpp:638
 msgid "SOUND"
 msgstr "聲音"
 
-#: fe.cpp:971 ov.cpp:631
+#: fe.cpp:971 ov.cpp:639
 msgid "MIX"
 msgstr "混音"
 
@@ -1896,7 +1896,7 @@ msgstr "選項"
 msgid "Create"
 msgstr "建立"
 
-#: fe.cpp:1012 fe.cpp:1814 fe.cpp:2212
+#: fe.cpp:1012 fe.cpp:1816 fe.cpp:2214
 msgid "Not changed"
 msgstr "未變更"
 
@@ -1928,7 +1928,7 @@ msgstr "滑鼠按鍵 4（上一頁）"
 msgid "Mouse button 5 (forward)"
 msgstr "滑鼠按鍵 5（下一頁）"
 
-#: fe.cpp:1047 fe.cpp:1792 fe.cpp:1875
+#: fe.cpp:1047 fe.cpp:1794 fe.cpp:1877
 msgid "Space"
 msgstr "空白鍵"
 
@@ -1956,7 +1956,7 @@ msgstr "上方向鍵"
 msgid "Down arrow"
 msgstr "下方向鍵"
 
-#: fe.cpp:1049 fe.cpp:1792 fe.cpp:1875
+#: fe.cpp:1049 fe.cpp:1794 fe.cpp:1877
 msgid "Shift"
 msgstr "Shift"
 
@@ -2092,11 +2092,11 @@ msgstr "%s 圖示已安裝"
 msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
 msgstr "圖示包是來自 gamebanana.com 的社群模組，只有按下「取得」時才會下載。下次啟動遊戲時生效。"
 
-#: fe.cpp:1159 ov.cpp:633
+#: fe.cpp:1159 ov.cpp:641
 msgid "STICKS"
 msgstr "搖桿"
 
-#: fe.cpp:1161 ov.cpp:634
+#: fe.cpp:1161 ov.cpp:642
 msgid "BACK BUTTONS"
 msgstr "背鍵"
 
@@ -2108,7 +2108,7 @@ msgstr "此控制器有背鍵：按住一個即可在上方的即時測試中看
 msgid "For controllers with back buttons: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 msgstr "適用於有背鍵的控制器：Switch 2 Pro 控制器（GR / GL）、Xbox Elite、DualSense Edge、Steam Deck（R4 / L4 / R5 / L5）。"
 
-#: fe.cpp:1165 ov.cpp:635
+#: fe.cpp:1165 ov.cpp:643
 msgid "RUMBLE"
 msgstr "震動"
 
@@ -2120,7 +2120,7 @@ msgstr "測試震動"
 msgid "PULSE"
 msgstr "震動"
 
-#: fe.cpp:1172 ov.cpp:636
+#: fe.cpp:1172 ov.cpp:644
 msgid "HOLD TO TOGGLE"
 msgstr "按一下保持"
 
@@ -2128,7 +2128,7 @@ msgstr "按一下保持"
 msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
 msgstr "開啟：按一下會保持按住該按鈕，再按一下放開。開啟選單（遊戲的暫停選單、地圖或對話框，或遊戲內選單）時會自動放開。"
 
-#: fe.cpp:1175 ov.cpp:638
+#: fe.cpp:1175 ov.cpp:646
 msgid "AUTO-REPEAT"
 msgstr "連發"
 
@@ -2176,7 +2176,7 @@ msgstr "控制器按鈕已恢復預設"
 msgid "Match Xbox face letters (A bottom, B right)"
 msgstr "依 Xbox 面板字母排列（A 在下，B 在右）"
 
-#: fe.cpp:1197 fe.cpp:1639
+#: fe.cpp:1197 fe.cpp:1641
 msgid "APPLY"
 msgstr "套用"
 
@@ -2272,11 +2272,11 @@ msgstr "螢幕截圖"
 msgid "F3 (F8 full resolution)"
 msgstr "F3（F8 為完整解析度）"
 
-#: fe.cpp:1243 ov.cpp:655
+#: fe.cpp:1243 ov.cpp:663
 msgid "Record video"
 msgstr "錄製影片"
 
-#: fe.cpp:1245 ov.cpp:655
+#: fe.cpp:1245 ov.cpp:663
 msgid "F11 or Alt+Enter"
 msgstr "F11 或 Alt+Enter"
 
@@ -2376,7 +2376,7 @@ msgstr "正在載入..."
 msgid "The full changelog on GitHub"
 msgstr "GitHub 上的完整更新記錄"
 
-#: fe.cpp:1322 fe.cpp:1469 ov.cpp:660
+#: fe.cpp:1322 fe.cpp:1469 ov.cpp:668
 msgid "ABOUT"
 msgstr "關於"
 
@@ -2520,7 +2520,7 @@ msgstr "名稱"
 msgid "%d MODS"
 msgstr "%d 個模組"
 
-#: fe.cpp:1438 fe.cpp:1565
+#: fe.cpp:1438 fe.cpp:1567
 msgid "Mods"
 msgstr "模組"
 
@@ -2544,7 +2544,7 @@ msgstr "%lld 次下載"
 msgid "updated %s"
 msgstr "更新於 %s"
 
-#: fe.cpp:1447 fe.cpp:1564
+#: fe.cpp:1447 fe.cpp:1566
 msgid "INSTALLED"
 msgstr "已安裝"
 
@@ -2592,7 +2592,7 @@ msgstr "GameBanana 上的模組頁面"
 msgid "%s on GameBanana"
 msgstr "GameBanana 上的 %s"
 
-#: fe.cpp:1479 fe.cpp:1664
+#: fe.cpp:1479 fe.cpp:1666
 msgid "FILES"
 msgstr "檔案"
 
@@ -2713,378 +2713,382 @@ msgid "Make a seed in Randovania (Metroid Dread), then Export Game: Input Path =
 msgstr "在 Randovania（Metroid Dread）中產生種子，然後 Export Game：Input Path = %s，目標選 Ryujinx 或 Atmosphere，選 Custom Path 分頁和一個新的空資料夾。在這裡新增該資料夾。Randovania 只會讀取你的 RomFS。"
 
 #: fe.cpp:1562
+msgid "Auto-tracker and multiworld: in Randovania open the game connection, choose Dread, then Ryujinx. The game opens the connection by itself while a seed exported with it plays; the in-game menu (Gameplay) shows whether Randovania is connected."
+msgstr "自動追蹤與多世界：在 Randovania 中開啟遊戲連線，選擇 Dread，然後選擇 Ryujinx。遊玩以該設定匯出的種子時，遊戲會自動開啟連線；遊戲內選單（遊戲）會顯示 Randovania 是否已連線。"
+
+#: fe.cpp:1564
 msgid "Step-by-step guide and troubleshooting"
 msgstr "逐步指南與疑難排解"
 
-#: fe.cpp:1565
+#: fe.cpp:1567
 msgid "None installed yet."
 msgstr "還沒有安裝任何模組。"
 
-#: fe.cpp:1570
+#: fe.cpp:1572
 msgid "Button icons: chosen under Controls"
 msgstr "按鈕圖示：在「操作」中選擇"
 
-#: fe.cpp:1571
+#: fe.cpp:1573
 msgid "Portuguese text: applies with Display > Language > Portuguese"
 msgstr "葡萄牙文文字：在「顯示 > 語言 > 葡萄牙文」中生效"
 
-#: fe.cpp:1574
+#: fe.cpp:1576
 msgid "%s   (Randovania seed)"
 msgstr "%s   （Randovania 種子）"
 
-#: fe.cpp:1575
+#: fe.cpp:1577
 msgid "%s   (%d files, %.1f MB)"
 msgstr "%s   （%d 個檔案，%.1f MB）"
 
-#: fe.cpp:1582
+#: fe.cpp:1584
 msgid "SELECTED: %s"
 msgstr "已選擇：%s"
 
-#: fe.cpp:1583
+#: fe.cpp:1585
 msgid "Options, updates, what's new, about, report a bug"
 msgstr "選項、更新、更新內容、關於、回報問題"
 
-#: fe.cpp:1585
+#: fe.cpp:1587
 msgid "Move up (lower priority)"
 msgstr "上移（優先順序較低）"
 
-#: fe.cpp:1585
+#: fe.cpp:1587
 msgid "UP"
 msgstr "上移"
 
-#: fe.cpp:1586
+#: fe.cpp:1588
 msgid "Move down (higher priority)"
 msgstr "下移（優先順序較高）"
 
-#: fe.cpp:1586
+#: fe.cpp:1588
 msgid "DOWN"
 msgstr "下移"
 
-#: fe.cpp:1587
+#: fe.cpp:1589
 msgid "Remove (to the Recycle Bin)"
 msgstr "移除（移到資源回收筒）"
 
-#: fe.cpp:1587
+#: fe.cpp:1589
 msgid "REMOVE"
 msgstr "移除"
 
-#: fe.cpp:1587
+#: fe.cpp:1589
 msgid "Mod moved to the Recycle Bin"
 msgstr "模組已移到資源回收筒"
 
-#: fe.cpp:1592
+#: fe.cpp:1594
 msgid "Add a .zip"
 msgstr "加入 .zip"
 
-#: fe.cpp:1592
+#: fe.cpp:1594
 msgid "Choose a mod or texture pack (.zip)"
 msgstr "選擇模組或材質包（.zip）"
 
-#: fe.cpp:1594 fe.cpp:1597
+#: fe.cpp:1596 fe.cpp:1599
 msgid "Mod installed"
 msgstr "模組已安裝"
 
-#: fe.cpp:1595
+#: fe.cpp:1597
 msgid "Add a folder"
 msgstr "加入資料夾"
 
-#: fe.cpp:1595
+#: fe.cpp:1597
 msgid "Choose a mod folder (with romfs or mod.json inside)"
 msgstr "選擇模組資料夾（其中包含 romfs 或 mod.json）"
 
-#: fe.cpp:1598
+#: fe.cpp:1600
 msgid "Open the mods folder"
 msgstr "開啟模組資料夾"
 
-#: fe.cpp:1599
+#: fe.cpp:1601
 msgid "A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised."
 msgstr "模組是一個包含「romfs」的資料夾，結構與遊戲本身的 RomFS 相同；也可以是帶有 mod.json 的程式碼模組（其外掛和檔案會整個加入；匯入較新的版本即可更新）。也能辨識 Atmosphere 結構的壓縮檔（atmosphere/contents/010093801237C000/romfs）。"
 
-#: fe.cpp:1612
+#: fe.cpp:1614
 msgid "Couldn't open that file"
 msgstr "無法開啟該檔案"
 
-#: fe.cpp:1616
+#: fe.cpp:1618
 msgid "That isn't a yuzu-style pipeline cache (vulkan.bin)"
 msgstr "這不是 yuzu 格式的管線快取（vulkan.bin）"
 
-#: fe.cpp:1617
+#: fe.cpp:1619
 msgid "That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far"
 msgstr "該快取是格式 %u：目前只能讀取格式 5（yuzu，2021-2022）"
 
-#: fe.cpp:1621
+#: fe.cpp:1623
 msgid "Couldn't write to the vulkan_native folder"
 msgstr "無法寫入 vulkan_native 資料夾"
 
-#: fe.cpp:1627
+#: fe.cpp:1629
 msgid "Cache imported: Native Vulkan builds its pipelines at the next start"
 msgstr "快取已匯入：原生 Vulkan 會在下次啟動時建置這些管線"
 
-#: fe.cpp:1627
+#: fe.cpp:1629
 msgid "Couldn't copy the cache"
 msgstr "無法複製快取"
 
-#: fe.cpp:1632
+#: fe.cpp:1634
 msgid "Shaders, CPU, memory, diagnostics and recommendations."
 msgstr "著色器、CPU、記憶體、診斷和建議設定。"
 
-#: fe.cpp:1633
+#: fe.cpp:1635
 msgid "RECOMMENDED FOR THIS PC"
 msgstr "建議給這台電腦的設定"
 
-#: fe.cpp:1637
+#: fe.cpp:1639
 msgid " Also: docked, shaders saved as you play, 60 FPS loading screens."
 msgstr " 另外：TV 模式，邊玩邊儲存著色器，60 FPS 讀取畫面。"
 
-#: fe.cpp:1638
+#: fe.cpp:1640
 msgid " Also: docked, shaders built before playing, 60 FPS loading screens."
 msgstr " 另外：TV 模式，遊玩前編譯著色器，60 FPS 讀取畫面。"
 
-#: fe.cpp:1639
+#: fe.cpp:1641
 msgid "Apply the recommended settings"
 msgstr "套用建議設定"
 
-#: fe.cpp:1639
+#: fe.cpp:1641
 msgid "Recommended settings applied"
 msgstr "已套用建議設定"
 
-#: fe.cpp:1642
+#: fe.cpp:1644
 msgid "SHADERS"
 msgstr "著色器"
 
-#: fe.cpp:1643
+#: fe.cpp:1645
 msgid "Native Vulkan comes with the game's pipelines listed, and builds them in the background at start. You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only the list is used, the shaders always come from your game files."
 msgstr "原生 Vulkan 內附遊戲管線的清單，並在啟動時於背景建置。你可以加入自己的 yuzu 管線快取（yuzu 著色器資料夾中《密特羅德 生存恐懼》的 vulkan.bin）：只會使用其中的清單，著色器一律來自你的遊戲檔案。"
 
-#: fe.cpp:1646
+#: fe.cpp:1648
 msgid "Import a yuzu pipeline cache (vulkan.bin)"
 msgstr "匯入 yuzu 管線快取（vulkan.bin）"
 
-#: fe.cpp:1647
+#: fe.cpp:1649
 msgid "Choose a yuzu pipeline cache (vulkan.bin)"
 msgstr "選擇 yuzu 管線快取（vulkan.bin）"
 
-#: fe.cpp:1647
+#: fe.cpp:1649
 msgid "Pipeline cache"
 msgstr "管線快取"
 
-#: fe.cpp:1651
+#: fe.cpp:1653
 msgid "MEMORY"
 msgstr "記憶體"
 
-#: fe.cpp:1653
+#: fe.cpp:1655
 msgid "RECORDING (F7)"
 msgstr "錄影（F7）"
 
-#: fe.cpp:1655
+#: fe.cpp:1657
 msgid "DIAGNOSTICS"
 msgstr "診斷"
 
-#: fe.cpp:1656
+#: fe.cpp:1658
 msgid "START-UP"
 msgstr "啟動"
 
-#: fe.cpp:1658
+#: fe.cpp:1660
 msgid "Start the game directly (skip this screen)"
 msgstr "直接啟動遊戲（略過此畫面）"
 
-#: fe.cpp:1660
+#: fe.cpp:1662
 msgid "Hold Shift while starting the game to see this screen again."
 msgstr "啟動遊戲時按住 Shift 即可再次看到此畫面。"
 
-#: fe.cpp:1662
+#: fe.cpp:1664
 msgid "Start the game with --launcher to see this screen again."
 msgstr "以 --launcher 啟動遊戲即可再次看到此畫面。"
 
-#: fe.cpp:1666
+#: fe.cpp:1668
 msgid "Open the settings file in Notepad"
 msgstr "用記事本開啟設定檔"
 
-#: fe.cpp:1668
+#: fe.cpp:1670
 msgid "Open the settings file in a text editor"
 msgstr "用文字編輯器開啟設定檔"
 
-#: fe.cpp:1671
+#: fe.cpp:1673
 msgid "Open the setup log"
 msgstr "開啟安裝記錄檔"
 
-#: fe.cpp:1672
+#: fe.cpp:1674
 msgid "Check game files and rebuild"
 msgstr "檢查遊戲檔案並重新建置"
 
-#: fe.cpp:1676
+#: fe.cpp:1678
 msgid "Metroid Dread recompiled for PC. Metroid Dread is © Nintendo; this program contains none of its files and needs your own copy."
 msgstr "《密特羅德 生存恐懼》PC 重新編譯版。《密特羅德 生存恐懼》© Nintendo；本程式不包含其任何檔案，需要你自己的遊戲副本。"
 
-#: fe.cpp:1678
+#: fe.cpp:1680
 msgid "Project lead: this Metroid Dread PC version, its testing and its direction."
 msgstr "專案負責人：這個《密特羅德 生存恐懼》PC 版本、它的測試和方向。"
 
-#: fe.cpp:1679
+#: fe.cpp:1681
 msgid "AI pair programmer: runtime fixes and performance work, this front end and in-game menu, setup, the Linux build, testing and documentation."
 msgstr "AI 結對程式設計師：執行環境修正和效能改善、這個前端和遊戲內選單、安裝程式、Linux 版本、測試和文件。"
 
-#: fe.cpp:1680
+#: fe.cpp:1682
 msgid "The static recompiler and runtime this build is made from (Apache-2.0). \"SwitchRecomp by MZ Labs\" credit and NOTICE kept."
 msgstr "建置本版本所用的靜態重新編譯器和執行環境（Apache-2.0）。保留了「SwitchRecomp by MZ Labs」署名和 NOTICE。"
 
-#: fe.cpp:1681
+#: fe.cpp:1683
 msgid "Native Vulkan renderer: GPU front end, Maxwell to SPIR-V shader translation (GPL-3.0)."
 msgstr "原生 Vulkan 算繪器：GPU 前端，Maxwell 到 SPIR-V 的著色器轉換（GPL-3.0）。"
 
-#: fe.cpp:1682
+#: fe.cpp:1684
 msgid "Button-icon mods: Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), downloaded from gamebanana.com when you choose them."
 msgstr "按鈕圖示模組：Switch to XBOX Layout（Krydar）、Switch to PS4 Layout（Nova77）、Switch to PS5 Layout（xSeRosiSx），在你選擇時從 gamebanana.com 下載。"
 
-#: fe.cpp:1683
+#: fe.cpp:1685
 msgid "The PlayStation button art in those icon mods."
 msgstr "這些圖示模組中的 PlayStation 按鈕圖案。"
 
-#: fe.cpp:1684
+#: fe.cpp:1686
 msgid "The program icon: Metroid icon created by Smashicons, flaticon.com/free-icons/metroid (Flaticon licence)."
 msgstr "程式圖示：Metroid 圖示由 Smashicons 製作，flaticon.com/free-icons/metroid（Flaticon 授權）。"
 
-#: fe.cpp:1685
+#: fe.cpp:1687
 msgid "Brazilian Portuguese fan translation (jumpmanclubbrasil.com.br), which you add under Display > Language: MrVtR (Vitor Ribeiro), translator, romhacker and proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader."
 msgstr "巴西葡萄牙文粉絲翻譯（jumpmanclubbrasil.com.br），可在「顯示 > 語言」中加入：MrVtR（Vitor Ribeiro），翻譯、ROM 修改和校對；CaninosVermelhos（Philipe Rodrigues）、Davi Prado 和 hhgo cb，翻譯；EsaanAlencar，校對。"
 
-#: fe.cpp:1686
+#: fe.cpp:1688
 msgid "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."
 msgstr "Randovania 種子所需的 2.1.0 執行檔修補定義，為本版本重新編譯（GPL-3.0；github.com/randovania/open-dread-rando）。"
 
-#: fe.cpp:1687
+#: fe.cpp:1689
 msgid "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."
 msgstr "60 FPS 過場動畫、21:9 超寬螢幕和其他 Dread 修補（github.com/theboy181/switch-ptchtxt-mods）；21:9 由 Nikorasu081 委託製作。"
 
-#: fe.cpp:1688
+#: fe.cpp:1690
 msgid "This interface (MIT)."
 msgstr "本介面（MIT）。"
 
-#: fe.cpp:1689
+#: fe.cpp:1691
 msgid "Controller support (zlib licence)."
 msgstr "控制器支援（zlib 授權）。"
 
-#: fe.cpp:1690
+#: fe.cpp:1692
 msgid "Switch 2 controllers over USB, through SDL3 (LGPL 2.1; source next to the game in licenses)."
 msgstr "透過 SDL3 以 USB 使用 Switch 2 控制器（LGPL 2.1；原始碼在遊戲旁的 licenses 資料夾中）。"
 
-#: fe.cpp:1691
+#: fe.cpp:1693
 msgid "Fast game-data decompression (zlib licence)."
 msgstr "快速解壓縮遊戲資料（zlib 授權）。"
 
-#: fe.cpp:1692
+#: fe.cpp:1694
 msgid "VP9 video playback (BSD)."
 msgstr "VP9 影片播放（BSD）。"
 
-#: fe.cpp:1693
+#: fe.cpp:1695
 msgid "H.264 video decoding (BSD)."
 msgstr "H.264 影片解碼（BSD）。"
 
-#: fe.cpp:1694
+#: fe.cpp:1696
 msgid "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."
 msgstr "安裝程式優先使用的隨附編譯器（Apache-2.0，附 LLVM 例外）。"
 
-#: fe.cpp:1695
+#: fe.cpp:1697
 msgid "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."
 msgstr "安裝程式的備用 GCC 編譯器，以及執行安裝程式的 Python（GPL / 附執行階段例外的 LGPL、ZPL、PSF）。"
 
-#: fe.cpp:1696
+#: fe.cpp:1698
 msgid "Public documentation of the Switch audio renderer and services, used as reference."
 msgstr "Switch 音訊算繪器和服務的公開文件，作為參考。"
 
-#: fe.cpp:1699
+#: fe.cpp:1701
 msgid "LICENCES"
 msgstr "授權條款"
 
-#: fe.cpp:1699
+#: fe.cpp:1701
 msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
 msgstr "完整的授權條款文字在遊戲旁邊的 licenses 資料夾中。以原生 Vulkan 算繪器建置時，執行環境採用 GPL-3.0；其原始碼隨發佈版本公開。"
 
-#: fe.cpp:1700
+#: fe.cpp:1702
 msgid "Open the licenses folder"
 msgstr "開啟 licenses 資料夾"
 
-#: fe.cpp:1726
+#: fe.cpp:1728
 msgid "Game version 2.1.0"
 msgstr "遊戲版本 2.1.0"
 
-#: fe.cpp:1740
+#: fe.cpp:1742
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "已安裝為「%s」（模組 > 已安裝）；下次啟動遊戲時生效"
 
-#: fe.cpp:1778 ov.cpp:700
+#: fe.cpp:1780 ov.cpp:708
 msgid "Select"
 msgstr "選擇"
 
-#: fe.cpp:1778
+#: fe.cpp:1780
 msgid "Change"
 msgstr "變更"
 
-#: fe.cpp:1780
+#: fe.cpp:1782
 msgid "Page"
 msgstr "翻頁"
 
-#: fe.cpp:1782 ov.cpp:702
+#: fe.cpp:1784 ov.cpp:710
 msgid "Scroll"
 msgstr "捲動"
 
-#: fe.cpp:1783
+#: fe.cpp:1785
 msgid "Play"
 msgstr "開始遊戲"
 
-#: fe.cpp:1785
+#: fe.cpp:1787
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "方向鍵：移動   Enter：選擇   左 / 右：變更   Esc：返回   F11：全螢幕"
 
-#: fe.cpp:1792 fe.cpp:1875 ov.cpp:903
+#: fe.cpp:1794 fe.cpp:1877 ov.cpp:911
 msgid "Type"
 msgstr "輸入"
 
-#: fe.cpp:1792 fe.cpp:1875 ov.cpp:903
+#: fe.cpp:1794 fe.cpp:1877 ov.cpp:911
 msgid "Delete"
 msgstr "刪除"
 
-#: fe.cpp:1792 fe.cpp:1875 ov.cpp:903
+#: fe.cpp:1794 fe.cpp:1877 ov.cpp:911
 msgid "Cursor"
 msgstr "游標"
 
-#: fe.cpp:1792 fe.cpp:1875 ov.cpp:906
+#: fe.cpp:1794 fe.cpp:1877 ov.cpp:914
 msgid "Symbols"
 msgstr "符號"
 
-#: fe.cpp:1792 fe.cpp:1875 ov.cpp:907
+#: fe.cpp:1794 fe.cpp:1877 ov.cpp:915
 msgid "Done"
 msgstr "完成"
 
-#: fe.cpp:1792 fe.cpp:1875 ov.cpp:540
+#: fe.cpp:1794 fe.cpp:1877 ov.cpp:540
 msgid "Leave"
 msgstr "離開"
 
-#: fe.cpp:1794 ov.cpp:902
+#: fe.cpp:1796 ov.cpp:910
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "用鍵盤輸入。   左 / 右：游標   Enter：完成   Esc：關閉   滑鼠：點選按鍵"
 
-#: fe.cpp:1819
+#: fe.cpp:1821
 msgid "Menu buttons reset to the defaults"
 msgstr "選單按鈕已恢復預設"
 
-#: fe.cpp:1871
+#: fe.cpp:1873
 msgid "Port"
 msgstr "連接埠"
 
-#: fe.cpp:1871
+#: fe.cpp:1873
 msgid "Server address (ip:port)"
 msgstr "伺服器位址（ip:連接埠）"
 
-#: fe.cpp:1871
+#: fe.cpp:1873
 msgid "Player name"
 msgstr "玩家名稱"
 
-#: fe.cpp:2213 fe.cpp:2361
+#: fe.cpp:2215 fe.cpp:2363
 msgid "%s is reserved: pick another key"
 msgstr "%s 是保留按鍵：請選擇其他按鍵"
 
-#: fe.cpp:2360
+#: fe.cpp:2362
 msgid "This key can't be used: pick another key"
 msgstr "這個按鍵無法使用：請選擇其他按鍵"
 
@@ -3172,147 +3176,179 @@ msgstr "未使用 Randovania 種子（一般存檔檔案）。"
 msgid "Playing seed %s on its own save files."
 msgstr "正在以種子 %s 遊玩，使用其自己的存檔檔案。"
 
+#: ov.cpp:622 ov.cpp:623 ov.cpp:625
+msgid "Game connection"
+msgstr "遊戲連線"
+
+#: ov.cpp:622
+msgid "Connected to Randovania"
+msgstr "已連線到 Randovania"
+
 #: ov.cpp:623
+msgid "Waiting for Randovania"
+msgstr "正在等待 Randovania"
+
+#: ov.cpp:624
+msgid "In Randovania open the game connection, choose Dread, then Ryujinx. It connects by itself, also after a restart."
+msgstr "在 Randovania 中開啟遊戲連線，選擇 Dread，然後選擇 Ryujinx。它會自動連線，重新啟動後也一樣。"
+
+#: ov.cpp:625
+msgid "Port 6969 is in use"
+msgstr "連接埠 6969 已被占用"
+
+#: ov.cpp:626
+msgid "Another program has Randovania's port: close Ryujinx or a second copy of this game. The game keeps trying."
+msgstr "另一個程式占用了 Randovania 的連接埠：請關閉 Ryujinx 或本遊戲的第二個副本。遊戲會繼續嘗試。"
+
+#: ov.cpp:627
+msgid "Not used by this seed"
+msgstr "此種子未使用"
+
+#: ov.cpp:628
+msgid "For the auto-tracker or multiworld, export the seed from Randovania with its game connection (remote Lua) on."
+msgstr "要使用自動追蹤或多世界，請在 Randovania 中開啟遊戲連線（遠端 Lua）後匯出種子。"
+
+#: ov.cpp:631
 msgid "SCAN"
 msgstr "掃描"
 
-#: ov.cpp:625
+#: ov.cpp:633
 msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
 msgstr "「掃描」會把 amiibo 放到讀取器上；遊戲要求 amiibo 時會讀取它。"
 
-#: ov.cpp:626
+#: ov.cpp:634
 msgid "Put amiibo dumps (.bin) in %s"
 msgstr "請將 amiibo 傾印檔（.bin）放到 %s"
 
-#: ov.cpp:627
+#: ov.cpp:635
 msgid "STARTUP"
 msgstr "啟動"
 
-#: ov.cpp:628
+#: ov.cpp:636
 msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
 msgstr "下次啟動會直接進入遊戲。關閉此項即可再次看到「開始遊戲」畫面（更新、重新建置、所有設定）。"
 
-#: ov.cpp:629
+#: ov.cpp:637
 msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
 msgstr "下次啟動會開啟「開始遊戲」畫面（更新、重新建置、所有設定）。"
 
-#: ov.cpp:637
+#: ov.cpp:645
 msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
 msgstr "開啟：按一下會保持按住該按鈕，再按一下放開。開啟選單時會自動放開。"
 
-#: ov.cpp:639
+#: ov.cpp:647
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "開啟：按住時會反覆按下該按鈕，用於要求快速連按的提示。選單開啟時停止連發。"
 
-#: ov.cpp:641
+#: ov.cpp:649
 msgid "MOUSE"
 msgstr "滑鼠"
 
-#: ov.cpp:642
+#: ov.cpp:650
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
 msgstr "控制器按鈕、鍵盤按鍵、滑鼠按鍵和選單操作在「開始遊戲」畫面的「操作」頁面中設定。"
 
-#: ov.cpp:647
+#: ov.cpp:655
 msgid "CHEAT FILES"
 msgstr "金手指檔案"
 
-#: ov.cpp:651
+#: ov.cpp:659
 msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
 msgstr "還沒有金手指。請在「開始遊戲」畫面的「金手指」頁面加入金手指檔案（Atmosphere 或 Yuzu 的 .txt）。"
 
-#: ov.cpp:652
+#: ov.cpp:660
 msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
 msgstr "金手指立即生效。金手指檔案在「開始遊戲」畫面的「金手指」頁面加入。"
 
-#: ov.cpp:654
+#: ov.cpp:662
 msgid "KEYS"
 msgstr "按鍵"
 
-#: ov.cpp:655
+#: ov.cpp:663
 msgid "F3 (F8: full resolution PNG)"
 msgstr "F3（F8：完整解析度 PNG）"
 
-#: ov.cpp:656
+#: ov.cpp:664
 msgid "Fast forward (if on)"
 msgstr "快轉（若已開啟）"
 
-#: ov.cpp:656
+#: ov.cpp:664
 msgid "Tab, or L3 + R3"
 msgstr "Tab，或 L3 + R3"
 
-#: ov.cpp:656
+#: ov.cpp:664
 msgid "Pause (another key: Play screen, Controls)"
 msgstr "Pause（其他按鍵：啟動畫面、操作）"
 
-#: ov.cpp:656
+#: ov.cpp:664
 msgid "Menu / quit"
 msgstr "選單 / 結束"
 
-#: ov.cpp:656
+#: ov.cpp:664
 msgid "Esc (quit: QUIT below)"
 msgstr "Esc（結束：下方的「結束遊戲」）"
 
-#: ov.cpp:656
+#: ov.cpp:664
 msgid "Move / aim"
 msgstr "移動 / 瞄準"
 
-#: ov.cpp:658
+#: ov.cpp:666
 msgid "Controller"
 msgstr "控制器"
 
-#: ov.cpp:658
+#: ov.cpp:666
 msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
 msgstr "上 / 下選擇行，左 / 右變更數值，ZL / ZR 翻頁，L / R 切換分頁，+ 返回遊戲"
 
-#: ov.cpp:660
+#: ov.cpp:668
 msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL3. Full credits on the Play screen."
 msgstr "《密特羅德 生存恐懼》PC 重新編譯版。SwitchRecomp by MZ Labs；原生 Vulkan 來自 ScarletNX；60 FPS 過場動畫來自 theboy181；Dear ImGui；SDL3。完整的製作人員名單在「開始遊戲」畫面。"
 
-#: ov.cpp:676 ov.cpp:677
+#: ov.cpp:684 ov.cpp:685
 msgid "MENU"
 msgstr "選單"
 
-#: ov.cpp:695
+#: ov.cpp:703
 msgid "RETURN TO GAME"
 msgstr "返回遊戲"
 
-#: ov.cpp:697
+#: ov.cpp:705
 msgid "QUIT: SURE?"
 msgstr "確定結束？"
 
-#: ov.cpp:697
+#: ov.cpp:705
 msgid "QUIT GAME"
 msgstr "結束遊戲"
 
-#: ov.cpp:700
+#: ov.cpp:708
 msgid "Return to game"
 msgstr "返回遊戲"
 
-#: ov.cpp:700
+#: ov.cpp:708
 msgid "Page / tab"
 msgstr "翻頁 / 分頁"
 
-#: ov.cpp:705
+#: ov.cpp:713
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game"
 msgstr "方向鍵、Enter、左 / 右、PgUp / PgDn 切換分頁，Tab 切換區段，Esc 返回遊戲"
 
-#: ov.cpp:705
+#: ov.cpp:713
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
 msgstr "方向鍵、Enter、左 / 右、PgUp / PgDn 切換分頁，Esc 返回遊戲"
 
-#: ov.cpp:719
+#: ov.cpp:727
 msgid "Keep these display settings?"
 msgstr "要保留這些顯示設定嗎？"
 
-#: ov.cpp:720
+#: ov.cpp:728
 msgid "They change back in %d s unless you keep them."
 msgstr "若不保留，它們將在 %d 秒後還原。"
 
-#: ov.cpp:722
+#: ov.cpp:730
 msgid "KEEP"
 msgstr "保留"
 
-#: ov.cpp:724
+#: ov.cpp:732
 msgid "REVERT"
 msgstr "還原"
 

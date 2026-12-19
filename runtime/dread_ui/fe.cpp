@@ -1559,6 +1559,8 @@ static void page_mods() {
             ImGui::SetClipboardText(romfs.c_str()); flash("RomFS path copied: paste it into Randovania's Input Path"); }
         help_text(fmt(T("Make a seed in Randovania (Metroid Dread), then Export Game: Input Path = %s, target Ryujinx or Atmosphere, "
                         "the Custom Path tab, and a new, empty folder. Add that folder here. Randovania only reads your RomFS."), romfs.c_str()).c_str());
+        help_text("Auto-tracker and multiworld: in Randovania open the game connection, choose Dread, then Ryujinx. The game opens the "
+                  "connection by itself while a seed exported with it plays; the in-game menu (Gameplay) shows whether Randovania is connected.");
         if (row_button("##rguide", "Step-by-step guide and troubleshooting", "OPEN")) open_url(RANDOVANIA_GUIDE_URL);
     }
     section("INSTALLED");

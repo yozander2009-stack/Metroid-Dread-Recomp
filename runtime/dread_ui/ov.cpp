@@ -45,7 +45,7 @@ extern "C" int g_rt_supported;   // main.c, set by snxvk_glue.c: the Native Vulk
 #else
 static int backend_gpu_amd(void) { return 0; }
 #endif
-extern "C" { int rando_scan(void); const char* rando_name(int); const char* rando_running(void); const char* rando_chosen(void); int rando_choose(const char*); void rando_restart(void); }   // runtime svc_fs.c / svc_launcher.c
+extern "C" { int rando_scan(void); const char* rando_name(int); const char* rando_running(void); const char* rando_chosen(void); int rando_choose(const char*); void rando_restart(void); int rdv_remote_state(void); }   // runtime svc_fs.c / svc_launcher.c / rdv_remote.c
 extern "C" { int plugin_tab_count(void); const char* plugin_tab_title(int); void plugin_tab_draw(int, const SwrUi*); int plugin_hud_count(void);
              void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); int plugin_key(int); }   // runtime plugin/plugin.c
 extern "C" { int prompts_kb_last(void); void prompts_parse_kb(const char*, int[16]); void prompts_parse_map(const char*, int[16]); int prompts_position(int, const int[16], int);
@@ -618,6 +618,14 @@ void tab_content(int t) {
                         if (row_button("##ovrrs", "Restart the game now to use it", "RESTART", true)) rando_restart();
                         warn_text("Progress since the last save is lost. Each seed plays on its own save files.");
                     } else help_text(run.empty() ? "Playing without a Randovania seed (normal save files)." : fmt(T("Playing seed %s on its own save files."), run.c_str()).c_str());
+                    if (!run.empty()) switch (rdv_remote_state()) {   // rdv_remote.c: the game connection (auto-tracker, multiworld)
+                    case 2: row_text("Game connection", "Connected to Randovania", C_OK); break;
+                    case 1: row_text("Game connection", "Waiting for Randovania", C_WARN);
+                        help_text("In Randovania open the game connection, choose Dread, then Ryujinx. It connects by itself, also after a restart."); break;
+                    case 3: row_text("Game connection", "Port 6969 is in use", C_BAD);
+                        warn_text("Another program has Randovania's port: close Ryujinx or a second copy of this game. The game keeps trying."); break;
+                    default: row_text("Game connection", "Not used by this seed", C_DIM);
+                        help_text("For the auto-tracker or multiworld, export the seed from Randovania with its game connection (remote Lua) on."); }
                 }
                 section("AMIIBO");
                 for (int i = 0; i < amiibo_count(); i++) if (row_button(fmt("##ovam%d", i).c_str(), amiibo_name(i), "SCAN")) amiibo_place(i);

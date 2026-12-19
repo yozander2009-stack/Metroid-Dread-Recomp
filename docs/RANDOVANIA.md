@@ -80,13 +80,34 @@ are moved aside to `save/randovania/<seed> (earlier seed <date>)`, never deleted
 | The seed doesn't show under **RANDOVANIA** | Update the PC version, then import the seed again. |
 | Export fails reading the RomFS | The input must be the `romfs` folder itself (it holds `packs` and `system`). Dump and extract your own copy if it is missing. |
 
-Not supported: multiworld and the auto tracker connection (no Exlaunch network module). Exlaunch-only cosmetic
-options, such as debug logging and skipping item pop-ups, have no effect. Separate save slots are not needed: every
-seed already has its own save folder.
+| Game connection: "Port 6969 is in use" | Ryujinx or a second copy of the game holds Randovania's port. Close it; the game keeps trying every 2 seconds. |
+| Game connection: "Not used by this seed" | The seed was exported without Randovania's game connection (remote Lua). Export it again with it on. |
+| Game connection stays "Waiting for Randovania" | In Randovania choose **Dread**, then **Ryujinx** in the game connection. The address is this PC (`localhost`). |
+
+Separate save slots are not needed: every seed already has its own save folder.
+
+## Auto-tracker and multiworld
+
+The game offers Randovania's game connection by itself while a seed plays that was exported with it (Randovania
+turns it on for multiworld sessions and the auto-tracker). Nothing to set up in the PC version:
+
+1. Start the seed (PLAY).
+2. In Randovania open the game connection (the auto-tracker, or **Connect to game** in a multiworld session) and pick
+   **Dread**, then **Ryujinx**.
+3. The game shows "Randovania connected" in a small popup. The in-game menu (F1 / Home) > **Gameplay** >
+   **Randovania** shows the state: connected, waiting, or the port taken.
+
+Randovania reconnects by itself after a restart or a loading screen. The connection is only open to programs on this
+PC (port 6969 on `localhost`).
+
+The Exlaunch module's game fixes are in as well: item pop-ups off (multiworld: a short message at the top instead),
+debug logging (to the game's log), the global-teleport crash, demolition blocks hit by bombs, effects after a suit
+change, the spin-jump effect of split beams, and the map and sound functions seeds call.
 
 ## Credits
 
 Randovania, Open Dread Rando and open-dread-rando-exlaunch are made by the [Randovania team](https://github.com/randovania)
 and contributors (GPL-3.0; the Exlaunch module GPL-2.0). The PC version's Randovania support uses Open Dread Rando's
-2.1.0 executable patch definitions and follows the Exlaunch module's file redirection; no Exlaunch code is used. See
+2.1.0 executable patch definitions and follows the Exlaunch module's file redirection, game connection and game
+fixes (written anew from how they behave; no Exlaunch code is used). See
 [Credits](third-party.md).
