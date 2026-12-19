@@ -47,6 +47,9 @@ Requests from [#129]. Installs rebuild their game code once.
   multiplication so that NVIDIA's driver compiles it correctly. Native Vulkan was not affected.
 - **Hologram screens flickering** ([#96]): where two hologram videos play at once (the E.M.M.I. zones), each screen
   sometimes showed a picture from the other video. Each video now always shows its own pictures. Both renderers.
+- **Crash at start with a damaged translation file** ([#145]): a mod's language text file that the game can't read
+  (for example one saved by a text editor, which turns its zero bytes into spaces) is no longer used, so the game
+  starts with its own text instead of crashing. The log names the file.
 
 ## 0.7.0 (2026-12-13)
 
@@ -376,4 +379,5 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#139]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/139
 [#141]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/141
 [#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
+[#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
