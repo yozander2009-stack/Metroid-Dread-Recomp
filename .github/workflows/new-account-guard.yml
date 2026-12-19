@@ -1,0 +1,48 @@
+# Spam protection: comments and new issues from GitHub accounts younger than
+# MIN_DAYS are removed. The owner, members, collaborators, earlier
+# contributors and bots are never checked.
+name: New account guard
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const MIN_DAYS = 7;
+            const isComment = context.eventName === 'issue_comment';
+            const item = isComment ? context.payload.comment : context.payload.issue;
+            const issue = context.payload.issue;
+            const user = item.user;
+            if (user.type === 'Bot') return;
+            if (['OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR'].includes(item.author_association)) return;
+
+            const { data: account } = await github.rest.users.getByUsername({ username: user.login });
+            const days = (Date.now() - new Date(account.created_at).getTime()) / 86400000;
+            core.info(`${user.login}: account is ${days.toFixed(1)} days old`);
+            if (days >= MIN_DAYS) return;
+
+            const { owner, repo } = context.repo;
+            if (isComment) {
+              await github.rest.issues.deleteComment({ owner, repo, comment_id: item.id });
+              core.notice(`Deleted comment by ${user.login} on #${issue.number} (account ${days.toFixed(1)} days old)`);
+            } else {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: issue.number,
+                body: `This issue was closed automatically: to stop spam, GitHub accounts younger than ${MIN_DAYS} days can't open issues or comment here. Please open it again once your account is ${MIN_DAYS} days old.`,
+              });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'not_planned' });
+              await github.rest.issues.lock({ owner, repo, issue_number: issue.number, lock_reason: 'spam' });
+              core.notice(`Closed #${issue.number} by ${user.login} (account ${days.toFixed(1)} days old)`);
+            }
