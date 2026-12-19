@@ -41,9 +41,16 @@ char g_opt_discord_image[64]="logo"; /* discord_image: art asset key of that app
 static PMutex g_lk; static volatile int g_lk_ok;
 static char g_area[48];              /* scenario id, e.g. s010_cave; empty = not in a game yet */
 static volatile int g_boss; static volatile u64 g_boss_ns;   /* last boss music heard (index into BOSSES) and when */
-static time_t g_start;               /* Unix time of the last load / new game, 0 = the process start */
+static time_t g_start;               /* Unix time a game was started or loaded from the menu, 0 = the process start */
+static volatile int g_loading;       /* a save or new game was started from the menu, the scenario isn't there yet */
+static volatile u64 g_died_ns;       /* Samus died (until the reload is back in the game, or 30 s without a load) */
+static volatile int g_reloaded;      /* the reload after that death started */
 static time_t g_proc_start;
 static volatile int g_in_game;       /* a scenario is loaded (main.c swr_in_scenario, read on the main thread) */
+/* in a game, also while the game reloads after a death */
+static int in_game(void){
+  if(g_in_game) return 1;
+  u64 d=g_died_ns; return d && (g_reloaded || plat_ns()-d<30000000000ull); }
 static int g_trace=-1;               /* SWR_TRACE_DISCORD=1: log each frame sent and received */
 
 static void lk_init(void){ if(!g_lk_ok){ pm_init(&g_lk); g_lk_ok=1; } }
@@ -73,7 +80,12 @@ void discord_boss_heard(int boss){ if(boss>0 && boss<NBOSS){ g_boss=boss; g_boss
 void discord_game_event(const char* kind, const char* name){
   if(!kind) return;
   lk_init(); pm_lock(&g_lk);
-  if(!strcmp(kind,"newgame") || !strcmp(kind,"load")) g_start=time(NULL);
+  /* from the menu: the play time starts. In a game (reload after a death, a checkpoint) it goes on */
+  /* a load soon after a death is the game's reload: not a new session, the area stays */
+  if(!strcmp(kind,"death")){ g_died_ns=plat_ns(); g_reloaded=0; }
+  else if(!strcmp(kind,"newgame") || !strcmp(kind,"load")){
+    if(g_died_ns && plat_ns()-g_died_ns<30000000000ull) g_reloaded=1;
+    else { g_died_ns=0; if(!g_in_game){ g_start=time(NULL); g_loading=1; } } }
   else if(!strcmp(kind,"area")) snprintf(g_area,sizeof g_area,"%s",name? name : "");
   pm_unlock(&g_lk);
   if(!strcmp(kind,"boss") || !strcmp(kind,"death")) g_boss_ns=0; }
@@ -89,10 +101,12 @@ static void jcat(char* d, size_t n, const char* s){
 /* the activity object for the current state (no nonce, no pid: compared with the last one sent) */
 static void build_activity(char* out, size_t n){
   char area[48]; time_t st; pm_lock(&g_lk); snprintf(area,sizeof area,"%s",g_area); st=g_start; pm_unlock(&g_lk);
-  if(!st) st=g_proc_start;
   int boss= g_boss_ns && plat_ns()-g_boss_ns<3000000000ull? g_boss : 0;   /* the music stopped 3 s ago: the fight is over */
   const char* details=NULL; char state[96]="";
-  if(!area[0] || !g_in_game){ details="Main menu"; boss=0; }
+  int in=in_game();
+  if(!in && g_loading){ details="Loading"; boss=0; }
+  else if(!area[0] || !in){ details="Main menu"; boss=0; st=0; }   /* the menu counts from the start of the program */
+  if(!st) st=g_proc_start;
   else if(!strncmp(area,"s2",2) && strstr(area,"bossrush")) details="Boss Rush";
   else { for(int i=0;AREAS[i].id;i++) if(!strcmp(area,AREAS[i].id)){ details=AREAS[i].name; break; } }
   if(boss) snprintf(state,sizeof state,"Fighting %s",BOSSES[boss].name);
@@ -200,6 +214,7 @@ void discord_frame(void){
   if(!g_opt_discord) return;
   KThread* t=kthread_cur(); if(!t || !t->is_main) return;   /* the loading thread presents too */
   g_in_game=swr_in_scenario();
+  if(g_in_game){ g_loading=0; if(g_reloaded){ g_reloaded=0; g_died_ns=0; } }
   if(g_thread) return;
   if(!g_opt_discord_app[0]){ static int said; if(!said){ said=1; LOG("discord: discord_presence is on but discord_app_id is empty: nothing is sent\n"); } return; }
   if(g_trace<0) g_trace= getenv("SWR_TRACE_DISCORD")!=NULL;

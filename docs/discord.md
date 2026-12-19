@@ -7,7 +7,7 @@ While it is on and the Discord app runs on the same computer, your Discord statu
 
 - the area (Artaria, Cataris, ... or Boss Rush; "Main menu" at the title and the file select),
 - the boss you are fighting ("Fighting Kraid"), for every boss and mini-boss, also in Boss Rush,
-- the time played since the save was loaded or the new game started.
+- the time played since the save was loaded or the new game started from the menu (a death and its reload don't reset it).
 
 ## How it works
 
