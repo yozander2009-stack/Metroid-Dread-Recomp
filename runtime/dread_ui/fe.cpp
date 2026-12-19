@@ -842,6 +842,7 @@ static void page_gameplay() {
     section("PHOTO MODE AND HUD"); draw_opt("photo_mode"); draw_opt("photo_scale"); draw_opt("hud");
     section("SPEEDRUN"); draw_opt("speedrun_timer"); draw_opt("livesplit");
     if ((get("speedrun_timer") != "0" && !get("speedrun_timer").empty()) || getb("livesplit")) { draw_opt("speedrun_start"); draw_opt("speedrun_splits"); }
+    section("DISCORD"); draw_opt("discord_presence");
     section("CUTSCENES AND LOADING"); draw_opt("cutscenes_60fps"); draw_opt("loading_60fps");
 #ifndef SWR_NO_SKIPCUT
     draw_opt("skip_cutscenes");

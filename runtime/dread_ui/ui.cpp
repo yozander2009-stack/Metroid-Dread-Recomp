@@ -983,6 +983,8 @@ static std::vector<Opt> build_options() {
       "Bosses include mini-bosses and E.M.M.I.s. Every room adds a split at each room change, on top of the others.");
     B("livesplit", "Graphics", "Gameplay", "Send splits to LiveSplit", LIVE_YES, "0",
       "Sends the start, each split and the time without loads to LiveSplit. In LiveSplit: right-click, Control, Start TCP Server (port 16834).");
+    B("discord_presence", "Graphics", "Gameplay", "Show the game in Discord", LIVE_YES, "0",
+      "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off.");
     B("loading_60fps", "Launcher", "Gameplay", "Elevators and loading screens at the frame-rate limit", LIVE_YES, "1", "The game draws them at 30.");
 #ifndef SWR_NO_SKIPCUT
     C("skip_cutscenes", "Gameplay", "Gameplay", "Skip any cutscene", LIVE_YES, "0", {{"0", "Off"}, {"1", "Hold -"}, {"2", "By themselves"}},

@@ -606,6 +606,19 @@ static int at_wsd(const AtLoc*loc,u32 index,const AtLoc*warc,u32 nwarc,int type,
     if(x>=nid||(u64)idt+4+(u64)x*8+8>b.n)continue;u32 wa=atb32(b,(u64)idt+4+(u64)x*8)&0xFFFFFF,wi=atb32(b,(u64)idt+8+(u64)x*8);
     if(wa<nwarc)got+=at_fwav(&warc[wa],wi,type,t,n,clash);}
   free(d);return got;}
+/* boss music for Discord presence (discord.c): the channels' coefficient sets of each sounds/streams/s_boss_* file */
+int discord_boss_of_stream(const char*file);int discord_wants_audio(void);void discord_boss_heard(int boss);
+#define AT_BOSS_N 96
+static struct { u8 key[32];int boss; } g_at_boss[AT_BOSS_N];static int g_at_nboss;   /* filled by the builder before g_at_done */
+static int at_boss_stream(const AtF*f,int boss){
+  u64 at,size;if(!at_section(f,0,0x4000,&at,&size))return 0;u8*d=at_read(f,at,size);if(!d)return 0;
+  AtB b={d,size};i64 tab=atb_ref(b,8+16,8);int got=0;
+  for(u32 c=0;c<atb_count(b,tab)&&c<16&&g_at_nboss<AT_BOSS_N;c++){i64 ch=atb_item(b,tab,c);if(ch<0)continue;i64 a=atb_ref(b,(u64)ch,(u64)ch);
+    if(a>=0&&(u64)a+32<=b.n){memcpy(g_at_boss[g_at_nboss].key,b.p+a,32);g_at_boss[g_at_nboss].boss=boss;g_at_nboss++;got++;}}
+  free(d);return got;}
+static int at_voice_boss(const u8*vi){
+  if(!g_at_nboss||vi[0xB]!=6)return 0;u64 ep=au64(vi+0x48);if(au64(vi+0x50)<32||!avalid(ep,32))return 0;const u8*k=GP(ep);
+  for(int i=0;i<g_at_nboss;i++)if(!memcmp(g_at_boss[i].key,k,32))return g_at_boss[i].boss;return 0;}
 static PMutex g_at_lock;static AtSlot*g_at_pub;static int g_at_done;   /* set once by the builder, under the lock */
 static void at_build(void*arg){
   (void)arg;u64 t0=plat_ns();AtSlot*t=calloc(AT_SLOTS,sizeof *t);AtList snd={0},streams={0},groups={0};u8*head=NULL;const char*why=NULL;
@@ -653,6 +666,8 @@ static void at_build(void*arg){
       const char*rel=p;while(!strncmp(rel,"../",3))rel+=3;char full[320];snprintf(full,sizeof full,"/%s",rel);
       AtF*f=at_find(&streams,full);if(f&&at_stream(f,type,t,&n,&clash)){typed[type]++;files++;}}
   }
+  {int nb=0;for(int i=0;i<streams.n;i++){const char*nm=streams.f[i].name+strlen("/sounds/streams/");int b=discord_boss_of_stream(nm);if(b&&at_boss_stream(&streams.f[i],b))nb++;}
+    if(nb)LOG("audio: boss music: %d streams, %d coefficient sets\n",nb,g_at_nboss);}
   if(why){free(t);t=NULL;WARN("audio: per-type volume is off: %s\n",why);}
   else LOG("audio: per-type volume ready: %u music, %u fanfare and %u ambience sounds, %u coefficient sets, %u claimed twice, %.0f ms\n",
            typed[AT_MUSIC],typed[AT_FANFARE],typed[AT_AMBIENCE],n,clash,(plat_ns()-t0)/1e6);
@@ -666,7 +681,7 @@ static const AtSlot*at_frame(void){
   if(g_at_trace<0)g_at_trace=getenv("SWR_AUDIO_TYPE_TRACE")!=NULL;
   int v[AT_N]={g_opt_effects_volume,g_opt_music_volume,g_opt_fanfare_volume,g_opt_ambience_volume},any=0;
   for(int i=0;i<AT_N;i++){if(v[i]<0)v[i]=0;if(v[i]>100)v[i]=100;any|=v[i]!=100;}
-  if(!any&&!g_at_trace)return NULL;
+  if(!any&&!g_at_trace&&!discord_wants_audio())return NULL;   /* every row at 100: gains of 1, the mix as before */
   if(!state){pm_init(&g_at_lock);state=1;if(plat_thread(at_build,NULL,256*1024)){state=3;WARN("audio: per-type volume is off: no thread\n");}}
   if(state==1){pm_lock(&g_at_lock);if(g_at_done){table=g_at_pub;state=table?2:3;}pm_unlock(&g_at_lock);}
   if(state!=2)return NULL;
@@ -677,7 +692,7 @@ static int at_voice_type(const AtSlot*t,const u8*vi){
 void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,u32 count,u8*status){
   audio_eos_env();
   if(!o->u[4]){ARenderer*r=calloc(1,sizeof *r);if(!r)return;r->voices=calloc(AV,sizeof(AVoice));r->samples=calloc(AM*24*AF,sizeof(float));if(!r->voices||!r->samples){free(r->voices);free(r->samples);free(r);return;}o->u[4]=(u64)(size_t)r;}
-  ARenderer*r=(ARenderer*)(size_t)o->u[4];aroutes(r,ih,input,size);const AtSlot*at=at_frame();u32 at_active[AT_N]={0};aroute_trace(r,ih,input,size,voices,count);memset(r->samples,0,AM*24*AF*sizeof(float));u32 active=0;
+  ARenderer*r=(ARenderer*)(size_t)o->u[4];aroutes(r,ih,input,size);const AtSlot*at=at_frame();u32 at_active[AT_N]={0};int boss_heard=0,want_boss=at&&discord_wants_audio();aroute_trace(r,ih,input,size,voices,count);memset(r->samples,0,AM*24*AF*sizeof(float));u32 active=0;
   for(u32 i=0;i<count;i++){const u8*vi=voices+i*0x170;u32 id=au32(vi)&(AV-1);AVoice*v=&r->voices[id];u8 in_use=vi[9],play=vi[0xA];
     if(vi[8]){atrace_voice("new",id,v,vi,NULL);aclear(v,1);memset(v,0,sizeof *v);}
     if(!in_use){if(v->nq){atrace_voice("unused",id,v,vi,NULL);aclear(v,1);}v->was_playing=0;}
@@ -691,7 +706,8 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
       if(play==1&&v->was_playing){atrace_voice("stop",id,v,vi,NULL);aclear(v,1);memset(v->filter,0,sizeof v->filter);}
       v->was_playing=play!=1;
       if(play==0&&v->nq&&o->u[3]==0){active++;u32 rate=au32(vi+0xC);float pitch=af32(vi+0x1C),volume=af32(vi+0x20)*adam_crackle_gain(vi);if(!rate||rate>192000)rate=48000;if(!(pitch>0)||pitch>8)pitch=1;
-        double*ate=NULL;if(at){int ty=at_voice_type(at,vi);volume*=g_at_gain[ty];at_active[ty]++;if(g_at_trace>0)ate=&g_at_energy[ty];}   /* [Audio] *_volume per type */
+        double*ate=NULL;if(at){int ty=at_voice_type(at,vi);volume*=g_at_gain[ty];at_active[ty]++;if(g_at_trace>0)ate=&g_at_energy[ty];
+          if(want_boss&&!boss_heard&&af32(vi+0x20)>0.001f)boss_heard=at_voice_boss(vi);}   /* [Audio] *_volume per type; boss music for discord.c */
         double step=(double)rate*pitch/48000.0;u32 mix=au32(vi+0x58);if(mix>=AM)mix=0;u32 nc=r->mix[mix].valid?r->mix[mix].count:2;if(nc>24)nc=24;
         if(!r->logged_voice){r->logged_voice=1;LOG("audio: first voice %u, format %u, %u channels, %u Hz, volume %.3f, mix %u, %u buffers\n",id,vi[0xB],au32(vi+0x18),rate,volume,mix,v->nq);}
         if(!g_lz_ok)alz_init();if(g_lz_lin<0)g_lz_lin=getenv("SWR_AUDIO_LINEAR")!=NULL;
@@ -716,6 +732,7 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
     }
     memcpy(status+i*16,&v->played,8);memcpy(status+i*16+8,&v->consumed,4);
   }
+  if(boss_heard)discord_boss_heard(boss_heard);
   if(at&&g_at_trace>0&&r->ticks%200==0){double db[AT_N];for(int k=0;k<AT_N;k++){db[k]=g_at_energy[k]>0?10*log10(g_at_energy[k]/48000.0):-120;g_at_energy[k]=0;}
     LOG("audio types: playing voices: music %u, fanfare %u, ambience %u, effects %u (at %.0f, %.0f, %.0f, %.0f %%); level of the last second, dB: music %.1f, fanfare %.1f, ambience %.1f, effects %.1f\n",
     at_active[AT_MUSIC],at_active[AT_FANFARE],at_active[AT_AMBIENCE],at_active[AT_OTHER],g_at_gain[AT_MUSIC]*100,g_at_gain[AT_FANFARE]*100,g_at_gain[AT_AMBIENCE]*100,g_at_gain[AT_OTHER]*100,

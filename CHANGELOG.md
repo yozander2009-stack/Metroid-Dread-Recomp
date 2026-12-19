@@ -31,6 +31,9 @@ Requests from [#129]. Installs rebuild their game code once.
   to LiveSplit through its own TCP server (right-click > Control > Start TCP Server), with LiveSplit's game time kept
   equal to the time without loads. The splits come from the game's own events, not from memory addresses. On Linux the
   same events reach companion apps (`state` message of the companion hook). See [docs/speedrun.md](docs/speedrun.md).
+- **Discord status** (Gameplay > DISCORD, off by default): Discord shows the area, the boss being fought and the time
+  played. It talks to the Discord app on the same computer directly (Windows and Linux, also Flatpak and Snap Discord);
+  no Discord SDK is included and nothing is sent while the setting is off. See [docs/discord.md](docs/discord.md).
 
 - **Randovania seeds are easier to add** ([#117]): Mods > RANDOVANIA is always shown, with **Add a seed** (folder or
   .zip), a COPY button for the RomFS path Randovania asks for, the export settings to use and a link to the

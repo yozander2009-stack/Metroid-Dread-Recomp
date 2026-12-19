@@ -606,6 +606,7 @@ void tab_content(int t) {
             opt_row("game_speed");
             section("SPEEDRUN"); opt_row("speedrun_timer"); opt_row("livesplit");
             if (val("speedrun_timer") != "0" || val("livesplit") == "1") { opt_row("speedrun_start"); opt_row("speedrun_splits"); }
+            section("DISCORD"); opt_row("discord_presence");
             section("FREEZE");   // #129: the game stops where it is, no pause menu
             if (row_button("##ovfz", g_freeze_req ? "The game is frozen" : "Freeze the game where it is", g_freeze_req ? "RESUME" : "FREEZE")) swr_freeze_toggle("menu");
             help_text("The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls).");
