@@ -36,6 +36,22 @@ static float g_saved_scale=1.0f;
 volatile f32 g_photo_cam[6];   /* the photo controls this frame for cheats.c freecam_tick: lx ly rx ry fly reset */
 static char g_flash[200]; static u64 g_flash_until;
 static volatile u64 g_bar_t;   /* the controls show for 4 s after entering or a button */
+/* FOV (D-pad up / down): the game patch in code_017.c (F_821CEE0) takes swr_photo_fov, a horizontal field of view in
+   degrees, on the renderer's calls; 0 = the game's own (swr_game_hfov). Game code from before it has neither: no FOV */
+static float g_fov;            /* 0 = the game's */
+static volatile int g_fov_dir; /* D-pad up - down, from the last input poll */
+static volatile f32 *g_fov_p, *g_hfov_p;
+static void fov_syms(void){ static int tried; if(tried) return; tried=1; extern void* g_code_mod;
+  if(g_code_mod){ g_fov_p=(volatile f32*)plat_dl_sym(g_code_mod,"swr_photo_fov"); g_hfov_p=(volatile f32*)plat_dl_sym(g_code_mod,"swr_game_hfov"); }
+  if(!g_fov_p || !g_hfov_p) g_fov_p=g_hfov_p=NULL;
+  LOG("photo mode: FOV control %s\n",g_fov_p? "on" : "off (older game code)"); }
+/* bigger screenshots ([Graphics] photo_scale, D-pad left / right): 1, 2 or 4 times the render resolution. The resolution
+   goes up for the shot (the game is held still and keeps drawing), the picture is taken once the renderer runs at the new
+   size, then it comes back. The renderer may hold less than asked (its GPU limit): the file names the real size */
+int g_opt_photo_scale=1;   /* [Graphics] photo_scale (Gameplay page) */
+static volatile int g_shot_req;          /* A pressed (input thread): photo_tick takes it */
+static int g_shot_k, g_shot_t, g_shot_same, g_shot_dyn; static float g_shot_resf, g_shot_from, g_shot_last;
+static volatile int g_shot_busy;         /* the capture thread runs */
 
 /* ---- the HUD's programs */
 typedef struct { u32 len; u8* code; } HudProg;
@@ -138,6 +154,39 @@ static void screenshot(void){
   snprintf(j->ppm,sizeof j->ppm,"%s",stem); gpu_gl_screenshot(j->ppm);   /* writes <stem>.ppm */
   snprintf(j->ppm,sizeof j->ppm,"%s.ppm",stem); snprintf(j->png,sizeof j->png,"%s.png",stem);
   if(plat_thread(shot_thread,j,1u<<20)) shot_thread(j); }
+/* the capture of a bigger shot off the frontend loop (it waits for the renderer to read the picture back) */
+static void capture_thread(void* a){ (void)a; screenshot(); g_shot_busy=0; }
+float photo_fov(void){ if(!g_fov_p) return -1.0f; return g_fov>0? g_fov : *g_hfov_p; }   /* the bar: -1 = no FOV control */
+int photo_scale(void){ return g_opt_photo_scale; }
+static void scale_step(int d){
+  static const int K[3]={1,2,4}; int i=0; while(i<2 && K[i]!=g_opt_photo_scale) i++;
+  i+=d; if(i<0) i=0; if(i>2) i=2; if(K[i]==g_opt_photo_scale) return;
+  g_opt_photo_scale=K[i]; char v[4]; snprintf(v,sizeof v,"%d",K[i]); extern void ini_set(const char*,const char*); ini_set("photo_scale",v);
+  LOG("photo mode: screenshots at %dx\n",K[i]); }
+/* the resolution back after a bigger shot (or when photo mode is left during one) */
+static int g_dyn_back;   /* ticks until dynamic resolution is on again: the fixed resolution first brings the scale back down */
+static void shot_restore(void){ extern float g_opt_resf;
+  if(!g_shot_k) return; g_opt_resf=g_shot_resf; g_shot_k=0; if(g_shot_dyn) g_dyn_back=10;
+  LOG("photo mode: resolution x%.2f again\n",g_shot_resf); }
+static void shot_tick(void){
+  extern float g_opt_resf; extern int g_opt_resdyn; extern float gpu_render_scale(void);
+  if(g_shot_req){ g_shot_req=0;
+    if(!g_shot_k && !g_shot_busy){
+      if(g_opt_photo_scale<=1){ g_shot_busy=1; if(plat_thread(capture_thread,NULL,1u<<20)) capture_thread(NULL); }
+      else { g_shot_resf=g_opt_resf; g_shot_dyn=g_opt_resdyn || g_dyn_back>0; g_dyn_back=0; g_shot_from=gpu_render_scale(); g_shot_last=g_shot_from;
+        float want=g_shot_from*(float)g_opt_photo_scale; if(want>9.6f) want=9.6f;
+        g_opt_resdyn=0; g_opt_resf=want; g_shot_k=g_opt_photo_scale; g_shot_t=g_shot_same=0;
+        snprintf(g_flash,sizeof g_flash,"Taking a %dx screenshot...",g_shot_k); g_flash_until=plat_ns()+10000000000ull;
+        LOG("photo mode: %dx screenshot: resolution x%.2f -> x%.2f\n",g_shot_k,g_shot_from,want); } } }
+  if(g_dyn_back>0 && !--g_dyn_back){ g_opt_resdyn=1; g_shot_dyn=0; }
+  if(!g_shot_k || g_shot_busy) return;
+  if(g_shot_t<0){ shot_restore(); return; }   /* the capture is done */
+  g_shot_t++; float s=gpu_render_scale();
+  if(s==g_shot_last) g_shot_same++; else g_shot_same=0; g_shot_last=s;
+  /* at the new size for 6 ticks (a few frames drawn at it), or the renderer holds no more than before, or 3 s */
+  if((s!=g_shot_from && g_shot_same>=6) || (s==g_shot_from && g_shot_t>=30) || g_shot_t>180){
+    LOG("photo mode: capturing at x%.2f after %d ticks\n",s,g_shot_t);
+    g_shot_t=-1; g_shot_busy=1; if(plat_thread(capture_thread,NULL,1u<<20)) capture_thread(NULL); } }
 
 /* ---- the game's time scale */
 static u64 game_obj(void){ u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0; return o<(1ull<<40)? o : 0; }
@@ -152,6 +201,7 @@ int photo_bar(void){ return g_photo_on && plat_ns()-g_bar_t<4000000000ull; }
 
 static void leave(void){
   set_scale(g_saved_scale>0.0f? g_saved_scale : 1.0f); g_photo_on=0; g_photo_hud=0;
+  shot_restore(); g_fov=0; g_fov_dir=0; if(g_fov_p) *g_fov_p=0;
   for(int i=0;i<6;i++) g_photo_cam[i]=0;
   LOG("photo mode: off (time scale %.3f again)\n",g_saved_scale); }
 
@@ -170,11 +220,13 @@ int photo_input(u64 b, int lx, int ly, int rx, int ry){
   if(!g_photo_on){ g_prev_b=b; return hit && g_opt_photo_mode; }
   if(pr&0xFFFF) g_bar_t=plat_ns();
   if((pr&2) && !hit){ photo_toggle("B"); g_after=b; }                     /* B leaves */
-  if(pr&1) screenshot();                                     /* A */
+  if(pr&1) g_shot_req=1;                                     /* A: photo_tick takes the shot */
+  g_fov_dir=(int)((b>>13)&1)-(int)((b>>15)&1);               /* D-pad up / down: FOV */
+  if(pr&(1ull<<14)) scale_step(1); if(pr&(1ull<<12)) scale_step(-1);   /* D-pad right / left: screenshot size */
   if(pr&8){ g_photo_hud=!g_photo_hud; LOG("photo mode: HUD %s\n",g_photo_hud? "shown" : "hidden"); }   /* Y */
   g_photo_cam[0]=(f32)lx/32767.f; g_photo_cam[1]=(f32)ly/32767.f; g_photo_cam[2]=(f32)rx/32767.f; g_photo_cam[3]=(f32)ry/32767.f;
   g_photo_cam[4]=((b&0x200)? 1.f : 0.f)-((b&0x100)? 1.f : 0.f);   /* ZR forward, ZL back */
-  if(pr&4) g_photo_cam[5]=1.f;                               /* X: the camera back (freecam_tick clears it) */
+  if(pr&4){ g_photo_cam[5]=1.f; g_fov=0; }                   /* X: the camera and the FOV back (freecam_tick clears it) */
   g_prev_b=b; return 1; }
 
 /* the frontend loop, 60 times a second */
@@ -184,8 +236,13 @@ void photo_tick(void){
     else { extern int swr_game_menu(void); extern volatile int g_freeze_req;
       if(swr_game_menu() || !game_obj()){ LOG("photo mode: not while the game shows a menu\n"); snprintf(g_flash,sizeof g_flash,"Photo mode works while playing, not in a menu"); g_flash_until=plat_ns()+2500000000ull; }
       else { if(g_freeze_req){ extern void swr_freeze_toggle(const char*); swr_freeze_toggle("photo mode"); }
-        float s=get_scale(); g_saved_scale= (s>0.0f && s<=4.0f)? s : 1.0f; g_photo_hud=0; g_photo_cam[5]=1.f; g_bar_t=plat_ns(); g_photo_on=1;
-        LOG("photo mode: on (the game's time scale was %.3f)\n",s); } } }
-  if(g_photo_on) set_scale(1e-4f);   /* kept: hit pauses and slow motion write it too */
+        float s=get_scale(); g_saved_scale= (s>0.0f && s<=4.0f)? s : 1.0f; g_photo_hud=0; g_photo_cam[5]=1.f; g_bar_t=plat_ns(); g_fov=0; fov_syms(); g_photo_on=1;
+        LOG("photo mode: on (the game's time scale was %.3f, FOV %.1f)\n",s,g_hfov_p? *g_hfov_p : 0.0f); } } }
+  if(g_photo_on){ set_scale(1e-4f);   /* kept: hit pauses and slow motion write it too */
+    if(g_fov_p){ int d=g_fov_dir;
+      if(d){ if(g_fov<=0) g_fov= (*g_hfov_p>1.0f && *g_hfov_p<179.0f)? *g_hfov_p : 60.0f;   /* from the game's own */
+        g_fov+=(float)d*40.0f/60.0f; if(g_fov<20.0f) g_fov=20.0f; if(g_fov>110.0f) g_fov=110.0f; }   /* 40 degrees a second */
+      *g_fov_p=g_fov; } }
+  shot_tick();
   extern int swr_game_menu(void);
   g_hud_hide= g_photo_on? !g_photo_hud : (!g_opt_hud && !swr_game_menu()); }

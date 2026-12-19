@@ -16,10 +16,13 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Menu button prompts with Confirm / Back swapped**: the game's prompts (for example in Samus Files) now show A and B
   the way the swapped menus use them.
 - **Photo mode**: holds the game still, hides the HUD and frees the camera. Left stick moves, right stick turns, ZR / ZL
-  fly forward and back, A saves a PNG at the render resolution to `Metroid Dread_data/screenshots`, Y shows or hides
-  the HUD, X puts the camera back and B leaves. Start it from the in-game menu (Gameplay > PHOTO MODE), or turn on the
-  shortcut (Gameplay > Photo mode shortcut) to use F9 (Controls > Keyboard) or a controller button (L3 + R3, Home, or
-  - and + together). Sound keeps playing.
+  fly forward and back, D-pad up / down changes the field of view, A saves a PNG to `Metroid Dread_data/screenshots`,
+  Y shows or hides the HUD, X puts the camera and the field of view back and B leaves. Screenshots can be 1x, 2x or 4x
+  the render resolution: D-pad left / right, or Gameplay > Photo mode screenshot size (the game is drawn again at that
+  size for the shot). The game's sound is muted while photo mode is on. Start it from the in-game menu (Gameplay >
+  PHOTO MODE), or turn on the shortcut (Gameplay > Photo mode shortcut) to use F9 (Controls > Keyboard) or a controller
+  button (L3 + R3, Home, or - and + together).
+- **Internal resolution changes at once on Native Vulkan** too (it used to wait for the next start).
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.
 

@@ -518,6 +518,7 @@ extern float g_vk_scale;
 extern float g_vk_ds;                    /* SWR: the scale of the target being drawn (surface.c) */
 extern int g_vk_shadow_res, g_vk_bloom_hq;  /* SWR: [Graphics] shadow_resolution, bloom_quality */
 float vk_rt_scale(u32 w, u32 h);          /* SWR: a render target's scale by its size */
+void vk_rt_rescale(float ns, struct Surf** keep); /* SWR: the resolution scale changed while running (surface.c) */
 float vk_surf_scale(const Surf* s);       /* SWR: an image's scale, sw / w */
 u32 vk_sc(u32 v);      /* a size or coordinate scaled, at least 1 */
 float vk_scf(float v); /* the same for viewport values */

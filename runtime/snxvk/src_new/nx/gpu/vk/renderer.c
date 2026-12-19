@@ -773,6 +773,20 @@ static void vkr_present_buffer(u64 cpu_addr, u32 w, u32 h, u32 pitch, u32 layout
     PH(2);
     show(src, x1 - x0, y1 - y0, transform, 1);
     __atomic_store_n(&g_shown_ns, plat_ns(), __ATOMIC_RELAXED);
+    if (g_vk_cap_dim) { /* SWR: resolution= changed while running (photo mode, the in-game menu): the targets follow */
+        extern float g_opt_resf;
+        extern float swr_res_cap(float s, int max_dim, int vram_mb, const char* who);
+        float want = swr_res_cap(g_opt_resf, g_vk_cap_dim, g_vk_cap_mb, "vulkan");
+        if (want > g_vk_scale + 0.005f || want < g_vk_scale - 0.005f) {
+            vk_rt_rescale(want, &g_last);
+            if (g_last) { /* the frame shown again by vkr_refresh, in the image's new pixels */
+                g_last_x = (u32)((u64)g_last->sw * x0 / g_last->w);
+                g_last_y = (u32)((u64)g_last->sh * y0 / g_last->h);
+                g_last_w = (u32)((u64)g_last->sw * x1 / g_last->w) - g_last_x;
+                g_last_h = (u32)((u64)g_last->sh * y1 / g_last->h) - g_last_y;
+            }
+        }
+    }
     vk_unlock();
     {
         u64 end = plat_ns();

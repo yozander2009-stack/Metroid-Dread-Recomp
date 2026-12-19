@@ -839,7 +839,7 @@ static void page_graphics() {
 static void page_gameplay() {
     page_title("GAMEPLAY", "Frame rate, cinematics and loading.");
     section("FRAME RATE"); draw_opt("fps_limit"); draw_opt("forced_vsync"); draw_opt("show_fps");
-    section("PHOTO MODE AND HUD"); draw_opt("photo_mode"); draw_opt("hud");
+    section("PHOTO MODE AND HUD"); draw_opt("photo_mode"); draw_opt("photo_scale"); draw_opt("hud");
     section("CUTSCENES AND LOADING"); draw_opt("cutscenes_60fps"); draw_opt("loading_60fps");
 #ifndef SWR_NO_SKIPCUT
     draw_opt("skip_cutscenes");

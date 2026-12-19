@@ -38,7 +38,7 @@ void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
 
 extern "C" { int cheats_count(void); const char* cheats_name(int); int cheats_is_on(int); int cheats_is_master(int); int cheats_is_builtin(int); int cheats_kind(int); void cheats_set(int, int); }   // runtime cheats.c
 extern "C" { extern volatile int g_freeze_req; void swr_freeze_toggle(const char* by); }   // main.c: freeze game (#129)
-extern "C" { int photo_active(void); int photo_bar(void); const char* photo_flash(void); void photo_toggle(const char* by); int photo_hud_shown(void); }   // photo.c
+extern "C" { int photo_active(void); int photo_bar(void); const char* photo_flash(void); void photo_toggle(const char* by); int photo_hud_shown(void); float photo_fov(void); int photo_scale(void); }   // photo.c
 #ifdef _WIN32
 extern "C" int backend_gpu_amd(void);   // backend_win32.c
 extern "C" int g_rt_supported;   // main.c, set by snxvk_glue.c: the Native Vulkan device can ray-trace (ray-traced AO row)
@@ -537,7 +537,10 @@ bool notices_active() { std::lock_guard<std::mutex> l(g_nm); return !g_notices.e
 static void photo_draw(float W, float H) {
     ImDrawList* dl = ImGui::GetForegroundDrawList(); ImFont* f = ImGui::GetFont(); float fs = S(20), r = S(12);
     if (photo_bar()) {
-        struct It { int btn; const char* t; } it[] = {{0, T("Screenshot")}, {3, photo_hud_shown() ? T("Hide HUD") : T("Show HUD")}, {2, T("Reset camera")}, {1, T("Leave")}};
+        char fov[32], size[32]; float fv = photo_fov();   // D-pad up / down: FOV (-1 = older game code: none); left / right: shot size
+        snprintf(fov, sizeof fov, "%s %.0f", T("FOV"), fv); snprintf(size, sizeof size, "%s %dx", T("Size"), photo_scale());
+        struct It { int btn; const char* t; } all[] = {{0, T("Screenshot")}, {3, photo_hud_shown() ? T("Hide HUD") : T("Show HUD")}, {2, T("Reset camera")}, {1, T("Leave")}, {13, fov}, {14, size}};
+        std::vector<It> it; for (auto& i : all) if (i.btn != 13 || fv >= 0) it.push_back(i);
         const char* sticks = T("Left stick: move   Right stick: turn   ZR / ZL: forward / back");
         float w = 0; for (auto& i : it) w += r * 2 + S(8) + f->CalcTextSizeA(fs, FLT_MAX, 0, i.t).x + S(26);
         float ws = f->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0, sticks).x; float pw = std::max(w, ws) + S(48), ph = fs * 2.2f + S(30);
@@ -606,8 +609,8 @@ void tab_content(int t) {
             help_text("The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls).");
             section("PHOTO MODE");   // photo.c: the game holds still, the camera is free, no HUD
             if (row_button("##ovph", "Hold the game still and move the camera", "START")) { { Lock k; g_q.open = false; } photo_toggle("menu"); }
-            help_text("A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back.");
-            opt_row("photo_mode"); opt_row("hud");
+            help_text("A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back. D-pad up / down: field of view, left / right: screenshot size.");
+            opt_row("photo_mode"); opt_row("photo_scale"); opt_row("hud");
             { static int seen = -100, nseeds; if (g_frames - seen > 30) { amiibo_rescan(); nseeds = rando_scan(); } seen = g_frames;   // re-read the folders each time the menu opens
                 if (nseeds > 0) {   // Randovania: the seed is applied when the game starts, so a change here takes a restart
                     section("RANDOVANIA");
