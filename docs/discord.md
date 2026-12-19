@@ -5,7 +5,7 @@ or `discord_presence=1` under `[Graphics]` in `Metroid Dread.ini`. It applies at
 
 While it is on and the Discord app runs on the same computer, your Discord status shows:
 
-- the area (Artaria, Cataris, ... or Boss Rush; "Main menu" at the title and the file select),
+- the area (Artaria, Cataris, ... or Boss Rush; "Main menu" at the title and the file select, "Loading" while a save loads),
 - the boss you are fighting ("Fighting Kraid"), for every boss and mini-boss, also in Boss Rush,
 - the time played since the save was loaded or the new game started from the menu (a death and its reload don't reset it).
 
