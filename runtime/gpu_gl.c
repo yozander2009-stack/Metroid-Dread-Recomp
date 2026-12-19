@@ -854,7 +854,7 @@ static void aw_write(const char* path, const void* d, size_t n, int append);
 
 /* common epilogue stuff: alpha test for FS, Y flip for VS */
 
-#define TR_VERSION 0x5176u  /* bump when the GLSL output changes, invalidates caches */
+#define TR_VERSION 0x5177u  /* bump when the GLSL output changes, invalidates caches */
 static const char* translated_path(void){ static char p[400]; if(!p[0]) snprintf(p,sizeof p,"%sshader_cache/translated_v5175.bin",path_cwd(SP_CACHE)); return p; }   /* paths.inc */
 #define TRANSLATED_PATH translated_path()
 typedef struct {u32 idx,off,value;} TransDep;
@@ -897,12 +897,21 @@ static void translated_save(u64 key,const ShaderInfo*si,const char*src){
 }
 
 static char* sh_post(char* src, int stage){
-  /* alpha test: discard before every return */
-  if(stage==ST_FS && src && strstr(src,"out vec4 frag_color0")){ char* p=strstr(src,"void main(){"); if(p){ size_t pre=p-src;
-      const char* fn="uniform vec4 swr_at;\nbool swr_atest(float a){ int f=int(swr_at.y); float r=swr_at.z;\n"
-        "  if(f==0) return false; if(f==1) return a<r; if(f==2) return a==r; if(f==3) return a<=r; if(f==4) return a>r; if(f==5) return a!=r; if(f==6) return a>=r; return true; }\n";
-      char* out=malloc(strlen(src)*2+strlen(fn)+64); memcpy(out,src,pre); out[pre]=0; strcat(out,fn); char* o=out+strlen(out); const char* q2=p;
-      while(*q2){ if(!strncmp(q2,"return;",7)){ o+=sprintf(o,"{ if(swr_at.x!=0.0 && !swr_atest(frag_color0.w)) discard; return; }"); q2+=7; } else *o++=*q2++; }
+  /* before every return: a float colour output holding a NaN becomes 0 (#46: Intel's OpenGL rasterises the Flash Shift
+     trail's primitives with NaN positions that the console and NVIDIA drop; their NaN colour spread through the glow
+     passes into a black block; 0 with alpha 0 adds nothing under the game's blending), then the alpha test */
+  if(stage==ST_FS && src){ char* p=strstr(src,"void main(){"); if(p){ size_t pre=p-src;
+      char ep[1024]; int n=sprintf(ep,"{ ");
+      for(int rt=0;rt<8;rt++){ char d[40]; sprintf(d,"out vec4 frag_color%d;",rt);
+        if(strstr(src,d)) n+=sprintf(ep+n,"if(any(isnan(frag_color%d))) frag_color%d = vec4(0.0); ",rt,rt); }
+      int at=strstr(src,"out vec4 frag_color0;")!=NULL;
+      if(at) n+=sprintf(ep+n,"if(swr_at.x!=0.0 && !swr_atest(frag_color0.w)) discard; ");
+      sprintf(ep+n,"return; }");
+      const char* fn=at? "uniform vec4 swr_at;\nbool swr_atest(float a){ int f=int(swr_at.y); float r=swr_at.z;\n"
+        "  if(f==0) return false; if(f==1) return a<r; if(f==2) return a==r; if(f==3) return a<=r; if(f==4) return a>r; if(f==5) return a!=r; if(f==6) return a>=r; return true; }\n" : "";
+      size_t nret=0; for(const char* r=p; (r=strstr(r,"return;")); r+=7) nret++;
+      char* out=malloc(strlen(src)+strlen(fn)+nret*strlen(ep)+64); memcpy(out,src,pre); out[pre]=0; strcat(out,fn); char* o=out+strlen(out); const char* q2=p;
+      while(*q2){ if(!strncmp(q2,"return;",7)){ o+=sprintf(o,"%s",ep); q2+=7; } else *o++=*q2++; }
       *o=0; free(src); src=out; } }
   /* Y flip */
   if(stage==ST_VS && src){ char* p=strstr(src,"void main(){"); if(p){ size_t pre=p-src; char* ns=malloc(strlen(src)+512);
