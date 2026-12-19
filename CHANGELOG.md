@@ -29,6 +29,13 @@ Requests from [#129]. Installs rebuild their game code once.
   so a second one no longer fails with "A mod with this name already exists". An incomplete export is refused (it used
   to install and then hang on a black screen after the difficulty screen). Saves left by an earlier seed of the same
   name are moved aside instead of being reused. Seeds are labelled in the INSTALLED list.
+- **Randovania auto-tracker and multiworld**: while a seed exported with Randovania's game connection plays, the game
+  opens it by itself (port 6969, this PC only). In Randovania pick **Dread**, then **Ryujinx**. The game shows
+  "Randovania connected", and the in-game menu (Gameplay > Randovania) shows whether it is connected, waiting, or the
+  port is taken by another program. It reconnects by itself after a restart.
+- **Randovania game fixes**: seeds' "item pop-ups off" (a short message at the top instead), debug logging, and the
+  fixes the console version carries: no crash with global teleport, demolition blocks hit by bombs, Samus's effects
+  after a suit change, the spin-jump effect of split beams, and the map and sound functions seeds call.
 
 ### Fixes
 - **Linux: install on another drive** ([#137], [#142]): first-time setup has an **Install folder** row, and the

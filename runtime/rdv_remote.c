@@ -81,9 +81,16 @@ static u64 g_scratch;             /* a guest page for the spin attack's vanilla 
 
 /* ---- calls into the game ---- */
 static int gcall(CPU* c, u64 fn){   /* 1 = returned; 0 = a Lua error unwound past us: return at once */
-  u64 lr=c->x[30]; c->x[30]=g_slot[N_RET]; swr_lookup(c,fn)(c,fn);
-  if(c->pc!=g_slot[N_RET]) return 0;
+  /* a recompiled function can also end by handing the dispatcher its next address (an indirect tail call): keep
+     dispatching until it comes back to the sentinel. A stack pointer above ours means a longjmp went past us */
+  u64 lr=c->x[30], sp=c->x[31]; c->x[30]=g_slot[N_RET]; swr_lookup(c,fn)(c,fn);
+  while(c->pc!=g_slot[N_RET]){ if(!c->pc || c->x[31]>sp) return 0; u64 p=c->pc; swr_lookup(c,p)(c,p); }
   c->x[30]=lr; return 1; }
+/* a hook runs the game's own function: the same, to its own return address (1 = it returned there) */
+static int ocall(CPU* c, GuestFn f, u64 e){
+  u64 lr=c->x[30], sp=c->x[31]; f(c,e);
+  while(c->pc!=lr || c->x[31]!=sp){ if(!c->pc || c->x[31]>sp) return 0; u64 p=c->pc; swr_lookup(c,p)(c,p); }
+  return 1; }
 static void native_ret(CPU* c, int nres){ c->x[0]=(u64)nres; c->pc=c->x[30]; }
 static void ret_stub(CPU* c, u64 e){ (void)e; c->pc=g_slot[N_RET]; }
 
@@ -206,6 +213,8 @@ static void n_odr(CPU* c, u64 e){ (void)e;
   c->x[0]=L; c->x[1]=(u64)done; if(!gcall(c,G_LUA_PUSHBOOL)) return; native_ret(c,1); }
 
 /* ---- the console module's gameplay fixes (dread/randovania.py calls them in place of the game function; game thread) ---- */
+static int g_trace;   /* SWR_TRACE_RANDOVANIA=1: each game fix's first use goes to the log (tests) */
+static void fix_seen(int k){ static u8 seen[16]; if(g_trace && k<16 && !seen[k]){ seen[k]=1; LOG("randovania: game fix %d used\n",k); } }
 static int g_next_async, g_hook_sound;   /* a pickup whose message becomes a short popup */
 static u64 g_sound_cb;                   /* that pickup sound's own "finished" callback */
 
@@ -223,17 +232,18 @@ static void n_sndcb(CPU* c, u64 e){ (void)e;
   c->pc=c->x[30]; }
 
 /* 0: bombs reach a demolition block by another path that skips its damage check: check it here (life +0x240, hit +0xB4) */
-static void h_demolition(CPU* c, GuestFn f, u64 e){
+static void h_demolition(CPU* c, GuestFn f, u64 e){ fix_seen(0);
   u64 life=c->x[0], hit=c->x[1];
   if(life && hit && !(gr32(life+0x240)&gr32(hit+0xB4))){ c->x[0]=0; c->pc=c->x[30]; return; }
   f(c,e); }
 
 /* 1: with global teleport the table of areas with teleporters can move while the game walks it: make room first */
-static void h_teleporters(CPU* c, GuestFn f, u64 e){
+static void h_teleporters(CPU* c, GuestFn f, u64 e){ fix_seen(1);
+  u64 a[8]; V128 v[8]; memcpy(a,c->x,sizeof a); memcpy(v,c->v,sizeof v);   /* the game function's arguments */
   if(!gcall(c,M(M_MAP_MANAGER))) return;
   u64 mm=c->x[0];
   if(mm){ u64 t=mm+0xD642A0; if(gr32(t+0x14)<10){ c->x[0]=t; c->x[1]=10; if(!gcall(c,M(M_GROW_ICONS))) return; } }
-  f(c,e); }
+  memcpy(c->x,a,sizeof a); memcpy(c->v,v,sizeof v); f(c,e); }
 
 /* 2: a suit change rebuilds Samus's model, but material effects keep drawing the old one: move them over */
 static u64 model_data(u64 rm){ u64 n= rm? gr64(rm+0x128) : 0; return n? gr64(n+0x78) : 0; }
@@ -243,7 +253,7 @@ static int effect_uses(u64 fx, u64 md){
   u64 m=gr64(r+0x90); u32 n=gr32(r+0x98);
   for(u32 i=0;i<n;i++) if(gr64(m+16ull*i)==md) return 1;
   return 0; }
-static void h_suit(CPU* c, GuestFn f, u64 e){
+static void h_suit(CPU* c, GuestFn f, u64 e){ fix_seen(2);
   u64 up=c->x[0], entry=c->x[1], lr=c->x[30];
   u64 actor=gr64(up+0x30), fxc= actor? gr64(actor+0x280) : 0, rm=gr64(up+0x50), md=model_data(rm);
   u32 n= fxc? gr32(fxc+0x60) : 0;
@@ -252,17 +262,17 @@ static void h_suit(CPU* c, GuestFn f, u64 e){
   if(!det){ f(c,e); return; }
   for(u32 i=0;i<n;i++){ u64 fx=gr64(list+32ull*i); if(!fx || !effect_uses(fx,md)) continue;
     c->x[0]=fx; c->x[1]=rm; if(!gcall(c,M(M_DETACH_MATFX))){ free(det); return; } det[nd++]=fx; }
-  c->x[0]=up; c->x[1]=entry; c->x[30]=lr; f(c,e);
-  if(c->pc!=lr){ free(det); return; }
+  c->x[0]=up; c->x[1]=entry; c->x[30]=lr;
+  if(!ocall(c,f,e)){ free(det); return; }
   u64 res=c->x[0]; rm=gr64(up+0x50); md=model_data(rm);
   if(md && (gr32(md+0x34)==0 || gr64(md+0x38)))   /* its parts are there to draw */
     for(u32 k=0;k<nd;k++){ c->x[0]=det[k]; c->x[1]=rm; c->x[2]=1; if(!gcall(c,M(M_ATTACH_MATFX))){ free(det); return; } }
   free(det); c->x[0]=res; c->pc=lr; }
 
 /* 3-6: with Randovania's "item popups off" the pickup message becomes a short popup at the top, as for multiworld items */
-static void h_collect(CPU* c, GuestFn f, u64 e){ if(!g_item_popups) g_next_async=1; f(c,e); }
-static void h_pickup_sound(CPU* c, GuestFn f, u64 e){ if(g_next_async) g_hook_sound=1; f(c,e); }
-static void h_pickup_message(CPU* c, GuestFn f, u64 e){
+static void h_collect(CPU* c, GuestFn f, u64 e){ fix_seen(3); if(!g_item_popups) g_next_async=1; f(c,e); }
+static void h_pickup_sound(CPU* c, GuestFn f, u64 e){ fix_seen(4); if(g_next_async) g_hook_sound=1; f(c,e); }
+static void h_pickup_message(CPU* c, GuestFn f, u64 e){ fix_seen(5);
   if(!g_next_async){ f(c,e); return; }
   g_next_async=0;
   u64 msg=c->x[1], info=c->x[2], lr=c->x[30];
@@ -273,7 +283,7 @@ static void h_pickup_message(CPU* c, GuestFn f, u64 e){
       c->v[2].d[0]=c->v[2].d[1]=0; c->v[2].f[0]=1.0f; c->v[3].d[0]=c->v[3].d[1]=0; c->v[3].f[0]=1.0f;
       if(!gcall(c,fn)) return; } }
   c->pc=lr; }
-static void h_sound_cb(CPU* c, GuestFn f, u64 e){
+static void h_sound_cb(CPU* c, GuestFn f, u64 e){ fix_seen(6);
   if(g_hook_sound){ g_hook_sound=0; g_sound_cb=c->x[6]; c->x[6]=g_slot[N_SNDCB]; }
   f(c,e); }
 
@@ -291,15 +301,15 @@ static int vanilla_beam(CPU* c, u64 name){   /* -1: not a split beam */
   u64 h=gr64(inst+0x30);   /* CStringInstance: the string's hash */
   for(int k=0;k<7;k++) if(g_split_hash[k]==h) return SPLIT_VANILLA[k];
   return -1; }
-static void h_spin_start(CPU* c, GuestFn f, u64 e){
-  u64 gun=c->x[0], lr=c->x[30]; f(c,e); if(c->pc!=lr) return;
-  u64 actor=gr64(gun+0x30);
+static void h_spin_start(CPU* c, GuestFn f, u64 e){ fix_seen(7);
+  u64 gun=c->x[0], lr=c->x[30]; if(!ocall(c,f,e)) return;
+  u64 res=c->x[0], actor=gr64(gun+0x30);
   if(actor){ c->x[0]=gun; if(!gcall(c,M(M_GET_GUN_NAME))) return;
     int b=vanilla_beam(c,c->x[0]); if(b==-2) return;
     if(b>=0){ c->x[0]=actor; c->x[1]=gr64(M(S_SPIN_FX[b])); c->x[2]=0; if(!gcall(c,M(M_PLAY_FX))) return; } }
-  c->pc=lr; }
-static void h_spin_name(CPU* c, GuestFn f, u64 e){
-  u64 lr=c->x[30]; f(c,e); if(c->pc!=lr) return;
+  c->x[0]=res; c->pc=lr; }
+static void h_spin_name(CPU* c, GuestFn f, u64 e){ fix_seen(8);
+  u64 lr=c->x[30]; if(!ocall(c,f,e)) return;
   u64 name=c->x[0]; int b=vanilla_beam(c,name); if(b==-2) return;
   if(b>=0 && g_scratch){ u64 id=g_scratch+16ull*b, str=g_scratch+64+32ull*b;
     if(!gr64(id)){ c->x[0]=id; c->x[1]=str; c->x[2]=1; if(!gcall(c,M(M_HASH_STRING))) return; }
@@ -307,7 +317,7 @@ static void h_spin_name(CPU* c, GuestFn f, u64 e){
   c->x[0]=name; c->pc=lr; }
 
 /* 9: Game.LogWarn does nothing in the game; with Randovania's debug logging on it goes to the log */
-static void h_logwarn(CPU* c, GuestFn f, u64 e){
+static void h_logwarn(CPU* c, GuestFn f, u64 e){ fix_seen(9);
   if(!g_log_lua){ f(c,e); return; }
   u64 L=c->x[0]; if(!gcall(c,G_LUA_GETTOP)) return;
   if((i64)(i32)c->x[0]>=2){ i64 k=0; u64 s=0, len=0; if(!lua_int(c,L,1,&k)) return; int r=lua_str(c,L,2,&s,&len); if(r<0) return;
@@ -368,9 +378,9 @@ static const char RL_LUA[] =
 "  return Odr(3,floor(ch),p) end}\n";
 
 /* game patch: after the game's own Lua libraries are open, before init.lc */
-static void rdv_lua_register(CPU* c, u64 L){
+static void rdv_lua_register(CPU* c, u64 L){   /* runs after the game function returned: keep its result */
   if(!g_ready) return;
-  u64 sp=c->x[31], n=sizeof RL_LUA-1, src=stack_take(c,n+32), name=src+n+1;
+  u64 ret=c->pc, res=c->x[0], sp=c->x[31], n=sizeof RL_LUA-1, src=stack_take(c,n+32), name=src+n+1;
   memcpy(GP(src),RL_LUA,n); memcpy(GP(name),"=randovania",12);
   c->x[0]=L; c->x[1]=src; c->x[2]=n; c->x[3]=name;
   if(!gcall(c,G_LUAL_LOADBUF)){ c->x[31]=sp; return; }
@@ -381,9 +391,10 @@ static void rdv_lua_register(CPU* c, u64 L){
   if((u32)c->x[0]){ u64 s=0, len=0; lua_str(c,L,-1,&s,&len);
     WARN("randovania: the game connection's Lua failed: %.*s\n",(int)(len>200? 200 : len),s? (const char*)GP(s) : "?"); goto pop; }
   LOG("randovania: RemoteLua ready for the seed's scripts\n");
-  c->x[31]=sp; return;
+  c->x[31]=sp; c->x[0]=res; c->pc=ret; return;
 pop:
-  c->x[0]=L; c->x[1]=(u64)(i64)-2; gcall(c,G_LUA_SETTOP); c->x[31]=sp; }
+  c->x[0]=L; c->x[1]=(u64)(i64)-2; if(!gcall(c,G_LUA_SETTOP)){ c->x[31]=sp; return; }
+  c->x[31]=sp; c->x[0]=res; c->pc=ret; }
 
 /* loader_enable_randovania: a supported seed is on */
 void rdv_remote_enable(void){
@@ -397,9 +408,23 @@ void rdv_remote_enable(void){
   for(u32 i=0;i<g_mod->nmods;i++) if(!strcmp(g_mod->mods[i].name,"main")) m=&g_mod->mods[i];
   if(!m) return;
   g_main=m->base;
-  u64 base=((m->base+m->size+0xFFFF)&~(u64)0xFFFF)+0x10000;
-  for(u32 i=0;i<g_mod->nmods;i++){ u64 b=g_mod->mods[i].base; if(b>m->base && b<next) next=b; }
-  if(base+4*N_COUNT>next){ WARN("randovania: no room for the game connection's functions\n"); return; }
+  { const char* t=getenv("SWR_TRACE_RANDOVANIA"); g_trace= t && *t=='1'; }
+  /* the host functions need guest addresses in the code range that no module uses: the first free space
+     after a module, from main on. In Dread the modules sit back to back: main (with its 1.6 GB of static data) ends 4 KB
+     before subsdk0, and nothing runs or lives in that page, so its start serves */
+  u64 base=0, from=m->base;
+  for(int tries=0; tries<16 && !base; tries++){
+    const SwrModInfo* a=NULL;
+    for(u32 i=0;i<g_mod->nmods;i++){ const SwrModInfo* x=&g_mod->mods[i]; if(x->base>=from && (!a || x->base<a->base)) a=x; }
+    if(!a) break;
+    u64 cand=(a->base+a->size+0xFFF)&~(u64)0xFFF; next=g_code_hi;
+    for(u32 i=0;i<g_mod->nmods;i++){ u64 b=g_mod->mods[i].base; if(b>a->base && b<next) next=b; }
+    if(cand>=g_code_lo && cand+4*N_COUNT<=next) base=cand;
+    from=a->base+1; }
+  if(!base){ WARN("randovania: no room for the game connection's functions (code 0x%llx-0x%llx)\n",(unsigned long long)g_code_lo,(unsigned long long)g_code_hi);
+    for(u32 i=0;i<g_mod->nmods;i++) LOG("randovania:   module %s 0x%llx size 0x%llx\n",g_mod->mods[i].name,(unsigned long long)g_mod->mods[i].base,(unsigned long long)g_mod->mods[i].size);
+    return; }
+  if(g_trace) LOG("randovania: game connection functions at 0x%llx\n",(unsigned long long)base);
   for(int k=0;k<N_COUNT;k++) if(g_disp[(base+4*k-g_code_lo)/4]){ WARN("randovania: the game connection's addresses are taken\n"); return; }
   static const GuestFn fns[N_COUNT]={ret_stub,n_init,n_poll,n_reply,n_conn,n_send,n_flag,n_odr,n_sndcb};
   for(int k=0;k<N_COUNT;k++){ g_slot[k]=base+4*k; g_disp[(g_slot[k]-g_code_lo)/4]=fns[k]; }
