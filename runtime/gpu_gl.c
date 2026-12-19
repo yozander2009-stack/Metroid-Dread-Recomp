@@ -4447,6 +4447,8 @@ void gpu_gl_present_cpu(const u32* px, int w, int h, int stride){
 void gpu_gl_present_buffer(u64 cpu_addr, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt){
   Work k; memset(&k,0,sizeof k); k.kind=WK_PRESENT_ADDR; k.addr=cpu_addr; k.w=(int)w; k.h=(int)h; k.fmt=fmt|(layout<<8)|(bhl<<12); k.n=pitch; q_push(&k); }
 
+/* the resolution scale the renderer runs at now (photo.c: bigger screenshots wait for it) */
+float gpu_render_scale(void){ extern int g_snxvk_on; extern float snxvk_render_scale(void); return g_snxvk_on? snxvk_render_scale() : g_scale; }
 u64 gpu_gl_screenshot(const char* path){
   { extern int g_snxvk_on; extern u64 snxvk_screenshot(const char*); if(g_snxvk_on) return snxvk_screenshot(path); }   /* renderer=vulkan_native */
   if(!g_gl) return 0;

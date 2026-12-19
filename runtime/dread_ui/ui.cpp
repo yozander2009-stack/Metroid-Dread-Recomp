@@ -922,7 +922,7 @@ static std::vector<Opt> build_options() {
       "The language of the Play screen and the in-game menu (F1). Chinese, Japanese and Korean need a font for them on this PC "
       "(Windows has them; on Linux, Noto Sans CJK); without one the menus stay in English.");
     // Graphics
-    F("resolution", "Graphics", "Graphics", "Internal resolution", LIVE_GL, "1", 0.25f, 9.6f, 0.05f,
+    F("resolution", "Graphics", "Graphics", "Internal resolution", LIVE_YES, "1", 0.25f, 9.6f, 0.05f,
       "The game's 3D resolution. Above your screen's size it is averaged down (smoother edges, no shimmer).");
     C("renderer", "Graphics", "Graphics", "Renderer", LIVE_RESTART, "opengl", {{"opengl", "OpenGL"},
 #ifdef _WIN32
@@ -968,7 +968,11 @@ static std::vector<Opt> build_options() {
     B("show_fps", "Graphics", "Gameplay", "FPS counter", LIVE_YES, "0", "Shows the frames per second that reach the screen, in the top-left corner.");
     B("photo_mode", "Graphics", "Gameplay", "Photo mode shortcut", LIVE_YES, "0",
       "F9 (or the photo mode button, Controls) holds the game still, frees the camera and hides the HUD. A takes a screenshot (screenshots folder), "
-      "Y shows the HUD, X puts the camera back, B leaves. The in-game menu's START button works without it.");
+      "Y shows the HUD, X puts the camera back, B leaves. D-pad up / down changes the field of view, left / right the screenshot size. "
+      "The in-game menu's START button works without it.");
+    C("photo_scale", "Graphics", "Gameplay", "Photo mode screenshot size", LIVE_YES, "1", {{"1", "1x (the render resolution)"}, {"2", "2x"}, {"4", "4x"}},
+      "Photo mode saves screenshots this many times larger than the render resolution: the game is drawn again at that size for the shot. "
+      "Your graphics card may hold less; the \"Saved\" message says the real size. Also D-pad left / right in photo mode.");
     B("hud", "Graphics", "Gameplay", "HUD", LIVE_YES, "1", "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show.");
     B("loading_60fps", "Launcher", "Gameplay", "Elevators and loading screens at the frame-rate limit", LIVE_YES, "1", "The game draws them at 30.");
 #ifndef SWR_NO_SKIPCUT
