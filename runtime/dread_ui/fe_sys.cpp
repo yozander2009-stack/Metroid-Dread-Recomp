@@ -502,23 +502,27 @@ static void clean_randovania_stage(const std::string& path) { recycle(path); }
 #include "fe_randovania.inc"
 
 bool mod_import_folder(const std::string& src, const std::string& name, std::string* err) {
-    int code = mod_import_code(src, name, err);   // a mod with a mod.json (a code mod) goes in whole
-    if (code >= 0) return code == 1;
+    g_rando_last.clear();
+    if (!g_rando_only) {
+        int code = mod_import_code(src, name, err);   // a mod with a mod.json (a code mod) goes in whole
+        if (code >= 0) return code == 1;
+    }
     std::string rf = find_romfs(src);
     std::string patch;
     if (!randovania_import_info(src, rf, patch, err)) return false;
-    if (rf.empty()) { if (err) *err = "No 'romfs' folder in this mod. Import a RomFS mod or a Randovania output folder."; return false; }
-    const std::string target = join(mods_dir(), name);
-    if (!patch.empty()) {
-        if (!import_randovania(rf, patch, target, err)) return false;
-    } else {
-        if (file_exists(join(target, SWR_RANDOVANIA_MARKER))) {
-            if (err) *err = "A Randovania seed already uses this mod name. Remove it or use a different name.";
-            return false;
-        }
-        if (!copy_tree(rf, join(target, "romfs"), err, true)) return false;
+    if (patch.empty() && g_rando_only) {   // the Randovania section's buttons take seeds only
+        if (err) *err = RANDOVANIA_NOT_A_SEED;
+        return false;
     }
-    auto m = mods_list(); if (!patch.empty()) randovania_only(m, name); mods_write(m); return true;
+    if (rf.empty()) { if (err) *err = "No 'romfs' folder in this mod. Import a RomFS mod or a Randovania output folder."; return false; }
+    if (!patch.empty()) return randovania_install(src, rf, patch, name, err);   // a Randovania seed (fe_randovania.inc)
+    const std::string target = join(mods_dir(), name);
+    if (file_exists(join(target, SWR_RANDOVANIA_MARKER))) {
+        if (err) *err = "A Randovania seed already uses this mod name. Remove it or use a different name.";
+        return false;
+    }
+    if (!copy_tree(rf, join(target, "romfs"), err, true)) return false;
+    auto m = mods_list(); mods_write(m); return true;
 }
 static bool zip_into(const std::string& zip, const std::string& name, std::string* err);
 bool mod_import_zip(const std::string& zip, std::string* err) {

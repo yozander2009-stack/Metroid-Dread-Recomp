@@ -23,6 +23,13 @@ Requests from [#129]. Installs rebuild their game code once.
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.
 
+- **Randovania seeds are easier to add** ([#117]): Mods > RANDOVANIA is always shown, with **Add a seed** (folder or
+  .zip), a COPY button for the RomFS path Randovania asks for, the export settings to use and a link to the
+  [guide](docs/RANDOVANIA.md). A seed in Randovania's default `DreadRandovania` folder is named after its seed code,
+  so a second one no longer fails with "A mod with this name already exists". An incomplete export is refused (it used
+  to install and then hang on a black screen after the difficulty screen). Saves left by an earlier seed of the same
+  name are moved aside instead of being reused. Seeds are labelled in the INSTALLED list.
+
 ### Fixes
 - **Linux: install on another drive** ([#137], [#142]): first-time setup has an **Install folder** row, and the
   Play screen **Folders > MOVE**, to put the game on another drive or folder. Saves, settings and mods go with it;

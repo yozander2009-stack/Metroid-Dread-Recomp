@@ -60,6 +60,112 @@ static void randovania_only(std::vector<Mod>& mods, const std::string& keep) {
         else if (mod_is_seed(m.name)) m.enabled = false;
 }
 
+// The seed's code (configuration_identifier in the patcher.json Randovania writes next to its output, e.g. "LLH2UKAG"):
+// Randovania and the game's difficulty screen show the same code. Looked for in the chosen folder, its parent (when the
+// player picked the DreadRandovania folder inside the output) and a few levels down (a zip of the output folder).
+static std::string randovania_seed_id(const std::string& root) {
+    std::vector<std::string> at{join(root, "patcher.json")};
+    size_t s = root.find_last_of("\\/");
+    if (s != std::string::npos && s > 0) at.push_back(join(root.substr(0, s), "patcher.json"));
+    walk(root, "", [&](const std::string& relative, bool dir, long long) {
+        if (dir || at.size() > 8) return;
+        size_t depth = 0; for (char c : relative) depth += c == '\\' || c == '/';
+        if (depth <= 3 && relative.size() >= 12 && relative.compare(relative.size() - 12, 12, "patcher.json") == 0) at.push_back(join(root, relative));
+    });
+    for (auto& p : at) {
+        if (!file_exists(p) || file_size(p) > (64 << 20)) continue;
+        std::string t = read_text(p), key = "\"configuration_identifier\"";
+        size_t k = t.find(key); if (k == std::string::npos) continue;
+        size_t q = t.find('"', t.find(':', k + key.size())); if (q == std::string::npos) continue;
+        std::string id;
+        for (size_t i = q + 1; i < t.size() && t[i] != '"' && id.size() < 32; i++) {
+            char c = t[i];
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) id += c; else { id.clear(); break; }
+        }
+        if (!id.empty()) return id;
+    }
+    return {};
+}
+
+// Folder names that say nothing about the seed: Randovania's suggested output name (DreadRandovania) and the layout's own
+// folders. Every seed exported the default way would get the same name, so such a seed is named after its code instead.
+static bool randovania_generic_name(std::string n) {
+    for (char& c : n) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    while (!n.empty() && (n.back() == ' ' || n.back() == '.')) n.pop_back();
+    if (n.rfind("dreadrandovania", 0) == 0) return true;   // also "DreadRandovania (2)" or "DreadRandovania.zip" copies
+    for (const char* g : {"", "romfs", "exefs", "exefs_patches", "contents", "010093801237c000", "atmosphere", "titles", "mods",
+                          "randovania", "dread", "metroid dread", "export", "output", "new folder"})
+        if (n == g) return true;
+    return false;
+}
+
+// A partly copied or partly unpacked export starts but then hangs on a black screen after the difficulty screen (the
+// scripts listed in replacements.json are missing), so the import checks for every file the export says it holds.
+static bool randovania_complete(const std::string& romfs) {
+    if (!file_exists(join(join(join(romfs, "packs"), "system"), "system.pkg"))) return false;
+    const std::string rj = join(romfs, SWR_RANDOVANIA_REPLACEMENTS);
+    if (!file_exists(rj)) return true;   // the PKG layout (no Exlaunch): the changed files are all inside the packs
+    std::string t = read_text(rj);
+    size_t a = t.find('['), b = t.find(']', a == std::string::npos ? 0 : a);
+    if (a == std::string::npos || b == std::string::npos) return false;
+    for (size_t i = t.find('"', a); i != std::string::npos && i < b; i = t.find('"', i + 1)) {
+        size_t e = t.find('"', i + 1); if (e == std::string::npos || e > b) return false;
+        std::string path = t.substr(i + 1, e - i - 1); i = e;
+        if (!path.empty() && !file_exists(join(romfs, path))) return false;
+    }
+    return true;
+}
+
+// The Randovania section's buttons were given something that is not a seed (mod_import_folder)
+static const char* const RANDOVANIA_NOT_A_SEED = "No Randovania seed there. Choose the folder you exported the seed to (it holds patcher.json and a DreadRandovania or contents folder), or a .zip of it.";
+
+static std::string g_rando_last;   // the name of the seed the last import installed ("" if it was not a seed)
+const std::string& randovania_last_import() { return g_rando_last; }
+static bool g_rando_only;          // the Mods page's Randovania buttons: anything that is not a seed is refused
+void randovania_seeds_only(bool on) { g_rando_only = on; }
+
+static bool import_randovania(const std::string& romfs, const std::string& patch,
+                              const std::string& target, std::string* err);
+
+// A seed's import: names it (see above), checks it is whole, keeps its saves apart from an earlier seed that had the same
+// name, copies it in and turns it on (every other seed off).
+static bool randovania_install(const std::string& src, const std::string& romfs, const std::string& patch,
+                               std::string name, std::string* err) {
+    g_rando_last.clear();
+    if (!randovania_complete(romfs)) {
+        if (err) *err = "This Randovania export is incomplete: files it lists are missing. Export the seed again into a new, empty folder (or unpack the whole .zip) and add it again.";
+        return false;
+    }
+    const std::string id = randovania_seed_id(src);
+    if (randovania_generic_name(name)) name = id.empty() ? "Randovania " + now_stamp() : "Randovania " + id;
+    std::string target = join(mods_dir(), name);
+    auto seed_of = [](const std::string& n) { return read_text(join(join(join(P.saves, "randovania"), n), "seed.txt")); };
+    if ((dir_exists(target) || file_exists(target)) && !id.empty() && mod_is_seed(name) && seed_of(name) == id) {
+        if (err) *err = "This seed is already installed. Pick it under RANDOVANIA > Seed.";   // the same export added again
+        return false;
+    }
+    if ((dir_exists(target) || file_exists(target)) && !id.empty() && name.find(id) == std::string::npos) {
+        name += " " + id; target = join(mods_dir(), name);   // another seed already uses the folder's name
+    }
+    if (dir_exists(target) || file_exists(target)) {
+        if (err) *err = mod_is_seed(name) ? "This seed is already installed. Pick it under RANDOVANIA > Seed."
+                                          : "A mod with this name already exists. Remove it in Mods & Texture Packs before importing this Randovania seed.";
+        return false;
+    }
+    // Saves left from an earlier seed of this name (removed since) belong to that seed: moved aside, never deleted
+    const std::string saves = join(join(P.saves, "randovania"), name), tag = join(saves, "seed.txt");
+    if (dir_exists(saves) && (id.empty() || read_text(tag) != id)
+        && !publish_randovania_stage(saves, saves + " (earlier seed " + now_stamp() + ")")) {
+        if (err) *err = "The saves of an earlier seed with this name could not be moved aside. Close the game and try again.";
+        return false;
+    }
+    if (!import_randovania(romfs, patch, target, err)) return false;
+    if (!id.empty() && make_dirs(saves)) write_text(tag, id);
+    auto m = mods_list(); randovania_only(m, name); mods_write(m);
+    g_rando_last = name;
+    return true;
+}
+
 static bool import_randovania(const std::string& romfs, const std::string& patch,
                               const std::string& target, std::string* err) {
     if (dir_exists(target) || file_exists(target)) {

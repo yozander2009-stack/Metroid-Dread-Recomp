@@ -228,3 +228,8 @@ ABC
 GameBanana
 with turning (360)
 without turning (older game code)
+\"configuration_identifier\"
+metroid dread
+new folder
+Randovania 
+ (earlier seed 
