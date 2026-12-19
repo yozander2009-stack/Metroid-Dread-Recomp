@@ -102,6 +102,7 @@ void xinput_rumble_off(void){ if(xset){ XVIB v={0,0}; for(DWORD i=0;i<4;i++) xse
    like XInput (Switch A = right face button). Back buttons (paddles) press the positions [Input] paddle_* name.
    [Input] controller_api: auto (SDL when available, else XInput), sdl, xinput. */
 #include "sdl3.h"
+#include "gyro.h"
 static int sdl_ok; static SdlPad* sdl_pad[8]; static int sdl_npad; static u64 sdl_rescan;
 static void sdl_load(void){
   static int done; if(done) return; done=1;   /* also called early by backend_pad_family */
@@ -130,7 +131,7 @@ int backend_pad_family(void){
   if(xget){ for(DWORD i=0;i<4;i++){ XST s; if(xget(i,&s)==0) return 1; } }
   return 0; }
 static void sdl_scan(void){
-  for(int i=0;i<sdl_npad;) if(!sdl3_connected(sdl_pad[i])){ LOG("input: controller disconnected: %s\n",sdl3_name(sdl_pad[i])? sdl3_name(sdl_pad[i]) : "?"); sdl3_close(sdl_pad[i]); sdl_pad[i]=sdl_pad[--sdl_npad]; } else i++;
+  for(int i=0;i<sdl_npad;) if(!sdl3_connected(sdl_pad[i])){ LOG("input: controller disconnected: %s\n",sdl3_name(sdl_pad[i])? sdl3_name(sdl_pad[i]) : "?"); gyro_pad_closed(sdl_pad[i]); sdl3_close(sdl_pad[i]); sdl_pad[i]=sdl_pad[--sdl_npad]; } else i++;
   unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
   for(int j=0;j<n && sdl_npad<8;j++){ int have=0; for(int i=0;i<sdl_npad;i++) if(sdl3_id(sdl_pad[i])==ids[j]) have=1;
     if(have) continue;
@@ -166,7 +167,8 @@ static int sdl_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
     i32 ax=sdl3_axis(g,0), ay=-(i32)sdl3_axis(g,1), bx=sdl3_axis(g,2), by=-(i32)sdl3_axis(g,3);
     if(ay<-32767) ay=-32767; if(ay>32767) ay=32767; if(by<-32767) by=-32767; if(by>32767) by=32767;   /* SDL y is down-positive */
     stick_dz(&ax,&ay,0); stick_dz(&bx,&by,1);
-    if(!*lx && !*ly){ *lx=ax; *ly=ay; } if(!*rx && !*ry){ *rx=bx; *ry=by; } }
+    if(!*lx && !*ly){ *lx=ax; *ly=ay; } if(!*rx && !*ry){ *rx=bx; *ry=by; }
+    gyro_pad_read(g); }   /* gyro aim (gyro.c) */
   return 1; }
 
 /* Windows sets the cursor on the next mouse move: set it now (wndproc's WM_SETCURSOR rules), so it shows or hides at once */
@@ -726,10 +728,12 @@ void video_poll(void){
     if(!g_app_active && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
     { extern void ov_pad_rs(int ry); ov_pad_rs(g_app_active || test_replay ? ry : 0); }   /* the right stick scrolls the menu's panes */
     if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; } }
+  int photo_on=0;
   { extern int photo_input(u64,int,int,int,int);   /* photo.c: photo mode takes the controls (the game gets none) */
-    if(photo_input(ov_is_open()? 0 : b|(phys&PAD_HOME),lx,ly,rx,ry)){ b=0; lx=ly=rx=ry=0; } }
+    if(photo_input(ov_is_open()? 0 : b|(phys&PAD_HOME),lx,ly,rx,ry)){ b=0; lx=ly=rx=ry=0; photo_on=1; } }
   if(!ov_is_open()) mouse_apply(&b,&lx,&ly);
   else { InterlockedExchange(&g_mtap,0); InterlockedExchange(&g_mdx,0); InterlockedExchange(&g_mdy,0); }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
+  gyro_apply(&b,&lx,&ly,ov_is_open() || photo_on);   /* gyro aim (gyro.c), after the mouse */
   { static int was; int o=ov_is_open(); if(o!=was){ was=o; if(g_hwnd) PostMessageA(g_hwnd,WM_APP+12,(WPARAM)o,0); } }   /* cursor for the menu (#99) */
   { /* rumble (svc_hid.c hid_rumble_get) to the pads input comes from: on a change, else refreshed every 100 ms
        (SDL's rumble runs for the duration given, so it stops by itself when the game stops sending) */

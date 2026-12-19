@@ -433,6 +433,10 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"photo_scale")){ extern int g_opt_photo_scale; int s=atoi(v); g_opt_photo_scale= s>=4? 4 : s>=2? 2 : 1; }   /* photo.c */
     else if(!strcmp(k,"hud")){ extern int g_opt_hud; g_opt_hud= *v? atoi(v)!=0 : 1; }
     else if(!strcmp(k,"mouse_aim")) g_opt_mouse_aim=atoi(v)!=0;
+    else if(!strcmp(k,"gyro_aim")){ extern int g_opt_gyro_aim; g_opt_gyro_aim= atoi(v)!=0; }   /* gyro.c */
+    else if(!strcmp(k,"gyro_sensitivity")){ extern int g_opt_gyro_sens; g_opt_gyro_sens= *v? atoi(v) : 100; if(g_opt_gyro_sens<10) g_opt_gyro_sens=10; if(g_opt_gyro_sens>1000) g_opt_gyro_sens=1000; }
+    else if(!strcmp(k,"gyro_invert_x")){ extern int g_opt_gyro_inv_x; g_opt_gyro_inv_x=atoi(v)!=0; }
+    else if(!strcmp(k,"gyro_invert_y")){ extern int g_opt_gyro_inv_y; g_opt_gyro_inv_y=atoi(v)!=0; }
     else if(!strcmp(k,"mouse_aim_toggle")) g_opt_mouse_toggle=atoi(v)!=0;
     else if(!strcmp(k,"mouse_sensitivity")){ g_opt_mouse_sens=atoi(v); if(g_opt_mouse_sens<10) g_opt_mouse_sens=10; if(g_opt_mouse_sens>1000) g_opt_mouse_sens=1000; }
     else if(!strcmp(k,"mouse_buttons")){ snprintf(g_opt_mouse_buttons,sizeof g_opt_mouse_buttons,"%s",v); extern void mouse_map_reset(void); mouse_map_reset(); }
@@ -632,6 +636,10 @@ static const IniOpt INI_INPUT[]={
   {"mouse_aim","1","1 = mouse free aim: hold the right mouse button (the game's L, free aim) and move the mouse to aim\n;   in any direction; left click shoots (Y), middle click arms missiles (R). The cursor hides over the game"},
   {"mouse_aim_toggle","0","1 = the aim button (right) turns free aim on and off instead of being held: for touchpads, where a\n;   button can't be held while the finger moves"},
   {"mouse_sensitivity","100","mouse free aim: how far the mouse moves for a full turn of the aim, in percent (10-1000)"},
+  {"gyro_aim","0","controller gyro aim (DualSense, DualShock 4, Switch Pro / Joy-Con / Switch 2, Steam Deck): 1 = while free\n;   aim (L) is held, turning the controller aims like the mouse does; 0 = off.\n;   Steam Deck: turn Steam Input off for this game (with it on, the game gets Steam's controller, which has no gyro)"},
+  {"gyro_sensitivity","100","gyro aim: how far the controller turns for full aim, in percent (100 = 20 degrees; 10-1000)"},
+  {"gyro_invert_x","0","1 = gyro aim left and right swapped"},
+  {"gyro_invert_y","0","1 = gyro aim up and down swapped"},
   {"mouse_buttons","y,l,r,-,-","mouse buttons left, right, middle, back, forward as Switch buttons: a b x y l r zl zr plus\n;   minus lstick rstick, - for none. The one set to l aims with the mouse while held"},
   {"button_icons","auto","the game's button pictures: auto = from the controller connected at start (Xbox and Steam Deck:\n;   Xbox icons, DualShock 4: PS4, DualSense: PS5, Switch or none: the originals), or switch, xbox, ps4, ps5.\n;   Needs the icon packs in Metroid Dread_data\\mods (the Play screen downloads them: Controls > Button icons).\n;   The packs cover the Latin font only: in Chinese, Japanese, Korean, Russian and the Portuguese translation the\n;   runtime draws that pack's icons itself"},
   {"live_button_icons","0","1 = the runtime draws the button icons itself, from the game's own font: they follow\n;   button_icons (auto: the controller in use, live), controller_map and menu_buttons, with no icon pack;\n;   0 = the game's own icons, or the icon packs above"},

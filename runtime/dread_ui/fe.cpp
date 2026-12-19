@@ -1160,6 +1160,10 @@ static void page_controls() {
     help_text("Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start.");
     section("STICKS");
     draw_opt("stick_deadzone"); draw_opt("stick_sensitivity"); draw_opt("stick_deadzone_right"); draw_opt("stick_sensitivity_right"); draw_opt("stick_snapback"); draw_opt("dpad_movement");
+    section("GYRO AIM");
+    draw_opt("gyro_aim"); if (get("gyro_aim") != "0") { draw_opt("gyro_sensitivity"); draw_opt("gyro_invert_x"); draw_opt("gyro_invert_y"); }
+    help_text(g_pad.gyro ? "This controller has a gyro."
+                         : "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro.");
     section("BACK BUTTONS");
     draw_opt("paddle_right"); draw_opt("paddle_left"); draw_opt("paddle_right2"); draw_opt("paddle_left2");
     help_text(g_pad.paddles_present ? "This controller has back buttons: hold one to see it in the live test above."

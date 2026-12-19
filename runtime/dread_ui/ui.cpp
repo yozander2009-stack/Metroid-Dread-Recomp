@@ -1014,6 +1014,11 @@ static std::vector<Opt> build_options() {
     B("mouse_aim_toggle", "Input", "Controls", "Aim button toggles (touchpads)", LIVE_YES, "0",
       "A right click turns free aim on, the next one off, so a touchpad aims with one finger and taps to shoot.");
     I("mouse_sensitivity", "Input", "Controls", "Mouse aim sensitivity", LIVE_YES, "100", 25, 400, 5, "Percent: higher turns the aim with less mouse movement.");
+    B("gyro_aim", "Input", "Controls", "Gyro aim", LIVE_YES, "0",
+      "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck.");
+    I("gyro_sensitivity", "Input", "Controls", "Gyro aim sensitivity", LIVE_YES, "100", 25, 400, 5, "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning).");
+    B("gyro_invert_x", "Input", "Controls", "Invert gyro left and right", LIVE_YES, "0", "");
+    B("gyro_invert_y", "Input", "Controls", "Invert gyro up and down", LIVE_YES, "0", "");
     C("button_icons", "Input", "Controls", "Button icons", LIVE_RESTART, "auto",
       {{"auto", "Automatic"}, {"switch", "Switch (original)"}, {"xbox", "Xbox"}, {"ps4", "PlayStation 4"}, {"ps5", "PlayStation 5"}},
       "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals. In Chinese, Japanese, Korean, Russian and the Portuguese translation the packs don't reach the text, so the same icons are drawn as with Draw the button icons live.");

@@ -41,6 +41,7 @@ int  sdl3_family(int type);   /* button-icon family: 1 Xbox or any other, 2 Dual
    left 1, bit 2 right 2, bit 3 left 2 */
 unsigned sdl3_paddles(SdlPad* g);
 unsigned sdl3_paddles_present(SdlPad* g);
+int  sdl3_has_gyro(SdlPad* g);   /* SDL reads a gyro from this pad (gyro aim, gyro.c) */
 /* [Input] paddle_right / paddle_left / paddle_right2 / paddle_left2 (main.c): the physical button position (0..15,
    controller_map's numbering) a back button presses, -1 none. Returns those position bits */
 unsigned long long sdl3_paddle_positions(unsigned paddles);

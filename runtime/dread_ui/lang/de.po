@@ -3716,3 +3716,39 @@ msgstr "Mondsprung"
 msgid "Hold the jump button and Samus keeps rising."
 msgstr "Halte die Sprungtaste, und Samus steigt immer weiter."
 
+#: ui.cpp:0
+msgid "Gyro aim"
+msgstr "Gyro-Zielen"
+
+#: ui.cpp:0
+msgid "Gyro aim sensitivity"
+msgstr "Empfindlichkeit beim Gyro-Zielen"
+
+#: ui.cpp:0
+msgid "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning)."
+msgstr "Prozent: höher zielt mit weniger Drehung weiter (bei 100 braucht volles Zielen 20 Grad Drehung)."
+
+#: ui.cpp:0
+msgid "Invert gyro left and right"
+msgstr "Gyro links/rechts umkehren"
+
+#: ui.cpp:0
+msgid "Invert gyro up and down"
+msgstr "Gyro oben/unten umkehren"
+
+#: fe.cpp:0 ov.cpp:0
+msgid "GYRO AIM"
+msgstr "GYRO-ZIELEN"
+
+#: fe.cpp:0
+msgid "This controller has a gyro."
+msgstr "Dieser Controller hat ein Gyroskop."
+
+#: fe.cpp:0
+msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
+msgstr "Am angeschlossenen Controller wurde kein Gyroskop gefunden. Steam Deck: Mit Steam Input erhält das Spiel Steams eigenen Controller, der kein Gyroskop hat; schalte Steam Input für dieses Spiel aus, um mit dem Gyroskop des Decks zu zielen."
+
+#: ui.cpp:0
+msgid "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck."
+msgstr "Halte freies Zielen (L) und drehe und neige den Controller, um zu zielen, wie mit der Maus: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch-2-Controller und das Steam Deck."
+

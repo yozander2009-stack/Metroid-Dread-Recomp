@@ -133,7 +133,7 @@ void opt_row(const char* key) {
         float v = empty ? o->lo : (float)atof(cur.c_str());
         std::string t = o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%.2f", v);
         if (!strcmp(key, "resolution")) { bool d = val("docked") == "1"; std::string a = val("aspect"); t = res_text(v, d, a.c_str()); }
-        if (!strcmp(key, "mouse_sensitivity")) t = fmt("%d%%", (int)lroundf(v));
+        if (!strcmp(key, "mouse_sensitivity") || !strcmp(key, "gyro_sensitivity")) t = fmt("%d%%", (int)lroundf(v));
         if (!strcmp(key, "volume") || !strcmp(key, "music_volume") || !strcmp(key, "fanfare_volume") || !strcmp(key, "ambience_volume") || !strcmp(key, "effects_volume") || !strcmp(key, "rumble")) t = (int)v == 0 ? "Off" : fmt("%d%%", (int)lroundf(v));
         if (!strcmp(key, "stick_deadzone") || !strcmp(key, "stick_deadzone_right")) t = fmt("%d%%", (int)(v * 100 / 32767));
         if (empty) t = o->empty_label;
@@ -644,6 +644,7 @@ void tab_content(int t) {
             section("MIX"); opt_row("music_volume"); opt_row("fanfare_volume"); opt_row("ambience_volume"); opt_row("effects_volume"); break;
     case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut"); opt_row("freeze_button"); opt_row("photo_button");
             section("STICKS"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_deadzone_right"); opt_row("stick_sensitivity_right"); opt_row("stick_snapback"); opt_row("dpad_movement");
+            section("GYRO AIM"); opt_row("gyro_aim"); if (val("gyro_aim") != "0") { opt_row("gyro_sensitivity"); opt_row("gyro_invert_x"); opt_row("gyro_invert_y"); }
             section("BACK BUTTONS"); opt_row("paddle_right"); opt_row("paddle_left"); opt_row("paddle_right2"); opt_row("paddle_left2");
             section("RUMBLE"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble");
             section("HOLD TO TOGGLE"); { std::string l = val("toggle_buttons"); if (row_button_list("##o_tg", l)) change("toggle_buttons", l); }

@@ -106,6 +106,7 @@ int video_has_gl(void){ return 1; }
 /* ---------------------------------------------------------------- SDL3 game controllers (sdl3.c, loaded at run time)
    The AppImage brings libSDL3 with libusb (Switch 2 controllers over USB); else the system's libSDL3.so.0. */
 #include "sdl3.h"
+#include "gyro.h"
 static SdlPad* g_pad_gc; static u64 g_pad_scan;
 static SdlPad* g_rumble_pad;   /* the pad rumble last went to: stopped at exit (rumble_stop_all) */
 static int g_sdl_ok;
@@ -141,7 +142,7 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   sdl3_vpad_test();
   sdl3_update();
   { extern int hd_rumble_open(void* (*)(const char*)); hd_rumble_open(sdl3_sym); }   /* HD rumble (rumble_hd.c, its own thread) */
-  if(g_pad_gc && !sdl3_connected(g_pad_gc)){ if(g_rumble_pad==g_pad_gc) g_rumble_pad=NULL; sdl3_close(g_pad_gc); g_pad_gc=NULL; LOG("controllers: disconnected\n"); }
+  if(g_pad_gc && !sdl3_connected(g_pad_gc)){ if(g_rumble_pad==g_pad_gc) g_rumble_pad=NULL; gyro_pad_closed(g_pad_gc); sdl3_close(g_pad_gc); g_pad_gc=NULL; LOG("controllers: disconnected\n"); }
   if(!g_pad_gc){ u64 now=plat_ns(); if(now-g_pad_scan<1000000000ull) return; g_pad_scan=now;
     unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
     for(int i=0;i<n && !g_pad_gc;i++) g_pad_gc=sdl3_open(ids[i]);
@@ -161,6 +162,7 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   if(y>32767) y=32767; if(y2>32767) y2=32767;
   stick_dz(&x,&y,0); stick_dz(&x2,&y2,1);
   if(!*lx && !*ly){ *lx=x; *ly=y; } if(!*rx && !*ry){ *rx=x2; *ry=y2; }
+  gyro_pad_read(g);   /* gyro aim (gyro.c) */
   { /* rumble (svc_hid.c hid_rumble_get): on a change, else refreshed every 100 ms; on a Steam Deck
        Steam Input passes it to the haptics */
     extern void hid_rumble_get(float*,float*); float lo, hi; hid_rumble_get(&lo,&hi);
@@ -563,9 +565,11 @@ void video_poll(void){
   if(!g_focus && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
   { extern void ov_pad_rs(int ry); ov_pad_rs(g_focus || test_replay ? ry : 0); }   /* the right stick scrolls the menu's panes */
   if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; }   /* the menu has the controller (and the game neutral input) */
+  int photo_on=0;
   { extern int photo_input(u64,int,int,int,int);   /* photo.c: photo mode takes the controls (the game gets none) */
-    if(photo_input(ov_is_open()? 0 : b|(phys&(1ull<<30)),lx,ly,rx,ry)){ b=0; lx=ly=rx=ry=0; } }
+    if(photo_input(ov_is_open()? 0 : b|(phys&(1ull<<30)),lx,ly,rx,ry)){ b=0; lx=ly=rx=ry=0; photo_on=1; } }
   if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else { g_mtap=0; g_mdx=g_mdy=0; }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
+  gyro_apply(&b,&lx,&ly,ov_is_open() || photo_on);   /* gyro aim (gyro.c), after the mouse */
   { static int was; int o=ov_is_open(); if(o!=was){ was=o; extern int g_opt_mouse_aim, g_opt_mouse_toggle;   /* the pointer is free for the menu (#99), then aims again */
       if(o) XUngrabPointer(dpy,CurrentTime);
       else if(g_opt_mouse_aim && g_opt_mouse_toggle && g_aim_on && g_focus) XGrabPointer(dpy,win,False,ButtonPressMask|ButtonReleaseMask|PointerMotionMask,GrabModeAsync,GrabModeAsync,win,None,CurrentTime);

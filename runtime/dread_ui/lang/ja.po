@@ -3716,3 +3716,39 @@ msgstr "ムーンジャンプ"
 msgid "Hold the jump button and Samus keeps rising."
 msgstr "ジャンプボタンを押している間、サムスが上昇し続けます。"
 
+#: ui.cpp:0
+msgid "Gyro aim"
+msgstr "ジャイロエイム"
+
+#: ui.cpp:0
+msgid "Gyro aim sensitivity"
+msgstr "ジャイロエイムの感度"
+
+#: ui.cpp:0
+msgid "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning)."
+msgstr "パーセント：高いほど少ない回転で大きく狙えます（100では20度回すと最大）。"
+
+#: ui.cpp:0
+msgid "Invert gyro left and right"
+msgstr "ジャイロの左右を反転"
+
+#: ui.cpp:0
+msgid "Invert gyro up and down"
+msgstr "ジャイロの上下を反転"
+
+#: fe.cpp:0 ov.cpp:0
+msgid "GYRO AIM"
+msgstr "ジャイロエイム"
+
+#: fe.cpp:0
+msgid "This controller has a gyro."
+msgstr "このコントローラーにはジャイロがあります。"
+
+#: fe.cpp:0
+msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
+msgstr "接続中のコントローラーにジャイロが見つかりません。Steam Deck：Steam入力がオンだと、ゲームにはジャイロのないSteamのコントローラーが渡されます。このゲームのSteam入力をオフにすると、Deckのジャイロで狙えます。"
+
+#: ui.cpp:0
+msgid "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck."
+msgstr "フリーエイム（L）を押したままコントローラーを回したり傾けたりすると、マウスと同じように狙えます。DualSense、DualShock 4、Switch Proコントローラー、Joy-Con、Switch 2のコントローラー、Steam Deckに対応。"
+

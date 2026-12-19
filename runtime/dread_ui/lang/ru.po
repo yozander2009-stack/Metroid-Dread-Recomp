@@ -3716,3 +3716,39 @@ msgstr "Лунный прыжок"
 msgid "Hold the jump button and Samus keeps rising."
 msgstr "Удерживайте кнопку прыжка, и Самус продолжает подниматься."
 
+#: ui.cpp:0
+msgid "Gyro aim"
+msgstr "Прицеливание гироскопом"
+
+#: ui.cpp:0
+msgid "Gyro aim sensitivity"
+msgstr "Чувствительность гироскопа"
+
+#: ui.cpp:0
+msgid "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning)."
+msgstr "Проценты: чем выше, тем дальше прицел при меньшем повороте (при 100 полный прицел требует поворота на 20 градусов)."
+
+#: ui.cpp:0
+msgid "Invert gyro left and right"
+msgstr "Инвертировать гироскоп влево-вправо"
+
+#: ui.cpp:0
+msgid "Invert gyro up and down"
+msgstr "Инвертировать гироскоп вверх-вниз"
+
+#: fe.cpp:0 ov.cpp:0
+msgid "GYRO AIM"
+msgstr "ПРИЦЕЛИВАНИЕ ГИРОСКОПОМ"
+
+#: fe.cpp:0
+msgid "This controller has a gyro."
+msgstr "У этого контроллера есть гироскоп."
+
+#: fe.cpp:0
+msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
+msgstr "У подключённого контроллера гироскоп не найден. Steam Deck: при включённом Steam Input игра получает собственный контроллер Steam без гироскопа; отключите Steam Input для этой игры, чтобы целиться гироскопом Deck."
+
+#: ui.cpp:0
+msgid "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck."
+msgstr "Удерживайте свободное прицеливание (L) и поворачивайте и наклоняйте контроллер, чтобы целиться, как мышью: DualSense, DualShock 4, Switch Pro, Joy-Con, контроллеры Switch 2 и Steam Deck."
+

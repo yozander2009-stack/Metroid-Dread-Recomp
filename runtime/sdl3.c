@@ -257,6 +257,10 @@ unsigned sdl3_paddles(SdlPad* g){
   unsigned r=0; if(!g) return 0;
   for(int i=0;i<4;i++) if(s_GetGamepadButton(g,16+i)) r|=1u<<i;   /* SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1.. */
   return r; }
+int sdl3_has_gyro(SdlPad* g){
+  static bool (*has)(void*, int); static int looked;
+  if(!looked){ looked=1; *(void**)&has=sdl3_sym("SDL_GamepadHasSensor"); }
+  return g && has && (has(g,2) || has(g,4) || has(g,6)); }   /* SDL_SENSOR_GYRO, _GYRO_L, _GYRO_R */
 unsigned sdl3_paddles_present(SdlPad* g){
   unsigned r=0; if(!g) return 0;
   for(int i=0;i<4;i++) if(s_GamepadHasButton(g,16+i)) r|=1u<<i;

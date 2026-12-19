@@ -694,6 +694,7 @@ PadState pads_read(int api, int index) {
             unsigned pd = sdl3_paddles(g);
             if (b || pd || !st.phys) { st.phys |= b; st.paddles |= pd; st.lx = sdl3_axis(g, 0); st.ly = -sdl3_axis(g, 1); st.rx = sdl3_axis(g, 2); st.ry = -sdl3_axis(g, 3); st.lt = lt; st.rt = rt; st.sdl = true; }
             st.paddles_present |= sdl3_paddles_present(g);
+            if (sdl3_has_gyro(g)) st.gyro = true;
         }
         if (s_n) { int i = index > 0 ? index - 1 : 0; if (i < s_n) named = s_pad[i]; }
     }

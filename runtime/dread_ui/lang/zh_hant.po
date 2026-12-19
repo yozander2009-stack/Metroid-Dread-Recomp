@@ -3716,3 +3716,39 @@ msgstr "月球跳躍"
 msgid "Hold the jump button and Samus keeps rising."
 msgstr "按住跳躍鍵，薩姆斯就會一直上升。"
 
+#: ui.cpp:0
+msgid "Gyro aim"
+msgstr "體感瞄準"
+
+#: ui.cpp:0
+msgid "Gyro aim sensitivity"
+msgstr "體感瞄準靈敏度"
+
+#: ui.cpp:0
+msgid "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning)."
+msgstr "百分比：越高，轉動越少即可瞄得越遠（100 時轉動 20 度達到最大）。"
+
+#: ui.cpp:0
+msgid "Invert gyro left and right"
+msgstr "反轉體感左右"
+
+#: ui.cpp:0
+msgid "Invert gyro up and down"
+msgstr "反轉體感上下"
+
+#: fe.cpp:0 ov.cpp:0
+msgid "GYRO AIM"
+msgstr "體感瞄準"
+
+#: fe.cpp:0
+msgid "This controller has a gyro."
+msgstr "此控制器有陀螺儀。"
+
+#: fe.cpp:0
+msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
+msgstr "已連接的控制器上沒有找到陀螺儀。Steam Deck：開啟 Steam 輸入時，遊戲得到的是 Steam 自己的控制器，沒有陀螺儀；為本遊戲關閉 Steam 輸入即可用 Deck 的陀螺儀瞄準。"
+
+#: ui.cpp:0
+msgid "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck."
+msgstr "按住自由瞄準（L），轉動和傾斜控制器來瞄準，與滑鼠相同：支援 DualSense、DualShock 4、Switch Pro、Joy-Con、Switch 2 控制器和 Steam Deck。"
+

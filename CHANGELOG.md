@@ -45,6 +45,10 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Randovania game fixes**: seeds' "item pop-ups off" (a short message at the top instead), debug logging, and the
   fixes the console version carries: no crash with global teleport, demolition blocks hit by bombs, Samus's effects
   after a suit change, the spin-jump effect of split beams, and the map and sound functions seeds call.
+- **Gyro aim** (Controls > GYRO AIM, off by default): a DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2
+  controller or the Steam Deck aims Samus's free aim by turning and tilting it while free aim (L) is held, like mouse
+  free aim. Sensitivity and invert left/right and up/down are offered. On the Steam Deck, turn Steam Input off for
+  the game: with it on, the game gets Steam's own controller, which has no gyro.
 
 ### Fixes
 - **Linux: install on another drive** ([#137], [#142]): first-time setup has an **Install folder** row, and the

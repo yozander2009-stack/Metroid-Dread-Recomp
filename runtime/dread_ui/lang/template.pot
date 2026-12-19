@@ -3714,3 +3714,39 @@ msgstr ""
 msgid "Hold the jump button and Samus keeps rising."
 msgstr ""
 
+#: ui.cpp:0
+msgid "Gyro aim"
+msgstr ""
+
+#: ui.cpp:0
+msgid "Gyro aim sensitivity"
+msgstr ""
+
+#: ui.cpp:0
+msgid "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning)."
+msgstr ""
+
+#: ui.cpp:0
+msgid "Invert gyro left and right"
+msgstr ""
+
+#: ui.cpp:0
+msgid "Invert gyro up and down"
+msgstr ""
+
+#: fe.cpp:0 ov.cpp:0
+msgid "GYRO AIM"
+msgstr ""
+
+#: fe.cpp:0
+msgid "This controller has a gyro."
+msgstr ""
+
+#: fe.cpp:0
+msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
+msgstr ""
+
+#: ui.cpp:0
+msgid "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck."
+msgstr ""
+

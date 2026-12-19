@@ -3716,3 +3716,39 @@ msgstr "Super saut"
 msgid "Hold the jump button and Samus keeps rising."
 msgstr "Maintenez le bouton de saut et Samus continue de monter."
 
+#: ui.cpp:0
+msgid "Gyro aim"
+msgstr "Visée gyroscopique"
+
+#: ui.cpp:0
+msgid "Gyro aim sensitivity"
+msgstr "Sensibilité de la visée gyroscopique"
+
+#: ui.cpp:0
+msgid "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning)."
+msgstr "Pourcentage : plus haut vise plus loin en tournant moins (à 100, la visée complète demande 20 degrés de rotation)."
+
+#: ui.cpp:0
+msgid "Invert gyro left and right"
+msgstr "Inverser le gyroscope gauche-droite"
+
+#: ui.cpp:0
+msgid "Invert gyro up and down"
+msgstr "Inverser le gyroscope haut-bas"
+
+#: fe.cpp:0 ov.cpp:0
+msgid "GYRO AIM"
+msgstr "VISÉE GYROSCOPIQUE"
+
+#: fe.cpp:0
+msgid "This controller has a gyro."
+msgstr "Cette manette a un gyroscope."
+
+#: fe.cpp:0
+msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
+msgstr "Aucun gyroscope trouvé sur la manette connectée. Steam Deck : avec Steam Input activé, le jeu reçoit la manette de Steam, qui n'a pas de gyroscope ; désactivez Steam Input pour ce jeu pour viser avec le gyroscope du Deck."
+
+#: ui.cpp:0
+msgid "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck."
+msgstr "Maintenez la visée libre (L) et tournez et inclinez la manette pour viser, comme avec la souris : DualSense, DualShock 4, Switch Pro, Joy-Con, manettes Switch 2 et Steam Deck."
+
