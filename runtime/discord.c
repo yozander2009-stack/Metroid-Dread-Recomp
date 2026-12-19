@@ -31,7 +31,7 @@
 
 /* the game's own Discord application (made by the project owner); PLACEHOLDER until it exists: with it empty and no
    discord_app_id in the .ini, nothing is sent */
-#define DISCORD_APP_DEFAULT ""
+#define DISCORD_APP_DEFAULT "1583895277096669257"
 int g_opt_discord=0;                 /* discord_presence */
 char g_opt_discord_app[32]=DISCORD_APP_DEFAULT;   /* discord_app_id: Discord application ID (digits); empty in the .ini = this default */
 const char* discord_default_app(void){ return DISCORD_APP_DEFAULT; }
