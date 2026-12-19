@@ -346,6 +346,31 @@ static void rt_wfe(CPU* c){ (void)c; plat_yield(); }
 const RtAPI g_rtapi={swr_svc,rt_undef,rt_note_hint,rt_ticks,rt_brk,rt_fpcr,rt_sev,rt_wfe};
 
 /* ============================================================ system errors */
+/* Hang watchdog. A hang used to leave a log that just stops: the player kills the game and nothing says where it stood.
+   This thread only looks: when the game has queued no picture for 10 s (not counting a freeze or the photo mode, which
+   hold the picture on purpose) it logs once where the main thread is and what the renderer was doing, and when pictures
+   come back, after how long. SWR_NO_WATCHDOG=1 = off */
+static void watchdog_thread(void* a){ (void)a;
+  extern volatile u32 g_vi_presents; extern volatile u64 g_msvc_lr, g_msvc_fp; extern volatile u32 g_msvc_imm, g_msvc_in, g_msvc_seq;
+  extern volatile int g_freeze_req, g_freeze_on;
+  u32 last=0, seq=g_msvc_seq, seq_pic=seq; u64 t_last=plat_ns(), t_seq=t_last; int said=0;
+  for(;;){ plat_sleep_ns(1000000000ll);
+    u32 n=g_vi_presents, s=g_msvc_seq; u64 now=plat_ns();
+    if(s!=seq){ seq=s; t_seq=now; }   /* the main thread finished a service call since the last look */
+    if(n!=last || g_freeze_req || g_freeze_on){ if(said) LOG("watchdog: pictures again after %.1f s\n",(now-t_last)/1e9); said=0; last=n; t_last=now; seq_pic=s; continue; }
+    if(!n || said || g_exiting || now-t_last<10000000000ull) continue;
+    said=1;
+    u32 imm=g_msvc_imm; u64 lr=g_msvc_lr, fp=g_msvc_fp; int in=g_msvc_in && now-t_seq>=1500000000ull;
+    if(in) logf_(0,"\n*** watchdog: no new picture for %.0f s; the game's main thread has been in service call 0x%x for about %.0f s (called from game code %llx) ***\n",
+                 (now-t_last)/1e9,imm,(now-t_seq)/1e9,(unsigned long long)lr);
+    else logf_(0,"\n*** watchdog: no new picture for %.0f s; the game's main thread still runs (%u service calls since the last picture, the last 0x%x from game code %llx) ***\n",
+               (now-t_last)/1e9,s-seq_pic,imm,(unsigned long long)lr);
+    if(in) for(int k=0;k<8&&fp;k++){ MemBlock b; mem_query(fp,&b); if(!(b.perm&PERM_R)||fp<b.addr||fp+16>b.addr+b.size) break;
+        u64 next=gr64(fp),ret=gr64(fp+8); logf_(0,"  main thread stack[%d]=%llx\n",k,(unsigned long long)ret); if(next<=fp) break; fp=next; }
+    { extern void glq_crash_note(void); glq_crash_note(); }
+    { extern void snxvk_crash_note(void); snxvk_crash_note(); } } }
+static void watchdog_start(void){ if(!getenv("SWR_NO_WATCHDOG")) plat_thread(watchdog_thread,NULL,256*1024); }
+
 void crash_report(void* host_pc, void* fault, int sig){
   KThread* t=kthread_cur();
   u64 ga=(u64)((u8*)fault-g_mem);
@@ -1428,7 +1453,7 @@ int swr_main(int argc, char** argv){
 #endif
   path_in(g_hints_path,sizeof g_hints_path,SP_CACHE,g_exedir,"%s.hints",g_exename);   /* g_datadir: paths_init */
   pm_init(&g_hint_lock); pm_init(&g_flock);
-  plat_install_crash_handler();
+  plat_install_crash_handler(); watchdog_start();
   g_t0=plat_ns(); g_t0_ticks=plat_ticks_raw();
   g_present_pacing_candidate=!getenv("SWR_NO_PRESENT_PACING")&&(getenv("SWR_PRESENT_PACING")!=NULL||!strcmp(g_exename,"Metroid Dread"));
   LOG("%s (recompiled; SwitchRecomp runtime by MZ Labs)\n",g_exename); LOG("settings: startup fps_limit=%d, forced_vsync=%d\n",g_opt_fps,g_opt_vsync);

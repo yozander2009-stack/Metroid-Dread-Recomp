@@ -559,7 +559,20 @@ int pc_wait(PCond* c, PMutex* m, i64 ns){
   return pthread_cond_timedwait(&c->c,&m->l,&ts)==ETIMEDOUT; }
 typedef struct { PThreadFn fn; void* arg; } TArg;
 
+#if defined(__linux__) && !defined(__ANDROID__)
+/* each thread gets its own signal stack: sigaltstack is per thread, and a thread without one that overflows its stack
+   can't run the crash handler, so the process ended with nothing in the log (the Windows side: SetThreadStackGuarantee) */
+static void altstack_free(void* sp){ stack_t ss; memset(&ss,0,sizeof ss); ss.ss_flags=SS_DISABLE; sigaltstack(&ss,NULL); free(sp); }
+static void* tstart(void* p){ TArg a=*(TArg*)p; free(p);
+  stack_t ss; memset(&ss,0,sizeof ss); ss.ss_size=65536; ss.ss_sp=malloc(ss.ss_size);
+  if(ss.ss_sp && sigaltstack(&ss,NULL)){ free(ss.ss_sp); ss.ss_sp=NULL; }
+  pthread_cleanup_push(altstack_free,ss.ss_sp);   /* plat_thread_exit (pthread_exit) runs it too */
+  a.fn(a.arg);
+  pthread_cleanup_pop(1);
+  return NULL; }
+#else
 static void* tstart(void* p){ TArg a=*(TArg*)p; free(p); a.fn(a.arg); return NULL; }
+#endif
 
 int plat_thread(PThreadFn fn, void* arg, size_t stack){
   TArg* a=malloc(sizeof *a); a->fn=fn; a->arg=arg; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at,stack);
@@ -700,11 +713,37 @@ void plat_message(const char* text, int error, int wait){
   if(wait) reap((void*)(size_t)pid); else plat_thread(reap,(void*)(size_t)pid,1<<16); }
 #endif
 
+#if defined(__linux__) && !defined(__ANDROID__)
+/* The ways the game used to end with nothing in the log (a report: 2 hours in, the log just stops): a stop request
+   (SIGTERM from Steam, gamescope or a launcher, SIGINT, SIGHUP when the terminal closes), abort() in a library (a
+   graphics driver, out of memory), a lost output pipe (SIGPIPE when the launcher that reads stdout/stderr goes away)
+   and exit() called by a library. Now each says so, with the sender where the kernel names one */
+static const char* sig_name(int s){ switch(s){ case SIGTERM: return "SIGTERM, a request to close"; case SIGINT: return "SIGINT, Ctrl+C";
+  case SIGHUP: return "SIGHUP, the terminal or session closed"; case SIGQUIT: return "SIGQUIT"; default: return "?"; } }
+static void sigstop(int sig, siginfo_t* si, void* uc_){ (void)uc_;
+  alarm(3);   /* if logging blocks (the interrupted thread held the log lock), SIGALRM still ends the program */
+  char comm[64]="unknown"; int from= si && si->si_code<=0 && si->si_pid>0;   /* si_code <= 0: sent by a process (kill) */
+  if(from){ char p[48]; snprintf(p,sizeof p,"/proc/%d/comm",(int)si->si_pid); int fd=open(p,O_RDONLY|O_CLOEXEC);
+    if(fd>=0){ ssize_t n=read(fd,comm,sizeof comm-1); close(fd); if(n>0){ comm[n]=0; if(comm[n-1]=='\n') comm[n-1]=0; } } }
+  if(from) logf_(0,"\n*** Stopped by signal %d (%s), sent by process %d (%s) ***\n",sig,sig_name(sig),(int)si->si_pid,comm);
+  else logf_(0,"\n*** Stopped by signal %d (%s) ***\n",sig,sig_name(sig));
+  signal(sig,SIG_DFL); raise(sig); }
+static void sigabort(int sig, siginfo_t* si, void* uc_){
+  alarm(5);
+  logf_(0,"\n*** abort() was called: a library gave up (a graphics driver, the C library on a damaged heap, or out of memory) ***\n");
+  sighandler(sig,si,uc_); }
+static void on_exit_posix(void){ if(!g_exiting) logf_(0,"\n*** The program was ended by exit() outside the game's own exit (a library: e.g. the X11 connection was lost) ***\n"); }
+#endif
 void plat_install_crash_handler(void){
   struct sigaction sa; memset(&sa,0,sizeof sa); sa.sa_sigaction=sighandler; sa.sa_flags=SA_SIGINFO|SA_ONSTACK;
-  static char altstack[65536]; stack_t ss; ss.ss_sp=altstack; ss.ss_size=sizeof altstack; ss.ss_flags=0; sigaltstack(&ss,NULL);
+  static char altstack[65536]; stack_t ss; ss.ss_sp=altstack; ss.ss_size=sizeof altstack; ss.ss_flags=0; sigaltstack(&ss,NULL);   /* this (main) thread's; tstart gives the others theirs */
   sigaction(SIGSEGV,&sa,NULL); sigaction(SIGBUS,&sa,NULL); sigaction(SIGILL,&sa,NULL); sigaction(SIGFPE,&sa,NULL);
 #if defined(__linux__) && !defined(__ANDROID__)
+  { struct sigaction st; memset(&st,0,sizeof st); st.sa_sigaction=sigstop; st.sa_flags=SA_SIGINFO|SA_ONSTACK;
+    sigaction(SIGTERM,&st,NULL); sigaction(SIGINT,&st,NULL); sigaction(SIGHUP,&st,NULL); sigaction(SIGQUIT,&st,NULL);
+    st.sa_sigaction=sigabort; st.sa_flags=SA_SIGINFO|SA_ONSTACK|SA_RESETHAND; sigaction(SIGABRT,&st,NULL);
+    signal(SIGPIPE,SIG_IGN);   /* a closed stdout/stderr pipe: the write fails (EPIPE) and the game goes on */
+    atexit(on_exit_posix); }
   { extern int backtrace(void**,int); void* w[2]; backtrace(w,2); }   /* crash_report's call list: libgcc_s loaded now */
 #endif
 }

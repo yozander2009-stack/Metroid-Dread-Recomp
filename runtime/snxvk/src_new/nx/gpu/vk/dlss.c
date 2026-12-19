@@ -1367,9 +1367,11 @@ static void evaluate_taa(Surf* t, Surf* z) {
     t->wgen++;
     vk_rt_drawn(t);
     vk_render_forget_state(); /* the replay pass and this one bound pipelines and state of their own */
+    static int cam_frames; /* TAA's motion is the camera's (cam_pass); the per-draw captures are DLAA's, so their count read 0 */
+    cam_frames += have_mv != 0;
     if (++g_dl.evals == 1 || g_dl.evals % 600 == 0)
-        LOG("taa (vulkan): %d frames (scene %llx %ux%u); motion vectors from %u captured draws, %d target switches\n", g_dl.evals,
-            (unsigned long long)t->gva, w, h, g_mv.nrec[g_mv.cur], g_dl.switches);
+        LOG("taa (vulkan): %d frames (scene %llx %ux%u); camera motion vectors in %d of them, %u draws captured (per-draw motion: DLAA only), %d target switches\n",
+            g_dl.evals, (unsigned long long)t->gva, w, h, cam_frames, g_mv.nrec[g_mv.cur], g_dl.switches);
 }
 
 /* ReShade: the finished scene depth, copied into an image ReShade's effects sample (left in SHADER_READ_ONLY) */
