@@ -228,7 +228,7 @@
   },
   "code_014.c": {
    "pristine": "c2460052f58de568e42e0965163d19bd4dd6652aabd1d4eac7c291628ee51842",
-   "result": "605747459090e1b2f6521bbe4cad0b39b18828471206e655fa953d9ed2637a93",
+   "result": "1a2d7d327f24b53811b812b857d79825e524deb9d8e4c90801dda38b19ea13c8",
    "hunks": [
     [
      18147,
@@ -247,11 +247,14 @@
       "static int swr_hpcull_on(void){ static int v=-1; if(v<0){ char b[8];",
       "  v= !(GetEnvironmentVariableA(\"SWR_NO_HORPLUS\",b,sizeof b)>0 && b[0]=='1') && !(GetEnvironmentVariableA(\"SWR_NO_HORPLUS_CULL\",b,sizeof b)>0 && b[0]=='1'); }",
       "  return v; }",
+      "extern volatile f32 swr_photo_fov;   /* code_017.c: photo mode's horizontal field of view in degrees, 0 = the game's */",
       "static void swr_hpcull(u8* const M, u64 cam){",
-      "  if(!swr_hpcull_on()) return;",
-      "  f32 asp=RDF32(cam+148), hfov=RDF32(cam+128);",
-      "  if(!(asp>16.0f/9.0f+0.001f) || !(asp<10.0f) || !(hfov>1.0f) || !(hfov<170.0f)) return;",
-      "  double t=tan((double)hfov*0.5*3.14159265358979323846/180.0)*(double)asp*(9.0/16.0)*1.04;   /* 4% cushion */",
+      "  f32 asp=RDF32(cam+148), hfov=RDF32(cam+128), pf=swr_photo_fov;",
+      "  /* photo mode with a wider field of view than the game's: the culling data follows it too (any aspect) */",
+      "  int wide= swr_hpcull_on() && asp>16.0f/9.0f+0.001f, ph= pf>hfov;",
+      "  if((!wide && !ph) || !(asp<10.0f) || !(hfov>1.0f) || !(hfov<170.0f)) return;",
+      "  if(ph) hfov= pf<170.0f? pf : 170.0f;",
+      "  double t=tan((double)hfov*0.5*3.14159265358979323846/180.0)*(wide? (double)asp*(9.0/16.0) : 1.0)*1.04;   /* 4% cushion */",
       "  double he=atan(t);",
       "  f32 a=(f32)he+0.0174532924f;   /* the game's +1 degree */",
       "  if(!(a<1.5533f)) a=1.5533f;    /* < 89 degrees */",
