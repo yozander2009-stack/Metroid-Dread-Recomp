@@ -49,6 +49,8 @@ Requests from [#129]. Installs rebuild their game code once.
   controller or the Steam Deck aims Samus's free aim by turning and tilting it while free aim (L) is held, like mouse
   free aim. Sensitivity and invert left/right and up/down are offered. On the Steam Deck, turn Steam Input off for
   the game: with it on, the game gets Steam's own controller, which has no gyro.
+  The turn directions have not been checked with a real controller yet: if the aim moves the wrong way, use the
+  invert options.
 
 ### Fixes
 - **Linux: install on another drive** ([#137], [#142]): first-time setup has an **Install folder** row, and the
