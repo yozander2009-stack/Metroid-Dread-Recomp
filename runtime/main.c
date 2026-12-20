@@ -556,6 +556,10 @@ void settings_cli_drop(const char* k){ cli_drop(k); }
 
 static void env_switch(const char* name, int on);
 int hid_ini(const char* k, const char* v);   /* svc_hid.c */
+/* [Graphics] screen_shake on|reduced|off (or a percent): the game patch in code_146.c / code_063.c scales what the
+   game's camera shakes add to the camera by swr_shake_pct. Position, physics and timing are the game's own */
+static int g_opt_shake=100; static volatile int* g_shake_p;
+static void shake_sync(void){ if(!g_shake_p || *g_shake_p==g_opt_shake) return; *g_shake_p=g_opt_shake; LOG("screen shake: %d%%\n",g_opt_shake); }
 static void ini_apply(const char* k, const char* v){
     if(!strcmp(k,"docked")) g_opt_docked=atoi(v);
     else if(!strcmp(k,"controller_map")){ snprintf(g_opt_pad_map,sizeof g_opt_pad_map,"%s",v); }
@@ -657,6 +661,8 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"brightness")){ extern int g_opt_bright; g_opt_bright=atoi(v); if(g_opt_bright<50) g_opt_bright=50; if(g_opt_bright>150) g_opt_bright=150; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
     else if(!strcmp(k,"contrast")){ extern int g_opt_contrast; g_opt_contrast=atoi(v); if(g_opt_contrast<50) g_opt_contrast=50; if(g_opt_contrast>150) g_opt_contrast=150; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
     else if(!strcmp(k,"flash_damping")){ extern int g_opt_flash; g_opt_flash=atoi(v)!=0; }   /* gpu_gl.c picture step, snxvk hdr.c; live */
+    else if(!strcmp(k,"screen_shake")){ g_opt_shake= !strcmp(v,"off")? 0 : !strcmp(v,"reduced")? 35 : (*v>='0' && *v<='9')? atoi(v) : 100;
+      if(g_opt_shake>100) g_opt_shake=100; shake_sync(); }   /* live */
 #ifndef SWR_NO_SKIPCUT
     else if(!strcmp(k,"skip_cutscenes")){ g_opt_skip_cut=atoi(v); if(g_opt_skip_cut<0||g_opt_skip_cut>2) g_opt_skip_cut=1; env_switch("SWR_SKIP_CUTSCENES",g_opt_skip_cut!=0); }   /* read by the game DLL (code_141.c F_906E2A0), live */
 #endif
@@ -745,6 +751,7 @@ static const IniOpt INI_GRAPHICS[]={
   {"brightness","100","50..150, 100 = as the game draws it: above 100 lifts dark parts of the final picture, below darkens them;\n;   black stays black and white stays white (OpenGL and native Vulkan; menus stay as they are)"},
   {"contrast","100","50..150, 100 = as the game draws it: the difference between dark and light parts of the final picture;\n;   black stays black and white stays white (OpenGL and native Vulkan; menus stay as they are)"},
   {"flash_damping","0","1 = limit full-screen flashes and fast brightness rises of the final picture (the mean brightness\n;   rises gradually: black to white takes at least 2 s; darker pictures show at once; OpenGL and native Vulkan)"},
+  {"screen_shake","on","Camera shake from explosions, boss slams and hits: on, reduced (about a third) or off. Only the\n;   view shakes less; the game itself is unchanged"},
   {"anisotropy","0","Texture filtering at an angle: 0 = as the game asks, 2/4/8/16 = at least that much\n;   (sharper floors and walls seen at an angle; samplers are made at first use, so a change applies on the next start)"},
   {"hdr","0","1 = HDR output (Windows with \"Use HDR\" on; every renderer, OpenGL is then shown through Vulkan): the game's picture on an\n;   HDR swapchain, its brightest tones expanded toward the display's peak (like Windows Auto HDR); HUD, menus and videos\n;   stay at paper white. SDR output when the display or driver has no HDR"},
   {"hdr_paper_white","0","HDR output: brightness of white HUD, menus, videos and normal scenes, in nits (80-1000);\n;   0 = Windows' \"SDR content brightness\" for that display, so the game matches the desktop"},
@@ -1240,6 +1247,8 @@ static int load_code(void){
   if(g_particle_pool) LOG("code: particle pool size from the game patch\n");
   g_slowmo_native=(const volatile int*)plat_dl_sym(h,"swr_slowmo_native");
   if(g_slowmo_native) LOG("code: native slow motion (no 60 FPS pacing above 60)\n");
+  g_shake_p=(volatile int*)plat_dl_sym(h,"swr_shake_pct"); shake_sync();
+  if(!g_shake_p && g_opt_shake<100) WARN("screen shake: needs the game code rebuilt (PLAY on the Play screen does it)\n");
 #if defined(_WIN32)
   { /* tell gcc from tcc builds by the PE linker version (ld 2.x vs tcc 6.0). tcc code is a lot slower */
     const u8* b=(const u8*)h; u32 lf; memcpy(&lf,b+0x3C,4); u8 mj=b[lf+24+2], mn=b[lf+24+3];

@@ -620,6 +620,42 @@
     ]
    ]
   },
+  "code_063.c": {
+   "pristine": "3617c997eee7ab619cf0509ce7fb957e92ac28515fe341064c242cbdc672f923",
+   "result": "dfdb0d4dacc6578d84670b8d763beadb97bcb72f8bf264225cb47a12ef91da28",
+   "hunks": [
+    [
+     960,
+     960,
+     [
+      "typedef struct { u64 a[3]; u32 v[3][3]; f32 k; unsigned m; } SwrShake;   /* SWR screen shake (code_146.c) */",
+      "void swr_shake_save(CPU* RESTRICT c, SwrShake* s, unsigned m);",
+      "void swr_shake_apply(CPU* RESTRICT c, const SwrShake* s);"
+     ]
+    ],
+    [
+     41408,
+     41408,
+     [
+      " SwrShake shk_={0};"
+     ]
+    ],
+    [
+     41409,
+     41409,
+     [
+      " swr_shake_save(c,&shk_,1u);"
+     ]
+    ],
+    [
+     41669,
+     41669,
+     [
+      " swr_shake_apply(c,&shk_);   /* SWR screen shake: scale what this shake added */"
+     ]
+    ]
+   ]
+  },
   "code_071.c": {
    "pristine": "46f841ae1a696795d2500e6420315b12eec6f062ec31006ffc282fd90322d895",
    "result": "8ea02c45737f383f236c249cdcc043d9c677ccd25d49c3887150a8456ba1715f",
@@ -939,6 +975,126 @@
      38321,
      [
       " if(((u32)c->x[0]!=0) || swr_skipcut()) goto L_906E330;"
+     ]
+    ]
+   ]
+  },
+  "code_146.c": {
+   "pristine": "b1b32293fb2c05902e77bfd6a8c01933e6ec993f41f82ba156209b18b75a76b8",
+   "result": "a6b202b6e31ba6eb928d0a66bee51ac7f3ec6f095b62ce2db1d14249e605f647",
+   "hunks": [
+    [
+     776,
+     776,
+     [
+      "typedef struct { u64 a[3]; u32 v[3][3]; f32 k; unsigned m; } SwrShake;   /* SWR screen shake (code_146.c) */",
+      "void swr_shake_save(CPU* RESTRICT c, SwrShake* s, unsigned m);",
+      "void swr_shake_apply(CPU* RESTRICT c, const SwrShake* s);",
+      "/* SWR screen shake ([Gameplay] screen_shake, runtime main.c): the game's five camera shakes (dread-decomp",
+      "   CCameraFX_RandShake, _OscillationShake, _MotionShake, _CrossShake, _RotationShake: the only callers of the shake",
+      "   falloff F_90F8F20) each move the camera position they are handed (RandShake also the roll, RotationShake also the",
+      "   view direction). swr_shake_pct scales what each one adds: 100 = the game's own (default: nothing is touched),",
+      "   0 = none (the exact values from before the shake). The shakes still run as before: same random numbers, same",
+      "   timing; only their output is scaled. swr_shake_save at the update's entry, swr_shake_apply before its base call */",
+      "SWR_EXPORT volatile int swr_shake_pct=100;",
+      "void swr_shake_save(CPU* RESTRICT c, SwrShake* s, unsigned m){",
+      " u8* const M=c->mem; int p=swr_shake_pct; s->m=0;",
+      " if(p>=100 || p<0) return;",
+      " s->m=m; s->k=(f32)p/100.0f; s->a[0]=c->x[2]; s->a[1]=c->x[3]; s->a[2]=c->x[5];",
+      " for(int j=0;j<3;j++) if(m&(1u<<j)) for(int i=0;i<(j==2? 1 : 3);i++) s->v[j][i]=RD32(s->a[j]+4*i); }",
+      "void swr_shake_apply(CPU* RESTRICT c, const SwrShake* s){",
+      " u8* const M=c->mem;",
+      " for(int j=0;j<3;j++){ if(!(s->m&(1u<<j))) continue;",
+      "  int n= j==2? 1 : 3; f32 was[3], now[3], o[3];",
+      "  if(s->k<=0.0f){ for(int i=0;i<n;i++) WR32(s->a[j]+4*i,s->v[j][i]); continue; }   /* off: exactly as before */",
+      "  for(int i=0;i<n;i++){ u32 t=RD32(s->a[j]+4*i); memcpy(&now[i],&t,4); memcpy(&was[i],&s->v[j][i],4); o[i]=was[i]+(now[i]-was[i])*s->k; }",
+      "  if(j==1){ f32 ln=now[0]*now[0]+now[1]*now[1]+now[2]*now[2], lo=o[0]*o[0]+o[1]*o[1]+o[2]*o[2];   /* a direction: keep its length */",
+      "   if(lo>1e-12f && ln==ln){ f32 r=ln/lo, x=1.0f; for(int i=0;i<6;i++) x=0.5f*(x+r/x); for(int i=0;i<3;i++) o[i]*=x; } }   /* x = sqrt(r), r near 1 */",
+      "  for(int i=0;i<n;i++){ if(o[i]!=o[i]) o[i]=now[i]; u32 t; memcpy(&t,&o[i],4); WR32(s->a[j]+4*i,t); } } }"
+     ]
+    ],
+    [
+     19622,
+     19622,
+     [
+      " SwrShake shk_={0};"
+     ]
+    ],
+    [
+     19623,
+     19623,
+     [
+      " swr_shake_save(c,&shk_,1u);"
+     ]
+    ],
+    [
+     19743,
+     19743,
+     [
+      " swr_shake_apply(c,&shk_);   /* SWR screen shake: scale what this shake added */"
+     ]
+    ],
+    [
+     20439,
+     20439,
+     [
+      " SwrShake shk_={0};"
+     ]
+    ],
+    [
+     20440,
+     20440,
+     [
+      " swr_shake_save(c,&shk_,1u);"
+     ]
+    ],
+    [
+     20575,
+     20575,
+     [
+      " swr_shake_apply(c,&shk_);   /* SWR screen shake: scale what this shake added */"
+     ]
+    ],
+    [
+     21434,
+     21434,
+     [
+      " SwrShake shk_={0};"
+     ]
+    ],
+    [
+     21435,
+     21435,
+     [
+      " swr_shake_save(c,&shk_,5u);"
+     ]
+    ],
+    [
+     21573,
+     21573,
+     [
+      " swr_shake_apply(c,&shk_);   /* SWR screen shake: scale what this shake added */"
+     ]
+    ],
+    [
+     22299,
+     22299,
+     [
+      " SwrShake shk_={0};"
+     ]
+    ],
+    [
+     22300,
+     22300,
+     [
+      " swr_shake_save(c,&shk_,3u);"
+     ]
+    ],
+    [
+     22454,
+     22454,
+     [
+      " swr_shake_apply(c,&shk_);   /* SWR screen shake: scale what this shake added */"
      ]
     ]
    ]

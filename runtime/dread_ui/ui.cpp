@@ -947,6 +947,8 @@ static std::vector<Opt> build_options() {
     I("brightness", "Graphics", "Graphics", "Brightness", LIVE_YES, "100", 50, 150, 5, "100 is the game as drawn. Higher lifts dark areas; black and white stay as they are.");
     I("contrast", "Graphics", "Graphics", "Contrast", LIVE_YES, "100", 50, 150, 5, "100 is the game as drawn. Black and white stay as they are.");
     B("flash_damping", "Graphics", "Graphics", "Flash damping", LIVE_YES, "0", "Limits full-screen flashes and sudden bright scenes: the picture brightens gradually. Small lights and shots stay as they are.");
+    C("screen_shake", "Graphics", "Graphics", "Screen shake", LIVE_YES, "on", {{"on", "On"}, {"reduced", "Reduced"}, {"off", "Off"}},
+      "How much the view shakes from explosions, boss slams and hits. Reduced: about a third. Only the camera shakes less: Samus, enemies and timing are the same.");
     C("anisotropy", "Graphics", "Graphics", "Anisotropic filtering", LIVE_RESTART, "0", {{"0", "Game default"}, {"2", "2\xC3\x97"}, {"4", "4\xC3\x97"}, {"8", "8\xC3\x97"}, {"16", "16\xC3\x97"}},
       "Sharper floors and walls at an angle.");
     B("shadows", "Graphics", "Graphics", "Shadows", LIVE_YES, "1", "");

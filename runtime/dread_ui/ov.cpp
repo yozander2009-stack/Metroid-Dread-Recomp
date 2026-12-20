@@ -603,7 +603,7 @@ void tab_content(int t) {
 #endif
             opt_row("bloom_quality");
             section("TEXTURES"); opt_row("anisotropy");
-            section("ACCESSIBILITY"); opt_row("colour_filter"); opt_row("brightness"); opt_row("contrast"); opt_row("flash_damping"); break;
+            section("ACCESSIBILITY"); opt_row("colour_filter"); opt_row("brightness"); opt_row("contrast"); opt_row("flash_damping"); opt_row("screen_shake"); break;
     case 2: section("FRAME RATE"); opt_row("fps_limit"); opt_row("forced_vsync"); opt_row("show_fps");
             section("CUTSCENES AND LOADING"); opt_row("cutscenes_60fps"); opt_row("loading_60fps");
 #ifndef SWR_NO_SKIPCUT

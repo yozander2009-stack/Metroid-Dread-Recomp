@@ -836,7 +836,7 @@ static void page_graphics() {
 #endif
     draw_opt("bloom_quality");
     section("TEXTURES"); draw_opt("anisotropy");
-    section("ACCESSIBILITY"); draw_opt("colour_filter"); draw_opt("brightness"); draw_opt("contrast"); draw_opt("flash_damping");
+    section("ACCESSIBILITY"); draw_opt("colour_filter"); draw_opt("brightness"); draw_opt("contrast"); draw_opt("flash_damping"); draw_opt("screen_shake");
 }
 
 static void page_gameplay() {
