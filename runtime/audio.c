@@ -17,6 +17,7 @@
 #include <stdbool.h>
 #endif
 #define AF 240
+volatile int g_aout_queued;   /* frames waiting in the output at the last chunk (SWR_TRACE_CINE, main.c) */
 int g_opt_audio_51;   /* [Audio] audio_channels=5.1 (main.c): aoutput6 below, Windows */
 int g_opt_audio_mono;   /* [Audio] audio_channels=mono (main.c): left and right are their average, live */
 #define AC 6
@@ -172,6 +173,7 @@ static int wasapi_open(void){
 /* one chunk: 1 written, 0 no room (dropped), -1 the device went away (unplugged, disabled): closed, to be opened again */
 static int wasapi_write(const i16* pcm){
   UINT32 pad=0; BYTE* d=NULL; HRESULT hr=g_wclient->lpVtbl->GetCurrentPadding(g_wclient,&pad);
+  if(SUCCEEDED(hr)) g_aout_queued=(int)pad;
   if(SUCCEEDED(hr) && g_wframes-pad<AF) return 0;
   if(SUCCEEDED(hr)) hr=g_wrender->lpVtbl->GetBuffer(g_wrender,AF,&d);
   if(SUCCEEDED(hr)){ memcpy(d,pcm,AF*4); hr=g_wrender->lpVtbl->ReleaseBuffer(g_wrender,AF,0); }
@@ -216,6 +218,7 @@ static int aoutput6(const i16* pcm6){
   int ok=0;
   if(g_w6client){
     UINT32 pad=0; BYTE* d=NULL; HRESULT hr=g_w6client->lpVtbl->GetCurrentPadding(g_w6client,&pad);
+    if(SUCCEEDED(hr)) g_aout_queued=(int)pad;
     if(SUCCEEDED(hr) && g_w6frames-pad<AF){ dropped++; ok=1; }   /* full: this chunk is dropped, as on the stereo path */
     else{
       if(SUCCEEDED(hr)) hr=g_w6render->lpVtbl->GetBuffer(g_w6render,AF,&d);
@@ -258,7 +261,7 @@ static void aoutput(const i16*pcm){
     if(writes&&writes%2000==0&&w>0)LOG("audio: %llu chunks queued, %llu overflow drops\n",(unsigned long long)writes,(unsigned long long)dropped); }
 #endif
   if(device){int slot=-1,queued=0;for(int k=0;k<NB;k++){if(busy[k]&&(headers[k].dwFlags&WHDR_DONE))busy[k]=0;if(!busy[k]&&slot<0)slot=k;if(busy[k])queued++;}
-    int potential_empty=queued==0&&writes>0;
+    int potential_empty=queued==0&&writes>0; g_aout_queued=queued*AF;
     if(slot>=0){memcpy(samples[slot],pcm,sizeof samples[slot]);MMRESULT result=waveOutWrite(device,&headers[slot],sizeof(WAVEHDR));if(result==MMSYSERR_NOERROR){busy[slot]=1;writes++;}else WARN("audio: waveOutWrite failed (%u)\n",result);}else dropped++;
     if(trace){u64 now=plat_ns();u32 clipped=0,silent=0;for(u32 n=0;n<AF*2;n++){if(pcm[n]==32767||pcm[n]==-32768)clipped++;if(pcm[n]==0)silent++;}
       fprintf(trace,"%llu,%d,%.6f,%llu,%llu,%d,%u,%u,%d\n",(unsigned long long)now,g_frames,previous_ns?(now-previous_ns)/1e6:0,(unsigned long long)writes,(unsigned long long)dropped,queued,clipped,silent,potential_empty);previous_ns=now;if(writes%200==0)fflush(trace);}

@@ -381,8 +381,8 @@ void snxvk_present(u64 a, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt)
     u64 now=plat_ns(); t_w=now; deadline= deadline && (i64)(now-next)<(i64)(per/2)? next : now; }
   { static u64 last_in; u64 t0=plat_ns(); SNXR_PRESENT(a,w,h,pitch,layout,bhl,fmt,crop,0); u64 t1=plat_ns();
     { static FILE* pf; static int pc; static u64 pn, pl;   /* SWR_TRACE_PRESENTS: as glq.c's, the time between present calls */
-      if(!pc){ pc=1; const char* e=getenv("SWR_TRACE_PRESENTS"); if(e && *e){ pf=fopen(e,"w"); if(pf) fprintf(pf,"swap_index,interval_ms\n"); } }
-      if(pf){ fprintf(pf,"%llu,%.3f\n",(unsigned long long)pn++,pl? (t1-pl)/1e6 : 0.0); pl=t1; if(pn%600==0) fflush(pf); } }
+      if(!pc){ pc=1; const char* e=getenv("SWR_TRACE_PRESENTS"); if(e && *e){ pf=fopen(e,"w"); if(pf) fprintf(pf,"swap_index,interval_ms,guest_present_count,completed_ns\n"); } }
+      if(pf){ extern int g_frames; fprintf(pf,"%llu,%.3f,%d,%llu\n",(unsigned long long)pn++,pl? (t1-pl)/1e6 : 0.0,g_frames,(unsigned long long)t1); pl=t1; if(pn%600==0) fflush(pf); } }
     static int tr=-1; if(tr<0) tr=getenv("SWR_SNXVK_TRACE")!=NULL;
     if(t1-t0>250000000ull) LOG("vulkan_native: present_buffer took %.0f ms\n",(t1-t0)/1e6);
     if(tr && last_in && (t0-last_in>30000000ull || t1-t0>12000000ull)) LOG("vulkan_native: slow frame: game arrived %.1f ms after the last present, present took %.1f ms\n",(t0-last_in)/1e6,(t1-t0)/1e6);

@@ -1000,6 +1000,25 @@ static void pace_update(void){
         if(t && t<(1ull<<40)){ float fps; u32 v=*(volatile u32*)GP(t+64); memcpy(&fps,&v,4); c30= fps>29.0f && fps<31.0f; } } }
     if(c30!=was30){ was30=c30; LOG("cinematic pacing: %s\n",c30? "30 FPS, even 33.3 ms frames" : "back to the frame cap"); }
     if(c30) f=30; }
+  /* SWR_TRACE_CINE=file (tests, #81): per guest present the cutscene player's picture clock ([[[GOT 0x9CBF0F0]]+88]
+     +1212), the music clock it follows (F_919F3D0's last stream time, main 0x7AA1FCA0), the frame timer and the audio
+     output queue, to measure picture against sound at any cap */
+  { static int ck; static FILE* tf;
+    if(!ck){ ck=1; const char* p=getenv("SWR_TRACE_CINE"); if(p && *p){ tf=fopen(p,"w"); if(tf) fprintf(tf,"ns,frame,state,skippable,pic_s,music_s,dt_s,timer_fps,scale,aq_frames,pace\n"); } }
+    if(tf){ extern int g_frames; extern volatile int g_aout_queued; u32 st=0, sk=0; float pic=0, mus=0, dt=0, tf_=0, sc=0; u32 v;
+      u64 g=*(volatile u64*)GP(0x9CBF0F0ull); u64 m= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
+      u64 pl= (m && m<(1ull<<40))? *(volatile u64*)GP(m+88) : 0;
+      if(pl && pl<(1ull<<40)){ st=*(volatile u32*)GP(pl+1200); sk=*(volatile u8*)GP(pl+116); v=*(volatile u32*)GP(pl+1212); memcpy(&pic,&v,4); }
+      v=*(volatile u32*)GP(0x7AA10CA0ull); memcpy(&mus,&v,4);
+      g=*(volatile u64*)GP(0x9CBF0E8ull); m= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
+      if(m && m<(1ull<<40)){ v=*(volatile u32*)GP(m+48); memcpy(&dt,&v,4); v=*(volatile u32*)GP(m+64); memcpy(&tf_,&v,4); }
+      g=*(volatile u64*)GP(0x9CBF088ull); m= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
+      if(m && m<(1ull<<40)){ v=*(volatile u32*)GP(m+1700); memcpy(&sc,&v,4); }
+      fprintf(tf,"%llu,%d,%u,%u,%.6f,%.6f,%.6f,%.1f,%.4f,%d,%d\n",(unsigned long long)plat_ns(),g_frames,st,sk,pic,mus,dt,tf_,sc,g_aout_queued,f);
+      if((g_frames&63)==0) fflush(tf);
+      /* SWR_TEST_CINE_SLEEP=N:MS (tests, #81): every Nth frame of a playing cutscene sleeps MS ms (a slow PC or a hitch) */
+      { static int hn=-1, hms; static unsigned hk; if(hn<0){ const char* h=getenv("SWR_TEST_CINE_SLEEP"); hn=0; if(h && sscanf(h,"%d:%d",&hn,&hms)!=2) hn=0; }
+        if(hn>0 && st==2 && (++hk%(unsigned)hn)==0) plat_sleep_ns((i64)hms*1000000); } } }
   g_pace_fps=f; }
 
 void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt){

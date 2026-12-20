@@ -963,23 +963,57 @@
   },
   "code_152.c": {
    "pristine": "6c5f1074fc4e6dd25c25fc175ce5a1526d6898c22b988511f127184426c5abab",
-   "result": "e11a1f0ba0d348e6bc1a6b82eac958790f84f7f81801bc716aff8b9f6ddaedcb",
+   "result": "dce9a84e16d48a688d35f18c843d0618fe6869e401c3ea3dba2d4e8bf407fb77",
    "hunks": [
     [
      8660,
      8660,
      [
-      "/* SWR 60 FPS cutscenes (see code_011.c F_815E420): the patch makes this check RET at once, leaving X0 (the object,",
-      "   non-zero) as the answer */",
+      "/* SWR cutscenes at the frame-rate limit (port of theboy181's \"60fps\" patch, see code_011.c F_815E420), reworked for #81.",
+      "   The game steps a cinematic by its music: F_919F3D0 moves the picture clock to the music stream's time, which is why",
+      "   cinematics show 30 pictures a second. theboy181's patch made F_919F320 return early (bit 0 of X0 clear = \"no",
+      "   cinematic\"), so the picture ran on the frame timer instead: that timer drops the part of a frame longer than 1/30 s,",
+      "   and the music, which keeps playing, got ahead (slow PCs, hitches). Now the check gives its own answer and, with the",
+      "   setting on, F_919F3D0's step is the frame time plus a pull toward the music time (swr_cine_step): a new picture every",
+      "   frame, locked to the sound. SWR_CUT60_OLD=1 (tests) = the old early return. */",
       "__declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA(const char*,char*,unsigned long);",
-      "static int swr_cut60b(void){ char b[8]; return GetEnvironmentVariableA(\"SWR_CUTSCENES_60FPS\",b,sizeof b)>0 && b[0]=='1'; }"
+      "static int swr_cut60b(void){ char b[8]; return GetEnvironmentVariableA(\"SWR_CUTSCENES_60FPS\",b,sizeof b)>0 && b[0]=='1'; }",
+      "static int swr_cut60_old(void){ char b[8]; return GetEnvironmentVariableA(\"SWR_CUT60_OLD\",b,sizeof b)>0 && b[0]=='1'; }",
+      "/* t = music time, R = picture time, dt = this frame's timer step, game = the game's own step. The music time moves in",
+      "   steps, so between its changes it is moved on by the frame time (at most 0.1 s). More than 0.5 s behind: the game's own",
+      "   catch-up jump. */",
+      "static float swr_cine_step(float t, float R, float dt, float game){",
+      "  static float last=-1.0f, since=0.0f;",
+      "  if(!(t>0.0f) || !(R>0.0f) || !(dt>0.0f) || dt>0.25f){ last=-1.0f; since=0.0f; return game; }",
+      "  if(t!=last){ last=t; since=0.0f; } else { since+=dt; if(since>0.1f) since=0.1f; }",
+      "  float lag=t+since-R;",
+      "  if(lag>0.5f) return game;",
+      "  float k=dt*8.0f; if(k>1.0f) k=1.0f;",
+      "  float s=dt+lag*k; return s>0.0f? s : 0.0f;",
+      "}"
      ]
     ],
     [
      8664,
      8664,
      [
-      " if(swr_cut60b()){ c->pc=c->x[30]; return; }   /* SWR: RET, X0 unchanged */"
+      " if(swr_cut60b() && swr_cut60_old()){ c->pc=c->x[30]; return; }   /* SWR (tests): the old early return, X0 unchanged */"
+     ]
+    ],
+    [
+     8781,
+     8781,
+     [
+      " { float swr_t=c->v[8].f[0], swr_r=c->v[9].f[0];"
+     ]
+    ],
+    [
+     8782,
+     8782,
+     [
+      "   if(swr_cut60b() && !swr_cut60_old()){ union { float f; u32 u; } swr_s; u64 swr_tm=RD64((c->x[19]));   /* SWR #81 */",
+      "     union { u32 u; float f; } swr_d; swr_d.u=(u32)RD32((swr_tm+48));",
+      "     swr_s.f=swr_cine_step(swr_t,swr_r,swr_d.f,c->v[8].f[0]); SETSB(8,swr_s.u); } }"
      ]
     ]
    ]
