@@ -41,10 +41,14 @@ static volatile u64 g_bar_t;   /* the controls show for 4 s after entering or a 
 static float g_fov;            /* 0 = the game's */
 static volatile int g_fov_dir; /* D-pad up - down, from the last input poll */
 static volatile f32 *g_fov_p, *g_hfov_p;
+static volatile u32* g_pscale_p;   /* code_000.c swr_photo_scale: float bits the main loop uses instead of the game's scale, 0 = off */
 static void fov_syms(void){ static int tried; if(tried) return; tried=1; extern void* g_code_mod;
   if(g_code_mod){ g_fov_p=(volatile f32*)plat_dl_sym(g_code_mod,"swr_photo_fov"); g_hfov_p=(volatile f32*)plat_dl_sym(g_code_mod,"swr_game_hfov"); }
   if(!g_fov_p || !g_hfov_p) g_fov_p=g_hfov_p=NULL;
-  LOG("photo mode: FOV control %s\n",g_fov_p? "on" : "off (older game code)"); }
+  LOG("photo mode: FOV control %s\n",g_fov_p? "on" : "off (older game code)");
+  /* the main loop's time scale (code_000.c F_8005D40): exact at any frame rate. Older game code: photo_frame alone */
+  if(g_code_mod) g_pscale_p=(volatile u32*)plat_dl_sym(g_code_mod,"swr_photo_scale");
+  LOG("photo mode: time hold %s\n",g_pscale_p? "in the main loop" : "per picture (older game code)"); }
 /* bigger screenshots ([Graphics] photo_scale, D-pad left / right): 1, 2 or 4 times the render resolution. The resolution
    goes up for the shot (the game is held still and keeps drawing), the picture is taken once the renderer runs at the new
    size, then it comes back. The renderer may hold less than asked (its GPU limit): the file names the real size */
@@ -204,11 +208,18 @@ int photo_bar(void){ return g_photo_on && plat_ns()-g_bar_t<4000000000ull; }
    restore wins (g_photo_on is cleared first) */
 void photo_frame(void){
   if(!g_photo_on) return;
+  { static int tr=-1; static u32 n, reset, f0; static float fv; static u64 t0;   /* test: SWR_PHOTO_TRACE=1, once a second */
+    if(tr<0) tr=getenv("SWR_PHOTO_TRACE")!=NULL;
+    if(tr){ float s=get_scale(); u64 g=*(volatile u64*)GP(0x9CBF0E8ull); u64 t= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
+      u32 fr= (t && t<(1ull<<40))? *(volatile u32*)GP(t+44) : 0; u64 now=plat_ns();
+      n++; if(s!=1e-4f){ reset++; fv=s; }
+      if(!t0){ t0=now; f0=fr; }
+      else if(now-t0>=1000000000ull){ LOG("photo trace: %u pictures, %u game frames, scale found reset %u times (last %.4f)\n",n,fr-f0,reset,fv); t0=now; f0=fr; n=reset=0; } } }
   set_scale(1e-4f);
   if(!g_photo_on) set_scale(g_saved_scale>0.0f? g_saved_scale : 1.0f); }
 
 static void leave(void){
-  g_photo_on=0; set_scale(g_saved_scale>0.0f? g_saved_scale : 1.0f); g_photo_hud=0;
+  g_photo_on=0; if(g_pscale_p) *g_pscale_p=0; set_scale(g_saved_scale>0.0f? g_saved_scale : 1.0f); g_photo_hud=0;
   shot_restore(); g_fov=0; g_fov_dir=0; if(g_fov_p) *g_fov_p=0;
   for(int i=0;i<6;i++) g_photo_cam[i]=0;
   LOG("photo mode: off (time scale %.3f again)\n",g_saved_scale); }
@@ -245,6 +256,7 @@ void photo_tick(void){
       if(swr_game_menu() || !game_obj()){ LOG("photo mode: not while the game shows a menu\n"); snprintf(g_flash,sizeof g_flash,"Photo mode works while playing, not in a menu"); g_flash_until=plat_ns()+2500000000ull; }
       else { if(g_freeze_req){ extern void swr_freeze_toggle(const char*); swr_freeze_toggle("photo mode"); }
         float s=get_scale(); g_saved_scale= (s>0.0f && s<=4.0f)? s : 1.0f; g_photo_hud=0; g_photo_cam[5]=1.f; g_bar_t=plat_ns(); g_fov=0; fov_syms(); g_photo_on=1;
+        if(g_pscale_p){ float h=1e-4f; u32 v; memcpy(&v,&h,4); *g_pscale_p=v; }
         LOG("photo mode: on (the game's time scale was %.3f, FOV %.1f)\n",s,g_hfov_p? *g_hfov_p : 0.0f); } } }
   if(g_photo_on){ set_scale(1e-4f);   /* kept: hit pauses and slow motion write it too */
     if(g_fov_p){ int d=g_fov_dir;

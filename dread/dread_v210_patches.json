@@ -4,7 +4,7 @@
  "files": {
   "code_000.c": {
    "pristine": "7cbaff5c7b54f63a721f5618b23295bca49e065ee6ce9d38b5abbfe1d0025b37",
-   "result": "56c8827d4fd8989400553f609ae4fd44956e19d27f6e4b6ad23370cc0db1cf70",
+   "result": "115efdd73cb7d107950ee43ca79d8d9e77305425d4435694029d734a9ea9d57b",
    "hunks": [
     [
      3892,
@@ -21,6 +21,24 @@
      3896,
      [
       " if(UNLIKELY(swr_script_cb!=0)) swr_script_cb(M,c->x[0],c->x[1],&c->x[2]);   /* SWR speedrun: the script call, for the timer's splits */"
+     ]
+    ],
+    [
+     4403,
+     4403,
+     [
+      "/* SWR photo mode (runtime photo.c): the main loop gives its frame timer F_8085CB8 the game's time scale",
+      "   (game object +1700). The game writes it back every frame, so at more than 60 FPS a write from the runtime could",
+      "   land after this read. While photo mode is on the runtime sets swr_photo_scale (float bits, 1e-4) and the",
+      "   timer gets that instead; 0 (the default) = the game's own value */",
+      "SWR_EXPORT volatile u32 swr_photo_scale;"
+     ]
+    ],
+    [
+     4456,
+     4457,
+     [
+      " { u64 t_= swr_photo_scale? (u64)swr_photo_scale : RD32((c->x[8]+1700)); c->v[0].d[1]=0; c->v[0].d[0]=t_; }   /* SWR photo mode */"
      ]
     ]
    ]
