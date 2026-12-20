@@ -96,6 +96,9 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Crash at start with a damaged translation file** ([#145]): a mod's language text file that the game can't read
   (for example one saved by a text editor, which turns its zero bytes into spaces) is no longer used, so the game
   starts with its own text instead of crashing. The log names the file.
+- **TAA and ambient occlusion cheaper on the Steam Deck and other integrated GPUs**: ambient occlusion is worked out at
+  half resolution with fewer samples, and TAA uses a lighter blend. On the Steam Deck at 1x with both on the game now
+  runs about as fast as with both off. The picture stays close to before. TAA is a little cheaper on every GPU.
 
 ## 0.7.0 (2026-12-13)
 
