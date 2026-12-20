@@ -199,8 +199,16 @@ const char* photo_flash(void){ return g_flash_until && plat_ns()<g_flash_until? 
 int photo_hud_shown(void){ return g_photo_hud; }
 int photo_bar(void){ return g_photo_on && plat_ns()-g_bar_t<4000000000ull; }
 
+/* each picture the game shows (main.c vi_show_buffer, the game's thread): the game writes its time scale back every
+   frame, so above 60 FPS photo_tick's 60 Hz write alone left most frames at normal speed. A leave() in between: its
+   restore wins (g_photo_on is cleared first) */
+void photo_frame(void){
+  if(!g_photo_on) return;
+  set_scale(1e-4f);
+  if(!g_photo_on) set_scale(g_saved_scale>0.0f? g_saved_scale : 1.0f); }
+
 static void leave(void){
-  set_scale(g_saved_scale>0.0f? g_saved_scale : 1.0f); g_photo_on=0; g_photo_hud=0;
+  g_photo_on=0; set_scale(g_saved_scale>0.0f? g_saved_scale : 1.0f); g_photo_hud=0;
   shot_restore(); g_fov=0; g_fov_dir=0; if(g_fov_p) *g_fov_p=0;
   for(int i=0;i<6;i++) g_photo_cam[i]=0;
   LOG("photo mode: off (time scale %.3f again)\n",g_saved_scale); }

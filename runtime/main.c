@@ -1022,7 +1022,8 @@ static void pace_update(void){
          (the 2026-11-20 behaviour, tests) */
       static int was, kind, hp60=-1; static float prev=1.0f; static u64 t0;
       if(hp60<0) hp60=getenv("SWR_SLOWMO_HITPAUSE_60")!=NULL;
-      int slow= s>0.0f && s<0.95f; u64 now=plat_ns();
+      extern volatile int g_photo_on;   /* photo mode's 1e-4 is not slow motion: the free camera stays at the cap */
+      int slow= s>0.0f && s<0.95f && !g_photo_on; u64 now=plat_ns();
       if(!slow) kind=0;
       else if(!kind){ kind= s<0.1f? 1 : 2; t0=now; }
       else if(kind==1 && ((s>=0.1f && s<prev-0.001f) || now-t0>=400000000ull)) kind=2;
@@ -1098,6 +1099,7 @@ static void pace_update(void){
 
 void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt){
   pace_update();
+  { extern void photo_frame(void); photo_frame(); }   /* photo.c: the game held still at any frame rate */
   static int trace_configured;static FILE*limiter_trace;static unsigned trace_rows;
   if(!trace_configured){trace_configured=1;const char*path=getenv("SWR_TRACE_LIMITER");if(path&&path[0]){limiter_trace=fopen(path,"w");if(limiter_trace)fprintf(limiter_trace,"frame,thread,enter_ns,enqueued_ns,limit_begin_ns,end_ns,requested_sleep_ms,actual_sleep_ms,deadline_ns\n");}}
   u64 trace_enter=limiter_trace?plat_ns():0,trace_enqueued=0,trace_begin=0,trace_sleep=0,trace_actual=0,trace_deadline=0;
