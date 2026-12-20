@@ -221,6 +221,7 @@ static int is_bid_name(const char* n){ int k=0; for(;k<16;k++) if(!isxdigit((uns
 /* enabled.txt: which cheats run. Read at start and again whenever it changes (the in-game menu writes it), so a
    cheat switches on or off within a second */
 static char g_dir[1200], g_enabled_path[1300]; static u64 g_enabled_stamp;
+int g_cheats_on;   /* cheats on now: main.c names them in a crash message (#147) */
 static u64 file_stamp(const char* path){   /* a hash of the contents, 0 = no file */
   FILE* f=fopen(path,"rb"); if(!f) return 0; u64 h=1469598103934665603ull; int ch; while((ch=fgetc(f))!=EOF) h=(h^(u64)ch)*1099511628211ull; fclose(f); return h|1; }
 static int key_is(const Cheat* c, const char* line){   /* is this enabled.txt line c's? */
@@ -233,7 +234,7 @@ static void read_enabled(void){
       for(int i=0;i<g_nch;i++) if(!g_ch[i].master && key_is(&g_ch[i],line)) g_ch[i].on=1; } fclose(f); }
   int on=0; for(int i=0;i<g_nch;i++) if(g_ch[i].on){ on++; LOG("cheats: on: %s%s%s%s\n",g_ch[i].builtin? BUILTIN_KEY : "",g_ch[i].name,g_ch[i].master? " (master code)" : "",
       g_ch[i].kind==2? " (patches game code: that part does nothing)" : g_ch[i].kind==1? " (its code patch runs as a built-in game patch)" : ""); }
-  LOG("cheats: %d of %d on\n",on,g_nch); }
+  LOG("cheats: %d of %d on\n",on,g_nch); g_cheats_on=on; }
 static void write_enabled(void){
   FILE* f=fopen(g_enabled_path,"wb"); if(!f){ plat_mkdir(g_dir); f=fopen(g_enabled_path,"wb"); } if(!f) return;
   for(int i=0;i<g_nch;i++) if(g_ch[i].on && !g_ch[i].master) fprintf(f,"%s%s\n",g_ch[i].builtin? BUILTIN_KEY : "",g_ch[i].name);

@@ -228,6 +228,7 @@ int g_opt_aniso=0;         /* anisotropy: 0 = the game's, else at least that muc
 int g_opt_tex_threads=0;   /* texture_threads, read by gpu_gl.c pf_run: 0 auto, 1 off */
 int g_opt_ff=0, g_opt_ff_speed=3;   /* fast_forward (Tab / L3+R3 toggles a faster game clock), fast_forward_speed */
 int g_opt_ff_hold=0, g_opt_game_speed=100;   /* fast_forward_hold (turbo only while held), game_speed (slow motion, percent) */
+extern volatile int g_fatal_up;   /* plat.c fatal(): its message is on screen */
 int g_opt_volume=100;      /* [Audio] volume: master output level in percent (audio.c), live */
 float g_opt_resf=1.0f; int g_opt_shadows=1; int g_opt_shadow_res=1; int g_opt_bloom_hq=0; int g_opt_game_fxaa=0; int g_opt_cmp_low=1; int g_opt_resdyn=0; int g_opt_prof=0; float g_opt_resmin=0.6f;
 static char g_hints_path[1200];
@@ -251,9 +252,25 @@ static void load_hints(void){ FILE* f=fopen(g_hints_path,"r"); if(!f) return; ch
 
 void kernel_dump_regs(CPU* c);
 
+/* #147: the game called through a null function pointer (pc 0 = a missing object's vtable). Its own code has no check
+   there, so a Switch stops at the same point (a data abort on the null object). In practice a mod, a cheat or an edited
+   save gives the game a state it never reaches by itself: say so, with the calling game code and the mods and cheats
+   that were on, instead of "Unsupported instruction 00000000 at 0". Known site: lr 8309F8C = CAbilityEnergyWave start
+   (Omega Cannon) with ITEM_CENTRAL_UNIT_DECAYED_ENERGY > 0: it looks up a gun by a CStrId no game code constructs */
+static void rt_null_call(CPU* c, u64 pc){
+  extern char g_mods_on[]; extern int g_cheats_on; u64 lr=c->x[30];
+  const char* here= lr==0x8309F8Cull? "\n\nHere: Samus had decayed central-unit energy (ITEM_CENTRAL_UNIT_DECAYED_ENERGY) when the "
+    "Omega Cannon started. The game never gives that energy by itself: a mod or an edited save did." : "";
+  fatal("The game called a function that doesn't exist (address %llx, from game code at %llx).%s\n\n"
+        "The game has no check for this, so it would stop here on a Switch too. It usually comes from a mod, a cheat or an "
+        "edited save that puts the game in a state it never reaches by itself.\n\n"
+        "Mods on: %s\nCheats on: %d\n\nPlay on without that mod or cheat, or load a save from before it was used.",
+        (unsigned long long)pc,(unsigned long long)lr,here,g_mods_on[0]? g_mods_on : "none",g_cheats_on); }
+
 static void rt_undef(CPU* c, u64 pc, u32 w){
   WARN("\nUnsupported instruction %08x at %llx\n",w,(unsigned long long)pc); c->pc=pc; kernel_dump_regs(c);
-  save_hints(); fatal("Unsupported instruction %08x at %llx",w,(unsigned long long)pc); }
+  save_hints(); if(pc<0x1000) rt_null_call(c,pc);
+  fatal("Unsupported instruction %08x at %llx",w,(unsigned long long)pc); }
 
 static void rt_brk(CPU* c, u64 pc, u32 imm){ WARN("\nBRK #%u at %llx\n",imm,(unsigned long long)pc); c->pc=pc; kernel_dump_regs(c); save_hints(); fatal("The game executed BRK at %llx",(unsigned long long)pc); }
 
@@ -1568,7 +1585,7 @@ int swr_main(int argc, char** argv){
     { static int at=-2; if(at==-2){ const char* e=getenv("SWR_DUMP_RTS_AT_FRAME"); at= e? atoi(e) : -1; }   /* test only: dump render targets once at this guest frame */
       if(at>0 && g_frames>=at){ at=-1; extern void gpu_gl_dump_rts(void); gpu_gl_dump_rts(); } }
     { static int last_frames=-1, still=0, dumps=0; if(g_frames!=last_frames){ last_frames=g_frames; still=0; }
-      else if(++still==60*15 && dumps<4){ dumps++; still=0; extern void kernel_dump_threads(void);
+      else if(++still==60*15 && dumps<4 && !g_fatal_up){ dumps++; still=0; extern void kernel_dump_threads(void);
         LOG("warning: %d s without a new image (frames=%d, GPU submits=%llu)\n",15,g_frames,(unsigned long long)g_gpu_submits); kernel_dump_threads(); } }
     next+=16666667ull; u64 now=plat_ns();
     /* Above 60 FPS the controller is also read every ~4 ms in between (the console reads its pads at ~200 Hz): read at

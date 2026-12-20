@@ -106,6 +106,7 @@ static int mod_romfs(const char* root, const char* name, char* p, size_t n){
   int ok=0; while(!ok && plat_dir_next(&d)) if(d.is_dir && ci_eq(d.name,"romfs")) ok= snprintf(p,n,"%s/%s",m,d.name)<(int)n;
   plat_dir_close(&d); return ok; }
 static int g_mod_replaced, g_mod_added;
+char g_mods_on[600];   /* the applied mods' names, "; " between them: main.c names them in a crash message (#147) */
 /* #145: the game's language loader (fn_710119cb44 in dread-decomp) reads a system/localization/*.txt after its 8-byte
    header as entries of a name (bytes up to a 0, at most 512 read) and a text (2-byte units up to a 0, at most 4096
    read). A name with no 0 among its first 512 bytes gets no block from the 512-byte string heap, and the game then
@@ -244,7 +245,10 @@ int rando_choose(const char* want){
 
 static void romfs_apply_mod(const char* root, const char* name){
   char p[1400];
-  if(!mod_romfs(root,name,p,sizeof p)) return;
+  if(!mod_romfs(root,name,p,sizeof p)){   /* #147: say so; a folder of ExeFS patches (.ips, .pchtxt) has no romfs folder */
+    char m[1400]; if(snprintf(m,sizeof m,"%s/%s",root,name)<(int)sizeof m && plat_is_dir(m))
+      LOG("mods: %s has no romfs folder: nothing from it is used (ExeFS code patches such as .ips or .pchtxt don't apply to the recompiled game)\n",name);
+    return; }
   { char a[1500], m[1500];   /* a seed imported as a plain mod by an older version (randovania_patch.h) */
     if(snprintf(a,sizeof a,"%s/" SWR_RANDOVANIA_ACTORS,p)<(int)sizeof a && plat_is_dir(a)
        && snprintf(m,sizeof m,"%s/%s/%s",root,name,SWR_RANDOVANIA_MARKER)<(int)sizeof m){
@@ -253,7 +257,10 @@ static void romfs_apply_mod(const char* root, const char* name){
       else if(swr_randovania_write_marker(m)) LOG("mods: %s holds a Randovania seed: switched to seed mode\n",name); } }
   randovania_mod(root,name);
   int r0=g_mod_replaced, a0=g_mod_added; overlay_scan(p,0);
-  LOG("mods: %s (%d files replaced, %d added)\n",name,g_mod_replaced-r0,g_mod_added-a0); }
+  LOG("mods: %s (%d files replaced, %d added)\n",name,g_mod_replaced-r0,g_mod_added-a0);
+  { char e[1400]; if(snprintf(e,sizeof e,"%s/%s/exefs",root,name)<(int)sizeof e && plat_is_dir(e))
+      LOG("mods: %s also has an exefs folder: not used (its code patches don't apply to the recompiled game)\n",name); }
+  size_t L=strlen(g_mods_on); if(L+strlen(name)+3<sizeof g_mods_on) snprintf(g_mods_on+L,sizeof g_mods_on-L,"%s%s",L? "; " : "",name); }
 /* Button-icon packs (Controls > Button icons): mod folders with these names are applied by [Input] button_icons, not
    by load_order.txt, and last, so they win. auto asks the backend which controller is connected (backend_pad_family:
    1 Xbox and everything else, Steam Deck included; 2 DualShock 4; 3 DualSense; 4 Switch controllers; 0 none) */
