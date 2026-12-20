@@ -496,6 +496,30 @@ msgstr "HUD"
 msgid "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show."
 msgstr "끄면 플레이 중 에너지, 탄약, 미니맵을 숨깁니다. 메뉴, 지도, 대화는 계속 보입니다."
 
+#: ui.cpp:985
+msgid "Boss health bars"
+msgstr "보스 체력 바"
+
+#: ui.cpp:985
+msgid "A green bar at the top of the screen with the health of the boss or mini-boss you are fighting. The game's own debug display, left in by its developers."
+msgstr "싸우고 있는 보스나 미니 보스의 체력을 화면 위쪽에 초록색 바로 표시합니다. 개발자가 남겨 둔 게임 자체의 디버그 표시입니다."
+
+#: ui.cpp:986
+msgid "Enemy health"
+msgstr "적 체력"
+
+#: ui.cpp:986
+msgid "Each enemy's health as numbers next to it, like 3400.00/3800.00. The game's own debug display: the numbers can stay on screen behind the pause menu."
+msgstr "각 적의 체력을 옆에 숫자로 표시합니다(예: 3400.00/3800.00). 게임 자체의 디버그 표시이며, 숫자가 일시 정지 메뉴 뒤에 남아 보일 수 있습니다."
+
+#: ui.cpp:987
+msgid "Damage dealt"
+msgstr "주는 대미지"
+
+#: ui.cpp:987
+msgid "Red numbers on an enemy for each hit Samus lands. The game's own debug display."
+msgstr "사무스의 공격이 맞을 때마다 적 위에 빨간 숫자를 표시합니다. 게임 자체의 디버그 표시입니다."
+
 #: ui.cpp:984
 msgid "Speedrun timer"
 msgstr "스피드런 타이머"
@@ -663,6 +687,10 @@ msgstr "게임 전체가 느리게 진행되어 어려운 전투와 점프가 �
 #: ui.cpp:1014
 msgid "Damage taken"
 msgstr "받는 대미지"
+
+#: ui.cpp:988
+msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
+msgstr "사무스가 공격을 받을 때마다 사무스 위에 자홍색 숫자를 표시합니다. 게임 자체의 디버그 표시입니다."
 
 #: ui.cpp:1014
 msgid "Half"
@@ -1835,6 +1863,10 @@ msgstr "프레임 레이트"
 #: fe.cpp:845
 msgid "PHOTO MODE AND HUD"
 msgstr "사진 모드와 HUD"
+
+#: fe.cpp:846 ov.cpp:621
+msgid "HEALTH AND DAMAGE"
+msgstr "체력과 대미지"
 
 #: fe.cpp:846 ov.cpp:610
 msgid "SPEEDRUN"

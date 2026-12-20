@@ -496,6 +496,30 @@ msgstr "HUD"
 msgid "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show."
 msgstr "Aus blendet Energie, Munition und Minikarte beim Spielen aus. Menüs, Karte und Dialoge bleiben sichtbar."
 
+#: ui.cpp:985
+msgid "Boss health bars"
+msgstr "Lebensbalken für Bosse"
+
+#: ui.cpp:985
+msgid "A green bar at the top of the screen with the health of the boss or mini-boss you are fighting. The game's own debug display, left in by its developers."
+msgstr "Ein grüner Balken oben am Bildschirm mit dem Leben des Bosses oder Mini-Bosses, gegen den du kämpfst. Die eigene Debug-Anzeige des Spiels, von den Entwicklern drin gelassen."
+
+#: ui.cpp:986
+msgid "Enemy health"
+msgstr "Leben der Gegner"
+
+#: ui.cpp:986
+msgid "Each enemy's health as numbers next to it, like 3400.00/3800.00. The game's own debug display: the numbers can stay on screen behind the pause menu."
+msgstr "Das Leben jedes Gegners als Zahlen neben ihm, etwa 3400.00/3800.00. Die eigene Debug-Anzeige des Spiels: Die Zahlen können hinter dem Pausenmenü sichtbar bleiben."
+
+#: ui.cpp:987
+msgid "Damage dealt"
+msgstr "Verursachter Schaden"
+
+#: ui.cpp:987
+msgid "Red numbers on an enemy for each hit Samus lands. The game's own debug display."
+msgstr "Rote Zahlen an einem Gegner für jeden Treffer von Samus. Die eigene Debug-Anzeige des Spiels."
+
 #: ui.cpp:984
 msgid "Speedrun timer"
 msgstr "Speedrun-Timer"
@@ -663,6 +687,10 @@ msgstr "Das ganze Spiel läuft langsamer, für schwere Kämpfe und Sprünge. Der
 #: ui.cpp:1014
 msgid "Damage taken"
 msgstr "Erlittener Schaden"
+
+#: ui.cpp:988
+msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
+msgstr "Magentafarbene Zahlen über Samus für jeden Treffer, den sie einsteckt. Die eigene Debug-Anzeige des Spiels."
 
 #: ui.cpp:1014
 msgid "Half"
@@ -1835,6 +1863,10 @@ msgstr "BILDRATE"
 #: fe.cpp:845
 msgid "PHOTO MODE AND HUD"
 msgstr "FOTOMODUS UND HUD"
+
+#: fe.cpp:846 ov.cpp:621
+msgid "HEALTH AND DAMAGE"
+msgstr "LEBEN UND SCHADEN"
 
 #: fe.cpp:846 ov.cpp:610
 msgid "SPEEDRUN"

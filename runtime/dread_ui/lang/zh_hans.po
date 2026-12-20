@@ -496,6 +496,30 @@ msgstr "HUD"
 msgid "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show."
 msgstr "关闭时游玩中隐藏能量、弹药和小地图。菜单、地图和对话仍会显示。"
 
+#: ui.cpp:985
+msgid "Boss health bars"
+msgstr "首领生命条"
+
+#: ui.cpp:985
+msgid "A green bar at the top of the screen with the health of the boss or mini-boss you are fighting. The game's own debug display, left in by its developers."
+msgstr "在屏幕顶部用绿色条显示正在交战的首领或小首领的生命值。这是开发者留下的游戏自带调试显示。"
+
+#: ui.cpp:986
+msgid "Enemy health"
+msgstr "敌人生命值"
+
+#: ui.cpp:986
+msgid "Each enemy's health as numbers next to it, like 3400.00/3800.00. The game's own debug display: the numbers can stay on screen behind the pause menu."
+msgstr "在每个敌人旁边用数字显示其生命值，例如 3400.00/3800.00。这是游戏自带的调试显示：数字可能会留在暂停菜单后面。"
+
+#: ui.cpp:987
+msgid "Damage dealt"
+msgstr "造成的伤害"
+
+#: ui.cpp:987
+msgid "Red numbers on an enemy for each hit Samus lands. The game's own debug display."
+msgstr "萨姆斯每次命中时，在敌人身上显示红色数字。这是游戏自带的调试显示。"
+
 #: ui.cpp:984
 msgid "Speedrun timer"
 msgstr "速通计时器"
@@ -663,6 +687,10 @@ msgstr "整个游戏放慢运行，便于应对困难的战斗和跳跃。声音
 #: ui.cpp:1014
 msgid "Damage taken"
 msgstr "受到的伤害"
+
+#: ui.cpp:988
+msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
+msgstr "萨姆斯每次受到攻击时，在她上方显示品红色数字。这是游戏自带的调试显示。"
 
 #: ui.cpp:1014
 msgid "Half"
@@ -1835,6 +1863,10 @@ msgstr "帧率"
 #: fe.cpp:845
 msgid "PHOTO MODE AND HUD"
 msgstr "拍照模式与 HUD"
+
+#: fe.cpp:846 ov.cpp:621
+msgid "HEALTH AND DAMAGE"
+msgstr "生命值与伤害"
 
 #: fe.cpp:846 ov.cpp:610
 msgid "SPEEDRUN"

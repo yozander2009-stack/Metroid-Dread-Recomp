@@ -494,6 +494,30 @@ msgstr ""
 msgid "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show."
 msgstr ""
 
+#: ui.cpp:985
+msgid "Boss health bars"
+msgstr ""
+
+#: ui.cpp:985
+msgid "A green bar at the top of the screen with the health of the boss or mini-boss you are fighting. The game's own debug display, left in by its developers."
+msgstr ""
+
+#: ui.cpp:986
+msgid "Enemy health"
+msgstr ""
+
+#: ui.cpp:986
+msgid "Each enemy's health as numbers next to it, like 3400.00/3800.00. The game's own debug display: the numbers can stay on screen behind the pause menu."
+msgstr ""
+
+#: ui.cpp:987
+msgid "Damage dealt"
+msgstr ""
+
+#: ui.cpp:987
+msgid "Red numbers on an enemy for each hit Samus lands. The game's own debug display."
+msgstr ""
+
 #: ui.cpp:984
 msgid "Speedrun timer"
 msgstr ""
@@ -660,6 +684,10 @@ msgstr ""
 
 #: ui.cpp:1014
 msgid "Damage taken"
+msgstr ""
+
+#: ui.cpp:988
+msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
 msgstr ""
 
 #: ui.cpp:1014
@@ -1832,6 +1860,10 @@ msgstr ""
 
 #: fe.cpp:845
 msgid "PHOTO MODE AND HUD"
+msgstr ""
+
+#: fe.cpp:846 ov.cpp:621
+msgid "HEALTH AND DAMAGE"
 msgstr ""
 
 #: fe.cpp:846 ov.cpp:610

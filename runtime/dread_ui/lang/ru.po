@@ -496,6 +496,30 @@ msgstr "HUD"
 msgid "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show."
 msgstr "Выкл. скрывает энергию, боезапас и мини-карту во время игры. Меню, карта и диалоги остаются видны."
 
+#: ui.cpp:985
+msgid "Boss health bars"
+msgstr "Полоски здоровья боссов"
+
+#: ui.cpp:985
+msgid "A green bar at the top of the screen with the health of the boss or mini-boss you are fighting. The game's own debug display, left in by its developers."
+msgstr "Зелёная полоска вверху экрана со здоровьем босса или мини-босса, с которым вы сражаетесь. Собственный отладочный экран игры, оставленный разработчиками."
+
+#: ui.cpp:986
+msgid "Enemy health"
+msgstr "Здоровье врагов"
+
+#: ui.cpp:986
+msgid "Each enemy's health as numbers next to it, like 3400.00/3800.00. The game's own debug display: the numbers can stay on screen behind the pause menu."
+msgstr "Здоровье каждого врага числами рядом с ним, например 3400.00/3800.00. Собственный отладочный экран игры: числа могут оставаться видны за меню паузы."
+
+#: ui.cpp:987
+msgid "Damage dealt"
+msgstr "Наносимый урон"
+
+#: ui.cpp:987
+msgid "Red numbers on an enemy for each hit Samus lands. The game's own debug display."
+msgstr "Красные числа на враге за каждое попадание Самус. Собственный отладочный экран игры."
+
 #: ui.cpp:984
 msgid "Speedrun timer"
 msgstr "Таймер спидрана"
@@ -663,6 +687,10 @@ msgstr "Вся игра идёт медленнее — для сложных б
 #: ui.cpp:1014
 msgid "Damage taken"
 msgstr "Получаемый урон"
+
+#: ui.cpp:988
+msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
+msgstr "Пурпурные числа над Самус за каждый полученный ею удар. Собственный отладочный экран игры."
 
 #: ui.cpp:1014
 msgid "Half"
@@ -1835,6 +1863,10 @@ msgstr "ЧАСТОТА КАДРОВ"
 #: fe.cpp:845
 msgid "PHOTO MODE AND HUD"
 msgstr "ФОТОРЕЖИМ И HUD"
+
+#: fe.cpp:846 ov.cpp:621
+msgid "HEALTH AND DAMAGE"
+msgstr "ЗДОРОВЬЕ И УРОН"
 
 #: fe.cpp:846 ov.cpp:610
 msgid "SPEEDRUN"

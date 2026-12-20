@@ -496,6 +496,30 @@ msgstr "HUD"
 msgid "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show."
 msgstr "Uit verbergt energie, munitie en de minikaart tijdens het spelen. Menu's, de kaart en dialogen blijven zichtbaar."
 
+#: ui.cpp:985
+msgid "Boss health bars"
+msgstr "Levensbalken van bazen"
+
+#: ui.cpp:985
+msgid "A green bar at the top of the screen with the health of the boss or mini-boss you are fighting. The game's own debug display, left in by its developers."
+msgstr "Een groene balk boven in beeld met het leven van de baas of minibaas waartegen je vecht. De eigen debugweergave van het spel, door de makers achtergelaten."
+
+#: ui.cpp:986
+msgid "Enemy health"
+msgstr "Leven van vijanden"
+
+#: ui.cpp:986
+msgid "Each enemy's health as numbers next to it, like 3400.00/3800.00. The game's own debug display: the numbers can stay on screen behind the pause menu."
+msgstr "Het leven van elke vijand als getallen ernaast, zoals 3400.00/3800.00. De eigen debugweergave van het spel: de getallen kunnen achter het pauzemenu zichtbaar blijven."
+
+#: ui.cpp:987
+msgid "Damage dealt"
+msgstr "Toegebrachte schade"
+
+#: ui.cpp:987
+msgid "Red numbers on an enemy for each hit Samus lands. The game's own debug display."
+msgstr "Rode getallen op een vijand voor elke treffer van Samus. De eigen debugweergave van het spel."
+
 #: ui.cpp:984
 msgid "Speedrun timer"
 msgstr "Speedruntimer"
@@ -663,6 +687,10 @@ msgstr "Het hele spel loopt langzamer, voor moeilijke gevechten en sprongen. Het
 #: ui.cpp:1014
 msgid "Damage taken"
 msgstr "Ontvangen schade"
+
+#: ui.cpp:988
+msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
+msgstr "Magenta getallen boven Samus voor elke treffer die ze krijgt. De eigen debugweergave van het spel."
 
 #: ui.cpp:1014
 msgid "Half"
@@ -1835,6 +1863,10 @@ msgstr "FRAMERATE"
 #: fe.cpp:845
 msgid "PHOTO MODE AND HUD"
 msgstr "FOTOMODUS EN HUD"
+
+#: fe.cpp:846 ov.cpp:621
+msgid "HEALTH AND DAMAGE"
+msgstr "LEVEN EN SCHADE"
 
 #: fe.cpp:846 ov.cpp:610
 msgid "SPEEDRUN"

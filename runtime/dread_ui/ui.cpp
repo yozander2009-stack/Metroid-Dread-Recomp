@@ -981,6 +981,11 @@ static std::vector<Opt> build_options() {
       "Photo mode saves screenshots this many times larger than the render resolution: the game is drawn again at that size for the shot. "
       "Your graphics card may hold less; the \"Saved\" message says the real size. Also D-pad left / right in photo mode.");
     B("hud", "Graphics", "Gameplay", "HUD", LIVE_YES, "1", "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show.");
+    // the game's own debug display (svc_fs.c aidebug_cfg: RomFS config.ini [AIManager])
+    B("show_boss_health", "Graphics", "Gameplay", "Boss health bars", LIVE_RESTART, "0", "A green bar at the top of the screen with the health of the boss or mini-boss you are fighting. The game's own debug display, left in by its developers.");
+    B("show_enemy_health", "Graphics", "Gameplay", "Enemy health", LIVE_RESTART, "0", "Each enemy's health as numbers next to it, like 3400.00/3800.00. The game's own debug display: the numbers can stay on screen behind the pause menu.");
+    B("show_damage_dealt", "Graphics", "Gameplay", "Damage dealt", LIVE_RESTART, "0", "Red numbers on an enemy for each hit Samus lands. The game's own debug display.");
+    B("show_damage_taken", "Graphics", "Gameplay", "Damage taken", LIVE_RESTART, "0", "Magenta numbers above Samus for each hit she takes. The game's own debug display.");
     C("speedrun_timer", "Graphics", "Gameplay", "Speedrun timer", LIVE_YES, "0", {{"0", "Off"}, {"1", "Real time"}, {"2", "Without loads"}, {"3", "Both"}},
       "A run timer in the top-left corner. Without loads stops while the game loads: loading screens, elevators and black screens longer than 0.1 s. "
       "It starts with a new game and stops at Raven Beak X's defeat.");

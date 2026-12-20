@@ -496,6 +496,30 @@ msgstr "HUD"
 msgid "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show."
 msgstr "Desligado esconde energia, munição e o minimapa durante o jogo. Menus, o mapa e diálogos continuam aparecendo."
 
+#: ui.cpp:985
+msgid "Boss health bars"
+msgstr "Barras de vida dos chefes"
+
+#: ui.cpp:985
+msgid "A green bar at the top of the screen with the health of the boss or mini-boss you are fighting. The game's own debug display, left in by its developers."
+msgstr "Uma barra verde no topo da tela com a vida do chefe ou minichefe que você está enfrentando. A própria tela de depuração do jogo, deixada pelos desenvolvedores."
+
+#: ui.cpp:986
+msgid "Enemy health"
+msgstr "Vida dos inimigos"
+
+#: ui.cpp:986
+msgid "Each enemy's health as numbers next to it, like 3400.00/3800.00. The game's own debug display: the numbers can stay on screen behind the pause menu."
+msgstr "A vida de cada inimigo em números ao lado dele, como 3400.00/3800.00. A própria tela de depuração do jogo: os números podem continuar visíveis atrás do menu de pausa."
+
+#: ui.cpp:987
+msgid "Damage dealt"
+msgstr "Dano causado"
+
+#: ui.cpp:987
+msgid "Red numbers on an enemy for each hit Samus lands. The game's own debug display."
+msgstr "Números vermelhos em um inimigo a cada acerto de Samus. A própria tela de depuração do jogo."
+
 #: ui.cpp:984
 msgid "Speedrun timer"
 msgstr "Cronômetro de speedrun"
@@ -663,6 +687,10 @@ msgstr "O jogo todo fica mais lento, para lutas e pulos difíceis. O som mantém
 #: ui.cpp:1014
 msgid "Damage taken"
 msgstr "Dano recebido"
+
+#: ui.cpp:988
+msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
+msgstr "Números magenta acima de Samus a cada golpe que ela sofre. A própria tela de depuração do jogo."
 
 #: ui.cpp:1014
 msgid "Half"
@@ -1835,6 +1863,10 @@ msgstr "TAXA DE QUADROS"
 #: fe.cpp:845
 msgid "PHOTO MODE AND HUD"
 msgstr "MODO FOTO E HUD"
+
+#: fe.cpp:846 ov.cpp:621
+msgid "HEALTH AND DAMAGE"
+msgstr "VIDA E DANO"
 
 #: fe.cpp:846 ov.cpp:610
 msgid "SPEEDRUN"

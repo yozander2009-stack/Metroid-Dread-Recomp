@@ -14,6 +14,7 @@
 /* ============================================================ RomFS virtual */
 typedef struct { char* path; u64 off, size; int logged, failed; } RFile;
 static size_t g_romdir_len;
+static const char* g_cfg_host;   /* the config.ini the game reads (mods applied); rfiles' path is the same pointer (aidebug_cfg) */
 static RFile* rfiles; static int nrfiles, caprfiles;
 static u8* rmeta; static u64 rmeta_size;        /* header + tables sit at the start of the image */
 static u64 rdata_off, rtotal;
@@ -424,6 +425,7 @@ static void romfs_build(const char* dir){
   rtotal=rdata_off+data;
   qsort(rfiles,nrfiles,sizeof(RFile),rf_cmp);
   LOG("RomFS: %d folders, %d files, %.1f MB\n",ndn,nfn,(double)rtotal/1048576.0);
+  { int c=romfs_node("config.ini"); g_cfg_host= c>=0? fn[c].host : NULL; }
   romfs_check();
 }
 
@@ -503,6 +505,39 @@ static void glyph_inf(const char* path, u64 foff, u8* d, u64 n){
   free(t);
   if(have==3) for(int k=0;k<4;k++){ u64 at=field+k; if(at>=foff && at<foff+n) d[at-foff]=((u8*)&inf)[k]; } }
 
+/* The game's own debug display (GameBanana mod 337709 does the same with an edited config.ini): RomFS config.ini
+   [AIManager] holds CAIManager::CTunableAIManager's bShowBossLifebar, bShowEnemyLife, bShowEnemyDamage and
+   bShowPlayerDamage, all "= false". [Graphics] show_boss_health / show_enemy_health / show_damage_dealt /
+   show_damage_taken (g_opt_aidebug bits 1 2 4 8) turn them on as the game reads the file: "key = false" becomes
+   "key = true" and the comment line above it gains one space, so the file keeps its size. A config.ini from a mod is
+   patched the same way; keys it lacks stay off */
+int g_opt_aidebug;
+static void aidebug_cfg(const RFile* rf, u64 foff, u8* d, u64 n){
+  static const char* const K[4]={"bShowBossLifebar","bShowEnemyLife","bShowEnemyDamage","bShowPlayerDamage"};
+  static char* buf; static u64 bsz; static int bwant=-1;   /* the patched file, made once per choice */
+  int want=g_opt_aidebug&15; if(!want || rf->path!=g_cfg_host || rf->size>(8u<<20)) return;
+  pm_lock(&g_romlock);
+  if(bwant!=want){ free(buf); buf=NULL; bwant=want; bsz=rf->size;
+    char* t=malloc(bsz+1); FILE* f= t? fopen(rf->path,"rb") : NULL; size_t got= f? fread(t,1,bsz,f) : 0; if(f) fclose(f);
+    int done=0, already=0;
+    if(t && got==bsz){ t[bsz]=0;
+      char* sec=strstr(t,"\n[AIManager]"); char* end= sec? strstr(sec+1,"\n[") : NULL; if(!end) end=t+bsz;
+      for(int k=0;k<4 && sec;k++) if(want>>k&1){ size_t kl=strlen(K[k]);
+        for(char* p=sec; (p=strstr(p+1,K[k]))!=NULL && p<end; ){
+          if(p[-1]!='\n') continue;
+          char* v=p+kl; if(!strncmp(v," = true",7)){ already|=1<<k; break; }
+          if(strncmp(v," = false",8)) continue;
+          char* cs=p-1; while(cs>t && cs[-1]!='\n') cs--;   /* the line above: a comment pays the byte false -> true frees */
+          if(cs==p-1 || *cs!=';') break;
+          memmove(cs+2,cs+1,(size_t)(v+3-(cs+1))); cs[1]=' '; memcpy(v+4,"true",4);
+          done|=1<<k; break; } } }
+    if(done) buf=t; else free(t);
+    LOG("debug display: config.ini [AIManager]%s%s%s%s turned on%s%s\n",done&1? " bShowBossLifebar":"",done&2? " bShowEnemyLife":"",
+        done&4? " bShowEnemyDamage":"",done&8? " bShowPlayerDamage":"",(want&~done&~already)? " (some keys were not found: this config.ini comes from a mod?)":"",
+        already? " (some were on already)":""); }
+  if(buf) for(u64 i=0;i<n;i++){ u64 at=foff+i; if(at<bsz) d[i]=(u8)buf[at]; }
+  pm_unlock(&g_romlock); }
+
 int romfs_read(u64 off, void* dst, u64 size){
   u8* d=dst;u64 begin=plat_ns(),requested=size;const char*last_path=NULL;
   if(nrch) return chunk_read(off,d,size);
@@ -524,6 +559,7 @@ int romfs_read(u64 off, void* dst, u64 size){
         LOG("romfs: %s can't be %s: the game got zeros in its place\n",f->path+g_romdir_len,file->f? "read" : "opened");}
     rf_release(file);
     glyph_inf(f->path,off-f->off,d,n);   /* the infinity sign for the infinite-ammo HUD */
+    aidebug_cfg(f,off-f->off,d,n);   /* the game's debug health and damage display */
     { extern void prompts_note_file(const char*); prompts_note_file(f->path); }   /* live button icons (prompts.c) */
     d+=n; off+=n; size-=n;
   }

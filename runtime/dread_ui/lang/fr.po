@@ -496,6 +496,30 @@ msgstr "ATH"
 msgid "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show."
 msgstr "Désactivé masque l'énergie, les munitions et la mini-carte en jeu. Les menus, la carte et les dialogues restent affichés."
 
+#: ui.cpp:985
+msgid "Boss health bars"
+msgstr "Barres de vie des boss"
+
+#: ui.cpp:985
+msgid "A green bar at the top of the screen with the health of the boss or mini-boss you are fighting. The game's own debug display, left in by its developers."
+msgstr "Une barre verte en haut de l'écran avec la vie du boss ou du mini-boss que vous combattez. L'affichage de débogage du jeu lui-même, laissé par ses développeurs."
+
+#: ui.cpp:986
+msgid "Enemy health"
+msgstr "Vie des ennemis"
+
+#: ui.cpp:986
+msgid "Each enemy's health as numbers next to it, like 3400.00/3800.00. The game's own debug display: the numbers can stay on screen behind the pause menu."
+msgstr "La vie de chaque ennemi en chiffres à côté de lui, par exemple 3400.00/3800.00. L'affichage de débogage du jeu lui-même : les chiffres peuvent rester visibles derrière le menu de pause."
+
+#: ui.cpp:987
+msgid "Damage dealt"
+msgstr "Dégâts infligés"
+
+#: ui.cpp:987
+msgid "Red numbers on an enemy for each hit Samus lands. The game's own debug display."
+msgstr "Des chiffres rouges sur un ennemi pour chaque coup porté par Samus. L'affichage de débogage du jeu lui-même."
+
 #: ui.cpp:984
 msgid "Speedrun timer"
 msgstr "Chronomètre de speedrun"
@@ -663,6 +687,10 @@ msgstr "Tout le jeu tourne plus lentement, pour les combats et les sauts diffici
 #: ui.cpp:1014
 msgid "Damage taken"
 msgstr "Dégâts subis"
+
+#: ui.cpp:988
+msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
+msgstr "Des chiffres magenta au-dessus de Samus pour chaque coup qu'elle reçoit. L'affichage de débogage du jeu lui-même."
 
 #: ui.cpp:1014
 msgid "Half"
@@ -1835,6 +1863,10 @@ msgstr "FRÉQUENCE D'IMAGES"
 #: fe.cpp:845
 msgid "PHOTO MODE AND HUD"
 msgstr "MODE PHOTO ET ATH"
+
+#: fe.cpp:846 ov.cpp:621
+msgid "HEALTH AND DAMAGE"
+msgstr "VIE ET DÉGÂTS"
 
 #: fe.cpp:846 ov.cpp:610
 msgid "SPEEDRUN"
