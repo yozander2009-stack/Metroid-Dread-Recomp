@@ -560,6 +560,13 @@ int hid_ini(const char* k, const char* v);   /* svc_hid.c */
    game's camera shakes add to the camera by swr_shake_pct. Position, physics and timing are the game's own */
 static int g_opt_shake=100; static volatile int* g_shake_p;
 static void shake_sync(void){ if(!g_shake_p || *g_shake_p==g_opt_shake) return; *g_shake_p=g_opt_shake; LOG("screen shake: %d%%\n",g_opt_shake); }
+/* SWR_TRACE_SHAKE=file (tests): one line per shake update: frame, shake id (1 cross, 2 motion, 3 rand, 4 rotation,
+   5 oscillation), then position xyz, direction xyz and roll before the shake, shaken, and kept */
+static FILE* g_shake_tf;
+static void shake_trace(unsigned m, const f32* w, const f32* n, const f32* o){
+  if(!g_shake_tf) return; fprintf(g_shake_tf,"%d,%u",g_frames,m>>8);
+  for(int i=0;i<7;i++) fprintf(g_shake_tf,",%.9g",w[i]); for(int i=0;i<7;i++) fprintf(g_shake_tf,",%.9g",n[i]); for(int i=0;i<7;i++) fprintf(g_shake_tf,",%.9g",o[i]);
+  fputc('\n',g_shake_tf); static int lf; if(g_frames-lf>=30){ lf=g_frames; fflush(g_shake_tf); } }
 static void ini_apply(const char* k, const char* v){
     if(!strcmp(k,"docked")) g_opt_docked=atoi(v);
     else if(!strcmp(k,"controller_map")){ snprintf(g_opt_pad_map,sizeof g_opt_pad_map,"%s",v); }
@@ -1248,6 +1255,9 @@ static int load_code(void){
   g_slowmo_native=(const volatile int*)plat_dl_sym(h,"swr_slowmo_native");
   if(g_slowmo_native) LOG("code: native slow motion (no 60 FPS pacing above 60)\n");
   g_shake_p=(volatile int*)plat_dl_sym(h,"swr_shake_pct"); shake_sync();
+  { const char* tf=getenv("SWR_TRACE_SHAKE"); void (*volatile* cb)(unsigned,const f32*,const f32*,const f32*)=
+      (void (*volatile*)(unsigned,const f32*,const f32*,const f32*))plat_dl_sym(h,"swr_shake_cb");
+    if(tf && *tf && cb && (g_shake_tf=fopen(tf,"w"))){ setvbuf(g_shake_tf,NULL,_IOFBF,1<<16); *cb=shake_trace; LOG("screen shake: tracing to %s\n",tf); } }
   if(!g_shake_p && g_opt_shake<100) WARN("screen shake: needs the game code rebuilt (PLAY on the Play screen does it)\n");
 #if defined(_WIN32)
   { /* tell gcc from tcc builds by the PE linker version (ld 2.x vs tcc 6.0). tcc code is a lot slower */
