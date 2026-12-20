@@ -136,7 +136,7 @@ msgstr "Tv-stand"
 msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
 msgstr "Tv-stand: het spel tekent op 1600×900. Handheldstand: 1280×720."
 
-#: ui.cpp:906 fe.cpp:1255 ov.cpp:673
+#: ui.cpp:906 fe.cpp:1255 ov.cpp:674
 msgid "Fullscreen"
 msgstr "Volledig scherm"
 
@@ -912,7 +912,7 @@ msgstr "Bewegen met de richtingsknoppen"
 msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
 msgstr "Aan: de richtingsknoppen bewegen Samus ook (precieze beweging in 8 richtingen; de linkerstick blijft werken), en de eigen functies van de richtingsknoppen gaan naar de rechterstick."
 
-#: ui.cpp:1060 ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1060 ui.cpp:1087 ui.cpp:1091
 msgid "None"
 msgstr "Geen"
 
@@ -1040,11 +1040,11 @@ msgstr "CPU-profiler (profile.txt elke 10 s)"
 msgid "In-game menu button"
 msgstr "Knop voor het menu in het spel"
 
-#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1091
 msgid "Home / Guide / PS"
 msgstr "Home / Guide / PS"
 
-#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1091
 msgid "- and + together"
 msgstr "- en + tegelijk"
 
@@ -1060,7 +1060,7 @@ msgstr "F1 op het toetsenbord opent het menu altijd."
 msgid "Freeze game button"
 msgstr "Knop spel bevriezen"
 
-#: ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1087 ui.cpp:1091
 msgid "L3 + R3 together"
 msgstr "L3 + R3 tegelijk"
 
@@ -1069,30 +1069,46 @@ msgid "Stops the game where it is, with no pause menu (the sound stops too); the
 msgstr "Zet het spel stil waar het is, zonder pauzemenu (ook het geluid stopt); dezelfde knop laat het weer lopen. Op het toetsenbord: Pause (Toetsenbord en muis). Is het de knop van het spelmenu, dan wint het menu."
 
 #: ui.cpp:1089
+msgid "Freeze when the window is in the background"
+msgstr "Bevriezen als het venster op de achtergrond staat"
+
+#: ui.cpp:1089
+msgid "On: the game and its sound stop where they are while you are in another window (Alt+Tab, another app in front); they run again when the game is back in front."
+msgstr "Aan: het spel en het geluid staan stil waar ze zijn zolang je in een ander venster bent (Alt+Tab, een andere app op de voorgrond); ze lopen weer zodra het spel weer vooraan staat."
+
+#: ui.cpp:1090
+msgid "Freeze when the controller disconnects"
+msgstr "Bevriezen als de controller de verbinding verliest"
+
+#: ui.cpp:1090
+msgid "On: the game and its sound stop when player 1's controller is switched off, runs out of battery or is unplugged. They run again when a controller is back, or on any key, click or button."
+msgstr "Aan: het spel en het geluid staan stil als de controller van speler 1 wordt uitgezet, leeg raakt of wordt losgekoppeld. Ze lopen weer zodra er een controller terug is, of bij elke toets, klik of knop."
+
+#: ui.cpp:1091
 msgid "Photo mode button"
 msgstr "Fotomodusknop"
 
-#: ui.cpp:1090
+#: ui.cpp:1092
 msgid "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win."
 msgstr "Start en sluit de fotomodus als Sneltoets fotomodus (Gameplay) aan staat. Op het toetsenbord: F9 (Toetsenbord en muis). Is het de knop van het spelmenu of van bevriezen, dan winnen die."
 
-#: ui.cpp:1091
+#: ui.cpp:1093
 msgid "Start the game directly (skip the Play screen)"
 msgstr "Het spel direct starten (startscherm overslaan)"
 
-#: ui.cpp:1091
+#: ui.cpp:1093
 msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
 msgstr "Houd Shift ingedrukt bij het starten, of zet het uit in het menu in het spel (Spel > Opstarten), om het startscherm weer te zien."
 
-#: ui.cpp:1092
+#: ui.cpp:1094
 msgid "Start in the newest save"
 msgstr "Starten in de nieuwste opslag"
 
-#: ui.cpp:1092
+#: ui.cpp:1094
 msgid "The game starts in the file you saved last, without the title or a menu."
 msgstr "Het spel start in het laatst opgeslagen bestand, zonder titelscherm of menu."
 
-#: ui.cpp:1100
+#: ui.cpp:1102
 msgid "fan translation"
 msgstr "fanvertaling"
 
@@ -1404,7 +1420,7 @@ msgstr "OPENEN"
 msgid "The game code was rebuilt for this version"
 msgstr "De spelcode is opnieuw gebouwd voor deze versie"
 
-#: fe.cpp:500 fe.cpp:647 ov.cpp:627
+#: fe.cpp:500 fe.cpp:647 ov.cpp:628
 msgid "RESTART"
 msgstr "HERSTARTEN"
 
@@ -1860,11 +1876,11 @@ msgstr "Geen cheatbestanden (.txt) in die map"
 msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
 msgstr "De ingebouwde cheats zijn gemaakt voor deze pc-versie. Cheatbestanden van Atmosphere (.txt) voor versie 2.1.0 werken als ze waarden veranderen (energie, raketten, voorwerpen); cheats die de code van het spel aanpassen doen hier niets, tenzij de aanpassing een van de ingebouwde cheats is. Wijzigingen gelden als het spel start, en het menu in het spel (F1) zet ze aan en uit tijdens het spelen."
 
-#: fe.cpp:945 ov.cpp:662
+#: fe.cpp:945 ov.cpp:663
 msgid "DAMAGE"
 msgstr "SCHADE"
 
-#: fe.cpp:946 ov.cpp:665
+#: fe.cpp:946 ov.cpp:666
 msgid "BUILT-IN"
 msgstr "INGEBOUWD"
 
@@ -1880,7 +1896,7 @@ msgstr "Cheatbestanden"
 msgid "None yet: add a file or folder below."
 msgstr "Nog geen: voeg hieronder een bestand of map toe."
 
-#: fe.cpp:956 ov.cpp:667
+#: fe.cpp:956 ov.cpp:668
 msgid "PATCHES GAME CODE: NO EFFECT"
 msgstr "PAST SPELCODE AAN: GEEN EFFECT"
 
@@ -1944,11 +1960,11 @@ msgstr "De cheatmap openen"
 msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
 msgstr "Cheatbestanden hebben het formaat van Atmosphere: een [naam]-regel, dan de codes ervan. Bestanden die naar de build-id van een andere versie heten, worden overgeslagen (die van deze is %s). In een map wordt naar .txt-bestanden gezocht, de cheatmappen van Atmosphere en Yuzu inbegrepen."
 
-#: fe.cpp:976 ov.cpp:647
+#: fe.cpp:976 ov.cpp:648
 msgid "SOUND"
 msgstr "GELUID"
 
-#: fe.cpp:977 ov.cpp:648
+#: fe.cpp:977 ov.cpp:649
 msgid "MIX"
 msgstr "MIX"
 
@@ -2260,11 +2276,11 @@ msgstr "%s-pictogrammen geïnstalleerd"
 msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
 msgstr "Pictogrammenpakketten zijn communitymods van gamebanana.com en worden alleen gedownload als je op OPHALEN drukt. Ze gelden vanaf de volgende start van het spel."
 
-#: fe.cpp:1165 ov.cpp:650
+#: fe.cpp:1165 ov.cpp:651
 msgid "STICKS"
 msgstr "STICKS"
 
-#: fe.cpp:1167 ov.cpp:651
+#: fe.cpp:1167 ov.cpp:652
 msgid "GYRO AIM"
 msgstr "RICHTEN MET GYROSCOOP"
 
@@ -2276,7 +2292,7 @@ msgstr "Deze controller heeft een gyroscoop."
 msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
 msgstr "Geen gyroscoop gevonden op de aangesloten controller. Steam Deck: met Steam Input aan krijgt het spel de eigen controller van Steam, zonder gyroscoop; zet Steam Input uit voor dit spel om met de gyroscoop van de Deck te richten."
 
-#: fe.cpp:1171 ov.cpp:652
+#: fe.cpp:1171 ov.cpp:653
 msgid "BACK BUTTONS"
 msgstr "KNOPPEN ACHTER"
 
@@ -2288,7 +2304,7 @@ msgstr "Deze controller heeft knoppen aan de achterkant: houd er een ingedrukt o
 msgid "For controllers with back buttons: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 msgstr "Voor controllers met knoppen aan de achterkant: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 
-#: fe.cpp:1175 ov.cpp:653
+#: fe.cpp:1175 ov.cpp:654
 msgid "RUMBLE"
 msgstr "TRILLING"
 
@@ -2300,7 +2316,7 @@ msgstr "Trilling testen"
 msgid "PULSE"
 msgstr "TRIL"
 
-#: fe.cpp:1182 ov.cpp:654
+#: fe.cpp:1182 ov.cpp:655
 msgid "HOLD TO TOGGLE"
 msgstr "VASTHOUDEN MET ÉÉN DRUK"
 
@@ -2308,7 +2324,7 @@ msgstr "VASTHOUDEN MET ÉÉN DRUK"
 msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
 msgstr "Aan: één druk houdt de knop ingedrukt, de volgende laat hem los. Een menu openen (het pauzemenu, de kaart of een dialoog van het spel, of het menu in het spel) laat hem los."
 
-#: fe.cpp:1185 ov.cpp:656
+#: fe.cpp:1185 ov.cpp:657
 msgid "AUTO-REPEAT"
 msgstr "AUTOMATISCH HERHALEN"
 
@@ -2452,11 +2468,11 @@ msgstr "Schermafbeelding"
 msgid "F3 (F8 full resolution)"
 msgstr "F3 (F8 op volle resolutie)"
 
-#: fe.cpp:1253 ov.cpp:673
+#: fe.cpp:1253 ov.cpp:674
 msgid "Record video"
 msgstr "Video opnemen"
 
-#: fe.cpp:1255 ov.cpp:673
+#: fe.cpp:1255 ov.cpp:674
 msgid "F11 or Alt+Enter"
 msgstr "F11 of Alt+Enter"
 
@@ -2556,7 +2572,7 @@ msgstr "Laden..."
 msgid "The full changelog on GitHub"
 msgstr "Het volledige wijzigingslog op GitHub"
 
-#: fe.cpp:1332 fe.cpp:1479 ov.cpp:678
+#: fe.cpp:1332 fe.cpp:1479 ov.cpp:679
 msgid "ABOUT"
 msgstr "OVER"
 
@@ -2852,7 +2868,7 @@ msgstr "BEKIJKEN"
 msgid "Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it."
 msgstr "Zoek de mods van de community op gamebanana.com, lees erover en installeer ze hier. De lijst wordt van internet geladen als je hem opent."
 
-#: fe.cpp:1555 ov.cpp:625
+#: fe.cpp:1555 ov.cpp:626
 msgid "Seed"
 msgstr "Seed"
 
@@ -3196,7 +3212,7 @@ msgstr "Spelversie 2.1.0"
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "Geïnstalleerd als \"%s\" (Mods > Geïnstalleerd); werkt bij de volgende start van het spel"
 
-#: fe.cpp:1790 ov.cpp:718
+#: fe.cpp:1790 ov.cpp:719
 msgid "Select"
 msgstr "Kiezen"
 
@@ -3208,7 +3224,7 @@ msgstr "Wijzigen"
 msgid "Page"
 msgstr "Pagina"
 
-#: fe.cpp:1794 ov.cpp:720
+#: fe.cpp:1794 ov.cpp:721
 msgid "Scroll"
 msgstr "Scrollen"
 
@@ -3220,23 +3236,23 @@ msgstr "Spelen"
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "Pijltoetsen: bewegen   Enter: kiezen   Links / rechts: wijzigen   Esc: terug   F11: volledig scherm"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:921
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:922
 msgid "Type"
 msgstr "Typen"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:921
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:922
 msgid "Delete"
 msgstr "Wissen"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:921
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:922
 msgid "Cursor"
 msgstr "Cursor"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:924
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:925
 msgid "Symbols"
 msgstr "Symbolen"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:925
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:926
 msgid "Done"
 msgstr "Klaar"
 
@@ -3244,7 +3260,7 @@ msgstr "Klaar"
 msgid "Leave"
 msgstr "Verlaten"
 
-#: fe.cpp:1806 ov.cpp:920
+#: fe.cpp:1806 ov.cpp:921
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "Typ op het toetsenbord.   Links / rechts: cursor   Enter: klaar   Esc: sluiten   Muis: klik op een toets"
 
@@ -3276,7 +3292,7 @@ msgstr "Deze toets kan niet gebruikt worden: kies een andere"
 msgid "HELP"
 msgstr "HULP"
 
-#: ov.cpp:118 ov.cpp:625
+#: ov.cpp:118 ov.cpp:626
 msgid "NEXT START"
 msgstr "VOLGENDE START"
 
@@ -3332,211 +3348,211 @@ msgstr "HERVATTEN"
 msgid "The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls)."
 msgstr "Het spel en het geluid staan stil tot je opnieuw drukt. Ook de Pause-toets (andere toets: startscherm, Besturing) en de knop Spel bevriezen (Besturing)."
 
-#: ov.cpp:616
+#: ov.cpp:617
 msgid "PHOTO MODE"
 msgstr "FOTOMODUS"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "Hold the game still and move the camera"
 msgstr "Spel stilzetten en de camera bewegen"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "START"
 msgstr "STARTEN"
 
-#: ov.cpp:618
+#: ov.cpp:619
 msgid "A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back. D-pad up / down: field of view, left / right: screenshot size."
 msgstr ""
 
-#: ov.cpp:627
+#: ov.cpp:628
 msgid "Restart the game now to use it"
 msgstr "Het spel nu herstarten om hem te gebruiken"
 
-#: ov.cpp:628
+#: ov.cpp:629
 msgid "Progress since the last save is lost. Each seed plays on its own save files."
 msgstr "Voortgang sinds de laatste keer opslaan gaat verloren. Elke seed speelt met eigen opslagbestanden."
 
-#: ov.cpp:629
+#: ov.cpp:630
 msgid "Playing without a Randovania seed (normal save files)."
 msgstr "Spelen zonder Randovania-seed (gewone opslagbestanden)."
 
-#: ov.cpp:629
+#: ov.cpp:630
 msgid "Playing seed %s on its own save files."
 msgstr "Seed %s wordt gespeeld met eigen opslagbestanden."
 
-#: ov.cpp:631 ov.cpp:632 ov.cpp:634
+#: ov.cpp:632 ov.cpp:633 ov.cpp:635
 msgid "Game connection"
 msgstr "Spelverbinding"
 
-#: ov.cpp:631
+#: ov.cpp:632
 msgid "Connected to Randovania"
 msgstr "Verbonden met Randovania"
 
-#: ov.cpp:632
+#: ov.cpp:633
 msgid "Waiting for Randovania"
 msgstr "Wacht op Randovania"
 
-#: ov.cpp:633
+#: ov.cpp:634
 msgid "In Randovania open the game connection, choose Dread, then Ryujinx. It connects by itself, also after a restart."
 msgstr "Open in Randovania de spelverbinding, kies Dread en dan Ryujinx. Hij verbindt vanzelf, ook na een herstart."
 
-#: ov.cpp:634
+#: ov.cpp:635
 msgid "Port 6969 is in use"
 msgstr "Poort 6969 is bezet"
 
-#: ov.cpp:635
+#: ov.cpp:636
 msgid "Another program has Randovania's port: close Ryujinx or a second copy of this game. The game keeps trying."
 msgstr "Een ander programma gebruikt de poort van Randovania: sluit Ryujinx of een tweede kopie van dit spel. Het spel blijft het proberen."
 
-#: ov.cpp:636
+#: ov.cpp:637
 msgid "Not used by this seed"
 msgstr "Niet gebruikt door deze seed"
 
-#: ov.cpp:637
+#: ov.cpp:638
 msgid "For the auto-tracker or multiworld, export the seed from Randovania with its game connection (remote Lua) on."
 msgstr "Voor de auto-tracker of multiworld: exporteer de seed in Randovania met de spelverbinding (remote Lua) aan."
 
-#: ov.cpp:640
+#: ov.cpp:641
 msgid "SCAN"
 msgstr "SCANNEN"
 
-#: ov.cpp:642
+#: ov.cpp:643
 msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
 msgstr "SCANNEN legt de figuur op de lezer; het spel leest hem als het om een amiibo vraagt."
 
-#: ov.cpp:643
+#: ov.cpp:644
 msgid "Put amiibo dumps (.bin) in %s"
 msgstr "Zet amiibo-dumps (.bin) in %s"
 
-#: ov.cpp:644
+#: ov.cpp:645
 msgid "STARTUP"
 msgstr "OPSTARTEN"
 
-#: ov.cpp:645
+#: ov.cpp:646
 msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
 msgstr "De volgende start gaat meteen naar het spel. Zet dit uit om het startscherm (updates, opnieuw bouwen, alle instellingen) weer te zien."
 
-#: ov.cpp:646
+#: ov.cpp:647
 msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
 msgstr "De volgende start opent het startscherm (updates, opnieuw bouwen, alle instellingen)."
 
-#: ov.cpp:655
+#: ov.cpp:656
 msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
 msgstr "Aan: één druk houdt de knop ingedrukt, de volgende laat hem los. Een menu openen laat hem los."
 
-#: ov.cpp:657
+#: ov.cpp:658
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "Aan: zolang je hem vasthoudt, wordt de knop telkens opnieuw ingedrukt, voor hints die om snel drukken vragen. Het stopt zolang er een menu open is."
 
-#: ov.cpp:659
+#: ov.cpp:660
 msgid "MOUSE"
 msgstr "MUIS"
 
-#: ov.cpp:660
+#: ov.cpp:661
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
 msgstr "Controllerknoppen, toetsen, muisknoppen en de bediening van de menu's stel je in op de pagina Besturing van het startscherm."
 
-#: ov.cpp:665
+#: ov.cpp:666
 msgid "CHEAT FILES"
 msgstr "CHEATBESTANDEN"
 
-#: ov.cpp:669
+#: ov.cpp:670
 msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
 msgstr "Nog geen cheats. Voeg cheatbestanden (.txt van Atmosphere of Yuzu) toe op de pagina Cheats van het startscherm."
 
-#: ov.cpp:670
+#: ov.cpp:671
 msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
 msgstr "Cheats werken meteen. Cheatbestanden voeg je toe op de pagina Cheats van het startscherm."
 
-#: ov.cpp:672
+#: ov.cpp:673
 msgid "KEYS"
 msgstr "TOETSEN"
 
-#: ov.cpp:673
+#: ov.cpp:674
 msgid "F3 (F8: full resolution PNG)"
 msgstr "F3 (F8: PNG op volle resolutie)"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Fast forward (if on)"
 msgstr "Snel vooruitspoelen (als het aanstaat)"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Tab, or L3 + R3"
 msgstr "Tab, of L3 + R3"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Pause (another key: Play screen, Controls)"
 msgstr "Pause (andere toets: startscherm, Besturing)"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Menu / quit"
 msgstr "Menu / afsluiten"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Esc (quit: QUIT below)"
 msgstr "Esc (afsluiten: SPEL AFSLUITEN hieronder)"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Move / aim"
 msgstr "Bewegen / richten"
 
-#: ov.cpp:676
+#: ov.cpp:677
 msgid "Controller"
 msgstr "Controller"
 
-#: ov.cpp:676
+#: ov.cpp:677
 msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
 msgstr "Omhoog/omlaag: regels, links/rechts: waarden, ZL/ZR: pagina, L/R: tabbladen, +: terug naar het spel"
 
-#: ov.cpp:678
+#: ov.cpp:679
 msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL3. Full credits on the Play screen."
 msgstr "Metroid Dread, gehercompileerd voor pc. SwitchRecomp by MZ Labs; native Vulkan van ScarletNX; tussenscènes op 60 FPS van theboy181; Dear ImGui; SDL3. Alle makers staan op het startscherm."
 
-#: ov.cpp:694 ov.cpp:695
+#: ov.cpp:695 ov.cpp:696
 msgid "MENU"
 msgstr "MENU"
 
-#: ov.cpp:713
+#: ov.cpp:714
 msgid "RETURN TO GAME"
 msgstr "TERUG NAAR HET SPEL"
 
-#: ov.cpp:715
+#: ov.cpp:716
 msgid "QUIT: SURE?"
 msgstr "AFSLUITEN: ZEKER?"
 
-#: ov.cpp:715
+#: ov.cpp:716
 msgid "QUIT GAME"
 msgstr "SPEL AFSLUITEN"
 
-#: ov.cpp:718
+#: ov.cpp:719
 msgid "Return to game"
 msgstr "Terug naar het spel"
 
-#: ov.cpp:718
+#: ov.cpp:719
 msgid "Page / tab"
 msgstr "Pagina / tabblad"
 
-#: ov.cpp:723
+#: ov.cpp:724
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game"
 msgstr "Pijltoetsen, Enter, links/rechts, PgUp/PgDn: tabbladen, Tab: secties, Esc: terug naar het spel"
 
-#: ov.cpp:723
+#: ov.cpp:724
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
 msgstr "Pijltoetsen, Enter, links/rechts, PgUp/PgDn: tabbladen, Esc: terug naar het spel"
 
-#: ov.cpp:737
+#: ov.cpp:738
 msgid "Keep these display settings?"
 msgstr "Deze beeldinstellingen houden?"
 
-#: ov.cpp:738
+#: ov.cpp:739
 msgid "They change back in %d s unless you keep them."
 msgstr "Ze gaan over %d s terug als je ze niet houdt."
 
-#: ov.cpp:740
+#: ov.cpp:741
 msgid "KEEP"
 msgstr "HOUDEN"
 
-#: ov.cpp:742
+#: ov.cpp:743
 msgid "REVERT"
 msgstr "TERUGZETTEN"
 

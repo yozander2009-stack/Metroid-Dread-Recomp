@@ -1211,7 +1211,7 @@ static void page_controls() {
     help_text("With buttons changed here the game's button icons show your buttons (the same drawing as Draw the button icons live).");
     section("MENUS");
     draw_opt("menu_shortcut");
-    draw_opt("freeze_button"); draw_opt("photo_button");
+    draw_opt("freeze_button"); draw_opt("freeze_on_focus_loss"); draw_opt("freeze_on_pad_loss"); draw_opt("photo_button");
     { bool en = get("launcher_nav") != "0"; if (row_bool("##nav", "Navigate menus with a controller", &en)) { set("launcher_nav", en ? "1" : "0"); g_nav.enabled = en; } }
     bool gl = game_layout();
     { bool v = gl; if (row_bool("##ngl", "Menus use the game's buttons", &v)) { set("menu_game_layout", v ? "1" : "0"); gl = v; if (!v) nav_restore(); } }

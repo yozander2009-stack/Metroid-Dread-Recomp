@@ -1086,6 +1086,8 @@ static std::vector<Opt> build_options() {
       "F1 on the keyboard always opens the menu.");
     C("freeze_button", "Input", "Controls", "Freeze game button", LIVE_YES, "none", {{"none", "None"}, {"home", "Home / Guide / PS"}, {"minus_plus", "- and + together"}, {"l3_r3", "L3 + R3 together"}},
       "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins.");
+    B("freeze_on_focus_loss", "Input", "Controls", "Freeze when the window is in the background", LIVE_YES, "0", "On: the game and its sound stop where they are while you are in another window (Alt+Tab, another app in front); they run again when the game is back in front.");
+    B("freeze_on_pad_loss", "Input", "Controls", "Freeze when the controller disconnects", LIVE_YES, "0", "On: the game and its sound stop when player 1's controller is switched off, runs out of battery or is unplugged. They run again when a controller is back, or on any key, click or button.");
     C("photo_button", "Input", "Controls", "Photo mode button", LIVE_YES, "l3_r3", {{"none", "None"}, {"home", "Home / Guide / PS"}, {"minus_plus", "- and + together"}, {"l3_r3", "L3 + R3 together"}},
       "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win.");
     B("skip_launcher", "Launcher", "Advanced", "Start the game directly (skip the Play screen)", LIVE_YES, "0", "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again.");

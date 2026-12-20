@@ -613,6 +613,7 @@ void tab_content(int t) {
             section("FREEZE");   // #129: the game stops where it is, no pause menu
             if (row_button("##ovfz", g_freeze_req ? "The game is frozen" : "Freeze the game where it is", g_freeze_req ? "RESUME" : "FREEZE")) swr_freeze_toggle("menu");
             help_text("The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls).");
+            opt_row("freeze_on_focus_loss"); opt_row("freeze_on_pad_loss");
             section("PHOTO MODE");   // photo.c: the game holds still, the camera is free, no HUD
             if (row_button("##ovph", "Hold the game still and move the camera", "START")) { { Lock k; g_q.open = false; } photo_toggle("menu"); }
             help_text("A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back. D-pad up / down: field of view, left / right: screenshot size.");

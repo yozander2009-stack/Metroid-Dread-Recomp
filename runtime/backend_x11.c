@@ -85,6 +85,7 @@ static u64 keys_held;
 /* mouse free aim (mouse_apply): raw movement since the last poll and the buttons held (1 left, 2 right, 4 middle,
    8 back, 16 forward), both from the event loop in video_poll, the thread that reads them */
 static double g_mdx, g_mdy; static int g_mbtn, g_focus=1;
+static int g_kbm_press, g_focus_fz=1;   /* keys / clicks that went down; the window in front, for swr_autofreeze_poll (main.c) */
 static int g_mtap, g_aim_on;   /* buttons pressed since the last poll (a touchpad tap presses and releases at once); mouse_aim_toggle: aiming */
 static int xi_opcode; static int g_mlast=0, g_mlx, g_mly;   /* XInput2 raw motion; without it the cursor's own moves */
 extern int g_opt_fps;
@@ -142,7 +143,7 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   sdl3_vpad_test();
   sdl3_update();
   { extern int hd_rumble_open(void* (*)(const char*)); hd_rumble_open(sdl3_sym); }   /* HD rumble (rumble_hd.c, its own thread) */
-  if(g_pad_gc && !sdl3_connected(g_pad_gc)){ if(g_rumble_pad==g_pad_gc) g_rumble_pad=NULL; gyro_pad_closed(g_pad_gc); sdl3_close(g_pad_gc); g_pad_gc=NULL; LOG("controllers: disconnected\n"); }
+  if(g_pad_gc && !sdl3_connected(g_pad_gc)){ if(g_rumble_pad==g_pad_gc) g_rumble_pad=NULL; gyro_pad_closed(g_pad_gc); sdl3_close(g_pad_gc); g_pad_gc=NULL; g_pad_scan=0; LOG("controllers: disconnected\n"); }   /* another pad: open it now */
   if(!g_pad_gc){ u64 now=plat_ns(); if(now-g_pad_scan<1000000000ull) return; g_pad_scan=now;
     unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
     for(int i=0;i<n && !g_pad_gc;i++) g_pad_gc=sdl3_open(ids[i]);
@@ -461,7 +462,7 @@ static void test_input_apply(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
       fclose(f); test_replay= test_n>0; LOG("test input: frame replay active, %u states\n",test_n); }
     test_clock_start=plat_ns(); if(getenv("SWR_TEST_SCRIPT_MS")) test_ms=1;
     if(path && *path){ LOG("test input clock: start_ns=%llu\n",(unsigned long long)test_clock_start); } }
-  u32 frame=(u32)g_frames;
+  extern int swr_test_frames(void); u32 frame=(u32)swr_test_frames();
   { static int done; const char* se; if(!done && (se=getenv("SWR_TEST_SETENV")) && *se){ u32 at=(u32)strtoul(se,NULL,10); const char* kv=strchr(se,':');
       if(!kv) done=1; else if(frame>=at){ char k[64]; const char* eq=strchr(kv+1,'=');
         if(eq && eq-kv-1<64){ memcpy(k,kv+1,eq-kv-1); k[eq-kv-1]=0; setenv(k,eq+1,1); LOG("test: frame %u set %s=%s\n",frame,k,eq+1); } done=1; } } }
@@ -475,12 +476,12 @@ static void test_frame_hooks(void){
   if(!getenv("SWR_TEST_SCRIPT")) return;
   static int configured; static const char* times; static const char* prefix; static u64 next;
   if(!configured){ configured=1; times=getenv("SWR_TEST_CAPTURE_FRAMES"); prefix=getenv("SWR_TEST_CAPTURE_PREFIX"); if(times&&prefix) next=strtoull(times,(char**)&times,10); else times=NULL; }
-  if(times && next && (u64)g_frames>=next){ char path[1024]; snprintf(path,sizeof path,"%s-f%llu",prefix,(unsigned long long)next);
+  extern int swr_test_frames(void); if(times && next && (u64)swr_test_frames()>=next){ char path[1024]; snprintf(path,sizeof path,"%s-f%llu",prefix,(unsigned long long)next);
     LOG("test capture: requested_frame=%llu actual_frame=%d ns=%llu\n",(unsigned long long)next,g_frames,(unsigned long long)plat_ns()); gpu_gl_screenshot(path);
     if(*times==','){ times++; next=strtoull(times,(char**)&times,10); } else { times=NULL; next=0; } }
   static u64 heartbeat; u64 now=plat_ns(); if(!heartbeat || now-heartbeat>=1000000000ull){ heartbeat=now; LOG("test heartbeat: frame=%d fps_limit=%d ns=%llu\n",g_frames,g_opt_fps,(unsigned long long)now); }
   const char* stop=getenv("SWR_TEST_EXIT_FRAME"), *stop_ms=getenv("SWR_TEST_EXIT_MS");
-  if((stop && (u64)g_frames>=strtoull(stop,NULL,10)) || (stop_ms && test_clock_start && (plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){ LOG("test complete: frame=%d\n",g_frames); extern void save_hints(void); save_hints(); log_flush(); fflush(NULL); _exit(0); }
+  if((stop && (u64)swr_test_frames()>=strtoull(stop,NULL,10)) || (stop_ms && test_clock_start && (plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){ LOG("test complete: frame=%d\n",g_frames); extern void save_hints(void); save_hints(); log_flush(); fflush(NULL); _exit(0); }
 }
 
 /* Mouse free aim, as backend_win32.c: while the mouse button set to l (right by default) is held, the mouse moves a
@@ -526,11 +527,13 @@ static void mouse_apply(u64* b, i32* lx, i32* ly){
     { static int said; if(!said){ said=1; LOG("input: mouse free aim in use\n"); } } }
   was=aiming; }
 
+/* focus events in the log (the first 40): gamescope / Game Mode and window managers differ in what they send */
+static void focus_log(XFocusChangeEvent* f){ static int n; if(n++<40) LOG("window: focus %s (mode %d, detail %d)\n",f->type==FocusIn? "in" : "out",f->mode,f->detail); }
 void video_poll(void){
   { int r=g_fs_req; if(r>=0){ g_fs_req=-1; set_fullscreen(r); } }
   cursor_sync();
   while(XPending(dpy)){ XEvent e; XNextEvent(dpy,&e);
-    if(e.type==KeyPress) key_down(&e.xkey);
+    if(e.type==KeyPress){ g_kbm_press=1; key_down(&e.xkey); }
     else if(e.type==KeyRelease){ KeySym k=XLookupKeysym(&e.xkey,0); key_once(k,0);
       if(k==XK_Tab || k==XK_ISO_Left_Tab){ extern volatile int g_ff_key_held; g_ff_key_held=0; } keys_held&=~keymap(k); if(ov_is_open()) ov_input_key(ovk_from_keysym(k),0); }
     else if(e.type==MotionNotify){ ov_input_mouse((float)e.xmotion.x,(float)e.xmotion.y);
@@ -538,16 +541,25 @@ void video_poll(void){
         { static int said; if(!said && (g_mdx || g_mdy)){ said=1; LOG("input: first mouse movement seen (cursor)\n"); } } } }
     else if(e.type==GenericEvent) xi_event(&e);
     else if(e.type==ButtonPress || e.type==ButtonRelease){ unsigned bt=e.xbutton.button; ov_input_mouse((float)e.xbutton.x,(float)e.xbutton.y);
-      mouse_button(bt,e.type==ButtonPress);
+      mouse_button(bt,e.type==ButtonPress); if(e.type==ButtonPress) g_kbm_press=1;
       if(bt==1 || bt==3) ov_input_button(bt==1? 0 : 1, e.type==ButtonPress); else if(e.type==ButtonPress && (bt==4 || bt==5)) ov_input_wheel(bt==4? 1.0f : -1.0f); }
-    else if(e.type==FocusIn) g_focus=1;
-    else if(e.type==FocusOut){ keys_held=0; g_mbtn=g_mtap=g_aim_on=0; g_mdx=g_mdy=0; g_focus=0; g_mlast=0; XUngrabPointer(dpy,CurrentTime); }
+    else if(e.type==FocusIn){ g_focus=1; g_focus_fz=1; focus_log(&e.xfocus); }
+    else if(e.type==FocusOut){ focus_log(&e.xfocus);
+      if(e.xfocus.mode!=NotifyGrab && e.xfocus.detail!=NotifyInferior) g_focus_fz=0;   /* not for a keyboard grab (a window switcher's) or a child window */
+      keys_held=0; g_mbtn=g_mtap=g_aim_on=0; g_mdx=g_mdy=0; g_focus=0; g_mlast=0; XUngrabPointer(dpy,CurrentTime); }
     else if(e.type==ConfigureNotify){ g_ww=e.xconfigure.width>0? e.xconfigure.width : 1; g_wh=e.xconfigure.height>0? e.xconfigure.height : 1; }
     else if(e.type==ClientMessage && (Atom)e.xclient.data.l[0]==wm_delete){ LOG("window: closed by the user\n"); g_quit=1; } }
   u64 k=keys_held|g_kb_mtap, b=0; g_kb_mtap=0;
   i32 lx=axis(k,40,42), ly=axis(k,43,41), rx=axis(k,44,46), ry=axis(k,47,45);
   pad_poll(&b,&lx,&ly,&rx,&ry);
   u64 phys=b; i32 plx=lx, ply=ly; b&=~(1ull<<30);
+  int fz_latch;
+  { /* freeze on focus / controller loss (main.c): player 1's controller = the open SDL pad; a button or a stick pushed
+       out is a controller press */
+    extern int swr_autofreeze_poll(int,int,int,int);
+    static u64 pb; static int ps; u64 bb=phys&(0xFFFFull|(1ull<<30)); int st= abs(lx)>16000 || abs(ly)>16000 || abs(rx)>16000 || abs(ry)>16000;
+    int pressed= (g_kbm_press? 1 : 0) | ((bb&~pb) || (st && !ps)? 2 : 0); g_kbm_press=0; pb=bb; ps=st;
+    fz_latch=swr_autofreeze_poll(g_focus_fz,g_sdl_ok? g_pad_gc!=NULL : -1,pressed,(k&0xFF000000FFFFull) || g_mbtn || bb || st); }
   { extern void prompts_input_seen(int); extern int g_opt_mouse_aim;   /* the device in use, for the prompts' keys or buttons (#94) */
     if((k&0xFF000000FFFFull) || (g_opt_mouse_aim && g_mbtn)) prompts_input_seen(1);
     else if((phys&0xFFFF) || abs(lx)>12000 || abs(ly)>12000 || abs(rx)>12000 || abs(ry)>12000) prompts_input_seen(0); }
@@ -578,6 +590,7 @@ void video_poll(void){
   { extern unsigned long long ov_hold_filter(unsigned long long); b=ov_hold_filter(b); }   /* dread_ui/ov.cpp: a plugin's "hold (-) to accept" takes its button */
   { extern int plugins_input(PadState*);   /* plugin/plugin.c: code mods filter or take the input (a chat line open) */
     PadState t={b,lx,ly,rx,ry,0,0,0}; if(plugins_input(&t)){ b=0; lx=ly=rx=ry=0; } else { b=t.buttons; lx=t.lx; ly=t.ly; rx=t.rx; ry=t.ry; } }
+  if(fz_latch){ b=0; lx=ly=rx=ry=0; }   /* the press that ended a controller freeze stays out of the game until let go */
   g_pad.buttons=b; g_pad.lx=lx; g_pad.ly=ly; g_pad.rx=rx; g_pad.ry=ry;
   { extern volatile u64 g_cheat_keys; g_cheat_keys=b; }   /* cheats.c keypress conditions: the buttons the game gets, after every filter (menu, plugins, a window in the background) */
 }

@@ -12,6 +12,7 @@
 #include <mmsystem.h>  /* timeBeginPeriod (windows.h leaves it out with WIN32_LEAN_AND_MEAN) */
 
 static HWND g_hwnd; static HDC g_hdc; static HGLRC g_ctx, g_wctx;
+static volatile LONG g_kbm_press;   /* keys and clicks that went down (wndproc), for swr_autofreeze_poll */
 static volatile int g_app_active=1;   /* WM_ACTIVATEAPP: the in-game menu takes the controller only while the window is active */
 static int vkp_hdr_check(void);   /* vk_present.inc: hdr=1 with OpenGL -> Vulkan presentation */
 static HWND g_glwnd; static int g_want_vk;   /* renderer=vulkan: GL renders on the hidden g_glwnd, Vulkan presents on g_hwnd */
@@ -297,6 +298,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
     if(w){ ClipCursor(NULL); if(GetCapture()==h) ReleaseCapture(); }
     else if(g_opt_mouse_aim && g_opt_mouse_toggle && g_aim_on && GetForegroundWindow()==h){ RECT c; GetClientRect(h,&c); MapWindowPoints(h,NULL,(POINT*)&c,2); ClipCursor(&c); }
     cursor_refresh(h); return 0; }
+  if(((m==WM_KEYDOWN || m==WM_SYSKEYDOWN) && !(l&(1<<30))) || m==WM_LBUTTONDOWN || m==WM_RBUTTONDOWN || m==WM_MBUTTONDOWN || m==WM_XBUTTONDOWN)
+    InterlockedIncrement(&g_kbm_press);   /* a key or click: ends a controller freeze (main.c swr_autofreeze_poll) */
   if(!(m==WM_KEYDOWN && w==VK_F11) && !(m==WM_SYSKEYDOWN && w==VK_RETURN) && ov_wndproc(h,m,w,l)) return 0;
   switch(m){
   case WM_CLOSE: LOG("window: closed by the user or the system\n"); g_quit=1; return 0;
@@ -637,7 +640,7 @@ static void test_input_load(void){
   path=getenv("SWR_TEST_RECORD");if(path&&*path){test_record=fopen(path,"w");if(!test_record)ExitProcess(2);fprintf(test_record,"# guest_frame,buttons,lx,ly,rx,ry\n");}
 }
 static void test_input_apply(u64*b,i32*lx,i32*ly,i32*rx,i32*ry){
-  test_input_load();u32 frame=(u32)g_frames;
+  test_input_load(); extern int swr_test_frames(void); u32 frame=(u32)swr_test_frames();
   { static int done; const char*se; if(!done&&(se=getenv("SWR_TEST_SETENV"))&&*se){ u32 at=(u32)strtoul(se,NULL,10); const char*kv=strchr(se,':');   /* test only: "FRAME:NAME=VALUE" sets an env var at that guest frame */
       if(!kv){done=1;} else if(frame>=at){ char k[64]; const char*eq=strchr(kv+1,'='); if(eq&&eq-kv-1<64){ memcpy(k,kv+1,eq-kv-1); k[eq-kv-1]=0; SetEnvironmentVariableA(k,eq+1); { char pe[200]; snprintf(pe,sizeof pe,"%s=%s",k,eq+1); _putenv(pe); } LOG("test: frame %u set %s=%s\n",frame,k,eq+1); } done=1; } } }
   if(test_replay){u64 pos=frame; if(test_ms){ if(!test_clock_start) test_clock_start=plat_ns(); pos=(plat_ns()-test_clock_start)/1000000ull; }
@@ -700,6 +703,7 @@ void video_poll(void){
   int sdl_on=sdl_poll(&b,&lx,&ly,&rx,&ry);
   extern int g_opt_ctrl_api;
   { static int seen; if(sdl_on && !(seen&1) && (b&0xFFFF)){ seen|=1; LOG("input: first button press seen through SDL3\n"); } }
+  int xconn=0, xread= xget && (!sdl_on || g_opt_ctrl_api!=1);
   if(xget && (!sdl_on || g_opt_ctrl_api!=1)){   /* auto: XInput pads also read directly, so they work even if SDL misses them */
     for(DWORD i=0;i<4;i++){ XST s; if((xget_ex? xget_ex : xget)(i,&s)) continue; XGP* g=&s.Gamepad; WORD x=g->wButtons; if(x&0x0400) b|=PAD_HOME;
       /* map by position like a Switch pad: A right (xbox B), B bottom (xbox A), X top, Y left */
@@ -710,10 +714,18 @@ void video_poll(void){
       if(x&0x0004) b|=1<<12; if(x&0x0001) b|=1<<13; if(x&0x0008) b|=1<<14; if(x&0x0002) b|=1<<15;
       if(!lx&&!ly){ lx=g->sThumbLX; ly=g->sThumbLY; stick_dz(&lx,&ly,0); } if(!rx&&!ry){ rx=g->sThumbRX; ry=g->sThumbRY; stick_dz(&rx,&ry,1); }
       { static int xseen; if(!xseen && x){ xseen=1; LOG("input: first button press seen through XInput (pad %lu)\n",(unsigned long)i); } }
-      g_xpad=(int)i;
+      g_xpad=(int)i; xconn=1;
       break; }
   }
   u64 phys=b; i32 plx=lx, ply=ly; b&=~PAD_HOME;
+  int fz_latch;
+  { /* freeze on focus / controller loss (main.c): player 1's controller = the SDL pad controller_index names (any SDL pad
+       when 0) or an XInput pad; a button or a stick pushed out is a controller press */
+    extern int swr_autofreeze_poll(int,int,int,int); extern int g_opt_ctrl_index;
+    int pad= sdl_ok || xread? ((sdl_ok && sdl_npad>(g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0)) || xconn) : -1;
+    static u64 pb; static int ps; u64 bb=phys&(0xFFFFull|PAD_HOME); int st= abs(lx)>16000 || abs(ly)>16000 || abs(rx)>16000 || abs(ry)>16000;
+    int pressed= (InterlockedExchange(&g_kbm_press,0)? 1 : 0) | ((bb&~pb) || (st && !ps)? 2 : 0); pb=bb; ps=st;
+    fz_latch=swr_autofreeze_poll(g_app_active,pad,pressed,(k&0xFF000000FFFFull) || g_mbtn || bb || st); }
   { extern void prompts_input_seen(int); extern int g_opt_mouse_aim;   /* the device in use, for the prompts' keys or buttons (#94) */
     if((k&0xFF000000FFFFull) || (g_opt_mouse_aim && g_mbtn)) prompts_input_seen(1);
     else if((phys&0xFFFF) || abs(lx)>12000 || abs(ly)>12000 || abs(rx)>12000 || abs(ry)>12000) prompts_input_seen(0); }
@@ -758,6 +770,7 @@ void video_poll(void){
   { extern unsigned long long ov_hold_filter(unsigned long long); b=ov_hold_filter(b); }   /* dread_ui/ov.cpp: a plugin's "hold (-) to accept" takes its button */
   { extern int plugins_input(PadState*);   /* plugin/plugin.c: code mods filter or take the input (a chat line open) */
     PadState t={b,lx,ly,rx,ry,0,0,0}; if(plugins_input(&t)){ b=0; lx=ly=rx=ry=0; } else { b=t.buttons; lx=t.lx; ly=t.ly; rx=t.rx; ry=t.ry; } }
+  if(fz_latch){ b=0; lx=ly=rx=ry=0; }   /* the press that ended a controller freeze stays out of the game until let go */
   g_pad.buttons=b; g_pad.lx=lx; g_pad.ly=ly; g_pad.rx=rx; g_pad.ry=ry;
   { extern volatile u64 g_cheat_keys; g_cheat_keys=b; }   /* cheats.c keypress conditions: the buttons the game gets, after every filter (menu, plugins, a window in the background) */
 }
@@ -791,7 +804,7 @@ void frontend_frame(void){
   if(getenv("SWR_TEST_SCRIPT")){
     static int configured;static const char*times;static const char*prefix;static u64 next;
     if(!configured){configured=1;times=getenv("SWR_TEST_CAPTURE_FRAMES");prefix=getenv("SWR_TEST_CAPTURE_PREFIX");if(times&&prefix)next=strtoull(times,(char**)&times,10);else times=NULL;}
-    if(times&&next&&(u64)g_frames>=next){char path[1024];snprintf(path,sizeof path,"%s-f%llu",prefix,(unsigned long long)next);
+    extern int swr_test_frames(void); if(times&&next&&(u64)swr_test_frames()>=next){char path[1024];snprintf(path,sizeof path,"%s-f%llu",prefix,(unsigned long long)next);
       LOG("test capture: requested_frame=%llu actual_frame=%d ns=%llu\n",(unsigned long long)next,g_frames,(unsigned long long)plat_ns());gpu_gl_screenshot(path);
       if(*times==','){times++;next=strtoull(times,(char**)&times,10);}else{times=NULL;next=0;}
     }
@@ -808,7 +821,7 @@ void frontend_frame(void){
     /* SWR_TEST_FREEZE_FRAME=N: freeze the game there (#129 freeze), so desktop grabs of runs with other settings show the same frame */
     { static int fz; const char*f=getenv("SWR_TEST_FREEZE_FRAME"); if(f&&!fz&&(u64)g_frames>=strtoull(f,NULL,10)){ extern void swr_freeze_toggle(const char*); fz=1; swr_freeze_toggle("test"); } }
     const char*stop=getenv("SWR_TEST_EXIT_FRAME"),*stop_ms=getenv("SWR_TEST_EXIT_MS");
-    if((stop&&(u64)g_frames>=strtoull(stop,NULL,10)) || (stop_ms&&test_clock_start&&(plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){LOG("test complete: frame=%d\n",g_frames);extern void save_hints(void);save_hints();if(getenv("SWR_VK_RECIPES_RECORD")){extern void snxvk_exit(void);snxvk_exit();}
+    if((stop&&(u64)swr_test_frames()>=strtoull(stop,NULL,10)) || (stop_ms&&test_clock_start&&(plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){LOG("test complete: frame=%d\n",g_frames);extern void save_hints(void);save_hints();if(getenv("SWR_VK_RECIPES_RECORD")){extern void snxvk_exit(void);snxvk_exit();}
       {extern void* g_code_mod;extern void* plat_dl_sym(void*,const char*);void(*gd)(void)=g_code_mod?(void(*)(void))plat_dl_sym(g_code_mod,"swr_gcov_dump"):NULL;if(gd){LOG("test: writing the PGO profile\n");gd();}}   /* PGO training builds only */
       log_flush();fflush(NULL);TerminateProcess(GetCurrentProcess(),0);}   /* as a normal quit (main.c): with ExitProcess the graphics driver's DLL detach ran while the GL thread was still in a call, and Intel's OpenGL driver crashed there */
   }

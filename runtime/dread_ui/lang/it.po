@@ -136,7 +136,7 @@ msgstr "Modalità TV"
 msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
 msgstr "Modalità TV: il gioco viene disegnato a 1600×900. Modalità portatile: 1280×720."
 
-#: ui.cpp:906 fe.cpp:1255 ov.cpp:673
+#: ui.cpp:906 fe.cpp:1255 ov.cpp:674
 msgid "Fullscreen"
 msgstr "Schermo intero"
 
@@ -912,7 +912,7 @@ msgstr "Muoversi con la croce direzionale"
 msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
 msgstr "Attivato: anche la croce direzionale muove Samus (movimento preciso a 8 direzioni; la levetta sinistra funziona ancora), e le funzioni proprie della croce passano alla levetta destra."
 
-#: ui.cpp:1060 ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1060 ui.cpp:1087 ui.cpp:1091
 msgid "None"
 msgstr "Nessuno"
 
@@ -1040,11 +1040,11 @@ msgstr "Profiler della CPU (profile.txt ogni 10 s)"
 msgid "In-game menu button"
 msgstr "Tasto del menu di gioco"
 
-#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1091
 msgid "Home / Guide / PS"
 msgstr "Home / Guide / PS"
 
-#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1091
 msgid "- and + together"
 msgstr "- e + insieme"
 
@@ -1060,7 +1060,7 @@ msgstr "F1 sulla tastiera apre sempre il menu."
 msgid "Freeze game button"
 msgstr "Tasto congela gioco"
 
-#: ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1087 ui.cpp:1091
 msgid "L3 + R3 together"
 msgstr "L3 + R3 insieme"
 
@@ -1069,30 +1069,46 @@ msgid "Stops the game where it is, with no pause menu (the sound stops too); the
 msgstr "Ferma il gioco dov'è, senza menu di pausa (si ferma anche l'audio); lo stesso tasto lo fa ripartire. Sulla tastiera: Pausa (Tastiera e mouse). Se è il tasto del menu di gioco, vince il menu."
 
 #: ui.cpp:1089
+msgid "Freeze when the window is in the background"
+msgstr "Blocca quando la finestra è in secondo piano"
+
+#: ui.cpp:1089
+msgid "On: the game and its sound stop where they are while you are in another window (Alt+Tab, another app in front); they run again when the game is back in front."
+msgstr "Attivo: il gioco e il suo audio si fermano dove sono mentre sei in un'altra finestra (Alt+Tab, un'altra app in primo piano); ripartono quando il gioco torna in primo piano."
+
+#: ui.cpp:1090
+msgid "Freeze when the controller disconnects"
+msgstr "Blocca quando il controller si disconnette"
+
+#: ui.cpp:1090
+msgid "On: the game and its sound stop when player 1's controller is switched off, runs out of battery or is unplugged. They run again when a controller is back, or on any key, click or button."
+msgstr "Attivo: il gioco e il suo audio si fermano quando il controller del giocatore 1 viene spento, si scarica o viene scollegato. Ripartono quando un controller torna, o con qualsiasi tasto, clic o pulsante."
+
+#: ui.cpp:1091
 msgid "Photo mode button"
 msgstr "Tasto modalità foto"
 
-#: ui.cpp:1090
+#: ui.cpp:1092
 msgid "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win."
 msgstr "Avvia ed esce dalla modalità foto quando la scorciatoia modalità foto (Gioco) è attiva. Sulla tastiera: F9 (Tastiera e mouse). Se è il tasto del menu di gioco o quello per congelare, vincono quelli."
 
-#: ui.cpp:1091
+#: ui.cpp:1093
 msgid "Start the game directly (skip the Play screen)"
 msgstr "Avvia direttamente il gioco (salta la schermata di avvio)"
 
-#: ui.cpp:1091
+#: ui.cpp:1093
 msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
 msgstr "Tieni premuto Maiusc all'avvio, oppure disattivalo nel menu di gioco (Gioco > Avvio), per rivedere la schermata di avvio."
 
-#: ui.cpp:1092
+#: ui.cpp:1094
 msgid "Start in the newest save"
 msgstr "Inizia dal salvataggio più recente"
 
-#: ui.cpp:1092
+#: ui.cpp:1094
 msgid "The game starts in the file you saved last, without the title or a menu."
 msgstr "Il gioco parte dal file salvato per ultimo, senza titolo né menu."
 
-#: ui.cpp:1100
+#: ui.cpp:1102
 msgid "fan translation"
 msgstr "traduzione dei fan"
 
@@ -1404,7 +1420,7 @@ msgstr "APRI"
 msgid "The game code was rebuilt for this version"
 msgstr "Il codice del gioco è stato ricreato per questa versione"
 
-#: fe.cpp:500 fe.cpp:647 ov.cpp:627
+#: fe.cpp:500 fe.cpp:647 ov.cpp:628
 msgid "RESTART"
 msgstr "RIAVVIA"
 
@@ -1860,11 +1876,11 @@ msgstr "Nessun file di trucchi .txt in quella cartella"
 msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
 msgstr "I trucchi integrati sono pensati per questa versione PC. I file di trucchi di Atmosphere (.txt) per la versione 2.1.0 funzionano quando cambiano valori (energia, missili, oggetti); quelli che modificano il codice del gioco qui non fanno nulla, a meno che la modifica non sia uno dei trucchi integrati. Le modifiche valgono all'avvio del gioco, e il menu di gioco (F1) li attiva e disattiva mentre giochi."
 
-#: fe.cpp:945 ov.cpp:662
+#: fe.cpp:945 ov.cpp:663
 msgid "DAMAGE"
 msgstr "DANNI"
 
-#: fe.cpp:946 ov.cpp:665
+#: fe.cpp:946 ov.cpp:666
 msgid "BUILT-IN"
 msgstr "INTEGRATI"
 
@@ -1880,7 +1896,7 @@ msgstr "File di trucchi"
 msgid "None yet: add a file or folder below."
 msgstr "Ancora nessuno: aggiungi un file o una cartella qui sotto."
 
-#: fe.cpp:956 ov.cpp:667
+#: fe.cpp:956 ov.cpp:668
 msgid "PATCHES GAME CODE: NO EFFECT"
 msgstr "MODIFICA IL CODICE: NESSUN EFFETTO"
 
@@ -1944,11 +1960,11 @@ msgstr "Apri la cartella dei trucchi"
 msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
 msgstr "I file di trucchi usano il formato di Atmosphere: una riga [nome], poi i suoi codici. I file che hanno come nome il build id di un'altra versione vengono ignorati (questa ha %s). In una cartella vengono cercati i file .txt, comprese le cartelle dei trucchi di Atmosphere e Yuzu."
 
-#: fe.cpp:976 ov.cpp:647
+#: fe.cpp:976 ov.cpp:648
 msgid "SOUND"
 msgstr "SUONO"
 
-#: fe.cpp:977 ov.cpp:648
+#: fe.cpp:977 ov.cpp:649
 msgid "MIX"
 msgstr "MIX"
 
@@ -2260,11 +2276,11 @@ msgstr "Icone %s installate"
 msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
 msgstr "I pacchetti di icone sono mod della community di gamebanana.com, scaricate solo quando premi OTTIENI. Valgono dal prossimo avvio del gioco."
 
-#: fe.cpp:1165 ov.cpp:650
+#: fe.cpp:1165 ov.cpp:651
 msgid "STICKS"
 msgstr "LEVETTE"
 
-#: fe.cpp:1167 ov.cpp:651
+#: fe.cpp:1167 ov.cpp:652
 msgid "GYRO AIM"
 msgstr "MIRA GIROSCOPICA"
 
@@ -2276,7 +2292,7 @@ msgstr "Questo controller ha un giroscopio."
 msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
 msgstr "Nessun giroscopio trovato sul controller collegato. Steam Deck: con Steam Input attivo, il gioco riceve il controller di Steam, che non ha giroscopio; disattiva Steam Input per questo gioco per mirare col giroscopio del Deck."
 
-#: fe.cpp:1171 ov.cpp:652
+#: fe.cpp:1171 ov.cpp:653
 msgid "BACK BUTTONS"
 msgstr "TASTI POSTERIORI"
 
@@ -2288,7 +2304,7 @@ msgstr "Questo controller ha tasti posteriori: tienine premuto uno per vederlo n
 msgid "For controllers with back buttons: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 msgstr "Per i controller con tasti posteriori: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 
-#: fe.cpp:1175 ov.cpp:653
+#: fe.cpp:1175 ov.cpp:654
 msgid "RUMBLE"
 msgstr "VIBRAZIONE"
 
@@ -2300,7 +2316,7 @@ msgstr "Prova la vibrazione"
 msgid "PULSE"
 msgstr "VIBRA"
 
-#: fe.cpp:1182 ov.cpp:654
+#: fe.cpp:1182 ov.cpp:655
 msgid "HOLD TO TOGGLE"
 msgstr "TIENI PREMUTO CON UN TOCCO"
 
@@ -2308,7 +2324,7 @@ msgstr "TIENI PREMUTO CON UN TOCCO"
 msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
 msgstr "Attivato: una pressione tiene premuto il tasto, la successiva lo rilascia. Aprire un menu (il menu di pausa del gioco, la mappa o un dialogo, o il menu di gioco) lo rilascia."
 
-#: fe.cpp:1185 ov.cpp:656
+#: fe.cpp:1185 ov.cpp:657
 msgid "AUTO-REPEAT"
 msgstr "RIPETIZIONE AUTOMATICA"
 
@@ -2452,11 +2468,11 @@ msgstr "Screenshot"
 msgid "F3 (F8 full resolution)"
 msgstr "F3 (F8 a piena risoluzione)"
 
-#: fe.cpp:1253 ov.cpp:673
+#: fe.cpp:1253 ov.cpp:674
 msgid "Record video"
 msgstr "Registra un video"
 
-#: fe.cpp:1255 ov.cpp:673
+#: fe.cpp:1255 ov.cpp:674
 msgid "F11 or Alt+Enter"
 msgstr "F11 o Alt+Invio"
 
@@ -2556,7 +2572,7 @@ msgstr "Caricamento..."
 msgid "The full changelog on GitHub"
 msgstr "Il registro completo delle modifiche su GitHub"
 
-#: fe.cpp:1332 fe.cpp:1479 ov.cpp:678
+#: fe.cpp:1332 fe.cpp:1479 ov.cpp:679
 msgid "ABOUT"
 msgstr "INFORMAZIONI"
 
@@ -2852,7 +2868,7 @@ msgstr "SFOGLIA"
 msgid "Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it."
 msgstr "Cerca le mod della community su gamebanana.com, leggi la loro descrizione e installale da qui. L'elenco viene caricato da Internet quando lo apri."
 
-#: fe.cpp:1555 ov.cpp:625
+#: fe.cpp:1555 ov.cpp:626
 msgid "Seed"
 msgstr "Seed"
 
@@ -3196,7 +3212,7 @@ msgstr "Versione del gioco 2.1.0"
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "Installata come \"%s\" (Mod > Installate); si applica al prossimo avvio del gioco"
 
-#: fe.cpp:1790 ov.cpp:718
+#: fe.cpp:1790 ov.cpp:719
 msgid "Select"
 msgstr "Scegli"
 
@@ -3208,7 +3224,7 @@ msgstr "Cambia"
 msgid "Page"
 msgstr "Pagina"
 
-#: fe.cpp:1794 ov.cpp:720
+#: fe.cpp:1794 ov.cpp:721
 msgid "Scroll"
 msgstr "Scorri"
 
@@ -3220,23 +3236,23 @@ msgstr "Gioca"
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "Frecce: muovi   Invio: scegli   Sinistra / destra: cambia   Esc: indietro   F11: schermo intero"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:921
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:922
 msgid "Type"
 msgstr "Scrivi"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:921
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:922
 msgid "Delete"
 msgstr "Cancella"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:921
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:922
 msgid "Cursor"
 msgstr "Cursore"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:924
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:925
 msgid "Symbols"
 msgstr "Simboli"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:925
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:926
 msgid "Done"
 msgstr "Fatto"
 
@@ -3244,7 +3260,7 @@ msgstr "Fatto"
 msgid "Leave"
 msgstr "Esci"
 
-#: fe.cpp:1806 ov.cpp:920
+#: fe.cpp:1806 ov.cpp:921
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "Scrivi con la tastiera.   Sinistra / destra: cursore   Invio: fatto   Esc: chiudi   Mouse: clic su un tasto"
 
@@ -3276,7 +3292,7 @@ msgstr "Questo tasto non si può usare: scegline un altro"
 msgid "HELP"
 msgstr "AIUTO"
 
-#: ov.cpp:118 ov.cpp:625
+#: ov.cpp:118 ov.cpp:626
 msgid "NEXT START"
 msgstr "AL PROSSIMO AVVIO"
 
@@ -3332,211 +3348,211 @@ msgstr "RIPRENDI"
 msgid "The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls)."
 msgstr "Il gioco e il suo audio si fermano finché non premi di nuovo. Anche il tasto Pausa (altro tasto: schermata di avvio, Comandi) e il tasto Congela gioco (Comandi)."
 
-#: ov.cpp:616
+#: ov.cpp:617
 msgid "PHOTO MODE"
 msgstr "MODALITÀ FOTO"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "Hold the game still and move the camera"
 msgstr "Ferma il gioco e muovi la telecamera"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "START"
 msgstr "AVVIA"
 
-#: ov.cpp:618
+#: ov.cpp:619
 msgid "A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back. D-pad up / down: field of view, left / right: screenshot size."
 msgstr ""
 
-#: ov.cpp:627
+#: ov.cpp:628
 msgid "Restart the game now to use it"
 msgstr "Riavvia ora il gioco per usarlo"
 
-#: ov.cpp:628
+#: ov.cpp:629
 msgid "Progress since the last save is lost. Each seed plays on its own save files."
 msgstr "I progressi dall'ultimo salvataggio vanno persi. Ogni seed usa i propri salvataggi."
 
-#: ov.cpp:629
+#: ov.cpp:630
 msgid "Playing without a Randovania seed (normal save files)."
 msgstr "Partita senza seed di Randovania (salvataggi normali)."
 
-#: ov.cpp:629
+#: ov.cpp:630
 msgid "Playing seed %s on its own save files."
 msgstr "Partita con il seed %s, sui suoi salvataggi."
 
-#: ov.cpp:631 ov.cpp:632 ov.cpp:634
+#: ov.cpp:632 ov.cpp:633 ov.cpp:635
 msgid "Game connection"
 msgstr "Connessione al gioco"
 
-#: ov.cpp:631
+#: ov.cpp:632
 msgid "Connected to Randovania"
 msgstr "Connesso a Randovania"
 
-#: ov.cpp:632
+#: ov.cpp:633
 msgid "Waiting for Randovania"
 msgstr "In attesa di Randovania"
 
-#: ov.cpp:633
+#: ov.cpp:634
 msgid "In Randovania open the game connection, choose Dread, then Ryujinx. It connects by itself, also after a restart."
 msgstr "In Randovania apri la connessione al gioco, scegli Dread, poi Ryujinx. Si connette da sola, anche dopo un riavvio."
 
-#: ov.cpp:634
+#: ov.cpp:635
 msgid "Port 6969 is in use"
 msgstr "La porta 6969 è occupata"
 
-#: ov.cpp:635
+#: ov.cpp:636
 msgid "Another program has Randovania's port: close Ryujinx or a second copy of this game. The game keeps trying."
 msgstr "Un altro programma usa la porta di Randovania: chiudi Ryujinx o una seconda copia di questo gioco. Il gioco continua a riprovare."
 
-#: ov.cpp:636
+#: ov.cpp:637
 msgid "Not used by this seed"
 msgstr "Non usata da questo seed"
 
-#: ov.cpp:637
+#: ov.cpp:638
 msgid "For the auto-tracker or multiworld, export the seed from Randovania with its game connection (remote Lua) on."
 msgstr "Per il tracker automatico o il multiworld, esporta il seed da Randovania con la connessione al gioco (Lua remoto) attiva."
 
-#: ov.cpp:640
+#: ov.cpp:641
 msgid "SCAN"
 msgstr "SCANSIONA"
 
-#: ov.cpp:642
+#: ov.cpp:643
 msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
 msgstr "SCANSIONA appoggia la statuina sul lettore; il gioco la legge quando chiede un amiibo."
 
-#: ov.cpp:643
+#: ov.cpp:644
 msgid "Put amiibo dumps (.bin) in %s"
 msgstr "Metti i dump degli amiibo (.bin) in %s"
 
-#: ov.cpp:644
+#: ov.cpp:645
 msgid "STARTUP"
 msgstr "AVVIO"
 
-#: ov.cpp:645
+#: ov.cpp:646
 msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
 msgstr "Il prossimo avvio va direttamente al gioco. Disattivalo per rivedere la schermata di avvio (aggiornamenti, ricreazioni, tutte le impostazioni)."
 
-#: ov.cpp:646
+#: ov.cpp:647
 msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
 msgstr "Il prossimo avvio apre la schermata di avvio (aggiornamenti, ricreazioni, tutte le impostazioni)."
 
-#: ov.cpp:655
+#: ov.cpp:656
 msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
 msgstr "Attivato: una pressione tiene premuto il tasto, la successiva lo rilascia. Aprire un menu lo rilascia."
 
-#: ov.cpp:657
+#: ov.cpp:658
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "Attivato: finché lo tieni premuto, il tasto viene premuto di continuo, per le indicazioni che chiedono pressioni rapide. Si ferma mentre è aperto un menu."
 
-#: ov.cpp:659
+#: ov.cpp:660
 msgid "MOUSE"
 msgstr "MOUSE"
 
-#: ov.cpp:660
+#: ov.cpp:661
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
 msgstr "Tasti del controller, tasti della tastiera, tasti del mouse e navigazione dei menu si impostano nella pagina Comandi della schermata di avvio."
 
-#: ov.cpp:665
+#: ov.cpp:666
 msgid "CHEAT FILES"
 msgstr "FILE DI TRUCCHI"
 
-#: ov.cpp:669
+#: ov.cpp:670
 msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
 msgstr "Ancora nessun trucco. Aggiungi file di trucchi (.txt di Atmosphere o Yuzu) nella pagina Trucchi della schermata di avvio."
 
-#: ov.cpp:670
+#: ov.cpp:671
 msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
 msgstr "I trucchi valgono subito. I file di trucchi si aggiungono nella pagina Trucchi della schermata di avvio."
 
-#: ov.cpp:672
+#: ov.cpp:673
 msgid "KEYS"
 msgstr "TASTI"
 
-#: ov.cpp:673
+#: ov.cpp:674
 msgid "F3 (F8: full resolution PNG)"
 msgstr "F3 (F8: PNG a piena risoluzione)"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Fast forward (if on)"
 msgstr "Avanzamento rapido (se attivo)"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Tab, or L3 + R3"
 msgstr "Tab, o L3 + R3"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Pause (another key: Play screen, Controls)"
 msgstr "Pausa (altro tasto: schermata di avvio, Comandi)"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Menu / quit"
 msgstr "Menu / esci"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Esc (quit: QUIT below)"
 msgstr "Esc (esci: ESCI DAL GIOCO qui sotto)"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Move / aim"
 msgstr "Muovi / mira"
 
-#: ov.cpp:676
+#: ov.cpp:677
 msgid "Controller"
 msgstr "Controller"
 
-#: ov.cpp:676
+#: ov.cpp:677
 msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
 msgstr "Su/giù: righe, sinistra/destra: valori, ZL/ZR: pagina, L/R: schede, +: torna al gioco"
 
-#: ov.cpp:678
+#: ov.cpp:679
 msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL3. Full credits on the Play screen."
 msgstr "Metroid Dread ricompilato per PC. SwitchRecomp by MZ Labs; Vulkan nativo di ScarletNX; filmati a 60 FPS di theboy181; Dear ImGui; SDL3. Tutti i riconoscimenti sono nella schermata di avvio."
 
-#: ov.cpp:694 ov.cpp:695
+#: ov.cpp:695 ov.cpp:696
 msgid "MENU"
 msgstr "MENU"
 
-#: ov.cpp:713
+#: ov.cpp:714
 msgid "RETURN TO GAME"
 msgstr "TORNA AL GIOCO"
 
-#: ov.cpp:715
+#: ov.cpp:716
 msgid "QUIT: SURE?"
 msgstr "ESCI: SICURO?"
 
-#: ov.cpp:715
+#: ov.cpp:716
 msgid "QUIT GAME"
 msgstr "ESCI DAL GIOCO"
 
-#: ov.cpp:718
+#: ov.cpp:719
 msgid "Return to game"
 msgstr "Torna al gioco"
 
-#: ov.cpp:718
+#: ov.cpp:719
 msgid "Page / tab"
 msgstr "Pagina / scheda"
 
-#: ov.cpp:723
+#: ov.cpp:724
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game"
 msgstr "Frecce, Invio, sinistra/destra, PagSu/PagGiù: schede, Tab: sezioni, Esc: torna al gioco"
 
-#: ov.cpp:723
+#: ov.cpp:724
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
 msgstr "Frecce, Invio, sinistra/destra, PagSu/PagGiù: schede, Esc: torna al gioco"
 
-#: ov.cpp:737
+#: ov.cpp:738
 msgid "Keep these display settings?"
 msgstr "Mantenere queste impostazioni dello schermo?"
 
-#: ov.cpp:738
+#: ov.cpp:739
 msgid "They change back in %d s unless you keep them."
 msgstr "Tornano come prima tra %d s se non le mantieni."
 
-#: ov.cpp:740
+#: ov.cpp:741
 msgid "KEEP"
 msgstr "MANTIENI"
 
-#: ov.cpp:742
+#: ov.cpp:743
 msgid "REVERT"
 msgstr "RIPRISTINA"
 

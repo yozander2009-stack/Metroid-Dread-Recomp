@@ -51,7 +51,7 @@ static void freeze_hold(int slot){
   extern volatile int g_freeze_req; extern void swr_clock_freeze(int);
   pm_lock(&g_fz_m);
   if(g_freeze_req){ u64 t0=plat_ns(); swr_clock_freeze(1); LOG("freeze: the game stands still\n");
-    while(g_freeze_req){ u64 p0=plat_ns(); present_slot(slot); u64 pt=plat_ns()-p0; if(pt<16000000ull) plat_sleep_ns((i64)(16000000ull-pt)); }
+    while(g_freeze_req){ u64 p0=plat_ns(); present_slot(slot); { extern volatile u32 g_fz_presents; g_fz_presents++; } u64 pt=plat_ns()-p0; if(pt<16000000ull) plat_sleep_ns((i64)(16000000ull-pt)); }
     swr_clock_freeze(0); LOG("freeze: the game runs again (%.1f s)\n",(plat_ns()-t0)/1e9); }
   pm_unlock(&g_fz_m); }
 

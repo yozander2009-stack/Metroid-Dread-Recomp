@@ -306,7 +306,47 @@ volatile int g_freeze_req, g_freeze_on; int g_opt_freeze_key=19;   /* [Input] fr
 static double g_ff_cur=1.0;   /* the rate ff_poll wants; the freeze puts it back */
 static void ff_set(double s){ static int mi; if(!mi){ pm_init(&g_ff_m); mi=1; } u64 r=plat_ns()-g_t0;
   pm_lock(&g_ff_m); if(g_freeze_on) s=0.0; g_ff_off=ff_off(r); g_ff_r0=r; g_ff_s=s; g_ff_used=1; pm_unlock(&g_ff_m); }
-void swr_freeze_toggle(const char* by){ g_freeze_req=!g_freeze_req; LOG("freeze: %s (%s)\n",g_freeze_req? "on" : "off",by? by : "?"); }
+/* Freeze when the window goes to the background ([Input] freeze_on_focus_loss) or player 1's controller goes away
+   (freeze_on_pad_loss); both off by default. They ask for the #129 freeze. g_fz_auto = what this freeze is for (1 the
+   window, 2 the controller); it ends when none is left: the window back in front, or a controller back / any key,
+   click or button (a keyboard player is never left frozen). The freeze key, button or menu takes it over (clears
+   g_fz_auto); a freeze the player started is never ended by these. The backends call swr_autofreeze_poll from their
+   input poll, on the frontend thread, which keeps running while the game is frozen */
+int g_opt_fz_focus, g_opt_fz_pad; static volatile int g_fz_auto;
+/* tests: with SWR_TEST_SKIP_FROZEN=1 the replay, captures and exit frame count only the game's own pictures, not the ones
+   shown again during a freeze (svc_vi.c freeze_hold), so a route with a freeze stays in step with one without */
+volatile u32 g_fz_presents;
+int swr_test_frames(void){ static int on=-1; if(on<0) on=getenv("SWR_TEST_SKIP_FROZEN")!=NULL; return on? g_frames-(int)g_fz_presents : g_frames; }
+void swr_freeze_toggle(const char* by){ g_fz_auto=0; g_freeze_req=!g_freeze_req; LOG("freeze: %s (%s)\n",g_freeze_req? "on" : "off",by? by : "?"); }
+/* focused: the window is in front. pad: player 1 has a controller (1), has none (0), unknown (-1). pressed: since the last call a key or
+   click (1) or a controller button (2) went down; held: one is down now. Returns 1 while the input that ended a controller
+   freeze is still held: the backend gives the game no input then (it would jump or shoot on resuming) */
+int swr_autofreeze_poll(int focused, int pad, int pressed, int held){
+  static int pad_was=-1, latch, foc_was=1; static u64 gone_at;
+  /* tests: SWR_TEST_FOCUS / SWR_TEST_PAD = "ms:0,ms:1,..." = the window / controller lost (0) or back (1) from that time
+     (ms since the first poll); SWR_TEST_PAD_PRESS = "ms,ms,..." = a button pressed then */
+  { static const char *tf, *tp, *tk; static int ld; static u64 t0, tk_last; if(!ld){ ld=1; tf=getenv("SWR_TEST_FOCUS"); tp=getenv("SWR_TEST_PAD"); tk=getenv("SWR_TEST_PAD_PRESS"); t0=plat_ns(); }
+    u64 el=(plat_ns()-t0)/1000000ull;
+    for(int w=0;w<2;w++){ const char* q= w? tp : tf; int v=-1;
+      while(q && *q){ u64 t=strtoull(q,(char**)&q,10); if(*q!=':') break; q++; int x=(int)strtol(q,(char**)&q,10); if(el>=t) v=x; if(*q==',') q++; }
+      if(v>=0){ if(w) pad=v; else focused=v; } }
+    for(const char* q=tk; q && *q;){ u64 t=strtoull(q,(char**)&q,10); if(el>=t && t>tk_last){ tk_last=t; pressed|=2; } if(*q!=',') break; q++; } }
+  int a=g_fz_auto, n=a; const char* why=NULL; int mine= !g_freeze_req || a;   /* not a freeze the player started */
+  if(a&1){ if(focused || (pressed&1)) n&=~1; }   /* a key or click only reaches a window in front (gamescope may send no FocusIn) */
+  else if(!focused && foc_was && g_opt_fz_focus && mine){ n|=1; why="the window is in the background"; }   /* on going to the background only */
+  foc_was=focused;
+  if(pad>0){ gone_at=0; pad_was=1; if(a&2){ n&=~2; latch=1; } }
+  else if(pad==0 && pad_was==1 && !gone_at){ gone_at=plat_ns(); if(!gone_at) gone_at=1; }
+  if(gone_at && plat_ns()-gone_at>200000000ull){ gone_at=0; pad_was=0;   /* gone for 200 ms: not one missed read */
+    LOG("input: player 1's controller is gone\n");
+    if(g_opt_fz_pad && mine){ n|=2; why="player 1's controller was disconnected"; } }
+  if((a&2) && pressed){ n&=~2; latch=1; }
+  if(n!=a){ g_fz_auto=n;
+    if(n && !a){ g_freeze_req=1; LOG("freeze: on (%s)\n",why); }
+    else if(!n){ if(g_freeze_req){ g_freeze_req=0; LOG("freeze: off (%s)\n",(a&1)? "the window is in front again" : "a controller is back or a key / button was pressed"); } }
+    else if(why) LOG("freeze: also %s\n",why); }
+  if(latch && !held && !pressed) latch=0;
+  return latch; }
 void swr_clock_freeze(int on){ if(on){ g_freeze_on=1; ff_set(0.0); } else { g_freeze_on=0; ff_set(g_ff_cur); } }
 volatile int g_ff_presses;   /* Tab presses (backend) */
 volatile int g_ff_key_held;   /* Tab is down (backend): fast_forward_hold */
@@ -495,7 +535,7 @@ static const char* const INI_ALIAS[][2]={
 
 static const char* ini_norm(const char* k){ for(int i=0;INI_ALIAS[i][0];i++) if(!strcmp(k,INI_ALIAS[i][0])) return INI_ALIAS[i][1]; return k; }
 /* everything we read, so the rewrite keeps unknown keys */
-#define INI_MAXK 128
+#define INI_MAXK 512
 static char g_ini_k[INI_MAXK][64], g_ini_v[INI_MAXK][1024]; static int g_ini_n;
 
 static void ini_store(const char* k, const char* v){ for(int i=0;i<g_ini_n;i++) if(!strcmp(g_ini_k[i],k)){ strncpy(g_ini_v[i],v,1023); return; }
@@ -526,6 +566,8 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"photo_key")){ extern int g_opt_photo_key; g_opt_photo_key= *v? atoi(v) : 120; if(g_opt_photo_key<0 || g_opt_photo_key>255) g_opt_photo_key=0; }   /* photo.c */
     else if(!strcmp(k,"photo_button")){ extern char g_opt_photo_button[16]; snprintf(g_opt_photo_button,16,"%s",*v? v : "l3_r3"); }
     else if(!strcmp(k,"menu_shortcut")){ extern char g_photo_menu_sc[16]; snprintf(g_photo_menu_sc,16,"%s",*v? v : "home"); }   /* photo.c: these win over photo_button */
+    else if(!strcmp(k,"freeze_on_focus_loss")){ extern int g_opt_fz_focus; g_opt_fz_focus=atoi(v)!=0; }
+    else if(!strcmp(k,"freeze_on_pad_loss")){ extern int g_opt_fz_pad; g_opt_fz_pad=atoi(v)!=0; }
     else if(!strcmp(k,"freeze_button")){ extern char g_photo_fz[16]; snprintf(g_photo_fz,16,"%s",*v? v : "none"); }
     else if(!strcmp(k,"photo_mode")){ extern int g_opt_photo_mode; g_opt_photo_mode=atoi(v)!=0; }
     else if(!strcmp(k,"photo_scale")){ extern int g_opt_photo_scale; int s=atoi(v); g_opt_photo_scale= s>=4? 4 : s>=2? 2 : 1; }   /* photo.c */
@@ -742,6 +784,8 @@ static const IniOpt INI_INPUT[]={
   {"photo_key","120","keyboard key for photo mode (with photo_mode=1): a Windows key code, 120 = F9, 0 = none"},
   {"photo_button","l3_r3","controller buttons for photo mode (with photo_mode=1): none, home, minus_plus, l3_r3"},
   {"freeze_button","none","controller buttons for the same: none, home = Home / Guide / PS, minus_plus = - and + together,\n;   l3_r3 = both stick clicks together. When it is the in-game menu's button (menu_shortcut) the menu wins"},
+  {"freeze_on_focus_loss","0","1 = freeze the game (as the freeze key) while its window is in the background; it runs again when\n;   the window is back in front"},
+  {"freeze_on_pad_loss","0","1 = freeze the game when player 1's controller disconnects; it runs again when a controller is\n;   back or on any key, click or button"},
   {"mouse_aim","1","1 = mouse free aim: hold the right mouse button (the game's L, free aim) and move the mouse to aim\n;   in any direction; left click shoots (Y), middle click arms missiles (R). The cursor hides over the game"},
   {"mouse_aim_toggle","0","1 = the aim button (right) turns free aim on and off instead of being held: for touchpads, where a\n;   button can't be held while the finger moves"},
   {"mouse_sensitivity","100","mouse free aim: how far the mouse moves for a full turn of the aim, in percent (10-1000)"},

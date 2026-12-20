@@ -136,7 +136,7 @@ msgstr "TVモード"
 msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
 msgstr "TVモード：ゲームを1600×900で描画します。携帯モード：1280×720。"
 
-#: ui.cpp:906 fe.cpp:1255 ov.cpp:673
+#: ui.cpp:906 fe.cpp:1255 ov.cpp:674
 msgid "Fullscreen"
 msgstr "フルスクリーン"
 
@@ -912,7 +912,7 @@ msgstr "十字キーで移動"
 msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
 msgstr "オン：十字キーでもサムスが動きます（正確な8方向移動。左スティックも使えます）。十字キー本来の操作は右スティックに移ります。"
 
-#: ui.cpp:1060 ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1060 ui.cpp:1087 ui.cpp:1091
 msgid "None"
 msgstr "なし"
 
@@ -1040,11 +1040,11 @@ msgstr "CPUプロファイラー（10秒ごとに profile.txt）"
 msgid "In-game menu button"
 msgstr "ゲーム内メニューのボタン"
 
-#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1091
 msgid "Home / Guide / PS"
 msgstr "Home / Guide / PS"
 
-#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1091
 msgid "- and + together"
 msgstr "- と + を同時に"
 
@@ -1060,7 +1060,7 @@ msgstr "キーボードのF1でいつでもメニューが開きます。"
 msgid "Freeze game button"
 msgstr "ゲーム停止ボタン"
 
-#: ui.cpp:1087 ui.cpp:1089
+#: ui.cpp:1087 ui.cpp:1091
 msgid "L3 + R3 together"
 msgstr "L3 + R3 を同時に"
 
@@ -1069,30 +1069,46 @@ msgid "Stops the game where it is, with no pause menu (the sound stops too); the
 msgstr "ポーズメニューを出さずにその場でゲームを止めます（音も止まります）。同じボタンで再開します。キーボードでは Pause（キーボードとマウス）。ゲーム内メニューのボタンと同じ場合はメニューが優先されます。"
 
 #: ui.cpp:1089
+msgid "Freeze when the window is in the background"
+msgstr "ウィンドウが背面にあるときにフリーズ"
+
+#: ui.cpp:1089
+msgid "On: the game and its sound stop where they are while you are in another window (Alt+Tab, another app in front); they run again when the game is back in front."
+msgstr "オン: 別のウィンドウにいる間（Alt+Tab、別のアプリが前面）、ゲームとサウンドがその場で止まります。ゲームが前面に戻ると再開します。"
+
+#: ui.cpp:1090
+msgid "Freeze when the controller disconnects"
+msgstr "コントローラーが切断されたときにフリーズ"
+
+#: ui.cpp:1090
+msgid "On: the game and its sound stop when player 1's controller is switched off, runs out of battery or is unplugged. They run again when a controller is back, or on any key, click or button."
+msgstr "オン: プレイヤー1のコントローラーの電源が切れた、バッテリーが切れた、または抜けたときに、ゲームとサウンドが止まります。コントローラーが戻るか、いずれかのキー、クリック、ボタンで再開します。"
+
+#: ui.cpp:1091
 msgid "Photo mode button"
 msgstr "フォトモードボタン"
 
-#: ui.cpp:1090
+#: ui.cpp:1092
 msgid "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win."
 msgstr "フォトモードのショートカット（ゲームプレイ）がオンのとき、フォトモードを開始・終了します。キーボード: F9（キーボードとマウス）。ゲーム内メニューやフリーズのボタンと同じ場合は、そちらが優先されます。"
 
-#: ui.cpp:1091
+#: ui.cpp:1093
 msgid "Start the game directly (skip the Play screen)"
 msgstr "ゲームを直接起動（プレイ画面をスキップ）"
 
-#: ui.cpp:1091
+#: ui.cpp:1093
 msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
 msgstr "起動時にShiftを押したままにするか、ゲーム内メニュー（ゲームプレイ > 起動）でオフにすると、プレイ画面がまた表示されます。"
 
-#: ui.cpp:1092
+#: ui.cpp:1094
 msgid "Start in the newest save"
 msgstr "最新のセーブデータから始める"
 
-#: ui.cpp:1092
+#: ui.cpp:1094
 msgid "The game starts in the file you saved last, without the title or a menu."
 msgstr "タイトルやメニューを通らず、最後にセーブしたファイルからゲームを始めます。"
 
-#: ui.cpp:1100
+#: ui.cpp:1102
 msgid "fan translation"
 msgstr "ファン翻訳"
 
@@ -1404,7 +1420,7 @@ msgstr "開く"
 msgid "The game code was rebuilt for this version"
 msgstr "このバージョン用にゲームコードを作り直しました"
 
-#: fe.cpp:500 fe.cpp:647 ov.cpp:627
+#: fe.cpp:500 fe.cpp:647 ov.cpp:628
 msgid "RESTART"
 msgstr "再起動"
 
@@ -1860,11 +1876,11 @@ msgstr "そのフォルダーにはチートの .txt ファイルがありませ
 msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
 msgstr "内蔵チートはこのPC版のために作られています。バージョン2.1.0用のAtmosphereのチートファイル（.txt）は、値（エネルギー、ミサイル、アイテム）を変えるものなら使えます。ゲームのコードを書き換えるものは、内蔵チートのどれかに当たる場合を除いてここでは効きません。変更はゲーム起動時に反映され、プレイ中はゲーム内メニュー（F1）で切り替えられます。"
 
-#: fe.cpp:945 ov.cpp:662
+#: fe.cpp:945 ov.cpp:663
 msgid "DAMAGE"
 msgstr "ダメージ"
 
-#: fe.cpp:946 ov.cpp:665
+#: fe.cpp:946 ov.cpp:666
 msgid "BUILT-IN"
 msgstr "内蔵"
 
@@ -1880,7 +1896,7 @@ msgstr "チートファイル"
 msgid "None yet: add a file or folder below."
 msgstr "まだありません：下からファイルかフォルダーを追加してください。"
 
-#: fe.cpp:956 ov.cpp:667
+#: fe.cpp:956 ov.cpp:668
 msgid "PATCHES GAME CODE: NO EFFECT"
 msgstr "ゲームコードを書き換える：効果なし"
 
@@ -1944,11 +1960,11 @@ msgstr "チートのフォルダーを開く"
 msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
 msgstr "チートファイルはAtmosphereの形式です：[名前] の行のあとにコードが続きます。別のバージョンのビルドIDが名前のファイルは読み飛ばします（このバージョンは %s）。フォルダーを選ぶと、AtmosphereやYuzuのチートフォルダーも含めて .txt ファイルを探します。"
 
-#: fe.cpp:976 ov.cpp:647
+#: fe.cpp:976 ov.cpp:648
 msgid "SOUND"
 msgstr "サウンド"
 
-#: fe.cpp:977 ov.cpp:648
+#: fe.cpp:977 ov.cpp:649
 msgid "MIX"
 msgstr "ミックス"
 
@@ -2260,11 +2276,11 @@ msgstr "%sアイコンをインストールしました"
 msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
 msgstr "アイコンパックは gamebanana.com のコミュニティMODで、「入手」を押したときだけダウンロードします。次回のゲーム起動から有効です。"
 
-#: fe.cpp:1165 ov.cpp:650
+#: fe.cpp:1165 ov.cpp:651
 msgid "STICKS"
 msgstr "スティック"
 
-#: fe.cpp:1167 ov.cpp:651
+#: fe.cpp:1167 ov.cpp:652
 msgid "GYRO AIM"
 msgstr "ジャイロエイム"
 
@@ -2276,7 +2292,7 @@ msgstr "このコントローラーにはジャイロがあります。"
 msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
 msgstr "接続中のコントローラーにジャイロが見つかりません。Steam Deck：Steam入力がオンだと、ゲームにはジャイロのないSteamのコントローラーが渡されます。このゲームのSteam入力をオフにすると、Deckのジャイロで狙えます。"
 
-#: fe.cpp:1171 ov.cpp:652
+#: fe.cpp:1171 ov.cpp:653
 msgid "BACK BUTTONS"
 msgstr "背面ボタン"
 
@@ -2288,7 +2304,7 @@ msgstr "このコントローラーには背面ボタンがあります。押し
 msgid "For controllers with back buttons: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 msgstr "背面ボタンのあるコントローラー用：Switch 2 Pro コントローラー（GR / GL）、Xbox Elite、DualSense Edge、Steam Deck（R4 / L4 / R5 / L5）。"
 
-#: fe.cpp:1175 ov.cpp:653
+#: fe.cpp:1175 ov.cpp:654
 msgid "RUMBLE"
 msgstr "振動"
 
@@ -2300,7 +2316,7 @@ msgstr "振動テスト"
 msgid "PULSE"
 msgstr "振動"
 
-#: fe.cpp:1182 ov.cpp:654
+#: fe.cpp:1182 ov.cpp:655
 msgid "HOLD TO TOGGLE"
 msgstr "押すたびに切り替え"
 
@@ -2308,7 +2324,7 @@ msgstr "押すたびに切り替え"
 msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
 msgstr "オン：1回押すとボタンが押されたままになり、もう1回で離します。メニュー（ゲームのポーズメニュー、マップ、ダイアログ、またはゲーム内メニュー）を開くと離されます。"
 
-#: fe.cpp:1185 ov.cpp:656
+#: fe.cpp:1185 ov.cpp:657
 msgid "AUTO-REPEAT"
 msgstr "連打"
 
@@ -2452,11 +2468,11 @@ msgstr "スクリーンショット"
 msgid "F3 (F8 full resolution)"
 msgstr "F3（F8でフル解像度）"
 
-#: fe.cpp:1253 ov.cpp:673
+#: fe.cpp:1253 ov.cpp:674
 msgid "Record video"
 msgstr "動画を録画"
 
-#: fe.cpp:1255 ov.cpp:673
+#: fe.cpp:1255 ov.cpp:674
 msgid "F11 or Alt+Enter"
 msgstr "F11 または Alt+Enter"
 
@@ -2556,7 +2572,7 @@ msgstr "読み込み中..."
 msgid "The full changelog on GitHub"
 msgstr "GitHubの変更履歴をすべて見る"
 
-#: fe.cpp:1332 fe.cpp:1479 ov.cpp:678
+#: fe.cpp:1332 fe.cpp:1479 ov.cpp:679
 msgid "ABOUT"
 msgstr "このソフトについて"
 
@@ -2852,7 +2868,7 @@ msgstr "見る"
 msgid "Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it."
 msgstr "gamebanana.comにあるコミュニティのMODを探し、説明を読み、ここでインストールできます。一覧は開いたときにインターネットから読み込みます。"
 
-#: fe.cpp:1555 ov.cpp:625
+#: fe.cpp:1555 ov.cpp:626
 msgid "Seed"
 msgstr "シード"
 
@@ -3196,7 +3212,7 @@ msgstr "ゲームバージョン 2.1.0"
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "「%s」としてインストールしました（MOD > インストール済み）。次にゲームを起動したときに反映されます"
 
-#: fe.cpp:1790 ov.cpp:718
+#: fe.cpp:1790 ov.cpp:719
 msgid "Select"
 msgstr "選択"
 
@@ -3208,7 +3224,7 @@ msgstr "変更"
 msgid "Page"
 msgstr "ページ"
 
-#: fe.cpp:1794 ov.cpp:720
+#: fe.cpp:1794 ov.cpp:721
 msgid "Scroll"
 msgstr "スクロール"
 
@@ -3220,23 +3236,23 @@ msgstr "プレイ"
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "矢印キー：移動   Enter：選択   左 / 右：変更   Esc：戻る   F11：フルスクリーン"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:921
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:922
 msgid "Type"
 msgstr "入力"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:921
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:922
 msgid "Delete"
 msgstr "削除"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:921
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:922
 msgid "Cursor"
 msgstr "カーソル"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:924
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:925
 msgid "Symbols"
 msgstr "記号"
 
-#: fe.cpp:1804 fe.cpp:1887 ov.cpp:925
+#: fe.cpp:1804 fe.cpp:1887 ov.cpp:926
 msgid "Done"
 msgstr "完了"
 
@@ -3244,7 +3260,7 @@ msgstr "完了"
 msgid "Leave"
 msgstr "やめる"
 
-#: fe.cpp:1806 ov.cpp:920
+#: fe.cpp:1806 ov.cpp:921
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "キーボードで入力。   左 / 右：カーソル   Enter：完了   Esc：閉じる   マウス：キーをクリック"
 
@@ -3276,7 +3292,7 @@ msgstr "このキーは使えません：別のキーを選んでください"
 msgid "HELP"
 msgstr "ヘルプ"
 
-#: ov.cpp:118 ov.cpp:625
+#: ov.cpp:118 ov.cpp:626
 msgid "NEXT START"
 msgstr "次回の起動から"
 
@@ -3332,211 +3348,211 @@ msgstr "再開"
 msgid "The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls)."
 msgstr "もう一度押すまでゲームと音が止まります。Pause キー（別のキー：プレイ画面、操作）とゲーム停止ボタン（操作）でも使えます。"
 
-#: ov.cpp:616
+#: ov.cpp:617
 msgid "PHOTO MODE"
 msgstr "フォトモード"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "Hold the game still and move the camera"
 msgstr "ゲームを止めてカメラを動かす"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "START"
 msgstr "開始"
 
-#: ov.cpp:618
+#: ov.cpp:619
 msgid "A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back. D-pad up / down: field of view, left / right: screenshot size."
 msgstr ""
 
-#: ov.cpp:627
+#: ov.cpp:628
 msgid "Restart the game now to use it"
 msgstr "今すぐゲームを再起動して使う"
 
-#: ov.cpp:628
+#: ov.cpp:629
 msgid "Progress since the last save is lost. Each seed plays on its own save files."
 msgstr "最後にセーブしてからの進行は失われます。シードごとに専用のセーブファイルを使います。"
 
-#: ov.cpp:629
+#: ov.cpp:630
 msgid "Playing without a Randovania seed (normal save files)."
 msgstr "Randovaniaのシードなしでプレイ中（通常のセーブファイル）。"
 
-#: ov.cpp:629
+#: ov.cpp:630
 msgid "Playing seed %s on its own save files."
 msgstr "シード %s を専用のセーブファイルでプレイ中。"
 
-#: ov.cpp:631 ov.cpp:632 ov.cpp:634
+#: ov.cpp:632 ov.cpp:633 ov.cpp:635
 msgid "Game connection"
 msgstr "ゲーム接続"
 
-#: ov.cpp:631
+#: ov.cpp:632
 msgid "Connected to Randovania"
 msgstr "Randovania に接続済み"
 
-#: ov.cpp:632
+#: ov.cpp:633
 msgid "Waiting for Randovania"
 msgstr "Randovania を待っています"
 
-#: ov.cpp:633
+#: ov.cpp:634
 msgid "In Randovania open the game connection, choose Dread, then Ryujinx. It connects by itself, also after a restart."
 msgstr "Randovania でゲーム接続を開き、Dread、次に Ryujinx を選びます。再起動後も自動で接続します。"
 
-#: ov.cpp:634
+#: ov.cpp:635
 msgid "Port 6969 is in use"
 msgstr "ポート 6969 が使用中です"
 
-#: ov.cpp:635
+#: ov.cpp:636
 msgid "Another program has Randovania's port: close Ryujinx or a second copy of this game. The game keeps trying."
 msgstr "別のプログラムが Randovania のポートを使っています: Ryujinx かこのゲームの2つ目を閉じてください。ゲームは再試行を続けます。"
 
-#: ov.cpp:636
+#: ov.cpp:637
 msgid "Not used by this seed"
 msgstr "このシードでは使いません"
 
-#: ov.cpp:637
+#: ov.cpp:638
 msgid "For the auto-tracker or multiworld, export the seed from Randovania with its game connection (remote Lua) on."
 msgstr "オートトラッカーやマルチワールドには、Randovania でゲーム接続 (リモート Lua) をオンにしてシードを書き出してください。"
 
-#: ov.cpp:640
+#: ov.cpp:641
 msgid "SCAN"
 msgstr "スキャン"
 
-#: ov.cpp:642
+#: ov.cpp:643
 msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
 msgstr "「スキャン」でamiiboをリーダーに置きます。ゲームがamiiboを求めたときに読み込まれます。"
 
-#: ov.cpp:643
+#: ov.cpp:644
 msgid "Put amiibo dumps (.bin) in %s"
 msgstr "amiiboのダンプ（.bin）を %s に入れてください"
 
-#: ov.cpp:644
+#: ov.cpp:645
 msgid "STARTUP"
 msgstr "起動"
 
-#: ov.cpp:645
+#: ov.cpp:646
 msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
 msgstr "次回はゲームを直接起動します。プレイ画面（アップデート、作り直し、すべての設定）をまた表示するには、これをオフにしてください。"
 
-#: ov.cpp:646
+#: ov.cpp:647
 msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
 msgstr "次回はプレイ画面（アップデート、作り直し、すべての設定）を開きます。"
 
-#: ov.cpp:655
+#: ov.cpp:656
 msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
 msgstr "オン：1回押すとボタンが押されたままになり、もう1回で離します。メニューを開くと離されます。"
 
-#: ov.cpp:657
+#: ov.cpp:658
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "オン：押している間ボタンが何度も押され、すばやい連打を求められる場面で役立ちます。メニューを開いている間は止まります。"
 
-#: ov.cpp:659
+#: ov.cpp:660
 msgid "MOUSE"
 msgstr "マウス"
 
-#: ov.cpp:660
+#: ov.cpp:661
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
 msgstr "コントローラーのボタン、キーボードのキー、マウスボタン、メニュー操作は、プレイ画面の「操作」ページで設定します。"
 
-#: ov.cpp:665
+#: ov.cpp:666
 msgid "CHEAT FILES"
 msgstr "チートファイル"
 
-#: ov.cpp:669
+#: ov.cpp:670
 msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
 msgstr "チートはまだありません。プレイ画面の「チート」ページでチートファイル（AtmosphereまたはYuzuの .txt）を追加してください。"
 
-#: ov.cpp:670
+#: ov.cpp:671
 msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
 msgstr "チートはすぐに反映されます。チートファイルはプレイ画面の「チート」ページで追加します。"
 
-#: ov.cpp:672
+#: ov.cpp:673
 msgid "KEYS"
 msgstr "キー"
 
-#: ov.cpp:673
+#: ov.cpp:674
 msgid "F3 (F8: full resolution PNG)"
 msgstr "F3（F8：フル解像度のPNG）"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Fast forward (if on)"
 msgstr "早送り（オンの場合）"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Tab, or L3 + R3"
 msgstr "Tab、または L3 + R3"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Pause (another key: Play screen, Controls)"
 msgstr "Pause（別のキー：プレイ画面、操作）"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Menu / quit"
 msgstr "メニュー / 終了"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Esc (quit: QUIT below)"
 msgstr "Esc（終了：下の「ゲームを終了」）"
 
-#: ov.cpp:674
+#: ov.cpp:675
 msgid "Move / aim"
 msgstr "移動 / エイム"
 
-#: ov.cpp:676
+#: ov.cpp:677
 msgid "Controller"
 msgstr "コントローラー"
 
-#: ov.cpp:676
+#: ov.cpp:677
 msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
 msgstr "上下で行、左右で値、ZL/ZRでページ、L/Rでタブ、+でゲームに戻る"
 
-#: ov.cpp:678
+#: ov.cpp:679
 msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL3. Full credits on the Play screen."
 msgstr "PC向けにリコンパイルした『メトロイド ドレッド』。SwitchRecomp by MZ Labs、ネイティブVulkan：ScarletNX、60 FPSムービー：theboy181、Dear ImGui、SDL3。すべてのクレジットはプレイ画面にあります。"
 
-#: ov.cpp:694 ov.cpp:695
+#: ov.cpp:695 ov.cpp:696
 msgid "MENU"
 msgstr "メニュー"
 
-#: ov.cpp:713
+#: ov.cpp:714
 msgid "RETURN TO GAME"
 msgstr "ゲームに戻る"
 
-#: ov.cpp:715
+#: ov.cpp:716
 msgid "QUIT: SURE?"
 msgstr "本当に終了しますか？"
 
-#: ov.cpp:715
+#: ov.cpp:716
 msgid "QUIT GAME"
 msgstr "ゲームを終了"
 
-#: ov.cpp:718
+#: ov.cpp:719
 msgid "Return to game"
 msgstr "ゲームに戻る"
 
-#: ov.cpp:718
+#: ov.cpp:719
 msgid "Page / tab"
 msgstr "ページ / タブ"
 
-#: ov.cpp:723
+#: ov.cpp:724
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game"
 msgstr "矢印キー、Enter、左 / 右、PgUp / PgDnでタブ、Tabでセクション、Escでゲームに戻る"
 
-#: ov.cpp:723
+#: ov.cpp:724
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
 msgstr "矢印キー、Enter、左 / 右、PgUp / PgDnでタブ、Escでゲームに戻る"
 
-#: ov.cpp:737
+#: ov.cpp:738
 msgid "Keep these display settings?"
 msgstr "この画面設定を保持しますか？"
 
-#: ov.cpp:738
+#: ov.cpp:739
 msgid "They change back in %d s unless you keep them."
 msgstr "保持しないと、%d秒後に元に戻ります。"
 
-#: ov.cpp:740
+#: ov.cpp:741
 msgid "KEEP"
 msgstr "保持"
 
-#: ov.cpp:742
+#: ov.cpp:743
 msgid "REVERT"
 msgstr "元に戻す"
 
