@@ -30,7 +30,7 @@ int g_frames;
 int g_opt_video_async_retire=0;
 int g_present_pacing_candidate;
 int g_opt_audio_surround_downmix=0;
-/* FPS counter ([Graphics] show_fps): a seven-segment "123 FPS" in the top-left corner as plain rectangles, so every
+/* FPS counter ([Graphics] show_fps 1; 2 and 3 = the performance overlay, perf_overlay.c): a seven-segment "123 FPS" in the top-left corner as plain rectangles, so every
    build and renderer can draw it with clears (gpu_gl.c window pass, snxvk hdr.c present pass). Counted from presents,
    i.e. the frames that reach the screen, over half a second. Each rect: x, y (top-left origin), w, h, 0 back / 1 text */
 int g_opt_show_fps=0;
@@ -190,16 +190,22 @@ static int fps_rects(int W,int H,int (*r)[5],int max){
     for(int k=0;k<7&&n<max;k++)if(glyph[i]>>k&1){r[n][0]=seg[k][0];r[n][1]=seg[k][1];r[n][2]=seg[k][2];r[n][3]=seg[k][3];r[n][4]=1;n++;}}
   return n;
 }
-/* the FPS counter, then the speedrun timer below it (speedrun.c speedrun_overlay_rects) */
+/* top left: the performance overlay (perf_overlay.c) or else the FPS counter, the speedrun timer below them (speedrun.c);
+   the input display in a bottom corner (perf_overlay.c) */
 int fps_overlay_rects(int W,int H,int (*r)[5],int max){
-  extern int speedrun_overlay_rects(int,int,int,int(*)[5],int);
-  int n=fps_rects(W,H,r,max); return n+speedrun_overlay_rects(W,H,n>0,r+n,max-n); }
+  extern int speedrun_overlay_rects(int,int,int,int(*)[5],int), perf_box_rects(int,int,int(*)[5],int), perf_box_lines(void);
+  extern int input_display_rects(int,int,int(*)[5],int);
+  int n=perf_box_rects(W,H,r,max), lines;
+  if(n) lines=perf_box_lines(); else { n=fps_rects(W,H,r,max); lines=n>0; }
+  n+=speedrun_overlay_rects(W,H,lines,r+n,max-n);
+  return n+input_display_rects(W,H,r+n,max-n); }
 /* colour of an overlay rectangle (r[4] of fps_overlay_rects), sRGB 0..1 */
 void overlay_rgb(int code, float c[3]){
-  static const float t[6][3]={{0,0,0},{1.0f,0.92f,0.2f},{1,1,1},{0.35f,1.0f,0.45f},{0.6f,0.6f,0.6f},{0.45f,0.8f,1.0f}};
-  int i= code>=0 && code<6? code : 2; c[0]=t[i][0]; c[1]=t[i][1]; c[2]=t[i][2]; }
+  static const float t[8][3]={{0,0,0},{1.0f,0.92f,0.2f},{1,1,1},{0.35f,1.0f,0.45f},{0.6f,0.6f,0.6f},{0.45f,0.8f,1.0f},{1.0f,0.3f,0.25f},{0.22f,0.22f,0.22f}};   /* 6 red, 7 dark grey */
+  int i= code>=0 && code<8? code : 2; c[0]=t[i][0]; c[1]=t[i][1]; c[2]=t[i][2]; }
 /* lines of seven-segment text in the top-left corner (the skip prompt goes below them) */
-int overlay_lines(void){ extern int speedrun_overlay_lines(void); return (g_opt_show_fps? 1 : 0)+speedrun_overlay_lines(); }
+int overlay_lines(void){ extern int speedrun_overlay_lines(void), perf_box_lines(void);
+  return (g_opt_show_fps>=2? perf_box_lines() : g_opt_show_fps? 1 : 0)+speedrun_overlay_lines(); }
 int g_opt_audio_eos_sample_count=1;   /* always on (cinematic clock ~2x and cut music without it); SWR_AUDIO_OLD_EOS=1 = off, tests only */
 char g_opt_pad_map[128]="";   /* physical-position button remapping, empty = identity */
 char g_opt_kb_map[256]="";    /* keyboard keys per game button (backend_win32.c keymap), empty = default */
@@ -587,7 +593,8 @@ static void ini_apply(const char* k, const char* v){
     }
     else if(!strcmp(k,"antialiasing")){ extern int g_opt_aa; g_opt_aa=atoi(v)!=0; }
     else if(!strcmp(k,"sharpening")){ extern int g_opt_sharp; g_opt_sharp=atoi(v); if(g_opt_sharp<0) g_opt_sharp=0; if(g_opt_sharp>100) g_opt_sharp=100; }   /* gpu_gl.c present pass, snxvk hdr.c */   /* FXAA: gpu_gl.c present pass, snxvk hdr.c */
-    else if(!strcmp(k,"show_fps")) g_opt_show_fps=atoi(v)!=0;   /* FPS counter, live */
+    else if(!strcmp(k,"show_fps")){ int m=atoi(v); g_opt_show_fps= m>=0 && m<=3? m : 0; }   /* FPS counter / performance overlay, live */
+    else if(!strcmp(k,"input_display")){ extern int g_opt_input_display; int d=atoi(v); g_opt_input_display= d>=0 && d<=2? d : 0; }   /* perf_overlay.c, live */
     else if(!strcmp(k,"speedrun_timer")){ extern int g_opt_sr; g_opt_sr=atoi(v); if(g_opt_sr<0||g_opt_sr>3) g_opt_sr=0; }   /* speedrun.c, live */
     else if(!strcmp(k,"speedrun_start")){ extern int g_opt_sr_start; g_opt_sr_start=atoi(v)!=0; }
     else if(!strcmp(k,"speedrun_splits")){ extern int g_opt_sr_splits; g_opt_sr_splits=atoi(v); if(g_opt_sr_splits<0||g_opt_sr_splits>3) g_opt_sr_splits=1; }
@@ -666,7 +673,8 @@ static const IniOpt INI_GRAPHICS[]={
   {"hud","1","0 = no HUD (energy, ammo, minimap) while playing; menus, the map and dialogs still show"},
   {"photo_mode","0","1 = photo_key / photo_button start photo mode: the game holds still, the camera moves freely, no HUD;\n;   A = screenshot (screenshots folder), Y = HUD, X = camera back, B = leave. The in-game menu's START button always works.\n;   D-pad up / down = field of view, D-pad left / right = screenshot size"},
   {"photo_scale","1","photo mode screenshots at 1, 2 or 4 times the render resolution (D-pad left / right in photo mode)"},
-  {"show_fps","0","1 = FPS counter in the top-left corner (frames that reach the screen)"},
+  {"show_fps","0","Top-left corner, counted from the frames that reach the screen: 0 = off, 1 = FPS counter,\n;   2 = simple box (FPS, frame time, 1% low), 3 = full box (also average / max / min of the last 5 s,\n;   frame-rate and frame-time graphs, how busy the game's main thread and the render thread are)"},
+  {"input_display","0","On-screen controller showing the buttons and sticks the game sees: 0 = off, 1 = bottom left, 2 = bottom right"},
   {"speedrun_timer","0","Speedrun timer in the top-left corner: 0 = off, 1 = real time, 2 = time without loads, 3 = both.\n;   It starts with a new game (speedrun_start) and stops at Raven Beak X's defeat; splits go to LiveSplit (livesplit)"},
   {"speedrun_start","0","0 = the timer starts when a new game starts, 1 = when any save is loaded (practice)"},
   {"speedrun_splits","1","Automatic splits: 0 = bosses, 1 = bosses and upgrades, 2 = also each area, 3 = also each room"},

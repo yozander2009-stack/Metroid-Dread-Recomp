@@ -6,6 +6,11 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 Requests from [#129]. Installs rebuild their game code once.
 
+- **Performance overlay**: Gameplay > FPS counter is now Off / FPS only / Simple / Full. Simple is a box in the
+  top-left corner with the frame rate, frame time and 1% low; Full adds the average, highest and lowest frame rate of
+  the last 5 seconds, frame-rate and frame-time graphs, and how busy the game's main thread and the render thread are.
+- **Input display** (Gameplay > Input display, off by default): a small on-screen controller in the bottom left or right
+  corner that shows the buttons and sticks the game sees, for streams and runs.
 - **Freeze game**: the Pause key stops the game where it is, sound included, with no pause menu; press it again to go
   on. Another key: Play screen, Controls > Keyboard. A controller button can do it too (Controls > Freeze game button:
   Home, - and + together, or L3 + R3), and the in-game menu has FREEZE under Gameplay.

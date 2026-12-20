@@ -149,8 +149,19 @@ int speedrun_times(u64* real, u64* game){
    snxvk hdr.c). Colour codes in r[4]: 0 back, 1 yellow (FPS), 2 white (real time), 3 green (finished), 4 grey (not
    started), 5 light blue (without loads). y0: where the first line goes (below the FPS counter when it shows) */
 int speedrun_overlay_lines(void){ return g_opt_sr==3? 2 : g_opt_sr? 1 : 0; }
-static int seg_line(const char* s, int x0, int y0, float k, int col, int (*r)[5], int max){
+/* seven-segment glyph of a character: digits, '-' and the capitals the overlays use (perf_overlay.c); 0 = blank */
+static u8 seg_glyph(char c){
   static const u8 digit[10]={0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F};
+  if(c>='0' && c<='9') return digit[c-'0'];
+  switch(c){ case '-': return 0x40; case 'A': return 0x77; case 'C': return 0x39; case 'E': return 0x79; case 'F': return 0x71;
+    case 'G': return 0x3D; case 'H': return 0x76; case 'L': return 0x38; case 'P': return 0x73; case 'S': return 0x6D; case 'U': return 0x3E; }
+  return 0; }
+/* width of a line of text without its background box */
+int overlay_seg_width(const char* s, float k){
+  int dw=(int)(14*k+0.5f), t=(int)(3*k+0.5f), gap=(int)(6*k+0.5f); if(t<2) t=2;
+  int total=0; for(const char* p=s;*p;p++) total+= (*p==':' || *p=='.')? t+gap : dw+gap;
+  return total-gap; }
+int overlay_seg_line(const char* s, int x0, int y0, float k, int col, int (*r)[5], int max){
   int dh=(int)(26*k+0.5f), dw=(int)(14*k+0.5f), t=(int)(3*k+0.5f), gap=(int)(6*k+0.5f), pad=(int)(8*k+0.5f);
   if(t<2) t=2;
   int total=0; for(const char* p=s;*p;p++) total+= (*p==':' || *p=='.')? t+gap : dw+gap;
@@ -162,7 +173,7 @@ static int seg_line(const char* s, int x0, int y0, float k, int col, int (*r)[5]
       if(*p==':' && n<max){ r[n][0]=x; r[n][1]=y0+dh/4; r[n][2]=t; r[n][3]=t; r[n][4]=col; n++; }
       if(n<max){ r[n][0]=x; r[n][1]= *p==':'? y0+dh*3/4-t : y0+dh-t; r[n][2]=t; r[n][3]=t; r[n][4]=col; n++; }
       x+=t+gap; continue; }
-    u8 g= *p>='0' && *p<='9'? digit[*p-'0'] : *p=='-'? 0x40 : 0;
+    u8 g=seg_glyph(*p);
     const int seg[7][4]={{x,y0,dw,t},{x+dw-t,y0,t,half+t/2},{x+dw-t,y0+half-t/2,t,dh-half+t/2},{x,y0+dh-t,dw,t},{x,y0+half-t/2,t,dh-half+t/2},{x,y0,t,half+t/2},{x,y0+half-t/2,dw,t}};
     for(int q=0;q<7 && n<max;q++) if(g>>q&1){ r[n][0]=seg[q][0]; r[n][1]=seg[q][1]; r[n][2]=seg[q][2]; r[n][3]=seg[q][3]; r[n][4]=col; n++; }
     x+=dw+gap; }
@@ -174,11 +185,11 @@ int speedrun_overlay_rects(int W, int H, int below_fps, int (*r)[5], int max){
   (void)W; if(!g_opt_sr || max<=0) return 0;
   float k=(float)H/1080.f; if(k<0.5f) k=0.5f;
   int x0=(int)(16*k+0.5f), y=(int)(16*k+0.5f), step=(int)(52*k+0.5f);
-  if(below_fps) y+=step;
+  y+=step*below_fps;   /* lines above: the FPS counter or the performance overlay */
   u64 rt, gt; int st=speedrun_times(&rt,&gt);
   int n=0; char s[32];
-  if(g_opt_sr&1){ short_time(s,sizeof s,rt); n+=seg_line(s,x0,y,k,st==2? 3 : st? 2 : 4,r+n,max-n); y+=step; }
-  if(g_opt_sr&2){ short_time(s,sizeof s,gt); n+=seg_line(s,x0,y,k,st==2? 3 : st? 5 : 4,r+n,max-n); }
+  if(g_opt_sr&1){ short_time(s,sizeof s,rt); n+=overlay_seg_line(s,x0,y,k,st==2? 3 : st? 2 : 4,r+n,max-n); y+=step; }
+  if(g_opt_sr&2){ short_time(s,sizeof s,gt); n+=overlay_seg_line(s,x0,y,k,st==2? 3 : st? 5 : 4,r+n,max-n); }
   return n; }
 
 /* ------------------------------------------------------------------ game events

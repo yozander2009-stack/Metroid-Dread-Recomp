@@ -453,618 +453,646 @@ msgid "FPS counter"
 msgstr "FPS 计数器"
 
 #: ui.cpp:971
-msgid "Shows the frames per second that reach the screen, in the top-left corner."
-msgstr "在左上角显示实际送到屏幕的每秒帧数。"
+msgid "FPS only"
+msgstr "仅 FPS"
+
+#: ui.cpp:971
+msgid "Simple"
+msgstr "简洁"
+
+#: ui.cpp:971
+msgid "Full"
+msgstr "完整"
 
 #: ui.cpp:972
+msgid "Top-left corner, counted from the frames that reach the screen. FPS only: the frames per second. Simple: a box with the frame rate, the frame time and the 1 percent low. Full: also the average, highest and lowest frame rate of the last 5 seconds, graphs of the frame rate and the frame time (green on time, yellow late, red more than twice the time), and how busy the game's main thread and the render thread are, in percent of one CPU core."
+msgstr "显示在左上角，按到达屏幕的帧计数。仅 FPS：每秒帧数。简洁：一个框，显示帧率、帧时间和最低百分之一。完整：另外显示最近 5 秒的平均、最高和最低帧率，帧率与帧时间图（绿色准时，黄色延迟，红色超过两倍），以及游戏主线程和渲染线程的繁忙程度（以一个 CPU 核心的百分比表示）。"
+
+#: ui.cpp:976
 msgid "Photo mode shortcut"
 msgstr "拍照模式快捷键"
 
-#: ui.cpp:973
+#: ui.cpp:977
 msgid "F9 (or the photo mode button, Controls) holds the game still, frees the camera and hides the HUD. A takes a screenshot (screenshots folder), Y shows the HUD, X puts the camera back, B leaves. D-pad up / down changes the field of view, left / right the screenshot size. The in-game menu's START button works without it."
 msgstr ""
 
-#: ui.cpp:976
+#: ui.cpp:980
 msgid "Photo mode screenshot size"
 msgstr ""
 
-#: ui.cpp:976
+#: ui.cpp:980
 msgid "1x (the render resolution)"
 msgstr ""
 
-#: ui.cpp:977
+#: ui.cpp:981
 msgid "Photo mode saves screenshots this many times larger than the render resolution: the game is drawn again at that size for the shot. Your graphics card may hold less; the \"Saved\" message says the real size. Also D-pad left / right in photo mode."
 msgstr ""
 
-#: ui.cpp:979
+#: ui.cpp:983
 msgid "HUD"
 msgstr "HUD"
 
-#: ui.cpp:979
+#: ui.cpp:983
 msgid "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show."
 msgstr "关闭时游玩中隐藏能量、弹药和小地图。菜单、地图和对话仍会显示。"
 
-#: ui.cpp:980
+#: ui.cpp:984
 msgid "Speedrun timer"
 msgstr "速通计时器"
 
-#: ui.cpp:980
+#: ui.cpp:984
 msgid "Real time"
 msgstr "真实时间"
 
-#: ui.cpp:980
+#: ui.cpp:984
 msgid "Without loads"
 msgstr "不含读取"
 
-#: ui.cpp:980
+#: ui.cpp:984
 msgid "Both"
 msgstr "两者"
 
-#: ui.cpp:981
+#: ui.cpp:985
 msgid "A run timer in the top-left corner. Without loads stops while the game loads: loading screens, elevators and black screens longer than 0.1 s. It starts with a new game and stops at Raven Beak X's defeat."
 msgstr "左上角的速通计时器。“不含读取”在游戏读取时暂停：读取画面、电梯以及超过 0.1 秒的黑屏。从新游戏开始，在击败渡鸦X时停止。"
 
-#: ui.cpp:983
+#: ui.cpp:987
 msgid "Timer starts"
 msgstr "计时器开始"
 
-#: ui.cpp:983
+#: ui.cpp:987
 msgid "New game"
 msgstr "新游戏"
 
-#: ui.cpp:983
+#: ui.cpp:987
 msgid "Any save loaded (practice)"
 msgstr "读取存档时（练习）"
 
-#: ui.cpp:984
+#: ui.cpp:988
 msgid "Any save loaded: the timer starts again each time a save or a checkpoint is loaded, also after a death, and at each Boss Rush fight."
 msgstr "读取存档时：每次读取存档或检查点时计时器重新开始，死亡后以及每场头目连战战斗也是如此。"
 
-#: ui.cpp:985
+#: ui.cpp:989
 msgid "Automatic splits"
 msgstr "自动分段"
 
-#: ui.cpp:985
+#: ui.cpp:989
 msgid "Bosses"
 msgstr "头目"
 
-#: ui.cpp:985
+#: ui.cpp:989
 msgid "Bosses and items"
 msgstr "头目和道具"
 
-#: ui.cpp:985
+#: ui.cpp:989
 msgid "Bosses, items and areas"
 msgstr "头目、道具和区域"
 
-#: ui.cpp:985
+#: ui.cpp:989
 msgid "Every room"
 msgstr "每个房间"
 
-#: ui.cpp:986
+#: ui.cpp:990
 msgid "Bosses include mini-bosses and E.M.M.I.s. Every room adds a split at each room change, on top of the others."
 msgstr "头目包括小头目和 E.M.M.I.。“每个房间”会在其他分段之外，于每次切换房间时分段。"
 
-#: ui.cpp:987
+#: ui.cpp:991
+msgid "Input display"
+msgstr "输入显示"
+
+#: ui.cpp:991
+msgid "Bottom left"
+msgstr "左下"
+
+#: ui.cpp:991
+msgid "Bottom right"
+msgstr "右下"
+
+#: ui.cpp:992
+msgid "A small controller on screen that lights up the buttons and shows the sticks as the game sees them, for streams and runs."
+msgstr "屏幕上的小手柄会点亮按键并按游戏所见显示摇杆，适合直播和速通。"
+
+#: ui.cpp:993
 msgid "Send splits to LiveSplit"
 msgstr "将分段发送到 LiveSplit"
 
-#: ui.cpp:988
+#: ui.cpp:994
 msgid "Sends the start, each split and the time without loads to LiveSplit. In LiveSplit: right-click, Control, Start TCP Server (port 16834)."
 msgstr "将开始、每个分段和不含读取的时间发送到 LiveSplit。在 LiveSplit 中：右键单击，Control，Start TCP Server（端口 16834）。"
 
-#: ui.cpp:989
+#: ui.cpp:995
 msgid "Show the game in Discord"
 msgstr "在 Discord 中显示游戏"
 
-#: ui.cpp:990
+#: ui.cpp:996
 msgid "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off."
 msgstr "你的 Discord 状态会显示当前区域、正在对战的 Boss 和游玩时间。需要在这台电脑上运行 Discord 应用。关闭时不会发送任何内容。"
 
-#: ui.cpp:991
+#: ui.cpp:997
 msgid "Elevators and loading screens at the frame-rate limit"
 msgstr "电梯和读取画面以帧率上限显示"
 
-#: ui.cpp:991
+#: ui.cpp:997
 msgid "The game draws them at 30."
 msgstr "游戏原本以 30 FPS 绘制它们。"
 
-#: ui.cpp:993
+#: ui.cpp:999
 msgid "Skip any cutscene"
 msgstr "跳过任何过场动画"
 
-#: ui.cpp:993
+#: ui.cpp:999
 msgid "Hold -"
 msgstr "按住 -"
 
-#: ui.cpp:993
+#: ui.cpp:999
 msgid "By themselves"
 msgstr "自动跳过"
 
-#: ui.cpp:994
+#: ui.cpp:1000
 msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the story pages of a new game, or a conversation with ADAM at a Navigation Station (what it gives you is kept). The game's own + then - works too. A prompt shows in the top-left corner while you can. By themselves: all of these skip without a button."
 msgstr "按住 -：按住 - 即可跳过过场动画（即使是第一次观看）、新游戏开头的剧情页面，或在导航站与 ADAM 的对话（对话给予的内容会保留）。游戏自带的先按 + 再按 - 也可以使用。可以跳过时，左上角会显示提示。自动跳过：以上全部无需按键即可跳过。"
 
-#: ui.cpp:998
+#: ui.cpp:1004
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "过场动画以帧率上限播放（theboy181）"
 
-#: ui.cpp:998
+#: ui.cpp:1004
 msgid "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS."
 msgstr "移植自 theboy181 的 60fps 补丁：过场动画每一帧都显示新画面。关闭后：使用游戏原本的 30 FPS。"
 
-#: ui.cpp:999
+#: ui.cpp:1005
 msgid "Fast loading"
 msgstr "快速读取"
 
-#: ui.cpp:999
+#: ui.cpp:1005
 msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
 msgstr "缩短游戏读取时固定的 60 毫秒停顿（第一次读取约快 1 秒）。"
 
-#: ui.cpp:1000
+#: ui.cpp:1006
 msgid "Fast-forward toggle (Tab or L3+R3)"
 msgstr "快进开关（Tab 或 L3+R3）"
 
-#: ui.cpp:1000
+#: ui.cpp:1006
 msgid "For elevator and train rides. Don't leave it on during play."
 msgstr "用于乘坐电梯和列车。游玩时不要一直开着。"
 
-#: ui.cpp:1001
+#: ui.cpp:1007
 msgid "Fast-forward speed"
 msgstr "快进速度"
 
-#: ui.cpp:1002
+#: ui.cpp:1008
 msgid "Fast-forward only while held"
 msgstr "仅在按住时快进"
 
-#: ui.cpp:1003
+#: ui.cpp:1009
 msgid "On: fast forward runs while Tab (or L3+R3) is held and stops when you let go. Off: each press switches it on or off."
 msgstr "开启：按住 Tab（或 L3+R3）时快进，松开即停止。关闭：每按一次切换开关。"
 
-#: ui.cpp:1004
+#: ui.cpp:1010
 msgid "Game speed (slow motion)"
 msgstr "游戏速度（慢动作）"
 
-#: ui.cpp:1005
+#: ui.cpp:1011
 msgid "100% (normal)"
 msgstr "100%（正常）"
 
-#: ui.cpp:1006
+#: ui.cpp:1012
 msgid "The whole game runs slower, for hard fights and jumps. The sound keeps its pitch."
 msgstr "整个游戏放慢运行，便于应对困难的战斗和跳跃。声音的音调保持不变。"
 
-#: ui.cpp:1008
+#: ui.cpp:1014
 msgid "Damage taken"
 msgstr "受到的伤害"
 
-#: ui.cpp:1008
+#: ui.cpp:1014
 msgid "Half"
 msgstr "一半"
 
-#: ui.cpp:1008 ui.cpp:1076
+#: ui.cpp:1014 ui.cpp:1082
 msgid "Normal"
 msgstr "普通"
 
-#: ui.cpp:1008
+#: ui.cpp:1014
 msgid "Double"
 msgstr "两倍"
 
-#: ui.cpp:1008
+#: ui.cpp:1014
 msgid "Quadruple"
 msgstr "四倍"
 
-#: ui.cpp:1009
+#: ui.cpp:1015
 msgid "How much energy Samus loses when she is hit."
 msgstr "萨姆斯被击中时损失的能量。"
 
-#: ui.cpp:1011
+#: ui.cpp:1017
 msgid "Master volume"
 msgstr "主音量"
 
-#: ui.cpp:1012
+#: ui.cpp:1018
 msgid "Music"
 msgstr "音乐"
 
-#: ui.cpp:1012
+#: ui.cpp:1018
 msgid "Area, boss and title music and cutscene scores. Off: no music; sound effects, ambience and voices keep their level."
 msgstr "区域、头目和标题音乐以及过场配乐。关闭：没有音乐；音效、环境音和语音音量不变。"
 
-#: ui.cpp:1013
+#: ui.cpp:1019
 msgid "Fanfares"
 msgstr "获得音效"
 
-#: ui.cpp:1013
+#: ui.cpp:1019
 msgid "The short jingles when you find an item or an upgrade."
 msgstr "获得道具或强化时的短乐曲。"
 
-#: ui.cpp:1014
+#: ui.cpp:1020
 msgid "Ambience"
 msgstr "环境音"
 
-#: ui.cpp:1014
+#: ui.cpp:1020
 msgid "Room sounds: wind, machines, water, creatures in the background."
 msgstr "房间里的声音：风声、机械、水流、背景中的生物。"
 
-#: ui.cpp:1015
+#: ui.cpp:1021
 msgid "Effects and voices"
 msgstr "音效和语音"
 
-#: ui.cpp:1015
+#: ui.cpp:1021
 msgid "Everything else: Samus, weapons, enemies, voices and menu sounds."
 msgstr "其余所有声音：萨姆斯、武器、敌人、语音和菜单音效。"
 
-#: ui.cpp:1016
+#: ui.cpp:1022
 msgid "Mix all six surround channels into stereo"
 msgstr "将六个环绕声道混合为立体声"
 
-#: ui.cpp:1018
+#: ui.cpp:1024
 msgid "Mouse free aim"
 msgstr "鼠标自由瞄准"
 
-#: ui.cpp:1019
+#: ui.cpp:1025
 msgid "Hold the right mouse button and move the mouse to aim in any direction. Left click shoots, middle click arms missiles."
 msgstr "按住鼠标右键并移动鼠标即可向任意方向瞄准。左键射击，中键准备导弹。"
 
-#: ui.cpp:1020
+#: ui.cpp:1026
 msgid "Aim button toggles (touchpads)"
 msgstr "瞄准键切换模式（触控板）"
 
-#: ui.cpp:1021
+#: ui.cpp:1027
 msgid "A right click turns free aim on, the next one off, so a touchpad aims with one finger and taps to shoot."
 msgstr "右键单击一次开启自由瞄准，再单击一次关闭，这样用触控板时一根手指即可瞄准，轻点即可射击。"
 
-#: ui.cpp:1022
+#: ui.cpp:1028
 msgid "Mouse aim sensitivity"
 msgstr "鼠标瞄准灵敏度"
 
-#: ui.cpp:1022
+#: ui.cpp:1028
 msgid "Percent: higher turns the aim with less mouse movement."
 msgstr "百分比：数值越高，移动更少的鼠标距离就能转动瞄准。"
 
-#: ui.cpp:1023
+#: ui.cpp:1029
 msgid "Gyro aim"
 msgstr "体感瞄准"
 
-#: ui.cpp:1024
+#: ui.cpp:1030
 msgid "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck."
 msgstr "按住自由瞄准（L），转动和倾斜手柄来瞄准，与鼠标相同：支持 DualSense、DualShock 4、Switch Pro、Joy-Con、Switch 2 手柄和 Steam Deck。"
 
-#: ui.cpp:1025
+#: ui.cpp:1031
 msgid "Gyro aim sensitivity"
 msgstr "体感瞄准灵敏度"
 
-#: ui.cpp:1025
+#: ui.cpp:1031
 msgid "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning)."
 msgstr "百分比：越高，转动越少即可瞄得越远（100 时转动 20 度达到最大）。"
 
-#: ui.cpp:1026
+#: ui.cpp:1032
 msgid "Invert gyro left and right"
 msgstr "反转体感左右"
 
-#: ui.cpp:1027
+#: ui.cpp:1033
 msgid "Invert gyro up and down"
 msgstr "反转体感上下"
 
-#: ui.cpp:1028 fe_store.cpp:37
+#: ui.cpp:1034 fe_store.cpp:37
 msgid "Button icons"
 msgstr "按键图标"
 
-#: ui.cpp:1029 ui.cpp:1042 ui.cpp:1072
+#: ui.cpp:1035 ui.cpp:1048 ui.cpp:1078
 msgid "Automatic"
 msgstr "自动"
 
-#: ui.cpp:1029
+#: ui.cpp:1035
 msgid "Switch (original)"
 msgstr "Switch（原版）"
 
-#: ui.cpp:1030
+#: ui.cpp:1036
 msgid "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals. In Chinese, Japanese, Korean, Russian and the Portuguese translation the packs don't reach the text, so the same icons are drawn as with Draw the button icons live."
 msgstr "自动：根据游戏启动时连接的手柄决定。Xbox 手柄和 Steam Deck 显示 Xbox 图标，DualShock 4 显示 PS4 图标，DualSense 显示 PS5 图标，Switch 手柄显示原版图标。在中文、日文、韩文、俄文和葡萄牙语翻译中，图标包无法作用于文字，因此会像“实时绘制按键图标”一样绘制同样的图标。"
 
-#: ui.cpp:1031
+#: ui.cpp:1037
 msgid "Draw the button icons live"
 msgstr "实时绘制按键图标"
 
-#: ui.cpp:1032
+#: ui.cpp:1038
 msgid "The runtime redraws the game's own button icons as you play, with no icon pack: Automatic follows the controller in use and switches when you change controllers, and every prompt shows the button that now does the action (Game buttons, Confirm / back in menus). Unknown controllers get Xbox icons."
 msgstr "游玩时由运行环境重新绘制游戏自己的按键图标，无需图标包：“自动”会跟随正在使用的手柄，并在你更换手柄时切换；每个提示都会显示当前执行该操作的按键（游戏按键、菜单中的确认 / 返回）。未知手柄显示 Xbox 图标。"
 
-#: ui.cpp:1033
+#: ui.cpp:1039
 msgid "Show keyboard keys in prompts"
 msgstr "在提示中显示键盘按键"
 
-#: ui.cpp:1034
+#: ui.cpp:1040
 msgid "While you play with the keyboard or mouse, the game's button prompts show the keys you set (Keyboard) instead of controller buttons. Pressing a controller button brings its icons back."
 msgstr "使用键盘或鼠标游玩时，游戏的按键提示会显示你设置的按键（键盘），而不是手柄按键。按下手柄按键后会恢复手柄图标。"
 
-#: ui.cpp:1035
+#: ui.cpp:1041
 msgid "Speakers"
 msgstr "扬声器"
 
-#: ui.cpp:1035
+#: ui.cpp:1041
 msgid "Stereo"
 msgstr "立体声"
 
-#: ui.cpp:1035
+#: ui.cpp:1041
 msgid "Mono"
 msgstr "单声道"
 
-#: ui.cpp:1035
+#: ui.cpp:1041
 msgid "5.1 surround"
 msgstr "5.1 环绕声"
 
-#: ui.cpp:1036
+#: ui.cpp:1042
 msgid "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down."
 msgstr "单声道：左右两侧都播放完整的混音，适合单耳或单个扬声器。5.1：游戏自带的环绕声混音（前置、中置、低音炮、后置）会输出到你的 5.1 扬声器或功放。在立体声扬声器上由 Windows 自动缩混。"
 
-#: ui.cpp:1037
+#: ui.cpp:1043
 msgid "Confirm / back in menus"
 msgstr "菜单中的确认 / 返回"
 
-#: ui.cpp:1037
+#: ui.cpp:1043
 msgid "As in the game"
 msgstr "与游戏相同"
 
-#: ui.cpp:1037
+#: ui.cpp:1043
 msgid "Swapped (A = bottom)"
 msgstr "交换（A = 下侧）"
 
-#: ui.cpp:1038
+#: ui.cpp:1044
 msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
 msgstr ""
 
-#: ui.cpp:1039
+#: ui.cpp:1045
 msgid "Remapped buttons in menus too"
 msgstr "菜单中也使用重新映射的按键"
 
-#: ui.cpp:1040
+#: ui.cpp:1046
 msgid "Off: in the game's menus (pause, map, dialogs, title) the right and bottom buttons stay Confirm and Back, whatever the gameplay buttons are set to (Confirm / back in menus decides which is which). On: menus use your remapped buttons too."
 msgstr "关闭：在游戏菜单中（暂停、地图、对话框、标题画面）右侧和下侧键始终是确认和返回，无论游戏操作按键如何设置（由“菜单中的确认 / 返回”决定哪个是哪个）。开启：菜单也使用你重新映射的按键。"
 
-#: ui.cpp:1042
+#: ui.cpp:1048
 msgid "Controller support"
 msgstr "手柄支持"
 
-#: ui.cpp:1043
+#: ui.cpp:1049
 msgid "Automatic: SDL3 (Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL3.dll is next to the game, else XInput."
 msgstr "自动：游戏旁边有 SDL3.dll 时使用 SDL3（Switch 2、Switch Pro、Joy-Con、DualShock 4、DualSense、8BitDo、Xbox），否则使用 XInput。"
 
-#: ui.cpp:1044
+#: ui.cpp:1050
 msgid "Player 1 controller"
 msgstr "玩家 1 手柄"
 
-#: ui.cpp:1044
+#: ui.cpp:1050
 msgid "0 = any connected controller."
 msgstr "0 = 任意已连接的手柄。"
 
-#: ui.cpp:1045
+#: ui.cpp:1051
 msgid "Stick dead zone"
 msgstr "摇杆死区"
 
-#: ui.cpp:1046
+#: ui.cpp:1052
 msgid "Stick sensitivity"
 msgstr "摇杆灵敏度"
 
-#: ui.cpp:1046
+#: ui.cpp:1052
 msgid "Percent. Above 100 the sticks reach full tilt sooner; below 100 they move more finely."
 msgstr "百分比。高于 100 时摇杆更快达到最大幅度；低于 100 时操控更细腻。"
 
-#: ui.cpp:1047
+#: ui.cpp:1053
 msgid "Right stick dead zone"
 msgstr "右摇杆死区"
 
-#: ui.cpp:1047
+#: ui.cpp:1053
 msgid "Same as left stick: Stick dead zone sets both sticks. Any other value: the right stick's own, and Stick dead zone sets the left stick only."
 msgstr "与左摇杆相同：“摇杆死区”同时设置两个摇杆。其他数值：右摇杆使用自己的数值，“摇杆死区”只设置左摇杆。"
 
-#: ui.cpp:1048 ui.cpp:1050
+#: ui.cpp:1054 ui.cpp:1056
 msgid "Same as left stick"
 msgstr "与左摇杆相同"
 
-#: ui.cpp:1049
+#: ui.cpp:1055
 msgid "Right stick sensitivity"
 msgstr "右摇杆灵敏度"
 
-#: ui.cpp:1049
+#: ui.cpp:1055
 msgid "Same as left stick: Stick sensitivity sets both sticks. Any other value: the right stick's own, and Stick sensitivity sets the left stick only."
 msgstr "与左摇杆相同：“摇杆灵敏度”同时设置两个摇杆。其他数值：右摇杆使用自己的数值，“摇杆灵敏度”只设置左摇杆。"
 
-#: ui.cpp:1051
+#: ui.cpp:1057
 msgid "Ignore stick snap-back"
 msgstr "忽略摇杆回弹"
 
-#: ui.cpp:1051
+#: ui.cpp:1057
 msgid "When you let go of the left stick it can spring past the centre for a moment, which turns Samus around. On: that bounce is ignored for 60 ms after a release."
 msgstr "松开左摇杆时，摇杆可能会瞬间弹过中心，导致萨姆斯转身。开启：松开后 60 毫秒内忽略这种回弹。"
 
-#: ui.cpp:1052
+#: ui.cpp:1058
 msgid "Move with the D-pad"
 msgstr "用十字键移动"
 
-#: ui.cpp:1052
+#: ui.cpp:1058
 msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
 msgstr "开启：十字键也能移动萨姆斯（精确的 8 方向移动；左摇杆仍然可用），十字键原本的功能改由右摇杆执行。"
 
-#: ui.cpp:1054 ui.cpp:1081 ui.cpp:1083
+#: ui.cpp:1060 ui.cpp:1087 ui.cpp:1089
 msgid "None"
 msgstr "无"
 
-#: ui.cpp:1056
+#: ui.cpp:1062
 msgid "A back button (Switch 2 GR / GL, Xbox Elite and DualSense Edge paddles, Steam Deck R4 / L4 / R5 / L5) presses the button chosen here. None: it does nothing."
 msgstr "背键（Switch 2 的 GR / GL、Xbox Elite 和 DualSense Edge 的拨片、Steam Deck 的 R4 / L4 / R5 / L5）会按下这里选择的按键。无：不起作用。"
 
-#: ui.cpp:1057 fe.cpp:1147
+#: ui.cpp:1063 fe.cpp:1147
 msgid "Right back button"
 msgstr "右背键"
 
-#: ui.cpp:1058 fe.cpp:1147
+#: ui.cpp:1064 fe.cpp:1147
 msgid "Left back button"
 msgstr "左背键"
 
-#: ui.cpp:1059 fe.cpp:1147
+#: ui.cpp:1065 fe.cpp:1147
 msgid "Second right back button"
 msgstr "第二个右背键"
 
-#: ui.cpp:1060 fe.cpp:1147
+#: ui.cpp:1066 fe.cpp:1147
 msgid "Second left back button"
 msgstr "第二个左背键"
 
-#: ui.cpp:1062
+#: ui.cpp:1068
 msgid "Rumble strength"
 msgstr "振动强度"
 
-#: ui.cpp:1062
+#: ui.cpp:1068
 msgid "0 = off. Up to 200% boosts soft effects."
 msgstr "0 = 关闭。最高 200% 可增强轻微的振动效果。"
 
-#: ui.cpp:1063
+#: ui.cpp:1069
 msgid "HD rumble"
 msgstr "HD 振动"
 
-#: ui.cpp:1063
+#: ui.cpp:1069
 msgid "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch."
 msgstr "Switch Pro 手柄、Joy-Con 和 DualSense 会像在 Switch 上一样，分左右播放游戏自己的振动。"
 
-#: ui.cpp:1064
+#: ui.cpp:1070
 msgid "Auto-repeat speed"
 msgstr "连发速度"
 
-#: ui.cpp:1064
+#: ui.cpp:1070
 msgid "Presses per second while an auto-repeat button is held."
 msgstr "按住连发按键时每秒按下的次数。"
 
-#: ui.cpp:1065
+#: ui.cpp:1071
 msgid "Steam Deck trackpad rumble"
 msgstr "Steam Deck 触控板振动"
 
-#: ui.cpp:1065
+#: ui.cpp:1071
 msgid "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble."
 msgstr "在 Steam Deck 上，除了握把的普通振动外，触控板也会播放游戏的振动频率。"
 
-#: ui.cpp:1067
+#: ui.cpp:1073
 msgid "Wait for new shaders"
 msgstr "等待新着色器"
 
-#: ui.cpp:1067
+#: ui.cpp:1073
 msgid "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in."
 msgstr "开启：不会缺少物体，某个效果第一次出现时会短暂卡顿。关闭：不会卡顿，但物体可能会突然出现。"
 
-#: ui.cpp:1068
+#: ui.cpp:1074
 msgid "Build all shaders before playing"
 msgstr "游玩前编译所有着色器"
 
-#: ui.cpp:1069
+#: ui.cpp:1075
 msgid "OpenGL: the first start after an update or driver change takes up to about 30 s. Native Vulkan: the game's shaders are prepared in the background while the title screen plays, so the first session stutters much less."
 msgstr "OpenGL：更新或更换驱动后第一次启动最多需要约 30 秒。原生 Vulkan：在标题画面播放时于后台准备游戏的着色器，第一次游玩的卡顿会少得多。"
 
-#: ui.cpp:1070
+#: ui.cpp:1076
 msgid "Compile shaders at low priority"
 msgstr "以低优先级编译着色器"
 
-#: ui.cpp:1071
+#: ui.cpp:1077
 msgid "Sleep instead of spinning while waiting for the driver"
 msgstr "等待驱动时休眠而不是空转"
 
-#: ui.cpp:1071
+#: ui.cpp:1077
 msgid "Frees CPU time on 2-4 core PCs."
 msgstr "在 2-4 核的电脑上可以释放 CPU 时间。"
 
-#: ui.cpp:1072
+#: ui.cpp:1078
 msgid "Texture unpacking threads"
 msgstr "纹理解包线程"
 
-#: ui.cpp:1073
+#: ui.cpp:1079
 msgid "Memory the game sees"
 msgstr "游戏可用的内存"
 
-#: ui.cpp:1073
+#: ui.cpp:1079
 msgid "Larger values only help heavily modded games."
 msgstr "更大的数值只对大量使用模组的游戏有帮助。"
 
-#: ui.cpp:1074
+#: ui.cpp:1080
 msgid "Smooth F7 recordings"
 msgstr "平滑的 F7 录像"
 
-#: ui.cpp:1074
+#: ui.cpp:1080
 msgid "Slow motion while recording if the PC can't keep up; the video plays at normal speed."
 msgstr "电脑跟不上时录像期间会放慢游戏，录出的视频以正常速度播放。"
 
-#: ui.cpp:1075
+#: ui.cpp:1081
 msgid "Recording FPS"
 msgstr "录像 FPS"
 
-#: ui.cpp:1076
+#: ui.cpp:1082
 msgid "Log detail"
 msgstr "日志详细程度"
 
-#: ui.cpp:1076
+#: ui.cpp:1082
 msgid "Everything (slow)"
 msgstr "全部（较慢）"
 
-#: ui.cpp:1077
+#: ui.cpp:1083
 msgid "Automatic diagnostic dumps"
 msgstr "自动诊断转储"
 
-#: ui.cpp:1078
+#: ui.cpp:1084
 msgid "CPU profiler (profile.txt every 10 s)"
 msgstr "CPU 性能分析（每 10 秒写入 profile.txt）"
 
-#: ui.cpp:1079
+#: ui.cpp:1085
 msgid "In-game menu button"
 msgstr "游戏内菜单按键"
 
-#: ui.cpp:1079 ui.cpp:1081 ui.cpp:1083
+#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1089
 msgid "Home / Guide / PS"
 msgstr "Home / Guide / PS"
 
-#: ui.cpp:1079 ui.cpp:1081 ui.cpp:1083
+#: ui.cpp:1085 ui.cpp:1087 ui.cpp:1089
 msgid "- and + together"
 msgstr "同时按 - 和 +"
 
-#: ui.cpp:1079
+#: ui.cpp:1085
 msgid "L3 + R3 held 1 s"
 msgstr "按住 L3 + R3 1 秒"
 
-#: ui.cpp:1080
+#: ui.cpp:1086
 msgid "F1 on the keyboard always opens the menu."
 msgstr "键盘上的 F1 始终可以打开菜单。"
 
-#: ui.cpp:1081
+#: ui.cpp:1087
 msgid "Freeze game button"
 msgstr "冻结游戏按钮"
 
-#: ui.cpp:1081 ui.cpp:1083
+#: ui.cpp:1087 ui.cpp:1089
 msgid "L3 + R3 together"
 msgstr "同时按 L3 + R3"
 
-#: ui.cpp:1082
+#: ui.cpp:1088
 msgid "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins."
 msgstr "让游戏停在原处，不打开暂停菜单（声音也停止）；再按同一按钮继续。键盘：Pause（键盘和鼠标）。若与游戏内菜单按钮相同，则菜单优先。"
 
-#: ui.cpp:1083
+#: ui.cpp:1089
 msgid "Photo mode button"
 msgstr "拍照模式按钮"
 
-#: ui.cpp:1084
+#: ui.cpp:1090
 msgid "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win."
 msgstr "拍照模式快捷键（游戏）开启时，开始和退出拍照模式。键盘：F9（键盘和鼠标）。若与游戏内菜单或冻结按钮相同，以它们为准。"
 
-#: ui.cpp:1085
+#: ui.cpp:1091
 msgid "Start the game directly (skip the Play screen)"
 msgstr "直接启动游戏（跳过“开始游戏”界面）"
 
-#: ui.cpp:1085
+#: ui.cpp:1091
 msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
 msgstr "启动时按住 Shift，或在游戏内菜单中关闭此项（游戏 > 启动），即可再次看到“开始游戏”界面。"
 
-#: ui.cpp:1086
+#: ui.cpp:1092
 msgid "Start in the newest save"
 msgstr "从最新的存档开始"
 
-#: ui.cpp:1086
+#: ui.cpp:1092
 msgid "The game starts in the file you saved last, without the title or a menu."
 msgstr "游戏直接从你最后保存的文件开始，不经过标题画面和菜单。"
 
-#: ui.cpp:1094
+#: ui.cpp:1100
 msgid "fan translation"
 msgstr "粉丝翻译"
 

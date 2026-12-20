@@ -127,6 +127,7 @@ static void pad_trace(u64 btn, i32 lx, i32 ly, i32 rx, i32 ry){
   if(!on || (btn==pb && lx==p[0] && ly==p[1] && rx==p[2] && ry==p[3])) return;
   pb=btn; p[0]=lx; p[1]=ly; p[2]=rx; p[3]=ry;
   LOG("test pad: frame=%d buttons=%llx l=%d,%d r=%d,%d\n",g_frames,(unsigned long long)btn,lx,ly,rx,ry); }
+volatile u64 g_hid_shown_btn; volatile i32 g_hid_shown_st[4];   /* what the game sees, for the input display (perf_overlay.c) */
 void hid_update(void){
   if(!g_hid_shm) return;
   i32 lx=g_pad.lx, ly=g_pad.ly, rx=g_pad.rx, ry=g_pad.ry;   /* copies: g_pad is only rewritten by the next input poll */
@@ -142,6 +143,7 @@ void hid_update(void){
   if(lx<-16000) btn|=1ull<<16; if(ly>16000) btn|=1ull<<17; if(lx>16000) btn|=1ull<<18; if(ly<-16000) btn|=1ull<<19;
   if(rx<-16000) btn|=1ull<<20; if(ry>16000) btn|=1ull<<21; if(rx>16000) btn|=1ull<<22; if(ry<-16000) btn|=1ull<<23;
   pad_trace(btn,lx,ly,rx,ry);
+  g_hid_shown_btn=btn; g_hid_shown_st[0]=lx; g_hid_shown_st[1]=ly; g_hid_shown_st[2]=rx; g_hid_shown_st[3]=ry;
   memcpy(st+HO_HidNpadCommonState_sampling_number,&g_samp,8);
   memcpy(st+HO_HidNpadCommonState_buttons,&btn,8);
   i32 s4[4]={lx,ly,rx,ry}; memcpy(st+HO_HidNpadCommonState_analog_stick_l,s4,16);

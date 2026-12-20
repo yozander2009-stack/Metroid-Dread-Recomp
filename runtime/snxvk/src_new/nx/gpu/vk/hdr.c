@@ -66,7 +66,8 @@ int vk_hdr_display_ok(void) {
     return !known || on;
 }
 extern int swr_sharp(void);  /* gpu_gl.c: the setting, or light sharpening with TAA */
-extern int g_opt_show_fps;                               /* FPS counter (main.c fps_overlay_rects) */
+extern int g_opt_show_fps;                               /* FPS counter / performance overlay (main.c fps_overlay_rects) */
+extern int g_opt_input_display;                         /* SWR: input display (perf_overlay.c, same rectangles) */
 extern int fps_overlay_rects(int W, int H, int (*r)[5], int max);
 extern void overlay_rgb(int code, float c[3]); /* main.c: sRGB colour of an overlay rectangle */
 extern int overlay_lines(void);                /* main.c: seven-segment lines in the corner (FPS counter, speedrun timer) */
@@ -163,7 +164,7 @@ int vk_hdr_dump_usage(void); /* device.c: the swapchain can be copied from while
 int vk_hdr_dump_usage(void) { return dump_on(); }
 int vk_present_pass_wanted(void) {
     float p[4];
-    return g_vk_sc_hdr || dump_on() || g_opt_aa || swr_sharp() > 0 || g_opt_show_fps || g_opt_sr || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p) ||
+    return g_vk_sc_hdr || dump_on() || g_opt_aa || swr_sharp() > 0 || g_opt_show_fps || g_opt_input_display || g_opt_sr || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p) ||
            g_prep_on || g_prep_alpha > 0;
 }
 
@@ -834,37 +835,48 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     rec_CmdPushConstants(cb, g_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
     rec_CmdDraw(cb, 3, 1, 0, 0);
     { /* SWR: the FPS counter and the speedrun timer as cleared rectangles over the picture, in the swapchain's encoding */
-        int r[256][5];
-        int n = fps_overlay_rects((int)g_vk.sc_extent.width, (int)g_vk.sc_extent.height, r, 256);
-        for (int i = 0; i < n; i++) {
-            VkClearAttachment ca = {VK_IMAGE_ASPECT_COLOR_BIT, 0, {{{0, 0, 0, 1}}}};
-            if (r[i][4] == 1) {
-                float y[3] = {1.0f, 0.92f, 0.2f};
-                if (g_vk_sc_hdr) { /* the same yellow at paper white: scRGB 1.0 = 80 nits, HDR10 = PQ code values */
-                    float lin[3] = {1.0f, 0.83f, 0.033f};
-                    for (int k = 0; k < 3; k++) {
-                        float n = lin[k] * (float)g_hdr_paper;
-                        if (g_vk_sc_hdr == 1) y[k] = n / 80.0f;
-                        else { /* BT.709 and BT.2020 differ little for a counter's yellow */
-                            float l = powf(n / 10000.0f, 0.1593017578125f);
-                            y[k] = powf((0.8359375f + 18.8515625f * l) / (1.0f + 18.6875f * l), 78.84375f);
+        int r[1024][5];
+        int n = fps_overlay_rects((int)g_vk.sc_extent.width, (int)g_vk.sc_extent.height, r, 1024);
+        /* SWR: consecutive rectangles of one colour go out as one clear (a text line is one colour): the performance
+           overlay is several hundred rectangles */
+        static VkClearRect crs[1024];
+        VkClearAttachment ca = {VK_IMAGE_ASPECT_COLOR_BIT, 0, {{{0, 0, 0, 1}}}};
+        int ncr = 0, cur = -1;
+        for (int i = 0; i <= n; i++) {
+            if (i == n || r[i][4] != cur) {
+                if (ncr) rec_CmdClearAttachments(cb, 1, &ca, (u32)ncr, crs);
+                ncr = 0;
+                if (i == n) break;
+                cur = r[i][4];
+                ca.clearValue.color.float32[0] = ca.clearValue.color.float32[1] = ca.clearValue.color.float32[2] = 0.0f;
+                if (r[i][4] == 1) {
+                    float y[3] = {1.0f, 0.92f, 0.2f};
+                    if (g_vk_sc_hdr) { /* the same yellow at paper white: scRGB 1.0 = 80 nits, HDR10 = PQ code values */
+                        float lin[3] = {1.0f, 0.83f, 0.033f};
+                        for (int k = 0; k < 3; k++) {
+                            float n = lin[k] * (float)g_hdr_paper;
+                            if (g_vk_sc_hdr == 1) y[k] = n / 80.0f;
+                            else { /* BT.709 and BT.2020 differ little for a counter's yellow */
+                                float l = powf(n / 10000.0f, 0.1593017578125f);
+                                y[k] = powf((0.8359375f + 18.8515625f * l) / (1.0f + 18.6875f * l), 78.84375f);
+                            }
                         }
                     }
+                    else if (g_vk.sc_srgb) { y[1] = 0.83f; y[2] = 0.033f; }                  /* linear for an sRGB view */
+                    ca.clearValue.color.float32[0] = y[0]; ca.clearValue.color.float32[1] = y[1]; ca.clearValue.color.float32[2] = y[2];
+                } else if (r[i][4]) { /* SWR: speedrun timer colours (main.c overlay_rgb), encoded like the yellow above */
+                    float c[3], l[3];
+                    overlay_rgb(r[i][4], c);
+                    for (int q = 0; q < 3; q++) l[q] = c[q] <= 0.04045f ? c[q] / 12.92f : powf((c[q] + 0.055f) / 1.055f, 2.4f);
+                    if (g_vk_sc_hdr == 1) { for (int q = 0; q < 3; q++) c[q] = l[q] * 2.5f; }
+                    else if (g_vk_sc_hdr == 2) { /* BT.709 -> BT.2020 at 200 nits, PQ */
+                        float b[3] = {0.6274f * l[0] + 0.3293f * l[1] + 0.0433f * l[2], 0.0691f * l[0] + 0.9195f * l[1] + 0.0114f * l[2],
+                                      0.0164f * l[0] + 0.0880f * l[1] + 0.8956f * l[2]};
+                        for (int q = 0; q < 3; q++) { float y = powf(b[q] * 200.0f / 10000.0f, 0.1593017578125f);
+                            c[q] = powf((0.8359375f + 18.8515625f * y) / (1.0f + 18.6875f * y), 78.84375f); }
+                    } else if (g_vk.sc_srgb) { for (int q = 0; q < 3; q++) c[q] = l[q]; }
+                    ca.clearValue.color.float32[0] = c[0]; ca.clearValue.color.float32[1] = c[1]; ca.clearValue.color.float32[2] = c[2];
                 }
-                else if (g_vk.sc_srgb) { y[1] = 0.83f; y[2] = 0.033f; }                  /* linear for an sRGB view */
-                ca.clearValue.color.float32[0] = y[0]; ca.clearValue.color.float32[1] = y[1]; ca.clearValue.color.float32[2] = y[2];
-            } else if (r[i][4]) { /* SWR: speedrun timer colours (main.c overlay_rgb), encoded like the yellow above */
-                float c[3], l[3];
-                overlay_rgb(r[i][4], c);
-                for (int q = 0; q < 3; q++) l[q] = c[q] <= 0.04045f ? c[q] / 12.92f : powf((c[q] + 0.055f) / 1.055f, 2.4f);
-                if (g_vk_sc_hdr == 1) { for (int q = 0; q < 3; q++) c[q] = l[q] * 2.5f; }
-                else if (g_vk_sc_hdr == 2) { /* BT.709 -> BT.2020 at 200 nits, PQ */
-                    float b[3] = {0.6274f * l[0] + 0.3293f * l[1] + 0.0433f * l[2], 0.0691f * l[0] + 0.9195f * l[1] + 0.0114f * l[2],
-                                  0.0164f * l[0] + 0.0880f * l[1] + 0.8956f * l[2]};
-                    for (int q = 0; q < 3; q++) { float y = powf(b[q] * 200.0f / 10000.0f, 0.1593017578125f);
-                        c[q] = powf((0.8359375f + 18.8515625f * y) / (1.0f + 18.6875f * y), 78.84375f); }
-                } else if (g_vk.sc_srgb) { for (int q = 0; q < 3; q++) c[q] = l[q]; }
-                ca.clearValue.color.float32[0] = c[0]; ca.clearValue.color.float32[1] = c[1]; ca.clearValue.color.float32[2] = c[2];
             }
             int x0 = r[i][0] < 0 ? 0 : r[i][0], y0 = r[i][1] < 0 ? 0 : r[i][1];
             int x1 = r[i][0] + r[i][2], y1 = r[i][1] + r[i][3];
@@ -872,7 +884,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
             if (y1 > (int)g_vk.sc_extent.height) y1 = (int)g_vk.sc_extent.height;
             if (x1 <= x0 || y1 <= y0) continue;
             VkClearRect cr = {{{x0, y0}, {(u32)(x1 - x0), (u32)(y1 - y0)}}, 0, 1};
-            rec_CmdClearAttachments(cb, 1, &ca, 1, &cr);
+            crs[ncr++] = cr;
         }
     }
     rec_CmdEndRendering(cb);

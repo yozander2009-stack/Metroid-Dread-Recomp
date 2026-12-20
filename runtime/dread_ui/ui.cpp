@@ -968,7 +968,11 @@ static std::vector<Opt> build_options() {
       "Dread's engine uses real elapsed time, so the game keeps its speed at any cap your PC holds steadily. Slow-motion moments run at 60. "
       "30 and 40 save battery on handhelds; 40 looks even only on a screen running at 40 or 120 Hz.");
     B("forced_vsync", "Performance", "Gameplay", "Force VSync", LIVE_YES, "0", "Can lower FPS a lot on slow PCs.");
-    B("show_fps", "Graphics", "Gameplay", "FPS counter", LIVE_YES, "0", "Shows the frames per second that reach the screen, in the top-left corner.");
+    C("show_fps", "Graphics", "Gameplay", "FPS counter", LIVE_YES, "0", {{"0", "Off"}, {"1", "FPS only"}, {"2", "Simple"}, {"3", "Full"}},
+      "Top-left corner, counted from the frames that reach the screen. FPS only: the frames per second. Simple: a box with the frame rate, "
+      "the frame time and the 1 percent low. Full: also the average, highest and lowest frame rate of the last 5 seconds, graphs of the "
+      "frame rate and the frame time (green on time, yellow late, red more than twice the time), and how busy the game's main thread "
+      "and the render thread are, in percent of one CPU core.");
     B("photo_mode", "Graphics", "Gameplay", "Photo mode shortcut", LIVE_YES, "0",
       "F9 (or the photo mode button, Controls) holds the game still, frees the camera and hides the HUD. A takes a screenshot (screenshots folder), "
       "Y shows the HUD, X puts the camera back, B leaves. D-pad up / down changes the field of view, left / right the screenshot size. "
@@ -984,6 +988,8 @@ static std::vector<Opt> build_options() {
       "Any save loaded: the timer starts again each time a save or a checkpoint is loaded, also after a death, and at each Boss Rush fight.");
     C("speedrun_splits", "Graphics", "Gameplay", "Automatic splits", LIVE_YES, "1", {{"0", "Bosses"}, {"1", "Bosses and items"}, {"2", "Bosses, items and areas"}, {"3", "Every room"}},
       "Bosses include mini-bosses and E.M.M.I.s. Every room adds a split at each room change, on top of the others.");
+    C("input_display", "Graphics", "Gameplay", "Input display", LIVE_YES, "0", {{"0", "Off"}, {"1", "Bottom left"}, {"2", "Bottom right"}},
+      "A small controller on screen that lights up the buttons and shows the sticks as the game sees them, for streams and runs.");
     B("livesplit", "Graphics", "Gameplay", "Send splits to LiveSplit", LIVE_YES, "0",
       "Sends the start, each split and the time without loads to LiveSplit. In LiveSplit: right-click, Control, Start TCP Server (port 16834).");
     B("discord_presence", "Graphics", "Gameplay", "Show the game in Discord", LIVE_YES, "0",

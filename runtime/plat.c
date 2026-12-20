@@ -524,7 +524,8 @@ void plat_thread_cpu_report(FILE*f,u64 now,int prime){
   if(f && !prime && dt>0.5){ fprintf(f,"      threads CPU (%% of a core, user+system): ");
     for(int k=0;k<6 && top[k].tid;k++) fprintf(f,"%s %d: %.0f+%.0f  ",top[k].name,top[k].tid,100.0*top[k].u/hz/dt,100.0*top[k].s/hz/dt); fprintf(f,"\n"); }
   memcpy(last,cur,sizeof(TC)*(size_t)n); nlast=n; tlast=now; }
-void plat_diag_role(const char*s){ prctl(PR_SET_NAME,s,0,0,0); }
+void perf_overlay_role(const char*);   /* perf_overlay.c: the frame-time graph's thread loads */
+void plat_diag_role(const char*s){ prctl(PR_SET_NAME,s,0,0,0); perf_overlay_role(s); }
 void plat_diag_guest(KThread*t){ plat_diag_role(t->is_main? "guest-main" : "guest"); }
 #else
 void plat_thread_cpu_report(FILE*f,u64 now,int prime){(void)now;if(f&&!prime)fprintf(f,"      threads CPU: unavailable on this platform\n");}

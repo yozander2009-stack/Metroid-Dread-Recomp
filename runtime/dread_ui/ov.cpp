@@ -607,7 +607,7 @@ void tab_content(int t) {
 #endif
             opt_row("fast_loading"); opt_row("fast_forward"); if (val("fast_forward") == "1") { opt_row("fast_forward_speed"); opt_row("fast_forward_hold"); }
             opt_row("game_speed");
-            section("SPEEDRUN"); opt_row("speedrun_timer"); opt_row("livesplit");
+            section("SPEEDRUN"); opt_row("speedrun_timer"); opt_row("livesplit"); opt_row("input_display");
             if (val("speedrun_timer") != "0" || val("livesplit") == "1") { opt_row("speedrun_start"); opt_row("speedrun_splits"); }
             section("DISCORD"); opt_row("discord_presence");
             section("FREEZE");   // #129: the game stops where it is, no pause menu

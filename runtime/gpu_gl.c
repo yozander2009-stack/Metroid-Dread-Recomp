@@ -1398,13 +1398,47 @@ static void state_dirty(void){ g_state_ok=0; g_gs_ok=0; }
 void gpu_gl_state_dirty(void){ state_dirty(); }   /* the in-game menu drew with its own GL state (dread_ui/ov.cpp) */
 /* FPS counter (main.c fps_overlay_rects) onto the window's framebuffer, as scissored clears */
 void gpu_gl_fps_overlay(void){
-  extern int fps_overlay_rects(int,int,int(*)[5],int); int (*r)[5]; int buf[256][5]; r=buf; int w=1,h=1; backend_window_size(&w,&h);
-  int n=fps_overlay_rects(w,h,r,256); if(!n) return;
-  glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0); glEnable(GL_SCISSOR_TEST); glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
-  for(int i=0;i<n;i++){ glScissor(r[i][0],h-r[i][1]-r[i][3],r[i][2],r[i][3]);
-    { extern void overlay_rgb(int,float*); float c[3]; overlay_rgb(r[i][4],c); glClearColor(c[0],c[1],c[2],1.0f); }   /* FPS counter, speedrun timer */
-    glClear(GL_COLOR_BUFFER_BIT); }
-  glDisable(GL_SCISSOR_TEST); state_dirty(); }
+  extern int fps_overlay_rects(int,int,int(*)[5],int); int (*r)[5]; int buf[1024][5]; r=buf; int w=1,h=1; backend_window_size(&w,&h);
+  int n=fps_overlay_rects(w,h,r,1024); if(!n) return;
+  extern void overlay_rgb(int,float*);   /* FPS counter / performance overlay, speedrun timer, input display */
+  /* one instanced draw of all rectangles (the performance overlay is several hundred: one scissored clear each cost
+     late frames on the Deck's driver); GLES and a failed program keep the clears */
+  static GLuint ov_prog, ov_vao, ov_vbo; static int ov_state;
+  if(!ov_state && !g_gles){
+    static const char* vs="#version 430 core\nlayout(location=0) in vec4 rc; layout(location=1) in vec4 col; uniform vec4 scr; out vec4 c;\n"
+      "void main(){ vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1); vec2 p=(rc.xy+k*rc.zw)/scr.xy; gl_Position=vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0); c=col; }";
+    static const char* fs="#version 430 core\nin vec4 c; out vec4 o;\nvoid main(){ o=c; }";
+    GLuint a=compile(GL_VERTEX_SHADER,vs,NULL,0), b=compile(GL_FRAGMENT_SHADER,fs,NULL,0); ov_prog= a&&b? link2(a,b,0) : 0;
+    if(ov_prog){ glGenVertexArrays(1,&ov_vao); glGenBuffers(1,&ov_vbo); glBindVertexArray(ov_vao); glBindBuffer(GL_ARRAY_BUFFER,ov_vbo);
+      glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,32,(const void*)0); glVertexAttribPointer(1,4,GL_FLOAT,GL_FALSE,32,(const void*)16);
+      glEnableVertexAttribArray(0); glEnableVertexAttribArray(1); glVertexAttribDivisor(0,1); glVertexAttribDivisor(1,1); glBindVertexArray(0); }
+    ov_state= ov_prog? 1 : -1; state_dirty(); }
+  static int ov_clears=-1; if(ov_clears<0) ov_clears=getenv("SWR_OVERLAY_CLEARS")!=NULL;   /* tests: SWR_OVERLAY_CLEARS=1 = the clears */
+  if(ov_state>0 && !ov_clears){
+    static float v[1024][8]; int last=-1; float c[3]={0,0,0};
+    for(int i=0;i<n;i++){ if(r[i][4]!=last){ last=r[i][4]; overlay_rgb(last,c); }
+      v[i][0]=(float)r[i][0]; v[i][1]=(float)r[i][1]; v[i][2]=(float)r[i][2]; v[i][3]=(float)r[i][3]; v[i][4]=c[0]; v[i][5]=c[1]; v[i][6]=c[2]; v[i][7]=1.0f; }
+    glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,w,h); glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+    glDisable(GL_STENCIL_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glDisable(GL_BLEND); glDisable(GL_RASTERIZER_DISCARD); glColorMaski(0,1,1,1,1);
+    glUseProgram(ov_prog); { float sc[4]={(float)w,(float)h,0,0}; glUniform4fv(glGetUniformLocation(ov_prog,"scr"),1,sc); }
+    glBindVertexArray(ov_vao); glBindBuffer(GL_ARRAY_BUFFER,ov_vbo); glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)n*32,v,GL_STREAM_DRAW);
+    glDrawArraysInstancedBaseInstance(GL_TRIANGLE_STRIP,0,4,n,0); glBindVertexArray(0); state_dirty(); }
+  else {
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0); glEnable(GL_SCISSOR_TEST); glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    for(int i=0;i<n;i++){ glScissor(r[i][0],h-r[i][1]-r[i][3],r[i][2],r[i][3]);
+      { float c[3]; overlay_rgb(r[i][4],c); glClearColor(c[0],c[1],c[2],1.0f); }
+      glClear(GL_COLOR_BUFFER_BIT); }
+    glDisable(GL_SCISSOR_TEST); state_dirty(); }
+  { /* test only: SWR_TEST_OVERLAY_SHOT=frame,frame,...:prefix writes the back buffer WITH these rectangles as
+       prefix<frame>.ppm (SWR_TEST_BACKBUFFER reads it before them) */
+    static int cfg; static const char* list; static char pre[512]; extern int g_frames; static int last=-1;
+    if(!cfg){ cfg=1; const char* e=getenv("SWR_TEST_OVERLAY_SHOT"); const char* c=e? strchr(e,':') : NULL; if(c){ list=e; snprintf(pre,sizeof pre,"%s",c+1); } }
+    if(list && g_frames!=last){ last=g_frames;
+      for(const char* p=list; *p && *p!=':';){ if(atoi(p)==g_frames){ u8* px=malloc((size_t)w*h*3);
+          if(px){ glReadBuffer(GL_BACK); glPixelStorei(GL_PACK_ALIGNMENT,1); glReadPixels(0,0,w,h,GL_RGB,GL_UNSIGNED_BYTE,px);
+            char fn[600]; snprintf(fn,sizeof fn,"%s%d.ppm",pre,g_frames); FILE* o=fopen(fn,"wb");
+            if(o){ fprintf(o,"P6\n%d %d\n255\n",w,h); for(int y=h-1;y>=0;y--) fwrite(px+(size_t)y*w*3,1,(size_t)w*3,o); fclose(o); } free(px); } }
+        while(*p && *p!=',' && *p!=':') p++; if(*p==',') p++; } } } }
 
 /* "Hold (-) to skip" in Metroid Dread's own font, top left, while main.c says a skippable cutscene plays.
    The font is read from the game's romfs at first use: textures/system/fonts/textures/occ_atlas.bctex (MTXT: gzip of an
