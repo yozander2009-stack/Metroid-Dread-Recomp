@@ -7,6 +7,7 @@
 #include "gpu.h"
 #include <time.h>
 #include <math.h>
+#include <ctype.h>
 #include "glfn.h"
 #include "shader.h"
 #include "aspect_window.h"
@@ -2247,8 +2248,9 @@ static void rs_depth_copy(Tex* z, u32 w, u32 h){
      weighted by inverse brightness so bright sparks do not flicker.
    History: Catmull-Rom fetch (exact where nothing moves), RGBA16F, tone-mapped. The result replaces the scene target
    before post effects, bloom and the HUD read it. SWR_TAA_W=still,fast (tests) */
-static struct { GLuint prog, vao, fbo, hist[2], tmp; u32 w, h, cur; GLenum tfmt; int valid, ao_done; GLint loc, loc_j; } g_taa;
+static struct { GLuint prog, vao, fbo, hist[2], tmp; u32 w, h, cur; GLenum tfmt; int valid, ao_done; GLint loc, loc_j, loc_2; } g_taa;
 static const char* TAA_VS="#version 430 core\nvoid main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2.0-1.0,0.0,1.0); }";
+static int g_gl_igpu;   /* integrated GPU (gl_igpu at start; SWR_LOW_GPU=0|1 tests) */
 static const char* TAA_FS="#version 430 core\n"
   "layout(binding=0) uniform sampler2D cur; layout(binding=1) uniform sampler2D hist; layout(binding=2) uniform sampler2D mvt;\n"
   "uniform vec4 info;   /* x history valid, y motion vectors, z weight of this frame where nothing moves, w for fast motion */\n"
@@ -2265,18 +2267,30 @@ static const char* TAA_FS="#version 430 core\n"
   "  vec3 r=vec3(0.0); ivec2 b=ivec2(i)-1;\n"
   "  for(int y=0;y<4;y++) for(int x=0;x<4;x++) r+=hf(b+ivec2(x,y))*(w[x].x*w[y].y);\n"
   "  return clamp(r,vec3(0.0),vec3(1.0)); }\n"
+  /* the same Catmull-Rom from 5 bilinear taps (corner weights under 0.4% dropped): a third of the history fetches, the
+     cheaper resolve for the Steam Deck; exact at texel centres. info2.x 1 = the 16 single texels (tests: SWR_TAA_CR16=1) */
+  "uniform vec4 info2;\n"
+  "vec3 hs5(vec2 uv){ vec2 q=uv*vec2(sz), t1=floor(q-0.5)+0.5, f=q-t1;\n"
+  "  vec2 w0=f*(-0.5+f*(1.0-0.5*f)), w1=1.0+f*f*(-2.5+1.5*f), w2=f*(0.5+f*(2.0-1.5*f)), w3=f*f*(-0.5+0.5*f);\n"
+  "  vec2 w12=w1+w2, iz=1.0/vec2(sz), t0=(t1-1.0)*iz, t3=(t1+2.0)*iz, t12=(t1+w2/w12)*iz;\n"
+  "  float a=w12.x*w0.y, b=w0.x*w12.y, c=w12.x*w12.y, d=w3.x*w12.y, e=w12.x*w3.y;\n"
+  "  vec3 r=textureLod(hist,vec2(t12.x,t0.y),0.0).rgb*a+textureLod(hist,vec2(t0.x,t12.y),0.0).rgb*b+textureLod(hist,t12,0.0).rgb*c\n"
+  "    +textureLod(hist,vec2(t3.x,t12.y),0.0).rgb*d+textureLod(hist,vec2(t12.x,t3.y),0.0).rgb*e;\n"
+  "  return clamp(r/(a+b+c+d+e),vec3(0.0),vec3(1.0)); }\n"
   "void main(){ ivec2 p=ivec2(gl_FragCoord.xy); sz=textureSize(cur,0);\n"
   "  vec3 c0=vec3(0.0), m1=vec3(0.0), m2=vec3(0.0), mn=vec3(1e9), mx=vec3(-1e9); float cw=0.0, best=-1.0; vec2 mv=vec2(0.0);\n"
-  "  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ ivec2 q=clamp(p+ivec2(x,y),ivec2(0),sz-1);\n"
-  "    vec3 t=tm(texelFetch(cur,q,0).rgb); vec2 d=vec2(x,y)-jit.xy;\n"
-  "    float w= jit.z>0.0? exp(-jit.z*dot(d,d)) : (x==0 && y==0? 1.0 : 0.0); c0+=t*w; cw+=w;\n"
-  "    vec3 s=ycc(t); m1+=s; m2+=s*s; mn=min(mn,s); mx=max(mx,s);\n"
-  "    if(info.y>0.5){ vec2 v=texelFetch(mvt,q,0).xy; float l=dot(v,v); if(l>best){ best=l; mv=v; } } }\n"
-  "  c0/=cw; vec3 c=ycc(c0); m1/=9.0; vec3 sd=sqrt(max(m2/9.0-m1*m1,vec3(0.0)));\n"
+  /* info2.y 1: motion vectors from the centre + 4 diagonals, info2.z 1: the colour box from the centre + 4 sides (cheaper resolve) */
+  "  float nc=0.0;\n"
+  "  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ ivec2 q=clamp(p+ivec2(x,y),ivec2(0),sz-1); bool dg= x!=0 && y!=0;\n"
+  "    if(info2.z<0.5 || !dg){ vec3 t=tm(texelFetch(cur,q,0).rgb); vec2 d=vec2(x,y)-jit.xy;\n"
+  "      float w= jit.z>0.0? exp(-jit.z*dot(d,d)) : (x==0 && y==0? 1.0 : 0.0); c0+=t*w; cw+=w;\n"
+  "      vec3 s=ycc(t); m1+=s; m2+=s*s; mn=min(mn,s); mx=max(mx,s); nc+=1.0; }\n"
+  "    if(info.y>0.5 && (info2.y<0.5 || dg || (x==0 && y==0))){ vec2 v=texelFetch(mvt,q,0).xy; float l=dot(v,v); if(l>best){ best=l; mv=v; } } }\n"
+  "  c0/=cw; vec3 c=ycc(c0); m1/=nc; vec3 sd=sqrt(max(m2/nc-m1*m1,vec3(0.0)));\n"
   "  vec3 lo=min(max(mn,m1-sd),c), hi=max(min(mx,m1+sd),c);   /* the box always holds the pixel's own colour */\n"
   "  vec2 uv=(vec2(p)+0.5+mv)/vec2(sz); vec3 o=c0;\n"
   "  if(info.x>0.5 && all(greaterThanEqual(uv,vec2(0.0))) && all(lessThanEqual(uv,vec2(1.0)))){\n"
-  "    vec3 h=ycc(hs(uv)), dv=h-c; float t=1.0;   /* clip: from the pixel's own colour towards the history, up to the box */\n"
+  "    vec3 h=ycc(info2.x>0.5? hs(uv) : hs5(uv)), dv=h-c; float t=1.0;   /* clip: from the pixel's own colour towards the history, up to the box */\n"
   "    for(int i=0;i<3;i++) if(abs(dv[i])>1e-7) t=min(t,max(((dv[i]>0.0? hi[i] : lo[i])-c[i])/dv[i],0.0));\n"
   "    vec3 hr=rgb(c+dv*t); float a=mix(info.z,info.w,smoothstep(0.5,8.0,length(mv)));\n"
   "    float wc=a/(1.0+c.x), wh=(1.0-a)/(1.0+ycc(hr).x); o=(c0*wc+hr*wh)/(wc+wh); }\n"
@@ -2289,13 +2303,15 @@ static int taa_pass(Tex* t, GLuint mv, u32 w, u32 h, int reset){ gp_mark("ours: 
     char err[1024]; err[0]=0; GLuint a=compile(GL_VERTEX_SHADER,TAA_VS,err,sizeof err), b= a? compile(GL_FRAGMENT_SHADER,TAA_FS,err,sizeof err) : 0;
     g_taa.prog= a&&b? link2(a,b,0) : 0;
     if(!g_taa.prog){ g_taa_failed=1; LOG("taa (OpenGL): program failed, TAA off: %s\n",err); return 0; }
-    g_taa.loc=glGetUniformLocation(g_taa.prog,"info"); g_taa.loc_j=glGetUniformLocation(g_taa.prog,"jit");
+    g_taa.loc=glGetUniformLocation(g_taa.prog,"info"); g_taa.loc_j=glGetUniformLocation(g_taa.prog,"jit"); g_taa.loc_2=glGetUniformLocation(g_taa.prog,"info2");
     glGenVertexArrays(1,&g_taa.vao); glGenFramebuffers(1,&g_taa.fbo);
     LOG("taa (OpenGL): on%s\n",mv? "" : " (no motion vectors yet)"); }
   if(g_taa.w!=w || g_taa.h!=h || g_taa.tfmt!=t->f.ifmt){
     if(g_taa.hist[0]){ glDeleteTextures(2,g_taa.hist); glDeleteTextures(1,&g_taa.tmp); }
     glGenTextures(2,g_taa.hist); glGenTextures(1,&g_taa.tmp);
-    for(int i=0;i<2;i++){ glBindTexture(GL_TEXTURE_2D,g_taa.hist[i]); glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA16F,(GLsizei)w,(GLsizei)h); }
+    for(int i=0;i<2;i++){ glBindTexture(GL_TEXTURE_2D,g_taa.hist[i]); glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA16F,(GLsizei)w,(GLsizei)h);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);   /* hs5's bilinear taps */
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE); }
     glBindTexture(GL_TEXTURE_2D,g_taa.tmp); glTexStorage2D(GL_TEXTURE_2D,1,t->f.ifmt,(GLsizei)w,(GLsizei)h);
     g_taa.w=w; g_taa.h=h; g_taa.tfmt=t->f.ifmt; g_taa.valid=0; }
   if(reset) g_taa.valid=0;
@@ -2310,8 +2326,10 @@ static int taa_pass(Tex* t, GLuint mv, u32 w, u32 h, int reset){ gp_mark("ours: 
   glColorMaski(0,1,1,1,1); glColorMaski(1,1,1,1,1); glViewportIndexedf(0,0,0,(float)w,(float)h);
   glUseProgram(g_taa.prog); glBindVertexArray(g_taa.vao);
   glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,t->id);
-  glActiveTexture(GL_TEXTURE0+1); glBindTexture(GL_TEXTURE_2D,g_taa.hist[c^1]);
+  glActiveTexture(GL_TEXTURE0+1); glBindTexture(GL_TEXTURE_2D,g_taa.hist[c^1]); glBindSampler(1,0);   /* the game's sampler would override the filter */
   glActiveTexture(GL_TEXTURE0+2); glBindTexture(GL_TEXTURE_2D,mv? mv : g_taa.hist[c^1]);
+  { static int cr=-1, lite=-1; if(cr<0){ const char* e=getenv("SWR_TAA_LITE"); cr=getenv("SWR_TAA_CR16")!=NULL; lite= e? atoi(e) : g_gl_igpu? 3 : 0; }   /* integrated GPU: the cheaper resolve (Iris Xe: 3.2 -> 2.3 ms) */
+    float i2[4]={ cr? 1.f : 0.f, (lite&1)? 1.f : 0.f, (lite&2)? 1.f : 0.f, 0 }; glUniform4fv(g_taa.loc_2,1,i2); }
   { static float ws=-1, wf; if(ws<0){ const char* e=getenv("SWR_TAA_W"); ws=0.05f; wf=0.25f; if(e) sscanf(e,"%f,%f",&ws,&wf); }
     float in[4]={ g_taa.valid? 1.f : 0.f, mv? 1.f : 0.f, ws, wf }; glUniform4fv(g_taa.loc,1,in);
     /* the kernel narrows with the jitter; no jitter: the pixel itself (its neighbours would only blur it) */
@@ -2497,6 +2515,22 @@ static int ao_plane(float pl[4], float pp[4]){
   pl[3]=sg*(r[3]-val); pp[2]=f0; pp[3]=f1;
   static int said; if(!said){ said=1; LOG("ao: background fade behind world %c=%g, %g..%g units\n","xyz"[axis],val,f0,f1); }
   return 1; }
+/* An integrated GPU (the Steam Deck's, Intel graphics, AMD APUs, software rendering): from the renderer string, as the
+   driver names it (Mesa: the chip's code name; Windows: "Radeon(TM) Graphics", "Radeon 780M", "Intel(R) Iris(R) Xe").
+   Our own passes take their cheaper settings there */
+static int gl_igpu(const char* vendor, const char* renderer){
+  char s[512]; snprintf(s,sizeof s,"%s | %s",vendor? vendor : "",renderer? renderer : ""); for(char* c=s;*c;c++) *c=(char)tolower((unsigned char)*c);
+  if(strstr(s,"llvmpipe") || strstr(s,"softpipe") || strstr(s,"swiftshader") || strstr(s,"microsoft basic")) return 1;
+  if(strstr(s,"nvidia")) return 0;
+  if(strstr(s,"intel")){ const char* a=strstr(s,"arc"); if(strstr(s,"(dg")) return 0;   /* Arc A/B cards: discrete */
+    if(a){ a+=3; while(*a && !isalnum((unsigned char)*a)) a++; if(strncmp(a,"tm",2)==0){ a+=2; while(*a && !isalnum((unsigned char)*a)) a++; }
+      if((a[0]=='a' || a[0]=='b') && isdigit((unsigned char)a[1])) return 0; }
+    return 1; }
+  static const char* const amd_apu[]={"custom gpu","vangogh","renoir","cezanne","rembrandt","phoenix","raphael","mendocino","raven","picasso",
+    "lucienne","barcelo","strix","krackan","hawk point","gfx1103","gfx1150","gfx1151","gfx1152","carrizo","stoney","kabini","mullins","kaveri",
+    "radeon(tm) graphics","radeon graphics","vega 3 ","vega 6 ","vega 8 ","vega 10 ","vega 11 ","610m","660m","680m","740m","760m","780m","880m","890m","8040s","8050s","8060s",NULL};
+  if(strstr(s,"amd") || strstr(s,"ati ") || strstr(s,"radeon")) for(int i=0;amd_apu[i];i++) if(strstr(s,amd_apu[i])) return 1;
+  return 0; }
 static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
   if(!g_proj.ok){ static int said; if(!said){ said=1; LOG("ao: no camera projection found yet: AO waits\n"); } return 0; }
   if(z->target!=GL_TEXTURE_2D) return 0;
@@ -2512,10 +2546,11 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
     LOG("ao: XeGTAO on (OpenGL)\n"); }
   /* at a frame cap of 120+ and 2560x1440 and above the AO term is computed at half resolution (on the view-depth level
      below) and filtered up: ~0.9 ms of GPU time at 2.2x, the largest of our passes (MEASURED owner settings, 240 cap:
-     233-237 -> 240 FPS). Thin contact shadows come out lighter, so at 60 it stays full. SWR_AO_FULL=1 = always full */
+     233-237 -> 240 FPS). Thin contact shadows come out lighter, so at 60 it stays full. On an integrated GPU always half
+     (gl_igpu: the Steam Deck). SWR_AO_FULL=1 = always full */
   static int full=-1, half; if(full<0){ full=getenv("SWR_AO_FULL")!=NULL; half= getenv("SWR_AO_HALF")? atoi(getenv("SWR_AO_HALF")) : 0; }   /* tests: SWR_AO_HALF=1 half at any cap, =2 half on odd frames only */
   extern int g_opt_fps, g_frames;
-  u32 lv= half==2? (u32)(g_frames&1) : !full && (half || (g_opt_fps>=120 || g_opt_fps==0) && (u64)w*h>=2560ull*1440ull)? 1 : 0, aw=(w+lv)>>lv, ah=(h+lv)>>lv;
+  u32 lv= half==2? (u32)(g_frames&1) : !full && (half || g_gl_igpu || (g_opt_fps>=120 || g_opt_fps==0) && (u64)w*h>=2560ull*1440ull)? 1 : 0, aw=(w+lv)>>lv, ah=(h+lv)>>lv;
   if(g_ao.w!=w || g_ao.h!=h || g_ao.lv!=lv){
     ao_tex(&g_ao.vz,GL_R32F,w,h,5); ao_tex(&g_ao.ao,GL_R8,aw,ah,1); ao_tex(&g_ao.ed,GL_R8,aw,ah,1); ao_tex(&g_ao.fin,GL_R8,aw,ah,1); ao_tex(&g_ao.mid,GL_R8,aw,ah,1);
     glBindTexture(GL_TEXTURE_2D,g_ao.fin); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
@@ -2531,7 +2566,9 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
   float tx=1.f/g_proj.p00, ty=1.f/g_proj.p11, radius=30.f;   /* game units (~cm): contact shadows, not a broad haze */
   float vp[4]={(float)aw,(float)ah,1.f/(float)aw,1.f/(float)ah}, ndc[4]={tx*2.f,ty*-2.f,-tx,ty};
   /* the same noise every frame: AO stays still with or without TAA (per-frame noise relied on TAA to average it) */
-  float pp[4]={radius,3.f,3.f,0.f}, dep[4]={mul,add,radius,0};
+  static int asl=-1, ast=-1; if(asl<0){ const char* e=getenv("SWR_AO_SLICES"); const char* f=getenv("SWR_AO_STEPS"); int dn= g_gl_igpu? 2 : 3; asl= e? atoi(e) : dn; ast= f? atoi(f) : dn;
+    if(asl<1 || asl>8) asl=dn; if(ast<1 || ast>8) ast=dn; }   /* slices x steps per slice: 3 x 3, integrated GPU 2 x 2 (XeGTAO medium; Iris Xe main pass 1.57 -> 1.00 ms); SWR_AO_SLICES / SWR_AO_STEPS (tests) */
+  float pp[4]={radius,(float)asl,(float)ast,0.f}, dep[4]={mul,add,radius,0};
   for(int u=0;u<3;u++) glBindSampler(u,0);
   /* 1: view depth and its MIPs */
   glUseProgram(g_ao.pre); glUniform4fv(g_ao.pre_dep,1,dep);
@@ -2540,6 +2577,7 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
   glDispatchCompute((w+15)/16,(h+15)/16,1);
   glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
   /* 2: AO term and edges */
+  gp_mark("ours: XeGTAO main");
   glUseProgram(g_ao.mainp); glUniform4fv(g_ao.main_vp,1,vp); glUniform4fv(g_ao.main_ndc,1,ndc); glUniform4fv(g_ao.main_p,1,pp); glUniform1i(g_ao.main_lv,(GLint)lv);
   { static float x[4]={-1,0,0,0}; if(x[0]<0){ const char* e=getenv("SWR_AO_THIN"); x[0]=getenv("SWR_AO_MIP0")? 1.f : 0.f; x[1]= e? (float)atof(e) : 0.f; }
     glUniform4fv(glGetUniformLocation(g_ao.mainp,"u_x"),1,x); }
@@ -2552,6 +2590,7 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
   glDispatchCompute((aw+7)/8,(ah+7)/8,1);
   glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
   /* 3: denoise, two edge-aware passes (XeGTAO's medium setting): the noise is the same every frame now, so it has to go here */
+  gp_mark("ours: XeGTAO denoise");
   glUseProgram(g_ao.den); glUniform4fv(g_ao.den_vp,1,vp); glUniform1i(g_ao.den_lv,(GLint)lv);
   glActiveTexture(GL_TEXTURE0+1); glBindTexture(GL_TEXTURE_2D,g_ao.ed);
   glActiveTexture(GL_TEXTURE0+2); glBindTexture(GL_TEXTURE_2D,t->id);
@@ -2570,6 +2609,7 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
   glDisable(GL_POLYGON_OFFSET_FILL); glColorMaski(0,1,1,1,0); glViewportIndexedf(0,0,0,(float)w,(float)h);
   { static int dbg=-1; if(dbg<0) dbg=getenv("SWR_AO_DEBUG")!=NULL;   /* test: the AO term alone in place of the scene */
     if(!dbg){ glEnablei(GL_BLEND,0); glBlendEquationSeparatei(0,GL_FUNC_ADD,GL_FUNC_ADD); glBlendFuncSeparatei(0,GL_ZERO,GL_SRC_COLOR,GL_ZERO,GL_ONE); } else glDisablei(GL_BLEND,0); }
+  gp_mark("ours: XeGTAO apply");
   glUseProgram(g_ao.app); { float a[4]={(float)g_opt_ao/100.f,0,(float)w,(float)h}; glUniform4fv(g_ao.app_a,1,a); } glUniform1i(g_ao.app_lv,(GLint)lv);
   { float pl[4], pp[4]; ao_plane(pl,pp); glUniform4fv(glGetUniformLocation(g_ao.app,"u_pl"),1,pl); glUniform4fv(glGetUniformLocation(g_ao.app,"u_pp"),1,pp); }
   glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,g_ao.fin); glActiveTexture(GL_TEXTURE0+1); glBindTexture(GL_TEXTURE_2D,g_ao.vz);
@@ -4429,6 +4469,9 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
       if(getenv("SWR_FORCE_DECODE")){ g_has_s3tc=g_has_rgtc=g_has_bptc=0; }
       LOG("GLES: native ASTC=%d, BC1-3=%d, BC4-5=%d, BC6-7=%d (the rest are decoded on the CPU)\n",g_has_astc,g_has_s3tc,g_has_rgtc,g_has_bptc); } }
   LOG("OpenGL: %s / %s / %s\n",(const char*)glGetString(GL_VENDOR),(const char*)glGetString(GL_RENDERER),(const char*)glGetString(GL_VERSION));
+  g_gl_igpu=gl_igpu((const char*)glGetString(GL_VENDOR),(const char*)glGetString(GL_RENDERER));
+  { const char* e=getenv("SWR_LOW_GPU"); if(e) g_gl_igpu=atoi(e)!=0; }   /* tests: 1 = treat the GPU as integrated, 0 = as discrete */
+  if(g_gl_igpu) LOG("OpenGL: integrated GPU: ambient occlusion at half resolution\n");
   { /* compile on the driver's threads so we don't freeze */
     g_par=0; int vl=0; GLint n=0; glGetIntegerv(GL_NUM_EXTENSIONS,&n); typedef const GLubyte* (APIENTRY*GSI2)(GLenum,GLuint); GSI2 gsi=(GSI2)backend_gl_proc("glGetStringi");
     for(GLint k=0;k<n && gsi;k++){ const char* e=(const char*)gsi(GL_EXTENSIONS,(GLuint)k); if(!e) continue;

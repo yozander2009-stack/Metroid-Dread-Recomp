@@ -1184,8 +1184,9 @@ static int taa_layout(void) {
     VkDescriptorSetAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = g_taa.pool,
                                       .descriptorSetCount = 2, .pSetLayouts = l2};
     if (vkAllocateDescriptorSets(g_vk.dev, &ai, g_taa.set) != VK_SUCCESS) return 0;
-    VkSamplerCreateInfo sci = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_NEAREST,
-                               .minFilter = VK_FILTER_NEAREST, .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+    /* SWR: linear for the history's bilinear taps (taa.frag hs5); every other read is texelFetch */
+    VkSamplerCreateInfo sci = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_LINEAR,
+                               .minFilter = VK_FILTER_LINEAR, .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
                                .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
                                .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE};
     return vkCreateSampler(g_vk.dev, &sci, NULL, &g_taa.samp) == VK_SUCCESS;
@@ -1285,6 +1286,24 @@ static int mv_for_fragment(VkCommandBuffer cb, Surf* z, u32 w, u32 h) {
     return drawn > 1;
 }
 
+/* SWR: integrated GPU (the Steam Deck): half-size AO, XeGTAO 2 x 2, the cheaper TAA resolve. SWR_LOW_GPU=0|1 (tests) */
+static int vk_low_gpu(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char* e = getenv("SWR_LOW_GPU");
+        v = e ? atoi(e) != 0
+              : g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU || g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
+    }
+    return v;
+}
+/* TAA resolve: bit 0 motion vector from the centre and diagonals, bit 1 colour box from the 5-tap cross (Iris Xe OpenGL
+   3.2 -> 2.3 ms). Integrated GPU 3, else 0; SWR_TAA_LITE=0..3 (tests) */
+static int taa_lite(void) {
+    static int v = -1;
+    if (v < 0) { const char* e = getenv("SWR_TAA_LITE"); v = e ? atoi(e) & 3 : vk_low_gpu() ? 3 : 0; }
+    return v;
+}
+static int taa_cr16(void) { static int v = -1; if (v < 0) v = getenv("SWR_TAA_CR16") != NULL; return v; } /* tests: the old 16-texel history */
 static void evaluate_taa(Surf* t, Surf* z) {
     u32 w = t->sw, h = t->sh;
     if (!g_mv.on && per_draw_mv()) return taa_fail("motion vectors (no transform feedback)");
@@ -1349,7 +1368,7 @@ static void evaluate_taa(Surf* t, Surf* z) {
     float pc[12] = {g_taa.valid ? 1.0f : 0.0f, have_mv ? 1.0f : 0.0f, ws, wf,
                     g_mv.jit_used ? g_mv.jx : 0.0f, g_mv.jit_used ? g_mv.jy : 0.0f,
                     g_mv.jamp > 0.01f ? 4.0f / (g_mv.jamp * g_mv.jamp) : 0.0f, /* kernel narrows with the jitter; 0 = the pixel itself */
-                    0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+                    0.0f, taa_cr16() ? 1.0f : 0.0f, (taa_lite() & 1) ? 1.0f : 0.0f, (taa_lite() & 2) ? 1.0f : 0.0f, 0.0f};
     vkCmdPushConstants(cb, g_taa.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48, pc);
     vkCmdDraw(cb, 3, 1, 0, 0);
     vkCmdEndRendering(cb);
@@ -1482,7 +1501,7 @@ static struct {
     VkImage vz, ao, ed, fin, mid;
     VmaAllocation vz_mem, ao_mem, ed_mem, fin_mem, mid_mem;
     VkImageView vz_all, vz_lv[5], ao_v, ed_v, fin_v, mid_v;
-    u32 w, h, n;
+    u32 w, h, n, lv; /* lv 1: the AO term, its edges and the denoise at half size (ao_level) */
     VkSampler samp;
     VkDescriptorSetLayout dsl[4];
     VkPipelineLayout pl[4];
@@ -1521,7 +1540,7 @@ static int ao_setup(void) {
     const VkDescriptorType S = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, I = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     VkDescriptorType t0[6] = {S, I, I, I, I, I}, t1[4] = {S, I, I, S}, t2[4] = {S, S, I, S}, t3[2] = {S, S};
     g_aov.dsl[0] = ao_dsl(t0, 6); g_aov.dsl[1] = ao_dsl(t1, 4); g_aov.dsl[2] = ao_dsl(t2, 4); g_aov.dsl[3] = ao_dsl(t3, 2);
-    u32 pcs[4] = {16, 48, 16, 48};
+    u32 pcs[4] = {16, 64, 16, 48};
     for (int i = 0; i < 4; i++) {
         if (!g_aov.dsl[i]) return 0;
         VkPushConstantRange pr = {VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, pcs[i]};
@@ -1612,19 +1631,37 @@ static VkImageView ao_view(VkImage img, u32 level, u32 count) {
     vkCreateImageView(g_vk.dev, &vi, NULL, &v);
     return v;
 }
-static int ao_images(u32 w, u32 h) {
-    if (g_aov.vz && g_aov.w == w && g_aov.h == h) return 1;
+static int ao_images(u32 w, u32 h, u32 lv) {
+    if (g_aov.vz && g_aov.w == w && g_aov.h == h && g_aov.lv == lv) return 1;
     vk_finish();
     ao_free();
-    if (!ao_image(w, h, 5, &g_aov.vz, &g_aov.vz_mem) || !ao_image(w, h, 1, &g_aov.ao, &g_aov.ao_mem) ||
-        !ao_image(w, h, 1, &g_aov.ed, &g_aov.ed_mem) || !ao_image(w, h, 1, &g_aov.fin, &g_aov.fin_mem) ||
-        !ao_image(w, h, 1, &g_aov.mid, &g_aov.mid_mem)) { ao_free(); return 0; }
+    u32 aw = (w + lv) >> lv, ah = (h + lv) >> lv;
+    if (!ao_image(w, h, 5, &g_aov.vz, &g_aov.vz_mem) || !ao_image(aw, ah, 1, &g_aov.ao, &g_aov.ao_mem) ||
+        !ao_image(aw, ah, 1, &g_aov.ed, &g_aov.ed_mem) || !ao_image(aw, ah, 1, &g_aov.fin, &g_aov.fin_mem) ||
+        !ao_image(aw, ah, 1, &g_aov.mid, &g_aov.mid_mem)) { ao_free(); return 0; }
+    LOG("ao (vulkan): %ux%u (%s resolution)\n", aw, ah, lv ? "half" : "full");
     g_aov.vz_all = ao_view(g_aov.vz, 0, 5);
     for (u32 l = 0; l < 5; l++) g_aov.vz_lv[l] = ao_view(g_aov.vz, l, 1);
     g_aov.ao_v = ao_view(g_aov.ao, 0, 1); g_aov.ed_v = ao_view(g_aov.ed, 0, 1); g_aov.fin_v = ao_view(g_aov.fin, 0, 1);
     g_aov.mid_v = ao_view(g_aov.mid, 0, 1);
-    g_aov.w = w; g_aov.h = h;
+    g_aov.w = w; g_aov.h = h; g_aov.lv = lv;
     return 1;
+}
+/* SWR: the AO term at half size (as the OpenGL renderer, gpu_gl.c ao_pass): on an integrated GPU (the Steam Deck: at
+   1.85x XeGTAO's full-size passes were its largest cost), and at a cap of 120+ from 2560x1440 up. Not with ray-traced
+   AO (its up-sampling writes the full-size term). SWR_AO_FULL=1 = always full, SWR_AO_HALF=1 = always half,
+   SWR_LOW_GPU=0|1 (tests) = treat the GPU as discrete / integrated */
+extern int g_opt_fps;
+static u32 ao_level(u32 w, u32 h, int rt) {
+    static int full = -1, half, low;
+    if (full < 0) {
+        full = getenv("SWR_AO_FULL") != NULL;
+        half = getenv("SWR_AO_HALF") != NULL;
+        low = vk_low_gpu();
+        if (low) LOG("ao (vulkan): integrated GPU: ambient occlusion at half resolution\n");
+    }
+    if (rt || full) return 0;
+    return half || low || ((g_opt_fps >= 120 || g_opt_fps == 0) && (u64)w * h >= 2560ull * 1440ull) ? 1 : 0;
 }
 static void ao_sets(VkImageView zv, VkImageView tv, VkImageView nv) {
     VkDescriptorImageInfo d[20] = {
@@ -2102,7 +2139,8 @@ static void evaluate_ao(Surf* t, Surf* z) {
     u32 w = t->sw, h = t->sh;
     if (!g_vproj.ok) return;
     if (!ao_setup()) { g_ao_failed = 1; LOG("ao (vulkan): setup failed: AO off\n"); return; }
-    if (!ao_apply_pipeline(t->f.vk) || !ao_images(w, h)) { g_ao_failed = 1; LOG("ao (vulkan): images or pipeline failed: AO off\n"); return; }
+    u32 lv = ao_level(w, h, rt_active()), aw = (w + lv) >> lv, ah = (h + lv) >> lv;
+    if (!ao_apply_pipeline(t->f.vk) || !ao_images(w, h, lv)) { g_ao_failed = 1; LOG("ao (vulkan): images or pipeline failed: AO off\n"); return; }
     VkImageView zv = depth_view(z);
     if (!zv) return;
     static int dn = -1;
@@ -2134,8 +2172,19 @@ static void evaluate_ao(Surf* t, Surf* z) {
     if (g_vproj.clip) { mul = -B; add = -A; } else { mul = -0.5f * B; add = 0.5f * (1.f - A); }
     float tx = 1.f / g_vproj.p00, ty = 1.f / g_vproj.p11, radius = 30.f; /* game units (~cm): contact shadows, not a broad haze */
     float dep[4] = {mul, add, radius, 0};
-    float mp[12] = {(float)w, (float)h, 1.f / (float)w, 1.f / (float)h, tx * 2.f, ty * -2.f, -tx, ty, radius, 3.f, 3.f, nv ? 1.f : 0.f};
-    float ap[12] = {(float)ao_strength() / 100.f, 0, 0, 0};
+    /* slices x steps per slice: 3 x 3, integrated GPU 2 x 2 (XeGTAO medium); SWR_AO_SLICES / SWR_AO_STEPS = 1..8 (tests) */
+    static int asl = -1, ast;
+    if (asl < 0) {
+        const char *e = getenv("SWR_AO_SLICES"), *f = getenv("SWR_AO_STEPS");
+        int dn = vk_low_gpu() ? 2 : 3;
+        asl = e ? atoi(e) : dn; ast = f ? atoi(f) : dn;
+        if (asl < 1 || asl > 8) asl = dn;
+        if (ast < 1 || ast > 8) ast = dn;
+        LOG("ao (vulkan): %d slices x %d steps\n", asl, ast);
+    }
+    float mp[16] = {(float)aw, (float)ah, 1.f / (float)aw, 1.f / (float)ah, tx * 2.f, ty * -2.f, -tx, ty, radius, (float)asl, (float)ast, nv ? 1.f : 0.f,
+                    (float)lv, 0, 0, 0};
+    float ap[12] = {(float)ao_strength() / 100.f, (float)lv, 0, 0};
     ao_plane(ap);
     /* 1: view depth MIPs from the scene depth */
     vk_surf_use(cb, z, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
@@ -2150,18 +2199,18 @@ static void evaluate_ao(Surf* t, Surf* z) {
         if (ns) vk_surf_use(cb, ns, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.mainp);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.pl[1], 0, 1, &g_aov.set[1], 0, NULL);
-        vkCmdPushConstants(cb, g_aov.pl[1], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48, mp);
-        vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
+        vkCmdPushConstants(cb, g_aov.pl[1], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64, mp);
+        vkCmdDispatch(cb, (aw + 7) / 8, (ah + 7) / 8, 1);
     }
     ao_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
     /* 3: denoise, two edge-aware passes (ao -> mid -> fin; XeGTAO's medium setting): the noise is the same every frame */
     vk_surf_use(cb, t, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.den);
     for (int pass = 0; pass < 2; pass++) {
-        float dv[4] = {(float)w, (float)h, pass ? 1.f : 0.f, 0.f}; /* z: the last pass */
+        float dv[4] = {(float)aw, (float)ah, pass ? 1.f : 0.f, 0.f}; /* z: the last pass */
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.pl[2], 0, 1, &g_aov.set[pass ? 4 : 2], 0, NULL);
         vkCmdPushConstants(cb, g_aov.pl[2], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, dv);
-        vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
+        vkCmdDispatch(cb, (aw + 7) / 8, (ah + 7) / 8, 1);
         ao_barrier(cb, pass ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
     }
     /* 4: scene colour *= AO */

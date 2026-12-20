@@ -10,10 +10,13 @@ layout(push_constant) uniform PC {
     vec4 vp;  // w h 1/w 1/h
     vec4 ndc; // NDC->view mul xy, add xy
     vec4 p;   // radius, slices, steps per slice, 1 = nrmT holds the G-buffer normals
+    vec4 x;   // SWR: x 1 = this pass runs at half size (each pixel is the top-left full-size pixel of its 2x2 block)
 } pc;
 const float PI = 3.14159265, HPI = 1.57079633;
 vec3 vpos(vec2 sp, float z) { return vec3((pc.ndc.xy * sp + pc.ndc.zw) * z, z); }
-float fz(ivec2 p) { return texelFetch(vz, clamp(p, ivec2(0), ivec2(pc.vp.xy) - 1), 0).r; }
+int lv() { return int(pc.x.x + 0.5); }
+// SWR: a real depth, never a blend of two surfaces (at half size the full-size pixel 2p)
+float fz(ivec2 p) { return texelFetch(vz, clamp(p << lv(), ivec2(0), textureSize(vz, 0) - 1), 0).r; }
 vec4 edges(float c, float l, float r, float t, float b) {
     vec4 e = vec4(l, r, t, b) - c;
     float slr = (e.y - e.x) * 0.5, stb = (e.w - e.z) * 0.5;
@@ -47,7 +50,7 @@ vec2 noise(ivec2 p) {
 void main() {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(p, ivec2(pc.vp.xy)))) return;
-    vec2 sp = (vec2(p) + 0.5) * pc.vp.zw;
+    vec2 sp = (vec2(p << lv()) + 0.5) / vec2(textureSize(vz, 0));
     float z = fz(p), lz = fz(p + ivec2(-1, 0)), rz = fz(p + ivec2(1, 0)), tz = fz(p + ivec2(0, -1)), bz = fz(p + ivec2(0, 1));
     /* SWR: no geometry here (the far plane: the void beyond a room, gaps in the background): no AO. Its view depth is
        ~3e38: the normal's squares overflowed, normalize() gave NaN, and the NaN became black blocks; blurred, the
@@ -61,15 +64,27 @@ void main() {
     lz = lz < 1.0e7 ? lz : z; rz = rz < 1.0e7 ? rz : z; tz = tz < 1.0e7 ? tz : z; bz = bz < 1.0e7 ? bz : z;
     vec4 e = edges(z, lz, rz, tz, bz);
     imageStore(oEd, p, vec4(packE(e)));
-    vec3 N = calcN(e, vpos(sp, z), vpos(sp - vec2(pc.vp.z, 0.0), lz), vpos(sp + vec2(pc.vp.z, 0.0), rz),
-                   vpos(sp - vec2(0.0, pc.vp.w), tz), vpos(sp + vec2(0.0, pc.vp.w), bz));
+    vec2 ds = pc.vp.zw;
+    /* SWR: half size: the normal from the full-size neighbours of the sampled pixel (two pixels apart, a ceiling seen
+       almost edge-on counted as an edge and a grey band lay above eye level; as gpu_gl.c). The denoise keeps the
+       half-size edges */
+    if (lv() > 0) {
+        ivec2 f = p << lv(), zs = textureSize(vz, 0) - 1;
+        ds = 1.0 / vec2(textureSize(vz, 0));
+        lz = texelFetch(vz, clamp(f + ivec2(-1, 0), ivec2(0), zs), 0).r; rz = texelFetch(vz, clamp(f + ivec2(1, 0), ivec2(0), zs), 0).r;
+        tz = texelFetch(vz, clamp(f + ivec2(0, -1), ivec2(0), zs), 0).r; bz = texelFetch(vz, clamp(f + ivec2(0, 1), ivec2(0), zs), 0).r;
+        lz = lz < 1.0e7 ? lz : z; rz = rz < 1.0e7 ? rz : z; tz = tz < 1.0e7 ? tz : z; bz = bz < 1.0e7 ? bz : z;
+        e = edges(z, lz, rz, tz, bz);
+    }
+    vec3 N = calcN(e, vpos(sp, z), vpos(sp - vec2(ds.x, 0.0), lz), vpos(sp + vec2(ds.x, 0.0), rz),
+                   vpos(sp - vec2(0.0, ds.y), tz), vpos(sp + vec2(0.0, ds.y), bz));
     /* SWR: the game's own normal. A surface seen edge-on (a ledge top or a ceiling at the camera's height) has no usable
        depth slope: its depth normal was wrong and drew a dark line at eye level in every room. The G-buffer's z points at
        the camera, here z points into the picture */
     bool gn = false, hg = false;
     vec3 ng = vec3(0.0);
     if (pc.p.w > 0.5) {
-        vec3 g = texelFetch(nrmT, p, 0).xyz * 2.0 - 1.0;
+        vec3 g = texelFetch(nrmT, clamp(p << lv(), ivec2(0), textureSize(nrmT, 0) - 1), 0).xyz * 2.0 - 1.0;
         float gl = length(g);
         // only where the two disagree (the depth normal broken): elsewhere the depth normal, which has no normal-map bumps,
         // so AO stays a property of the shapes. Unwritten (0,0,0: glass, effects): depth normal
@@ -96,7 +111,7 @@ void main() {
         for (float j = 0.0; j < pc.p.z; j++) {
             float ss = pow((j + fract(nz.y + (s + j * pc.p.z) * 0.6180339887498948)) / pc.p.z, 2.0) + minS;
             vec2 so = ss * om;
-            float mip = clamp(log2(length(so)) - 3.3, 0.0, 4.0);
+            float mip = clamp(log2(length(so)) - 3.3, 0.0, 4.0) + float(lv());
             so = floor(so + 0.5) * pc.vp.zw;
             vec2 s0 = sp + so, s1 = sp - so;
             vec3 d0 = vpos(s0, textureLod(vz, s0, mip).r) - P, d1 = vpos(s1, textureLod(vz, s1, mip).r) - P;
