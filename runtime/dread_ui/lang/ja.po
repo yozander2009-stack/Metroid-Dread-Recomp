@@ -581,490 +581,490 @@ msgid "By themselves"
 msgstr "自動"
 
 #: ui.cpp:994
-msgid "Hold -: hold - to skip a cutscene, even the first time you see it. A prompt shows in the top-left corner while you can. By themselves: every cutscene the game lets you skip, and the story pages of a new game, skip without a button."
-msgstr "-長押し：-を長押しすると、初めて見るムービーでもスキップできます。スキップできる間は左上に案内が出ます。自動：ゲームがスキップを許すすべてのムービーと、ニューゲームのストーリーページが、ボタンなしでスキップされます。"
+msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the story pages of a new game, or a conversation with ADAM at a Navigation Station (what it gives you is kept). The game's own + then - works too. A prompt shows in the top-left corner while you can. By themselves: all of these skip without a button."
+msgstr "-長押し：-を長押しすると、初めて見るムービー、ニューゲームのストーリーページ、ナビゲーションステーションでのADAMとの会話をスキップできます（会話で得られるものはそのまま残ります）。ゲーム本来の＋のあと-も使えます。スキップできる間は左上に案内が出ます。自動：これらすべてがボタンなしでスキップされます。"
 
-#: ui.cpp:997
+#: ui.cpp:998
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "ムービーをフレームレート上限で再生（theboy181）"
 
-#: ui.cpp:997
+#: ui.cpp:998
 msgid "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS."
 msgstr "theboy181 さんの60fpsパッチの移植です。ムービーが毎フレーム新しい絵を表示します。オフ：ゲーム本来の30 FPS。"
 
-#: ui.cpp:998
+#: ui.cpp:999
 msgid "Fast loading"
 msgstr "高速ロード"
 
-#: ui.cpp:998
+#: ui.cpp:999
 msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
 msgstr "ロード中にゲームが入れる60ミリ秒の固定の待ちを短くします（最初のロードが約1秒速くなります）。"
 
-#: ui.cpp:999
+#: ui.cpp:1000
 msgid "Fast-forward toggle (Tab or L3+R3)"
 msgstr "早送り切り替え（Tab または L3+R3）"
 
-#: ui.cpp:999
+#: ui.cpp:1000
 msgid "For elevator and train rides. Don't leave it on during play."
 msgstr "エレベーターや列車での移動用です。プレイ中はオンのままにしないでください。"
 
-#: ui.cpp:1000
+#: ui.cpp:1001
 msgid "Fast-forward speed"
 msgstr "早送りの速さ"
 
-#: ui.cpp:1001
+#: ui.cpp:1002
 msgid "Fast-forward only while held"
 msgstr "押している間だけ早送り"
 
-#: ui.cpp:1002
+#: ui.cpp:1003
 msgid "On: fast forward runs while Tab (or L3+R3) is held and stops when you let go. Off: each press switches it on or off."
 msgstr "オン：Tab（または L3+R3）を押している間だけ早送りし、離すと止まります。オフ：押すたびにオン / オフが切り替わります。"
 
-#: ui.cpp:1003
+#: ui.cpp:1004
 msgid "Game speed (slow motion)"
 msgstr "ゲームの速さ（スローモーション）"
 
-#: ui.cpp:1004
+#: ui.cpp:1005
 msgid "100% (normal)"
 msgstr "100%（通常）"
 
-#: ui.cpp:1005
+#: ui.cpp:1006
 msgid "The whole game runs slower, for hard fights and jumps. The sound keeps its pitch."
 msgstr "ゲーム全体をゆっくり動かし、難しい戦闘やジャンプをしやすくします。音の高さは変わりません。"
 
-#: ui.cpp:1007
+#: ui.cpp:1008
 msgid "Damage taken"
 msgstr "受けるダメージ"
 
-#: ui.cpp:1007
+#: ui.cpp:1008
 msgid "Half"
 msgstr "半分"
 
-#: ui.cpp:1007 ui.cpp:1075
+#: ui.cpp:1008 ui.cpp:1076
 msgid "Normal"
 msgstr "標準"
 
-#: ui.cpp:1007
+#: ui.cpp:1008
 msgid "Double"
 msgstr "2倍"
 
-#: ui.cpp:1007
+#: ui.cpp:1008
 msgid "Quadruple"
 msgstr "4倍"
 
-#: ui.cpp:1008
+#: ui.cpp:1009
 msgid "How much energy Samus loses when she is hit."
 msgstr "攻撃を受けたときにサムスが失うエネルギーの量です。"
 
-#: ui.cpp:1010
+#: ui.cpp:1011
 msgid "Master volume"
 msgstr "マスター音量"
 
-#: ui.cpp:1011
+#: ui.cpp:1012
 msgid "Music"
 msgstr "BGM"
 
-#: ui.cpp:1011
+#: ui.cpp:1012
 msgid "Area, boss and title music and cutscene scores. Off: no music; sound effects, ambience and voices keep their level."
 msgstr "エリア・ボス・タイトルの音楽とムービーの音楽です。オフ：音楽なし。効果音・環境音・ボイスの音量は変わりません。"
 
-#: ui.cpp:1012
+#: ui.cpp:1013
 msgid "Fanfares"
 msgstr "ファンファーレ"
 
-#: ui.cpp:1012
+#: ui.cpp:1013
 msgid "The short jingles when you find an item or an upgrade."
 msgstr "アイテムやアップグレードを見つけたときの短いジングルです。"
 
-#: ui.cpp:1013
+#: ui.cpp:1014
 msgid "Ambience"
 msgstr "環境音"
 
-#: ui.cpp:1013
+#: ui.cpp:1014
 msgid "Room sounds: wind, machines, water, creatures in the background."
 msgstr "部屋の音：風、機械、水、背景の生き物。"
 
-#: ui.cpp:1014
+#: ui.cpp:1015
 msgid "Effects and voices"
 msgstr "効果音とボイス"
 
-#: ui.cpp:1014
+#: ui.cpp:1015
 msgid "Everything else: Samus, weapons, enemies, voices and menu sounds."
 msgstr "それ以外のすべて：サムス、武器、敵、ボイス、メニューの音。"
 
-#: ui.cpp:1015
+#: ui.cpp:1016
 msgid "Mix all six surround channels into stereo"
 msgstr "6チャンネルのサラウンドをステレオにまとめる"
 
-#: ui.cpp:1017
+#: ui.cpp:1018
 msgid "Mouse free aim"
 msgstr "マウスのフリーエイム"
 
-#: ui.cpp:1018
+#: ui.cpp:1019
 msgid "Hold the right mouse button and move the mouse to aim in any direction. Left click shoots, middle click arms missiles."
 msgstr "マウスの右ボタンを押したままマウスを動かすと、好きな方向を狙えます。左クリックで射撃、中クリックでミサイルを構えます。"
 
-#: ui.cpp:1019
+#: ui.cpp:1020
 msgid "Aim button toggles (touchpads)"
 msgstr "エイムボタンを切り替え式に（タッチパッド）"
 
-#: ui.cpp:1020
+#: ui.cpp:1021
 msgid "A right click turns free aim on, the next one off, so a touchpad aims with one finger and taps to shoot."
 msgstr "右クリックでフリーエイムがオンになり、もう一度でオフになります。タッチパッドでも指1本で狙い、タップで射撃できます。"
 
-#: ui.cpp:1021
+#: ui.cpp:1022
 msgid "Mouse aim sensitivity"
 msgstr "マウスエイムの感度"
 
-#: ui.cpp:1021
+#: ui.cpp:1022
 msgid "Percent: higher turns the aim with less mouse movement."
 msgstr "パーセントです。高いほど、少ないマウスの動きで狙いが回ります。"
 
-#: ui.cpp:1022
+#: ui.cpp:1023
 msgid "Gyro aim"
 msgstr "ジャイロエイム"
 
-#: ui.cpp:1023
+#: ui.cpp:1024
 msgid "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck."
 msgstr "フリーエイム（L）を押したままコントローラーを回したり傾けたりすると、マウスと同じように狙えます。DualSense、DualShock 4、Switch Proコントローラー、Joy-Con、Switch 2のコントローラー、Steam Deckに対応。"
 
-#: ui.cpp:1024
+#: ui.cpp:1025
 msgid "Gyro aim sensitivity"
 msgstr "ジャイロエイムの感度"
 
-#: ui.cpp:1024
+#: ui.cpp:1025
 msgid "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning)."
 msgstr "パーセント：高いほど少ない回転で大きく狙えます（100では20度回すと最大）。"
 
-#: ui.cpp:1025
+#: ui.cpp:1026
 msgid "Invert gyro left and right"
 msgstr "ジャイロの左右を反転"
 
-#: ui.cpp:1026
+#: ui.cpp:1027
 msgid "Invert gyro up and down"
 msgstr "ジャイロの上下を反転"
 
-#: ui.cpp:1027 fe_store.cpp:37
+#: ui.cpp:1028 fe_store.cpp:37
 msgid "Button icons"
 msgstr "ボタンアイコン"
 
-#: ui.cpp:1028 ui.cpp:1041 ui.cpp:1071
+#: ui.cpp:1029 ui.cpp:1042 ui.cpp:1072
 msgid "Automatic"
 msgstr "自動"
 
-#: ui.cpp:1028
+#: ui.cpp:1029
 msgid "Switch (original)"
 msgstr "Switch（オリジナル）"
 
-#: ui.cpp:1029
+#: ui.cpp:1030
 msgid "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals. In Chinese, Japanese, Korean, Russian and the Portuguese translation the packs don't reach the text, so the same icons are drawn as with Draw the button icons live."
 msgstr "自動：ゲーム起動時に接続されているコントローラーで決まります。XboxコントローラーとSteam DeckはXboxアイコン、DualShock 4はPS4アイコン、DualSenseはPS5アイコン、Switchのコントローラーはオリジナルのアイコンになります。中国語・日本語・韓国語・ロシア語とポルトガル語の翻訳ではアイコンパックが文中に届かないため、「ボタンアイコンをその場で描く」と同じアイコンが描かれます。"
 
-#: ui.cpp:1030
+#: ui.cpp:1031
 msgid "Draw the button icons live"
 msgstr "ボタンアイコンをその場で描く"
 
-#: ui.cpp:1031
+#: ui.cpp:1032
 msgid "The runtime redraws the game's own button icons as you play, with no icon pack: Automatic follows the controller in use and switches when you change controllers, and every prompt shows the button that now does the action (Game buttons, Confirm / back in menus). Unknown controllers get Xbox icons."
 msgstr "アイコンパックなしで、ゲーム本来のボタンアイコンをプレイ中に描き直します。「自動」は使っているコントローラーに合わせ、コントローラーを替えると切り替わります。すべての案内に、いまその操作をするボタンが表示されます（ゲームのボタン、メニューの決定 / 戻る）。不明なコントローラーはXboxアイコンになります。"
 
-#: ui.cpp:1032
+#: ui.cpp:1033
 msgid "Show keyboard keys in prompts"
 msgstr "案内にキーボードのキーを表示"
 
-#: ui.cpp:1033
+#: ui.cpp:1034
 msgid "While you play with the keyboard or mouse, the game's button prompts show the keys you set (Keyboard) instead of controller buttons. Pressing a controller button brings its icons back."
 msgstr "キーボードやマウスでプレイしている間、ゲームのボタン案内にコントローラーのボタンではなく設定したキー（キーボード）が表示されます。コントローラーのボタンを押すとアイコンが戻ります。"
 
-#: ui.cpp:1034
+#: ui.cpp:1035
 msgid "Speakers"
 msgstr "スピーカー"
 
-#: ui.cpp:1034
+#: ui.cpp:1035
 msgid "Stereo"
 msgstr "ステレオ"
 
-#: ui.cpp:1034
+#: ui.cpp:1035
 msgid "Mono"
 msgstr "モノラル"
 
-#: ui.cpp:1034
+#: ui.cpp:1035
 msgid "5.1 surround"
 msgstr "5.1サラウンド"
 
-#: ui.cpp:1035
+#: ui.cpp:1036
 msgid "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down."
 msgstr "モノラル：左右どちらからも全体の音が出ます。片耳や1台のスピーカー向けです。5.1：ゲーム本来のサラウンド（フロント、センター、サブウーファー、リア）を5.1スピーカーやAVアンプに出力します。ステレオスピーカーではWindowsがまとめます。"
 
-#: ui.cpp:1036
+#: ui.cpp:1037
 msgid "Confirm / back in menus"
 msgstr "メニューの決定 / 戻る"
 
-#: ui.cpp:1036
+#: ui.cpp:1037
 msgid "As in the game"
 msgstr "ゲームどおり"
 
-#: ui.cpp:1036
+#: ui.cpp:1037
 msgid "Swapped (A = bottom)"
 msgstr "入れ替え（A = 下）"
 
-#: ui.cpp:1037
+#: ui.cpp:1038
 msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
 msgstr ""
 
-#: ui.cpp:1038
+#: ui.cpp:1039
 msgid "Remapped buttons in menus too"
 msgstr "メニューでも割り当てを変えたボタンを使う"
 
-#: ui.cpp:1039
+#: ui.cpp:1040
 msgid "Off: in the game's menus (pause, map, dialogs, title) the right and bottom buttons stay Confirm and Back, whatever the gameplay buttons are set to (Confirm / back in menus decides which is which). On: menus use your remapped buttons too."
 msgstr "オフ：ゲームのメニュー（ポーズ、マップ、ダイアログ、タイトル）では、プレイ用のボタン設定にかかわらず、右と下のボタンは決定と戻るのままです（どちらがどちらかは「メニューの決定 / 戻る」で決まります）。オン：メニューでも割り当てを変えたボタンを使います。"
 
-#: ui.cpp:1041
+#: ui.cpp:1042
 msgid "Controller support"
 msgstr "コントローラーの対応方式"
 
-#: ui.cpp:1042
+#: ui.cpp:1043
 msgid "Automatic: SDL3 (Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL3.dll is next to the game, else XInput."
 msgstr "自動：ゲームのフォルダーにSDL3.dllがあればSDL3（Switch 2、Switch Pro、Joy-Con、DualShock 4、DualSense、8BitDo、Xbox）、なければXInput。"
 
-#: ui.cpp:1043
+#: ui.cpp:1044
 msgid "Player 1 controller"
 msgstr "プレイヤー1のコントローラー"
 
-#: ui.cpp:1043
+#: ui.cpp:1044
 msgid "0 = any connected controller."
 msgstr "0 = 接続されている任意のコントローラー。"
 
-#: ui.cpp:1044
+#: ui.cpp:1045
 msgid "Stick dead zone"
 msgstr "スティックのデッドゾーン"
 
-#: ui.cpp:1045
+#: ui.cpp:1046
 msgid "Stick sensitivity"
 msgstr "スティックの感度"
 
-#: ui.cpp:1045
+#: ui.cpp:1046
 msgid "Percent. Above 100 the sticks reach full tilt sooner; below 100 they move more finely."
 msgstr "パーセントです。100より上ではスティックが早く最大まで届き、100より下ではより細かく動きます。"
 
-#: ui.cpp:1046
+#: ui.cpp:1047
 msgid "Right stick dead zone"
 msgstr "右スティックのデッドゾーン"
 
-#: ui.cpp:1046
+#: ui.cpp:1047
 msgid "Same as left stick: Stick dead zone sets both sticks. Any other value: the right stick's own, and Stick dead zone sets the left stick only."
 msgstr "左スティックと同じ：「スティックのデッドゾーン」が両方のスティックに効きます。ほかの値：右スティック専用の値になり、「スティックのデッドゾーン」は左スティックだけに効きます。"
 
-#: ui.cpp:1047 ui.cpp:1049
+#: ui.cpp:1048 ui.cpp:1050
 msgid "Same as left stick"
 msgstr "左スティックと同じ"
 
-#: ui.cpp:1048
+#: ui.cpp:1049
 msgid "Right stick sensitivity"
 msgstr "右スティックの感度"
 
-#: ui.cpp:1048
+#: ui.cpp:1049
 msgid "Same as left stick: Stick sensitivity sets both sticks. Any other value: the right stick's own, and Stick sensitivity sets the left stick only."
 msgstr "左スティックと同じ：「スティックの感度」が両方のスティックに効きます。ほかの値：右スティック専用の値になり、「スティックの感度」は左スティックだけに効きます。"
 
-#: ui.cpp:1050
+#: ui.cpp:1051
 msgid "Ignore stick snap-back"
 msgstr "スティックの跳ね返りを無視"
 
-#: ui.cpp:1050
+#: ui.cpp:1051
 msgid "When you let go of the left stick it can spring past the centre for a moment, which turns Samus around. On: that bounce is ignored for 60 ms after a release."
 msgstr "左スティックを離すと、一瞬中心を通り越して跳ね返り、サムスが振り向くことがあります。オン：離してから60ミリ秒の跳ね返りを無視します。"
 
-#: ui.cpp:1051
+#: ui.cpp:1052
 msgid "Move with the D-pad"
 msgstr "十字キーで移動"
 
-#: ui.cpp:1051
+#: ui.cpp:1052
 msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
 msgstr "オン：十字キーでもサムスが動きます（正確な8方向移動。左スティックも使えます）。十字キー本来の操作は右スティックに移ります。"
 
-#: ui.cpp:1053 ui.cpp:1080 ui.cpp:1082
+#: ui.cpp:1054 ui.cpp:1081 ui.cpp:1083
 msgid "None"
 msgstr "なし"
 
-#: ui.cpp:1055
+#: ui.cpp:1056
 msgid "A back button (Switch 2 GR / GL, Xbox Elite and DualSense Edge paddles, Steam Deck R4 / L4 / R5 / L5) presses the button chosen here. None: it does nothing."
 msgstr "背面ボタン（Switch 2 の GR / GL、Xbox Elite と DualSense Edge のパドル、Steam Deck の R4 / L4 / R5 / L5）を押すと、ここで選んだボタンが押されます。なし：何もしません。"
 
-#: ui.cpp:1056 fe.cpp:1147
+#: ui.cpp:1057 fe.cpp:1147
 msgid "Right back button"
 msgstr "右背面ボタン"
 
-#: ui.cpp:1057 fe.cpp:1147
+#: ui.cpp:1058 fe.cpp:1147
 msgid "Left back button"
 msgstr "左背面ボタン"
 
-#: ui.cpp:1058 fe.cpp:1147
+#: ui.cpp:1059 fe.cpp:1147
 msgid "Second right back button"
 msgstr "右背面ボタン 2"
 
-#: ui.cpp:1059 fe.cpp:1147
+#: ui.cpp:1060 fe.cpp:1147
 msgid "Second left back button"
 msgstr "左背面ボタン 2"
 
-#: ui.cpp:1061
+#: ui.cpp:1062
 msgid "Rumble strength"
 msgstr "振動の強さ"
 
-#: ui.cpp:1061
+#: ui.cpp:1062
 msgid "0 = off. Up to 200% boosts soft effects."
 msgstr "0 = オフ。200%まで上げると弱い振動が強くなります。"
 
-#: ui.cpp:1062
+#: ui.cpp:1063
 msgid "HD rumble"
 msgstr "HD振動"
 
-#: ui.cpp:1062
+#: ui.cpp:1063
 msgid "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch."
 msgstr "Switch Proコントローラー、Joy-Con、DualSenseで、Switchと同じようにゲーム本来の振動を左右別々に再現します。"
 
-#: ui.cpp:1063
+#: ui.cpp:1064
 msgid "Auto-repeat speed"
 msgstr "連打の速さ"
 
-#: ui.cpp:1063
+#: ui.cpp:1064
 msgid "Presses per second while an auto-repeat button is held."
 msgstr "連打ボタンを押している間の1秒あたりの押下回数です。"
 
-#: ui.cpp:1064
+#: ui.cpp:1065
 msgid "Steam Deck trackpad rumble"
 msgstr "Steam Deckのトラックパッド振動"
 
-#: ui.cpp:1064
+#: ui.cpp:1065
 msgid "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble."
 msgstr "Steam Deckでは、通常のグリップの振動に加えて、トラックパッドもゲームの振動の周波数を再現します。"
 
-#: ui.cpp:1066
+#: ui.cpp:1067
 msgid "Wait for new shaders"
 msgstr "新しいシェーダーを待つ"
 
-#: ui.cpp:1066
+#: ui.cpp:1067
 msgid "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in."
 msgstr "オン：物が欠けることはありませんが、エフェクトが初めて出るときに一瞬止まります。オフ：止まりませんが、物が遅れて表示されることがあります。"
 
-#: ui.cpp:1067
+#: ui.cpp:1068
 msgid "Build all shaders before playing"
 msgstr "プレイ前にすべてのシェーダーを作成"
 
-#: ui.cpp:1068
+#: ui.cpp:1069
 msgid "OpenGL: the first start after an update or driver change takes up to about 30 s. Native Vulkan: the game's shaders are prepared in the background while the title screen plays, so the first session stutters much less."
 msgstr "OpenGL：アップデートやドライバー変更後の最初の起動に最大30秒ほどかかります。ネイティブVulkan：タイトル画面の間にバックグラウンドでシェーダーを準備するので、最初のプレイのカクつきが大きく減ります。"
 
-#: ui.cpp:1069
+#: ui.cpp:1070
 msgid "Compile shaders at low priority"
 msgstr "シェーダーを低い優先度で作成"
 
-#: ui.cpp:1070
+#: ui.cpp:1071
 msgid "Sleep instead of spinning while waiting for the driver"
 msgstr "ドライバーを待つ間、空回りせずに休止する"
 
-#: ui.cpp:1070
+#: ui.cpp:1071
 msgid "Frees CPU time on 2-4 core PCs."
 msgstr "2～4コアのPCでCPU時間を空けます。"
 
-#: ui.cpp:1071
+#: ui.cpp:1072
 msgid "Texture unpacking threads"
 msgstr "テクスチャ展開のスレッド数"
 
-#: ui.cpp:1072
+#: ui.cpp:1073
 msgid "Memory the game sees"
 msgstr "ゲームが使えるメモリ"
 
-#: ui.cpp:1072
+#: ui.cpp:1073
 msgid "Larger values only help heavily modded games."
 msgstr "大きくしても効果があるのは、MODを多く入れたゲームだけです。"
 
-#: ui.cpp:1073
+#: ui.cpp:1074
 msgid "Smooth F7 recordings"
 msgstr "F7の録画をなめらかに"
 
-#: ui.cpp:1073
+#: ui.cpp:1074
 msgid "Slow motion while recording if the PC can't keep up; the video plays at normal speed."
 msgstr "PCが追いつかないときは録画中にスローモーションになり、動画は通常の速さで再生されます。"
 
-#: ui.cpp:1074
+#: ui.cpp:1075
 msgid "Recording FPS"
 msgstr "録画のFPS"
 
-#: ui.cpp:1075
+#: ui.cpp:1076
 msgid "Log detail"
 msgstr "ログの詳しさ"
 
-#: ui.cpp:1075
+#: ui.cpp:1076
 msgid "Everything (slow)"
 msgstr "すべて（遅い）"
 
-#: ui.cpp:1076
+#: ui.cpp:1077
 msgid "Automatic diagnostic dumps"
 msgstr "自動の診断ダンプ"
 
-#: ui.cpp:1077
+#: ui.cpp:1078
 msgid "CPU profiler (profile.txt every 10 s)"
 msgstr "CPUプロファイラー（10秒ごとに profile.txt）"
 
-#: ui.cpp:1078
+#: ui.cpp:1079
 msgid "In-game menu button"
 msgstr "ゲーム内メニューのボタン"
 
-#: ui.cpp:1078 ui.cpp:1080 ui.cpp:1082
+#: ui.cpp:1079 ui.cpp:1081 ui.cpp:1083
 msgid "Home / Guide / PS"
 msgstr "Home / Guide / PS"
 
-#: ui.cpp:1078 ui.cpp:1080 ui.cpp:1082
+#: ui.cpp:1079 ui.cpp:1081 ui.cpp:1083
 msgid "- and + together"
 msgstr "- と + を同時に"
 
-#: ui.cpp:1078
+#: ui.cpp:1079
 msgid "L3 + R3 held 1 s"
 msgstr "L3 + R3 を1秒長押し"
 
-#: ui.cpp:1079
+#: ui.cpp:1080
 msgid "F1 on the keyboard always opens the menu."
 msgstr "キーボードのF1でいつでもメニューが開きます。"
 
-#: ui.cpp:1080
+#: ui.cpp:1081
 msgid "Freeze game button"
 msgstr "ゲーム停止ボタン"
 
-#: ui.cpp:1080 ui.cpp:1082
+#: ui.cpp:1081 ui.cpp:1083
 msgid "L3 + R3 together"
 msgstr "L3 + R3 を同時に"
 
-#: ui.cpp:1081
+#: ui.cpp:1082
 msgid "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins."
 msgstr "ポーズメニューを出さずにその場でゲームを止めます（音も止まります）。同じボタンで再開します。キーボードでは Pause（キーボードとマウス）。ゲーム内メニューのボタンと同じ場合はメニューが優先されます。"
 
-#: ui.cpp:1082
+#: ui.cpp:1083
 msgid "Photo mode button"
 msgstr "フォトモードボタン"
 
-#: ui.cpp:1083
+#: ui.cpp:1084
 msgid "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win."
 msgstr "フォトモードのショートカット（ゲームプレイ）がオンのとき、フォトモードを開始・終了します。キーボード: F9（キーボードとマウス）。ゲーム内メニューやフリーズのボタンと同じ場合は、そちらが優先されます。"
 
-#: ui.cpp:1084
+#: ui.cpp:1085
 msgid "Start the game directly (skip the Play screen)"
 msgstr "ゲームを直接起動（プレイ画面をスキップ）"
 
-#: ui.cpp:1084
+#: ui.cpp:1085
 msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
 msgstr "起動時にShiftを押したままにするか、ゲーム内メニュー（ゲームプレイ > 起動）でオフにすると、プレイ画面がまた表示されます。"
 
-#: ui.cpp:1085
+#: ui.cpp:1086
 msgid "Start in the newest save"
 msgstr "最新のセーブデータから始める"
 
-#: ui.cpp:1085
+#: ui.cpp:1086
 msgid "The game starts in the file you saved last, without the title or a menu."
 msgstr "タイトルやメニューを通らず、最後にセーブしたファイルからゲームを始めます。"
 
-#: ui.cpp:1093
+#: ui.cpp:1094
 msgid "fan translation"
 msgstr "ファン翻訳"
 

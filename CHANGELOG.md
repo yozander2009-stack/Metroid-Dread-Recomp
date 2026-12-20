@@ -25,6 +25,11 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Internal resolution changes at once on Native Vulkan** too (it used to wait for the next start).
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.
+- **One cutscene skip** (Gameplay > Skip cutscenes): the game's own + then - and holding - now go through the same
+  skip with one prompt in the top-left corner, on OpenGL and Native Vulkan (the game's skip prompt no longer opens next
+  to it, and a skip is never done twice). The same hold, or "by themselves", also skips the story pages of a new game
+  and conversations with ADAM at Navigation Stations; the game still ends the conversation itself, so what it gives
+  (map, objectives, upgrades) is kept.
 - **HDR output** (still experimental, Windows, [#8]): works with OpenGL too (shown through Vulkan), not only Native
   Vulkan. Only the game's 3D picture is expanded: the HUD, menus, text, title screen and videos stay at paper white,
   and blacks stay black. Paper white follows Windows' "SDR content brightness" by default; HDR paper white and HDR

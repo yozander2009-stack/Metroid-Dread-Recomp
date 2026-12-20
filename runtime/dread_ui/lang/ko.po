@@ -581,490 +581,490 @@ msgid "By themselves"
 msgstr "자동"
 
 #: ui.cpp:994
-msgid "Hold -: hold - to skip a cutscene, even the first time you see it. A prompt shows in the top-left corner while you can. By themselves: every cutscene the game lets you skip, and the story pages of a new game, skip without a button."
-msgstr "- 길게 누르기: -를 길게 누르면 처음 보는 컷신도 건너뛸 수 있습니다. 건너뛸 수 있는 동안 왼쪽 위에 안내가 표시됩니다. 자동: 게임이 건너뛰기를 허용하는 모든 컷신과 새 게임의 스토리 페이지가 버튼 없이 건너뛰어집니다."
+msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the story pages of a new game, or a conversation with ADAM at a Navigation Station (what it gives you is kept). The game's own + then - works too. A prompt shows in the top-left corner while you can. By themselves: all of these skip without a button."
+msgstr "- 길게 누르기: -를 길게 누르면 처음 보는 컷신, 새 게임의 스토리 페이지, 내비게이션 스테이션에서의 ADAM과의 대화를 건너뛸 수 있습니다(대화로 얻는 것은 그대로 유지됩니다). 게임 자체의 + 다음 -도 사용할 수 있습니다. 건너뛸 수 있는 동안 왼쪽 위에 안내가 표시됩니다. 자동: 이 모든 것이 버튼 없이 건너뛰어집니다."
 
-#: ui.cpp:997
+#: ui.cpp:998
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "컷신을 프레임 레이트 상한으로 재생(theboy181)"
 
-#: ui.cpp:997
+#: ui.cpp:998
 msgid "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS."
 msgstr "theboy181의 60fps 패치를 옮긴 것입니다. 컷신이 매 프레임 새 그림을 보여 줍니다. 끄면: 게임 본래의 30 FPS."
 
-#: ui.cpp:998
+#: ui.cpp:999
 msgid "Fast loading"
 msgstr "빠른 로딩"
 
-#: ui.cpp:998
+#: ui.cpp:999
 msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
 msgstr "로딩 중 게임이 넣는 고정된 60ms 대기를 줄입니다(첫 로딩이 약 1초 빨라집니다)."
 
-#: ui.cpp:999
+#: ui.cpp:1000
 msgid "Fast-forward toggle (Tab or L3+R3)"
 msgstr "빨리 감기 전환(Tab 또는 L3+R3)"
 
-#: ui.cpp:999
+#: ui.cpp:1000
 msgid "For elevator and train rides. Don't leave it on during play."
 msgstr "엘리베이터와 열차 이동용입니다. 플레이 중에는 켜 두지 마세요."
 
-#: ui.cpp:1000
+#: ui.cpp:1001
 msgid "Fast-forward speed"
 msgstr "빨리 감기 속도"
 
-#: ui.cpp:1001
+#: ui.cpp:1002
 msgid "Fast-forward only while held"
 msgstr "누르고 있는 동안만 빨리 감기"
 
-#: ui.cpp:1002
+#: ui.cpp:1003
 msgid "On: fast forward runs while Tab (or L3+R3) is held and stops when you let go. Off: each press switches it on or off."
 msgstr "켜면: Tab(또는 L3+R3)을 누르고 있는 동안 빨리 감기가 되고, 놓으면 멈춥니다. 끄면: 누를 때마다 켜고 끕니다."
 
-#: ui.cpp:1003
+#: ui.cpp:1004
 msgid "Game speed (slow motion)"
 msgstr "게임 속도(슬로 모션)"
 
-#: ui.cpp:1004
+#: ui.cpp:1005
 msgid "100% (normal)"
 msgstr "100%(보통)"
 
-#: ui.cpp:1005
+#: ui.cpp:1006
 msgid "The whole game runs slower, for hard fights and jumps. The sound keeps its pitch."
 msgstr "게임 전체가 느리게 진행되어 어려운 전투와 점프가 쉬워집니다. 소리의 높낮이는 그대로입니다."
 
-#: ui.cpp:1007
+#: ui.cpp:1008
 msgid "Damage taken"
 msgstr "받는 대미지"
 
-#: ui.cpp:1007
+#: ui.cpp:1008
 msgid "Half"
 msgstr "절반"
 
-#: ui.cpp:1007 ui.cpp:1075
+#: ui.cpp:1008 ui.cpp:1076
 msgid "Normal"
 msgstr "보통"
 
-#: ui.cpp:1007
+#: ui.cpp:1008
 msgid "Double"
 msgstr "2배"
 
-#: ui.cpp:1007
+#: ui.cpp:1008
 msgid "Quadruple"
 msgstr "4배"
 
-#: ui.cpp:1008
+#: ui.cpp:1009
 msgid "How much energy Samus loses when she is hit."
 msgstr "사무스가 공격을 받았을 때 잃는 에너지의 양입니다."
 
-#: ui.cpp:1010
+#: ui.cpp:1011
 msgid "Master volume"
 msgstr "마스터 볼륨"
 
-#: ui.cpp:1011
+#: ui.cpp:1012
 msgid "Music"
 msgstr "음악"
 
-#: ui.cpp:1011
+#: ui.cpp:1012
 msgid "Area, boss and title music and cutscene scores. Off: no music; sound effects, ambience and voices keep their level."
 msgstr "지역, 보스, 타이틀 음악과 컷신 음악입니다. 끄면: 음악 없음. 효과음, 환경음, 음성의 크기는 그대로입니다."
 
-#: ui.cpp:1012
+#: ui.cpp:1013
 msgid "Fanfares"
 msgstr "팡파르"
 
-#: ui.cpp:1012
+#: ui.cpp:1013
 msgid "The short jingles when you find an item or an upgrade."
 msgstr "아이템이나 업그레이드를 찾았을 때 나오는 짧은 음악입니다."
 
-#: ui.cpp:1013
+#: ui.cpp:1014
 msgid "Ambience"
 msgstr "환경음"
 
-#: ui.cpp:1013
+#: ui.cpp:1014
 msgid "Room sounds: wind, machines, water, creatures in the background."
 msgstr "방 안의 소리: 바람, 기계, 물, 배경의 생물."
 
-#: ui.cpp:1014
+#: ui.cpp:1015
 msgid "Effects and voices"
 msgstr "효과음과 음성"
 
-#: ui.cpp:1014
+#: ui.cpp:1015
 msgid "Everything else: Samus, weapons, enemies, voices and menu sounds."
 msgstr "그 밖의 모든 소리: 사무스, 무기, 적, 음성, 메뉴 소리."
 
-#: ui.cpp:1015
+#: ui.cpp:1016
 msgid "Mix all six surround channels into stereo"
 msgstr "6채널 서라운드를 스테레오로 합치기"
 
-#: ui.cpp:1017
+#: ui.cpp:1018
 msgid "Mouse free aim"
 msgstr "마우스 프리 에임"
 
-#: ui.cpp:1018
+#: ui.cpp:1019
 msgid "Hold the right mouse button and move the mouse to aim in any direction. Left click shoots, middle click arms missiles."
 msgstr "마우스 오른쪽 버튼을 누른 채 마우스를 움직이면 원하는 방향을 조준합니다. 왼쪽 클릭으로 사격하고, 가운데 클릭으로 미사일을 준비합니다."
 
-#: ui.cpp:1019
+#: ui.cpp:1020
 msgid "Aim button toggles (touchpads)"
 msgstr "조준 버튼을 전환식으로(터치패드)"
 
-#: ui.cpp:1020
+#: ui.cpp:1021
 msgid "A right click turns free aim on, the next one off, so a touchpad aims with one finger and taps to shoot."
 msgstr "오른쪽 클릭으로 프리 에임이 켜지고, 한 번 더 누르면 꺼집니다. 터치패드에서도 손가락 하나로 조준하고 탭으로 사격할 수 있습니다."
 
-#: ui.cpp:1021
+#: ui.cpp:1022
 msgid "Mouse aim sensitivity"
 msgstr "마우스 조준 감도"
 
-#: ui.cpp:1021
+#: ui.cpp:1022
 msgid "Percent: higher turns the aim with less mouse movement."
 msgstr "퍼센트입니다. 높을수록 마우스를 조금만 움직여도 조준이 돌아갑니다."
 
-#: ui.cpp:1022
+#: ui.cpp:1023
 msgid "Gyro aim"
 msgstr "자이로 조준"
 
-#: ui.cpp:1023
+#: ui.cpp:1024
 msgid "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck."
 msgstr "프리 에임(L)을 누른 채 컨트롤러를 돌리고 기울여 마우스처럼 조준합니다: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 컨트롤러, Steam Deck."
 
-#: ui.cpp:1024
+#: ui.cpp:1025
 msgid "Gyro aim sensitivity"
 msgstr "자이로 조준 감도"
 
-#: ui.cpp:1024
+#: ui.cpp:1025
 msgid "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning)."
 msgstr "퍼센트: 높을수록 적게 돌려도 더 멀리 조준합니다(100에서는 20도 돌리면 최대)."
 
-#: ui.cpp:1025
+#: ui.cpp:1026
 msgid "Invert gyro left and right"
 msgstr "자이로 좌우 반전"
 
-#: ui.cpp:1026
+#: ui.cpp:1027
 msgid "Invert gyro up and down"
 msgstr "자이로 상하 반전"
 
-#: ui.cpp:1027 fe_store.cpp:37
+#: ui.cpp:1028 fe_store.cpp:37
 msgid "Button icons"
 msgstr "버튼 아이콘"
 
-#: ui.cpp:1028 ui.cpp:1041 ui.cpp:1071
+#: ui.cpp:1029 ui.cpp:1042 ui.cpp:1072
 msgid "Automatic"
 msgstr "자동"
 
-#: ui.cpp:1028
+#: ui.cpp:1029
 msgid "Switch (original)"
 msgstr "Switch(원본)"
 
-#: ui.cpp:1029
+#: ui.cpp:1030
 msgid "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals. In Chinese, Japanese, Korean, Russian and the Portuguese translation the packs don't reach the text, so the same icons are drawn as with Draw the button icons live."
 msgstr "자동: 게임을 시작할 때 연결된 컨트롤러에 따릅니다. Xbox 컨트롤러와 Steam Deck은 Xbox 아이콘, DualShock 4는 PS4 아이콘, DualSense는 PS5 아이콘, Switch 컨트롤러는 원본 아이콘을 씁니다. 중국어, 일본어, 한국어, 러시아어와 포르투갈어 번역에서는 아이콘 팩이 문장 속까지 닿지 않으므로, '버튼 아이콘을 실시간으로 그리기'와 같은 아이콘을 그립니다."
 
-#: ui.cpp:1030
+#: ui.cpp:1031
 msgid "Draw the button icons live"
 msgstr "버튼 아이콘을 실시간으로 그리기"
 
-#: ui.cpp:1031
+#: ui.cpp:1032
 msgid "The runtime redraws the game's own button icons as you play, with no icon pack: Automatic follows the controller in use and switches when you change controllers, and every prompt shows the button that now does the action (Game buttons, Confirm / back in menus). Unknown controllers get Xbox icons."
 msgstr "아이콘 팩 없이, 게임 본래의 버튼 아이콘을 플레이 중에 다시 그립니다. '자동'은 사용 중인 컨트롤러를 따르고 컨트롤러를 바꾸면 전환되며, 모든 안내에 지금 그 동작을 하는 버튼이 표시됩니다(게임 버튼, 메뉴의 확인 / 뒤로). 알 수 없는 컨트롤러는 Xbox 아이콘을 씁니다."
 
-#: ui.cpp:1032
+#: ui.cpp:1033
 msgid "Show keyboard keys in prompts"
 msgstr "안내에 키보드 키 표시"
 
-#: ui.cpp:1033
+#: ui.cpp:1034
 msgid "While you play with the keyboard or mouse, the game's button prompts show the keys you set (Keyboard) instead of controller buttons. Pressing a controller button brings its icons back."
 msgstr "키보드나 마우스로 플레이하는 동안, 게임의 버튼 안내에 컨트롤러 버튼 대신 설정한 키(키보드)가 표시됩니다. 컨트롤러 버튼을 누르면 아이콘이 돌아옵니다."
 
-#: ui.cpp:1034
+#: ui.cpp:1035
 msgid "Speakers"
 msgstr "스피커"
 
-#: ui.cpp:1034
+#: ui.cpp:1035
 msgid "Stereo"
 msgstr "스테레오"
 
-#: ui.cpp:1034
+#: ui.cpp:1035
 msgid "Mono"
 msgstr "모노"
 
-#: ui.cpp:1034
+#: ui.cpp:1035
 msgid "5.1 surround"
 msgstr "5.1 서라운드"
 
-#: ui.cpp:1035
+#: ui.cpp:1036
 msgid "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down."
 msgstr "모노: 양쪽에서 전체 소리가 나옵니다. 한쪽 귀나 스피커 하나에 적합합니다. 5.1: 게임 본래의 서라운드(프런트, 센터, 서브우퍼, 리어)를 5.1 스피커나 리시버로 보냅니다. 스테레오 스피커에서는 Windows가 합쳐 줍니다."
 
-#: ui.cpp:1036
+#: ui.cpp:1037
 msgid "Confirm / back in menus"
 msgstr "메뉴의 확인 / 뒤로"
 
-#: ui.cpp:1036
+#: ui.cpp:1037
 msgid "As in the game"
 msgstr "게임 그대로"
 
-#: ui.cpp:1036
+#: ui.cpp:1037
 msgid "Swapped (A = bottom)"
 msgstr "바꾸기(A = 아래)"
 
-#: ui.cpp:1037
+#: ui.cpp:1038
 msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
 msgstr ""
 
-#: ui.cpp:1038
+#: ui.cpp:1039
 msgid "Remapped buttons in menus too"
 msgstr "메뉴에서도 바꾼 버튼 사용"
 
-#: ui.cpp:1039
+#: ui.cpp:1040
 msgid "Off: in the game's menus (pause, map, dialogs, title) the right and bottom buttons stay Confirm and Back, whatever the gameplay buttons are set to (Confirm / back in menus decides which is which). On: menus use your remapped buttons too."
 msgstr "끄면: 게임 메뉴(일시 정지, 맵, 대화 상자, 타이틀)에서는 게임 플레이 버튼 설정과 상관없이 오른쪽과 아래쪽 버튼이 확인과 뒤로로 유지됩니다(어느 쪽이 무엇인지는 '메뉴의 확인 / 뒤로'가 정합니다). 켜면: 메뉴에서도 바꾼 버튼을 씁니다."
 
-#: ui.cpp:1041
+#: ui.cpp:1042
 msgid "Controller support"
 msgstr "컨트롤러 지원 방식"
 
-#: ui.cpp:1042
+#: ui.cpp:1043
 msgid "Automatic: SDL3 (Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL3.dll is next to the game, else XInput."
 msgstr "자동: 게임 옆에 SDL3.dll이 있으면 SDL3(Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox), 없으면 XInput."
 
-#: ui.cpp:1043
+#: ui.cpp:1044
 msgid "Player 1 controller"
 msgstr "플레이어 1 컨트롤러"
 
-#: ui.cpp:1043
+#: ui.cpp:1044
 msgid "0 = any connected controller."
 msgstr "0 = 연결된 아무 컨트롤러."
 
-#: ui.cpp:1044
+#: ui.cpp:1045
 msgid "Stick dead zone"
 msgstr "스틱 데드존"
 
-#: ui.cpp:1045
+#: ui.cpp:1046
 msgid "Stick sensitivity"
 msgstr "스틱 감도"
 
-#: ui.cpp:1045
+#: ui.cpp:1046
 msgid "Percent. Above 100 the sticks reach full tilt sooner; below 100 they move more finely."
 msgstr "퍼센트입니다. 100보다 높으면 스틱이 더 빨리 최대치에 닿고, 100보다 낮으면 더 세밀하게 움직입니다."
 
-#: ui.cpp:1046
+#: ui.cpp:1047
 msgid "Right stick dead zone"
 msgstr "오른쪽 스틱 데드존"
 
-#: ui.cpp:1046
+#: ui.cpp:1047
 msgid "Same as left stick: Stick dead zone sets both sticks. Any other value: the right stick's own, and Stick dead zone sets the left stick only."
 msgstr "왼쪽 스틱과 같음: '스틱 데드존'이 두 스틱 모두에 적용됩니다. 다른 값: 오른쪽 스틱 전용 값이 되고, '스틱 데드존'은 왼쪽 스틱에만 적용됩니다."
 
-#: ui.cpp:1047 ui.cpp:1049
+#: ui.cpp:1048 ui.cpp:1050
 msgid "Same as left stick"
 msgstr "왼쪽 스틱과 같음"
 
-#: ui.cpp:1048
+#: ui.cpp:1049
 msgid "Right stick sensitivity"
 msgstr "오른쪽 스틱 감도"
 
-#: ui.cpp:1048
+#: ui.cpp:1049
 msgid "Same as left stick: Stick sensitivity sets both sticks. Any other value: the right stick's own, and Stick sensitivity sets the left stick only."
 msgstr "왼쪽 스틱과 같음: '스틱 감도'가 두 스틱 모두에 적용됩니다. 다른 값: 오른쪽 스틱 전용 값이 되고, '스틱 감도'는 왼쪽 스틱에만 적용됩니다."
 
-#: ui.cpp:1050
+#: ui.cpp:1051
 msgid "Ignore stick snap-back"
 msgstr "스틱 튕김 무시"
 
-#: ui.cpp:1050
+#: ui.cpp:1051
 msgid "When you let go of the left stick it can spring past the centre for a moment, which turns Samus around. On: that bounce is ignored for 60 ms after a release."
 msgstr "왼쪽 스틱을 놓으면 잠깐 중심을 지나 튕겨 사무스가 뒤돌 수 있습니다. 켜면: 놓은 뒤 60ms 동안 이 튕김을 무시합니다."
 
-#: ui.cpp:1051
+#: ui.cpp:1052
 msgid "Move with the D-pad"
 msgstr "방향 버튼으로 이동"
 
-#: ui.cpp:1051
+#: ui.cpp:1052
 msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
 msgstr "켜면: 방향 버튼으로도 사무스가 움직입니다(정확한 8방향 이동. 왼쪽 스틱도 그대로 쓸 수 있습니다). 방향 버튼 본래의 기능은 오른쪽 스틱으로 옮겨집니다."
 
-#: ui.cpp:1053 ui.cpp:1080 ui.cpp:1082
+#: ui.cpp:1054 ui.cpp:1081 ui.cpp:1083
 msgid "None"
 msgstr "없음"
 
-#: ui.cpp:1055
+#: ui.cpp:1056
 msgid "A back button (Switch 2 GR / GL, Xbox Elite and DualSense Edge paddles, Steam Deck R4 / L4 / R5 / L5) presses the button chosen here. None: it does nothing."
 msgstr "뒷면 버튼(Switch 2의 GR / GL, Xbox Elite와 DualSense Edge의 패들, Steam Deck의 R4 / L4 / R5 / L5)을 누르면 여기서 고른 버튼이 눌립니다. 없음: 아무 동작도 하지 않습니다."
 
-#: ui.cpp:1056 fe.cpp:1147
+#: ui.cpp:1057 fe.cpp:1147
 msgid "Right back button"
 msgstr "오른쪽 뒷면 버튼"
 
-#: ui.cpp:1057 fe.cpp:1147
+#: ui.cpp:1058 fe.cpp:1147
 msgid "Left back button"
 msgstr "왼쪽 뒷면 버튼"
 
-#: ui.cpp:1058 fe.cpp:1147
+#: ui.cpp:1059 fe.cpp:1147
 msgid "Second right back button"
 msgstr "두 번째 오른쪽 뒷면 버튼"
 
-#: ui.cpp:1059 fe.cpp:1147
+#: ui.cpp:1060 fe.cpp:1147
 msgid "Second left back button"
 msgstr "두 번째 왼쪽 뒷면 버튼"
 
-#: ui.cpp:1061
+#: ui.cpp:1062
 msgid "Rumble strength"
 msgstr "진동 세기"
 
-#: ui.cpp:1061
+#: ui.cpp:1062
 msgid "0 = off. Up to 200% boosts soft effects."
 msgstr "0 = 끄기. 200%까지 올리면 약한 진동이 강해집니다."
 
-#: ui.cpp:1062
+#: ui.cpp:1063
 msgid "HD rumble"
 msgstr "HD 진동"
 
-#: ui.cpp:1062
+#: ui.cpp:1063
 msgid "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch."
 msgstr "Switch Pro 컨트롤러, Joy-Con, DualSense가 Switch에서처럼 게임 본래의 진동을 좌우로 나누어 재현합니다."
 
-#: ui.cpp:1063
+#: ui.cpp:1064
 msgid "Auto-repeat speed"
 msgstr "연타 속도"
 
-#: ui.cpp:1063
+#: ui.cpp:1064
 msgid "Presses per second while an auto-repeat button is held."
 msgstr "연타 버튼을 누르고 있는 동안 초당 누르는 횟수입니다."
 
-#: ui.cpp:1064
+#: ui.cpp:1065
 msgid "Steam Deck trackpad rumble"
 msgstr "Steam Deck 트랙패드 진동"
 
-#: ui.cpp:1064
+#: ui.cpp:1065
 msgid "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble."
 msgstr "Steam Deck에서 일반 그립 진동에 더해 트랙패드도 게임의 진동 주파수를 재현합니다."
 
-#: ui.cpp:1066
+#: ui.cpp:1067
 msgid "Wait for new shaders"
 msgstr "새 셰이더 기다리기"
 
-#: ui.cpp:1066
+#: ui.cpp:1067
 msgid "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in."
 msgstr "켜면: 물체가 빠지지 않지만, 효과가 처음 나올 때 잠깐 멈춥니다. 끄면: 멈추지 않지만, 물체가 늦게 나타날 수 있습니다."
 
-#: ui.cpp:1067
+#: ui.cpp:1068
 msgid "Build all shaders before playing"
 msgstr "플레이 전에 모든 셰이더 만들기"
 
-#: ui.cpp:1068
+#: ui.cpp:1069
 msgid "OpenGL: the first start after an update or driver change takes up to about 30 s. Native Vulkan: the game's shaders are prepared in the background while the title screen plays, so the first session stutters much less."
 msgstr "OpenGL: 업데이트나 드라이버 변경 후 첫 시작에 최대 약 30초가 걸립니다. 네이티브 Vulkan: 타이틀 화면이 나오는 동안 백그라운드에서 셰이더를 준비하므로 첫 플레이의 끊김이 크게 줄어듭니다."
 
-#: ui.cpp:1069
+#: ui.cpp:1070
 msgid "Compile shaders at low priority"
 msgstr "셰이더를 낮은 우선순위로 컴파일"
 
-#: ui.cpp:1070
+#: ui.cpp:1071
 msgid "Sleep instead of spinning while waiting for the driver"
 msgstr "드라이버를 기다리는 동안 계속 확인하지 않고 쉬기"
 
-#: ui.cpp:1070
+#: ui.cpp:1071
 msgid "Frees CPU time on 2-4 core PCs."
 msgstr "2~4코어 PC에서 CPU 시간을 확보합니다."
 
-#: ui.cpp:1071
+#: ui.cpp:1072
 msgid "Texture unpacking threads"
 msgstr "텍스처 풀기 스레드 수"
 
-#: ui.cpp:1072
+#: ui.cpp:1073
 msgid "Memory the game sees"
 msgstr "게임이 쓸 수 있는 메모리"
 
-#: ui.cpp:1072
+#: ui.cpp:1073
 msgid "Larger values only help heavily modded games."
 msgstr "큰 값은 MOD를 많이 넣은 게임에서만 도움이 됩니다."
 
-#: ui.cpp:1073
+#: ui.cpp:1074
 msgid "Smooth F7 recordings"
 msgstr "F7 녹화를 부드럽게"
 
-#: ui.cpp:1073
+#: ui.cpp:1074
 msgid "Slow motion while recording if the PC can't keep up; the video plays at normal speed."
 msgstr "PC가 따라가지 못하면 녹화 중에 슬로 모션이 되고, 영상은 정상 속도로 재생됩니다."
 
-#: ui.cpp:1074
+#: ui.cpp:1075
 msgid "Recording FPS"
 msgstr "녹화 FPS"
 
-#: ui.cpp:1075
+#: ui.cpp:1076
 msgid "Log detail"
 msgstr "로그 상세도"
 
-#: ui.cpp:1075
+#: ui.cpp:1076
 msgid "Everything (slow)"
 msgstr "전부(느림)"
 
-#: ui.cpp:1076
+#: ui.cpp:1077
 msgid "Automatic diagnostic dumps"
 msgstr "자동 진단 덤프"
 
-#: ui.cpp:1077
+#: ui.cpp:1078
 msgid "CPU profiler (profile.txt every 10 s)"
 msgstr "CPU 프로파일러(10초마다 profile.txt)"
 
-#: ui.cpp:1078
+#: ui.cpp:1079
 msgid "In-game menu button"
 msgstr "게임 내 메뉴 버튼"
 
-#: ui.cpp:1078 ui.cpp:1080 ui.cpp:1082
+#: ui.cpp:1079 ui.cpp:1081 ui.cpp:1083
 msgid "Home / Guide / PS"
 msgstr "Home / Guide / PS"
 
-#: ui.cpp:1078 ui.cpp:1080 ui.cpp:1082
+#: ui.cpp:1079 ui.cpp:1081 ui.cpp:1083
 msgid "- and + together"
 msgstr "-와 +를 함께"
 
-#: ui.cpp:1078
+#: ui.cpp:1079
 msgid "L3 + R3 held 1 s"
 msgstr "L3 + R3를 1초 누르기"
 
-#: ui.cpp:1079
+#: ui.cpp:1080
 msgid "F1 on the keyboard always opens the menu."
 msgstr "키보드의 F1은 언제나 메뉴를 엽니다."
 
-#: ui.cpp:1080
+#: ui.cpp:1081
 msgid "Freeze game button"
 msgstr "게임 정지 버튼"
 
-#: ui.cpp:1080 ui.cpp:1082
+#: ui.cpp:1081 ui.cpp:1083
 msgid "L3 + R3 together"
 msgstr "L3 + R3 함께"
 
-#: ui.cpp:1081
+#: ui.cpp:1082
 msgid "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins."
 msgstr "일시정지 메뉴 없이 그 자리에서 게임을 멈춥니다(소리도 멈춤). 같은 버튼으로 다시 진행합니다. 키보드: Pause(키보드와 마우스). 게임 내 메뉴 버튼과 같으면 메뉴가 우선합니다."
 
-#: ui.cpp:1082
+#: ui.cpp:1083
 msgid "Photo mode button"
 msgstr "사진 모드 버튼"
 
-#: ui.cpp:1083
+#: ui.cpp:1084
 msgid "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win."
 msgstr "사진 모드 바로 가기(게임플레이)가 켜져 있을 때 사진 모드를 시작하고 끝냅니다. 키보드: F9(키보드와 마우스). 게임 내 메뉴나 정지 버튼과 같으면 그쪽이 우선합니다."
 
-#: ui.cpp:1084
+#: ui.cpp:1085
 msgid "Start the game directly (skip the Play screen)"
 msgstr "게임 바로 시작(플레이 화면 건너뛰기)"
 
-#: ui.cpp:1084
+#: ui.cpp:1085
 msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
 msgstr "시작할 때 Shift를 누르고 있거나, 게임 내 메뉴(게임 플레이 > 시작)에서 끄면 플레이 화면이 다시 나옵니다."
 
-#: ui.cpp:1085
+#: ui.cpp:1086
 msgid "Start in the newest save"
 msgstr "가장 최근 세이브로 시작"
 
-#: ui.cpp:1085
+#: ui.cpp:1086
 msgid "The game starts in the file you saved last, without the title or a menu."
 msgstr "타이틀이나 메뉴 없이 마지막으로 저장한 파일에서 게임을 시작합니다."
 
-#: ui.cpp:1093
+#: ui.cpp:1094
 msgid "fan translation"
 msgstr "팬 번역"
 

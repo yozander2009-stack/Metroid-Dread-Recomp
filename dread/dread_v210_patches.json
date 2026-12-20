@@ -834,6 +834,26 @@
     ]
    ]
   },
+  "code_135.c": {
+   "pristine": "f0715e34305b9db48e615349267cee73d9ca43865b7376ad54af1ecceb0f3b96",
+   "result": "774fce385816e9755206dd1c4f79afc9991291cbc4abf32af5b4c4259d109c34",
+   "hunks": [
+    [
+     39670,
+     39670,
+     [
+      "/* SWR skip_cutscenes, conversations: with SWR_SKIP_DIALOG=1 in the process environment (the runtime sets it while a Navigation Station conversation is skipped), the page-close callback drops the lines still queued except the last one (each id released as the dialog end F_8FBE27C does), so the dialog update F_8FBDB60 opens that one next as the conversation's last line (a page opened with fewer than 2 lines queued closes the box), and its close runs the conversation's own finish callback, as after a full listen; each dropped line goes into the mission log first, as the dialog update F_8FBDB60 does when it opens a line ('#' + its id appended to the newest log entry of kind 1, lines with _FINAL_ left out, and the entry sent to the game's mission-log store gm+0x2128 by F_845BB7C) */__declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA(const char*,char*,unsigned long);static int swr_skipdialog(void){ char b[8]; return GetEnvironmentVariableA(\"SWR_SKIP_DIALOG\",b,sizeof b)>0 && b[0]=='1'; }static int swr_mlog_page(CPU* RESTRICT c, u64 id_){ u8* const M=c->mem; const u64 ra_=150726104; u64 txt_=RD64((id_+16)); if(txt_==0) return 1; c->x[0]=id_+16; c->x[1]=(u64)(157294592+3108); c->x[30]=ra_; F_8084B9C(c,134761372); if(UNLIKELY(c->pc!=ra_)) return 0; if(c->x[0]&1) return 1; c->x[0]=RD64((RD64((164360192+136)))); c->x[30]=ra_; F_8DEFC84(c,148831364); if(UNLIKELY(c->pc!=ra_)) return 0; c->x[30]=ra_; F_8B33338(c,145961784); if(UNLIKELY(c->pc!=ra_)) return 0; u64 mm_=c->x[0]; if(mm_==0) return 1; u32 n_=RD32((mm_+592)); if(n_==0) return 1; u64 ent_=RD64((mm_+584))+(u64)(n_-1)*56; if(RD32((ent_))!=1) return 1; u64 sp0_=c->x[31], sp_=sp0_-256; u32 k_; c->x[31]=sp_; WR8((sp_),35); for(k_=0;k_<230;k_++){ u8 ch_=RD8((txt_+k_)); WR8((sp_+1+k_),ch_); if(ch_==0) break; } WR8((sp_+231),0); c->x[0]=sp_+240; c->x[1]=sp_; c->x[2]=1; c->x[30]=ra_; F_80053D4(c,134239188); if(UNLIKELY(c->pc!=ra_)){ c->x[31]=sp0_; return 0; } u64 sid_=RD64((sp_+240)); c->x[31]=sp0_; u32 cnt_=RD32((ent_+24)), cap_=RD32((ent_+28)), nc_=cap_; if(!(cap_>cnt_)){ u32 st_=RD32((ent_+32)); if(st_!=0) nc_=(cnt_/st_+1)*st_; } if(cnt_>=nc_) return 1; c->x[0]=ent_+16; c->x[1]=nc_; c->x[30]=ra_; F_800A42C(c,134259756); if(UNLIKELY(c->pc!=ra_)) return 0; cnt_=RD32((ent_+24)); WR64((RD64((ent_+16))+((u64)cnt_<<3)),sid_); WR32((ent_+24),cnt_+1); c->x[0]=RD64((RD64((164360192+136))))+8488; c->x[1]=ent_; c->x[30]=ra_; F_845BB7C(c,138787708); if(UNLIKELY(c->pc!=ra_)) return 0; return 1; }"
+     ]
+    ],
+    [
+     39679,
+     39679,
+     [
+      " if(swr_skipdialog()){ u32 n_=RD32((c->x[19]+104)); if(n_>=2){ for(c->x[20]=0; c->x[20]+1<(u64)n_; c->x[20]++){ u64 pool_=RD64((RD64((164360192+104)))); if(pool_==0) continue; u64 emp_=pool_+16, slot_=RD64((c->x[19]+96))+(c->x[20]<<3), id_=RD64((slot_)); if(id_!=0 && id_!=emp_){ if(!swr_mlog_page(c,id_)) return; u32 rc_=(u32)RD32((id_+8))-1; WR32((id_+8),rc_); if(rc_==0){ c->x[0]=pool_; c->x[1]=id_; c->x[30]=150726104; F_80853A4(c,134763428); if(UNLIKELY(c->pc!=150726104)) return; emp_=RD64((RD64((164360192+104))))+16; slot_=RD64((c->x[19]+96))+(c->x[20]<<3); } } WR64((slot_),emp_); } { u64 b_=RD64((c->x[19]+96)), pl_=RD64((RD64((164360192+104)))); WR64((b_),RD64((b_+((u64)(n_-1)<<3)))); if(pl_!=0) WR64((b_+((u64)(n_-1)<<3)),pl_+16); } WR32((c->x[19]+104),1); } c->x[8]=(u64)(RD64((c->x[19]+32))); }"
+     ]
+    ]
+   ]
+  },
   "code_141.c": {
    "pristine": "4368ab030d480043dfde5c2a0acc4dc83a29e2899a204604dc987ec999e5725f",
    "result": "1a1a2310cacfc4a81c12257a690d420d69874f103e99ed863f65e57ef0f0e7b2",

@@ -95,28 +95,78 @@ static void continue_poll(void){   /* 60 Hz loop: what the patch did, and when *
     else if(st<0){ WARN("continue: the game did not take the call: the title stays\n"); *g_cont_slot=-1; return; } }
   if(st==2 && swr_scenario_seen()){ LOG("continue: playing, %.1f s after start\n",t); *g_cont_slot=-1; return; }
   if(st<2 && plat_ns()-g_cont_t0>30000000000ull){ WARN("continue: no main menu title in 30 s: the game starts as usual\n"); *g_cont_slot=-1; } }
-u64 skip_hold_filter(u64 b){   /* Switch button bits: 10 = +, 11 = - */
-  static u64 held_since, seq, tap; static int done, intro_req;
-  const u64 PLUS=1ull<<10, MINUS=1ull<<11, HOLD=700000000ull;
-  u64 now=plat_ns(); int can=cutscene_skippable_now(); g_skip_prompt=can;
+/* 3 = an ADAM (or professor) conversation at a Navigation Station: the game's dialog sequence [0x7A753A80] (0xa0
+   bytes: +0x18/+0x20 the finish callback, set while a conversation with a finish runs; +0x60/+0x68 the lines still
+   queued) has a page up on the game's dialog composition (game manager [[GOT 0x9CBF088]] +0x2260 -> +0x10, +0xb4
+   shown). A skip sets SWR_SKIP_DIALOG=1: the patch in code_135.c (F_8FBE564, the page-close callback) then drops the
+   queued lines, so closing the page runs the conversation's own finish (the station's +0x3c0 callback), as after the
+   last line; the runtime presses A until the finish has run (the text completes, the page closes) */
+static u64 dialog_seq(void){ u64 s=0x7A753A80; if(!guest_readable(s,8)) return 0; u64 d=gr64(s); return guest_readable(d,0xa0)? d : 0; }
+static u64 dialog_page(void){ u64 s=0x9CBF088; if(!guest_readable(s,8)) return 0; u64 g=gr64(s); if(!guest_readable(g,8)) return 0;
+  u64 gm=gr64(g); if(!guest_readable(gm+0x2260,8)) return 0; u64 h=gr64(gm+0x2260); if(!guest_readable(h+0x10,8)) return 0;
+  u64 t=gr64(h+0x10); return guest_readable(t,0xb8)? t : 0; }
+static int dialog_skippable_now(void){ u64 d=dialog_seq(); if(!d || !gr64(d+0x20)) return 0; u64 t=dialog_page(); return t && GP(t)[0xb4]; }
+/* TEST: SWR_TRACE_SKIP=1 logs the cutscene player and the dialog state as they change */
+static void skip_trace(u64 b, int can){
+  static int on=-1; if(on<0) on=getenv("SWR_TRACE_SKIP")!=NULL; if(!on) return;
+  static u8 snap[1280]; static u64 snap_t; static int pp;
+  u64 pl=0, dl=dialog_seq(), pg=dialog_page();
+  { u64 s=0x9CBF0F0; if(guest_readable(s,8)){ u64 p=gr64(s); if(guest_readable(p,8)){ u64 m=gr64(p); if(guest_readable(m+88,8)){ u64 q=gr64(m+88); if(guest_readable(q,1280)) pl=q; } } } }
+  u64 now=plat_ns(); int p=(b&(1ull<<10))!=0;
+  static char last[320]; char cur[320];
+  snprintf(cur,sizeof cur,"can %d pl %d skp %d st %u 504 %d | dlg %d fn %llx n %u done %d voice %llx | page %d shown %d",can,pl!=0,pl?GP(pl)[116]:-1,pl?gr32(pl+1200):0,pl?GP(pl)[0x504]:-1,
+    dl!=0,dl?(unsigned long long)gr64(dl+0x20):0ull,dl?gr32(dl+0x68):0,dl?GP(dl)[0x99]:-1,dl?(unsigned long long)gr64(dl+8):0ull,pg!=0,pg?GP(pg)[0xb4]:-1);
+  if(strcmp(cur,last)){ strcpy(last,cur); LOG("skiptrace: %s (buttons %llx)\n",cur,(unsigned long long)b); }
+  if(p && !pp){ if(pl) memcpy(snap,GP(pl),sizeof snap); snap_t=now; LOG("skiptrace: + down\n"); }
+  if(snap_t && now-snap_t>400000000ull){ snap_t=0; char o[2048]; int n=0;
+    if(pl) for(int i=0;i<1280 && n<1900;i++) if(GP(pl)[i]!=snap[i]) n+=snprintf(o+n,sizeof o-n," %x:%02x>%02x",i,snap[i],GP(pl)[i]);
+    o[n]=0; LOG("skiptrace: player bytes changed 0.4 s after +:%s\n",o); }
+  pp=p; }
+/* One skip for everything skip_cutscenes covers, with one prompt (ours, both renderers) and one button: hold - for
+   0.7 s, or with skip_cutscenes=2 by itself. In a cutscene the game's own gesture (+, then -) still skips: + is kept
+   from the game, so its own "skip" prompt never opens over ours, and - within 3 s of it skips at once, the same way.
+   A cutscene skip is the game's own: + then - sent to it (as a player skipping a seen cutscene). Story pages: the
+   code_127.c patch (SWR_SKIP_INTRO). Conversations: the code_135.c patch (SWR_SKIP_DIALOG) and A presses */
+u64 skip_hold_filter(u64 b){   /* Switch button bits: 0 = A, 10 = +, 11 = - */
+  static u64 held_since, seq, tap, plus_t, dlg_t, dlg_last; static int done, intro_req, pm_prev, plus_mask;
+  const u64 A=1, PLUS=1ull<<10, MINUS=1ull<<11, HOLD=700000000ull;
+  u64 now=plat_ns(); int can=cutscene_skippable_now(); if(!can && g_opt_skip_cut && dialog_skippable_now()) can=3;
+  g_skip_prompt=can; skip_trace(b,can);
   { static int pc=-1, pm; int m=(b&MINUS)!=0; if(can!=pc || m!=pm){ if(g_opt_skip_cut) LOG("cutscene: skippable %d, - %s\n",can,m? "down" : "up"); pc=can; pm=m; } }
+  int m_edge=(b&MINUS) && !pm_prev; pm_prev=(b&MINUS)!=0;
   if(intro_req && can!=2){ intro_req=0; env_switch("SWR_SKIP_INTRO",0); }   /* the pages closed: request done */
-  if(g_opt_skip_cut==2 && can && !seq && !intro_req){   /* skip by itself: what a held - does, tried again after 1.5 s */
-    static u64 last; if(!last || now-last>1500000000ull){ last=now;
-      if(can==2){ intro_req=1; env_switch("SWR_SKIP_INTRO",1); LOG("cutscene: the story pages skip by themselves\n"); }
-      else { seq=now; LOG("cutscene: skips by itself\n"); } } }
+  if(dlg_t){   /* a conversation skip: A, 60 ms down / 60 ms up, until its finish has run (6 s at most) */
+    u64 d=dialog_seq(), el=now-dlg_t;
+    if(!d || !gr64(d+0x20) || el>6000000000ull){ dlg_t=0; done=1; env_switch("SWR_SKIP_DIALOG",0);
+      LOG("cutscene: the conversation %s\n", el>6000000000ull? "did not end in 6 s" : "ended"); }
+    else { b&=~(A|MINUS); if((el/60000000ull)&1) b|=A; g_skip_hold=1; return b; } }
+  if(can!=1) plus_t=0;
+  if(!(b&PLUS)) plus_mask=0;
+  if(can==1 && (b&PLUS)){ plus_mask=1; if(!seq) plus_t=now; }   /* the game's prompt stays shut: ours is the one */
+  if(plus_mask) b&=~PLUS;   /* until released, also after the cutscene (no pause menu from it) */
+  int go=0;
+  if(g_opt_skip_cut==2 && can && !seq && !intro_req && !done){   /* skip by itself: what a held - does, tried again after 1.5 s */
+    static u64 last; if(!last || now-last>1500000000ull){ last=now; go=2; } }
+  if(can==1 && plus_t && m_edge && now-plus_t<3000000000ull && !seq){ plus_t=0; go=3; }
   if(seq){ u64 el=now-seq; b&=~(PLUS|MINUS);   /* + for 120 ms, nothing, then - for 120 ms */
     if(el<120000000ull) b|=PLUS; else if(el>=240000000ull && el<360000000ull) b|=MINUS; else if(el>=480000000ull){ seq=0; done=1; }
     g_skip_hold=1; return b; }
-  if(tap){ if(now-tap<120000000ull) b|=MINUS; else tap=0; }   /* a short press, handed on after its release */
-  if(!(b&MINUS) || tap){ if(held_since && now-held_since<300000000ull && !(b&MINUS)) tap=now;
-    held_since=0; if(!(b&MINUS)) done=0; g_skip_hold=0; return b; }
-  if(!can || done){ held_since=0; g_skip_hold=0; return b; }
-  b&=~MINUS; if(!held_since) held_since=now;
-  float f=(float)(now-held_since)/(float)HOLD; g_skip_hold=f>1? 1 : f;
-  if(now-held_since>=HOLD){ held_since=0;
-    if(can==2){ intro_req=1; done=1; env_switch("SWR_SKIP_INTRO",1); LOG("cutscene: hold - to skip the story pages\n"); }
-    else { seq=now; LOG("cutscene: hold - to skip\n"); } }
+  if(!go){
+    if(tap){ if(now-tap<120000000ull) b|=MINUS; else tap=0; }   /* a short press, handed on after its release */
+    if(!(b&MINUS) || tap){ if(held_since && now-held_since<300000000ull && !(b&MINUS)) tap=now;
+      held_since=0; if(!(b&MINUS)) done=0; g_skip_hold=0; return b; }
+    if(done){ b&=~MINUS; held_since=0; g_skip_hold=0; return b; }   /* - still held after a skip: kept from the game */
+    if(!can){ held_since=0; g_skip_hold=0; return b; }
+    b&=~MINUS; if(!held_since) held_since=now;
+    float f=(float)(now-held_since)/(float)HOLD; g_skip_hold=f>1? 1 : f;
+    if(now-held_since<HOLD) return b;
+    go=1; }
+  held_since=0; tap=0; b&=~MINUS;
+  static const char* const how[]={"","hold -","by itself","+ then -"};
+  if(can==2){ intro_req=1; done=1; env_switch("SWR_SKIP_INTRO",1); LOG("cutscene: the story pages skip (%s)\n",how[go]); }
+  else if(can==3){ if(dlg_last && now-dlg_last<1000000000ull) return b;   /* the last one just ended */
+    dlg_t=dlg_last=now; env_switch("SWR_SKIP_DIALOG",1); LOG("cutscene: the conversation skips (%s)\n",how[go]); }
+  else { seq=now; g_skip_hold=1; LOG("cutscene: skips (%s)\n",how[go]); }
   return b;
 }
 static int fps_rects(int W,int H,int (*r)[5],int max){
