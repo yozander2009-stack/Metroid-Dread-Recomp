@@ -1013,6 +1013,12 @@ static void game_fxaa_sync(void){
   int off= !g_opt_game_fxaa || g_opt_resf>1.001f;
   if(off!=was){ was=off; env_switch("SWR_NO_FXAA",off); LOG("game FXAA %s\n",off? "off" : "on (game_fxaa=1, internal resolution 1x)"); } }
 const char* settings_get(const char* k, const char* def){ return ini_get(k,def); }
+/* before a restart from the in-game menu (svc_launcher.c game_restart_on_exit): changes still queued are stored, the
+   file written, so the next copy starts with them (not applied here: the game is closing) */
+void settings_save_now(void){
+  char q[32][2][256]; int n; pm_lock(&g_setq_lock); n=g_setq_n; memcpy(q,g_setq,sizeof q); g_setq_n=0; pm_unlock(&g_setq_lock);
+  for(int i=0;i<n;i++){ cli_drop(q[i][0]); ini_store(q[i][0],q[i][1]); g_ini_dirty=1; }
+  if(g_ini_path[0] && g_ini_dirty){ g_ini_dirty=0; ini_write(); LOG("settings: saved for the restart\n"); } }
 static void settings_drain(void){
   char q[32][2][256]; int n; pm_lock(&g_setq_lock); n=g_setq_n; memcpy(q,g_setq,sizeof q); g_setq_n=0; pm_unlock(&g_setq_lock);
   for(int i=0;i<n;i++){ const char* k=q[i][0]; const char* v=q[i][1];

@@ -54,6 +54,7 @@ extern "C" { int practice_state(void); int practice_do(int, int, int); void prac
              int practice_area_count(void); const char* practice_area_name(int); const char* practice_area_id(int); int practice_warp_count(int);
              const char* practice_warp_label(int, int); int practice_boss_count(void); const char* practice_boss_name(int);
              int practice_item_count(void); const char* practice_item_name(int); }   // runtime practice.c
+extern "C" { void game_restart(int to_play_screen); void ov_notice(const char* text, float seconds); }   // svc_launcher.c: restart the game (#146)
 extern "C" { int amiibo_count(void); const char* amiibo_name(int); const char* amiibo_status(void); int amiibo_place(int); const char* amiibo_dir(void); void amiibo_rescan(void); }   // runtime amiibo.c
 
 extern "C" {
@@ -87,6 +88,7 @@ struct Shared {
     bool up = false, down = false, left = false, right = false, act[NAV_COUNT] = {}; int face = 0;   // face: the left / top face buttons' presses (on-screen keyboard)
     int rep = 0, page = 0;                        // the held direction's repeat count (slider speed-up), ZL/ZR paging
     std::map<std::string, std::string> vals;      // snapshot of the settings (main thread), updated by the menu
+    std::map<std::string, std::string> start;     // the settings this copy of the game started with (first snapshot)
     int bind[NAV_COUNT] = {1, 0, 6, 7, 10}; bool nav_on = true; PromptStyle prompts = PROMPT_AUTO; bool game_layout = false;   // [Launcher] menu_game_layout
     bool pad_used = false; std::string renderer;
 } g_q;
@@ -100,7 +102,8 @@ unsigned long long g_prev_phys;
 bool g_ready; double g_t_open; int g_tab; bool g_tab_changed = true;
 std::map<std::string, std::string> g_vals;        // the menu's copy
 struct Revert { bool active = false; double t0 = 0; std::vector<std::pair<std::string, std::string>> old; } g_rev;
-bool g_quit_confirm;
+bool g_quit_confirm, g_ps_confirm, g_rst_confirm;   // QUIT GAME, PLAY SCREEN, RESTART: the second press acts
+std::map<std::string, std::string> g_start;       // the menu's copy of g_q.start
 
 const char* const TABS[] = {"DISPLAY", "GRAPHICS", "GAMEPLAY", "AUDIO", "CONTROLS", "CHEATS", "PRACTICE", "HELP"};
 const int NTABS = 8;
@@ -578,11 +581,27 @@ void draw_notices(float W, float H) {
     }
 }
 
+// #146: settings marked NEXT START that differ from what this copy started with; RESTART applies them now
+bool restart_needed() {
+    for (auto& o : options()) { if (!live_tag(o) || !strcmp(o.key, "continue")) continue;   // continue: only how the game starts
+        auto it = g_start.find(o.key); if (it != g_start.end() && val(o.key) != it->second) return true; }
+    return false;
+}
+void restart_row() {
+    if (!restart_needed()) { g_rst_confirm = false; return; }
+    section("RESTART");
+    if (row_button("##ovrst", "Changes marked NEXT START are waiting", g_rst_confirm ? "SURE?" : "RESTART", true)) {
+        if (g_rst_confirm) game_restart(0);
+        else { g_rst_confirm = true; g_ps_confirm = g_quit_confirm = false; ov_notice(T("The game closes and starts again with the changes. Press RESTART again."), 5); } }
+    warn_text("Progress since your last save is lost.");
+}
+
 void tab_content(int t) {
     {   int np = plugin_tab_count();
         if (t >= NBUILTIN && t < NBUILTIN + np) { plugin_tab(t, t - NBUILTIN); return; }
         if (t >= NBUILTIN) t = 99;   // HELP
     }
+    if (t < NBUILTIN) restart_row();
     switch (t) {
     // one place per topic, related settings next to each other (the Play screen's pages use the same groups)
     case 0: section("SCREEN"); opt_row("fullscreen"); opt_row("docked"); opt_row("aspect"); if (val("aspect") != "16:9" && !val("aspect").empty()) opt_row("videos_16x9");
@@ -770,20 +789,49 @@ void draw_menu(float W, float H, double t) {
     ImGui::EndChild();
     // footer: resume / quit and prompts
     ImVec2 f = ImGui::GetCursorScreenPos();
-    if (big_button("##resume", "RETURN TO GAME", {S(260), S(48)})) { Lock l; g_q.open = false; }
+    if (big_button("##resume", "RETURN TO GAME", {S(250), S(48)})) { Lock l; g_q.open = false; }
     ImGui::SameLine(0, S(14));
-    if (big_button("##quit", g_quit_confirm ? "QUIT: SURE?" : "QUIT GAME", {S(200), S(48)}, false)) { if (g_quit_confirm) backend_request_quit(); g_quit_confirm = true; }
+    // #146: the Play screen's pages (mods, controls, cheat files, all settings) without quitting: the game starts again there
+    if (big_button("##psc", g_ps_confirm ? "PLAY SCREEN: SURE?" : "PLAY SCREEN", {S(220), S(48)}, false)) {
+        if (g_ps_confirm) game_restart(1);
+        else { g_ps_confirm = true; g_quit_confirm = g_rst_confirm = false;
+               ov_notice(T("The game closes and opens the Play screen (mods, controls, all settings). Progress since your last save is lost."), 5); } }
+    ImGui::SameLine(0, S(14));
+    if (big_button("##quit", g_quit_confirm ? "QUIT: SURE?" : "QUIT GAME", {S(190), S(48)}, false)) { if (g_quit_confirm) backend_request_quit(); g_quit_confirm = true; g_ps_confirm = g_rst_confirm = false; }
+    float px = f.x + S(702), room = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - px;   // the prompts right of the buttons
     if (g_q.pad_used) {
         PromptStyle st = menu_style(); bool pgd = pg_paged(g_tab);
         std::vector<std::pair<int, const char*>> pr = {{g_q.bind[NAV_CONFIRM], "Select"}, {g_q.bind[NAV_PLAY], "Return to game"}, {g_q.bind[NAV_PREV], ""}, {g_q.bind[NAV_NEXT], pgd ? "Page / tab" : "Tab"}};
         bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_q.bind[i] == 8) zl = false; if (g_q.bind[i] == 9) zr = false; }
         if (zl && zr) { pr.push_back({8, ""}); pr.push_back({9, "Scroll"}); }
-        prompt_bar(pr, st, {f.x + S(500), f.y + S(10)});
-    } else {   // smaller when a translation is longer than the room left of the panel's edge
+        // prompt_bar's width (ui.cpp). In a narrow window (720p, Steam Deck) the prompts go on two rows; a label-less
+        // prompt stays with the one after it (ZL ZR Scroll)
+        auto width = [&](size_t a, size_t b) { float x = 0, r = S(13);
+            for (size_t i = a; i < b; i++) { auto& it = pr[i]; if (it.first < 0 || it.first > 15) continue; const char* lb = T(it.second); x += r * 2 + S(8) + (*lb ? ImGui::CalcTextSize(lb).x + S(26) : -S(4)); }
+            return x; };
+        if (width(0, pr.size()) <= room) prompt_bar(pr, st, {px, f.y + S(10)});
+        else {
+            size_t cut = 1; while (cut < pr.size() && width(0, cut + 1) <= room) cut++;
+            while (cut > 1 && !*pr[cut - 1].second) cut--;
+            std::vector<std::pair<int, const char*>> a(pr.begin(), pr.begin() + cut), b(pr.begin() + cut, pr.end());
+            while (b.size() > 1 && width(cut, cut + b.size()) > room) { b.pop_back(); if (!b.empty() && !*b.back().second) b.pop_back(); }
+            prompt_bar(a, st, {px, f.y - S(4)}); prompt_bar(b, st, {px, f.y + S(26)});
+        }
+    } else {   // on two lines, then smaller, when a translation is longer than the room left of the panel's edge
         const char* ht = T(pg_paged(g_tab) ? "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game" : "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game");
-        float room = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - (f.x + S(500)), fs = ImGui::GetFontSize(), tw = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, ht).x;
-        if (tw > room && room > 0) fs *= room / tw;
-        dl->AddText(ImGui::GetFont(), fs, {f.x + S(500), f.y + S(14)}, C_DIM, ht); }
+        ImFont* fn = ImGui::GetFont(); float fs = ImGui::GetFontSize(), tw = fn->CalcTextSizeA(fs, FLT_MAX, 0, ht).x;
+        std::string t1 = ht, t2;
+        if (tw > room && room > 0) {   // split after the comma nearest the middle (", ", or the CJK "、" / "，")
+            std::string s = ht; size_t best = std::string::npos, blen = 0, mid = s.size() / 2;
+            for (const char* sep : {", ", "\xE3\x80\x81", "\xEF\xBC\x8C"}) { size_t n = strlen(sep);
+                for (size_t i = s.find(sep); i != std::string::npos; i = s.find(sep, i + 1))
+                    if (best == std::string::npos || (i > mid ? i - mid : mid - i) < (best > mid ? best - mid : mid - best)) { best = i; blen = n; } }
+            if (best != std::string::npos) { size_t keep = blen == 2 ? 1 : blen; t1 = s.substr(0, best + keep); t2 = s.substr(best + blen); }
+            float w = std::max(fn->CalcTextSizeA(fs, FLT_MAX, 0, t1.c_str()).x, t2.empty() ? 0.f : fn->CalcTextSizeA(fs, FLT_MAX, 0, t2.c_str()).x);
+            if (w > room) fs *= room / w;
+        }
+        if (t2.empty()) dl->AddText(fn, fs, {px, f.y + S(14)}, C_DIM, t1.c_str());
+        else { dl->AddText(fn, fs, {px, f.y + S(24) - fs - S(1)}, C_DIM, t1.c_str()); dl->AddText(fn, fs, {px, f.y + S(25)}, C_DIM, t2.c_str()); } }
     ImGui::End();
     // keep-or-revert for display changes
     if (g_rev.active) {
@@ -815,6 +863,7 @@ void snapshot_settings() {   // main thread
     g_q.game_layout = !strcmp(settings_get("menu_game_layout", "0"), "1");
     g_q.renderer = settings_get("renderer", "opengl");
     if (backend_gpu_amd() && strcmp(settings_get("amd_opengl", "0"), "1")) g_q.renderer = g_q.vals["renderer"] = "vulkan_native";   // what main.c started
+    if (g_q.start.empty()) g_q.start = g_q.vals;
 }
 } // namespace
 
@@ -893,6 +942,7 @@ static volatile int g_rs_ry;   // the right stick's up/down (backends, input thr
 extern "C" void ov_pad_rs(int ry) { g_rs_ry = ry; }
 extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     double now = now_s();
+    { static bool started; if (!started) { started = true; snapshot_settings(); } }   // the settings this copy started with (g_q.start, #146)
     bool toggle = false;
     { Lock k; if (g_q.want_toggle) { g_q.want_toggle = false; toggle = true; } }
     std::string sc = settings_get("menu_shortcut", "home");
@@ -1006,8 +1056,8 @@ static bool ov_begin(int w, int h, bool vk) {
         if (kb != was_kb && ImGui::GetCurrentContext()) ImGui::GetIO().ClearInputKeys();
         was_kb = kb;
     }
-    if (!open) { if (was_open) { was_open = false; g_vals.clear(); g_rev.active = false; g_quit_confirm = false; } if (!hud) return false; }
-    if (open && !was_open) { was_open = true; g_t_open = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0; g_tab_changed = true; { Lock k; g_vals = g_q.vals; }
+    if (!open) { if (was_open) { was_open = false; g_vals.clear(); g_rev.active = false; g_quit_confirm = g_ps_confirm = g_rst_confirm = false; } if (!hud) return false; }
+    if (open && !was_open) { was_open = true; g_t_open = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0; g_tab_changed = true; { Lock k; g_vals = g_q.vals; g_start = g_q.start; }
         { static const char* t = getenv("SWR_TEST_OV_TAB"); if (t && *t) g_tab = atoi(t) % ntabs(); }   // test only: open on that tab
         // #78: the key-up of the Esc that closed the menu last time never reached it (closed menus get no keys), so ImGui
         // still held Esc and its key repeat "pressed" it on the first frame: the menu closed again at once

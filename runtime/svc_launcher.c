@@ -106,12 +106,12 @@ static void ini_edit(const Game* g, const char* key, const char* val){
   if(!done) fprintf(f,"%s=%s\n",key,val);
   fclose(f); free(d); remove(p); rename(tmp,p); }
 
-static int spawn(const char* exe_, const char* dir_){
+static int spawn_arg(const char* exe_, const char* dir_, const char* arg){
 #if defined(_WIN32)
   char exe[MAX_PATH], dir[MAX_PATH];
   if(!GetFullPathNameA(exe_,sizeof exe,exe,NULL) || !GetFullPathNameA(dir_[0]? dir_ : ".",sizeof dir,dir,NULL)) return -1;
   STARTUPINFOA si; PROCESS_INFORMATION pi; memset(&si,0,sizeof si); si.cb=sizeof si;
-  char cmd[MAX_PATH+4]; snprintf(cmd,sizeof cmd,"\"%s\"",exe);
+  char cmd[MAX_PATH+64]; snprintf(cmd,sizeof cmd,"\"%s\"%s%s",exe,arg? " " : "",arg? arg : "");
   if(!CreateProcessA(exe,cmd,NULL,NULL,FALSE,0,NULL,dir,&si,&pi)) return -1;
   CloseHandle(pi.hThread); CloseHandle(pi.hProcess); return 0;
 #else
@@ -124,12 +124,13 @@ static int spawn(const char* exe_, const char* dir_){
   posix_spawn_file_actions_addchdir_np(&fa,dir);
 #endif
   posix_spawnattr_init(&at); posix_spawnattr_setflags(&at,POSIX_SPAWN_SETPGROUP); posix_spawnattr_setpgroup(&at,0);
-  char* argv[2]={exe,NULL}; pid_t pid;
+  char* argv[3]={exe,(char*)arg,NULL}; pid_t pid;
   int r=posix_spawn(&pid,exe,&fa,&at,argv,environ);
   posix_spawn_file_actions_destroy(&fa); posix_spawnattr_destroy(&at);
   return r? -1 : 0;
 #endif
 }
+static int spawn(const char* exe_, const char* dir_){ return spawn_arg(exe_,dir_,NULL); }
 
 static int launch(const Game* g){
   char exe[1300]; snprintf(exe,sizeof exe,"%s%s" EXE_SUFFIX,g->dir,g->name);
@@ -143,21 +144,27 @@ static int launch(const Game* g){
   LOG("launcher: started %s\n",exe);
   played_set(g->name); g_launched=1; return 0; }
 
-/* The in-game menu's Randovania RESTART: the game quits and starts again at once, past the Play screen (RECOMPLAUNCHER=1:
-   PLAY was already pressed; game code that needs a rebuild is rebuilt first). Started at the very end of the exit, so the
-   new copy finds the one-copy lock free within its 3 s of retries. */
+/* The in-game menu's restarts: the game quits and starts again at once. game_restart(0) (Randovania's RESTART, a setting
+   that applies at the next start): past the Play screen (RECOMPLAUNCHER=1: PLAY was already pressed; game code that needs
+   a rebuild is rebuilt first). game_restart(1) (PLAY SCREEN, #146): to the Play screen (--launcher, also with
+   skip_launcher=1), whose pages (mods, controls, cheat files, every setting) are then at hand, and PLAY starts the game
+   again. Settings changed in the menu are written first. Started at the very end of the exit, so the new copy finds the
+   one-copy lock free within its 3 s of retries. */
 static int g_restart;
-void rando_restart(void){ extern void backend_request_quit(void); g_restart=1; LOG("restart: the game starts again to apply the Randovania choice\n"); backend_request_quit(); }
+void game_restart(int to_play_screen){ extern void backend_request_quit(void); g_restart= to_play_screen? 2 : 1;
+  LOG("restart: the game starts again%s\n",to_play_screen? " on the Play screen" : ""); backend_request_quit(); }
+void rando_restart(void){ LOG("restart: to apply the Randovania choice\n"); game_restart(0); }
 void game_restart_on_exit(void){
-  if(!g_restart) return; g_restart=0;
+  if(!g_restart) return; int ps= g_restart==2; g_restart=0;
+  { extern void settings_save_now(void); settings_save_now(); }   /* changes still queued by the menu */
   char exe[1300], dir[1100]; snprintf(exe,sizeof exe,"%s%s" EXE_SUFFIX,g_exedir,g_exename); snprintf(dir,sizeof dir,"%s",g_exedir);
 #if defined(_WIN32)
-  _putenv("RECOMPLAUNCHER=1");
+  _putenv(ps? "RECOMPLAUNCHER=" : "RECOMPLAUNCHER=1"); SetEnvironmentVariableA("RECOMPLAUNCHER",ps? NULL : "1");
 #else
   const char* ai=getenv("APPIMAGE"); if(ai && *ai){ snprintf(exe,sizeof exe,"%s",ai); }   /* the AppImage, not its mount (gone after this exit) */
-  setenv("RECOMPLAUNCHER","1",1);
+  if(ps) unsetenv("RECOMPLAUNCHER"); else setenv("RECOMPLAUNCHER","1",1);
 #endif
-  if(spawn(exe,dir)) WARN("restart: could not start %s\n",exe); else LOG("restart: started %s\n",exe);
+  if(spawn_arg(exe,dir,ps? "--launcher" : NULL)) WARN("restart: could not start %s\n",exe); else LOG("restart: started %s%s\n",exe,ps? " --launcher" : "");
   log_flush();
 #if defined(_WIN32)
   _putenv("SWR_LAUNCHER=");   /* the new copy brings the launcher back when it quits, not this one */

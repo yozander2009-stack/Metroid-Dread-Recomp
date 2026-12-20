@@ -40,6 +40,10 @@ Requests from [#129]. Installs rebuild their game code once.
   game's camera shake from explosions, boss slams and hits, Off removes it. Only the view changes: Samus, enemies,
   physics and timing are the game's own. The game's own logic also reads the view, so with Reduced or Off a fight can
   play out slightly differently from the same inputs with the shake on. On, the default, plays exactly as before.
+- **Back to the Play screen from the game** ([#146]): the in-game menu (F1 / Home) has a **PLAY SCREEN** button that
+  saves the settings and starts the game again on the Play screen, so mods, controls and every other page can be
+  changed without closing the game; PLAY then continues. When a setting marked NEXT START was changed in the menu, a
+  **RESTART** row at the top restarts straight into the game with it. Progress since the last save is lost (press twice).
 - **Internal resolution changes at once on Native Vulkan** too (it used to wait for the next start).
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.
@@ -473,6 +477,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#141]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/141
 [#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
 [#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
+[#146]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/146
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
 [#46]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/46
 [#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81

@@ -1832,9 +1832,9 @@ static void page_advanced() {
     draw_opt("continue");
     { bool v = getb("skip_launcher"); if (row_bool("##skip", "Start the game directly (skip this screen)", &v)) set("skip_launcher", v ? "1" : "0");
 #ifdef _WIN32
-      help_text("Hold Shift while starting the game to see this screen again."); }
+      help_text("Hold Shift while starting the game, or press PLAY SCREEN in the in-game menu, to see this screen again."); }
 #else
-      help_text("Start the game with --launcher to see this screen again."); }
+      help_text("Start the game with --launcher, or press PLAY SCREEN in the in-game menu, to see this screen again."); }
 #endif
     section("FILES");
 #ifdef _WIN32
@@ -2374,10 +2374,10 @@ extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const c
     update_resume();   // an update stopped half way is finished first; a new EXE then takes over (fe_run restarts)
     if (update_state().restart) return 1;
     IniFile ini; ini.load(P.ini);
-    bool play = g_amd_test != 0;   // AMD test mode: straight into the game
-    for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--play")) play = true;
-    const char* sl = settings_cli("skip_launcher");
-    bool skip = (play || (sl ? std::string(sl) : ini.get("skip_launcher", "0")) == "1") && !(GetAsyncKeyState(VK_SHIFT) & 0x8000);
+    bool play = g_amd_test != 0, launcher = false;   // AMD test mode: straight into the game
+    for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--play")) play = true; if (!strcmp(argv[i], "--launcher")) launcher = true; }
+    const char* sl = settings_cli("skip_launcher");   // Shift or --launcher (the in-game menu's PLAY SCREEN, #146): this screen even when it is skipped
+    bool skip = (play || (sl ? std::string(sl) : ini.get("skip_launcher", "0")) == "1") && !launcher && !(GetAsyncKeyState(VK_SHIFT) & 0x8000);
     GameCheck g = check_installed();
     if (!g.code_ok || !g.data_ok) return 1;   // setup first, whatever was asked
     if (skip && !g_amd_test && code_needs_rebuild()) { g_rebuild_on_start = true; return 1; }   // never old game code: rebuild, then play
