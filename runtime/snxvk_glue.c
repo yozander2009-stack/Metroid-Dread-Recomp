@@ -429,8 +429,24 @@ void snxvk_present(u64 a, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt)
       if(st_n==600){ LOG("vulkan_native: per frame: game work %.2f ms, deadline wait %.2f ms, present call %.2f ms\n",st_gap/6e8,st_wait/6e8,st_pres/6e8); st_n=st_wait=st_pres=st_gap=0; } }
     last_out=t1; last_in=t1; } }
 u64 snxvk_screenshot(const char* path){ return g_snxvk_on? SNXR_SCREENSHOT(path) : 0; }
+/* F8 (backend_win32.c, backend_x11.c) and F7, which only the OpenGL path answered (gpu_gl.c): the frame is read back and
+   its PNG written on a thread of their own */
+static volatile int g_vk_shot_busy;
+static void vk_shot_thread(void* a){ (void)a; extern u8* snxv_swr_vk_shot(u32*,u32*); extern void shot8_png(u8*,int,int);
+  u32 w=0, h=0; u8* px=snxv_swr_vk_shot(&w,&h);
+  if(px) shot8_png(px,(int)w,(int)h); else WARN("F8 screenshot: no picture to save\n");
+  g_vk_shot_busy=0; }
+static void vk_hotkeys(void){
+  extern volatile int g_shot8_req; if(!g_snxvk_on) return;
+  if(g_shot8_req && !g_vk_shot_busy){ g_shot8_req=0; g_vk_shot_busy=1; if(plat_thread(vk_shot_thread,NULL,4u<<20)) g_vk_shot_busy=0; }
+#ifdef _WIN32
+  extern volatile int g_rec_toggle;
+  if(g_rec_toggle){ g_rec_toggle=0; extern void ov_notice(const char*,float); LOG("F7: video recording needs renderer=opengl\n"); ov_notice("Video recording (F7) needs the OpenGL renderer",5); }
+#endif
+}
 float snxvk_render_scale(void){ extern float snxv_g_vk_scale; return snxv_g_vk_scale; }   /* surface.c g_vk_scale */
 void snxvk_tick(int tick){   /* frontend loop, 60 Hz */
+  vk_hotkeys();
   if(!g_snxvk_on) return;
   vp_report();
   if(tick%300==0) SNXR_SAVE(0); }   /* it writes after a quiet stretch */

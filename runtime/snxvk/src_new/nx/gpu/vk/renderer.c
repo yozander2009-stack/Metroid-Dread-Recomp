@@ -928,6 +928,18 @@ static u64 vkr_screenshot(const char* path) {
     vk_unlock();
     return hash;
 }
+/* SWR: the last presented frame for F8 (snxvk_glue.c): RGBA8, top row first, malloc'd; NULL with none shown. Only the
+   readback runs under the lock, the file is written outside it */
+u8* swr_vk_shot(u32* w, u32* h) {
+    u8* out = NULL;
+    vk_lock();
+    const u8* px = g_last ? surf_read(g_last, g_last_x, g_last_y, g_last_w, g_last_h, g_last_transform, g_last_w, g_last_h) : NULL;
+    if (px && (out = malloc((size_t)g_last_w * g_last_h * 4)) != NULL) memcpy(out, px, (size_t)g_last_w * g_last_h * 4);
+    *w = g_last_w;
+    *h = g_last_h;
+    vk_unlock();
+    return out;
+}
 
 /* the last presented frame scaled to w x h, RGBA8 as the display shows it, into rgba: 0, or -1 with none shown */
 static int vkr_thumbnail(u8* rgba, u32 w, u32 h) {

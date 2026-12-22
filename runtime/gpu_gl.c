@@ -3942,6 +3942,11 @@ static void s8_chunk(FILE* f, const char* t, const u8* d, u32 n){ u8 h[8]; s8_be
   u32 c=s8_crc(0,(const u8*)t,4); c=s8_crc(c,d,n); u8 cc[4]; s8_be32(cc,c); fwrite(cc,1,4,f); }
 
 /* RGB png, Sub filter per row, stored (uncompressed) deflate. fast, ~3 bytes/px */
+/* captures/F8_<date>_<time>_<n>.png */
+static void s8_name(S8Job* j){
+  time_t tt=time(NULL); struct tm* tm=localtime(&tt); static int seq;
+  path_mkdir(SP_LOGS,"captures"); snprintf(j->path,sizeof j->path,"%scaptures/F8_%04d%02d%02d_%02d%02d%02d_%d.png",path_cwd(SP_LOGS),tm->tm_year+1900,tm->tm_mon+1,tm->tm_mday,tm->tm_hour,tm->tm_min,tm->tm_sec,++seq); }
+
 static void s8_thread(void* arg){
   S8Job* j=(S8Job*)arg; int w=j->w, h=j->h; size_t row=(size_t)w*3+1, raw=row*h;
   u8* r=malloc(raw); if(!r){ free(j->px); free(j); return; }
@@ -3969,8 +3974,7 @@ static void shot8_poll(void){
   const u8* p=(const u8*)p_s8map(GL_PIXEL_PACK_BUFFER,0,(GLsizeiptr)n,GL_MAP_READ_BIT);
   S8Job* j=calloc(1,sizeof *j);
   if(p && j && (j->px=malloc(n))){ memcpy(j->px,p,n); j->w=g_s8_w; j->h=g_s8_h;
-    time_t tt=time(NULL); struct tm* tm=localtime(&tt); static int seq;
-    path_mkdir(SP_LOGS,"captures"); snprintf(j->path,sizeof j->path,"%scaptures/F8_%04d%02d%02d_%02d%02d%02d_%d.png",path_cwd(SP_LOGS),tm->tm_year+1900,tm->tm_mon+1,tm->tm_mday,tm->tm_hour,tm->tm_min,tm->tm_sec,++seq);
+    s8_name(j);
     if(plat_thread(s8_thread,j,4u<<20)){ s8_thread(j); } j=NULL; }
   if(j){ free(j->px); free(j); }
   if(p) p_s8unmap(GL_PIXEL_PACK_BUFFER);
@@ -3985,7 +3989,9 @@ static void shot8_capture(GLuint tex, const float* xf, int tw, int th){
     p_s8fs=(PFNGLFENCESYNCPROC)backend_gl_proc("glFenceSync"); p_s8cws=(PFNGLCLIENTWAITSYNCPROC)backend_gl_proc("glClientWaitSync"); p_s8ds=(PFNGLDELETESYNCPROC)backend_gl_proc("glDeleteSync"); }
   if(!p_s8map || !p_s8unmap || !p_s8fs || !p_s8cws || !p_s8ds){ WARN("F8 screenshot: the video driver lacks the required features\n"); return; }
   /* actual size of the shown content (visible part of the texture) */
-  int w=(int)(tw*fabsf(xf[2])+0.5f), h=(int)(th*fabsf(xf[3])+0.5f); if(w<16||h<16||w>8192||h>8192) return;
+  int w=(int)(tw*fabsf(xf[2])+0.5f), h=(int)(th*fabsf(xf[3])+0.5f); if(w<16||h<16) return;
+  if(w>8192||h>8192){ extern void ov_notice(const char*,float); WARN("F8 screenshot: the picture is %dx%d, larger than 8192 pixels: not taken\n",w,h);
+    ov_notice("Screenshot not taken: the picture is larger than 8192 pixels (lower the resolution)",6); return; }
   if(w!=g_s8_w || h!=g_s8_h){
     if(g_s8_tex){ glDeleteTextures(1,&g_s8_tex); glDeleteFramebuffers(1,&g_s8_fbo); glDeleteBuffers(1,&g_s8_pbo); }
     glGenTextures(1,&g_s8_tex); glBindTexture(GL_TEXTURE_2D,g_s8_tex); glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,w,h);
@@ -4004,6 +4010,11 @@ static void shot8_capture(GLuint tex, const float* xf, int tw, int th){
   glBindFramebuffer(GL_READ_FRAMEBUFFER,g_s8_fbo); glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,(void*)0);
   glBindBuffer(GL_PIXEL_PACK_BUFFER,0); glBindFramebuffer(GL_FRAMEBUFFER,0);
   g_s8_sync=p_s8fs(GL_SYNC_GPU_COMMANDS_COMPLETE,0); glFlush(); }
+/* native Vulkan's F8 (snxvk_glue.c, on its own thread): the PNG of px, RGBA with the top row first; frees px */
+void shot8_png(u8* px, int w, int h){
+  S8Job* j=calloc(1,sizeof *j); size_t row=(size_t)w*4; u8* t=malloc(row); if(!j || !t){ free(j); free(t); free(px); return; }
+  for(int y=0;y<h/2;y++){ u8 *a=px+row*y, *b=px+row*(h-1-y); memcpy(t,a,row); memcpy(a,b,row); memcpy(b,t,row); }   /* s8_thread takes GL's order */
+  free(t); j->px=px; j->w=w; j->h=h; s8_name(j); s8_thread(j); }
 
 #ifndef GL_READ_WRITE
 #define GL_READ_WRITE 0x88BA
