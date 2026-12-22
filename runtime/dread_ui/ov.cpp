@@ -1209,7 +1209,7 @@ void vk_textures(ImDrawData* dd) {
 
 /* the renderer's GPU thread, once per present: 1 = the menu is open and f says what to draw */
 extern "C" int ov_vk_frame(OvVkFrame* f) {
-    if (!g_q.open && !g_ready && !plugin_hud_count() && !notices_active()) return 0;
+    if (!g_q.open && !g_ready && !plugin_hud_count() && !notices_active() && !photo_bar() && !photo_flash()) return 0;
     int w = 1, h = 1; backend_window_size(&w, &h);
     if (!ov_begin(w, h, true)) return 0;
     ImDrawData* dd = ImGui::GetDrawData();
