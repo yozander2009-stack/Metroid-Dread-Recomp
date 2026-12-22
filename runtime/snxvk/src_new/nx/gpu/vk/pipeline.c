@@ -1444,10 +1444,13 @@ static VkPipeline pipe_wait_here(Pipe* p) {
 static void rc_merge(void);
 /* k's entry, found or added (NULL with no memory): *found says whether it was there */
 static Pipe* pipe_entry_in(const PipeKey* k, int* found);
+static void pipe_new_note(const Pipe* p);
 static Pipe* pipe_entry(const PipeKey* k, int* found) {
     pf_merge();
     rc_merge();
-    return pipe_entry_in(k, found);
+    Pipe* p = pipe_entry_in(k, found);
+    if (p && !*found) pipe_new_note(p);
+    return p;
 }
 static Pipe* pipe_entry_in(const PipeKey* k, int* found) {
     u64 h = vk_hash(k, sizeof *k);
@@ -2428,11 +2431,12 @@ static int rc_fmt_ok(VkFormat f, VkFormatFeatureFlags need) {
 /* SWR: without dynamic vertex input a pipeline holds the vertex layout, and the shipped and imported recipes hold none
    (converted from a cache recorded with dynamic vertex input): as they are, their pipelines are never the ones a draw
    asks for (AMD's driver, where dynamic vertex input is off, made every pipeline of a first run on draws). Each gets
-   the layouts its vertex shader has in recipes recorded without dynamic vertex input (pipeline_recipes_layouts.bin,
-   recorded with SWR_VK_NO_DYN_VI=1 SWR_VK_RECIPES_RECORD=1, and this PC's own pipeline_recipes.bin); one whose shader
-   has none there is left out. lay[0..nlay) are those recipes, kept as they are */
+   the layouts its shader pair has in the recipes that hold one (pipeline_recipes_layouts.bin: recorded with
+   SWR_VK_NO_DYN_VI=1 SWR_VK_RECIPES_RECORD=1, or worked out from the game's models by dread/make_recipes.py; and this
+   PC's own pipeline_recipes.bin), or, for a pair with none, those of its vertex shader with any fragment shader; one
+   whose vertex shader has none there is left out. r[0..nlay) are those recipes, kept as they are */
 typedef struct {
-    u64 hash;
+    u64 hash, fs;
     u32 nattr, nbind;
     u32 attr[32][4];
     u32 bind[33][2];
@@ -2450,11 +2454,14 @@ static Recipe* rc_add_layouts(Recipe* r, u32* pn, u32 nlay, u32* dropped, u32* m
         free(out);
         return r;
     }
-    for (u32 i = 0; i < nlay; i++) { /* the distinct (vertex shader, layout) pairs */
+    for (u32 i = 0; i < nlay; i++) { /* the distinct (shader pair, layout)s */
         u32 j = 0;
-        while (j < nl && !(L[j].hash == r[i].sh[0].hash && rc_lay_same(&L[j], &r[i].k))) j++;
+        while (j < nl &&
+               !(L[j].hash == r[i].sh[0].hash && L[j].fs == r[i].sh[4].hash && rc_lay_same(&L[j], &r[i].k)))
+            j++;
         if (j < nl) continue;
         L[nl].hash = r[i].sh[0].hash;
+        L[nl].fs = r[i].sh[4].hash;
         L[nl].nattr = r[i].k.nattr;
         L[nl].nbind = r[i].k.nbind;
         memcpy(L[nl].attr, r[i].k.attr, sizeof L[nl].attr);
@@ -2463,13 +2470,18 @@ static Recipe* rc_add_layouts(Recipe* r, u32* pn, u32 nlay, u32* dropped, u32* m
     }
     int full = 0;
     for (u32 i = 0; i < n && !full; i++) {
-        int any = 0;
+        int any = 0, pair = 0;
+        u32 from = m;
         if (i < nlay) {
             out[m++] = r[i];
             continue;
         }
+        for (u32 j = 0; j < nl && !pair; j++) pair = L[j].hash == r[i].sh[0].hash && L[j].fs == r[i].sh[4].hash;
         for (u32 j = 0; j < nl; j++) {
-            if (L[j].hash != r[i].sh[0].hash) continue;
+            if (L[j].hash != r[i].sh[0].hash || (pair && L[j].fs != r[i].sh[4].hash)) continue;
+            u32 d = from; /* another fragment shader's same layout */
+            while (d < m && !rc_lay_same(&L[j], &out[d].k)) d++;
+            if (d < m) continue;
             if (m == cap) {
                 Recipe* g = realloc(out, (size_t)cap * 2 * sizeof *out);
                 if (!g) {
@@ -2619,6 +2631,75 @@ static void rc_merge(void) {
         "%s and the shipped / imported files, %llu ms)\n",
         queued, known, lacked, n, rc_path(), (unsigned long long)((plat_ns() - t0) / 1000000));
     if (no_stride) LOG("vulkan: pipeline recipes: %u left out (recorded with dynamic strides)\n", no_stride);
+}
+/* SWR: a pipeline a draw asked for that no recipe and no earlier run had, in the log: its shaders and what kept it from
+   being made ahead (a shader whose key no recipe can hold, or the state that differs from the closest pipeline of the
+   same shaders). 200 a run at most */
+static VkSh* sh_of_module(VkShaderModule m) {
+    for (int i = 0; m && i < 1024; i++)
+        for (VkSh* q = g_shh[i]; q; q = q->next)
+            if (q->mod == m) return q;
+    return NULL;
+}
+static u32 key_diff(const PipeKey* a, const PipeKey* b, char* out, size_t cap) {
+    u32 n = 0;
+    size_t at = 0;
+    if (out) *out = 0;
+#define KD(f)                                                                                                          \
+    if (memcmp(&a->f, &b->f, sizeof a->f)) {                                                                           \
+        n++;                                                                                                           \
+        if (out && at < cap) at += (size_t)snprintf(out + at, cap - at, " " #f);                                       \
+    }
+#define KV(f)                                                                                                          \
+    if (a->f != b->f) {                                                                                                \
+        n++;                                                                                                           \
+        if (out && at < cap) at += (size_t)snprintf(out + at, cap - at, " " #f " %u/%u", a->f, b->f);                  \
+    }
+    KV(patch) KV(topo_class) KV(polygon) KV(depth_clamp) KV(nattr) KV(nbind) KD(attr) KD(bind) KV(ncolor) KD(color)
+    KV(depth) KV(stencil) KD(blend) KV(feedback) KV(provoking_last) KV(logic_op) KV(arrays)
+#undef KD
+#undef KV
+    return n;
+}
+static void pipe_new_note(const Pipe* p) {
+    static u32 said;
+    char sh[5][200], d[256] = "";
+    int plain = 1;
+    if (!g_rc_merged || said >= 200) return;
+    said++;
+    const VkShaderModule mod[5] = {p->k.vs, p->k.tcs, p->k.tes, p->k.gs, p->k.fs};
+    static const char* const st[5] = {"vs", "tcs", "tes", "gs", "fs"};
+    for (int i = 0; i < 5; i++) {
+        const VkSh* s = sh_of_module(mod[i]);
+        sh[i][0] = 0;
+        if (!s) continue;
+        int only_clip = ship_key_only_clip(s->mask);
+        size_t at = (size_t)snprintf(sh[i], sizeof sh[i], " %s %016llx%s", st[i], (unsigned long long)s->hash,
+                                     s->shipped ? "" : " (not from the game's files)");
+        if (s->cbr.n) at += (size_t)snprintf(sh[i] + at, sizeof sh[i] - at, " (%u constant buffer reads)", s->cbr.n);
+        if (!only_clip) {
+            at += (size_t)snprintf(sh[i] + at, sizeof sh[i] - at, " (key");
+            for (int w = 0; w < 20 && at < sizeof sh[i]; w++)
+                if (s->mask[w]) at += (size_t)snprintf(sh[i] + at, sizeof sh[i] - at, " %d:%x", w, s->mask[w]);
+            if (at < sizeof sh[i]) snprintf(sh[i] + at, sizeof sh[i] - at, ")");
+        }
+        if (s->cbr.n || !only_clip) plain = 0;
+    }
+    const Pipe* best = NULL;
+    u32 bn = ~0u, same = 0;
+    for (int b = 0; b < PIPEH; b++)
+        for (const Pipe* q = g_pipeh[b]; q; q = q->next) {
+            if (q == p || q->k.vs != p->k.vs || q->k.tcs != p->k.tcs || q->k.tes != p->k.tes || q->k.gs != p->k.gs ||
+                q->k.fs != p->k.fs)
+                continue;
+            u32 n = key_diff(&p->k, &q->k, NULL, 0);
+            same++;
+            if (n < bn) bn = n, best = q;
+        }
+    if (best) key_diff(&p->k, &best->k, d, sizeof d);
+    LOG("vulkan: a pipeline no recipe had, %016llx:%s%s%s%s%s; %s, %u known with these shaders%s%s\n",
+        (unsigned long long)p->h, sh[0], sh[1], sh[2], sh[3], sh[4],
+        plain ? "a recipe could hold it" : "no recipe holds such a shader key", same, best ? ", the closest differs in" : "", d);
 }
 /* at exit, SWR_VK_RECIPES_RECORD=1: this run's pipelines whose shaders the shipped pass would make (keys of zeros
    but their clip word, no constant buffer reads) added to the file */
