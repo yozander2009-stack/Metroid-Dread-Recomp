@@ -200,6 +200,9 @@ static void set_fullscreen(int on){
    (fe_wndproc handles the window then, not the WM_SETCURSOR rules below) */
 void backend_fe_fullscreen(int on){ if((on!=0)==(g_fullscreen!=0)) return; set_fullscreen(on); }
 void backend_set_fullscreen(int on){ if(g_hwnd) PostMessageA(g_hwnd,WM_APP+11,(WPARAM)(on!=0),0); }
+/* F11 / Alt+Enter: saved like the menu's switch. Applying the saved value finds the window in that state already, so it
+   does nothing more; a --fullscreen given for one start is only replaced by such a key press */
+static void fullscreen_key(void){ extern void settings_queue(const char*,const char*); set_fullscreen(!g_fullscreen); settings_queue("fullscreen",g_fullscreen? "1" : "0"); }
 int backend_is_fullscreen(void){ return g_fullscreen; }
 void backend_release_keys(void){ keys_held=0; keys_tapped=0; }
 void backend_request_quit(void){ if(g_hwnd) PostMessageA(g_hwnd,WM_CLOSE,0,0); }   /* the in-game menu's Quit */
@@ -311,7 +314,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
   case WM_ERASEBKGND: { extern int g_frames; if(g_frames<3){ RECT rc; GetClientRect(h,&rc); FillRect((HDC)w,&rc,(HBRUSH)GetStockObject(BLACK_BRUSH)); } return 1; }
   case WM_PAINT: { extern int g_frames; if(g_frames<3){ PAINTSTRUCT ps; HDC dc=BeginPaint(h,&ps); FillRect(dc,&ps.rcPaint,(HBRUSH)GetStockObject(BLACK_BRUSH)); EndPaint(h,&ps); return 0; } break; }
   case WM_SIZE: g_ww=LOWORD(l); g_wh=HIWORD(l); if(g_ww<1) g_ww=1; if(g_wh<1) g_wh=1; return 0;
-  case WM_SYSKEYDOWN: if(w==VK_RETURN){ if(!(l&(1<<30))) set_fullscreen(!g_fullscreen); return 0; } if(w==VK_F4) break; /* let Alt+F4 through */
+  case WM_SYSKEYDOWN: if(w==VK_RETURN){ if(!(l&(1<<30))) fullscreen_key(); return 0; } if(w==VK_F4) break; /* let Alt+F4 through */
   /* fallthrough */
   case WM_KEYDOWN:
     /* a held key auto-repeats (bit 30): the one-shot actions below only fire on the first press,
@@ -320,7 +323,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
     if(w==VK_ESCAPE){ extern int photo_active(void); extern void photo_toggle(const char*);   /* Esc leaves photo mode */
       if(photo_active()){ photo_toggle("Esc"); return 0; }
       extern void ov_escape(void); ov_escape(); return 0; }   /* menu, not an instant quit (#38) */
-    if(w==VK_F11){ set_fullscreen(!g_fullscreen); return 0; }
+    if(w==VK_F11){ fullscreen_key(); return 0; }
     if(w==VK_F1){ return 0; }   /* the in-game menu (ov_wndproc) */
     if(0){ MessageBoxA(h,HELP,"Metroid Dread",MB_OK); }
     if(w==VK_F3){ g_shot_req=1; return 0; }

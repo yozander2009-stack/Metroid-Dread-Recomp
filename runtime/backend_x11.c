@@ -185,6 +185,9 @@ static void set_fullscreen(int on){
   e.xclient.data.l[0]=on? 1 : 0; e.xclient.data.l[1]=(long)a_fs; e.xclient.data.l[3]=1;
   XSendEvent(dpy,DefaultRootWindow(dpy),False,SubstructureRedirectMask|SubstructureNotifyMask,&e);
   XFlush(dpy); g_fullscreen=on; }   /* the cursor follows in cursor_sync */
+/* F11 / Alt+Enter: saved like the menu's switch. Applying the saved value finds the window in that state already, so it
+   does nothing more; a --fullscreen given for one start is only replaced by such a key press */
+static void fullscreen_key(void){ extern void settings_queue(const char*,const char*); set_fullscreen(!g_fullscreen); settings_queue("fullscreen",g_fullscreen? "1" : "0"); }
 /* the cursor is hidden in fullscreen and with mouse free aim, but shown while the in-game menu is open (its mouse /
    touch), as backend_win32.c does with WM_SETCURSOR; checked on every poll */
 extern int ov_is_open(void);
@@ -415,7 +418,7 @@ static void key_down(XKeyEvent* e){
   if(ov_is_open() && k!=XK_F11){ ov_input_key(ovk_from_keysym(k),1);
     { char c[8]; KeySym ks; int n=XLookupString(e,c,sizeof c,&ks,NULL); if(n==1 && (unsigned char)c[0]>=32) ov_input_char((unsigned char)c[0]); }
     return; }
-  if(k==XK_Return && (e->state&Mod1Mask)){ if(once) set_fullscreen(!g_fullscreen); return; }
+  if(k==XK_Return && (e->state&Mod1Mask)){ if(once) fullscreen_key(); return; }
   { extern int g_opt_freeze_key; extern void swr_freeze_toggle(const char*);   /* freeze game (#129), Pause by default */
     if(g_opt_freeze_key>7 && x11_vk(k)==g_opt_freeze_key){ if(once) swr_freeze_toggle("key"); return; } }
   { extern int g_opt_photo_key, g_opt_photo_mode; extern int photo_active(void); extern void photo_toggle(const char*);   /* photo mode, F9 by default */
@@ -423,7 +426,7 @@ static void key_down(XKeyEvent* e){
   switch(k){
     case XK_Escape: if(once){ extern int photo_active(void); extern void photo_toggle(const char*);   /* Esc leaves photo mode */
         if(photo_active()) photo_toggle("Esc"); else { extern void ov_escape(void); ov_escape(); } } return;   /* menu, not an instant quit (#38) */
-    case XK_F11: if(once) set_fullscreen(!g_fullscreen); return;
+    case XK_F11: if(once) fullscreen_key(); return;
     case XK_Tab: case XK_ISO_Left_Tab: { extern volatile int g_ff_key_held; g_ff_key_held=1; } if(once){ extern volatile int g_ff_presses; g_ff_presses++; } return;   /* fast forward toggle (fast_forward=1) */
     case XK_F3: if(once) g_shot_req=1; return;
     case XK_F7: if(once) LOG("F7 video recording is only available on Windows\n"); return;
