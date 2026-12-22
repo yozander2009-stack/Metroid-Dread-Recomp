@@ -244,7 +244,7 @@ static void onQueueDestroyed(ANativeActivity* a, AInputQueue* q){ (void)a;
 
 static void onFocus(ANativeActivity* a, int f){ if(f) immersive(a->env); }
 
-static void onDestroy(ANativeActivity* a){ (void)a; LOG("Android: activity is closing\n"); log_flush(); fflush(NULL); _exit(0); }
+static void onDestroy(ANativeActivity* a){ (void)a; LOG("Android: activity is closing\n"); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); _exit(0); }
 
 JNIEXPORT void ANativeActivity_onCreate(ANativeActivity* a, void* saved, size_t saved_size){
   (void)saved; (void)saved_size;

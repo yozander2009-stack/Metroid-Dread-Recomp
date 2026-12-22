@@ -214,6 +214,7 @@ void kernel_run_main(u64 entry, u64 stack_size, int prio, int core){
 
 void process_exit(int code){
   g_exiting=1; LOG("The game exited (code %d)\n",code);
+  { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); }   /* shaders still being written */
   log_flush(); fflush(NULL); { extern void launcher_on_exit(void); launcher_on_exit(); } exit(code);
 }
 
