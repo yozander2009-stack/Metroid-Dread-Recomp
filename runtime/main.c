@@ -1755,8 +1755,9 @@ int swr_main(int argc, char** argv){
     game_fxaa_sync();
     { extern void snxvk_tick(int); snxvk_tick(tick); }   /* native Vulkan: saves its pipeline cache every 5 s */
     /* dump thread states to threads.txt every 15s, useful when something hangs */
-    if(tick%900==0){ extern __thread FILE* g_log_redirect; extern void kernel_dump_threads(void); char p[1200]; path_in(p,sizeof p,SP_LOGS,g_exedir,"threads.txt");
-      FILE* f=fopen(p,"w"); if(f){ fprintf(f,"second %d, frames %d\n",tick/60,g_frames); g_log_redirect=f; kernel_dump_threads(); g_log_redirect=NULL; fclose(f); } }
+    if(tick%900==0){ extern char* kernel_dump_threads_mem(const char*,size_t*); char p[1200], hd[64]; path_in(p,sizeof p,SP_LOGS,g_exedir,"threads.txt");
+      snprintf(hd,sizeof hd,"second %d, frames %d\n",tick/60,g_frames); size_t n=0; char* d=kernel_dump_threads_mem(hd,&n);
+      if(d){ plat_awrite(p,d,n,0); free(d); } }   /* written by the log's thread: a slow disk must not hold up the controls read here */
     /* auto diag only with diag=1, F5 always works */
     { extern int g_opt_diag; if(g_opt_diag && (tick==60*20 || tick==60*40)){ extern void gpu_gl_dump_rts(void); gpu_gl_dump_rts(); } }
     { static int at=-2; if(at==-2){ const char* e=getenv("SWR_DUMP_RTS_AT_FRAME"); at= e? atoi(e) : -1; }   /* test only: dump render targets once at this guest frame */

@@ -4,6 +4,11 @@
 /* HLE kernel: handles, objects, guest threads (1:1 host threads), sync (events, mutex/condvar,
    address arbiter) and the SVCs games actually call. */
 #include "rt.h"
+#ifndef _WIN32
+#include <errno.h>
+#include <sys/syscall.h>
+#include <sys/uio.h>
+#endif
 
 PMutex g_klock;
 u64 g_title_id = 0x0100000000001000ull;
@@ -124,6 +129,11 @@ void kevent_clear(KEvent* e){ pm_lock(&g_klock); e->signaled=0; pm_unlock(&g_klo
 
 /* ============================================================ threads */
 static KThread* g_threads[256]; static int g_nthreads;
+/* g_klock held. A full table: a finished thread's slot goes to the new one, so the freeze dumps always list it (each video
+   starts about 12 threads, and from the 257th on none was listed). Only the slot: thread objects are never freed */
+static void thread_list_nl(KThread* t){
+  if(g_nthreads<256){ g_threads[g_nthreads++]=t; return; }
+  for(int i=0;i<256;i++) if(g_threads[i]->state==2){ g_threads[i]=t; return; } }
 #if defined(__ANDROID__)
 #include <pthread.h>
 static pthread_key_t g_tkey; static pthread_once_t g_tonce=PTHREAD_ONCE_INIT;
@@ -150,7 +160,7 @@ KThread* kthread_create(u64 entry, u64 arg, u64 stack_top, int prio, int core){
   t->o.type=KO_THREAD; t->o.is_signaled=th_sig; t->o.destroy=th_destroy; t->o.name="thread";
   t->entry=entry; t->arg=arg; t->stack_top=stack_top; t->prio=prio; t->core=core<0? 0 : core; t->ideal=t->core; t->affinity=1ull<<t->core;
   t->tls=alloc_tls(); pc_init(&t->cv);
-  pm_lock(&g_klock); t->id=g_next_tid++; if(g_nthreads<256) g_threads[g_nthreads++]=t; pm_unlock(&g_klock);
+  pm_lock(&g_klock); t->id=g_next_tid++; thread_list_nl(t); pm_unlock(&g_klock);
   CPU* c=&t->cpu; memset(c,0,sizeof *c);
   c->mem=g_mem; c->disp=g_disp; c->code_lo=g_code_lo; c->code_hi=g_code_hi; c->rt=&g_rtapi; c->thread=t;
   c->tpidrro=t->tls; c->x[0]=arg; c->x[31]=stack_top; c->pc=entry;
@@ -379,8 +389,8 @@ static void trace_arb_history(u64 addr){
 static void trace_timeout_workers(void){
   static int taken; if(taken++ || !getenv("SWR_TRACE_TIMEOUT_WORKERS"))return;
   LOG("timeout worker snapshot begin\n");
-  for(int i=0;i<g_nthreads&&i<64;i++){
-    KThread*t=g_threads[i];if(!t||t->state==2)continue;
+  for(int i=0,n=0;i<g_nthreads&&n<64;i++){
+    KThread*t=g_threads[i];if(!t||t->state==2)continue;n++;
     LOG("timeout worker: tid=%llu kind=%d address=%llx lr=%llx pc=%llx sleep=%llx\n",(unsigned long long)t->id,t->wait_kind,(unsigned long long)t->wait_addr,(unsigned long long)t->cpu.x[30],(unsigned long long)t->cpu.pc,(unsigned long long)t->sleep_lr);
     u64 fp=t->cpu.x[29];for(int j=0;j<3&&fp;j++){MemBlock b;mem_query(fp,&b);if(!(b.perm&PERM_R)||fp<b.addr||fp>b.addr+b.size||b.addr+b.size-fp<16)break;u64 next=gr64(fp),ra=gr64(fp+8);LOG("timeout worker stack: tid=%llu depth=%d ret=%llx\n",(unsigned long long)t->id,j,(unsigned long long)ra);if(next<=fp)break;fp=next;}
   }
@@ -440,18 +450,26 @@ static u32 svc_wait_sync(KThread* t, u64 hptr, u32 n, i64 timeout, u32* out_idx)
   for(u32 i=0;i<n;i++){ objs[i]=h_get_nl(hs[i]); if(!objs[i] || !objs[i]->is_signaled){ pm_unlock(&g_klock); if(!objs[i]){ static u32 nw; if(nw++<20 || !(nw&0xFFFF)) WARN("WaitSynchronization: invalid handle %x (%u times)\n",hs[i],nw); } return R_BADHANDLE; } }
   if(t->cancel){ t->cancel=0; pm_unlock(&g_klock); return R_CANCELLED; }
   u64 end= timeout<0? 0 : plat_ns()+(u64)timeout;
+  /* held: a reference on each object from the first sleep on, so another thread closing the handle can't free it under us
+     (as on the console). Every way out of the loop goes through out: they are given back once, after the lock */
+  int held=0; u32 res;
   for(;;){
-    for(u32 i=0;i<n;i++) if(objs[i]->is_signaled(objs[i])){ *out_idx=i; pm_unlock(&g_klock); return 0; }
-    if(timeout==0){ pm_unlock(&g_klock); return R_TIMEOUT; }
-    i64 rem=-1; if(timeout>0){ u64 now=plat_ns(); if(now>=end){ pm_unlock(&g_klock); return R_TIMEOUT; } rem=(i64)(end-now); }
+    for(u32 i=0;i<n;i++) if(objs[i]->is_signaled(objs[i])){ *out_idx=i; res=0; goto out; }
+    if(timeout==0){ res=R_TIMEOUT; goto out; }
+    i64 rem=-1; if(timeout>0){ u64 now=plat_ns(); if(now>=end){ res=R_TIMEOUT; goto out; } rem=(i64)(end-now); }
+    if(!held){ held=1; for(u32 i=0;i<n;i++) kobj_ref(objs[i]); }
     /* n==0 is a plain sleep that CancelSynchronization ends (nn::os MultiWait with only user objects) */
     t->woken=0; t->wait_kind=1; t->wait_name= n? objs[0]->name : "sleep"; t->wait_timeout=timeout;
     for(u32 i=0;i<n;i++) waiter_add(objs[i],t);
     sleep_nl(t,rem);
     for(u32 i=0;i<n;i++) waiter_del(objs[i],t);
     t->wait_kind=0;
-    if(t->cancel){ t->cancel=0; pm_unlock(&g_klock); return R_CANCELLED; }
+    if(t->cancel){ t->cancel=0; res=R_CANCELLED; goto out; }
   }
+out:
+  pm_unlock(&g_klock);
+  if(held) for(u32 i=0;i<n;i++) kobj_unref(objs[i]);
+  return res;
 }
 
 /* ============================================================ memory */
@@ -928,6 +946,39 @@ static void swr_svc_(CPU* c, u32 imm){
   }
 }
 
+/* The thread dump reads the stacks of running threads: a block can be unmapped between mem_query and the read, and a plain
+   read would then crash the game. The system copies the page instead (it fails on an unmapped one: reads as 0), one page
+   kept, as thousands of words are read. One dump at a time (g_dump_lk); its text goes to g_dump, or to the log */
+static PMutex g_dump_lk; static struct { int on; char* p; size_t n, cap; } g_dump;
+static struct { u64 page1; u8 b[4096]; } g_peek;   /* page1: the page's number + 1, 0 = none */
+static int peek_sys(u64 a, void* out, size_t n){
+  if(a>=AS_SIZE || n>AS_SIZE-a) return 0;
+#ifdef _WIN32
+  SIZE_T got=0; return ReadProcessMemory(GetCurrentProcess(),GP(a),out,n,&got) && got==n;
+#else
+  struct iovec l={out,n}, r={GP(a),n}; long k=syscall(SYS_process_vm_readv,(long)getpid(),&l,1ul,&r,1ul,0ul);
+  if(k==(long)n) return 1;
+  if(k>=0 || errno==EFAULT) return 0;
+  MemBlock b; mem_query(a,&b); if(b.state==MS_FREE || b.state==MS_INACCESSIBLE || a+n>b.addr+b.size) return 0;   /* a sandbox without that call: a plain read, as before */
+  memcpy(out,GP(a),n); return 1;
+#endif
+  }
+static u64 peek(u64 a, u32 n){ u64 v=0;
+  if((a&4095)+n>4096){ if(!peek_sys(a,&v,n)) v=0; return v; }
+  if(g_peek.page1!=(a>>12)+1){ if(!peek_sys(a&~4095ull,g_peek.b,4096)) memset(g_peek.b,0,4096); g_peek.page1=(a>>12)+1; }
+  memcpy(&v,g_peek.b+(a&4095),n); return v; }
+static void dump_log(const char* fmt, ...){
+  char b[2048]; va_list ap; va_start(ap,fmt); int n=vsnprintf(b,sizeof b,fmt,ap); va_end(ap);
+  if(!g_dump.on){ logf_(1,"%s",b); return; }
+  if(n<0) return; if(n>=(int)sizeof b) n=sizeof b-1;
+  if(g_dump.n+(size_t)n>g_dump.cap){ size_t c=(g_dump.n+(size_t)n)*2+65536; char* p=realloc(g_dump.p,c); if(!p) return; g_dump.p=p; g_dump.cap=c; }
+  memcpy(g_dump.p+g_dump.n,b,(size_t)n); g_dump.n+=(size_t)n; }
+/* the dump code below, up to dump_threads' end: its LOG and guest reads are those */
+#undef LOG
+#define LOG(...) dump_log(__VA_ARGS__)
+#define gr32(a) ((u32)peek(a,4))
+#define gr64(a) peek(a,8)
+
 /* dump code around an address */
 static void kernel_dump_code(u64 ra){
   u64 a=(ra&~3ull)-0x180; MemBlock b; mem_query(ra,&b); if(b.state==MS_FREE || b.state==MS_INACCESSIBLE || !(b.perm&1)) return;
@@ -937,7 +988,7 @@ static void kernel_dump_code(u64 ra){
   LOG("\n"); }
 
 /* threads.txt: per-thread state, used when the screen stops changing */
-void kernel_dump_threads(void){
+static void dump_threads(void){
   static const char* kinds[]={"running/in svc","objects","mutex","condvar","address"};
   LOG("---- game thread state ----\n");
   for(int i=0;i<g_nthreads;i++){ KThread* t=g_threads[i]; if(!t || t->state==2) continue;
@@ -1002,5 +1053,16 @@ void kernel_dump_threads(void){
         LOG("    %02x %llx %llx %llx %llx -> %x %llx  lr=%llx\n",r->imm,(unsigned long long)r->a[0],(unsigned long long)r->a[1],(unsigned long long)r->a[2],(unsigned long long)r->a[3],r->res,(unsigned long long)r->o1,(unsigned long long)r->lr); }
       LOG("  last IPCs:\n");
       for(u32 q=g_ipc_ring_n>32? g_ipc_ring_n-32 : 0; q<g_ipc_ring_n; q++) LOG("    %s\n",g_ipc_ring[q&31]); } }
-  LOG("---------------------------------------\n"); fflush(NULL);
+  LOG("---------------------------------------\n");
 }
+#undef gr32
+#undef gr64
+#undef LOG
+#define LOG(...) logf_(1,__VA_ARGS__)   /* as in rt.h */
+
+void kernel_dump_threads(void){ pm_lock(&g_dump_lk); g_peek.page1=0; dump_threads(); pm_unlock(&g_dump_lk); fflush(NULL); }
+/* the same as text in memory (free it), for threads.txt: head first. NULL = no memory */
+char* kernel_dump_threads_mem(const char* head, size_t* n){
+  pm_lock(&g_dump_lk); g_peek.page1=0; memset(&g_dump,0,sizeof g_dump); g_dump.on=1;
+  dump_log("%s",head); dump_threads();
+  char* p=g_dump.p; *n=g_dump.n; g_dump.on=0; g_dump.p=NULL; pm_unlock(&g_dump_lk); return p; }
