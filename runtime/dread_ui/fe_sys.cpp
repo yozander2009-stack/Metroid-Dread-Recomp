@@ -10,7 +10,9 @@
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>   // vk_ray_queries: loaded at run time from vulkan-1.dll
 #include "fe.h"
+#include "fe_sys.h"
 #include "../sdl3.h"
+#include <io.h>       // _commit
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -408,13 +410,16 @@ std::string backups_dir() { return join(P.appdata, "save-backups"); }
 bool backup_saves(std::string* out, std::string* err) {
     std::string src = P.saves;
     if (!dir_exists(src)) { if (err) *err = "No saves yet."; return false; }
-    std::vector<ZipEntry> es; long long before = dir_size(src);
-    walk(src, "", [&](const std::string& r, bool dir, long long) { if (dir) return; ZipEntry e; e.name = "save/" + r; for (auto& c : e.name) if (c == '\\') c = '/'; e.data = read_text(join(src, r)); es.push_back(e); });
+    std::vector<ZipEntry> es; long long before = dir_size(src); std::string bad;   // bad: a file that could not be read whole (locked, disk error)
+    walk(src, "", [&](const std::string& r, bool dir, long long) { if (dir || !bad.empty()) return; ZipEntry e; e.name = "save/" + r; for (auto& c : e.name) if (c == '\\') c = '/'; e.data = read_text(join(src, r));
+        if ((long long)e.data.size() != file_size(join(src, r))) { bad = r; return; } es.push_back(e); });
+    if (!bad.empty()) { if (err) *err = "Could not read " + bad + ". Close the game and try again."; return false; }
     if (es.empty()) { if (err) *err = "The save folder is empty."; return false; }
     if (dir_size(src) != before) { if (err) *err = "Saves changed during the backup. Close the game and try again."; return false; }
     std::string z = stored_zip(es);
     make_dirs(backups_dir());
     std::string path = join(backups_dir(), "Metroid-Dread-saves-" + now_stamp() + ".zip");
+    for (int k = 2; file_exists(path); k++) path = join(backups_dir(), "Metroid-Dread-saves-" + now_stamp() + "-" + std::to_string(k) + ".zip");   // never over another backup
     if (!write_text(path, z)) { if (err) *err = "Could not write " + path; return false; }
     std::string back = read_text(path);   // verify: same bytes, every entry's CRC still matches
     if (back != z) { if (err) *err = "Backup verification failed."; DeleteFileW(wide(path).c_str()); return false; }
@@ -809,3 +814,4 @@ int vk_ray_queries() {
 }
 
 } // namespace fe
+#include "fe_saves.inc"

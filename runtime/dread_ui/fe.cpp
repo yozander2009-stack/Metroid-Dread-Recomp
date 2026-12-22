@@ -34,6 +34,7 @@
 #endif
 #include "ui.h"
 #include "fe.h"
+#include "fe_sys.h"
 #include "../sdl3.h"
 #ifndef _WIN32
 #include "../x11_vk.h"   // X11 keys as Windows key codes, for keyboard_map
@@ -677,6 +678,45 @@ static void report_problem() {
     flash(fmt(T("Logs packed: %s. Drag it into the bug report."), zip.c_str()));
 }
 
+// SAVES: the backups (the player's and the game's automatic ones), newest first. RESTORE asks with two rows of its own under the
+// backup, so the controller, the keyboard and the mouse all answer it; the focus starts on CANCEL
+static std::vector<SaveBackup> g_bk; static bool g_bk_open, g_bk_bad; static std::string g_bk_ask, g_bk_msg; static int g_bk_focus;   // 1 the question, 2 back to the list's row
+static std::string backup_label(const SaveBackup& b) {
+    size_t own = b.name.find("-saves-"); bool au = b.name.compare(0, 5, "auto-") == 0; std::string n = b.name;
+    if (au || own != std::string::npos) { std::string s = b.name.substr(au ? 5 : own + 7, 15);   // YYYYMMDD-HHMMSS
+        if (s.size() == 15 && s[8] == '-' && s.find_first_not_of("0123456789-") == std::string::npos)
+            n = s.substr(0, 4) + "-" + s.substr(4, 2) + "-" + s.substr(6, 2) + "  " + s.substr(9, 2) + ":" + s.substr(11, 2) + ":" + s.substr(13, 2) + (au ? std::string("  \xC2\xB7  ") + T("automatic") : ""); }
+    return n + "  \xC2\xB7  " + fmt("%.0f KB", b.bytes / 1024.0);
+}
+static bool restore_now(const SaveBackup& b) {
+    std::string e; g_bk_bad = !restore_backup(b.path, &e);
+    g_bk_msg = g_bk_bad ? fmt(T("Restore failed: %s"), T(e).c_str()) : fmt(T("Saves restored: %s. The saves you had before are in the list as a new backup."), backup_label(b).c_str());
+    flash(g_bk_bad ? "Restore failed" : "Saves restored"); return !g_bk_bad;
+}
+static void restore_rows() {
+    const bool back = g_bk_focus == 2; if (back) { g_focus_first = true; g_bk_focus = 0; }
+    const bool tog = row_button("##rsl", "Restore a backup", g_bk_open ? "CLOSE" : "CHOOSE");
+    if (back) ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+    if (tog) {
+        g_bk_open = !g_bk_open; g_bk_ask.clear(); g_bk_msg.clear();
+        if (g_bk_open) { g_bk = backups_list(); if (g_bk.empty()) { g_bk_open = false; flash("No backups yet."); } }
+    }
+    if (!g_bk_msg.empty()) { if (g_bk_bad) warn_text(g_bk_msg.c_str()); else help_text(g_bk_msg.c_str()); }
+    if (!g_bk_open) return;
+    int answer = 0; SaveBackup pick;   // acted on after the list is drawn: a restore changes it
+    for (int i = 0; i < (int)g_bk.size(); i++) {
+        const bool ask = g_bk[i].path == g_bk_ask;
+        if (row_button(fmt("##rs%d", i).c_str(), backup_label(g_bk[i]).c_str(), "RESTORE")) { g_bk_ask = g_bk[i].path; g_bk_focus = 1; g_bk_msg.clear(); }
+        if (!ask) continue;
+        warn_text("Replace every save slot with this backup? The current saves are backed up first.");
+        const bool to = g_bk_focus == 1; if (to) { g_focus_first = true; g_bk_focus = 0; }
+        if (row_button("##rsno", "Keep the current saves", "CANCEL")) answer = 1;
+        if (row_button("##rsyes", "Replace them with this backup", "RESTORE", true)) { answer = 2; pick = g_bk[i]; }
+        if (to) ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+    }
+    if (answer) { g_bk_ask.clear(); g_bk_focus = 2; if (answer == 2) { restore_now(pick); g_bk = backups_list(); } }
+}
+
 static void page_play() {
     ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 p = ImGui::GetCursorScreenPos();
     logo(dl, {p.x, p.y + S(10)}, S(70), true);
@@ -723,7 +763,8 @@ static void page_play() {
     section("SAVES");
     bool have = dir_exists(P.saves);
     row_text("Save data", have ? "Every slot is backed up together. Close the game first." : "No saves yet.");
-    if (row_button("##bk", "Back up saves now", "BACK UP")) { std::string z, e; if (backup_saves(&z, &e)) flash(fmt(T("Saves backed up: %s"), z.c_str())); else flash(fmt(T("Backup failed: %s"), e.c_str())); }
+    if (row_button("##bk", "Back up saves now", "BACK UP")) { std::string z, e; if (backup_saves(&z, &e)) { flash(fmt(T("Saves backed up: %s"), z.c_str())); g_bk = backups_list(); } else flash(fmt(T("Backup failed: %s"), e.c_str())); }
+    restore_rows();
     if (row_button("##ob", "Open backups folder", "OPEN")) { make_dirs(backups_dir()); open_in_explorer(backups_dir()); }
     if (row_button("##os", "Open saves folder", "OPEN")) { if (have) open_in_explorer(P.saves); else flash("No saves yet."); }
     section("STEAM");
@@ -2161,6 +2202,12 @@ static void test_tick() {
     if (getenv("SWR_FE_REPORT") && g_frame_no == 30) {   // presses REPORT, writes the zip and the page it would open, then quits
         report_problem(); const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
         if (f) { fprintf(f, "report msg=%s url=%s\n", g_flash.c_str(), g_report_url.c_str()); fclose(f); }
+        g_quit = true;
+    }
+    if (getenv("SWR_FE_RESTORE") && g_frame_no == 30) {   // restores that backup (=newest: the list's first) as the button does, writes the list and the result, quits
+        std::string w = getenv("SWR_FE_RESTORE"); std::vector<SaveBackup> v = backups_list(); SaveBackup b; b.path = b.name = w; if (w == "newest" && !v.empty()) b = v[0];
+        const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr; bool ok = restore_now(b);
+        if (f) { for (auto& e : v) fprintf(f, "backup %s bytes=%lld\n", e.name.c_str(), e.bytes); fprintf(f, "restore ok=%d msg=%s\n", ok, g_bk_msg.c_str()); fclose(f); }
         g_quit = true;
     }
     if (getenv("SWR_FE_STEAM") && g_frame_no == 30) {   // presses Add to Steam (with SWR_STEAM_VDF on Linux: only that file), writes the result, quits

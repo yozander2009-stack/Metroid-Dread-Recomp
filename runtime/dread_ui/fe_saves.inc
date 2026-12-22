@@ -1,0 +1,94 @@
+// Restoring a save backup (fe_sys.h), shared by fe_sys.cpp and fe_sys_linux.cpp. Those define before including it: walk,
+// crc32, backup_saves, save_write (the bytes are on the disk when it returns), save_move (renames a folder),
+// save_real_dir (the folder behind a link) and backup_time (a file's or folder's last change, as now_stamp writes it).
+struct SwrModule;
+extern "C" const SwrModule* g_mod;   // main.c, at global scope: set when the game's code is loaded (the Play screen is over)
+namespace fe {
+
+struct SaveFile { std::string rel, data; };   // rel: below the save folder, with '/'
+
+// a name in a backup must stay inside the save folder: no "..", drive, root or empty part
+static bool save_name_ok(const std::string& n) {
+    if (n.empty() || n.find_first_of("\\:") != std::string::npos || n.find('\0') != std::string::npos) return false;
+    for (size_t i = 0; i <= n.size();) {
+        size_t e = n.find('/', i); if (e == std::string::npos) e = n.size();
+        std::string part = n.substr(i, e - i); if (part.empty() || part == "." || part == "..") return false;
+        i = e + 1;
+    }
+    return true;
+}
+// a zip made by backup_saves (stored, every name below save/): each entry's place, size and CRC must be right
+static bool backup_read_zip(const std::string& path, std::vector<SaveFile>& out) {
+    std::string z = read_text(path); if (z.size() < 22 || (long long)z.size() != file_size(path)) return false;
+    auto u = [&](size_t p, int n) { unsigned v = 0; for (int i = 0; i < n; i++) v |= (unsigned)(unsigned char)z[p + i] << (8 * i); return (size_t)v; };
+    size_t end = z.rfind(std::string("PK\5\6", 4)); if (end == std::string::npos || end + 22 > z.size()) return false;
+    size_t n = u(end + 10, 2), p = u(end + 16, 4); if (!n || p > end || p + u(end + 12, 4) > end) return false;
+    for (; n; n--) {
+        if (p + 46 > end || u(p, 4) != 0x02014b50) return false;
+        size_t flags = u(p + 8, 2), method = u(p + 10, 2), crc = u(p + 16, 4), csize = u(p + 20, 4), size = u(p + 24, 4), nl = u(p + 28, 2), off = u(p + 42, 4);
+        size_t next = p + 46 + nl + u(p + 30, 2) + u(p + 32, 2); if (next > end || (flags & 1) || method || csize != size) return false;
+        std::string name = z.substr(p + 46, nl); p = next;
+        if (off + 30 > end || u(off, 4) != 0x04034b50) return false;
+        size_t at = off + 30 + u(off + 26, 2) + u(off + 28, 2); if (at + size > end) return false;
+        if (name.compare(0, 5, "save/")) return false;
+        name.erase(0, 5); if (name.empty() || name.back() == '/') continue;   // a folder's own entry
+        SaveFile f; f.rel = name; f.data = z.substr(at, size); if (!save_name_ok(name) || crc32(f.data) != (unsigned)crc) return false;
+        out.push_back(f);
+    }
+    return true;
+}
+static bool backup_read_dir(const std::string& path, std::vector<SaveFile>& out) {
+    bool ok = true;
+    walk(path, "", [&](const std::string& r, bool dir, long long) {
+        if (dir || !ok) return; std::string p = join(path, r); SaveFile f; f.rel = r; for (auto& c : f.rel) if (c == '\\') c = '/';
+        f.data = read_text(p); if ((long long)f.data.size() != file_size(p)) { ok = false; return; } out.push_back(f); });
+    return ok;
+}
+
+std::vector<SaveBackup> backups_list() {
+    std::vector<std::pair<std::string, SaveBackup>> v; std::string dir = backups_dir();
+    auto add = [&](const std::string& n, long long bytes) {
+        SaveBackup b; b.name = n; b.path = join(dir, n); b.bytes = bytes; std::string when;   // the time in the name, else the file's
+        for (size_t i = 0; i + 15 <= n.size() && when.empty(); i++) { bool ok = true; for (size_t k = 0; k < 15 && ok; k++) ok = k == 8 ? n[i + k] == '-' : n[i + k] >= '0' && n[i + k] <= '9'; if (ok) when = n.substr(i, 15); }
+        v.push_back({when.empty() ? backup_time(b.path) : when, b}); };
+    for (auto& n : list_files(dir)) if (n.size() > 4 && n.compare(n.size() - 4, 4, ".zip") == 0) add(n, file_size(join(dir, n)));
+    walk(dir, "", [&](const std::string& r, bool d, long long) { if (d && r.compare(0, 5, "auto-") == 0 && r.find_first_of("\\/") == std::string::npos) add(r, dir_size(join(dir, r))); });
+    std::stable_sort(v.begin(), v.end(), [](const std::pair<std::string, SaveBackup>& a, const std::pair<std::string, SaveBackup>& b) { return a.first > b.first; });
+    std::vector<SaveBackup> out; for (auto& e : v) out.push_back(e.second); return out;
+}
+
+// All or nothing: the backup is read and checked, then written to a new folder next to the saves and read back; only then
+// the two folders change places by renaming, and a rename that fails is undone. The saves that were there are backed up first
+bool restore_backup(const std::string& path, std::string* err) {
+    auto fail = [&](const std::string& m) { if (err) *err = m; return false; };
+    if (::g_mod) return fail("The game is running. Close it, then restore from the Play screen.");
+    std::vector<SaveFile> files;
+    if (!(dir_exists(path) ? backup_read_dir(path, files) : backup_read_zip(path, files))) return fail("This backup is damaged or was not made by this game. Your saves were not changed.");
+    if (files.empty()) return fail("This backup is empty. Your saves were not changed.");
+    std::string dst = P.saves; while (dst.size() > 3 && (dst.back() == '\\' || dst.back() == '/')) dst.pop_back();
+    dst = save_real_dir(dst);
+    int have = 0; dir_size(dst, &have); std::string e;
+    if (have && !backup_saves(nullptr, &e)) return fail("The current saves could not be backed up (" + e + "). Your saves were not changed.");
+    const std::string stamp = now_stamp(), fresh = dst + ".restore-" + stamp, old = dst + ".before-" + stamp;
+    if (dir_exists(fresh) || dir_exists(old)) return fail("Another restore just ran. Try again in a moment.");
+    bool ok = make_dirs(fresh);
+    for (auto& f : files) {
+        if (!ok) break;
+        std::string p = join(fresh, f.rel);
+#ifdef _WIN32
+        for (auto& c : p) if (c == '/') c = '\\';   // make_dirs (the shell) takes no '/'
+#endif
+        ok = make_dirs(p.substr(0, p.find_last_of("\\/"))) && file_size(p) < 0 && save_write(p, f.data) && read_text(p) == f.data;
+    }
+    if (!ok) { recycle(fresh); return fail("The backup could not be unpacked next to the saves (is the disk full?). Your saves were not changed."); }
+    const bool had = dir_exists(dst);
+    if (had && !save_move(dst, old)) { recycle(fresh); return fail("The save folder is in use by another program. Your saves were not changed."); }
+    if (!save_move(fresh, dst)) {
+        if (had && !save_move(old, dst)) return fail("The restore stopped halfway. Your saves are in " + old + ": rename that folder to \"" + dst.substr(dst.find_last_of("\\/") + 1) + "\".");
+        recycle(fresh); return fail("The restored saves could not be put in place. Your saves were not changed.");
+    }
+    if (had) recycle(old);   // its files are in the backup made above
+    return true;
+}
+
+} // namespace fe
