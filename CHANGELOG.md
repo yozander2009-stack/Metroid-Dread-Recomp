@@ -36,6 +36,10 @@ Requests from [#129]. Installs rebuild their game code once.
   can also unlock Hard and Dread mode without finishing the game.
 - **Metroid Suit** (Cheats, with practice tools on): puts the suit on at any time. Scripted events may break with it;
   turning it off gives back the beams and missiles it takes away.
+- **Screen shake** (Graphics > Screen shake: On / Reduced / Off, accessibility): Reduced keeps about a third of the
+  game's camera shake from explosions, boss slams and hits, Off removes it. Only the view changes: Samus, enemies,
+  physics and timing are the game's own. The game's own logic also reads the view, so with Reduced or Off a fight can
+  play out slightly differently from the same inputs with the shake on. On, the default, plays exactly as before.
 - **Internal resolution changes at once on Native Vulkan** too (it used to wait for the next start).
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.
