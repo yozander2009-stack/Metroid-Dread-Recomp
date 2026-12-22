@@ -412,7 +412,7 @@ def main():
         import switchrecomp, nxloader, codegen   # the SwitchRecomp translator, bundled next to this script
         from dread import plugin_hooks
         try:
-            hooks = plugin_hooks.collect(data)
+            hooks = plugin_hooks.collect(data, log)
         except plugin_hooks.HookError as e:
             raise Fail(str(e))
         gen_marker = os.path.join(build, '.generated')
@@ -429,11 +429,21 @@ def main():
             # regenerating (new patches or translator after an update): remember each file's content, so a file that
             # comes out the same keeps its date and its compiled object is reused; only changed files are compiled
             before = {}
+            if os.path.isfile(gen_marker):
+                os.remove(gen_marker)   # half-changed code must not count as done if this stops before the end
             if os.path.isdir(build):
                 for f in os.listdir(build):
                     if f.endswith('.c'):
                         fp = os.path.join(build, f)
                         before[f] = (hashlib.sha1(open(fp, 'rb').read()).hexdigest(), os.stat(fp).st_mtime_ns)
+
+            def keep_dates():
+                kept = 0
+                for f, (h, mt) in before.items():
+                    fp = os.path.join(build, f)
+                    if os.path.isfile(fp) and hashlib.sha1(open(fp, 'rb').read()).hexdigest() == h:
+                        os.utime(fp, ns=(mt, mt)); kept += 1
+                return kept
             mods, npdm, _ = nxloader.load_program(data)
             for m in mods:
                 log('  %-8s %010X  code %.1f MB' % (m.name, m.base, m.text[1] / 1048576.0))
@@ -462,12 +472,9 @@ def main():
             try:
                 plugin_hooks.apply(build, files, hooks, log)
             except plugin_hooks.HookError as e:
+                keep_dates()   # no hook was written: the next try, without the mod, reuses the compiled objects
                 raise Fail(str(e))
-            kept = 0
-            for f, (h, mt) in before.items():
-                fp = os.path.join(build, f)
-                if os.path.isfile(fp) and hashlib.sha1(open(fp, 'rb').read()).hexdigest() == h:
-                    os.utime(fp, ns=(mt, mt)); kept += 1
+            kept = keep_dates()
             if before:
                 log('Regenerated: %d of %d files unchanged (their compiled objects are reused)' % (kept, len(files)))
             with open(gen_marker, 'w') as f:

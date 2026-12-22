@@ -28,8 +28,10 @@ class HookError(Exception):
     pass
 
 
-def collect(data_dir):
-    """The hooks of every mod in <data_dir>/mods (sorted by mod, then name): [{mod, name, kind, at}]"""
+def collect(data_dir, log=lambda s: None):
+    """The hooks of every mod in <data_dir>/mods (sorted by mod, then name): [{mod, name, kind, at}]. Only a mod.json
+    that mentions "hooks" can stop setup (the same test as hooked_mods and the front end): any other one that can't be
+    read is only logged"""
     out = []
     root = os.path.join(data_dir, 'mods')
     if not os.path.isdir(root):
@@ -38,11 +40,19 @@ def collect(data_dir):
         mj = os.path.join(root, mod, 'mod.json')
         if not os.path.isfile(mj):
             continue
+        raw = b''
         try:
-            with open(mj, 'r', encoding='utf-8') as f:
-                spec = json.load(f)
-        except (OSError, ValueError) as e:
-            raise HookError('The mod "%s" has an unreadable mod.json (%s).' % (mod, e))
+            with open(mj, 'rb') as f:
+                raw = f.read()
+            spec = json.loads(raw.decode('utf-8-sig'))   # -sig: Notepad and others save a BOM
+            if not isinstance(spec, dict):
+                raise ValueError('it must be one object: { ... }')
+        except (OSError, ValueError, RecursionError) as e:
+            if b'"hooks"' in raw:
+                raise HookError('The mod "%s" has an unreadable mod.json (%s). Correct the file, or remove the mod from the '
+                                'mods folder.' % (mod, e))
+            log('Warning: the mod "%s" has an unreadable mod.json (%s): setup goes on without it.' % (mod, e))
+            continue
         hooks = spec.get('hooks') or []
         if not isinstance(hooks, list):
             raise HookError('The mod "%s": "hooks" in mod.json must be a list.' % mod)
@@ -51,6 +61,9 @@ def collect(data_dir):
                             '(at most 48). Rename the folder.' % mod)
         seen = set()
         for h in hooks:
+            if not isinstance(h, dict):
+                raise HookError('The mod "%s": each entry of "hooks" in mod.json must be an object with "name", "kind" and '
+                                '"at", not %.60r.' % (mod, h))
             name, kind, at = h.get('name'), h.get('kind', 'label'), h.get('at')
             if not isinstance(name, str) or not _NAME.match(name) or name in seen:
                 raise HookError('The mod "%s" has a hook with a missing, invalid or repeated name: %r.' % (mod, name))
@@ -58,7 +71,7 @@ def collect(data_dir):
                 raise HookError('The mod "%s", hook "%s": kind must be "label" or "call".' % (mod, name))
             try:
                 addr = int(at, 16) if isinstance(at, str) else int(at)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 raise HookError('The mod "%s", hook "%s": "at" must be a guest address such as "0x8006A60".' % (mod, name))
             seen.add(name)
             out.append({'mod': mod, 'name': name, 'kind': kind, 'at': addr})
@@ -110,6 +123,7 @@ def apply(build, files, hooks, log):
         return
     module = next(f for f in files if os.path.basename(f) == 'module.c')
     found = [0] * len(hooks)
+    woven = []   # (path, new content): written only once every hook has matched
     if hooks:
         for path in files:
             if path == module:
@@ -129,13 +143,15 @@ def apply(build, files, hooks, log):
                 text = text.replace('#include "cpu.h"\n', '#include "cpu.h"\n' + DECL, 1)
                 if crlf:
                     text = text.replace('\n', '\r\n')
-                with open(path, 'wb') as f:
-                    f.write(text.encode('latin-1'))
+                woven.append((path, text.encode('latin-1')))
         missing = [h for h, n in zip(hooks, found) if not n]
         if missing:
             h = missing[0]
             raise HookError('The mod "%s" needs a hook at %X ("%s", %s) that is not in this game build. Update the mod, or '
                             'remove it from the mods folder.' % (h['mod'], h['at'], h['name'], h['kind']))
+    for path, new in woven:
+        with open(path, 'wb') as f:
+            f.write(new)
     names = ''.join('"%s/%s",' % (h['mod'], h['name']) for h in hooks)
     tail = ('\n/* plugin hooks (dread/plugin_hooks.py): filled by the runtime */\n'
             'SWR_EXPORT int (*swr_hook_fn[%d])(CPU*);\n'
