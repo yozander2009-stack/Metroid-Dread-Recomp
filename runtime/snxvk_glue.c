@@ -224,12 +224,30 @@ void snxvk_ini_dyn_vi(const char* v){ snprintf(g_dyn_vi,sizeof g_dyn_vi,"%s",v? 
 static int g_ini_rec=1, g_ini_markers=1;
 void snxvk_ini_switch(const char* k, const char* v){ int on= atoi(v)!=0; if(!strcmp(k,"vk_recording_thread")) g_ini_rec=on; else g_ini_markers=on; }
 
+/* dynamic_vertex_input_on.txt: this GPU with this driver needs dynamic vertex input on although auto leaves it off
+   (AMD). Its first line names both: on another card or driver it can mean a black picture (#68), so it is dropped there;
+   the file of older versions, without that line, too */
+static void dyn_vi_path(char* p, size_t n){ snprintf(p,n,"%sdynamic_vertex_input_on.txt",g_cachedir); }
+/* device.c, auto, once the GPU is known: 1 = use it */
+int snxvk_dyn_vi_file(u32 vendor, u32 device, u32 driver){
+  char p[1100], l[160]=""; dyn_vi_path(p,sizeof p); FILE* f=fopen(p,"rb"); if(!f) return 0;
+  if(!fgets(l,sizeof l,f)) l[0]=0;
+  fclose(f);
+  unsigned v=0, d=0, r=0;
+  if(sscanf(l,"vendor=%x device=%x driver=%x",&v,&d,&r)==3 && v==vendor && d==device && r==driver){
+    LOG("vulkan_native: dynamic vertex input on (this GPU lost the device without it: %s)\n",p); return 1; }
+  int gone= remove(p)==0;
+  LOG("vulkan_native: %s is from another GPU or driver version: %s\n",p,gone? "removed, dynamic vertex input stays automatic" : "ignored (it could not be removed)"); return 0; }
 /* device.c: the device was lost early with dynamic vertex input left off by auto (AMD): the next start uses it.
    Called on the way to fatal(): only a small file write */
-void snxvk_dyn_vi_failed(void){
-  char p[1100]; snprintf(p,sizeof p,"%sdynamic_vertex_input_on.txt",g_cachedir); FILE* f=fopen(p,"wb");
-  if(f){ fputs("Native Vulkan lost the GPU device without dynamic vertex input: it is used from the next start on.\n",f); fclose(f); }
+void snxvk_dyn_vi_failed(u32 vendor, u32 device, u32 driver){
+  char p[1100]; dyn_vi_path(p,sizeof p); FILE* f=fopen(p,"wb");
+  if(f){ fprintf(f,"vendor=%04x device=%04x driver=%08x\n",vendor,device,driver);
+    fputs("Native Vulkan lost the GPU device without dynamic vertex input: it is used from the next start on, with this GPU and driver version.\n",f); fclose(f); }
   LOG("vulkan_native: the device was lost without dynamic vertex input: the next start uses it (%s)\n",p); }
+/* device.c: lost early with it on because of that file: it didn't help, back to automatic */
+void snxvk_dyn_vi_undo(void){ char p[1100]; dyn_vi_path(p,sizeof p); int gone= remove(p)==0;
+  LOG("vulkan_native: the device was lost with dynamic vertex input on too: %s %s\n",p,gone? "removed, the next start chooses by itself" : "could not be removed"); }
 
 void snxvk_gpu_init(void){ if(g_snxvk_want) snxv_gpu_init(); }
 
@@ -241,10 +259,7 @@ int snxvk_start(void){
   path_in(g_cachedir,sizeof g_cachedir,SP_CACHE,g_exedir,"vulkan_native/"); plat_mkdir(g_cachedir);   /* paths.inc */
   snprintf(g_shipdir,sizeof g_shipdir,"%svulkan_native/",g_exedir);   /* the program's own lists stay next to it */
   { extern int g_opt_vsync; snxvk_opt_vsync=g_opt_vsync; }
-  if((g_dyn_vi[0]=='0' || g_dyn_vi[0]=='1') && !getenv("SWR_VK_DYN_VI")) plat_setenv("SWR_VK_DYN_VI",g_dyn_vi[0]=='1'? "1" : "0");
-  else if(!getenv("SWR_VK_DYN_VI")){ /* auto: a GPU that lost the device with it off last time (snxvk_dyn_vi_failed) */
-    char p[1100]; snprintf(p,sizeof p,"%sdynamic_vertex_input_on.txt",g_cachedir); FILE* f=fopen(p,"rb");
-    if(f){ fclose(f); plat_setenv("SWR_VK_DYN_VI","1"); LOG("vulkan_native: dynamic vertex input on (this GPU lost the device without it: %s)\n",p); } }
+  if((g_dyn_vi[0]=='0' || g_dyn_vi[0]=='1') && !getenv("SWR_VK_DYN_VI")) plat_setenv("SWR_VK_DYN_VI",g_dyn_vi[0]=='1'? "1" : "0");   /* else auto: device.c, with snxvk_dyn_vi_file */
   { /* our .ini into their g_settings (swr_settings.c). Their recording thread records the frame's commands; DLSS
        records directly into the frame's command buffer, so with it on the thread stays off (a restart). HDR output's
        present pass goes through the thread's ring like FXAA's (hdr.c), so the thread stays on with it */

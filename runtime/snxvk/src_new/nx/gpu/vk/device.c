@@ -229,6 +229,7 @@ static const char* const g_ck_names[VK_CK_KINDS] = {
 };
 int g_vk_ck_draws = -1;
 static int g_dyn_vi_auto_off; /* SWR: dynamic vertex input left off by auto on AMD (create_device) */
+static int g_dyn_vi_from_file; /* SWR: on because an earlier start lost the device without it (snxvk_dyn_vi_file) */
 void vk_ck_(VkCommandBuffer cb, u32 kind, u32 a, u32 b, u32 c, u32 d) {
     if (!g_ck) return;
     u32 at = __atomic_fetch_add(&g_ck_next, 1, __ATOMIC_RELAXED);
@@ -350,8 +351,12 @@ void vk_ck_report(const char* why) {
 void vk_device_fault_log(void) {
     static int done;
     if (g_dyn_vi_auto_off && g_vk_present < 600) {
-        void snxvk_dyn_vi_failed(void); /* SWR: snxvk_glue.c, the next start uses dynamic vertex input */
-        snxvk_dyn_vi_failed();
+        void snxvk_dyn_vi_failed(u32 vendor, u32 device, u32 driver); /* SWR: snxvk_glue.c, the next start uses dynamic vertex input */
+        snxvk_dyn_vi_failed(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion);
+    } else if (g_dyn_vi_from_file && g_vk_present < 600) {
+        void snxvk_dyn_vi_undo(void); /* SWR: it doesn't help either: auto again from the next start */
+        snxvk_dyn_vi_undo();
+        g_dyn_vi_from_file = 0;
     }
     vk_ck_report("the device was lost");
     for (u32 i = 0; i < 16; i++) {
@@ -547,10 +552,16 @@ static int create_device(void) {
            got a black picture with it on (every render target black before present) and a working game with it
            off (#68, 2026-11-19/20). The 9900X iGPU above still loses the device with it off (2026-11-20, current
            main, in the first frame's present work): a loss within the first presents with auto's "off" makes the
-           next start use it on (vk_device_fault_log -> snxvk_dyn_vi_failed, snxvk_glue.c) */
+           next start use it on (vk_device_fault_log -> snxvk_dyn_vi_failed, snxvk_glue.c), as long as the GPU and its
+           driver stay the same */
         {
+            int snxvk_dyn_vi_file(u32 vendor, u32 device, u32 driver);
             const char* dv = getenv("SWR_VK_DYN_VI");
-            int want = dv && (*dv == '0' || *dv == '1') ? *dv == '1' : p12.driverID != VK_DRIVER_ID_AMD_PROPRIETARY;
+            int want = p12.driverID != VK_DRIVER_ID_AMD_PROPRIETARY;
+            if (dv && (*dv == '0' || *dv == '1'))
+                want = *dv == '1';
+            else if (!getenv("SWR_VK_NO_DYN_VI") && snxvk_dyn_vi_file(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion))
+                want = g_dyn_vi_from_file = 1;
             g_dyn_vi_auto_off = !want && !(dv && *dv == '0') && !getenv("SWR_VK_NO_DYN_VI");
             g_vk.has_dyn_vi = snx_vk_extensions_has(&e, VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME) && want &&
                               !getenv("SWR_VK_NO_DYN_VI");
