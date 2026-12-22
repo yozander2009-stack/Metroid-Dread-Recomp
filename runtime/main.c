@@ -1618,6 +1618,18 @@ static void split_path(const char* argv0){
 #endif
 }
 
+/* The controls are read every ~4 ms at every cap, the default 60 FPS included (the console reads its pads at ~200 Hz):
+   read 60 times a second, a press reached the game up to 16 ms later. SWR_INPUT_60HZ=1 = 60 reads a second (tests).
+   A press shorter than a frame (a quick mouse click or key tap lasts one read) could then start and end between two of
+   the game's frames: at caps up to 60 it stays down for 1/60 s, as long as one read lasted before */
+static int input_60hz(void){ static int on=-1; if(on<0) on=getenv("SWR_INPUT_60HZ")!=NULL; return on; }
+static void input_read(void){
+  static u64 prev, t[16]; video_poll();
+  u64 b=g_pad.buttons, now=plat_ns(); int keep= !input_60hz() && g_opt_fps>0 && g_opt_fps<=60;
+  for(int i=0;i<16;i++){ u64 m=1ull<<i;
+    if(b&m){ if(!(prev&m)) t[i]=now; } else if(keep && t[i] && now-t[i]<16666667ull) g_pad.buttons|=m; }
+  prev=b; hid_update(); }
+
 int swr_main(int argc, char** argv){
   split_path(argv[0]);
 #if defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
@@ -1732,7 +1744,7 @@ int swr_main(int argc, char** argv){
   /* 60Hz frontend loop */
   u64 next=plat_ns(); int tick=0;
   while(!g_quit){
-    video_poll(); hid_update(); vsync_tick_vt(); frametimer_poll(); ff_poll(); { extern void photo_tick(void); photo_tick(); } settings_test_hook(); rando_test_hook(); settings_drain(); continue_poll();
+    input_read(); vsync_tick_vt(); frametimer_poll(); ff_poll(); { extern void photo_tick(void); photo_tick(); } settings_test_hook(); rando_test_hook(); settings_drain(); continue_poll();
     if(tick%60==0) ini_poll();
     { extern void kernel_heal_mutexes(void); kernel_heal_mutexes(); }
     /* bail out of the slow clock if nothing was presented for 3s */
@@ -1753,10 +1765,9 @@ int swr_main(int argc, char** argv){
       else if(++still==60*15 && dumps<4 && !g_fatal_up){ dumps++; still=0; extern void kernel_dump_threads(void);
         LOG("warning: %d s without a new image (frames=%d, GPU submits=%llu)\n",15,g_frames,(unsigned long long)g_gpu_submits); kernel_dump_threads(); } }
     next+=16666667ull; u64 now=plat_ns();
-    /* Above 60 FPS the controller is also read every ~4 ms in between (the console reads its pads at ~200 Hz): read at
-       60 Hz only, a 240 FPS game saw the same input for four frames (GitHub #20). SWR_INPUT_60HZ=1 = old (tests) */
-    { static int in60=-1; if(in60<0) in60=getenv("SWR_INPUT_60HZ")!=NULL;
-      if(!in60 && (g_opt_fps==0 || g_opt_fps>60)) while(next>now+4500000ull){ plat_sleep_ns(4000000); video_poll(); hid_update(); now=plat_ns(); } }
+    /* The controls are also read every ~4 ms in between (input_read): read at 60 Hz only, a 240 FPS game saw the same
+       input for four frames (GitHub #20) */
+    if(!input_60hz()) while(next>now+4500000ull){ plat_sleep_ns(4000000); input_read(); now=plat_ns(); }
     if(next>now) plat_sleep_ns((i64)(next-now)); else if(now-next>100000000ull) next=now;
   }
   settings_save_now();   /* ini_poll writes once a second: a change just before quitting */
