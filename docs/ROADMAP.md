@@ -150,8 +150,12 @@ Finished once Windows and Linux are done, so the port builds on finished code.
 | 💭 | Model and higher-resolution texture packs (work started) |
 | 💭 | More languages ([#76]) |
 | 💭 | Game version 1.0.0 ([#51]) |
-| 💭 | macOS ([#29]): not planned for now, as there is no Mac to build and test it on |
+| 💭 | macOS ([#29]): not planned[^mac] |
 | 💭 | More graphics upgrades ([#9]), stereoscopic 3D ([#82]) |
+
+[^mac]: There is no Mac to build and test on, and an untested port could not be called solid. It would also be a large job:
+    macOS stops at OpenGL 4.1 and the game needs 4.3, so only Native Vulkan through MoltenVK would be left, and that
+    renderer relies on Windows and Linux memory tracking that would have to be written again for macOS.
 
 Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/new/choose).
 
