@@ -66,8 +66,8 @@ typedef void (APIENTRY* PFN_CMO)(GLsizei, GLuint*); typedef void (APIENTRY* PFN_
 typedef void (APIENTRY* PFN_IMW)(GLuint, GLuint64, GLenum, void*); typedef void (APIENTRY* PFN_TSM2)(GLenum, GLsizei, GLenum, GLsizei, GLsizei, GLuint, GLuint64);
 typedef void (APIENTRY* PFN_GS)(GLsizei, GLuint*); typedef void (APIENTRY* PFN_ISW)(GLuint, GLenum, void*);
 typedef void (APIENTRY* PFN_SIG)(GLuint, GLuint, const GLuint*, GLuint, const GLuint*, const GLenum*);
-typedef void (APIENTRY* PFN_GUB)(GLenum, GLuint, GLubyte*);
-static struct { PFN_CMO cmo; PFN_MOPI mopi; PFN_IMW imw; PFN_TSM2 tsm2; PFN_GS gs; PFN_ISW isw; PFN_SIG sig, wait; PFN_GUB gub;
+typedef void (APIENTRY* PFN_GUB)(GLenum, GLuint, GLubyte*); typedef void (APIENTRY* PFN_DMO)(GLsizei, const GLuint*);
+static struct { PFN_CMO cmo; PFN_DMO dmo; PFN_MOPI mopi; PFN_IMW imw; PFN_TSM2 tsm2; PFN_GS gs; PFN_ISW isw; PFN_SIG sig, wait; PFN_GUB gub;
   PFNGLGENTEXTURESPROC gentex; PFNGLBINDTEXTUREPROC bindtex; PFNGLGETINTEGERVPROC geti; PFNGLGETERRORPROC err;
   PFNGLCOPYIMAGESUBDATAPROC copy; PFNGLBLITFRAMEBUFFERPROC blit; PFNGLGENFRAMEBUFFERSPROC genfb; PFNGLBINDFRAMEBUFFERPROC bindfb;
   PFNGLFRAMEBUFFERTEXTURE2DPROC fbtex; PFNGLISENABLEDPROC isen; PFNGLENABLEPROC en; PFNGLDISABLEPROC dis;
@@ -113,13 +113,13 @@ static int ngx_load(void){
 
 static int gl_load(void){
   #define G(f,s) *(void**)&gl.f=backend_gl_proc(s)
-  G(cmo,"glCreateMemoryObjectsEXT"); G(mopi,"glMemoryObjectParameterivEXT"); G(imw,"glImportMemoryWin32HandleEXT"); G(tsm2,"glTexStorageMem2DEXT");
+  G(cmo,"glCreateMemoryObjectsEXT"); G(dmo,"glDeleteMemoryObjectsEXT"); G(mopi,"glMemoryObjectParameterivEXT"); G(imw,"glImportMemoryWin32HandleEXT"); G(tsm2,"glTexStorageMem2DEXT");
   G(gs,"glGenSemaphoresEXT"); G(isw,"glImportSemaphoreWin32HandleEXT"); G(sig,"glSignalSemaphoreEXT"); G(wait,"glWaitSemaphoreEXT");
   G(gub,"glGetUnsignedBytei_vEXT"); G(gentex,"glGenTextures"); G(bindtex,"glBindTexture"); G(geti,"glGetIntegerv"); G(err,"glGetError");
   G(copy,"glCopyImageSubData"); G(blit,"glBlitFramebuffer"); G(genfb,"glGenFramebuffers"); G(bindfb,"glBindFramebuffer");
   G(fbtex,"glFramebufferTexture2D"); G(isen,"glIsEnabled"); G(en,"glEnable"); G(dis,"glDisable"); G(deltex,"glDeleteTextures");
   #undef G
-  return gl.cmo && gl.mopi && gl.imw && gl.tsm2 && gl.gs && gl.isw && gl.sig && gl.wait && gl.gub && gl.copy && gl.blit; }
+  return gl.cmo && gl.dmo && gl.mopi && gl.imw && gl.tsm2 && gl.gs && gl.isw && gl.sig && gl.wait && gl.gub && gl.copy && gl.blit; }
 
 static int has_ext(const VkExtensionProperties* have, u32 n, const char* name){ for(u32 i=0;i<n;i++) if(!strcmp(have[i].extensionName,name)) return 1; return 0; }
 
@@ -192,7 +192,9 @@ static u32 memtype(u32 bits){
 static void free_images(void){
   if(!D.dev) return; vkDeviceWaitIdle(D.dev);
   for(int i=0;i<IM_N;i++){ if(D.view[i]) vkDestroyImageView(D.dev,D.view[i],NULL); if(D.img[i]) vkDestroyImage(D.dev,D.img[i],NULL); if(D.mem[i]) vkFreeMemory(D.dev,D.mem[i],NULL);
-    if(D.gtex[i]) gl.deltex(1,&D.gtex[i]); D.view[i]=0; D.img[i]=0; D.mem[i]=0; D.gtex[i]=0; } }
+    if(D.gtex[i]) gl.deltex(1,&D.gtex[i]);
+    if(D.gmem[i]) gl.dmo(1,&D.gmem[i]);   /* GL's import holds the memory too: freeing Vulkan's side alone kept every old size allocated */
+    D.view[i]=0; D.img[i]=0; D.mem[i]=0; D.gtex[i]=0; D.gmem[i]=0; } }
 
 /* one image Vulkan allocates and GL imports */
 static int shared_image(int i, VkFormat vf, GLenum gf, VkImageUsageFlags use, VkImageAspectFlags aspect){
