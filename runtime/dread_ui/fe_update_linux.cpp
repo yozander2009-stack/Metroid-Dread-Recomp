@@ -196,8 +196,11 @@ bool update_rollback(std::string* msg, bool* rebuild, bool* restart) {
     if (newest.empty()) { *msg = "No earlier version to go back to."; return false; }
     std::string ai = read_text(join(newest, "appimage_path")); while (!ai.empty() && (ai.back() == '\n' || ai.back() == '\r')) ai.pop_back();
     std::string cur = appimage(); if (!cur.empty()) ai = cur;   // where this one runs from now
-    std::string kept = join(newest, ai.substr(ai.find_last_of('/') + 1));
-    if (!file_exists(kept)) { *msg = "The kept version is missing from " + newest + "."; return false; }
+    // the kept AppImage has the name it had then; this one may have another now: the folder's file that isn't one of the two notes
+    std::string kept; long long ks = 0;
+    if (DIR* d = opendir(newest.c_str())) { while (dirent* e = readdir(d)) { std::string n = e->d_name, p = newest + "/" + n; if (n == "appimage_path" || n == "update.txt" || !file_exists(p)) continue;
+            if (file_size(p) > ks) { ks = file_size(p); kept = p; } } closedir(d); }
+    if (kept.empty()) { *msg = "The kept version is missing from " + newest + "."; return false; }
     std::string tmp = join(ai.substr(0, ai.find_last_of('/')), ".undo.part");
     if (!copy_file_to(kept, tmp) || chmod(tmp.c_str(), 0755) != 0 || rename(tmp.c_str(), ai.c_str()) != 0) { remove(tmp.c_str()); *msg = "Could not put the earlier version back."; return false; }
     LxManifest now = installed(), was = parse(read_text(join(newest, "update.txt")));
