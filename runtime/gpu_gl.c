@@ -472,16 +472,20 @@ static Tex* tex_find_rt(u64 gva){ for(Tex* t=texh[hkey(gva)];t;t=t->next) if(t->
    edge, so hand out a copy of just that region */
 static PFNGLCOPYIMAGESUBDATAPROC p_cis; static u64 st_rt_crop;
 
+static void crop_free(Tex* c){   /* with the averaged and upsampled copies made from it (rt_prefiltered, rt_upsampled) */
+  glDeleteTextures(1,&c->id); if(c->view) glDeleteTextures(1,&c->view); if(c->pre) glDeleteTextures(1,&c->pre);
+  if(c->pre1) glDeleteTextures(1,&c->pre1); if(c->up) glDeleteTextures(1,&c->up); free(c); }
 static Tex* rt_crop(Tex* rt, u32 w, u32 h){
   if(!p_cis || getenv("SWR_NO_RTCROP")) return rt;
   Tex* c=rt->crop;
-  if(c && (c->w!=w || c->h!=h)){ glDeleteTextures(1,&c->id); if(c->view) glDeleteTextures(1,&c->view); free(c); c=rt->crop=NULL; }
+  if(c && (c->w!=w || c->h!=h)){ crop_free(c); c=rt->crop=NULL; }
   if(!c){ g_tmap_gen++; c=calloc(1,sizeof *c); c->gva=rt->gva; c->w=w; c->h=h; c->d=1; c->levels=1; c->target=GL_TEXTURE_2D; c->f=rt->f; c->fkey=rt->fkey; c->is_rt=1; c->bl=rt->bl; c->bh=rt->bh;
     c->swz[0]=GL_RED; c->swz[1]=GL_GREEN; c->swz[2]=GL_BLUE; c->swz[3]=GL_ALPHA;
     glGenTextures(1,&c->id); glBindTexture(GL_TEXTURE_2D,c->id); glTexStorage2D(GL_TEXTURE_2D,1,rt->f.ifmt,SF(w,w,h),SF(h,w,h));
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL,0); c->crop_gen=~0u; rt->crop=c;
     static int said; if(said<10){ said++; LOG("gpu: %ux%u texture reads the %ux%u render target (%llx): only that region is used\n",w,h,rt->w,rt->h,(unsigned long long)rt->gva); } }
-  if(c->crop_gen!=rt->wgen){ p_cis(rt->id,GL_TEXTURE_2D,0,0,0,0,c->id,GL_TEXTURE_2D,0,0,0,0,(GLsizei)SF(w,w,h),(GLsizei)SF(h,w,h),1); c->crop_gen=rt->wgen; st_rt_crop++; }
+  if(c->crop_gen!=rt->wgen){ p_cis(rt->id,GL_TEXTURE_2D,0,0,0,0,c->id,GL_TEXTURE_2D,0,0,0,0,(GLsizei)SF(w,w,h),(GLsizei)SF(h,w,h),1); c->crop_gen=rt->wgen; st_rt_crop++;
+    c->wgen=rt->wgen; }   /* new contents: the averaged copy made from it (rt_prefiltered) is remade, else the glow stays the first one's (GitHub issue #150) */
   c->last_used=g_frame; return c; }
 /* copies into mip levels of textures we assemble from RTs. Drivers disagree here (RX 7600: levels > 0
    come back black with CopyImageSubData, NVIDIA is fine), so gl_selftest() decides at startup:
@@ -4130,7 +4134,7 @@ static u64 st_tex_evict, st_vb_evict;
 
 static void tex_free(Tex* t){
   glDeleteTextures(1,&t->id); if(t->view) glDeleteTextures(1,&t->view); if(t->pre) glDeleteTextures(1,&t->pre); if(t->pre1) glDeleteTextures(1,&t->pre1);
-  if(t->crop){ glDeleteTextures(1,&t->crop->id); if(t->crop->view) glDeleteTextures(1,&t->crop->view); free(t->crop); }
+  if(t->crop) crop_free(t->crop);
   if(t->vol){ glDeleteTextures(1,&t->vol->id); if(t->vol->view) glDeleteTextures(1,&t->vol->view); free(t->vol); }
   if(t->lay){ glDeleteTextures(1,&t->lay->id); if(t->lay->view) glDeleteTextures(1,&t->lay->view); free(t->lay); }
   free(t); }
@@ -4466,7 +4470,7 @@ static void rt_rescale(float ns){
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER,att,GL_TEXTURE_2D,0,0); glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,att,GL_TEXTURE_2D,0,0);
     if(g_last_present_tex==t->id) g_last_present_tex=nt;
     glDeleteTextures(1,&t->id); t->id=nt; t->wgen++;
-    if(t->crop){ glDeleteTextures(1,&t->crop->id); if(t->crop->view) glDeleteTextures(1,&t->crop->view); free(t->crop); t->crop=NULL; }
+    if(t->crop){ crop_free(t->crop); t->crop=NULL; }
     /* assembled cubemaps/arrays/mip chains have scaled storage too: rebuild them at the new size */
     if(t->lay){ glDeleteTextures(1,&t->lay->id); if(t->lay->view) glDeleteTextures(1,&t->lay->view); free(t->lay); t->lay=NULL; }
     if(t->view){ glDeleteTextures(1,&t->view); t->view=0; }

@@ -725,7 +725,7 @@ static Surf* rt_crop(Surf* rt, u32 w, u32 h, const VkFmt* as) {
             *pp = x->next;
             for (int i = 0; i < x->nsv; i++) vk_defer_image(VK_NULL_HANDLE, VK_NULL_HANDLE, x->sv[i].v, VK_NULL_HANDLE);
             vk_defer_image(x->img, x->mem, VK_NULL_HANDLE, VK_NULL_HANDLE);
-            vk_defer_bytes(x->bytes);
+            vk_defer_bytes(x->bytes + vk_surf_crops_free(x)); /* SWR: with its own averaged copies (pre_level) */
             free(x);
             continue;
         }
@@ -794,6 +794,8 @@ static Surf* rt_crop(Surf* rt, u32 w, u32 h, const VkFmt* as) {
         rec_CmdCopyImage(cb, rt->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, c->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                        rt->f.stencil ? 2 : 1, r);
         c->crop_gen = rt->wgen;
+        c->wgen = rt->wgen; /* SWR: the copy has new contents too: the averaged copies made from it (pre_level) are
+                               remade, else the glow stays the first one's (GitHub issue #150) */
     }
     return c;
 }

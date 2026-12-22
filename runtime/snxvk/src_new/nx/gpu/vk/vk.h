@@ -565,6 +565,7 @@ int vk_surf_publish(Surf* s);
 void vk_rt_publish_linear(void);
 void vk_surf_wrote(Surf* s); /* its image changed: its copies are out of date (wgen), and it is the newest (wseq) */
 u32 vk_surf_gen(void);       /* a write generation no image has held yet */
+u64 vk_surf_crops_free(Surf* s); /* SWR: s's copies (and copies of those) freed: their device memory, for vk_defer_bytes */
 /* vk_surf_flush in two halves, the GPU not waited for: the bytes a write-back of s copies (0 for none), its copy
    recorded into buf at at (host-readable once the submit being recorded is done), and its landing from those bytes p,
    as of the write generation the copy was recorded at */

@@ -1310,6 +1310,17 @@ static void surf_free(Surf* s) {
     vk_defer_image(s->img, s->mem, s->att, s->att_linear);
     free(s);
 }
+/* SWR: a copy (texture.c rt_crop) can have copies of its own (pre_level) */
+u64 vk_surf_crops_free(Surf* s) {
+    u64 bytes = 0;
+    for (Surf *c = s->crop, *n; c; c = n) {
+        n = c->next;
+        bytes += c->bytes + vk_surf_crops_free(c);
+        surf_free(c);
+    }
+    s->crop = NULL;
+    return bytes;
+}
 /* a target holding a draw that memory doesn't have: it stays while its address is its own and memory wasn't written
    over it since, as a texture made there later takes its pixels (tex_take_drawn) and freeing it would lose them. Depth
    draws aren't tracked: a depth target holds one once anything left its layout defined */
@@ -1335,12 +1346,7 @@ static u64 surf_evict(Surf* s) {
             *pp = s->next;
             break;
         }
-    u64 bytes = s->bytes;
-    for (Surf *c = s->crop, *n; c; c = n) {
-        n = c->next;
-        bytes += c->bytes;
-        surf_free(c);
-    }
+    u64 bytes = s->bytes + vk_surf_crops_free(s);
     surf_free(s);
     vk_defer_bytes(bytes);
     return bytes;
@@ -1719,13 +1725,7 @@ int vk_rt_rescale(float ns) {
                 scale_blit(cb, s->img, s->sw, s->sh, l, t.img, list[i].a, list[i].b, l, s->f.is_int);
         } else if (s->layout != VK_IMAGE_LAYOUT_UNDEFINED)
             cleared++;
-        u64 old = s->bytes;
-        for (Surf *c = s->crop, *nx; c; c = nx) {
-            nx = c->next;
-            old += c->bytes;
-            surf_free(c);
-        }
-        s->crop = NULL;
+        u64 old = s->bytes + vk_surf_crops_free(s);
         for (int v = 0; v < s->nsv; v++) vk_defer_image(VK_NULL_HANDLE, VK_NULL_HANDLE, s->sv[v].v, VK_NULL_HANDLE);
         s->nsv = 0;
         vk_defer_image(s->img, s->mem, s->att, s->att_linear);

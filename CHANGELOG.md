@@ -106,6 +106,9 @@ Requests from [#129]. Installs rebuild their game code once.
   mods keep their own colours. Cutscene close-ups use one helmet for the Power, Varia and Gravity suits: Close-up helmet
   follows picks whose colours it gets. Boss Rush probably still shows the game's colours (its maps carry their own copies
   of the suit textures).
+- **Glow staying on screen after leaving a room** ([#150]): with the Window picture shape and an internal resolution above
+  1x, the bloom and lens flare of the first bright room (for example a save room) could stay on screen in every room
+  after it. The glow now always comes from the current picture. Both renderers.
 - **Spinning loading icon at 16:10, 21:9, 32:9 and other picture shapes**: its rings were stretched into ovals and wobbled
   (with the Window shape they also circled around the wrong spot). They are round and turn in place now, on loading
   screens and on the amiibo screen.
@@ -480,6 +483,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
 [#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
 [#146]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/146
+[#150]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/150
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
 [#46]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/46
 [#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81
