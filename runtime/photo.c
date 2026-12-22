@@ -35,6 +35,10 @@ static int g_photo_hud;        /* the HUD shown in photo mode (Y) */
 static float g_saved_scale=1.0f;
 volatile f32 g_photo_cam[6];   /* the photo controls this frame for cheats.c freecam_tick: lx ly rx ry fly reset */
 static char g_flash[200]; static u64 g_flash_until;
+/* texts with a number or a name in them are translated before they are put together; the others as they are drawn
+   (ov.cpp sets it: ui::T. NULL in builds without the menu, which draw none of these) */
+const char* (*g_ui_tr)(const char* en);
+static const char* tr(const char* en){ return g_ui_tr? g_ui_tr(en) : en; }
 static volatile u64 g_bar_t;   /* the controls show for 4 s after entering or a button */
 /* FOV (D-pad up / down): the game patch in code_017.c (F_821CEE0) takes swr_photo_fov, a horizontal field of view in
    degrees, on the renderer's calls; 0 = the game's own (swr_game_hfov). Game code from before it has neither: no FOV */
@@ -151,7 +155,7 @@ static void shot_thread(void* a){
     u8 ih[13]; put32(ih,(u32)w); put32(ih+4,(u32)h); ih[8]=8; ih[9]=2; ih[10]=ih[11]=ih[12]=0; chunk(g,"IHDR",ih,13);
     chunk(g,"IDAT",z,(u32)zn); chunk(g,"IEND",NULL,0); fclose(g);
     LOG("photo mode: screenshot %s (%dx%d)\n",j->png,w,h);
-    const char* b=strrchr(j->png,'/'); snprintf(g_flash,sizeof g_flash,"Saved %s (%dx%d)",b? b+1 : j->png,w,h); }
+    const char* b=strrchr(j->png,'/'); snprintf(g_flash,sizeof g_flash,tr("Saved %s (%dx%d)"),b? b+1 : j->png,w,h); }
   else { WARN("photo mode: could not write %s\n",j->png); snprintf(g_flash,sizeof g_flash,"The screenshot could not be saved"); }
   g_flash_until=plat_ns()+3000000000ull;
   free(z); free(j); }
@@ -187,7 +191,7 @@ static void shot_tick(void){
       else { g_shot_resf=g_opt_resf; g_shot_dyn=g_opt_resdyn || g_dyn_back>0; g_dyn_back=0; g_shot_from=gpu_render_scale(); g_shot_last=g_shot_from;
         float want=g_shot_from*(float)g_opt_photo_scale; if(want>9.6f) want=9.6f;
         g_opt_resdyn=0; g_opt_resf=want; g_shot_k=g_opt_photo_scale; g_shot_t=g_shot_same=0;
-        snprintf(g_flash,sizeof g_flash,"Taking a %dx screenshot...",g_shot_k); g_flash_until=plat_ns()+10000000000ull;
+        snprintf(g_flash,sizeof g_flash,tr("Taking a %dx screenshot..."),g_shot_k); g_flash_until=plat_ns()+10000000000ull;
         LOG("photo mode: %dx screenshot: resolution x%.2f -> x%.2f\n",g_shot_k,g_shot_from,want); } } }
   if(g_dyn_back>0 && !--g_dyn_back){ g_opt_resdyn=1; g_shot_dyn=0; }
   if(!g_shot_k || g_shot_busy) return;
