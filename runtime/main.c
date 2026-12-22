@@ -545,7 +545,8 @@ static const char* ini_norm(const char* k){ for(int i=0;INI_ALIAS[i][0];i++) if(
 static char g_ini_k[INI_MAXK][64], g_ini_v[INI_MAXK][1024]; static int g_ini_n;
 
 static void ini_store(const char* k, const char* v){ for(int i=0;i<g_ini_n;i++) if(!strcmp(g_ini_k[i],k)){ strncpy(g_ini_v[i],v,1023); return; }
-  if(g_ini_n<INI_MAXK){ strncpy(g_ini_k[g_ini_n],k,63); strncpy(g_ini_v[g_ini_n],v,1023); g_ini_n++; } }
+  if(g_ini_n<INI_MAXK){ strncpy(g_ini_k[g_ini_n],k,63); strncpy(g_ini_v[g_ini_n],v,1023); g_ini_n++; }
+  else { static int said; if(!said){ said=1; WARN("settings: more than %d keys: %s and any others past that are not kept\n",INI_MAXK,k); } } }
 
 static const char* ini_saved(const char* k, const char* def){ for(int i=0;i<g_ini_n;i++) if(!strcmp(g_ini_k[i],k)) return g_ini_v[i]; return def; }
 /* one-launch settings (--key=value on the command line, cli_parse): they sit on top of the saved values for this launch
