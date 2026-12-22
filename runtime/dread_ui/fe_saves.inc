@@ -84,7 +84,7 @@ static int merge_interrupted(std::string r, std::vector<SaveFile>& files) {
     const std::string mount = r.substr(0, r.rfind(INTERRUPTED)), undo = mount + ".undo/"; r += '/';
     for (auto& f : part) { f.rel = mount + "/" + f.rel; files.push_back(f); }
     for (auto& f : now) {
-        if (!f.rel.compare(0, undo.size(), undo) && f.rel.compare(f.rel.size() - 4, 4, ".log") == 0) return -1;   // <n>.log.old is only a copy
+        if (!f.rel.compare(0, undo.size(), undo) && f.rel.compare(f.rel.size() - 4, 4, ".log") == 0) return -1;   // <n>.old is only a copy
         bool other = f.rel.compare(0, r.size(), r) != 0; for (auto& p : part) other = other && p.rel != f.rel;
         if (other) files.push_back(f);
     }

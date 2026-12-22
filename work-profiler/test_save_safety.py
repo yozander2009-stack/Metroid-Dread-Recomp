@@ -373,6 +373,21 @@ with tempfile.TemporaryDirectory() as td:
         d = fresh(two); run(d, 's2'); run(d, BUSY=k); run(d, 'h'); expect('a saved file that can\'t be read the first %d times is not taken for a damaged one' % k, slot(d, 2, 1) and not logs(d) and not aside(d), files(d).keys())
     for k in range(1, total + 1):   # the files of the broken-off save are held, the next save is complete: what is offered is a whole slot
         d = fresh(); run(d, 's2', AT=1, DIE=k); r = run(d, 's3', 'h', LOCKREN=63); expect('killed at step %d, put back impossible, saved again: only a whole slot is offered' % k, gen(d) == 3 and set(restored(d)) <= {1}, '%s %s %s' % (gen(d), restored(d), r.stdout)); shutil.rmtree(d)
+    # what is offered is a whole slot too when the files came from elsewhere with older times, or lost their times, and when the start that keeps it is ended
+    for k in range(1, total + 1):
+        d0k = fresh(); run(d0k, 's2', AT=1, DIE=k); mixed = gen(d0k) not in (1, 2)
+        d = fresh(d0k); write(d, 0); stamp(d, time.time() - 24 * hour); run(d, 'h'); expect('killed at step %d, then an older copy put there by hand: it stays, only a whole slot is offered' % k, gen(d) == 0 and set(restored(d)) <= {1}, restored(d)); shutil.rmtree(d)
+        d = fresh(d0k); stamp(d, time.time() + 2 * hour); run(d, 'h'); expect('killed at step %d, then the folder lost its times: a mix is never left without the whole slot from before' % k, set(restored(d)) == {1} if mixed and gen(d) != 1 else set(restored(d)) <= {1}, '%s %s' % (gen(d), restored(d))); shutil.rmtree(d)
+        if k in (total - 12, total - 4):
+            write(d0k, 7); stamp(d0k, time.time() + hour)
+            for j in range(1, run(fresh(d0k), 'h').ops + 1): d = fresh(d0k); run(d, 'h', DIE=j); run(d, 'h'); expect('... keeping it ended at step %d' % j, gen(d) == 7 and set(restored(d)) == {1}, restored(d)); shutil.rmtree(d)
+        shutil.rmtree(d0k)
+    if WIN:   # another program reads the log: it can't be deleted for a while
+        for foreign in (0, 1):
+            d = fresh(); run(d, 's2', AT=1, DIE=total - 4)
+            if foreign: write(d, 7); stamp(d, time.time() + hour)
+            with open(logs(d)[0], 'rb'): r = run(d, 'l', *([] if foreign else ['s3']), 'w2500', HELPER=1)
+            expect('the log is open elsewhere: the old files are kept once at most', len(aside(d)) == foreign and len(undone(d)) == 1 - foreign and gen(d) == (7 if foreign else 3), (aside(d), undone(d), r.stdout))
     # ---- logs that say nothing
     d = fresh(); run(d, 's2', 's3'); run(d, UNREAD='00000002.log'); expect('the newest log is held by another program: the good save stays', gen(d) == 3, gen(d))
     run(d, 'h'); expect('... and at the next start', gen(d) == 3 and not logs(d) and not aside(d), gen(d))
@@ -382,7 +397,7 @@ with tempfile.TemporaryDirectory() as td:
         d = fresh(); run(d, 's2', 's3'); p = logs(d)[-1]; p.write_bytes(data(p.read_bytes())); run(d, 'h'); expect('the newest log is damaged (power cut): the good save stays, the one before is kept', gen(d) == 3 and kept(d, 1) and not logs(d), gen(d))
     d = fresh(); run(d, 's2'); p = logs(d)[0]; b = p.read_bytes(); p.write_bytes(b.replace(b'b' * 100, b'b' * 99 + b'x', 1)); q = d / 'user/profile0/common.bmssv'; q.write_bytes(b'x' * 50); had = files(d / 'user')
     run(d, 'h'); expect('an old content in the log is damaged: the files stay, the good ones are kept', files(d / 'user') == had and not aside(d) and len(undone(d)) == 1 and len(files(undone(d)[0])) == 2, (aside(d), undone(d)))
-    d = fresh(); run(d, 's2'); run(d, 'u3'); p = logs(d)[-1]; b = p.read_bytes(); p.write_bytes(b[:len(b) // 2] + bytes(len(b) - len(b) // 2)); had = files(d / 'user')
+    d = fresh(); run(d, 's2'); run(d, 'u3'); p = logs(d)[-1]; b = p.read_bytes(); p.write_bytes(b[:len(b) * 2 // 3] + bytes(len(b) - len(b) * 2 // 3)); had = files(d / 'user')
     run(d, 'h'); expect('the end of the log is zeros (power cut): the files stay, what the log has is kept', files(d / 'user') == had and undone(d) and set(restored(d)) <= {1} and not logs(d), aside(d))
     r = run(fresh(), 's2', 's3', 'h', TRACE=1); v = [x.endswith('.log') for x in r.stdout.splitlines() if x.startswith('sync ')]
     expect('the logs reach the disk before any save file', v[:2] == [True, True] and v == sorted(v, reverse=True) and not all(v), r.stdout)
@@ -432,7 +447,8 @@ with tempfile.TemporaryDirectory() as td:
     if WIN:   # no folder can be made for the kept files (the path is too long): the log stays as the copy, and saving goes on
         d = td / ('y' * (225 - len(str(td)) - 6)); d.mkdir(); run(d, 's1', 'h'); run(d, 's2', DIE=14); r = run(d, 'l', 's3', 'h'); r2 = run(d, 's4', 'h')
         expect('a path too long for the kept files does not end saving', 's3=0' in r.stdout and 's4=0' in r2.stdout and gen(d) == 4, r.stdout + r2.stdout)
-        l = [x.name for x in logs(d)]; expect('... the log is kept as the copy', len(l) == 1 and l[0].endswith('.log.old'), l)
+        l = [x.name for x in logs(d)]; expect('... the log is kept as the copy', len(l) == 1 and l[0].endswith('.old'), l)
+        for g in (5, 7): run(d, 's%d' % g, DIE=14); r = run(d, 'l', 's%d' % (g + 1), 'h'); expect('... and after the next interruption', 's%d=0' % (g + 1) in r.stdout and gen(d) == g + 1, r.stdout)
     # automatic backups
     b = td / 'bk'; d = fresh()
     def bk(): return sorted(p.name for p in b.iterdir()) if b.is_dir() else []
@@ -441,6 +457,7 @@ with tempfile.TemporaryDirectory() as td:
     expect('a backup of the saves as they were before the first write', len(v) == 1 and v[0].startswith('auto-') and gen(d) == 2 and files(b / v[0]) == files(base), v)
     for x in aside(d) + undone(d) + [d / 'user.undo/x']: shutil.rmtree(x) if x.is_dir() else x.unlink()
     run(d, 's3', 'w500', HELPER=1, SWR_SAVE_BACKUPS=b); expect('not twice in a few hours', bk() == v)
+    def tag_of(d): p = td / 'bkt'; shutil.rmtree(p, ignore_errors=True); run(d, 'w900', HELPER=1, SWR_SAVE_BACKUPS=p); return next(p.iterdir()).name[21:]
     def old(name, h): t = time.strftime('%Y%m%d-%H%M%S', time.localtime(time.time() - h * 3600)); m = 'auto-' + t + name[20:]; (b / name).rename(b / m); return m
     m = old(v[0], 7); run(d, 'w300', HELPER=1, SWR_SAVE_BACKUPS=b); v = bk(); expect('a new one hours later, when the saves changed', len(v) == 2 and files(b / v[1]) == files(d), v)
     m = old(v[1], 6.5); run(d, 'w300', HELPER=1, SWR_SAVE_BACKUPS=b); expect('none when nothing changed', len(bk()) == 2, bk())
@@ -452,6 +469,12 @@ with tempfile.TemporaryDirectory() as td:
     for y in (1, 2, 3, 4, 5): shutil.copytree(b / v[0], b / ('auto-20990%d01-120000-%s' % (y, tag)))
     time.sleep(1.1); run(d, 's5', 'h'); run(d, 'w1500', HELPER=1, SWR_SAVE_BACKUPS=b); v = [x for x in bk() if x.endswith(tag)]   # the clock was years ahead for a while: the new backup stays
     expect('backups dated in the future go first', len(v) == 5 and files(b / v[-1]) == files(d), v)
+    # the clock is some hours behind now, or years (an empty clock battery): the good backups stay
+    for what, back in (('3 hours', 3 * 3600), ('10 years', 3650 * 86400)):
+        t = time.time() + back; b4 = td / ('bk4%d' % back); d = fresh(); stamp(d, t)
+        names = ['auto-%s-%s' % (time.strftime('%Y%m%d-%H%M%S', time.localtime(t - i * 90000)), tag_of(d)) for i in range(5)]
+        for x in names: shutil.copytree(b / v[-1], b4 / x)
+        run(d, 'w1500', HELPER=1, SWR_SAVE_BACKUPS=b4); expect('the clock is %s behind: the newest backups stay' % what, set(names[:4]) <= {p.name for p in b4.iterdir()} and len(list(b4.iterdir())) == 5, sorted(p.name for p in b4.iterdir()))
     expect('other backups are left alone', 'auto-20200101-000000-abcdef' in bk() and 'Metroid-Dread-saves-20200101-000000.zip' in bk() and not [x for x in bk() if x.startswith('part-')], bk())
     b3 = td / 'bk3'; d = fresh(); r = run(d, 's2', 'T', 'w3500', HELPER=1, SWR_SAVE_BACKUPS=b3, BKSLOW=900); v = sorted(b3.iterdir())
     expect('a slow backup folder does not hold the game up', int(r.stdout.split('ms=')[1].split()[0]) < 900 and len(v) == 1 and files(v[0]) == files(base), r.stdout)
