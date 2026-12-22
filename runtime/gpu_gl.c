@@ -12,6 +12,7 @@
 #include "shader.h"
 #include "aspect_window.h"
 #ifdef _WIN32
+#include <io.h>   /* _chsize */
 #include <windows.h>
 #include <stdbool.h>
 #include "renderdoc_app.h"
@@ -855,12 +856,12 @@ static int sh_cb_read(u32 idx, u32 off, u32* out);
 static void sh_dump_cbs(u64 h);
 static u64 shader_hash_ns,shader_translate_ns,shader_reuse_ns,shader_uniform_ns;
 static u32 g_fs_rtk, g_fs_rtm, g_fs_rts;   /* FS integer output key */
-static void aw_write(const char* path, const void* d, size_t n, int append);
+static void aw_write(const char* path, const void* d, size_t n, int append); static void aw_drain(void);
 
 /* common epilogue stuff: alpha test for FS, Y flip for VS */
 
-#define TR_VERSION 0x5177u  /* bump when the GLSL output changes, invalidates caches */
-static const char* translated_path(void){ static char p[400]; if(!p[0]) snprintf(p,sizeof p,"%sshader_cache/translated_v5175.bin",path_cwd(SP_CACHE)); return p; }   /* paths.inc */
+#define TR_VERSION 0x5177u  /* bump when the GLSL output changes, invalidates caches: it is in the names of the translated file, the pack and the pre-build list */
+static const char* translated_path(void){ static char p[400]; if(!p[0]) snprintf(p,sizeof p,"%sshader_cache/translated_v%x.bin",path_cwd(SP_CACHE),TR_VERSION); return p; }   /* paths.inc */
 #define TRANSLATED_PATH translated_path()
 typedef struct {u32 idx,off,value;} TransDep;
 typedef struct Translated {u64 key;ShaderInfo si;char*src;u32 ndep;TransDep dep[128];struct Translated*next;} Translated;
@@ -873,14 +874,28 @@ static int trans_cb_read(u32 idx,u32 off,u32*out){
   return ok;
 }
 static void translated_put(Translated*t){u32 b=(u32)(t->key^(t->key>>32))&511;t->next=translated[b];translated[b]=t;translated_count++;}
+/* A load stopped at a bad record (a write cut short by a crash or a full disk): new records are appended, so they would
+   stay unreadable behind it for good. Closes f and cuts the file after its last good record */
+static void cache_cut(FILE*f,const char*path,long good){
+  int io=ferror(f)!=0;long end=-1;if(!io&&!fseek(f,0,SEEK_END))end=ftell(f);fclose(f);
+  if(good<0||end<=good)return;   /* read to its end (or a read error: leave the file alone) */
+  int ok=0;FILE*w=fopen(path,"r+b");if(w){
+#ifdef _WIN32
+    ok=_chsize(_fileno(w),good)==0;
+#else
+    ok=ftruncate(fileno(w),good)==0;
+#endif
+    fclose(w);}
+  LOG("shaders: %s: a bad record at byte %ld of %ld; %s\n",path,good,end,ok?"cut there":"could not cut the file");
+}
 static void translated_load(void){
-  FILE*f=fopen(TRANSLATED_PATH,"rb");if(!f)return;
-  for(;;){u32 hd[5];u64 key;if(fread(hd,sizeof hd,1,f)!=1)break;
+  FILE*f=fopen(TRANSLATED_PATH,"rb");if(!f)return;long good=0;
+  for(;;){u32 hd[5];u64 key;good=ftell(f);if(fread(hd,sizeof hd,1,f)!=1)break;
     if(hd[0]!=0x544c4753||hd[1]!=TR_VERSION||hd[2]!=sizeof(ShaderInfo)||hd[3]>(8u<<20)||hd[4]>128||fread(&key,8,1,f)!=1)break;
     Translated*t=calloc(1,sizeof*t);t->key=key;t->ndep=hd[4];t->src=malloc((size_t)hd[3]+1);
     if(fread(&t->si,sizeof t->si,1,f)!=1||fread(t->dep,sizeof(TransDep),t->ndep,f)!=t->ndep||fread(t->src,1,hd[3],f)!=hd[3]){free(t->src);free(t);break;}
     t->src[hd[3]]=0;translated_put(t);
-  }fclose(f);if(translated_count)LOG("shaders: %u translated stages loaded before starting the game\n",translated_count);
+  }cache_cut(f,TRANSLATED_PATH,good);if(translated_count)LOG("shaders: %u translated stages loaded before starting the game\n",translated_count);
 }
 static u64 translated_key(u64 hash,int stage,u32 key2,const ShaderInfo*input){
   extern int g_glsl_version,g_glsl_es,g_vs_layer_ext,g_rs_binding;
@@ -1061,6 +1076,50 @@ static void pcache_init(void){
       const char* rn=(const char*)glGetString(GL_RENDERER); const char* vv=(const char*)glGetString(GL_VERSION); u64 h=1469598103934665603ull;
       for(const char* q=rn;q&&*q;q++){ h^=(u8)*q; h*=1099511628211ull; } for(const char* q=vv;q&&*q;q++){ h^=(u8)*q; h*=1099511628211ull; }
       snprintf(g_pc_tag,sizeof g_pc_tag,"%08x",(u32)(h^(h>>32))); } } }
+/* ---- old files in shader_cache. Every translator version has its own translated file, pack and pre-build list, and
+   the program binaries carry the driver's tag: what an update of the game or of the graphics driver leaves behind is
+   never read again (each set ~30-100 MB). Only exact names are touched */
+static int hex_run(const char* s, int n){ for(int i=0;i<n;i++) if(!((s[i]>='0' && s[i]<='9') || (s[i]>='a' && s[i]<='f'))) return 0; return 1; }
+static int cache_old_version(const char* n){   /* translated_v5175.bin, shader_pack_v4.bin, shader_pack_v5175.bin, prebuilt_<tag>.txt, prebuilt_<tag>_5175.txt */
+  size_t l=strlen(n); const char* v=NULL;
+  if(l==20 && !strncmp(n,"translated_v",12) && hex_run(n+12,4) && !strcmp(n+16,".bin")) v=n+12;
+  else if(l==18 && !strncmp(n,"shader_pack_v",13) && n[13]>='1' && n[13]<='9' && !strcmp(n+14,".bin")) return 1;
+  else if(l==21 && !strncmp(n,"shader_pack_v",13) && hex_run(n+13,4) && !strcmp(n+17,".bin")) v=n+13;
+  else if(l==21 && !strncmp(n,"prebuilt_",9) && hex_run(n+9,8) && !strcmp(n+17,".txt")) return 1;
+  else if(l==26 && !strncmp(n,"prebuilt_",9) && hex_run(n+9,8) && n[17]=='_' && hex_run(n+18,4) && !strcmp(n+22,".txt")) v=n+18;
+  return v && strtoul(v,NULL,16)<TR_VERSION; }
+static const char* cache_tag_of(const char* n){   /* <tag>_<key>.bin, <tag>_s<key>.bin, prebuilt_<tag>_<version>.txt: where the 8 digits of the tag start, else NULL */
+  size_t l=strlen(n);
+  if(l==29 && hex_run(n,8) && n[8]=='_' && hex_run(n+9,16) && !strcmp(n+25,".bin")) return n;
+  if(l==30 && hex_run(n,8) && n[8]=='_' && n[9]=='s' && hex_run(n+10,16) && !strcmp(n+26,".bin")) return n;
+  if(l==26 && !strncmp(n,"prebuilt_",9) && hex_run(n+9,8) && n[17]=='_' && hex_run(n+18,4) && !strcmp(n+22,".txt")) return n+9;
+  return NULL; }
+/* gl_driver.txt = a line "<tag> <GPU>" per driver whose binaries are kept. A new tag drops the last driver of the same
+   GPU and binaries no line knows; another GPU of this PC (a laptop's two) keeps its own. The GPU's name ends at " (":
+   Mesa writes its versions behind that */
+static void cache_tidy(void){
+  if(g_pcache<=0) return;
+  char dir[400], lp[420], ren[200], keep[16][9], line[260], out[4600]; int nk=1, listed=0, on=0; u32 gone=0; u64 mb=0;
+  snprintf(dir,sizeof dir,"%sshader_cache",path_cwd(SP_CACHE)); snprintf(lp,sizeof lp,"%s/gl_driver.txt",dir);
+  const char* rn=(const char*)glGetString(GL_RENDERER); snprintf(ren,sizeof ren,"%s",rn? rn : "?");
+  { char* q=strstr(ren," ("); if(q) *q=0; for(q=ren;*q;q++) if(*q=='\n' || *q=='\r') *q=' '; }
+  snprintf(keep[0],9,"%.8s",g_pc_tag);
+  on=snprintf(out,sizeof out,"%s %s\n",g_pc_tag,ren);
+  FILE* f=fopen(lp,"rb");
+  if(f){ while(fgets(line,sizeof line,f)){ line[strcspn(line,"\r\n")]=0; if(!hex_run(line,8) || line[8]!=' ') continue;
+      if(!strncmp(line,g_pc_tag,8)){ listed=1; continue; }
+      if(!strcmp(line+9,ren) || nk>=16) continue;   /* this GPU with its driver from before the update */
+      memcpy(keep[nk],line,8); keep[nk++][8]=0; on+=snprintf(out+on,sizeof out-on,"%s\n",line); }
+    fclose(f); }
+  PDir d; if(plat_dir_open(&d,dir)) return;
+  while(plat_dir_next(&d)){ if(d.is_dir) continue;
+    int del=cache_old_version(d.name);
+    if(!del && !listed){ const char* t=cache_tag_of(d.name); if(t){ del=1; for(int i=0;i<nk;i++) if(!strncmp(t,keep[i],8)) del=0; } }
+    if(!del) continue;
+    char p[960]; snprintf(p,sizeof p,"%s/%s",dir,d.name); if(!remove(p)){ gone++; mb+=d.size; } }
+  plat_dir_close(&d);
+  if(!listed && (f=fopen(lp,"wb"))){ fputs(out,f); fclose(f); }
+  if(gone) LOG("shaders: %u files of older versions or graphics drivers removed from the shader cache (%.1f MB)\n",gone,mb/1048576.0); }
 static void pack_add(u64 key, Sh* vs, Sh* fs);
 static void pack_add_sh(u64 key, Sh* s);
 
@@ -3835,7 +3894,7 @@ static void rec_drain(int all){
 
 static void rec_stop(void){ if(!g_rec_on) return; rec_drain(1); rec_close(); rec_gl_free(); g_rec_on=0; backend_rec_state(0); { extern void vt_set(int); extern volatile int g_rec_active; vt_set(0); g_rec_active=0; } }
 volatile int g_rec_exit;   /* at exit: 1 = finalize, 2 = done */
-void gpu_gl_rec_finish(void){ if(!g_rec_on) return; g_rec_exit=1; u64 t0=plat_ns(); while(g_rec_exit!=2 && plat_ns()-t0<4000000000ull) plat_sleep_ns(10000000); }
+void gpu_gl_rec_finish(void){ aw_drain(); if(!g_rec_on) return; g_rec_exit=1; u64 t0=plat_ns(); while(g_rec_exit!=2 && plat_ns()-t0<4000000000ull) plat_sleep_ns(10000000); }
 
 static void rec_capture(GLuint tex, const float* xf, int tw, int th){
   if(g_rec_toggle){ g_rec_toggle=0; if(g_rec_on) rec_stop(); else rec_start(); }
@@ -3864,7 +3923,7 @@ static void rec_capture(GLuint tex, const float* xf, int tw, int th){
 #else
 static void rec_capture(GLuint tex, const float* xf, int tw, int th){ (void)tex; (void)xf; (void)tw; (void)th; }
 
-void gpu_gl_rec_finish(void){}
+void gpu_gl_rec_finish(void){ aw_drain(); }
 #endif
 /* ============================================================ F8 full-res screenshot (png)
    GPU copies the frame into a PBO, we map it a frame or two later and a worker thread writes the png */
@@ -4340,9 +4399,9 @@ static void dump_rts(void){
 static void APIENTRY gl_dbg(GLenum src, GLenum type, GLuint id, GLenum sev, GLsizei len, const GLchar* msg, const void* up){
   (void)src;(void)id;(void)len;(void)up; if(sev==GL_DEBUG_SEVERITY_NOTIFICATION) return; if(type==GL_DEBUG_TYPE_ERROR) WARN("GL: %s\n",msg); }
 /* ============================================================ shader pack
-   every new program's GLSL (driver independent) gets appended to shader_cache/shader_pack.bin. at startup
+   every new program's GLSL (driver independent) gets appended to shader_cache/shader_pack_v<TR_VERSION>.bin. at startup
    whatever isn't in the binary cache yet is compiled in the background. the pack can be moved to another PC */
-static const char* pack_path(void){ static char p[400]; if(!p[0]) snprintf(p,sizeof p,"%sshader_cache/shader_pack_v4.bin",path_cwd(SP_CACHE)); return p; }
+static const char* pack_path(void){ static char p[400]; if(!p[0]) snprintf(p,sizeof p,"%sshader_cache/shader_pack_v%x.bin",path_cwd(SP_CACHE),TR_VERSION); return p; }
 #define PACK_PATH pack_path()   /* versioned with the translator */
 static u64* pk_keys; static u32 pk_n, pk_cap;
 
@@ -4352,18 +4411,26 @@ static void pk_put(u64 k){ if(!k) k=1; if(pk_n*2>=pk_cap){ u32 oc=pk_cap; u64* o
   u32 i=(u32)(k^(k>>29))&(pk_cap-1); while(pk_keys[i]){ if(pk_keys[i]==k) return; i=(i+1)&(pk_cap-1); } pk_keys[i]=k; pk_n++; }
 /* disk writes happen on a background thread; with AV scanning, an fopen on Windows can take tens of ms */
 typedef struct AwJob { struct AwJob* next; char path[400]; u8* data; size_t n; int append; } AwJob;
-static AwJob* volatile g_aw_head; static AwJob* g_aw_tail; static PMutex g_aw_m; static volatile int g_aw_on;
+static AwJob* volatile g_aw_head; static AwJob* g_aw_tail; static PMutex g_aw_m; static volatile int g_aw_on, g_aw_left;   /* g_aw_left: queued or being written, under g_aw_m */
 
 static void aw_thread(void* arg){ plat_diag_role("cache-writer"); (void)arg; plat_thread_low_priority();
   for(;;){ pm_lock(&g_aw_m); AwJob* j=g_aw_head; if(j){ g_aw_head=j->next; if(!g_aw_head) g_aw_tail=NULL; } pm_unlock(&g_aw_m);
     if(!j){ plat_sleep_ns(20000000); continue; }
-    FILE* f=fopen(j->path,j->append? "ab" : "wb"); if(f){ fwrite(j->data,1,j->n,f); fclose(f); } free(j->data); free(j); } }
+    FILE* f=fopen(j->path,j->append? "ab" : "wb"); if(f){ fwrite(j->data,1,j->n,f); fclose(f); } free(j->data); free(j);
+    pm_lock(&g_aw_m); g_aw_left--; pm_unlock(&g_aw_m); } }
 
 static void aw_write(const char* path, const void* d, size_t n, int append){
   if(!g_aw_on){ pm_init(&g_aw_m); g_aw_on= plat_thread(aw_thread,NULL,256*1024)? -1 : 1; }
   if(g_aw_on<0){ FILE* f=fopen(path,append? "ab" : "wb"); if(f){ fwrite(d,1,n,f); fclose(f); } return; }
   AwJob* j=calloc(1,sizeof *j); snprintf(j->path,sizeof j->path,"%s",path); j->data=malloc(n?n:1); memcpy(j->data,d,n); j->n=n; j->append=append;
-  pm_lock(&g_aw_m); if(g_aw_tail) g_aw_tail->next=j; else g_aw_head=j; g_aw_tail=j; pm_unlock(&g_aw_m); }
+  pm_lock(&g_aw_m); if(g_aw_tail) g_aw_tail->next=j; else g_aw_head=j; g_aw_tail=j; g_aw_left++; pm_unlock(&g_aw_m); }
+
+/* at exit (gpu_gl_rec_finish): what is still queued goes to disk, else a short session's new shaders are lost and the last
+   record is cut in two. At most 3 s (a disk that hangs) */
+static void aw_drain(void){
+  if(g_aw_on<=0) return;
+  for(u64 t0=plat_ns(); plat_ns()-t0<3000000000ull; plat_sleep_ns(2000000)){ pm_lock(&g_aw_m); int n=g_aw_left; pm_unlock(&g_aw_m); if(n<=0) return; }
+  LOG("shaders: the cache writer did not finish in time at exit\n"); }
 
 static void pack_add(u64 key, Sh* vs, Sh* fs){
   if(!vs->src || !fs->src || pk_has(key)) return; pk_put(key);
@@ -4412,10 +4479,10 @@ static void pb_screen(const char* text, float frac){
   backend_gl_swap(); state_dirty(); g_pb_shown=1; }
 extern void (*g_backend_status)(const char* text);
 static void warm_load(void){
-  pcache_init();translated_load(); FILE* f=fopen(PACK_PATH,"rb"); if(!f) return; u32 cap=0;
+  pcache_init();cache_tidy();translated_load(); FILE* f=fopen(PACK_PATH,"rb"); if(!f) return; u32 cap=0; long good=0;
   const char* wb=getenv("SWR_WARM_BUDGET_MS"); long wb_ms= wb? atol(wb) : 4000;
   u64 wl_t0=plat_ns(), wl_budget= wb_ms<=0? ~0ull : (u64)wb_ms*1000000ull, wl_next=wl_t0+500000000ull; u32 wl_left=0;
-  for(;;){ u32 mg,a,b; u64 key; if(fread(&mg,4,1,f)!=1 || (mg!=0x4B435053 && mg!=0x33504853) || fread(&key,8,1,f)!=1) break;
+  for(;;){ u32 mg,a,b; u64 key; good=ftell(f); if(fread(&mg,4,1,f)!=1 || (mg!=0x4B435053 && mg!=0x33504853) || fread(&key,8,1,f)!=1) break;
     if(mg==0x33504853){ u32 st=0; if(fread(&st,4,1,f)!=1 || fread(&a,4,1,f)!=1 || a>(8u<<20)) break;
       char* src=malloc(a+1); if(fread(src,1,a,f)!=a){ free(src); break; } src[a]=0;
       if(pk_has(key)){free(src);continue;}pk_put(key);
@@ -4438,7 +4505,7 @@ static void warm_load(void){
     char path[400]; snprintf(path,sizeof path,"%sshader_cache/%s_%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
     FILE* t= g_pcache? fopen(path,"rb") : NULL; if(t){ fclose(t); free(vs); free(fs); continue; }   /* already have a binary for this PC */
     if(wq_n>=cap){ cap= cap? cap*2 : 256; wq=realloc(wq,cap*sizeof *wq); } wq[wq_n].key=key; wq[wq_n].vs=vs; wq[wq_n].fs=fs; wq[wq_n].sep=0; wq[wq_n].stage=0; wq_n++; }
-  fclose(f);
+  cache_cut(f,PACK_PATH,good);
   if(warm_stage_count)LOG("shaders: %u cached stage programs prepared before starting the game in %.1f s\n",warm_stage_count,(double)(plat_ns()-wl_t0)/1e9);
   if(wl_left) LOG("shaders: %u more cached stage programs load at first use (the %ld ms start budget ran out; SWR_WARM_BUDGET_MS=0 = all before starting)\n",wl_left,wb_ms);
   if(g_backend_status && plat_ns()-wl_t0>500000000ull) g_backend_status(NULL);
@@ -4470,7 +4537,8 @@ static void warm_step(void){
    separable program's binary under the same key), so a later draw loads a binary instead of compiling. Programs are
    keyed as a draw with all-float vertex attributes, textures and render targets keys them (key2 0): integer variants
    (skinning indices, integer targets) still build at first use. A file once done is listed (name and size) in
-   shader_cache/prebuilt_<tag>.txt and skipped next time, so only new or changed files cost time */
+   shader_cache/prebuilt_<tag>_<TR_VERSION>.txt and skipped next time, so only new or changed files cost time; without any
+   stored translation (deleted files, a first start after an update) the list doesn't count and everything is stored again */
 int g_opt_prebuild;
 extern int shader_program_check(const u8* code, u32 max_bytes, u32* out_len, int* type);
 void (*g_backend_status)(const char* text);   /* the window title (backend_win32.c sets it); NULL elsewhere */
@@ -4487,7 +4555,7 @@ static void prebuild_shaders(void){
     if(nf==cap){ cap= cap? cap*2 : 512; fl=realloc(fl,cap*sizeof *fl); } snprintf(fl[nf].name,256,"%s",d.name); fl[nf].size=d.size; nf++; }
   plat_dir_close(&d);
   char donep[400]; snprintf(donep,sizeof donep,"%sshader_cache/prebuilt_%s_%x.txt",path_cwd(SP_CACHE),g_pc_tag,TR_VERSION);   /* a new translation pre-builds again */
-  char* done=NULL; { FILE* f=fopen(donep,"rb"); if(f){ fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET); done=calloc(1,(size_t)n+2); done[0]='\n'; if(fread(done+1,1,(size_t)n,f)){} fclose(f); } }
+  char* done=NULL; { FILE* f= translated_count? fopen(donep,"rb") : NULL; if(f){ fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET); done=calloc(1,(size_t)n+2); done[0]='\n'; if(fread(done+1,1,(size_t)n,f)){} fclose(f); } }
   u32 todo=0; for(u32 i=0;i<nf;i++){ char ln[300]; snprintf(ln,sizeof ln,"\n%s %llu\n",fl[i].name,(unsigned long long)fl[i].size);
     if(done && strstr(done,ln)) fl[i].size=~0ull; else todo++; }   /* size ~0: already built */
   free(done);
@@ -4497,7 +4565,8 @@ static void prebuild_shaders(void){
   u64 t0=plat_ns(), last_ui=0; u32 progs=0, built=0, had=0, failed=0, filesdone=0; u64 compile_ns=0;
   u64 tot_b=0, done_b=0; for(u32 i=0;i<nf;i++) if(fl[i].size!=~0ull) tot_b+=fl[i].size; if(!tot_b) tot_b=1;
   pb_screen("Preparing shaders  0%",0);
-  FILE* df=fopen(donep,"ab");
+  FILE* df=fopen(donep,translated_count? "ab" : "wb");
+  u64 had_ns=0, had_max; { const char* wb=getenv("SWR_WARM_BUDGET_MS"); long ms= wb? atol(wb) : 4000; had_max= ms<=0? ~0ull : (u64)ms*1000000ull; }
   for(u32 fi=0;fi<nf;fi++){ if(fl[fi].size==~0ull) continue;
     char path[1500]; snprintf(path,sizeof path,"%s/%s",dir,fl[fi].name);
     FILE* f=fopen(path,"rb"); if(!f) continue; u8* buf=malloc(fl[fi].size+8); size_t n=fread(buf,1,fl[fi].size,f); fclose(f);
@@ -4520,7 +4589,11 @@ static void prebuild_shaders(void){
       Sh* s=calloc(1,sizeof *s); s->stage=stage; s->hash=h; s->src=src; u64 key=sh_key(s);
       char bp[400]; snprintf(bp,sizeof bp,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
       FILE* t=fopen(bp,"rb");
-      if(t){ fclose(t); had++; }
+      if(t){ fclose(t); had++;
+        /* a binary the pack didn't list (first start after an update that left this program as it was): ready for the game
+           too, like the ones built below, within warm_load's time budget */
+        if(!pk_has(key) && had_ns<had_max && (stage!=ST_VS || strstr(src,"gl_Position = vec4(0.0, 0.0, 0.0, 1.0)"))){ u64 c0=plat_ns();
+          GLuint p=binary_load(bp,1); if(p) warm_stage_put(key,p,glGetUniformLocation(p,stage==ST_VS?"swr_vp":"swr_at")); had_ns+=plat_ns()-c0; } }
       else { u64 c0=plat_ns();
         GLuint a=glCreateShader(stage==ST_VS? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER); const char* s1=src; glShaderSource(a,1,&s1,NULL); glCompileShader(a);
         GLuint p=glCreateProgram(); glAttachShader(p,a); p_glProgramParameteri(p,0x8258,GL_TRUE); p_glProgramParameteri(p,GL_PROGRAM_BINARY_RETRIEVABLE_HINT,GL_TRUE);
