@@ -139,6 +139,16 @@ static float abiquad(AVoice*v,const u8*vi,u32 channel,float value){
     if(!isfinite(y))y=0;h[1]=h[0];h[0]=value;h[3]=h[2];h[2]=y;value=y;}return value;
 }
 #ifndef SWR_AUDIO_TEST
+#ifdef _WIN32
+/* The game's chunks and the sound device run on different clocks, so an output queue slowly runs empty (a cut each time)
+   or full (dropped chunks). As on Linux (aoutput below), the queue is held inside a band by one sample frame more or
+   less per chunk (0.4%), and an empty one gets silence first: 40 ms, the middle of the 30-50 ms band, so the delay
+   stays what a healthy PC had without it. SWR_AUDIO_RESERVE=N = chunks of silence, 0 = no silence and no band */
+#define ABAND_LO 1440   /* 30 ms */
+#define ABAND_HI 2400   /* 50 ms */
+static int areserve(void){static int n=-1;if(n<0){const char*e=getenv("SWR_AUDIO_RESERVE");int v=e?atoi(e):8;n=v<0?0:v>16?16:v;}return n;}
+static int aband(u32 queued){return !areserve()?AF:queued<ABAND_LO?AF+1:queued>ABAND_HI?AF-1:AF;}   /* frames to play of the next chunk */
+#endif
 #if defined(_WIN32) && !defined(__TINYC__)
 /* WASAPI shared mode, the output when waveOut can't open one: waveOutOpen(WAVE_MAPPER) answered 2 (no device) on a
    laptop whose other programs played sound (GitHub issue #16). Pushed from aoutput, AF frames a call, at most
@@ -170,13 +180,21 @@ static int wasapi_open(void){
   if(FAILED(hr)){ WARN("audio: WASAPI output could not start (%08lx)\n",(unsigned long)hr); wasapi_close(); return 0; }
   LOG("audio: Windows output opened through WASAPI, stereo PCM16 at 48000 Hz (%u frames buffered at most)\n",(unsigned)g_wframes);
   return 1; }
+/* one chunk of ch channels into a client with `pad` of `cap` frames queued (silence first when it is empty) */
+static HRESULT wasapi_put(IAudioRenderClient* rc, UINT32 cap, UINT32 pad, const i16* pcm, int ch){
+  BYTE* d=NULL; HRESULT hr; UINT32 quiet=(UINT32)areserve()*AF, n=(UINT32)aband(pad); size_t fb=(size_t)ch*2;
+  if(!pad && quiet && quiet+n<=cap){
+    hr=rc->lpVtbl->GetBuffer(rc,quiet,&d); if(SUCCEEDED(hr)) hr=rc->lpVtbl->ReleaseBuffer(rc,quiet,AUDCLNT_BUFFERFLAGS_SILENT);
+    if(FAILED(hr)) return hr; }
+  hr=rc->lpVtbl->GetBuffer(rc,n,&d); if(FAILED(hr)) return hr;
+  memcpy(d,pcm,(n<AF? n : AF)*fb); if(n>AF) memcpy(d+AF*fb,pcm+(AF-1)*ch,fb);   /* one frame more: the last one again */
+  return rc->lpVtbl->ReleaseBuffer(rc,n,0); }
 /* one chunk: 1 written, 0 no room (dropped), -1 the device went away (unplugged, disabled): closed, to be opened again */
 static int wasapi_write(const i16* pcm){
-  UINT32 pad=0; BYTE* d=NULL; HRESULT hr=g_wclient->lpVtbl->GetCurrentPadding(g_wclient,&pad);
+  UINT32 pad=0; HRESULT hr=g_wclient->lpVtbl->GetCurrentPadding(g_wclient,&pad);
   if(SUCCEEDED(hr)) g_aout_queued=(int)pad;
   if(SUCCEEDED(hr) && g_wframes-pad<AF) return 0;
-  if(SUCCEEDED(hr)) hr=g_wrender->lpVtbl->GetBuffer(g_wrender,AF,&d);
-  if(SUCCEEDED(hr)){ memcpy(d,pcm,AF*4); hr=g_wrender->lpVtbl->ReleaseBuffer(g_wrender,AF,0); }
+  if(SUCCEEDED(hr)) hr=wasapi_put(g_wrender,g_wframes,pad,pcm,2);
   if(FAILED(hr)){ WARN("audio: WASAPI output lost (%08lx), trying again in a few seconds\n",(unsigned long)hr); wasapi_close(); return -1; }
   return 1; }
 /* audio_channels=5.1 (GitHub issue #28): the game mixes into a six-channel device sink (FL FR C LFE RL RR) whatever
@@ -217,12 +235,11 @@ static int aoutput6(const i16* pcm6){
   if(!g_w6client && (!failed || plat_ns()-retry_ns>3000000000ull)){ retry_ns=plat_ns(); failed= !wasapi6_open(); }
   int ok=0;
   if(g_w6client){
-    UINT32 pad=0; BYTE* d=NULL; HRESULT hr=g_w6client->lpVtbl->GetCurrentPadding(g_w6client,&pad);
+    UINT32 pad=0; HRESULT hr=g_w6client->lpVtbl->GetCurrentPadding(g_w6client,&pad);
     if(SUCCEEDED(hr)) g_aout_queued=(int)pad;
     if(SUCCEEDED(hr) && g_w6frames-pad<AF){ dropped++; ok=1; }   /* full: this chunk is dropped, as on the stereo path */
     else{
-      if(SUCCEEDED(hr)) hr=g_w6render->lpVtbl->GetBuffer(g_w6render,AF,&d);
-      if(SUCCEEDED(hr)){ memcpy(d,pcm6,AF*12); hr=g_w6render->lpVtbl->ReleaseBuffer(g_w6render,AF,0); }
+      if(SUCCEEDED(hr)) hr=wasapi_put(g_w6render,g_w6frames,pad,pcm6,6);
       if(FAILED(hr)){ WARN("audio: 5.1 output lost (%08lx), trying again in a few seconds\n",(unsigned long)hr); wasapi6_close(); failed=1; }
       else{ writes++; ok=1; if(writes%2000==0) LOG("audio: %llu 5.1 chunks queued, %llu overflow drops\n",(unsigned long long)writes,(unsigned long long)dropped); } } }
   ReleaseSRWLockExclusive(&lock);
@@ -233,12 +250,17 @@ static int aoutput6(const i16* pcm6){
 static void waveout_devices(void){
   UINT n=waveOutGetNumDevs(); LOG("audio: waveOut sees %u output device(s)\n",n);
   for(UINT i=0;i<n && i<8;i++){ WAVEOUTCAPSA caps; if(waveOutGetDevCapsA(i,&caps,sizeof caps)==MMSYSERR_NOERROR) LOG("audio:   %u: %s, %u channel(s)\n",i,caps.szPname,caps.wChannels); } }
+/* n frames of a chunk (AF-1, AF or AF+1: the last frame twice) into a free, prepared buffer; pcm NULL = a chunk of silence */
+static MMRESULT waveout_put(HWAVEOUT dev,WAVEHDR*h,const i16*pcm,int n){
+  i16*d=(i16*)h->lpData; if(pcm){memcpy(d,pcm,AF*4);d[AF*2]=pcm[AF*2-2];d[AF*2+1]=pcm[AF*2-1];}else memset(d,0,(AF+1)*4);
+  h->dwBufferLength=(DWORD)n*4;return waveOutWrite(dev,h,sizeof(WAVEHDR));}
 #endif
 static void aoutput(const i16*pcm){
 #ifdef _WIN32
-  enum {NB=32};static HWAVEOUT device;static WAVEHDR headers[NB];static i16 samples[NB][AF*2];static u8 busy[NB];
+  enum {NB=32};static HWAVEOUT device;static WAVEHDR headers[NB];static i16 samples[NB][(AF+1)*2];static u8 busy[NB];
   static int attempted;static u64 writes,dropped,retry_ns;static SRWLOCK lock=SRWLOCK_INIT;static int use_wasapi;
   static int trace_checked;static FILE*trace;static u64 previous_ns;
+  static int played;static u64 last_ns,stalled;   /* a buffer finished since the device was opened; time without one */
   if(!trace_checked){trace_checked=1;const char*path=getenv("SWR_TEST_AUDIO_STATS");if(path&&*path){trace=fopen(path,"w");if(trace)fprintf(trace,"ns,guest_frame,dt_ms,writes,drops,queued,clipped,silent,potential_empty\n");}}
   AcquireSRWLockExclusive(&lock);
   /* waveOut first, then WASAPI; with neither, tried again every 3 s (a headset that connects late, a device that comes
@@ -251,6 +273,7 @@ static void aoutput(const i16*pcm){
       result=waveOutOpen(&device,WAVE_MAPPER,&format,0,0,CALLBACK_NULL);
       if(result!=MMSYSERR_NOERROR){device=NULL;if(first){WARN("audio: waveOutOpen failed (%u)\n",result);waveout_devices();}}
       else{for(int k=0;k<NB;k++){headers[k].lpData=(LPSTR)samples[k];headers[k].dwBufferLength=sizeof samples[k];headers[k].dwFlags=0;busy[k]=0;waveOutPrepareHeader(device,&headers[k],sizeof(WAVEHDR));}
+        played=0;stalled=0;
         LOG("audio: Windows output opened, stereo PCM16 at 48000 Hz\n");}}
 #if !defined(__TINYC__)
     if(!device && wasapi_open()) use_wasapi=1;
@@ -260,9 +283,22 @@ static void aoutput(const i16*pcm){
   if(use_wasapi){ int w=wasapi_write(pcm); if(w>0) writes++; else if(w==0) dropped++; else use_wasapi=0;
     if(writes&&writes%2000==0&&w>0)LOG("audio: %llu chunks queued, %llu overflow drops\n",(unsigned long long)writes,(unsigned long long)dropped); }
 #endif
-  if(device){int slot=-1,queued=0;for(int k=0;k<NB;k++){if(busy[k]&&(headers[k].dwFlags&WHDR_DONE))busy[k]=0;if(!busy[k]&&slot<0)slot=k;if(busy[k])queued++;}
-    int potential_empty=queued==0&&writes>0; g_aout_queued=queued*AF;
-    if(slot>=0){memcpy(samples[slot],pcm,sizeof samples[slot]);MMRESULT result=waveOutWrite(device,&headers[slot],sizeof(WAVEHDR));if(result==MMSYSERR_NOERROR){busy[slot]=1;writes++;}else WARN("audio: waveOutWrite failed (%u)\n",result);}else dropped++;
+  if(device){int slot=-1,queued=0,done=0;u32 frames=0;for(int k=0;k<NB;k++){if(busy[k]&&(headers[k].dwFlags&WHDR_DONE)){busy[k]=0;done=1;}if(!busy[k]&&slot<0)slot=k;if(busy[k]){queued++;frames+=headers[k].dwBufferLength/4;}}
+    int potential_empty=queued==0&&writes>0; g_aout_queued=(int)frames;
+    MMRESULT result=MMSYSERR_NOERROR;
+    if(!queued)for(int k=0;k<areserve()&&result==MMSYSERR_NOERROR;k++){result=waveout_put(device,&headers[k],NULL,AF);if(result==MMSYSERR_NOERROR){busy[k]=1;slot=k+1;}}   /* empty: all NB buffers are free */
+    if(result!=MMSYSERR_NOERROR){}
+    else if(slot>=0){result=waveout_put(device,&headers[slot],pcm,aband(frames));if(result==MMSYSERR_NOERROR){busy[slot]=1;writes++;}}else dropped++;
+    /* The device went away (unplugged, disabled, its driver reset): a write fails, or nothing finishes any more. Closed,
+       and opened again by the 3 s retry above. The time without a finished buffer counts at most 20 ms per chunk, so a
+       PC that slept or a stopped process isn't a lost device; a device that has played nothing yet gets 5 s (Bluetooth) */
+    {u64 now=plat_ns(),gap=now-last_ns;last_ns=now;if(done)played=1;if(done||!queued)stalled=0;else stalled+=gap>20000000ull?20000000ull:gap;
+      int silent=stalled>(played?1000000000ull:5000000000ull);
+      if(result!=MMSYSERR_NOERROR||silent){
+        if(silent)WARN("audio: the output device stopped taking sound; opening it again in a few seconds\n");
+        else WARN("audio: waveOutWrite failed (%u); opening the output again in a few seconds\n",result);
+        waveOutReset(device);for(int k=0;k<NB;k++){waveOutUnprepareHeader(device,&headers[k],sizeof(WAVEHDR));busy[k]=0;}
+        waveOutClose(device);device=NULL;retry_ns=plat_ns();}}
     if(trace){u64 now=plat_ns();u32 clipped=0,silent=0;for(u32 n=0;n<AF*2;n++){if(pcm[n]==32767||pcm[n]==-32768)clipped++;if(pcm[n]==0)silent++;}
       fprintf(trace,"%llu,%d,%.6f,%llu,%llu,%d,%u,%u,%d\n",(unsigned long long)now,g_frames,previous_ns?(now-previous_ns)/1e6:0,(unsigned long long)writes,(unsigned long long)dropped,queued,clipped,silent,potential_empty);previous_ns=now;if(writes%200==0)fflush(trace);}
     if(writes&&writes%2000==0)LOG("audio: %llu chunks queued, %llu overflow drops\n",(unsigned long long)writes,(unsigned long long)dropped);
@@ -279,19 +315,23 @@ static void aoutput(const i16*pcm){
   static int attempted, reserve=8; static void* dev; static u32 minq=~0u; static u64 writes, dropped, dry, maxgap;
   static bool (*init_sub)(u32); static void* (*open_dev)(u32,const SdlSpec*,void*,void*); static bool (*resume_dev)(void*);
   static bool (*queue)(void*,const void*,int); static int (*queued)(void*); static bool (*set_hint)(const char*,const char*);
+  static int can, sub; static u64 retry_ns;   /* SDL's audio functions found; its audio part started */
   if(!attempted){ attempted=1;
     { const char* e=getenv("SWR_AUDIO_RESERVE"); if(e) reserve=atoi(e); if(reserve<0) reserve=0; if(reserve>24) reserve=24; }
     if(!getenv("SWR_MUTE_AUDIO")){
       if(sdl3_load()){ *(void**)&init_sub=sdl3_sym("SDL_InitSubSystem"); *(void**)&open_dev=sdl3_sym("SDL_OpenAudioDeviceStream");
         *(void**)&resume_dev=sdl3_sym("SDL_ResumeAudioStreamDevice"); *(void**)&queue=sdl3_sym("SDL_PutAudioStreamData");
         *(void**)&queued=sdl3_sym("SDL_GetAudioStreamQueued"); *(void**)&set_hint=sdl3_sym("SDL_SetHint"); }
-      if(init_sub && open_dev && resume_dev && queue && queued && set_hint){
+      can= init_sub && open_dev && resume_dev && queue && queued && set_hint;
+      if(!can) WARN("audio: no sound (SDL3 not found or too old)\n"); } }
+  /* no output device (a sound server that starts late, nothing plugged in): tried again every 3 s, as on Windows */
+  if(!dev && can && (!retry_ns || plat_ns()-retry_ns>3000000000ull)){ int first=!retry_ns; retry_ns=plat_ns();
         char fr[16]; snprintf(fr,sizeof fr,"%d",AF); set_hint("SDL_AUDIO_DEVICE_SAMPLE_FRAMES",fr);   /* one chunk per period, as before */
         SdlSpec want={0x8010,2,48000};   /* SDL_AUDIO_S16LE, stereo */
-        if(init_sub(0x10)) dev=open_dev(0xFFFFFFFFu,&want,NULL,NULL);   /* SDL_INIT_AUDIO, SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK */
+        if(!sub) sub=init_sub(0x10);
+        if(sub) dev=open_dev(0xFFFFFFFFu,&want,NULL,NULL);   /* SDL_INIT_AUDIO, SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK */
         if(dev){ resume_dev(dev); LOG("audio: SDL3 output opened, stereo PCM16 at 48000 Hz\n"); }
-        else { const char* (*err)(void)=(const char*(*)(void))sdl3_sym("SDL_GetError"); WARN("audio: SDL3 could not open an output device (%s)\n",err? err() : "?"); } }
-      else WARN("audio: no sound (SDL3 not found or too old)\n"); } }
+        else if(first){ const char* (*err)(void)=(const char*(*)(void))sdl3_sym("SDL_GetError"); WARN("audio: SDL3 could not open an output device (%s); trying again every 3 seconds\n",err? err() : "?"); } }
   if(dev){
     int qn=queued(dev); u32 q= qn>0? (u32)qn : 0;
     { static u64 last; u64 now=plat_ns(); if(last && now-last>maxgap) maxgap=now-last; last=now; if(writes && q<minq) minq=q; }
