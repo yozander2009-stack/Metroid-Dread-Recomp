@@ -16,6 +16,7 @@
    smoothing, 256-frame slots) follow the measurements and design of RenHDrum by Three-Dola
    (https://github.com/trzz1214/RenHDrum, research notes CC BY 4.0); this is our own C, no RenHDrum code is copied.
    Everything runs on one thread of its own (devices looked for every 5 s, so a controller plugged in later is used).
+   With a chosen player 1 controller (controller_index) only that one vibrates (plays_update).
    Other pads keep SDL's rumble; hd_rumble_covers tells the backends which ones this plays. [Input] hd_rumble=0 = off. */
 #include <math.h>
 #include <string.h>
@@ -25,6 +26,7 @@
 #include <wchar.h>
 #include <stdbool.h>
 #include "rt.h"
+#include "sdl3.h"
 
 typedef struct HidInfo {   /* SDL_hid_device_info (SDL3) */
     char* path; unsigned short vendor_id, product_id; wchar_t* serial_number; unsigned short release_number;
@@ -54,7 +56,7 @@ typedef struct { float al, fl, ah, fh; } Side;
 enum { K_SWITCH, K_DS_BT, K_DS_USB, K_DECK };
 #define HD_MAX 6
 typedef struct {
-    void* h; int kind, bt, len; unsigned short pid; char* path;
+    void* h; int kind, bt, len, plays; unsigned short pid; char* path;
     u8 counter, last[8]; u64 sent_ns, tok_ns; float tokens; int sounding, crisp[2]; Side pend[2];   /* Switch */
     u64 next_ns, quiet_ns; u8 seq, cnt;                                                              /* DualSense BT */
     u64 deck_ns; int deck_f[2], deck_db[2];                                                          /* Steam Deck */
@@ -199,7 +201,8 @@ static void dsp_fill(Dsp* d, const volatile Side* tgt, float* out, int frames, i
         }
     }
 }
-static volatile Side g_ds_tgt[2];
+static volatile Side g_ds_tgt[2]; static const Side g_none[2] = {{0, 160, 0, 320}, {0, 160, 0, 320}};
+static volatile int g_ds_usb_on;   /* the USB DualSense is one that plays */
 static Dsp g_ds_bt_dsp, g_ds_usb_dsp;
 
 static u32 ds_crc(const u8* p, size_t n) {   /* CRC32 (0xEDB88320) seeded with the 0xA2 HID output header */
@@ -225,6 +228,12 @@ static int ds_bt_build(Dev* d, u8* r) {
     d->seq = (u8)((d->seq + 1) & 0x0F); d->cnt++;
     return sig;
 }
+static int ds_bt_stop(Dev* d) {   /* no longer player 1's: one silent report */
+    if (!d->next_ns) return 1;
+    u8 r[142]; ds_bt_build(d, r); memset(r + 13, 0, 64); d->next_ns = 0; g_sent++;
+    u32 c = ds_crc(r, 138); r[138] = (u8)c; r[139] = (u8)(c >> 8); r[140] = (u8)(c >> 16); r[141] = (u8)(c >> 24);
+    return hdr_write(d->h, r, sizeof r) >= 0;
+}
 static int ds_bt_tick(Dev* d, u64 now) {
     int on = !side_silent((const Side*)&g_ds_tgt[0]) || !side_silent((const Side*)&g_ds_tgt[1]);
     if (on) d->quiet_ns = now;
@@ -240,7 +249,7 @@ static void ds_usb_cb(void* u, void* stream, int need, int total) {   /* SDL_Aud
     while (need > 0) {
         int frames = need / 16; if (frames > 256) frames = 256; if (frames < 1) frames = 1;
         for (int i = 0; i < frames * 4; i++) o[i] = 0;   /* channels 1-2: the speaker / headphones, silent */
-        dsp_fill(&g_ds_usb_dsp, g_ds_tgt, o, frames, 4, ch);
+        dsp_fill(&g_ds_usb_dsp, g_ds_usb_on ? g_ds_tgt : g_none, o, frames, 4, ch);
         sa_put(stream, o, frames * 16); need -= frames * 16;
     }
 }
@@ -321,8 +330,31 @@ static int path_bt(const HidInfo* i) {
 #endif
 }
 static int known(const char* path) { for (int i = 0; i < g_ndev; i++) if (g_dev[i].path && !strcmp(g_dev[i].path, path)) return 1; return 0; }
+/* player 1's controller (sdl3.c sdl3_player1): with one chosen only its device plays. SDL and this list name a device by
+   the same HID path; where SDL reads the pad another way (Linux evdev, a Joy-Con pair) its model tells, if there is just
+   one of it. Two USB DualSense: which sound device is whose isn't known. Those keep SDL's rumble */
+static Sdl3Player1 g_p1; static int g_p1_ver;
+static int same_path(const char* a, const char* b, int n) {   /* no case: Windows writes one path both ways */
+    for (int i = 0; i < n; i++) { int x = (u8)a[i], y = (u8)b[i]; if (x >= 'A' && x <= 'Z') x += 32; if (y >= 'A' && y <= 'Z') y += 32; if (x != y) return 0; if (!x) break; }
+    return 1;
+}
+static void plays_update(void) {
+    int usb = 0; for (int i = 0; i < g_ndev; i++) usb += g_dev[i].kind == K_DS_USB;
+    g_ds_usb_on = !g_p1.on;
+    for (int i = 0; i < g_ndev; i++) {
+        Dev* d = &g_dev[i]; unsigned v = g_p1.model >> 16, p = g_p1.model & 0xFFFF;
+        if (!g_p1.on) { d->plays = 1; continue; }
+        if (d->kind == K_DECK) { d->plays = v == 0x28DE; continue; }   /* the Deck's own controls, or Steam Input's pad for them */
+        int same = d->kind == K_SWITCH ? v == 0x057E && (d->pid == p || (g_p1.type == 13 && d->pid != 0x2009)) : v == 0x054C && d->pid == p;
+        if (same && same_path(g_p1.path, d->path, 8)) same = same_path(g_p1.path, d->path, sizeof g_p1.path);   /* both \\?\hid#... or /dev/hidraw...: exact */
+        else for (int k = 0; k < g_ndev && same; k++) if (k != i && g_dev[k].pid == d->pid) same = 0;
+        d->plays = same && (d->kind != K_DS_USB || usb == 1);
+        if (d->plays && d->kind == K_DS_USB) g_ds_usb_on = 1;
+    }
+}
 static void cover_update(void) {
-    int c = 0; for (int i = 0; i < g_ndev; i++) c |= g_dev[i].kind == K_SWITCH ? 1 : g_dev[i].kind == K_DECK ? 4 : 2;
+    plays_update();
+    int c = 0; for (int i = 0; i < g_ndev; i++) if (g_dev[i].plays) c |= g_dev[i].kind == K_SWITCH ? 1 : g_dev[i].kind == K_DECK ? 4 : 2;
     g_cover = c;
 }
 static void drop(int i);
@@ -371,16 +403,18 @@ static void hd_thread(void* a) {
         if (!last_scan || (now - last_scan > 2500000000ull && (now - loud > 500000000ull || now - last_scan > 15000000000ull))) {
             int first = !last_scan; do { scan(maker[next]); next = (next + 1) % (g_opt_deck_pads ? 3 : 2); } while (first && next); last_scan = now;
             static u64 said; if (!next && g_sent != said) { LOG("hd rumble: %llu reports sent so far\n", (unsigned long long)g_sent); said = g_sent; } }
+        { int v = sdl3_player1_info(g_p1_ver, &g_p1); if (v != g_p1_ver) { g_p1_ver = v; cover_update(); } }
         extern int hid_rumble_hd(float v[2][4]);
         float v[2][4]; hid_rumble_hd(v);
         Side cur[2]; for (int s = 0; s < 2; s++) { cur[s].al = v[s][0]; cur[s].fl = v[s][1]; cur[s].ah = v[s][2]; cur[s].fh = v[s][3]; }
         for (int s = 0; s < 2; s++) g_ds_tgt[s] = cur[s];
         if (!side_silent(&cur[0]) || !side_silent(&cur[1])) loud = now;
         for (int i = 0; i < g_ndev; i++) {
-            Dev* d = &g_dev[i]; int ok = 1;
-            if (d->kind == K_SWITCH) ok = sw_tick(d, cur, now);
-            else if (d->kind == K_DS_BT) ok = ds_bt_tick(d, now);
-            else if (d->kind == K_DECK) ok = deck_tick(d, cur, now);
+            Dev* d = &g_dev[i]; int ok = 1; const Side* c = d->plays ? cur : g_none;   /* not player 1's: a stop, then nothing */
+            if (!d->plays) memset(d->pend, 0, sizeof d->pend);
+            if (d->kind == K_SWITCH) ok = sw_tick(d, c, now);
+            else if (d->kind == K_DS_BT) ok = d->plays ? ds_bt_tick(d, now) : ds_bt_stop(d);
+            else if (d->kind == K_DECK) ok = deck_tick(d, c, now);
             if (!ok) { drop(i); i--; }
         }
         plat_sleep_ns(g_ndev ? 1000000 : 20000000);

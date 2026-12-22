@@ -116,13 +116,15 @@ static void sdl_load(void){
   if(!sdl3_pads_init()){ LOG("controllers: SDL3 not available, keyboard only\n"); return; }
   g_sdl_ok=1; }
 
-/* controller_index as on Windows: 0 = every pad plays (-1 here), N = only the Nth connected. With fewer pads than that,
-   every pad again: a Steam Deck taken out of its dock still has its own controls */
-static int pad_only(int n){ extern int g_opt_ctrl_index; return g_opt_ctrl_index>0 && g_opt_ctrl_index<=n? g_opt_ctrl_index-1 : -1; }
+/* controller_index as on Windows: the place in g_gc of the only pad that plays, -1 = every pad (sdl3_player1). With too few
+   pads, or the chosen one gone, every pad: a Steam Deck taken out of its dock still has its own controls */
+static volatile int g_one=-1;
+/* for the freeze on controller loss (main.c): player 1 has a controller. The chosen one gone = gone, whatever else is connected */
+static int pad_here(void){ return g_ngc>0 && !sdl3_player1_away(); }
 /* pad i is read: the chosen one, or all of them except the Steam Deck's own controls when Steam Input also shows them as
    its virtual pad (the player's Steam layout would be mixed with the plain buttons) */
 static int pad_plays(int i){
-  int one=pad_only(g_ngc); if(one>=0) return i==one;
+  int one=g_one; if(one>=0) return i==one;
   if(g_gc_model[i]==0x28DE1205u) for(int k=0;k<g_ngc;k++) if(g_gc_model[k]==0x28DE11FFu) return 0;
   return 1; }
 
@@ -130,11 +132,11 @@ static int pad_plays(int i){
    other (the Steam Deck's controls and Steam Input pads among them), 2 DualShock 4, 3 DualSense, 4 Switch, 0 none */
 int backend_pad_family(void){
   sdl_load(); if(!g_sdl_ok) return 0;
-  sdl3_update(); unsigned ids[16]; int n=sdl3_pad_ids(ids,16), one=pad_only(n);
-  return n? sdl3_family(sdl3_type_id(ids[one>0? one : 0])) : 0; }
+  sdl3_update(); unsigned ids[16]; int n=sdl3_pad_ids(ids,16); extern int g_opt_ctrl_index; int one=g_opt_ctrl_index;
+  return n? sdl3_family(sdl3_type_id(ids[one>0 && one<=n? one-1 : 0])) : 0; }
 /* the same for the pad that last sent input, else player 1's (live button icons, prompts.c), from SDL's controller type */
 int backend_pad_family_live(void){
-  int one=pad_only(g_ngc); SdlPad* g= g_live? g_live : g_ngc? g_gc[one>0? one : 0] : NULL;
+  int one=g_one; SdlPad* g= g_live? g_live : g_ngc? g_gc[one>0 && one<g_ngc? one : 0] : NULL;
   if(!g) return 0;
   int t=sdl3_type(g); static int said=-1;
   if(t!=said){ said=t; LOG("controllers: SDL type %d (%s)\n",t,sdl3_name(g)? sdl3_name(g) : "?"); }
@@ -171,8 +173,8 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   sdl3_vpad_test();
   sdl3_update();
   { extern int hd_rumble_open(void* (*)(const char*)); hd_rumble_open(sdl3_sym); }   /* HD rumble (rumble_hd.c, its own thread) */
-  pads_scan(); if(!g_ngc) return;
-  for(int p=0;p<g_ngc;p++){ if(!pad_plays(p)){ if(pad_only(g_ngc)<0) gyro_pad_read(g_gc[p]); continue; }   /* the Deck's gyro: the virtual pad has none */
+  pads_scan(); g_one=sdl3_player1(g_gc,g_ngc); if(!g_ngc) return;
+  for(int p=0;p<g_ngc;p++){ if(!pad_plays(p)){ if(g_one<0) gyro_pad_read(g_gc[p]); continue; }   /* the Deck's gyro: the virtual pad has none */
   SdlPad* g=g_gc[p];
   { int on=0; for(int k=0;k<15 && !on;k++) on=sdl3_button(g,k); for(int k=0;k<6 && !on;k++) on=abs(sdl3_axis(g,k))>12000; if(on) g_live=g; }
   /* SDL names buttons by Xbox position: A bottom, B right, X left, Y top */
@@ -596,10 +598,10 @@ void video_poll(void){
   int fz_latch;
   { /* freeze on focus / controller loss (main.c): player 1's controller = the open SDL pad; a button or a stick pushed
        out is a controller press */
-    extern int swr_autofreeze_poll(int,int,int,int); extern int g_opt_ctrl_index;
+    extern int swr_autofreeze_poll(int,int,int,int);
     static u64 pb; static int ps; u64 bb=phys&(0xFFFFull|(1ull<<30)); int st= abs(lx)>16000 || abs(ly)>16000 || abs(rx)>16000 || abs(ry)>16000;
     int pressed= (g_kbm_press? 1 : 0) | ((bb&~pb) || (st && !ps)? 2 : 0); g_kbm_press=0; pb=bb; ps=st;
-    fz_latch=swr_autofreeze_poll(g_focus_fz,g_sdl_ok? g_ngc>(g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0) : -1,pressed,(k&0xFF000000FFFFull) || g_mbtn || bb || st); }
+    fz_latch=swr_autofreeze_poll(g_focus_fz,g_sdl_ok? pad_here() : -1,pressed,(k&0xFF000000FFFFull) || g_mbtn || bb || st); }
   { extern void prompts_input_seen(int); extern int g_opt_mouse_aim;   /* the device in use, for the prompts' keys or buttons (#94) */
     if((k&0xFF000000FFFFull) || (g_opt_mouse_aim && g_mbtn)) prompts_input_seen(1);
     else if((phys&0xFFFF) || abs(lx)>12000 || abs(ly)>12000 || abs(rx)>12000 || abs(ry)>12000) prompts_input_seen(0); }

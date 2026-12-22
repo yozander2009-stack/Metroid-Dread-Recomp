@@ -112,8 +112,7 @@ void xinput_rumble_off(void){ if(xset){ XVIB v={0,0}; for(DWORD i=0;i<4;i++) xse
 #include "sdl3.h"
 #include "gyro.h"
 static int sdl_ok; static SdlPad* sdl_pad[8]; static int sdl_npad; static u64 sdl_rescan;
-/* controller_index as in backend_x11.c: N = only the Nth connected pad plays; 0, or fewer pads than that = every pad (-1) */
-static int pad_only(int n){ extern int g_opt_ctrl_index; return g_opt_ctrl_index>0 && g_opt_ctrl_index<=n? g_opt_ctrl_index-1 : -1; }
+static volatile int g_one=-1;   /* controller_index: the place in sdl_pad of the only pad that plays, -1 = every pad (sdl3_player1) */
 static void sdl_load(void){
   static int done; if(done) return; done=1;   /* also called early by backend_pad_family */
   extern int g_opt_ctrl_api;
@@ -126,7 +125,7 @@ static int g_live_family;   /* the kind of the SDL pad that last sent input (sdl
 /* live button icons (prompts.c): the pad that last sent input, else player 1's; XInput pads are Xbox */
 int backend_pad_family_live(void){
   if(g_live_family) return g_live_family;
-  if(sdl_ok && sdl_npad){ int i=pad_only(sdl_npad); return sdl3_family(sdl3_type(sdl_pad[i>0? i : 0])); }
+  if(sdl_ok && sdl_npad){ int i=g_one; return sdl3_family(sdl3_type(sdl_pad[i>0 && i<sdl_npad? i : 0])); }
   if(xget){ XST s; if(xin_state(0,&s)) return 1; }
   return 0; }
 /* a pad with a button down or a stick out of its dead zone is the one that last sent input (live button icons) */
@@ -136,12 +135,13 @@ static void pad_seen(SdlPad* g){
   if(on) g_live_family=sdl3_family(sdl3_type(g)); }
 int backend_pad_family(void){
   sdl_load(); xinput_load();
-  if(sdl_ok){ sdl3_update(); unsigned ids[16]; int n=sdl3_pad_ids(ids,16), one=pad_only(n);
-    if(n) return sdl3_family(sdl3_type_id(ids[one>0? one : 0])); }
+  if(sdl_ok){ sdl3_update(); unsigned ids[16]; int n=sdl3_pad_ids(ids,16); extern int g_opt_ctrl_index; int one=g_opt_ctrl_index;
+    if(n) return sdl3_family(sdl3_type_id(ids[one>0 && one<=n? one-1 : 0])); }
   if(xget){ for(DWORD i=0;i<4;i++){ XST s; if(xget(i,&s)==0) return 1; } }
   return 0; }
 static void sdl_scan(void){
-  for(int i=0;i<sdl_npad;) if(!sdl3_connected(sdl_pad[i])){ LOG("input: controller disconnected: %s\n",sdl3_name(sdl_pad[i])? sdl3_name(sdl_pad[i]) : "?"); gyro_pad_closed(sdl_pad[i]); sdl3_close(sdl_pad[i]); sdl_pad[i]=sdl_pad[--sdl_npad]; } else i++;
+  for(int i=0;i<sdl_npad;) if(!sdl3_connected(sdl_pad[i])){ LOG("input: controller disconnected: %s\n",sdl3_name(sdl_pad[i])? sdl3_name(sdl_pad[i]) : "?"); gyro_pad_closed(sdl_pad[i]); sdl3_close(sdl_pad[i]);
+      sdl_npad--; memmove(sdl_pad+i,sdl_pad+i+1,sizeof sdl_pad[0]*(size_t)(sdl_npad-i)); } else i++;   /* the others keep their order */
   unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
   for(int j=0;j<n && sdl_npad<8;j++){ int have=0; for(int i=0;i<sdl_npad;i++) if(sdl3_id(sdl_pad[i])==ids[j]) have=1;
     if(have) continue;
@@ -163,7 +163,7 @@ static int sdl_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   sdl3_vpad_test();
   u64 now=plat_ns(); if(now-sdl_rescan>1000000000ull){ sdl_rescan=now; sdl3_pump(); sdl3_update(); sdl_scan(); }
   sdl3_update();
-  int one=pad_only(sdl_npad), first= one>=0? one : 0, last= one>=0? one+1 : sdl_npad;
+  int one=g_one=sdl3_player1(sdl_pad,sdl_npad), first= one>=0? one : 0, last= one>=0? one+1 : sdl_npad;
   for(int i=first;i<last;i++){ SdlPad* g=sdl_pad[i]; pad_seen(g);
     /* SDL: 0 A(south) 1 B(east) 2 X(west) 3 Y(north) 4 back 5 guide 6 start 7 lstick 8 rstick 9 lb 10 rb 11 up 12 down 13 left 14 right */
     if(sdl3_button(g,1)) *b|=1<<0; if(sdl3_button(g,0)) *b|=1<<1; if(sdl3_button(g,3)) *b|=1<<2; if(sdl3_button(g,2)) *b|=1<<3;
@@ -725,7 +725,7 @@ void video_poll(void){
   { static int seen; if(sdl_on && !(seen&1) && (b&0xFFFF)){ seen|=1; LOG("input: first button press seen through SDL3\n"); } }
   /* controller_index names a pad SDL has: only that one plays. XInput's slots have their own order, so its first pad could
      be another player's, and was mixed in. A motor left on there is switched off once */
-  int one= sdl_on && pad_only(sdl_npad)>=0;
+  int one= sdl_on && g_one>=0;
   if(one && g_xpad>=0){ if(xset){ XVIB v={0,0}; xset((DWORD)g_xpad,&v); } g_xpad=-1; }
   int xconn=0, xread= xget && !one && (!sdl_on || g_opt_ctrl_api!=1);
   if(xread){   /* auto: XInput pads also read directly, so they work even if SDL misses them */
@@ -743,10 +743,10 @@ void video_poll(void){
   }
   u64 phys=b; i32 plx=lx, ply=ly; b&=~PAD_HOME;
   int fz_latch;
-  { /* freeze on focus / controller loss (main.c): player 1's controller = the SDL pad controller_index names (any SDL pad
-       when 0) or an XInput pad; a button or a stick pushed out is a controller press */
-    extern int swr_autofreeze_poll(int,int,int,int); extern int g_opt_ctrl_index;
-    int pad= sdl_ok || xread? ((sdl_ok && sdl_npad>(g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0)) || xconn) : -1;
+  { /* freeze on focus / controller loss (main.c): player 1's controller = the chosen SDL pad, any SDL or XInput pad while every
+       pad plays; the chosen one gone = gone, whatever else is connected. A button or a stick pushed out is a controller press */
+    extern int swr_autofreeze_poll(int,int,int,int);
+    int pad= sdl_ok || xread? (sdl_npad>0 || xconn) && !sdl3_player1_away() : -1;
     static u64 pb; static int ps; u64 bb=phys&(0xFFFFull|PAD_HOME); int st= abs(lx)>16000 || abs(ly)>16000 || abs(rx)>16000 || abs(ry)>16000;
     int pressed= (InterlockedExchange(&g_kbm_press,0)? 1 : 0) | ((bb&~pb) || (st && !ps)? 2 : 0); pb=bb; ps=st;
     fz_latch=swr_autofreeze_poll(g_app_active,pad,pressed,(k&0xFF000000FFFFull) || g_mbtn || bb || st); }
@@ -783,7 +783,7 @@ void video_poll(void){
     unsigned short ulo=(unsigned short)(lo*65535.0f), uhi=(unsigned short)(hi*65535.0f);
     if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now;
       extern int hd_rumble_covers(int,const char*);
-      if(sdl_ok){ int p1=pad_only(sdl_npad), first= p1>=0? p1 : 0, lastp= p1>=0? p1+1 : sdl_npad;
+      if(sdl_ok){ int p1=g_one, first= p1>=0? p1 : 0, lastp= p1>=0? p1+1 : sdl_npad;
         for(int i=first;i<lastp;i++){ int t=sdl3_type(sdl_pad[i]);
           if(hd_rumble_covers(t,NULL)) continue;   /* a Nintendo pad / DualSense: HD rumble (rumble_hd.c) plays it */
           sdl3_rumble(sdl_pad[i],ulo,uhi,ulo||uhi? 250 : 0); } }

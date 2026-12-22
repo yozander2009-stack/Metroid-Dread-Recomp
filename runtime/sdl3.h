@@ -17,6 +17,12 @@ void sdl3_pump(void);                 /* SDL_PumpEvents */
 void sdl3_update(void);               /* SDL_UpdateGamepads: new input and plugged / unplugged pads */
 int  sdl3_switch2_blocked(void);   /* Linux: a Switch 2 controller is on USB but its device node is not writable (logged) */
 int  sdl3_pad_ids(unsigned* ids, int max);   /* the connected gamepads in SDL's order (connection order) */
+/* player 1's controller ([Input] controller_index): its place in the backend's list of open pads, -1 = every pad plays (0,
+   or too few pads, or the chosen one is away). Called by the backends' input poll only */
+int  sdl3_player1(SdlPad* const* g, int n);
+int  sdl3_player1_away(void);         /* 1 = the chosen controller was here and is gone now */
+typedef struct { int on, type; unsigned model; char path[300]; } Sdl3Player1;   /* on: one pad was chosen and is here; model: vendor<<16 | product */
+int  sdl3_player1_info(int have, Sdl3Player1* o);   /* any thread: its version; fills *o when that isn't `have` */
 SdlPad* sdl3_open(unsigned id);
 void sdl3_close(SdlPad* g);
 int  sdl3_connected(SdlPad* g);

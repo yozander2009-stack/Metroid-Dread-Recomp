@@ -2,7 +2,8 @@
 """Keys and mouse buttons on Windows: the production code (backend_win32.c, its window procedure and video_poll) gets the
 messages Windows would send, without a window. Checked: a key, mouse button or Tab let go while the menu is open, while a
 plugin's text field has the keyboard or while another window has the focus isn't held afterwards; a movement key tapped for
-less than a frame moves for one at caps up to 60 and one held isn't kept longer; the player 1 pad choice. No game files.
+less than a frame moves for one at caps up to 60 and one held isn't kept longer; the player 1 pad choice, which stays with
+its controller over a dropout (sdl3.c sdl3_player1). No game files.
 Windows only (the Linux backend: test_linux_pads.py).
 Run: python -B work-profiler/test_window_input.py --cc /path/to/gcc
 """
@@ -19,6 +20,9 @@ ap.add_argument('--src', type=Path, default=ROOT / 'runtime')   # another versio
 a = ap.parse_args()
 if os.name != 'nt':
     print('Windows only'); raise SystemExit(0)
+sd = (a.src / 'sdl3.c').read_text(encoding='utf-8')
+i = sd.find("/* ---------------------------------------------------------------- player 1's controller")   # sdl3_player1, shared by both systems
+player1 = '' if i < 0 else sd[i:sd.index('/* ---------------------------------------------------------------- test: virtual', i)]
 harness = r'''
 #include "rt.h"
 #include <math.h>
@@ -37,11 +41,16 @@ static u64 g_now=1000000000ull; u64 plat_ns(void){ return g_now; } void logf_(in
 int backend_hdr_display(int* a, int* b, int* c){ *a=*b=*c=0; return 0; } int fe_run(void* h){ (void)h; return 0; } int fe_should_show(int c, char** v, const char* a, const char* b){ (void)c;(void)v;(void)a;(void)b; return 0; } int fe_used_flip(void){ return 0; } int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l, long long* r){ (void)h;(void)m;(void)w;(void)l;(void)r; return 0; }
 void gpu_gl_dump_rts(void){} void gpu_gl_hdr_resolve(unsigned a, unsigned b, int w, int h, float p){ (void)a;(void)b;(void)w;(void)h;(void)p; } void gpu_gl_present_cpu(const u32* p, int w, int h, int s){ (void)p;(void)w;(void)h;(void)s; } void gpu_gl_rec_finish(void){} u64 gpu_gl_screenshot(const char* p){ (void)p; return 0; } void gpu_gl_start(void){} void kernel_dump_threads(void){}
 void gyro_apply(u64* b, i32* x, i32* y, int m){ (void)b;(void)x;(void)y;(void)m; } void gyro_pad_closed(void* g){ (void)g; } void gyro_pad_read(SdlPad* g){ (void)g; } int hd_rumble_covers(int t, const char* n){ (void)t;(void)n; return 0; } int hd_rumble_open(void* (*f)(const char*)){ (void)f; return 0; } void hid_rumble_get(float* a, float* b){ *a=*b=0; }
-const char* path_cwd(int k){ (void)k; return ""; } int path_mkdir(int k, const char* d){ (void)k;(void)d; return 0; } int photo_active(void){ return 0; } int photo_input(u64 b, int x, int y, int p, int q){ (void)b;(void)x;(void)y;(void)p;(void)q; return 0; } void photo_toggle(const char* s){ (void)s; } void* plat_dl_sym(void* m, const char* n){ (void)m;(void)n; return NULL; } int plugins_input(PadState* p){ (void)p; return 0; } void prompts_input_seen(int k){ (void)k; } void save_hints(void){} void settings_queue(const char* k, const char* v){ (void)k;(void)v; } u64 skip_hold_filter(u64 b){ return b; } void snxvk_exit(void){} void snxvk_ini(const char* v){ (void)v; } int snxvk_start(void){ return 0; } void swr_freeze_toggle(const char* s){ (void)s; } int swr_game_menu(void){ return 0; } int swr_test_frames(void){ return g_frames; } int swr_autofreeze_poll(int f, int p, int d, int h){ (void)f;(void)p;(void)d;(void)h; return 0; } u64 swr_menu_buttons(u64 b){ return b; } void swr_pad_menu_map(const int* a, int* b){ memcpy(b,a,16*sizeof *b); }
-/* SDL3: up to three pads, pad n holds the button n */
-struct SdlPad { int id; }; static SdlPad t_pad[3]={{1},{2},{3}}; static int t_npad;
-int sdl3_axis(SdlPad* g, int k){ (void)g;(void)k; return 0; } int sdl3_button(SdlPad* g, int k){ return k==g->id-1; } void sdl3_close(SdlPad* g){ (void)g; } int sdl3_connected(SdlPad* g){ return g->id<=t_npad; } int sdl3_family(int t){ return t; } unsigned sdl3_id(SdlPad* g){ return (unsigned)g->id; } const char* sdl3_name(SdlPad* g){ (void)g; return "pad"; } SdlPad* sdl3_open(unsigned i){ return &t_pad[i-1]; }
-int sdl3_pad_ids(unsigned* o, int n){ int k=0; for(;k<t_npad && k<n;k++) o[k]=(unsigned)k+1; return k; } unsigned long long sdl3_paddle_positions(unsigned p){ (void)p; return 0; } unsigned sdl3_paddles(SdlPad* g){ (void)g; return 0; } unsigned sdl3_paddles_present(SdlPad* g){ (void)g; return 0; } int sdl3_pads_init(void){ return 1; } void sdl3_pads_quit(void){} void sdl3_pump(void){} static int t_rumbled; int sdl3_rumble(SdlPad* g, unsigned short a, unsigned short b, unsigned ms){ (void)a;(void)b;(void)ms; t_rumbled|=1<<g->id; return 1; } void* sdl3_sym(const char* n){ (void)n; return NULL; } int sdl3_type(SdlPad* g){ return g->id; } int sdl3_type_id(unsigned i){ return (int)i; } void sdl3_update(void){} void sdl3_vpad_test(void){}
+const char* path_cwd(int k){ (void)k; return ""; } int path_mkdir(int k, const char* d){ (void)k;(void)d; return 0; } int photo_active(void){ return 0; } int photo_input(u64 b, int x, int y, int p, int q){ (void)b;(void)x;(void)y;(void)p;(void)q; return 0; } void photo_toggle(const char* s){ (void)s; } void* plat_dl_sym(void* m, const char* n){ (void)m;(void)n; return NULL; } int plugins_input(PadState* p){ (void)p; return 0; } void prompts_input_seen(int k){ (void)k; } void save_hints(void){} void settings_queue(const char* k, const char* v){ (void)k;(void)v; } u64 skip_hold_filter(u64 b){ return b; } void snxvk_exit(void){} void snxvk_ini(const char* v){ (void)v; } int snxvk_start(void){ return 0; } void swr_freeze_toggle(const char* s){ (void)s; } int swr_game_menu(void){ return 0; } int swr_test_frames(void){ return g_frames; } static int t_here; int swr_autofreeze_poll(int f, int p, int d, int h){ (void)f; t_here=p;(void)d;(void)h; return 0; } u64 swr_menu_buttons(u64 b){ return b; } void swr_pad_menu_map(const int* a, int* b){ memcpy(b,a,16*sizeof *b); }
+/* SDL3: up to three pads, pad n holds the button n; t_ord = SDL's list */
+struct SdlPad { int n; unsigned id, model; const char* ser; int on; }; static SdlPad t_pad[4]; static int t_npad, t_ord[3]; static unsigned t_next=1;
+static void plug(int i, unsigned model, const char* ser){ t_pad[i]=(SdlPad){i,t_next++,model,ser,1}; t_ord[t_npad++]=i; }
+static void unplug(int i){ t_pad[i].on=0; int k=0; while(t_ord[k]!=i) k++; for(t_npad--;k<t_npad;k++) t_ord[k]=t_ord[k+1]; }
+static unsigned short s_GetGamepadVendor(void* g){ return (unsigned short)(((SdlPad*)g)->model>>16); } static unsigned short s_GetGamepadProduct(void* g){ return (unsigned short)((SdlPad*)g)->model; }
+static const char* t_serial(void* g){ return ((SdlPad*)g)->ser; } void pm_lock(PMutex* m){ (void)m; } void pm_unlock(PMutex* m){ (void)m; }
+int sdl3_axis(SdlPad* g, int k){ (void)g;(void)k; return 0; } int sdl3_button(SdlPad* g, int k){ return k==g->n; } void sdl3_close(SdlPad* g){ (void)g; } int sdl3_connected(SdlPad* g){ return g->on; } int sdl3_family(int t){ return t; } unsigned sdl3_id(SdlPad* g){ return g->id; } const char* sdl3_name(SdlPad* g){ (void)g; return "pad"; } SdlPad* sdl3_open(unsigned i){ for(int k=0;k<4;k++) if(t_pad[k].on && t_pad[k].id==i) return t_pad+k; return NULL; }
+int sdl3_pad_ids(unsigned* o, int n){ int k=0; for(;k<t_npad && k<n;k++) o[k]=t_pad[t_ord[k]].id; return k; } unsigned long long sdl3_paddle_positions(unsigned p){ (void)p; return 0; } unsigned sdl3_paddles(SdlPad* g){ (void)g; return 0; } unsigned sdl3_paddles_present(SdlPad* g){ (void)g; return 0; } int sdl3_pads_init(void){ return 1; } void sdl3_pads_quit(void){} void sdl3_pump(void){} static int t_rumbled; int sdl3_rumble(SdlPad* g, unsigned short a, unsigned short b, unsigned ms){ (void)a;(void)b;(void)ms; t_rumbled|=1<<g->n; return 1; } void* sdl3_sym(const char* n){ return strstr(n,"Serial")? (void*)t_serial : NULL; } int sdl3_type(SdlPad* g){ return g->n+1; } int sdl3_type_id(unsigned i){ return (int)i; } void sdl3_update(void){} void sdl3_vpad_test(void){}
+@PLAYER1@
 /* the menu (ov.cpp): open it takes keys and the two mouse buttons, a plugin's text field too */
 static int m_open, m_field; int ov_is_open(void){ return m_open; } void ov_escape(void){} unsigned long long ov_hold_filter(unsigned long long b){ return b; } int ov_pad(unsigned long long p, int x, int y){ (void)p;(void)x;(void)y; return m_open; } void ov_pad_rs(int y){ (void)y; } int ov_wants_cursor(void){ return 0; }
 int ov_wndproc(void* h, unsigned m, unsigned long long w, long long l){ (void)h;(void)w;(void)l; return (m_open || m_field) && (m==WM_KEYDOWN || m==WM_KEYUP || m==WM_SYSKEYDOWN || m==WM_SYSKEYUP || m==WM_LBUTTONDOWN || m==WM_LBUTTONUP || m==WM_RBUTTONDOWN || m==WM_RBUTTONUP); }
@@ -59,6 +68,23 @@ static void let_go(void){ key('W',0); key('X',0); key(VK_TAB,0); msg(WM_LBUTTONU
 static double tap(int k, double held){ REST("before a tap"); key(k,1); u64 t0=g_now, up=t0+(u64)(held*1e6), a=0, b=0; int down=1;
   for(int i=0;i<60;i++){ u64 next=t0+(u64)((i+0.5)*4e6); if(down && up<=next){ g_now=up; key(k,0); down=0; } g_now=next; video_poll(); if(g_pad.lx||g_pad.ly||g_pad.rx||g_pad.ry){ if(!a) a=g_now; b=g_now; } }
   return a? (double)(b-a)/1e6 : -1; }
+static DWORD WINAPI t_xget(DWORD i, XST* s){ memset(s,0,sizeof *s); return i? 1167 : 0; }   /* an idle XInput pad in slot 0 */
+static const u64 bit[3]={2,1,8};
+static void look(void){ ms(1500); idle(); }
+static void who(const char* what, int w, int h){ u64 want=0; for(int i=0;i<3;i++) if(w>>i&1) want|=bit[i];
+  CHECK(g_pad.buttons==want && t_here==h,"%s: buttons %llx, not %llx; player 1 has a pad: %d, not %d",what,(unsigned long long)g_pad.buttons,(unsigned long long)want,t_here,h); }
+static void none(void){ while(t_npad) unplug(t_ord[0]); g_opt_ctrl_index=0; look(); }
+/* the chosen pad drops out and comes back at the end of the list, under a new id */
+static void reconnects(void){ enum { DS4=0x054C09CC, XB=0x045E0B13, PRO=0x057E2009 };
+  none(); plug(0,DS4,NULL); plug(1,XB,NULL); plug(2,PRO,NULL); look(); g_opt_ctrl_index=1; idle(); who("first of three",1,1);
+  unplug(0); look(); who("it is gone: every pad",6,0); g_opt_ctrl_api=0; xget=t_xget; look(); who("gone, an XInput pad there",6,0); xget=NULL; g_opt_ctrl_api=1; plug(0,DS4,NULL); look(); who("it is back",1,1);
+  g_opt_ctrl_index=2; idle(); who("a new choice: the second now",4,1); g_opt_ctrl_index=0; idle(); who("every pad",7,1);
+  none(); plug(0,DS4,NULL); plug(1,XB,NULL); plug(2,PRO,NULL); look(); unplug(0); look(); g_opt_ctrl_index=1; idle(); who("the first left: the others keep their order",2,1);
+  none(); plug(0,DS4,NULL); plug(1,XB,NULL); plug(2,PRO,NULL); look(); g_opt_ctrl_index=2; idle(); unplug(1); look(); who("the second of three gone",5,0); plug(1,XB,NULL); look(); who("the second back",2,1);
+  unplug(1); plug(3,XB,NULL); t_pad[3].n=1; look(); who("gone and back between two looks",2,1);
+  none(); plug(0,PRO,NULL); plug(1,PRO,NULL); look(); g_opt_ctrl_index=1; idle(); unplug(0); look(); who("equal pads, the first gone",2,0); plug(0,PRO,NULL); look(); who("equal pads, it is back",1,1);
+  none(); plug(0,PRO,"a"); plug(1,PRO,"b"); look(); g_opt_ctrl_index=1; idle(); unplug(0); unplug(1); look(); who("both gone",0,0); plug(1,PRO,"b"); look(); who("the other one back first",2,0); plug(0,PRO,"a"); look(); who("known by its serial",1,1);
+  none(); plug(0,XB,NULL); look(); g_opt_ctrl_index=2; idle(); who("one pad, the second chosen",1,1); none(); }
 int main(void){
   g_opt_mouse_aim=1; video_poll();
   hold(); let_go(); REST("let go");
@@ -73,12 +99,13 @@ int main(void){
   g_opt_fps=240; { double t=tap('D',10); CHECK(t>0 && t<=12,"cap 240: a 10 ms tap moves for %.1f ms",t); }
   g_opt_fps=1; key('D',1); key('D',1); for(int i=0;i<10;i++){ ms(4); msg(WM_KEYDOWN,'D',1<<30); video_poll(); } CHECK(g_pad.lx==32767,"D held"); key('D',0); ms(1); video_poll(); CHECK(!g_pad.lx,"D let go while it repeats: still %d",g_pad.lx);
   /* the pad of player 1: SDL's pad n holds SDL button n-1 (b, a, y here as Switch bits 1, 0, 3) */
-  sdl_ok=1; static const u64 bit[3]={2,1,8}; for(t_npad=0;t_npad<=3;t_npad++) for(g_opt_ctrl_index=0;g_opt_ctrl_index<=4;g_opt_ctrl_index++){ ms(1500); idle(); u64 all=0; for(int i=0;i<t_npad;i++) all|=bit[i];
+  sdl_ok=1; for(int np=0;np<=3;np++) for(g_opt_ctrl_index=0,np? plug(np-1,np,NULL) : (void)0,g_opt_ctrl_index=0;g_opt_ctrl_index<=4;g_opt_ctrl_index++){ ms(1500); idle(); u64 all=0; for(int i=0;i<t_npad;i++) all|=bit[i];
     u64 want= g_opt_ctrl_index>0 && g_opt_ctrl_index<=t_npad? bit[g_opt_ctrl_index-1] : all; CHECK(g_pad.buttons==want,"%d pads, player 1 = %d: %llx, not %llx",t_npad,g_opt_ctrl_index,(unsigned long long)g_pad.buttons,(unsigned long long)want); }
+  reconnects();
   if(fails) return 1; printf("Window input: %d checks PASS (nothing stays held, short taps move, the player 1 pad)\n",n); return 0; }
 '''
 with tempfile.TemporaryDirectory() as tmp:
-    c = Path(tmp) / 'w.c'; exe = Path(tmp) / 'w.exe'; c.write_text(harness, encoding='utf-8')
+    c = Path(tmp) / 'w.c'; exe = Path(tmp) / 'w.exe'; c.write_text(harness.replace('@PLAYER1@', player1), encoding='utf-8')
     env = dict(os.environ); env['PATH'] = str(Path(a.cc).parent) + os.pathsep + env['PATH']
     for k in [k for k in env if k.startswith('SWR_')]: del env[k]
     subprocess.run([a.cc, '-O1', '-w', '-fno-strict-aliasing', '-I', str(a.src), '-I', str(ROOT / 'runtime'), str(c), '-o', str(exe), '-lopengl32', '-lgdi32', '-luser32', '-lwinmm', '-static'], check=True, env=env)

@@ -270,6 +270,47 @@ unsigned long long sdl3_paddle_positions(unsigned paddles){
   for(int i=0;i<4;i++) if((paddles>>i&1) && g_opt_paddle[i]>=0 && g_opt_paddle[i]<16) b|=1ull<<g_opt_paddle[i];
   return b; }
 
+/* ---------------------------------------------------------------- player 1's controller
+   controller_index N picks the Nth pad of the list, once: from then on it is that controller, not the place. A Bluetooth
+   dropout takes it off the list and it comes back at the end, under a new SDL id. It is known again by its serial where
+   SDL has one, else as a pad of the same vendor / product that wasn't there before (several of those: in the order they had).
+   Kept for this session only; a new number picks by place again */
+static struct { int index, known, at, nother, place; unsigned id, model, other[8]; char ser[64]; } g_p1={0,0,-1,0,0,0,0,{0},{0}};   /* other: the equal pads next to it, the first `place` of them before it */
+static PMutex g_p1_lk; static Sdl3Player1 g_p1_pub; static volatile int g_p1_ver=1;
+static int p1_has(const unsigned* l, int n, unsigned id){ for(int i=0;i<n;i++) if(l[i]==id) return 1; return 0; }
+static unsigned p1_model(SdlPad* g){ return (unsigned)s_GetGamepadVendor(g)<<16|s_GetGamepadProduct(g); }
+int sdl3_player1(SdlPad* const* g, int n){
+  extern int g_opt_ctrl_index; int want=g_opt_ctrl_index, at=-1; unsigned id[8]={0};
+  static const char* (*serial)(void*); static const char* (*path)(void*); static int looked; static unsigned pub;
+  if(!looked){ looked=1; *(void**)&serial=sdl3_sym("SDL_GetGamepadSerial"); *(void**)&path=sdl3_sym("SDL_GetGamepadPath"); }
+#define SER(p) (serial && serial(p)? serial(p) : "")
+#define SAME(p) (p1_model(p)==g_p1.model && (!g_p1.ser[0] || !strcmp(SER(p),g_p1.ser)))
+  if(n>8) n=8;
+  if(want!=g_p1.index){ g_p1.index=want; g_p1.known=0; }
+  if(want>0){
+    for(int i=0;i<n;i++) id[i]=sdl3_id(g[i]);
+    if(!g_p1.known) at= want<=n? want-1 : -1;
+    else { for(int i=0;i<n;i++) if(id[i]==g_p1.id) at=i;
+      int skip=0; for(int k=0;k<g_p1.place;k++) skip+= !p1_has(id,n,g_p1.other[k]);   /* equal pads before it that dropped out too: expected back first */
+      for(int i=0;i<n && at<0;i++) if(!p1_has(g_p1.other,g_p1.nother,id[i]) && SAME(g[i]) && skip--==0) at=i; } }
+  if(at>=0){ int c=g_p1.at; const char* nm=sdl3_name(g[at]);
+    if(!g_p1.known || c!=at) LOG("input: player 1 = controller %d (%s)%s\n",at+1,nm? nm : "?",g_p1.known && c<0? ", back" : "");
+    g_p1.known=1; g_p1.id=id[at]; g_p1.model=p1_model(g[at]); snprintf(g_p1.ser,sizeof g_p1.ser,"%s",SER(g[at])); g_p1.nother=g_p1.place=0;
+    for(int i=0;i<n;i++) if(i!=at && SAME(g[i])){ g_p1.other[g_p1.nother++]=id[i]; if(i<at) g_p1.place++; } }
+  else if(g_p1.at>=0 && g_p1.known) LOG("input: player 1's chosen controller is away: every controller plays until it is back\n");
+  g_p1.at=at;
+#undef SAME
+#undef SER
+  { unsigned now= at>=0? id[at] : 0; if(now!=pub){ pub=now;   /* for the HD rumble thread */
+      Sdl3Player1 p; memset(&p,0,sizeof p); if(now){ const char* s= path? path(g[at]) : NULL;
+        p.on=1; p.type=sdl3_type(g[at]); p.model=g_p1.model; snprintf(p.path,sizeof p.path,"%s",s? s : ""); }
+      pm_lock(&g_p1_lk); g_p1_pub=p; g_p1_ver++; pm_unlock(&g_p1_lk); } }
+  return at; }
+int sdl3_player1_away(void){ return g_p1.known && g_p1.at<0; }
+int sdl3_player1_info(int have, Sdl3Player1* o){
+  if(have==g_p1_ver) return have;
+  pm_lock(&g_p1_lk); *o=g_p1_pub; int v=g_p1_ver; pm_unlock(&g_p1_lk); return v; }
+
 /* ---------------------------------------------------------------- test: virtual controllers (SWR_TEST_VPAD) */
 typedef struct {
   unsigned version; unsigned short type, padding, vendor_id, product_id, naxes, nbuttons, nballs, nhats, ntouchpads, nsensors, padding2[2];
