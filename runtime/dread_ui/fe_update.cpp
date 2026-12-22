@@ -8,12 +8,14 @@
 // them except this game's own EXE after a restart. No scripts, installers or administrator rights.
 // If a file under recompiler\ changed (setup, translator, the verified patches), the game code is rebuilt from the
 // files setup already installed (fe.cpp starts setup with the game's own _data folder).
+// Once the project has a signing key (fe_sign.h), the manifest's signature is checked before anything in it is used.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
 #include <bcrypt.h>
 #include <shellapi.h>
 #include "fe.h"
+#include "fe_sign.h"
 #include <cstdio>
 #include <cstring>
 #include <cctype>
@@ -187,6 +189,10 @@ static void parent_dirs(const std::string& p) { size_t s = p.find_last_of('\\');
 static DWORD WINAPI check_thread(void*) {
     std::string t, err;
     if (!http_get(manifest_url(), &t, "", 0, &err)) { set_error(err); return 0; }
+    if (update_keys_set()) {   // the list as it came, before anything in it is read; its .sig is published beside it
+        std::string sig; bool got = http_get(manifest_url() + ".sig", &sig, "", 0, &err);
+        if (!got && err.rfind("no update information", 0) != 0) { set_error(err); return 0; }   // the connection, not the release
+        if (!got || !update_signature_ok(t, sig)) { set_error("This update isn't signed correctly"); return 0; } }
     Manifest m = parse_manifest(t);
     if (!m.ok) { set_error("the update information could not be read"); return 0; }
     std::string have = installed_version();

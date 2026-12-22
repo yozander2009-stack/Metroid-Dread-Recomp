@@ -2,6 +2,8 @@
 
   make_release.py release OUT_DIR --version X.Y.Z [--exe PATH]   -> OUT_DIR\\Metroid Dread\\ (the game EXE + recompiler + licences) and a .zip
   make_release.py update  OUT_DIR --version X.Y.Z                -> remakes update.txt and the update zips of that release folder
+Both write update.txt.sig too once runtime/dread_ui/fe_sign.h holds a public key, and stop without the private key
+(dread/sign_update.py; docs/UPDATER.md, Signed updates).
 
 The release EXE is built with SWR_RELEASE=1 (no frame generation; DLSS code in, NVIDIA's DLL fetched by the player from NVIDIA):
 python\\python.exe switchrecomp.py --build-runtime --cc gcc with SWR_RELEASE=1 set, after work-profiler\\build_imgui.py and
@@ -11,6 +13,8 @@ Nothing from Nintendo is copied: setup compiles the player's own files on their 
 import os, sys, shutil, zipfile, hashlib, fnmatch, time, subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'dread'))
+import sign_update
 GCC = os.environ.get('SWR_RELEASE_GCC', os.path.join(ROOT, 'gcc', 'Library'))
 GV = '14.2.0'; TRIPLE = 'x86_64-w64-mingw32'
 # llvm-mingw (github.com/mstorsjo/llvm-mingw, UCRT x86_64): setup compiles the game with it when recompiler\clang is there
@@ -158,8 +162,20 @@ def player_file(r):
             or low in ('update_journal.txt', 'performance.txt', 'threads.txt', 'console.txt', 'presents.csv'))
 
 
+def signing_keys(exe):
+    """[] while fe_sign.h holds no public key: updates aren't signed. Else the private keys, checked before a release is
+    made: its EXE must know the public keys, and installed copies would refuse its update without a signature"""
+    known = sign_update.update_keys()
+    if not known: return []
+    data = open(exe, 'rb').read()
+    if not all(k.encode() in data for k in known):
+        raise SystemExit('%s was built before the public key was put into runtime/dread_ui/fe_sign.h: build it again' % exe)
+    return sign_update.release_keys(known)
+
+
 def update_files(out, version):
     """update-<version>.zip and update.txt for the release in OUT/Metroid Dread (also: make_release.py update)"""
+    seeds = signing_keys(os.path.join(out, 'Metroid Dread', 'Metroid Dread.exe'))
     dst = os.path.join(out, 'Metroid Dread')
     # in-place updates (runtime/dread_ui/fe_update.cpp): every file the release owns except the bundled compiler and
     # Python, in update-<version>.zip, and update.txt listing each with SHA-256 and size. The installed copy keeps
@@ -222,6 +238,11 @@ def update_files(out, version):
     for f in (os.path.join(dst, 'update.txt'), os.path.join(out, 'update.txt')):
         with open(f, 'w', newline='\n') as h:
             h.write(text)
+    if seeds:   # the release asset update.txt.sig, over exactly these bytes
+        up = os.path.join(out, 'update.txt')
+        sign_update.sign_file(up, seeds)
+        if not sign_update.check_file(up, sign_update.update_keys()): raise SystemExit('update.txt is not signed correctly')
+        print('signed: %s.sig (publish it with update.txt)' % up)
     print('update: %s (%.1f MB, %d files) + update.txt' % (pz, os.path.getsize(pz) / 2**20, len(own)))
 
 
@@ -229,6 +250,7 @@ def release(out, exe, version):
     dst = os.path.join(out, 'Metroid Dread')
     if os.path.exists(dst):
         raise SystemExit('%s exists: choose a new folder' % dst)
+    signing_keys(exe)   # a release that can't be signed stops here, not after everything is packed
     os.makedirs(dst)
     cp(exe, os.path.join(dst, 'Metroid Dread.exe'))
     for f in ('zlib1.dll', 'SDL3.dll', 'libusb-1.0.dll'):

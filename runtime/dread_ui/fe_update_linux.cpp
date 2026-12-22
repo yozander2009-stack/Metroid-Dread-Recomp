@@ -11,8 +11,10 @@
 // copy of the old one in update_backup/<version>-<date>/ (Undo puts it back) and renames the new one over it, then the
 // game restarts from it. When the recompiler changed, the game code is rebuilt after the restart (rebuild_pending):
 // the new recompiler is only inside the new AppImage. A copy that isn't an AppImage (built from source, the Steam Deck
-// package) says so and changes nothing.
+// package) says so and changes nothing. Once the project has a signing key (fe_sign.h), update-linux.txt's signature is
+// checked before anything in it is used.
 #include "fe.h"
+#include "fe_sign.h"
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -147,7 +149,13 @@ void update_check_async() {
         if (appimage().empty()) { set_error("Updates come with the AppImage. This copy was built from the source or unpacked: update it the same way."); return; }
         std::string t, err;
         if (!http_get(manifest_url(), &t, "", 0, &err)) { set_error(err); return; }
+        if (update_keys_set()) {   // the list as it came, before anything in it is read; its .sig is published beside it
+            std::string sig; bool got = http_get(manifest_url() + ".sig", &sig, "", 0, &err);
+            if (!got && err.rfind("no update information", 0) != 0) { set_error(err); return; }   // the connection, not the release
+            if (!got || !update_signature_ok(t, sig)) { set_error("This update isn't signed correctly"); return; } }
         LxManifest m = parse(t);
+        // a signed list for Windows is no list for Linux: its package would replace the AppImage
+        if (update_keys_set() && (m.pkg.size() < 9 || m.pkg.compare(m.pkg.size() - 9, 9, ".AppImage") != 0)) m.ok = false;
         if (!m.ok) { set_error("the update information could not be read"); return; }
         std::lock_guard<std::mutex> l(g_um);
         g_latest = m; g_latest_text = t; g_us.latest = m.version;
