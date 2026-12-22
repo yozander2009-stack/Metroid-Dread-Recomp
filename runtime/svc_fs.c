@@ -612,8 +612,9 @@ static int romstorage(SvcObj* o, IpcCtx* c){
   return stub_ok(o,c); }
 
 /* ============================================================ PC folders as IFileSystem */
-typedef struct { char root[1024]; } FsData;
-typedef struct { FILE* f; char path[1100]; u32 mode; } FileData;
+struct SaveGuard;   /* save_guard.inc: save folders only, else NULL */
+typedef struct { char root[1024]; struct SaveGuard* sg; } FsData;
+typedef struct { FILE* f; char path[1100]; u32 mode; struct SaveGuard* sg; } FileData;
 typedef struct { PDir d; int ok; u32 filter; char path[1100]; int done; } DirData;
 
 static void read_path(IpcCtx* c, int idx, char* out, u32 max){
@@ -646,18 +647,24 @@ static void copy_tree(const char* src, const char* dst){
     fclose(fi); fclose(fo); }
   plat_dir_close(&d); }
 
+#include "save_guard.inc"
+
+/* a file command's result: e = 0 or errno */
+static int file_done(FileData* f, int e, const char* what){ sg_result(f->sg,f->path,e!=0); if(!e) return 0; clearerr(f->f); return fs_fail(what,f->path,e); }
+
 static int file_disp(SvcObj* o, IpcCtx* c){
   FileData* f=o->data;
+  if(!f->f && c->cmd<=4) return FS_HOST;
   switch(c->cmd){
     case 0: { u64 off=in64(c,8), sz=in64(c,16), a, bs; buf_out(c,0,&a,&bs); if(sz>bs) sz=bs;
       fseek(f->f,(long)off,SEEK_SET); u64 n=fread(GP(a),1,sz,f->f); out64(c,n); return 0; }
     case 1: { u64 off=in64(c,8), sz=in64(c,16), a, bs; buf_in(c,0,&a,&bs); if(sz>bs) sz=bs;
-      fseek(f->f,(long)off,SEEK_SET); fwrite(GP(a),1,sz,f->f); if(in32(c,0)&1) fflush(f->f); return 0; }
-    case 2: fflush(f->f); return 0;
-    case 3: { u64 n=in64(c,0); fflush(f->f); fseek(f->f,0,SEEK_END); u64 cur=(u64)ftell(f->f);
-      if(n>cur){ u64 k=n-cur; static const u8 z[4096]; while(k){ u64 m=k>4096?4096:k; fwrite(z,1,m,f->f); k-=m; } fflush(f->f); }
-      else if(n<cur){ /* truncate = rewrite */ u8* buf=malloc(n?n:1); fseek(f->f,0,SEEK_SET); if(fread(buf,1,n,f->f)){} fclose(f->f); f->f=fopen(f->path,"wb+"); fwrite(buf,1,n,f->f); fflush(f->f); free(buf); }
-      return 0; }
+      int r=sg_touch(f->sg,f->path); if(r) return r;
+      errno=0; int e=0; if(fseek(f->f,(long)off,SEEK_SET) || fwrite(GP(a),1,sz,f->f)!=sz || ((f->sg || (in32(c,0)&1)) && fflush(f->f))) e=errno? errno : EIO;
+      return file_done(f,e,"written"); }
+    case 2: { errno=0; int e=0; if((f->mode&2) && fflush(f->f)) e=errno? errno : EIO; return e? file_done(f,e,"written") : 0; }
+    case 3: { u64 n=in64(c,0); int r=sg_touch(f->sg,f->path); if(r) return r;
+      errno=0; return file_done(f,fs_resize(f->f,n),"resized"); }
     case 4: { fflush(f->f); fseek(f->f,0,SEEK_END); out64(c,(u64)ftell(f->f)); return 0; }
     case 5: { u8 z[0x40]; memset(z,0,sizeof z); outbytes(c,z,0x40); return 0; }
   }
@@ -686,29 +693,35 @@ static int fs_disp(SvcObj* o, IpcCtx* c){
   if(c->cmd==5 || c->cmd==6){ read_path(c,1,p2,sizeof p2); if(path_escapes(p2)) return FS_NOTFOUND; }
   switch(c->cmd){
     case 0: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp); u64 sz=in64(c,8);
-      FILE* t=fopen(hp,"rb"); if(t){ fclose(t); return FS_EXISTS; }
-      t=fopen(hp,"wb"); if(!t) return FS_NOTFOUND; if(sz){ fseek(t,(long)sz-1,SEEK_SET); fputc(0,t); } fclose(t); return 0; }
-    case 1: read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp); return remove(hp)? FS_NOTFOUND : 0;
+      errno=0; FILE* t=fopen(hp,"rb"); if(t){ fclose(t); return FS_EXISTS; }
+      if(errno!=ENOENT) return plat_is_dir(hp)? FS_EXISTS : fs_fail("created",hp,errno);   /* it is there but can't be read: "wb" would empty it */
+      { int r=sg_touch(fs->sg,hp); if(r) return r; }
+      errno=0; t=fopen(hp,"wb"); if(!t){ int e=errno; sg_hold(fs->sg); return e==ENOENT? FS_NOTFOUND : fs_fail("created",hp,e); }
+      { int e=sz? fs_resize(t,sz) : 0; errno=0; if(fclose(t) && !e) e=errno? errno : EIO;
+        if(e){ remove(hp); sg_hold(fs->sg); return fs_fail("created",hp,e); } }   /* not half a file */
+      return 0; }
+    case 1: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp); int r=sg_touch(fs->sg,hp); if(r) return r; return remove(hp)? FS_NOTFOUND : 0; }
     case 2: read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp); if(plat_is_dir(hp)) return FS_EXISTS; return plat_mkdir(hp)? FS_NOTFOUND : 0;
     case 3: case 4: case 13: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp);
       /* simple recursive delete */
-      extern void rm_rf(const char*, int keep); rm_rf(hp,c->cmd==13); return 0; }
-    case 5: case 6: read_path(c,0,p,sizeof p); read_path(c,1,p2,sizeof p2); host_path(fs,p,hp,sizeof hp); host_path(fs,p2,hp2,sizeof hp2); return rename(hp,hp2)? FS_NOTFOUND : 0;
+      extern void rm_rf(const char*, int keep); int r=sg_touch_tree(fs->sg,hp,NULL); if(r) return r; rm_rf(hp,c->cmd==13); return 0; }
+    case 5: case 6: { read_path(c,0,p,sizeof p); read_path(c,1,p2,sizeof p2); host_path(fs,p,hp,sizeof hp); host_path(fs,p2,hp2,sizeof hp2);
+      int r=sg_touch_tree(fs->sg,hp,hp2); if(r) return r; return rename(hp,hp2)? FS_NOTFOUND : 0; }
     case 7: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp);
       if(plat_is_dir(hp) || !strcmp(p,"/") || !p[0]){ out32(c,0); return 0; }
       FILE* t=fopen(hp,"rb"); if(!t) return FS_NOTFOUND; fclose(t); out32(c,1); return 0; }
     case 8: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp); u32 mode=in32(c,0);
-      FILE* t=fopen(hp,(mode&2)? "rb+" : "rb"); if(!t) return FS_NOTFOUND;
+      errno=0; FILE* t=fopen(hp,(mode&2)? "rb+" : "rb"); if(!t){ int e=errno; if(mode&2) sg_hold(fs->sg); return e==ENOENT || plat_is_dir(hp)? FS_NOTFOUND : fs_fail("opened",hp,e); }
       { /* diagnostic, opt-in: SWR_TRACE_FS=path logs plat_ns and each file opened through IFileSystem */
         static int checked; static FILE* tr; if(!checked){ const char* e=getenv("SWR_TRACE_FS"); checked=1; if(e && e[0]){ tr=fopen(e,"w"); if(tr) fprintf(tr,"ns,mode,path\n"); } }
         if(tr){ fprintf(tr,"%llu,%u,%s\n",(unsigned long long)plat_ns(),mode,p); fflush(tr); } }
-      SvcObj* f=svcobj_new("IFile",file_disp,sizeof(FileData)); FileData* fd=f->data; fd->f=t; fd->mode=mode; strcpy(fd->path,hp); f->destroy=file_destroy;
+      SvcObj* f=svcobj_new("IFile",file_disp,sizeof(FileData)); FileData* fd=f->data; fd->f=t; fd->mode=mode; fd->sg=fs->sg; strcpy(fd->path,hp); f->destroy=file_destroy;
       out_obj(c,f); return 0; }
     case 9: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp);
       if(!plat_is_dir(hp)) return FS_NOTFOUND;
       SvcObj* d=svcobj_new("IDirectory",dir_disp,sizeof(DirData)); DirData* dd=d->data; dd->filter=in32(c,0); if(!dd->filter) dd->filter=3; strcpy(dd->path,hp);
       dd->ok=!plat_dir_open(&dd->d,hp); d->destroy=dir_destroy; out_obj(c,d); return 0; }
-    case 10: return 0;
+    case 10: return sg_commit(fs->sg);
     case 11: out64(c,4ull<<30); return 0;
     case 12: out64(c,8ull<<30); return 0;
     case 14: { u8 z[0x20]; memset(z,0,sizeof z); outbytes(c,z,0x20); return 0; }
@@ -768,7 +781,8 @@ static int fsp_disp(SvcObj* o, IpcCtx* c){
          the first time an account or device save is opened, start it from a copy of that folder */
       if((type==1 || type==3) && !plat_is_dir(p)){ char old[1200]; snprintf(old,sizeof old,"%ssystem",path_dir(SP_SAVES));
         if(plat_is_dir(old)){ LOG("fs: copying %s to %s (save folders are now separated by type)\n",old,p); copy_tree(old,p); } }
-      out_obj(c,hostfs_new(p)); return 0; }
+      SvcObj* h=hostfs_new(p); if(type==1 || type==3){ FsData* d=h->data; d->sg=sg_open(d->root); }
+      out_obj(c,h); return 0; }
     case 22: case 23: case 25: case 26: case 27: case 28: case 32: case 33: case 34: case 35: case 36: case 37: return 0;
     case 60: case 61: case 62: out_obj(c,svcobj_new("ISaveDataInfoReader",savereader,0)); return 0;
     case 200: { if(!rtotal) { WARN("fs: the game requests the RomFS but there is none (put the romfs folder in %s)\n",g_datadir); }
@@ -794,5 +808,6 @@ static int fsppr_disp(SvcObj* o, IpcCtx* c){ (void)o; (void)c; return 0; }
 static SvcObj* new_fsppr(void){ return svcobj_new("fsp-pr",fsppr_disp,0); }
 
 void svc_fs_init(void){
+  sg_init();
   svc_register("fsp-srv",new_fsp); svc_register("fsp-pr",new_fsppr); svc_register("fsp-ldr",new_fsppr);
 }
