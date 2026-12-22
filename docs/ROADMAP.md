@@ -1,15 +1,15 @@
 # Road to 1.0
 
 Current builds (0.x) are previews. **1.0** is the first release meant to be solid everywhere: the whole game playable
-start to finish on Windows, Linux, the Steam Deck, Android and macOS, on NVIDIA, AMD and Intel graphics, at a locked
-frame rate, with no known crash.
+start to finish on Windows, Linux, the Steam Deck and Android, on NVIDIA, AMD and Intel graphics, at a locked frame
+rate, with no known crash.
 
 ## Milestones
 
 | Version | Goal |
 |---|---|
 | **0.5 – 0.8** | Windows and Linux perfect: every item below done |
-| **0.9** | Android and macOS ports, on the same code |
+| **0.9** | Android port, on the same code |
 | **1.0** | Everything polished on every platform |
 
 Legend: ✅ done (released) · 🔧 fixed on `main`, in the next release · ⬜ left to do · 💭 after 1.0, maybe
@@ -129,16 +129,15 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | 🔧 | One-hit kills cheat; free camera without zoom limits |
 | 🔧 | Menu button prompts follow swapped Confirm / Back |
 
-## Android and macOS (0.9)
+## Android (0.9)
 
-Started once Windows and Linux are done, so both ports begin from finished code.
+Finished once Windows and Linux are done, so the port builds on finished code.
 
 | | |
 |---|---|
 | ⬜ | Android build on the Native Vulkan renderer, with setup on the phone ([#6], [#23]; a port is in progress) |
 | ⬜ | Android: touch controls, controller support, Mali / Adreno GPUs |
-| ⬜ | macOS build on Apple Silicon and Intel, Vulkan through MoltenVK ([#29]) |
-| ⬜ | One-click updates and the Play screen on both |
+| ⬜ | Android: one-click updates and the Play screen |
 
 ## 1.0
 | | |
@@ -151,6 +150,7 @@ Started once Windows and Linux are done, so both ports begin from finished code.
 | 💭 | Model and higher-resolution texture packs (work started) |
 | 💭 | More languages ([#76]) |
 | 💭 | Game version 1.0.0 ([#51]) |
+| 💭 | macOS ([#29]): not planned for now, as there is no Mac to build and test it on |
 | 💭 | More graphics upgrades ([#9]), stereoscopic 3D ([#82]) |
 
 Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/new/choose).

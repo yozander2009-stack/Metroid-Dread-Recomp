@@ -114,7 +114,7 @@ marked **NEXT START** apply the next time the game starts.
 
 ## Road to 1.0
 
-0.x builds are previews. Windows and Linux get finished first; **0.9** brings Android and macOS; **1.0** is the first
+0.x builds are previews. Windows and Linux get finished first; **0.9** brings Android; **1.0** is the first
 release meant to be solid everywhere: no known crash, locked frame rates, every scripted moment right above 60 FPS,
 and the experimental options finished. Left to do, by area:
 
@@ -126,7 +126,7 @@ and the experimental options finished. Left to do, by area:
 | Graphics | Intel / Mesa glitches, HDR out of experimental |
 | Controls | Switch 2 Pro Controller on Linux |
 | Steam Deck | Game Mode fully checked, TAA / AO cost |
-| 0.9 | Android and macOS ports |
+| 0.9 | Android port |
 
 Every item, with its issue: [Road to 1.0](docs/ROADMAP.md).
 
