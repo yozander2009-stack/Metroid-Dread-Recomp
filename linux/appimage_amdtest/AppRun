@@ -1,8 +1,8 @@
 #!/bin/sh
-# Metroid Dread AMD test (Linux, issue #68): a debugging build for AMD graphics, not a game update. It uses the game the
+# Metroid Dread AMD test (Linux, issue #12): a debugging build for AMD graphics, not a game update. It uses the game the
 # Metroid Dread AppImage installed (METROID_DREAD_HOME, the folder it was moved to, or ~/.local/share/MetroidDreadRecomp): its test program is put
-# next to the game as "Metroid Dread AMD test" and starts straight into the game, Native Vulkan on the first start and
-# OpenGL on the next. When the game closes or crashes it saves a report zip and opens issue #68 in the browser.
+# next to the game as "Metroid Dread AMD test" and starts straight into the game; each start runs the next test (main.c
+# k_amd_tests). When the game closes or crashes it saves a report zip and opens issue #12 in the browser.
 # The game's own program, settings and saves are not changed.
 HERE="$(dirname "$(readlink -f "$0")")"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/MetroidDreadRecomp/game-folder"   # a game moved to another folder (issues #137 #142)
@@ -11,7 +11,7 @@ GAME="${XDG_DATA_HOME:-$HOME/.local/share}/MetroidDreadRecomp"
 GAME="${METROID_DREAD_HOME:-$GAME}"
 T="$GAME/Metroid Dread AMD test"
 if [ ! -f "$GAME/Metroid Dread_data/setup.ok" ]; then
-  M="Set up Metroid Dread once with its AppImage (v0.5.9), then start this test again."
+  M="Set up Metroid Dread once with its AppImage, then start this test again."
   zenity --info --no-markup --title="Metroid Dread - AMD test" --text="$M" 2>/dev/null ||
     kdialog --title "Metroid Dread - AMD test" --msgbox "$M" 2>/dev/null || echo "$M" >&2
   exit 1

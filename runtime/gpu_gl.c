@@ -927,6 +927,25 @@ static char* sh_post(char* src, int stage){
       *o=0; free(src); src=out; } }
   return src; }
 
+/* AMD's Windows OpenGL driver (GL_VENDOR "ATI Technologies Inc.") crashes inside SwapBuffers in the first gameplay frames
+   on RDNA3 and newer cards (#12 #39 #45 #49 #55 #71; no such card here, so nothing below is a confirmed fix). Two
+   precautions, each on by default with that driver only and with a switch of its own for testers:
+   SWR_GL_LOOP_EXIT=0|1     fragment programs with a loop: helper lanes leave it after 64 rounds, every lane after 1024
+                            (16384 otherwise), so a lane that never meets its exit can't keep the GPU busy
+   SWR_GL_PRESENT_COPY=0|1  the window pass draws from a copy of the finished picture: the game's own render target gets no
+                            texture parameter changes right before the present (present_copy) */
+static int gl_vendor_ati(void){ static int v=-1; if(v<0){ const char* s=(const char*)glGetString(GL_VENDOR); v= s && !strncmp(s,"ATI",3); } return v; }
+static int amd_care(const char* env){ const char* e=getenv(env); return e? atoi(e)!=0 : !g_gles && gl_vendor_ati(); }
+static char* sh_loop_exit(char* src){   /* after the translation cache, so its entries stay the same; the program cache is keyed by the text */
+  static int on=-1; if(on<0) on=amd_care("SWR_GL_LOOP_EXIT");
+  static const char g0[]="if(++guard_ > 16384u) ", v0[]="#version 440 core";
+  char* p= on && src? strstr(src,g0) : NULL; if(!p || strncmp(src,v0,sizeof v0-1)) return src;
+  GLint mj=0, mn=0; glGetIntegerv(GL_MAJOR_VERSION,&mj); glGetIntegerv(GL_MINOR_VERSION,&mn); int help= mj>4 || (mj==4 && mn>=5);   /* gl_HelperInvocation: GLSL 4.50 */
+  const char* g1= help? "if(++guard_ > 1024u || (gl_HelperInvocation && guard_ > 64u)) " : "if(++guard_ > 1024u) ";
+  size_t pre=(size_t)(p-src); char* o=malloc(strlen(src)+strlen(g1)+1); memcpy(o,src,pre); strcpy(o+pre,g1); strcat(o+pre,p+sizeof g0-1); if(help) o[10]='5';   /* 440 -> 450 */
+  free(src); static int said; if(!said++) LOG("gpu: fragment programs with a loop: %severy lane leaves it after 1024 rounds (SWR_GL_LOOP_EXIT=0 turns this off)\n",help? "helper lanes leave it after 64 rounds, " : "");
+  return o; }
+
 static Sh* shader_get(u64 gva_code, int stage, u32 attr_int, u32 attr_sint){
   st_shaders++; g_sh_bind= stage==ST_VS? 0 : 4; g_shader_cb_read=sh_cb_read; /* BRX table is only used to mark targets, length doesn't change */
   u32 key2= stage==ST_VS? (attr_int^(attr_sint*31)) : (attr_int*0x9E3779B1u ^ attr_sint*0x85EBCA6Bu ^ g_fs_rtk);
@@ -966,6 +985,7 @@ static Sh* shader_get(u64 gva_code, int stage, u32 attr_int, u32 attr_sint){
   GLenum ty= stage==ST_VS? GL_VERTEX_SHADER : stage==ST_FS? GL_FRAGMENT_SHADER : stage==ST_GS? GL_GEOMETRY_SHADER : stage==ST_CS? GL_COMPUTE_SHADER : stage==ST_TCS? GL_TESS_CONTROL_SHADER : GL_TESS_EVALUATION_SHADER;
   (void)ty; if(!src) s->failed=1;
   if(stage==ST_VS) src=dlg_vs_xfb(src);   /* DLAA: positions captured for motion vectors */
+  else if(stage==ST_FS) src=sh_loop_exit(src);
   { const char* rd=getenv("SWR_GLSL_REPLACE_DIR");   /* test: <dir>/shader_<hash>_<stage>.glsl replaces the translation */
     if(rd && src){ char pth[1024]; snprintf(pth,sizeof pth,"%s/shader_%016llx_%d.glsl",rd,(unsigned long long)h,stage); FILE* f=fopen(pth,"rb");
       if(f){ fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET); char* t=malloc(n+1); n=(long)fread(t,1,n,f); t[n]=0; fclose(f); free(src); src=t; LOG("shader %016llx: GLSL replaced from %s\n",(unsigned long long)h,pth); } } }
@@ -3939,20 +3959,42 @@ static const GLint* hdr_gl(const float* xf){
   if(g_hd_scene==1){ glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D,g_hd.pre); glBindSampler(2,0); glActiveTexture(GL_TEXTURE0); }
   glUseProgram(g_hdr_prog); glUniform4fv(g_hdr_loc[2],1,p); glUniform4fv(g_hdr_loc[3],1,hd0); glUniform4fv(g_hdr_loc[4],1,hd1);
   return g_hdr_loc; }
+/* SWR_GL_PRESENT_COPY (sh_loop_exit's comment): the finished picture copied into a texture only the window pass uses, whose
+   parameters are set once when it is made. Same size and format, so the copy is exact. A blit, not glCopyImageSubData:
+   that one copies wrongly on AMD in the driver check at start */
+static struct { GLuint tex; u32 w, h; GLenum fmt; } g_pcp;
+static Tex* g_present_rt;   /* the render target blit_to_screen shows (present_addr), NULL: another texture */
+static GLuint present_copy(GLuint tex){
+  static int on=-1; if(on<0){ on=amd_care("SWR_GL_PRESENT_COPY"); if(on) LOG("gpu: the window pass draws from its own copy of the picture (SWR_GL_PRESENT_COPY=0 turns this off)\n"); }
+  Tex* t=g_present_rt; if(!on || !t || t->id!=tex || t->target!=GL_TEXTURE_2D || t->f.depth || t->f.is_int) return tex;
+  u32 w=(u32)RW(t), h=(u32)RH(t); if(!w || !h) return tex;
+  glActiveTexture(GL_TEXTURE0);
+  if(!g_pcp.tex || g_pcp.w!=w || g_pcp.h!=h || g_pcp.fmt!=t->f.ifmt){
+    if(g_pcp.tex) glDeleteTextures(1,&g_pcp.tex);
+    glGenTextures(1,&g_pcp.tex); glBindTexture(GL_TEXTURE_2D,g_pcp.tex); glTexStorage2D(GL_TEXTURE_2D,1,t->f.ifmt,(GLsizei)w,(GLsizei)h);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,0x8A48,0x8A4A);   /* TEXTURE_SRGB_DECODE = SKIP_DECODE */
+    g_pcp.w=w; g_pcp.h=h; g_pcp.fmt=t->f.ifmt; g_fb_sig_ok=0; }
+  glBindFramebuffer(GL_READ_FRAMEBUFFER,g_rfbo); glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0); glReadBuffer(GL_COLOR_ATTACHMENT0);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER,g_dfbo); glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,g_pcp.tex,0); { GLenum b=GL_COLOR_ATTACHMENT0; glDrawBuffers(1,&b); }
+  glDisable(GL_SCISSOR_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glColorMaski(0,1,1,1,1);
+  glBlitFramebuffer(0,0,(GLint)w,(GLint)h,0,0,(GLint)w,(GLint)h,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+  return g_pcp.tex; }
 /* blit a texture to the window, 16:9 letterboxed. xf = uv transform (crop/flip) */
 static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("ours: final pass (scale, FXAA, sharpen)");
   int ww,wh; backend_window_size(&ww,&wh);
   glBindFramebuffer(GL_FRAMEBUFFER,0); glDisable(GL_SCISSOR_TEST); glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
   glDisable(GL_FRAMEBUFFER_SRGB);
-  glBindTexture(GL_TEXTURE_2D,tex); glTexParameteri(GL_TEXTURE_2D,0x8A48,0x8A4A);   /* TEXTURE_SRGB_DECODE = SKIP_DECODE */
+  int own= tex==g_pcp.tex;   /* the window pass's own copy: its parameters never change */
+  if(!own){ glBindTexture(GL_TEXTURE_2D,tex); glTexParameteri(GL_TEXTURE_2D,0x8A48,0x8A4A); }   /* TEXTURE_SRGB_DECODE = SKIP_DECODE */
   glColorMaski(0,1,1,1,1);
   glViewport(0,0,ww,wh); glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT);
   int dw=ww, dh=ww*th/(tw?tw:1); if(dh>wh){ dh=wh; dw=wh*tw/(th?th:1); }
   { extern int g_aspect_window; if(g_aspect_window && tw>0 && th>0 && ww>0 && wh>0){ u32 a, b; aw_letterbox((u32)ww,(u32)wh,(u32)tw,(u32)th,1,&a,&b); dw=(int)a; dh=(int)b; } }   /* aspect=window: no rounding bar */
   glViewport((ww-dw)/2,(wh-dh)/2,dw,dh);
   glUseProgram(g_down_prog? g_down_prog : g_blit_prog); g_pipe_on=0; glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,tex); glBindSampler(0,0);
-  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-  { static const GLint idm[4]={GL_RED,GL_GREEN,GL_BLUE,GL_ALPHA}; glTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_SWIZZLE_RGBA,idm); }
+  if(!own){ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    static const GLint idm[4]={GL_RED,GL_GREEN,GL_BLUE,GL_ALPHA}; glTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_SWIZZLE_RGBA,idm); }
   if(g_down_prog){ const GLint* loc=hdr_gl(xf); if(!loc) loc=pic_gl(xf); glUniform4fv(loc[0],1,xf); float pxv[4]={ fabsf_(xf[2])/(float)(dw>0? dw : 1), fabsf_(xf[3])/(float)(dh>0? dh : 1), g_opt_aa? 1.0f : 0.0f, swr_sharp()>0? (float)swr_sharp()/100.0f : 0.0f }; glUniform4fv(loc[1],1,pxv); }
   else { static GLint xl=-2; static GLuint xp; if(xl==-2 || xp!=g_blit_prog){ xl=glGetUniformLocation(g_blit_prog,"xf"); xp=g_blit_prog; } glUniform4fv(xl,1,xf); }
   glBindVertexArray(g_scratch_vao); glDrawArrays(GL_TRIANGLE_STRIP,0,4); gp_mark("present (swap and waits)");
@@ -3967,7 +4009,7 @@ static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("o
             if(o){ fprintf(o,"P6\n%d %d\n255\n",ww,wh); for(int y=wh-1;y>=0;y--) fwrite(px+(size_t)y*ww*3,1,(size_t)ww*3,o); fclose(o); } free(px); } }
         while(*p && *p!=',' && *p!=':') p++; if(*p==',') p++; } } }
   rec_capture(tex,xf,tw,th); shot8_capture(tex,xf,tw,th); glUseProgram(g_blit_prog); glBindFramebuffer(GL_FRAMEBUFFER,0); glBindTexture(GL_TEXTURE_2D,tex);
-  glTexParameteri(GL_TEXTURE_2D,0x8A48,0x8A49); }   /* restore DECODE for when the game samples it */
+  if(!own) glTexParameteri(GL_TEXTURE_2D,0x8A48,0x8A49); }   /* restore DECODE for when the game samples it */
 static void screen_swap(void){ TM(TM_SWAP,backend_gl_swap()); state_dirty(); g_pipe_on=0; mb_reset(); }   /* Android overlay may touch state/program */
 
 /* ============================================================ LSFG frame gen (user's own Lossless.dll) */
@@ -4120,7 +4162,7 @@ static void blit_to_screen(GLuint tex, int flip, int tw, int th){ state_dirty();
     { static int logged=-1; int now=g_hd_scene!=0; if(g_hd.on && now!=logged){ logged=now;
         LOG("HDR: %s\n",now? "a 3D frame: its picture expanded, the HUD and menus kept at paper white" : "no 3D picture (menus, title, text): nothing expanded"); } }
     g_hd.on=backend_gl_hdr(NULL,NULL); g_hd.lit=0; g_hd.cap_pending=0; g_hd.flags=0; }
-  screen_quad(tex,xf,tw,th); screen_swap(); g_hd.pre_ok=0;
+  screen_quad(present_copy(tex),xf,tw,th); screen_swap(); g_hd.pre_ok=0;
   g_last_present_tex=tex; g_last_flip=flip; g_last_w=tw; g_last_h=th;
 }
 
@@ -4157,7 +4199,7 @@ static int present_addr(u64 cpu_addr, int w, int h){
   Tex* best=NULL;
   for(int k=0;k<TEXH;k++) for(Tex* t=texh[k];t;t=t->next) if(t->is_rt && gmmu_translate(t->gva)==cpu_addr){ if(!best || (t->w==(u32)w && t->h==(u32)h) || t->last_used>best->last_used) best=t; }
   trace_note("PRESENT %llx %dx%d -> %s %llx\n",(unsigned long long)cpu_addr,w,h,best?"rt":"(none, CPU)",(unsigned long long)(best?best->gva:0));
-  if(best){ best->last_used=g_frame; g_blit_rt=1; blit_to_screen(best->id,1,(int)best->w,(int)best->h); g_blit_rt=0; g_last_is_rt=1; st_pres_rt++; return 1; }
+  if(best){ best->last_used=g_frame; g_blit_rt=1; g_present_rt=best; blit_to_screen(best->id,1,(int)best->w,(int)best->h); g_present_rt=NULL; g_blit_rt=0; g_last_is_rt=1; st_pres_rt++; return 1; }
   st_pres_cpu++;
   static int said; if(said<3){ said++;
     LOG("gpu: the image to present (%llx %dx%d) is not a known render target. Render targets:\n",(unsigned long long)cpu_addr,w,h);
@@ -4389,7 +4431,7 @@ static void prebuild_shaders(void){
       else { trans_ndep=0; trans_overflow=0; g_shader_cb_read=pb_no_cb; src=shader_to_glsl(buf+o,avail,stage,&si); g_shader_cb_read=sh_cb_read;
         if(!src || si.unsupported){ free(src); failed++; continue; }
         src=sh_post(src,stage); translated_save(tk,&si,src); }   /* translated_save skips one that needed constant buffers */
-      if(stage==ST_VS) src=dlg_vs_xfb(src);
+      if(stage==ST_VS) src=dlg_vs_xfb(src); else src=sh_loop_exit(src);
       Sh* s=calloc(1,sizeof *s); s->stage=stage; s->hash=h; s->src=src; u64 key=sh_key(s);
       char bp[400]; snprintf(bp,sizeof bp,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
       FILE* t=fopen(bp,"rb");

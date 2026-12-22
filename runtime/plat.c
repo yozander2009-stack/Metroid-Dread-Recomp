@@ -21,11 +21,25 @@ static PMutex g_logm; static int g_logm_ok;
 static char *g_lq, *g_lq_out; static u32 g_lq_n; static u64 g_lq_dropped; static int g_lq_on;
 static PMutex g_logw; static PCond g_lq_cv;
 
+/* the log a run left when it didn't end normally (a crash, a driver that closed the program, a power cut): kept as
+   <name>.crash.log until the next such run, because the log before last is overwritten at every start and players often
+   start the game again before they report (#149). Normal ends write "Exit." last; a start that never got to the game
+   (the Play screen only) has no "module main" line and is not kept */
+static void log_keep_crashed(const char* p, const char* n){
+  FILE* f=fopen(p,"rb"); if(!f) return; static char b[65537]; size_t k=fread(b,1,65536,f); b[k]=0;
+  int game=0; for(size_t i=0;i<k && !game;i+=strlen(b+i)+1) game= strstr(b+i,"] module main ")!=NULL;
+  fseek(f,0,SEEK_END); long sz=ftell(f); fseek(f, sz>400? sz-400 : 0,SEEK_SET); k=fread(b,1,400,f); b[k]=0; for(size_t i=0;i<k;i++) if(!b[i]) b[i]=' ';
+  if(!game || strstr(b,"] Exit.") || strstr(b,"program shutdown")){ fclose(f); return; }
+  char q[1220]; path_in(q,sizeof q,SP_LOGS,g_exedir,"%s.crash.log",n); FILE* o=fopen(q,"wb"); if(!o){ fclose(f); return; }
+  fseek(f,0,SEEK_SET); long left= sz>(8<<20)? 8<<20 : sz;   /* a very long log: its first 4 MB and last 4 MB */
+  if(sz>left){ for(long d=0;d<(4<<20) && (k=fread(b,1,65536,f))>0;d+=(long)k) fwrite(b,1,k,o); fprintf(o,"\n[... %ld bytes left out ...]\n",sz-left); fseek(f,sz-(4<<20),SEEK_SET); }
+  while((k=fread(b,1,65536,f))>0) fwrite(b,1,k,o);
+  fclose(o); fclose(f); }
 static void log_emit(const char* q, u32 n){
   for(u32 at=0; at+4<=n;){ u32 h; memcpy(&h,q+at,4); at+=4; u32 L=h&0xFFFF, pre=(h>>16)&0x7FFF;
     if(!g_logf){ char p[1200], q[1220]; const char* n=g_exename[0]?g_exename:"switchrecomp";
       /* keep the last run's log (a crash report needs it; the player restarts the game to send it) */
-      path_in(p,sizeof p,SP_LOGS,g_exedir,"%s.log",n); path_in(q,sizeof q,SP_LOGS,g_exedir,"%s.previous.log",n); remove(q); rename(p,q);
+      path_in(p,sizeof p,SP_LOGS,g_exedir,"%s.log",n); path_in(q,sizeof q,SP_LOGS,g_exedir,"%s.previous.log",n); log_keep_crashed(p,n); remove(q); rename(p,q);
       g_logf=fopen(p,"w"); }
     if(g_logf) fwrite(q+at,1,L,g_logf);
     if(h>>31){ fwrite(q+at+pre,1,L-pre,stderr);
@@ -310,7 +324,33 @@ static void log_runtime_callers(CONTEXT* c){
   int n=0; for(; sp<top && n<8; sp++) if(*sp>b+0x1000 && *sp<end){ if(!n) logf_(0,"  called from the runtime at"); logf_(0," +%llx",(unsigned long long)(*sp-b)); n++; }
   if(n) logf_(0," (exe offsets)\n"); }
 
+/* the rest of what a crash in someone else's DLL needs (crash_report calls it last, once everything else is in the log:
+   walking a damaged stack may crash again): the registers, the bytes at the crash, the calls that led there and the
+   modules other programs put into the process (overlays, recorders, capture tools and the graphics driver's own) */
+static CONTEXT g_crash_ctx; static volatile LONG g_crash_have; static ULONG_PTR g_crash_kind;
+static int mem_readable(const void* p, size_t n){ MEMORY_BASIC_INFORMATION m; if(!VirtualQuery(p,&m,sizeof m) || m.State!=MEM_COMMIT || (m.Protect&(PAGE_NOACCESS|PAGE_GUARD))) return 0;
+  return (const char*)p+n<=(const char*)m.BaseAddress+m.RegionSize; }
+void plat_crash_details(void){
+  if(!g_crash_have) return; CONTEXT c=g_crash_ctx; g_crash_have=0;
+  logf_(0,"  access: %s\n",g_crash_kind==0? "read" : g_crash_kind==1? "write" : g_crash_kind==8? "execute" : "?");
+  logf_(0,"  rax=%llx rbx=%llx rcx=%llx rdx=%llx rsi=%llx rdi=%llx rbp=%llx rsp=%llx\n",c.Rax,c.Rbx,c.Rcx,c.Rdx,c.Rsi,c.Rdi,c.Rbp,c.Rsp);
+  logf_(0,"  r8=%llx r9=%llx r10=%llx r11=%llx r12=%llx r13=%llx r14=%llx r15=%llx\n",c.R8,c.R9,c.R10,c.R11,c.R12,c.R13,c.R14,c.R15);
+  if(mem_readable((void*)c.Rip,16)){ const u8* p=(const u8*)c.Rip; char b[60]; int k=0; for(int i=0;i<16;i++) k+=snprintf(b+k,sizeof b-(size_t)k," %02x",p[i]); logf_(0,"  code at the crash:%s\n",b); }
+  { HMODULE m[512]; DWORD need=0; typedef BOOL (WINAPI*EPM)(HANDLE,HMODULE*,DWORD,LPDWORD);
+    EPM epm=(EPM)GetProcAddress(GetModuleHandleA("kernel32.dll"),"K32EnumProcessModules"); char sys[MAX_PATH], l[1800]; UINT sn=GetSystemDirectoryA(sys,sizeof sys); int k=0; l[0]=0;
+    if(epm && epm(GetCurrentProcess(),m,sizeof m,&need)){ int n=(int)(need/sizeof *m); if(n>512) n=512;
+      for(int i=0;i<n;i++){ char p[MAX_PATH]; DWORD pn=GetModuleFileNameA(m[i],p,sizeof p); if(!pn || pn>=sizeof p) continue; char* s=strrchr(p,'\\'); if(!s || m[i]==GetModuleHandleA(NULL)) continue;
+        if((UINT)(s-p)==sn && !_strnicmp(p,sys,sn)) continue;   /* directly in System32: Windows' own */
+        if(k<(int)sizeof l-80) k+=snprintf(l+k,sizeof l-(size_t)k," %.60s",s+1); } }   /* names only: a path can hold the user's name */
+    if(k) logf_(0,"  modules from outside Windows' system folder:%s\n",l); }
+  for(int i=0;i<28 && c.Rip;i++){ char mn[260]; u64 off=0;
+    if(plat_module_of((void*)c.Rip,mn,sizeof mn,&off)) logf_(0,"  call %2d: %s +%llx\n",i,mn,(unsigned long long)off); else logf_(0,"  call %2d: %llx (no module)\n",i,(unsigned long long)c.Rip);
+    DWORD64 base=0; PRUNTIME_FUNCTION f=RtlLookupFunctionEntry(c.Rip,&base,NULL);
+    if(f){ void* hd=NULL; DWORD64 fr=0; RtlVirtualUnwind(UNW_FLAG_NHANDLER,base,c.Rip,f,&c,&hd,&fr,NULL); }
+    else { if(!mem_readable((void*)c.Rsp,8)) break; c.Rip=*(DWORD64*)c.Rsp; c.Rsp+=8; } } }   /* a function without unwind data: a leaf */
+
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS* e){
+  if(!InterlockedExchange(&g_crash_have,1)){ g_crash_ctx=*e->ContextRecord; g_crash_kind=e->ExceptionRecord->ExceptionInformation[0]; }
   extern void crash_report(void* host_pc, void* fault_addr, int sig);
   log_runtime_callers(e->ContextRecord);
   crash_report((void*)e->ContextRecord->Rip,(void*)e->ExceptionRecord->ExceptionInformation[1],(int)e->ExceptionRecord->ExceptionCode);

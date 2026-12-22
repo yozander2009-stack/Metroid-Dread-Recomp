@@ -2321,9 +2321,8 @@ extern "C" int fe_amd_report(const char* exedir) {
     Sleep(1500);   // the game's process finishes and closes its log
     P.init(exedir, "Metroid Dread");
     g_hw = detect_hardware(); g_hw_done = true;
-    const char* mode = getenv("SWR_AMD_TEST_MODE"); bool gl = mode && !strcmp(mode, "opengl");
-    std::string info = fmt("version %s\r\nAMD test build: %s\r\ngpu %s\r\ncpu %s\r\n%s\r\n", installed_version().c_str(),
-                           gl ? "OpenGL, calls on the GPU thread (SWR_NO_GLQ)" : "Native Vulkan",
+    const char* mode = getenv("SWR_AMD_TEST_MODE"); if (!mode) mode = "?";   // main.c: "test 1 of 6: ..."
+    std::string info = fmt("version %s\r\nAMD test build, %s\r\ngpu %s\r\ncpu %s\r\n%s\r\n", installed_version().c_str(), mode,
                            g_hw.gpu.c_str(), cpu_name().c_str(), hw_line().c_str());
     std::string zip, err;
     bool ok = make_report(info, &zip, &err);
@@ -2335,11 +2334,10 @@ extern "C" int fe_amd_report(const char* exedir) {
     if (!ok) { MessageBoxW(nullptr, wide(err).c_str(), L"Metroid Dread - AMD test", MB_OK | MB_ICONWARNING); return 1; }
     std::wstring sel = L"/select,\"" + wide(zip) + L"\"";
     ShellExecuteW(nullptr, L"open", L"explorer.exe", sel.c_str(), nullptr, SW_SHOWNORMAL);
-    open_in_explorer("https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/68");
-    std::wstring m = std::wstring(L"Thank you for testing!\n\nThis run tested ") + (gl ? L"OpenGL" : L"Native Vulkan") +
-                     L". The test report is saved here:\n" + wide(zip) +
-                     L"\n\nThe GitHub page for this problem is now open in your browser. Drag the zip file into a comment there.\n\n" +
-                     (gl ? L"The next start of the AMD test tests Native Vulkan again." : L"Please start the AMD test once more: the next run tests OpenGL.");
+    open_in_explorer("https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/12");
+    std::wstring m = L"Thank you for testing!\n\nThis was " + wide(mode) + L".\n\nThe report is saved here:\n" + wide(zip) +
+                     L"\n\nThe GitHub page for this problem is now open in your browser. Drag the zip file into a comment there.\n\n"
+                     L"Each start of the AMD test runs the next test. The first three help most.";
     MessageBoxW(nullptr, m.c_str(), L"Metroid Dread - AMD test", MB_OK | MB_ICONINFORMATION);
     return 0;
 }
@@ -2615,9 +2613,8 @@ extern "C" int fe_amd_report(const char* exedir) {
     usleep(1500000);   // the game's process finishes and closes its log
     P.init(exedir, "Metroid Dread");
     g_hw = detect_hardware(); g_hw_done = true;
-    const char* mode = getenv("SWR_AMD_TEST_MODE"); bool gl = mode && !strcmp(mode, "opengl");
-    std::string info = fmt("version %s\nAMD test build (Linux): %s\ngpu %s\ncpu %s\n%s\n", installed_version().c_str(),
-                           gl ? "OpenGL, calls on the GPU thread (SWR_NO_GLQ)" : "Native Vulkan",
+    const char* mode = getenv("SWR_AMD_TEST_MODE"); if (!mode) mode = "?";   // main.c: "test 1 of 6: ..."
+    std::string info = fmt("version %s\nAMD test build (Linux), %s\ngpu %s\ncpu %s\n%s\n", installed_version().c_str(), mode,
                            g_hw.gpu.c_str(), cpu_name().c_str(), hw_line().c_str());
     std::string zip, err;
     bool ok = make_report(info, &zip, &err);
@@ -2628,11 +2625,10 @@ extern "C" int fe_amd_report(const char* exedir) {
     }
     if (!ok) { plat_message(("Metroid Dread - AMD test: the report could not be saved.\n\n" + err).c_str(), 1, 1); return 1; }
     open_in_explorer(reports_dir());
-    open_in_explorer("https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/68");
-    std::string m = std::string("Thank you for testing!\n\nThis run tested ") + (gl ? "OpenGL" : "Native Vulkan") +
-                    ". The test report is saved here:\n" + zip +
-                    "\n\nThe GitHub page for this problem is now open in your browser. Drag the zip file into a comment there.\n\n" +
-                    (gl ? "The next start of the AMD test tests Native Vulkan again." : "Please start the AMD test once more: the next run tests OpenGL.");
+    open_in_explorer("https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/12");
+    std::string m = std::string("Thank you for testing!\n\nThis was ") + mode + ".\n\nThe report is saved here:\n" + zip +
+                    "\n\nThe GitHub page for this problem is now open in your browser. Drag the zip file into a comment there.\n\n"
+                    "Each start of the AMD test runs the next test. The first three help most.";
     plat_message(m.c_str(), 0, 1);
     return 0;
 }

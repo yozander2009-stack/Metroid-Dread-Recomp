@@ -432,7 +432,7 @@ std::string reports_dir() { return join(P.logs, "reports"); }
 bool make_report(const std::string& info, std::string* out, std::string* err) {
     std::vector<ZipEntry> es; ZipEntry i; i.name = "system.txt"; i.data = info; es.push_back(i);
     const std::string n = P.exename;
-    const std::string files[] = {n + ".log", n + ".previous.log", "performance.txt", "threads.txt", "setup.log", n + ".ini", "update.txt"};
+    const std::string files[] = {n + ".log", n + ".previous.log", n + ".crash.log", "performance.txt", "threads.txt", "setup.log", n + ".ini", "update.txt"};
     for (auto& f : files) { std::string p = f == n + ".ini" ? P.ini : f == "update.txt" ? join(P.exedir, f) : join(P.logs, f); if (!file_exists(p)) continue; ZipEntry e; e.name = f; e.data = read_text(p); es.push_back(e); }
     if (es.size() < 2) { if (err) *err = "There are no logs yet. Start the game once, then try again."; return false; }
     make_dirs(reports_dir());

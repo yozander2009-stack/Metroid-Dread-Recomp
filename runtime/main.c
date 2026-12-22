@@ -522,6 +522,9 @@ void crash_report(void* host_pc, void* fault, int sig){
   { extern void glq_crash_note(void); glq_crash_note(); }
   { extern void snxvk_crash_note(void); snxvk_crash_note(); }
   save_hints();
+#ifdef _WIN32
+  { extern void plat_crash_details(void); plat_crash_details(); }
+#endif
   fatal("The game crashed (invalid memory access). See the .log.");
 }
 
@@ -1513,10 +1516,22 @@ void services_init(void){
 
 /* AMD test mode (issue #68): the game's program copied next to it as "<anything> AMD test.exe" (Windows) or
    "Metroid Dread AMD test" (Linux: the AMD-test AppImage puts it in the installed game's folder) uses the game's own
-   files (ini, saves, game code), skips the Play screen, runs Native Vulkan, and at exit (crash and errors included)
+   files (ini, saves, game code), skips the Play screen, runs the next test of k_amd_tests, and at exit (crash and errors included)
    starts itself again with --amd-report, which packs the logs, shows the zip and opens the issue page */
 int g_amd_test;
-const char* g_amd_test_renderer = "vulkan_native";   /* this launch's renderer: launches alternate (amd_test_next.txt) */
+const char* g_amd_test_renderer = "vulkan_native";   /* this launch's renderer (k_amd_tests) */
+/* one test per launch, in this order, then from the start again (amd_test_next.txt has the next one's number). The first
+   three matter most: do the two OpenGL precautions (gpu_gl.c sh_loop_exit) help, does it still crash without them, and
+   does OpenGL with its less usual features off get through */
+static const struct { const char* renderer; const char* what; const char* env; } k_amd_tests[]={
+  {"opengl","OpenGL with both precautions (loop exit and present copy)","SWR_GL_LOOP_EXIT=1 SWR_GL_PRESENT_COPY=1"},
+  {"opengl","OpenGL as before, without the precautions","SWR_GL_LOOP_EXIT=0 SWR_GL_PRESENT_COPY=0"},
+  {"opengl","OpenGL with both precautions and its less usual features off","SWR_GL_LOOP_EXIT=1 SWR_GL_PRESENT_COPY=1 SWR_NO_GLQ=1 SWR_NO_SEP=1 SWR_NO_UBO_RING=1 SWR_NO_MULTIBIND=1 SWR_NO_TEXVIEW=1 SWR_NO_RT_PREFILTER=1"},
+  {"opengl","OpenGL with the present copy only","SWR_GL_LOOP_EXIT=0 SWR_GL_PRESENT_COPY=1"},
+  {"opengl","OpenGL with the loop exit only","SWR_GL_LOOP_EXIT=1 SWR_GL_PRESENT_COPY=0"},
+  {"vulkan_native","Native Vulkan",""},
+};
+#define N_AMD_TESTS ((int)(sizeof k_amd_tests/sizeof *k_amd_tests))
 void amd_test_report(void){
 #if defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
   static int done; if(!g_amd_test || done++) return;
@@ -1600,18 +1615,22 @@ int swr_main(int argc, char** argv){
 #else
     char ok[1300]; snprintf(ok,sizeof ok,"%sMetroid Dread_data/setup.ok",g_exedir);
     if(access(ok,F_OK)!=0){
-      plat_message("Set up Metroid Dread once with its AppImage (v0.5.9), then start this test again.",0,1);
+      plat_message("Set up Metroid Dread once with its AppImage, then start this test again.",0,1);
       _exit(0); }
 #endif
     amd_env("SWR_VK_BL_LOG","1");   /* the first deswizzles, logged */
-    { /* launches alternate: Native Vulkan, then OpenGL with every GL call on the GPU thread (SWR_NO_GLQ=1: the AMD
-         OpenGL crashes are all in SwapBuffers on the separate GL thread), then Native Vulkan again */
+    { /* which test this launch runs; a file an older test build left ("opengl") counts as the first */
       char st[1300]; snprintf(st,sizeof st,"%samd_test_next.txt",g_exedir);
-      int gl=0; FILE* f=fopen(st,"r"); if(f){ char b[32]={0}; if(fgets(b,sizeof b,f)) gl= !strncmp(b,"opengl",6); fclose(f); }
-      f=fopen(st,"w"); if(f){ fputs(gl? "vulkan_native\n" : "opengl\n",f); fclose(f); }
-      if(gl){ g_amd_test_renderer="opengl"; amd_env("SWR_NO_GLQ","1"); }
-      amd_env("SWR_AMD_TEST_MODE",gl? "opengl" : "vulkan_native");   /* the report process says which */
-      LOG("AMD test build: this run tests %s\n",gl? "OpenGL with every OpenGL call on the GPU thread (SWR_NO_GLQ=1)" : "Native Vulkan"); }
+      int t=1; FILE* f=fopen(st,"r"); if(f){ char b[32]={0}; if(fgets(b,sizeof b,f)) t=atoi(b); fclose(f); }
+      { const char* e=getenv("SWR_AMD_TEST_RUN"); if(e) t=atoi(e); }   /* tests of this mode */
+      if(t<1 || t>N_AMD_TESTS) t=1;
+      f=fopen(st,"w"); if(f){ fprintf(f,"%d\n",t%N_AMD_TESTS+1); fclose(f); }
+      g_amd_test_renderer=k_amd_tests[t-1].renderer;
+      char ev[400]; snprintf(ev,sizeof ev,"%s",k_amd_tests[t-1].env);
+      for(char* k=strtok(ev," ");k;k=strtok(NULL," ")){ char* v=strchr(k,'='); if(v){ *v=0; amd_env(k,v+1); } }
+      char mode[200]; snprintf(mode,sizeof mode,"test %d of %d: %s",t,N_AMD_TESTS,k_amd_tests[t-1].what);
+      amd_env("SWR_AMD_TEST_MODE",mode);   /* the report process says which */
+      LOG("AMD test build: %s%s%s\n",mode,k_amd_tests[t-1].env[0]? ": " : "",k_amd_tests[t-1].env); }
   }
 #endif
   if(g_renamed_from[0]) LOG("files: this program (%s) uses Metroid Dread's settings, saves and game code\n",g_renamed_from);

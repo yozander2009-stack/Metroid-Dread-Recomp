@@ -170,6 +170,10 @@ static void q_poll_fences(void){
   g_crumb_poll=0; }
 
 /* ---------- swap */
+/* for the crash report: is a present running and since when, and how long the last eight took. A present that ran for
+   hundreds of ms before a driver crash points at a graphics card that was busy or stuck, a short one does not */
+static volatile u64 g_swap_t0, g_swap_n; static volatile u32 g_swap_us[8];
+static void swap_now(void){ u64 t=plat_ns(); g_swap_t0=t; backend_gl_swap(); g_swap_us[g_swap_n&7]=(u32)((plat_ns()-t)/1000); g_swap_n++; g_swap_t0=0; }
 /* Bound the final precision wait to 0.5 ms; the longer portion sleeps. */
 static void present_wait_deadline(u64 deadline){
   u64 now=plat_ns();if(now>=deadline)return;
@@ -211,7 +215,7 @@ static void e_swap(void* p){
   {extern void gpu_gl_fps_overlay(void);gpu_gl_fps_overlay();}   /* [Graphics] show_fps */
   {extern void gpu_gl_skip_prompt(void);gpu_gl_skip_prompt();}   /* "Hold (-) to skip" during a skippable cutscene */
   {extern void ov_gl_frame(void);ov_gl_frame();}   /* in-game menu (dread_ui/ov.cpp) over the finished picture */
-  u64 begin=trace?plat_ns():0;backend_gl_swap();
+  u64 begin=trace?plat_ns():0;swap_now();
   u64 completed=__atomic_add_fetch(&g_swaps_done,1,__ATOMIC_SEQ_CST); q_done_signal();
   {pm_lock(&g_qm);pc_broadcast(&g_swap_cv);pm_unlock(&g_qm);}
   if(trace){extern int g_frames;u64 now=plat_ns();if(!first)first=now;
@@ -221,7 +225,7 @@ static void e_swap(void* p){
 }
 
 void glq_swap(void){
-  if(!g_active || t_glq_direct){ backend_gl_swap(); return; }
+  if(!g_active || t_glq_direct){ swap_now(); return; }
   g_swaps_sent++; glq_alloc(16,0,e_swap); glq_commit();
   /* max one frame ahead, more just adds input lag. At 120+ FPS allow two: one slow GPU frame (an upload burst)
      is then absorbed instead of missing the deadline, and a frame there is only 4-8 ms of extra latency */
@@ -262,7 +266,11 @@ static const char* crumb_name(void* x, char* b, int n){ if(x==(void*)e_swap) ret
   snprintf(b,(size_t)n,"custom entry %p",x); return b;
 #endif
 }
-void glq_crash_note(void){ if(!g_active) return; char b[64];
+void glq_crash_note(void){ char b[64];
+  if(g_swap_n || g_swap_t0){ char l[160]; int k=0; for(u64 i= g_swap_n>8? g_swap_n-8 : 0;i<g_swap_n;i++) k+=snprintf(l+k,sizeof l-(size_t)k," %.1f",g_swap_us[i&7]/1000.0);
+    u64 t0=g_swap_t0; char r[60]; if(t0) snprintf(r,sizeof r,"SwapBuffers running for %.1f ms",(plat_ns()-t0)/1e6); else snprintf(r,sizeof r,"not in SwapBuffers");
+    logf_(0,"  OpenGL present: %s, %llu presents before, the last ones took (ms):%s\n",r,(unsigned long long)g_swap_n,l); }
+  if(!g_active){ if(g_swap_n) logf_(0,"  OpenGL calls run on the GPU thread (no separate OpenGL thread)\n"); return; }
   if(g_crumb_poll) logf_(0,"  OpenGL thread: polling fences (glClientWaitSync)\n");
   else logf_(0,"  OpenGL thread: running %s\n", g_crumb_cur? crumb_name(g_crumb_cur,b,sizeof b) : "nothing (between calls)");
   char l[1200]; size_t k=0; u32 n=g_crumb_n; for(u32 i= n>16? n-16 : 0;i<n && k<sizeof l-80;i++) k+=(size_t)snprintf(l+k,sizeof l-k," %s",crumb_name(g_crumb[i&15],b,sizeof b));

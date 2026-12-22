@@ -1,7 +1,7 @@
 #!/bin/bash
-# The Linux AMD test build (issue #68): a small AppImage with only the runtime (front end, Native Vulkan) and a launcher
+# The Linux AMD test build (issue #12): a small AppImage with only the runtime (front end, Native Vulkan) and a launcher
 # (appimage_amdtest/AppRun) that runs it next to the game the Metroid Dread AppImage installed. The program's name puts
-# it in AMD test mode (main.c): straight into the game, Native Vulkan / OpenGL on alternate starts, a report at exit.
+# it in AMD test mode (main.c): straight into the game, one test per start (k_amd_tests), a report at exit.
 # Output: linux/dist/Metroid-Dread-AMD-test-x86_64.AppImage. appimagetool comes from linux/appimage/cache (as
 # make_appimage.sh fetches it).
 set -e -o pipefail
@@ -19,7 +19,7 @@ LIC="$A/usr/share/metroid-dread/licenses"
 cp "$W/LICENSE.txt" "$LIC/LICENSE-SwitchRecomp.txt"; cp "$W/NOTICE.txt" "$W/LICENSE-GPL-3.0.txt" "$LIC/"
 cp "$W/third_party/imgui-1.92.5/LICENSE.txt" "$LIC/LICENSE-ImGui.txt"; cp "$W/runtime/vp9/LICENSE-libvpx.txt" "$LIC/"
 cp "$W/linux/appimage_amdtest/AppRun" "$A/AppRun"; chmod +x "$A/AppRun"
-sed -e 's/^Name=.*/Name=Metroid Dread AMD test/' -e 's/^Comment=.*/Comment=Debugging build for AMD graphics (issue #68): runs the installed game and saves a report/' \
+sed -e 's/^Name=.*/Name=Metroid Dread AMD test/' -e 's/^Comment=.*/Comment=Debugging build for AMD graphics (issue #12): runs the installed game and saves a report/' \
     "$W/linux/appimage/metroid-dread.desktop" > "$A/metroid-dread.desktop"
 "$PY" -I - "$W/runtime/app.ico" "$A/metroid-dread.png" <<'EOF'
 import struct, sys

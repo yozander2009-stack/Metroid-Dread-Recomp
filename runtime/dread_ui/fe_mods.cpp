@@ -429,7 +429,7 @@ bool mod_bug_report(const ModInfo& m, const std::string& system_info, std::strin
             files.push_back({"mod/" + r, d}); if (r != "mod.json" && r != "settings.ini") logs++; }
     });
     const std::string n = P.exename;
-    for (const std::string f : {n + ".log", n + ".previous.log", std::string("setup.log"), n + ".ini", std::string("update.txt"), std::string("performance.txt"), std::string("threads.txt")}) {
+    for (const std::string f : {n + ".log", n + ".previous.log", n + ".crash.log", std::string("setup.log"), n + ".ini", std::string("update.txt"), std::string("performance.txt"), std::string("threads.txt")}) {
         std::string p = f == n + ".ini" ? P.ini : f == "update.txt" ? join(P.exedir, f) : join(P.logs, f);   // where paths.inc keeps them (make_report)
         if (file_exists(p)) files.push_back({"game/" + f, read_text(p)}); }
     make_dirs(reports_dir());
