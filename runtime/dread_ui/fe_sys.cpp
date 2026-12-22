@@ -260,6 +260,7 @@ bool setup_start(SetupJob& j) {
     make_dirs(P.game);   // a game folder set by --game-dir may not exist yet
     std::wstring cmd = q(py) + L" -I -u " + q(script) + L" --out " + q(P.game) + L" --name " + q(P.exename) + L" --base " + q(j.base);
     if (!j.update.empty()) cmd += L" --update " + q(j.update);
+    if (j.verify) cmd += L" --verify";
     SECURITY_ATTRIBUTES sa = {sizeof sa, nullptr, TRUE}; HANDLE rd, wr;
     if (!CreatePipe(&rd, &wr, &sa, 0)) return false; SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
     STARTUPINFOW si = {sizeof si}; si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = wr; si.hStdError = wr; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);

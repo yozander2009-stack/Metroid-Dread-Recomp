@@ -322,6 +322,7 @@ bool setup_start(SetupJob& j) {
     make_dirs(P.game);   // a game folder set by --game-dir may not exist yet
     std::vector<std::string> argv = {py, "-I", "-u", script, "--out", P.game, "--name", P.exename, "--base", j.base};
     if (!j.update.empty()) { argv.push_back("--update"); argv.push_back(j.update); }
+    if (j.verify) argv.push_back("--verify");
     return job_start(j, argv, "setup");
 }
 
