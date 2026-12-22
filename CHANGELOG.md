@@ -48,6 +48,12 @@ Requests from [#129]. Installs rebuild their game code once.
   Vulkan. Only the game's 3D picture is expanded: the HUD, menus, text, title screen and videos stay at paper white,
   and blacks stay black. Paper white follows Windows' "SDR content brightness" by default; HDR paper white and HDR
   peak brightness can be changed in the menu while playing. Without "Use HDR" in Windows the picture stays SDR.
+- **Ray-traced ambient occlusion** (Graphics, off by default, needs a restart): Native Vulkan on Windows, on cards with
+  ray tracing. Softer, wider shading in corners than the normal ambient occlusion.
+- **Health bars and damage numbers** (off by default, needs a restart): boss and enemy health, damage dealt and damage
+  taken, drawn by the game's own hidden display.
+- **Freeze when you leave** (off by default): the game can freeze when its window loses focus or when the controller
+  disconnects, and goes on when it is back.
 - **Speedrun timer and LiveSplit** (Gameplay > SPEEDRUN, off by default): a timer in the top-left corner with real
   time, time without loads, or both, on OpenGL and Native Vulkan. It starts with a new game (or, for practice, at each
   save load and Boss Rush fight) and ends at Raven Beak X. Automatic splits at bosses, items, areas or every room, sent
@@ -111,6 +117,14 @@ Requests from [#129]. Installs rebuild their game code once.
 - **TAA and ambient occlusion cheaper on the Steam Deck and other integrated GPUs**: ambient occlusion is worked out at
   half resolution with fewer samples, and TAA uses a lighter blend. On the Steam Deck at 1x with both on the game now
   runs about as fast as with both off. The picture stays close to before. TAA is a little cheaper on every GPU.
+- **Cutscene picture and sound drifting apart** ([#81]): with cutscenes at the frame-rate limit, every hitch put the
+  sound further ahead of the picture. The picture now follows the music at any frame rate.
+- **Black block during Flash Shift on OpenGL** ([#46]): seen on Intel graphics. Checked on Iris Xe; the GT 1030 from the
+  report was not available.
+- **Lines and dots on characters on older AMD cards** ([#143], [#127]): Native Vulkan on RX 400 / 500 and Vega drew edges
+  wrongly. Found and fixed from the reports' logs; no such card was available to confirm it.
+- **Clearer message when a mod or cheat makes the game crash** ([#147]): it says what happened and lists the mods and
+  cheats that were on.
 
 ## 0.7.0 (2026-12-13)
 
@@ -443,3 +457,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
 [#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
+[#46]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/46
+[#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81
+[#143]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/143
+[#147]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/147

@@ -28,8 +28,9 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Locked 60 in the Steam Deck's boss fights (OpenGL, 1.85x) |
 | ✅ | Video playback: colour conversion 5-6x cheaper on the CPU |
 | ⬜ | Shorter hitches when a video starts or on the first entry into a room |
-| ⬜ | No first-time pipeline stutter on Native Vulkan, even on a fresh install |
-| ⬜ | 60 FPS on 4-core CPUs and Iris Xe-class integrated graphics at 1x |
+| ⬜ | No first-time pipeline stutter on Native Vulkan, even on a fresh install: gone on NVIDIA in the tested scenes, one left on AMD's Windows driver |
+| ✅ | 60 FPS on 4-core CPUs at 1x |
+| ⬜ | Iris Xe-class integrated graphics at 1x: play holds 60, short stalls in Intel's OpenGL driver are left |
 
 ### Stability
 | | |
@@ -46,9 +47,11 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Linux build with GCC 14 and newer ([#133]) |
 | 🔧 | In-game menu crash on Linux systems without the menu's usual fonts, such as Bazzite and Fedora ([#138]) |
 | ⬜ | AMD OpenGL driver crash: Native Vulkan works around it ([#12], [#39], [#49], [#55], [#45], [#71]) |
-| ⬜ | Native Vulkan on some AMD cards ([#68], [#69]): first fixes released, more in testing |
-| ⬜ | Crash in the E.M.M.I. chase in Ghavoran ([#66]) |
-| ⬜ | Memory growth at the Corpius boss ([#65]) |
+| ⬜ | Native Vulkan on some AMD cards ([#68], [#69], [#149]): most fixes released, more in testing |
+| 🔧 | Lines and dots on characters on older AMD cards ([#143], [#127]); not confirmed on such a card yet |
+| ✅ | Crash in the E.M.M.I. chase in Ghavoran ([#66]) |
+| ✅ | Memory growth at the Corpius boss ([#65]) |
+| 🔧 | Crash at start with a damaged translation file ([#145]) |
 | ✅ | Instant death loop ([#80]), fixed with the slow-motion change in 0.7.0 |
 | ✅ | Updater that finishes by itself: automatic rebuild and restart, resumes cut-off updates and downloads, REPAIR ([#83], [#72]) |
 
@@ -60,9 +63,9 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Cutscenes and loading screens at the frame-rate limit |
 | ✅ | Map panning and hit pauses (parries) at any frame rate |
 | ✅ | Slow-motion sequences (E.M.M.I. counter and slide) at any frame rate ([#85]) |
-| ⬜ | Cutscene audio sync above 60 ([#81]) |
+| 🔧 | Cutscene picture and sound stay in sync above 60 ([#81]) |
 | ✅ | Quick-time event timing above 60 ([#21]) |
-| ⬜ | Slowdown in E.M.M.I. zones and boss rematches ([#58]) |
+| ✅ | Slowdown at boss rematches ([#58]): the game's own loading pauses, which the Fast loading option shortens |
 
 ### Graphics
 | | |
@@ -72,12 +75,19 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Resolution presets up to 8K, story videos kept at 16:9 on wide screens ([#88]) |
 | ✅ | NVIDIA DLAA |
 | ✅ | TAA and ambient occlusion without flicker or lines ([#5]) |
-| ⬜ | Flash Shift black block on Intel UHD / GT 1030 ([#46]); not reproduced on NVIDIA or the Steam Deck |
+| 🔧 | Flash Shift black block on OpenGL ([#46]); checked on Intel, not on a GT 1030 |
 | ✅ | Background computer screens flickering between two videos ([#74], [#96]) |
-| ⬜ | Door and background glitches ([#47], [#33]); E.M.M.I. walking through a closed door ([#96]) |
+| 🔧 | Line down the middle of the screen on OpenGL ([#33]) |
+| 🔧 | Hologram screens flickering in the E.M.M.I. zones ([#96]) |
+| 🔧 | Loading icon round at every picture shape |
+| ⬜ | Door glitches ([#47]); E.M.M.I. walking through a closed door ([#96]) |
+| ⬜ | Save room glow staying on screen at window shapes ([#150]) |
+| ⬜ | Optional: black out the area beyond the room on wide screens ([#151]) |
 | ✅ | 21:9 and 32:9 out of experimental, Hor+ ([#19]) |
+| 🔧 | HDR output with OpenGL too, with menus and HUD at normal brightness ([#8]) |
 | ⬜ | HDR out of experimental ([#8]) |
-| ⬜ | TAA and ambient occlusion cheap enough for the Steam Deck |
+| 🔧 | Ray-traced ambient occlusion (Native Vulkan on Windows, cards with ray tracing) |
+| 🔧 | TAA and ambient occlusion cheap enough for the Steam Deck at 1x |
 
 ### Controls
 | | |
@@ -94,7 +104,9 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Xbox / PlayStation icon packs with every game language ([#97]), icon packs added by hand ([#134]) |
 | ✅ | Hold-to-toggle and auto-repeat per button, the right stick's own dead zone and sensitivity |
 | ✅ | Controller button remapping, with prompts that follow it ([#129]) |
-| ⬜ | Switch 2 Pro Controller on Linux without re-plugging ([#64]) |
+| 🔧 | Switch 2 Pro Controller without re-plugging, on Windows and Linux ([#64]), with X and Y the right way round ([#139]) |
+| 🔧 | Gyro aim |
+| 🔧 | Confirm / Back swap in conversations ([#141]) |
 
 ### Platforms and setup
 | | |
@@ -105,7 +117,8 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | One window from the Play screen to the game; shader preparation shown in the game picture |
 | ✅ | Menus in every game language ([#123], [#128]) |
 | ✅ | Every setting as a command-line flag, own save / log folders ([#130]) |
-| ⬜ | Steam Deck Game Mode fully checked (controls, suspend, performance) |
+| 🔧 | Linux: install on another drive or folder ([#137], [#142]) |
+| ⬜ | Steam Deck Game Mode fully checked: starts and runs at full speed; controls and suspend are left |
 
 ### Player features
 | | |
@@ -128,6 +141,14 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | 🔧 | HUD off option |
 | 🔧 | One-hit kills cheat; free camera without zoom limits |
 | 🔧 | Menu button prompts follow swapped Confirm / Back |
+| 🔧 | One cutscene skip for everything, story pages and ADAM's conversations included |
+| 🔧 | Performance overlay and input display |
+| 🔧 | Freeze when the window loses focus or the controller disconnects |
+| 🔧 | Enemy and boss health bars, damage numbers |
+| 🔧 | Practice tools, New Game+, Metroid Suit at any time |
+| 🔧 | Speedrun timer and LiveSplit splits |
+| 🔧 | Discord status |
+| 🔧 | Randovania auto-tracker and multiworld |
 
 ## Android (0.9)
 
@@ -221,3 +242,12 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
 [#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
 [#138]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/138
+[#137]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/137
+[#139]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/139
+[#141]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/141
+[#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
+[#143]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/143
+[#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
+[#149]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/149
+[#150]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/150
+[#151]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/151
