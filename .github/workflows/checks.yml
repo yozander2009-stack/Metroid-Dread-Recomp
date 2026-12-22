@@ -1,0 +1,52 @@
+# Every push to main and every pull request: the Linux program still compiles (with the Native Vulkan renderer), and the
+# offline tests in work-profiler/ pass. No game files are needed or used, nothing is uploaded, and the token can only read.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04   # what the AppImage is built on: glibc 2.35 (docs/linux.md)
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5.0.0
+        with:
+          persist-credentials: false
+      - name: Compiler and libraries
+        run: bash linux/install_deps.sh
+      - name: Offline tests
+        run: |
+          failed=""
+          run() { echo "::group::$*"; "$@" || failed="$failed [$*]"; echo "::endgroup::"; }
+          for t in work-profiler/test_*.py; do
+            case "$(basename "$t")" in
+              test_audio_output.py|test_utf8_paths.py) continue ;;      # Windows only
+              test_map_pan.py|test_particle_pool.py) continue ;;        # need the generated game code
+              test_launcher_rows.py) continue ;;                        # needs the Windows ImGui library
+              test_randovania_loader.py) run python3 -B "$t" --cc gcc ;;
+              *) run python3 -B "$t" ;;
+            esac
+          done
+          gcc -O2 -Wall work-profiler/test_aspect_window.c -o "$RUNNER_TEMP/aspect" -lm
+          run "$RUNNER_TEMP/aspect"
+          [ -z "$failed" ] || { echo "FAILED:$failed"; exit 1; }
+      - name: Native Vulkan renderer
+        if: ${{ !cancelled() }}
+        run: python3 work-profiler/build_snxvk2.py
+      - name: Linux program
+        if: ${{ !cancelled() }}
+        run: |
+          test -f runtime/snxvk/libsnxvk_new_nodlss_linux.a
+          SWR_RELEASE=1 bash linux/setup_and_build_runtime.sh
+          grep -qa "FIRST-TIME SETUP" bin/runtime_linux_x11   # with the Play screen, not without it
+          bash linux/check_deps.sh bin/runtime_linux_x11
