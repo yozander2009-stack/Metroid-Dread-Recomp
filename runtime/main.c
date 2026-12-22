@@ -1426,6 +1426,15 @@ static void frametimer_trace(void){
   LOG("frametimer: obj %llx frames %u dt %.5f min_ms %lld fps %.2f dur %.5f clamp %u\n",(unsigned long long)t,*(volatile u32*)GP(t+44),dt,
       (long long)*(volatile i64*)GP(t+56),fps,dur,(unsigned)*(volatile u8*)GP(t+72)); }
 
+/* The game's mode by name, "" when there is none: the game manager ([[GOT 0x9CBF088]]) keeps the current mode object at
+   +1176 (F_8DF3270 changes it), whose +8 is the name's text. The game's own Lua GetCurrentGameModeID (F_907D010) reads
+   the same */
+static const char* game_mode(void){
+  u64 g=*(volatile u64*)GP(0x9CBF088ull); if(!guest_readable(g,8)) return "";
+  u64 o=*(volatile u64*)GP(g); if(!guest_readable(o+1176,8)) return "";
+  u64 m=*(volatile u64*)GP(o+1176); if(!guest_readable(m+8,8)) return "";
+  u64 n=*(volatile u64*)GP(m+8); return guest_readable(n,16)? (const char*)GP(n) : ""; }
+
 /* Diagnostic (menu-state search): SWR_TRACE_MENU=FRAME,FRAME,...:PREFIX writes the first 64 KB of the game object
    ([[GOT 0x9CBF088]]) to PREFIX-fN.bin at those frames, and logs the time scale (+1700) whenever it changes */
 static void menu_trace(void){
@@ -1435,6 +1444,7 @@ static void menu_trace(void){
   { static u32 prev=0xFFFFFFFFu; u32 v=*(volatile u32*)GP(o+1700); if(v!=prev){ float f; memcpy(&f,&v,4); prev=v; LOG("menu trace: frame %d time scale %.3f\n",g_frames,f); } }
   { static int prev=-1; int sc= *(volatile u64*)GP(o+0x220)!=0, pz=*(volatile u8*)GP(o+0x231c); int v=sc*2+pz;
     if(v!=prev){ prev=v; LOG("menu trace: frame %d scenario %d paused %d\n",g_frames,sc,pz); } }
+  { static char pm[24]; const char* m=game_mode(); if(strncmp(m,pm,sizeof pm-1)){ snprintf(pm,sizeof pm,"%s",m); LOG("menu trace: frame %d mode %s\n",g_frames,pm); } }
   const char* pre=strchr(s,':'); if(!pre) return;
   for(const char* p=s; p<pre;){ char* e; long f=strtol(p,&e,10); if(e==p) break;
     if(f==g_frames){ static int done_f=-1; if(done_f!=g_frames){ done_f=g_frames; char path[600]; snprintf(path,sizeof path,"%s-f%ld.bin",pre+1,f);
@@ -1446,7 +1456,9 @@ static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(vo
 /* menu_buttons=swap (#13): A and B exchanged while the game shows a menu, so confirm is on the bottom button and
    back on the right one there, while jump stays where it is. In a menu = no scenario loaded yet (title, file select:
    game object [[GOT 0x9CBF088]] +0x220 is 0) or the game is paused (+0x231C = 1: pause menu, map, options, dialogs,
-   Game Over), MEASURED over the regression route (menu2), or a dialogue box is open (swr_game_dialog). The swap
+   Game Over), MEASURED over the regression route (menu2), or a dialogue box is open (swr_game_dialog). After the
+   credits +0x220 still holds the finished scenario at the title (#141), so the game's own mode decides there: the main
+   menu, the credits and the clear screens after them are menus whatever +0x220 says. The swap
    only changes while neither A nor B is held, so a press never turns into the other button halfway. Called by the
    backends before the test replay. */
 int g_opt_menu_swap;
@@ -1458,9 +1470,10 @@ void swr_pad_menu_map(const int map[16], int out[16]){
   for(int i=0;i<16;i++) out[i]=map[i];
   for(int p=2;p<16;p++){ if(map[p]==0) out[p]=map[0]; else if(map[p]==1) out[p]=map[1]; }
   out[0]=0; out[1]=1; }
+static int game_mode_menu(void){ const char* m=game_mode(); return !strcmp(m,"MAINMENU") || !strcmp(m,"CREDITS") || !strcmp(m,"REWARDS"); }
 int swr_game_menu(void){   /* 1 = the game shows a menu (above); svc_hid.c's toggled and repeated buttons stop there too */
   u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
-  return !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0; }
+  return !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0 || game_mode_menu(); }
 /* #141: a dialogue box is open (ADAM, other conversations). The game is not paused then, so swr_game_menu says 0.
    The game object's +0x2260 is the dialogue's GUI reference (like +0x2258 for pop-ups), its +0x10 the
    GUI::CDialogComposition (vtable 0x9A9EF28), whose byte +0xB4 is 1 while it is shown. MEASURED: 1 from the first
@@ -1488,10 +1501,10 @@ int swr_scenario_seen(void){
   if(!seen){ u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
     if(o && o<(1ull<<40) && *(volatile u64*)GP(o+0x220)!=0) seen=1; }
   return seen; }
-/* a scenario is loaded right now (0 at the title and the file select): discord.c's "Main menu" */
+/* a scenario is loaded right now (0 at the title and the file select, after the credits too): discord.c's "Main menu" */
 int swr_in_scenario(void){
   u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
-  return o && o<(1ull<<40) && *(volatile u64*)GP(o+0x220)!=0; }
+  return o && o<(1ull<<40) && *(volatile u64*)GP(o+0x220)!=0 && strcmp(game_mode(),"MAINMENU"); }
 
 void services_init(void){
   extern void svc_core_init(void), svc_hid_init(void), svc_fs_init(void), svc_vi_init(void), svc_pl_init(void), svc_launcher_init(void);

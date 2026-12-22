@@ -122,6 +122,8 @@ Requests from [#129]. Installs rebuild their game code once.
   isn't, the Controls page says so and the log names the udev rule that allows it.
 - **Confirm / back swap in conversations** ([#141]): with Controls > Confirm / back in menus set to Swapped, the
   bottom button now also turns the page in ADAM's and other conversations, as it does in menus.
+- **Confirm / back swap after the credits** ([#141]): with the same setting, the title and Samus Files kept the normal
+  buttons after finishing the game until a restart. They stay swapped now, and so do the credits and the clear screen.
 - **Switch 2 Pro Controller X / Y swapped on Linux** ([#139]): with the controller on the Linux kernel's own Switch 2
   driver (Linux 7.4 and later) the face buttons followed their printed letters, so X and Y did each other's job. They
   now work by position, as on any other controller.
