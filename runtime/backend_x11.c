@@ -154,7 +154,7 @@ static void stick_dz(i32* x, i32* y, int right){
 /* unplugged pads out (the others keep their order), new ones in: looked for once a second */
 static void pads_scan(void){
   for(int i=0;i<g_ngc;) if(!sdl3_connected(g_gc[i])){ SdlPad* g=g_gc[i];
-      if(g_live==g) g_live=NULL; gyro_pad_closed(g); g_ngc--;
+      if(g_live==g) g_live=NULL; gyro_pad_closed(g); g_ngc--; g_pad_scan=0;   /* its replacement (Steam's pad after a suspend) opens in this poll */
       memmove(g_gc+i,g_gc+i+1,sizeof g_gc[0]*(size_t)(g_ngc-i)); memmove(g_gc_model+i,g_gc_model+i+1,sizeof g_gc_model[0]*(size_t)(g_ngc-i));
       sdl3_close(g); LOG("controllers: disconnected\n"); }
     else i++;

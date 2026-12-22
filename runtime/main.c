@@ -351,7 +351,8 @@ int swr_autofreeze_poll(int focused, int pad, int pressed, int held){
     if(n && !a){ g_freeze_req=1; LOG("freeze: on (%s)\n",why); }
     else if(!n){ if(g_freeze_req){ g_freeze_req=0; LOG("freeze: off (%s)\n",(a&1)? "the window is in front again" : "a controller is back or a key / button was pressed"); } }
     else if(why) LOG("freeze: also %s\n",why); }
-  if(latch && !held && !pressed) latch=0;
+  static u64 quiet; if(held || pressed) quiet=plat_ns();
+  if(latch && !held && !pressed && plat_ns()-quiet>30000000ull) latch=0;   /* a quick click is held for 25 ms (tap_hold): it stays out of the game too */
   return latch; }
 void swr_clock_freeze(int on){ g_freeze_on=on!=0; ff_set(); }
 volatile int g_ff_presses;   /* Tab presses (backend) */

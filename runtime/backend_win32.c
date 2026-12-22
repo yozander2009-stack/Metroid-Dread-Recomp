@@ -99,9 +99,9 @@ static void xinput_load(void){
 /* pad i's state, 1 when it is connected. Asking for a slot with no pad makes Windows look for one, which is slow (up to
    milliseconds, on the input thread): an empty slot is asked again only every 1.5 s, the four at different times */
 static int xin_state(DWORD i, XST* s){
-  static u64 next[4]; u64 now=plat_ns(); if(now<next[i]) return 0;
-  if((xget_ex? xget_ex : xget)(i,s)){ next[i]=now+1500000000ull+i*100000000ull; return 0; }
-  return 1; }
+  static u64 next[4], ok[4]; u64 now=plat_ns(); if(now<next[i]) return 0;
+  if((xget_ex? xget_ex : xget)(i,s)){ if(!ok[i] || now-ok[i]>1000000000ull) next[i]=now+1500000000ull+i*100000000ull; return 0; }   /* a pad that was there a moment ago: one missed read */
+  ok[i]=now; return 1; }
 void xinput_rumble_off(void){ if(xset){ XVIB v={0,0}; for(DWORD i=0;i<4;i++) xset(i,&v); } }   /* a motor left on would keep going after exit */
 
 /* ---------------------------------------------------------------- SDL3 game controllers (sdl3.c, loaded at run time)
