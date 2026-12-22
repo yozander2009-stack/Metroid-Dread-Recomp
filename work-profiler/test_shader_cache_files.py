@@ -91,15 +91,19 @@ int main(void){
   char tp[80], pp[80]; snprintf(tp,sizeof tp,"shader_cache/%s",T); snprintf(pp,sizeof pp,"shader_cache/%s",P);
   assert(!strcmp(translated_path(),tp) && !strcmp(pack_path(),pp));
   /* 1: the first start after an update: the old version's files go, other files stay */
-  const char* oldf[]={"translated_v5175.bin","translated_v5174.bin","shader_pack_v3.bin","shader_pack_v4.bin","prebuilt_aaaaaaaa.txt","prebuilt_aaaaaaaa_5175.txt","bbbbbbbb_s0123456789abcdef.bin","bbbbbbbb_0123456789abcdef.bin","prebuilt_bbbbbbbb_ffff.txt"};
+  const char* oldf[]={"translated_v5175.bin","translated_v5174.bin","shader_pack_v3.bin","shader_pack_v4.bin","prebuilt_aaaaaaaa.txt","prebuilt_aaaaaaaa_5175.txt"};
+  /* another driver or the PC's other card: nobody knows yet, so they stay until this card gets another driver (5) */
+  const char* other[]={"bbbbbbbb_s0123456789abcdef.bin","bbbbbbbb_0123456789abcdef.bin","prebuilt_bbbbbbbb_ffff.txt"};
   const char* keepf[]={"aaaaaaaa_s0123456789abcdef.bin","aaaaaaaa_0123456789abcdef.bin","translated_vffff.bin","translated_v5175.bin.bak","my translated_v5175.bin","notes.txt","bbbbbbbb_s0123456789abcdeg.bin","shader_pack_v44.bin","bbbbbbbb_s0123456789abcdef.bin2"};
   u32 old[5]={0x544c4753,0x5175,sizeof(ShaderInfo),4,0};
   for(size_t i=0;i<sizeof oldf/sizeof *oldf;i++) put(oldf[i],old,sizeof old,"wb");
   for(size_t i=0;i<sizeof keepf/sizeof *keepf;i++) put(keepf[i],old,sizeof old,"wb");
+  for(size_t i=0;i<3;i++) put(other[i],old,sizeof old,"wb");
   mkdir("shader_cache/shader_pack_v2.bin",0755);
   warm_load();
   for(size_t i=0;i<sizeof oldf/sizeof *oldf;i++) if(there(oldf[i])){ printf("left behind: %s\n",oldf[i]); return 1; }
   for(size_t i=0;i<sizeof keepf/sizeof *keepf;i++) if(!there(keepf[i])){ printf("wrongly removed: %s\n",keepf[i]); return 1; }
+  for(size_t i=0;i<3;i++) assert(there(other[i]));
   assert(there("shader_pack_v2.bin") && there("gl_driver.txt") && translated_count==0);
   /* 2: a good file, written and drained as at exit */
   for(int i=0;i<40;i++) add(i);
@@ -116,6 +120,7 @@ int main(void){
   /* 5: Mesa update (same GPU, another tag): the old driver's binaries go. Then the PC's other GPU: both stay */
   strcpy(g_pc_tag,"cccccccc"); gpu="AMD Radeon RX 6700 XT (radeonsi, navi22, Mesa 26.2)"; put("cccccccc_s0123456789abcdef.bin",old,8,"wb"); put("prebuilt_aaaaaaaa_5177.txt",old,8,"wb");
   restart(); warm_load(); assert(!there("aaaaaaaa_s0123456789abcdef.bin") && !there("aaaaaaaa_0123456789abcdef.bin") && !there("prebuilt_aaaaaaaa_5177.txt") && there("cccccccc_s0123456789abcdef.bin"));
+  for(size_t i=0;i<3;i++) assert(!there(other[i]));
   strcpy(g_pc_tag,"dddddddd"); gpu="Intel(R) Iris(R) Xe Graphics"; restart(); warm_load(); put("dddddddd_s0123456789abcdef.bin",old,8,"wb"); assert(there("cccccccc_s0123456789abcdef.bin"));
   strcpy(g_pc_tag,"cccccccc"); gpu="AMD Radeon RX 6700 XT (radeonsi, navi22, Mesa 26.2)"; restart(); warm_load(); assert(there("cccccccc_s0123456789abcdef.bin") && there("dddddddd_s0123456789abcdef.bin"));
   puts("shader cache files: PASS"); return 0; }

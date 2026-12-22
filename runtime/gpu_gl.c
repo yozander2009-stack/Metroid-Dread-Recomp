@@ -1107,18 +1107,19 @@ static const char* cache_tag_of(const char* n){   /* <tag>_<key>.bin, <tag>_s<ke
   if(l==26 && !strncmp(n,"prebuilt_",9) && hex_run(n+9,8) && n[17]=='_' && hex_run(n+18,4) && !strcmp(n+22,".txt")) return n+9;
   return NULL; }
 /* gl_driver.txt = a line "<tag> <GPU>" per driver whose binaries are kept. A new tag drops the last driver of the same
-   GPU and binaries no line knows; another GPU of this PC (a laptop's two) keeps its own. The GPU's name ends at " (":
+   GPU and binaries no line knows; another GPU of this PC (a laptop's two) keeps its own. Without the file (first start of
+   this version) nothing is known about other drivers: their binaries stay. The GPU's name ends at " (":
    Mesa writes its versions behind that */
 static void cache_tidy(void){
   if(g_pcache<=0) return;
-  char dir[400], lp[420], ren[200], keep[16][9], line[260], out[4600]; int nk=1, listed=0, on=0; u32 gone=0; u64 mb=0;
+  char dir[400], lp[420], ren[200], keep[16][9], line[260], out[4600]; int nk=1, listed=0, known=0, on=0; u32 gone=0; u64 mb=0;
   snprintf(dir,sizeof dir,"%sshader_cache",path_cwd(SP_CACHE)); snprintf(lp,sizeof lp,"%s/gl_driver.txt",dir);
   const char* rn=(const char*)glGetString(GL_RENDERER); snprintf(ren,sizeof ren,"%s",rn? rn : "?");
   { char* q=strstr(ren," ("); if(q) *q=0; for(q=ren;*q;q++) if(*q=='\n' || *q=='\r') *q=' '; }
   snprintf(keep[0],9,"%.8s",g_pc_tag);
   on=snprintf(out,sizeof out,"%s %s\n",g_pc_tag,ren);
   FILE* f=fopen(lp,"rb");
-  if(f){ while(fgets(line,sizeof line,f)){ line[strcspn(line,"\r\n")]=0; if(!hex_run(line,8) || line[8]!=' ') continue;
+  if(f){ known=1; while(fgets(line,sizeof line,f)){ line[strcspn(line,"\r\n")]=0; if(!hex_run(line,8) || line[8]!=' ') continue;
       if(!strncmp(line,g_pc_tag,8)){ listed=1; continue; }
       if(!strcmp(line+9,ren) || nk>=16) continue;   /* this GPU with its driver from before the update */
       memcpy(keep[nk],line,8); keep[nk++][8]=0; on+=snprintf(out+on,sizeof out-on,"%s\n",line); }
@@ -1126,7 +1127,7 @@ static void cache_tidy(void){
   PDir d; if(plat_dir_open(&d,dir)) return;
   while(plat_dir_next(&d)){ if(d.is_dir) continue;
     int del=cache_old_version(d.name);
-    if(!del && !listed){ const char* t=cache_tag_of(d.name); if(t){ del=1; for(int i=0;i<nk;i++) if(!strncmp(t,keep[i],8)) del=0; } }
+    if(!del && !listed && known){ const char* t=cache_tag_of(d.name); if(t){ del=1; for(int i=0;i<nk;i++) if(!strncmp(t,keep[i],8)) del=0; } }
     if(!del) continue;
     char p[960]; snprintf(p,sizeof p,"%s/%s",dir,d.name); if(!remove(p)){ gone++; mb+=d.size; } }
   plat_dir_close(&d);
