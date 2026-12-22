@@ -12,7 +12,7 @@ Usage: dread_setup.py --out DIR --name "Metroid Dread" --base DIR [--update DIR]
 On Linux (linux/setup_game.sh) the same steps give Metroid Dread_code.so, compiled with the system's gcc and with
 linux/lx_compat.h force-included, so the patched (Windows) sources compile unchanged.
 """
-import argparse, hashlib, json, os, shutil, struct, subprocess, sys, threading, time
+import argparse, hashlib, json, os, shutil, stat, struct, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -213,16 +213,42 @@ def toc_problem(dst, rows):
     return None
 
 
-def same_volume(a, b):
-    if WIN:
-        return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
+CODE_SPACE = 2**30   # generated C 401 MB, objects 200-240 MB, the game code twice while linking 345 MB (MEASURED)
 
-    def dev(p):   # no drive letters: the device of the nearest folder that exists (the destination may not yet)
-        p = os.path.abspath(p)
-        while not os.path.exists(p):
-            p = os.path.dirname(p)
-        return os.stat(p).st_dev
-    return dev(a) == dev(b)
+
+def check_space(folder, need):
+    free = shutil.disk_usage(folder).free
+    if free < need:
+        raise Fail('Not enough free space on the drive of %s: %.1f GB free, about %.1f GB needed.' % (folder, free / 2**30, need / 2**30))
+
+
+def can_link(src, dst):
+    """whether src's drive gives hard links in the folder dst, tried with a real one: the same drive letter is not
+    enough (exFAT and FAT32 have none, a folder can be another drive)"""
+    t = os.path.join(dst, '.link_test')
+    try:
+        if os.path.lexists(t):
+            os.remove(t)
+        os.link(src, t)
+    except OSError:
+        return False
+    try:
+        os.remove(t)
+    except OSError:   # Windows: a read-only file; the attribute is the player's file's too, so it is put back
+        mode = os.stat(src).st_mode
+        os.chmod(t, stat.S_IWRITE | stat.S_IREAD)
+        os.remove(t)
+        os.chmod(src, mode)
+    return True
+
+
+def own_copy(path, size):
+    """a file of an earlier, stopped setup that a new copy only replaces (a link's space isn't freed)"""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    return st.st_size == size and st.st_nlink == 1
 
 
 def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
@@ -256,13 +282,13 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
         P(pct1, 'Game data', 'checked')
         return
     # choose a source for every file: the update's when it has it, else the base game's
-    src = {}; missing = []; from_update = 0
+    src = {}; missing = []; from_update = set()
     for p, s, h in rows:
         rel = p.replace('/', os.sep)
         u = os.path.join(upd_romfs, rel) if upd_romfs else None
         b = os.path.join(base_romfs, rel) if base_romfs else None
         if u and os.path.isfile(u):
-            src[p] = u; from_update += 1
+            src[p] = u; from_update.add(p)
         elif b and os.path.isfile(b):
             src[p] = b
         else:
@@ -277,15 +303,21 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
         raise Fail('The RomFS is incomplete: %d of %d files of version %s are missing (for example %s).%s'
                    % (len(missing), len(rows), VERSION, ', '.join(missing[:3]), hint))
     if upd_romfs:
-        log('RomFS: %d files from the update, %d from the base game' % (from_update, len(rows) - from_update))
+        log('RomFS: %d files from the update, %d from the base game' % (len(from_update), len(rows) - len(from_update)))
     total = sum(s for p, s, h in rows) or 1
     os.makedirs(dst, exist_ok=True)
-    link = same_volume(next(iter(src.values())), dst)
-    log('RomFS: %s %d files (%.2f GB) into %s, checking each against the %s file list'
-        % ('hard-linking' if link else 'copying', len(rows), total / 2**30, dst, VERSION))
+    # linked or copied, for the update's files and the base game's: they can be on different drives
+    links = {up: can_link(src[one], dst) for up, one in {(p in from_update): p for p in src}.items()}
+    ncopy = sum(not links[p in from_update] for p in src)
+    copies = [s for p, s, h in rows if not links[p in from_update] and not own_copy(os.path.join(dst, p.replace('/', os.sep)), s)]
+    log('RomFS: hard-linking %d and copying %d files (%.2f GB, %.2f GB of it new copies) into %s, checking each against the %s file list'
+        % (len(rows) - ncopy, ncopy, total / 2**30, sum(copies) / 2**30, dst, VERSION))
+    if copies:
+        check_space(dst, sum(copies) + CODE_SPACE)
     done = 0; bad = []; t0 = time.time(); last = 0
     for p, s, h in rows:
         s_path = src[p]; d_path = os.path.join(dst, p.replace('/', os.sep))
+        link = links[p in from_update]
         if os.path.getsize(s_path) != s:
             bad.append(p); continue
         sh = hashlib.sha1()
@@ -394,10 +426,7 @@ def main():
         if not base_romfs and not upd_romfs:
             raise Fail('No RomFS found. The game folder should contain a "romfs" folder (with system, packs, textures...).')
         log('RomFS: base %s, update %s' % (base_romfs or '-', upd_romfs or '-'))
-        free = shutil.disk_usage(out).free
-        need = 3 * 2**30 if same_volume(base_romfs or upd_romfs, out) else 9 * 2**30
-        if free < need:
-            raise Fail('Not enough free space on the drive of %s: %.1f GB free, about %.0f GB needed.' % (out, free / 2**30, need / 2**30))
+        check_space(out, CODE_SPACE)   # assemble_romfs asks for more when RomFS files have to be copied
         P(2, 'Checking game files', 'Metroid Dread %s' % VERSION)
 
         assemble_romfs(base_romfs, upd_romfs, os.path.join(data, 'romfs'), 2, 22)
