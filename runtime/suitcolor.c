@@ -250,11 +250,14 @@ void suit_apply(void){
     char dir[1300]; path_in(dir,sizeof dir,SP_CACHE,g_exedir,"suit_colours"); plat_mkdir(dir);
     const char* const col[3]={g_opt_suit[0],g_opt_suit[1],g_opt_suit[2]};
     int helmet= s<3 && suit_helmet_follows(g_opt_suit_helmet,col)==s;
-    for(int i=0;i<7;i++){
-      const char* file= i<6? SUITS[s].files[i] : helmet? SUIT_HELMET : NULL;
-      if(!file) continue;
-      int r=suit_one(s,&w,g_opt_suit[s],dir,file,&mods);
+    for(int i=0;i<6;i++){
+      if(!SUITS[s].files[i]) continue;
+      int r=suit_one(s,&w,g_opt_suit[s],dir,SUITS[s].files[i],&mods);
       if(r>0) made++; else if(!r) failed++; }
-    if(helmet) LOG("suit colours: the cutscene helmet follows the %s\n",SUITS[s].label);
+    /* the shared cutscene helmet: not when this suit's own textures all come from a mod (a skin of another colour) */
+    if(helmet && !made && mods){ helmet=0;
+      LOG("suit colours: the cutscene helmet keeps its colours: the %s comes from a mod\n",SUITS[s].label); }
+    if(helmet){ int r=suit_one(s,&w,g_opt_suit[s],dir,SUIT_HELMET,&mods); if(r>0) made++; else if(!r) failed++;
+      LOG("suit colours: the cutscene helmet follows the %s\n",SUITS[s].label); }
     LOG("suit colours: %s %s: %d textures recoloured, %d from mods kept, %d left as they are (%.0f ms)\n",SUITS[s].label,
         g_opt_suit[s],made,mods,failed,(plat_ns()-t0)/1e6); } }
