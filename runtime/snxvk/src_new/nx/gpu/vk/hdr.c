@@ -23,7 +23,7 @@ int g_vk_hdr_ext;   /* VK_EXT_swapchain_colorspace enabled on the instance (devi
 int g_vk_sc_hdr;    /* the swapchain: 0 SDR, 1 scRGB FP16, 2 HDR10 PQ (device.c) */
 extern int g_opt_hdr, g_opt_hdr_paper, g_opt_hdr_peak, g_opt_aa, g_opt_sharp;   /* the runtime's .ini (g_opt_aa: FXAA, gpu_gl.c) */
 extern int backend_hdr_display(int* on, int* peak, int* sdr); /* snxvk_glue.c: Windows HDR on, peak and SDR white (nits) */
-extern int ov_is_open(void);                                   /* the runtime's in-game menu (drawn into the SDR image) */
+extern int ov_is_open(void);                                   /* the runtime's in-game menu (ui.c vk_ov_draw) */
 static int g_disp_peak, g_disp_sdr;                            /* the display's, from the last swapchain creation */
 static int g_hdr_peak = 400, g_hdr_paper = 200;                /* nits in use (hdr_nits: the settings are live) */
 static void hdr_nits(void) {
@@ -31,6 +31,8 @@ static void hdr_nits(void) {
     g_hdr_paper = g_opt_hdr_paper > 0 ? g_opt_hdr_paper : g_disp_sdr > 0 ? g_disp_sdr : 200;
     if (g_hdr_paper > g_hdr_peak) g_hdr_paper = g_hdr_peak; /* white can't be brighter than the display goes */
 }
+
+float vk_hdr_paper(void) { return (float)g_hdr_paper; } /* ui.c: the menu's white on an HDR swapchain */
 
 /* Windows only: Linux has no tested HDR path (its Play screen and menu don't offer it); hdr=1 there is ignored */
 #ifdef _WIN32
@@ -744,7 +746,6 @@ void vk_hdr_frame(Surf* src, u32 sx, u32 sy, u32 sw, u32 sh, i32 dx, i32 dy, u32
 
 /* the SDR image the frame is letterboxed into while the swapchain is HDR: the swapchain's size, sRGB when the frame
    is (a blit between sRGB formats keeps the bytes, as the SDR path's blit to an sRGB swapchain does). NULL = can't */
-VkImageView vk_hdr_mid_view(void) { return g_mid_view; } /* SWR: the menu pass draws into it (ui.c vk_ov_draw) */
 VkImage vk_hdr_mid(int srgb) {
     VkFormat f = srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
     u32 w = g_vk.sc_extent.width, h = g_vk.sc_extent.height;
@@ -902,7 +903,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
         float apl;                  /* SWR HDR: 1 = the measure ran this frame (fades expansion out on bright pictures) */
     } pc = {(float)g_hdr_paper, (float)g_hdr_peak, (float)g_vk_sc_hdr, g_opt_aa && !vk_fsr_shown() ? 1.0f : 0.0f, g_vk.sc_srgb ? 1.0f : 0.0f,
             hdr_knee()};
-    /* our menu is in the SDR image: nothing expanded while it is open; nothing either in a frame without a 3D picture */
+    /* nothing expanded behind our open menu; nothing either in a frame without a 3D picture */
     pc.amount = !ov_is_open() && (g_cmp || g_scene_all || ui_mode() == 3) ? 1.0f : 0.0f;
     if (g_vk_sc_hdr && g_cmp && g_fin) {
         Surf* f = vk_rt_find(g_shown);
@@ -1005,12 +1006,13 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
                 } else if (r[i][4]) { /* SWR: speedrun timer colours (main.c overlay_rgb), encoded like the yellow above */
                     float c[3], l[3];
                     overlay_rgb(r[i][4], c);
-                    for (int q = 0; q < 3; q++) l[q] = c[q] <= 0.04045f ? c[q] / 12.92f : powf((c[q] + 0.055f) / 1.055f, 2.4f);
-                    if (g_vk_sc_hdr == 1) { for (int q = 0; q < 3; q++) c[q] = l[q] * 2.5f; }
-                    else if (g_vk_sc_hdr == 2) { /* BT.709 -> BT.2020 at 200 nits, PQ */
+                    for (int q = 0; q < 3; q++) /* HDR: gamma 2.2 at paper white, as the HUD and the menus */
+                        l[q] = g_vk_sc_hdr ? powf(c[q], 2.2f) : c[q] <= 0.04045f ? c[q] / 12.92f : powf((c[q] + 0.055f) / 1.055f, 2.4f);
+                    if (g_vk_sc_hdr == 1) { for (int q = 0; q < 3; q++) c[q] = l[q] * (float)g_hdr_paper / 80.0f; }
+                    else if (g_vk_sc_hdr == 2) { /* BT.709 -> BT.2020, PQ */
                         float b[3] = {0.6274f * l[0] + 0.3293f * l[1] + 0.0433f * l[2], 0.0691f * l[0] + 0.9195f * l[1] + 0.0114f * l[2],
                                       0.0164f * l[0] + 0.0880f * l[1] + 0.8956f * l[2]};
-                        for (int q = 0; q < 3; q++) { float y = powf(b[q] * 200.0f / 10000.0f, 0.1593017578125f);
+                        for (int q = 0; q < 3; q++) { float y = powf(b[q] * (float)g_hdr_paper / 10000.0f, 0.1593017578125f);
                             c[q] = powf((0.8359375f + 18.8515625f * y) / (1.0f + 18.6875f * y), 78.84375f); }
                     } else if (g_vk.sc_srgb) { for (int q = 0; q < 3; q++) c[q] = l[q]; }
                     ca.clearValue.color.float32[0] = c[0]; ca.clearValue.color.float32[1] = c[1]; ca.clearValue.color.float32[2] = c[2];
@@ -1027,38 +1029,41 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     }
     rec_CmdEndRendering(cb);
     vk_render_forget_state(); /* its pipeline and state, not a draw's: the next draw sets all again */
-    if (dump_now()) { /* SWR_TEST_HDR_DUMP: the image as the display gets it */
-        u32 w = g_vk.sc_extent.width, h = g_vk.sc_extent.height, bpp = g_vk.sc_format == VK_FORMAT_R16G16B16A16_SFLOAT ? 8 : 4;
-        if (g_dump_buf && (g_dump_w != w || g_dump_h != h || g_dump_bpp != bpp)) {
-            vk_defer_buffer(g_dump_buf, g_dump_mem);
-            g_dump_buf = VK_NULL_HANDLE;
-        }
-        if (!g_dump_buf) {
-            VkBufferCreateInfo bci = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = (u64)w * h * bpp,
-                                      .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT, .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
-            VmaAllocationCreateInfo aci = {.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
-                                           .usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST};
-            VmaAllocationInfo info;
-            if (VK_OK(vmaCreateBuffer(g_vk.vma, &bci, &aci, &g_dump_buf, &g_dump_mem, &info))) g_dump_ptr = info.pMappedData;
-            else g_dump_buf = VK_NULL_HANDLE;
-        }
-        if (g_dump_buf) {
-            vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                       VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT,
-                       VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-            VkBufferImageCopy cp = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {w, h, 1}};
-            rec_CmdCopyImageToBuffer(cb, sc, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_dump_buf, 1, &cp);
-            vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
-                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0,
-                       VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-            g_dump_pending = g_vk_present ? g_vk_present : 1;
-            g_dump_w = w; g_dump_h = h; g_dump_bpp = bpp; g_dump_mode = (u32)g_vk_sc_hdr; g_dump_paper = (u32)g_hdr_paper;
-            return;
-        }
-    }
     vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+}
+
+/* SWR_TEST_HDR_DUMP: the image as the display gets it, our menu included (renderer.c show, after vk_ov_draw) */
+void vk_hdr_dump(VkCommandBuffer cb, VkImage sc);
+void vk_hdr_dump(VkCommandBuffer cb, VkImage sc) {
+    if (!dump_now()) return;
+    u32 w = g_vk.sc_extent.width, h = g_vk.sc_extent.height, bpp = g_vk.sc_format == VK_FORMAT_R16G16B16A16_SFLOAT ? 8 : 4;
+    if (g_dump_buf && (g_dump_w != w || g_dump_h != h || g_dump_bpp != bpp)) {
+        vk_defer_buffer(g_dump_buf, g_dump_mem);
+        g_dump_buf = VK_NULL_HANDLE;
+    }
+    if (!g_dump_buf) {
+        VkBufferCreateInfo bci = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = (u64)w * h * bpp,
+                                  .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT, .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
+        VmaAllocationCreateInfo aci = {.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
+                                       .usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST};
+        VmaAllocationInfo info;
+        if (VK_OK(vmaCreateBuffer(g_vk.vma, &bci, &aci, &g_dump_buf, &g_dump_mem, &info))) g_dump_ptr = info.pMappedData;
+        else g_dump_buf = VK_NULL_HANDLE;
+    }
+    if (g_dump_buf) {
+        vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                   VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_COPY_BIT,
+                   VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        VkBufferImageCopy cp = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {w, h, 1}};
+        rec_CmdCopyImageToBuffer(cb, sc, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_dump_buf, 1, &cp);
+        vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0,
+                   VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+        g_dump_pending = g_vk_present ? g_vk_present : 1;
+        g_dump_w = w; g_dump_h = h; g_dump_bpp = bpp; g_dump_mode = (u32)g_vk_sc_hdr; g_dump_paper = (u32)g_hdr_paper;
+    }
 }
 
 /* ------------------------------------------------------------ SWR: the frame shrunk to its on-screen size

@@ -7,6 +7,7 @@
 #include <string.h>
 #include "nx/gpu/vk/vk.h"
 #include "nx/gpu/vk/ui_spv.h"
+#include "nx/gpu/vk/ov_spv.h" /* SWR: the menu on an HDR swapchain (shaders/ov.frag) */
 #include "nx/runtime/platform/log.h"
 #include "nx/runtime/platform/hud.h"
 #include "nx/runtime/platform/overlay.h"
@@ -92,8 +93,8 @@ static const VkPipelineVertexInputStateCreateInfo g_ui_vi = {.sType = VK_STRUCTU
                                                              .vertexAttributeDescriptionCount = 3,
                                                              .pVertexAttributeDescriptions = g_ui_va};
 
-/* SWR: the pipeline for one target format (the menu pass below may draw into an image of another format) */
-static VkPipeline pipe_create(VkFormat format) {
+/* SWR: the pipeline for one target format; hdr: the menu pass on an HDR swapchain (its own fragment shader) */
+static VkPipeline pipe_create(VkFormat format, int hdr) {
     VkShaderModule vs, fs;
     VkPipeline pipe = VK_NULL_HANDLE;
     VkPipelineShaderStageCreateInfo st[2] = {{.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -143,7 +144,7 @@ static VkPipeline pipe_create(VkFormat format) {
                                         .pDynamicState = &ds,
                                         .layout = g_layout};
     vs = vk_module_spv(snx_ui_vs_spv, sizeof snx_ui_vs_spv / 4);
-    fs = vk_module_spv(snx_ui_fs_spv, sizeof snx_ui_fs_spv / 4);
+    fs = hdr ? vk_module_spv(g_ov_frag, sizeof g_ov_frag / 4) : vk_module_spv(snx_ui_fs_spv, sizeof snx_ui_fs_spv / 4);
     st[0].module = vs;
     st[1].module = fs;
     if (!(vs && fs && VK_OK(vkCreateGraphicsPipelines(g_vk.dev, vk_pipeline_cache(), 1, &gci, NULL, &pipe))))
@@ -155,7 +156,7 @@ static VkPipeline pipe_create(VkFormat format) {
 static int pipeline_make(VkFormat format) {
     if (g_pipe && g_pipe_format == format) return 1;
     if (g_pipe) vkDestroyPipeline(g_vk.dev, g_pipe, NULL); /* vk_finish ran when the swapchain changed format */
-    g_pipe = pipe_create(format);
+    g_pipe = pipe_create(format, 0);
     g_pipe_format = format;
     return g_pipe != VK_NULL_HANDLE;
 }
@@ -430,9 +431,9 @@ void vk_ui_draw(VkCommandBuffer cb, VkImage sc, const int safe[4]) {
 
 /* ------------------------------------------------------------ SWR: the runtime's in-game menu (dread_ui ov.cpp)
    ImGui's triangles through the same shaders as the pass above: its vertices have this pass's layout (x, y, u, v, RGBA
-   bytes), its textures come premultiplied. Drawn last, onto the image the window shows, so FXAA and sharpening don't touch
-   the text (on an HDR swapchain into the SDR image before the HDR step, which encodes it). Nothing is recorded while the
-   menu is closed */
+   bytes), its textures come premultiplied. Drawn last, onto the image the window shows, so FXAA, sharpening and the HDR
+   step don't touch the text (on an HDR swapchain at paper white, shaders/ov.frag). Nothing is recorded while the menu is
+   closed and nothing else (photo mode's bar, a notice, a plugin's HUD) shows */
 typedef struct {
     float x0, y0, x1, y1;
     u32 count, first_index;
@@ -469,17 +470,17 @@ static VkDescriptorPool g_ov_pool;
 static VkPipeline g_ov_pipe[2];
 static VkFormat g_ov_pipe_fmt[2];
 
-static VkPipeline ov_pipe(VkFormat f) {
+static VkPipeline ov_pipe(VkFormat f, int hdr) {
     int i;
     for (i = 0; i < 2; ++i)
         if (g_ov_pipe[i] && g_ov_pipe_fmt[i] == f) return g_ov_pipe[i];
     for (i = 0; i < 2; ++i)
         if (!g_ov_pipe[i]) {
-            g_ov_pipe[i] = pipe_create(f);
+            g_ov_pipe[i] = pipe_create(f, hdr);
             g_ov_pipe_fmt[i] = f;
             return g_ov_pipe[i];
         }
-    return VK_NULL_HANDLE; /* a third format: never (swapchain + the HDR step's SDR image) */
+    return VK_NULL_HANDLE; /* a third format: never (the SDR and the HDR swapchain's) */
 }
 
 static int ov_sets_make(void) {
@@ -570,8 +571,8 @@ static void ov_tex_upload(VkCommandBuffer cb, const OvVkTex* t) {
     }
 }
 
-/* the menu onto img (the swapchain's image or the HDR step's SDR image, the swapchain's size), viewed as view (fmt;
-   srgb: an sRGB view). layout: the image's layout before and after */
+/* the menu onto img (the swapchain's image), viewed as view (fmt; srgb: an sRGB view). layout: the image's layout before
+   and after */
 void vk_ov_draw(VkCommandBuffer cb, VkImage img, VkImageView view, VkFormat fmt, int srgb, VkImageLayout layout) {
     OvVkFrame f;
     VkPipeline pipe;
@@ -583,10 +584,13 @@ void vk_ov_draw(VkCommandBuffer cb, VkImage img, VkImageView view, VkFormat fmt,
     float kx, ky;
     struct {
         float w, h;
-        u32 srgb, pad;
+        u32 srgb; /* an HDR swapchain: g_vk_sc_hdr (1 scRGB, 2 HDR10) */
+        float paper;
     } pc;
+    extern int g_vk_sc_hdr;         /* hdr.c */
+    extern float vk_hdr_paper(void);
     if (!view || !ov_vk_frame(&f)) return;
-    if (!layout_make() || !ov_sets_make() || !(pipe = ov_pipe(fmt))) return;
+    if (!layout_make() || !ov_sets_make() || !(pipe = ov_pipe(fmt, g_vk_sc_hdr != 0))) return;
     for (i = 0; i < f.ntex; ++i) ov_tex_upload(cb, &f.tex[i]);
     if (!f.ncmd || !f.nvtx || !f.nidx || f.w <= 0 || f.h <= 0) return;
     vd = vk_stage((u64)f.nvtx * 20, 4, &vb, &vo);
@@ -597,8 +601,8 @@ void vk_ov_draw(VkCommandBuffer cb, VkImage img, VkImageView view, VkFormat fmt,
     memcpy(id, f.idx, (size_t)f.nidx * 2);
     pc.w = f.w; /* ImGui works in window pixels; the image may be the swapchain's size */
     pc.h = f.h;
-    pc.srgb = (u32)srgb;
-    pc.pad = 0;
+    pc.srgb = g_vk_sc_hdr ? (u32)g_vk_sc_hdr : (u32)srgb;
+    pc.paper = vk_hdr_paper();
     kx = (float)sw / f.w;
     ky = (float)sh / f.h;
     vk_barrier(cb, img, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,

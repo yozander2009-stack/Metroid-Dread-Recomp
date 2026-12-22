@@ -23,10 +23,10 @@ HEADERS = [('hdr_spv.h', 'hdr_out', 'g_hdr_out',
            ('taa_spv.h', 'taa', 'g_taa',
             '/* generated from shaders/taa.frag by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */')] + [
            ('%s_spv.h' % b, b, 'g_' + b, '/* generated from shaders/%s.%s by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */' % (b, e))
-           for b, e in (('ao_pre', 'comp'), ('ao_main', 'comp'), ('ao_den', 'comp'), ('ao_apply', 'frag'), ('room_fade', 'frag'), ('cam_mv', 'comp'), ('flash', 'comp'), ('rtao_cvt', 'comp'), ('rtao_trace', 'comp'), ('rtao_up', 'comp'), ('fsr1_easu', 'frag'), ('fsr1_rcas', 'frag'), ('fsr1_fxaa', 'frag'))] + [
+           for b, e in (('ao_pre', 'comp'), ('ao_main', 'comp'), ('ao_den', 'comp'), ('ao_apply', 'frag'), ('room_fade', 'frag'), ('cam_mv', 'comp'), ('flash', 'comp'), ('rtao_cvt', 'comp'), ('rtao_trace', 'comp'), ('rtao_up', 'comp'), ('fsr1_easu', 'frag'), ('fsr1_rcas', 'frag'), ('fsr1_fxaa', 'frag'), ('ov', 'frag'))] + [
            ('fsr1_%s16_spv.h' % b, 'fsr1_' + b, 'g_fsr1_%s16' % b, '/* generated from shaders/fsr1_%s.frag with FSR_FP16 defined by glslang 16.6.0 (glslang -V -DFSR_FP16); see work-profiler/gen_spv_headers.py */' % b)
            for b in ('easu', 'rcas')]
-STAGES = {'shrink': ('frag',), 'up': ('frag',), 'taa': ('frag',), 'ao_pre': ('comp',), 'ao_main': ('comp',), 'ao_den': ('comp',), 'ao_apply': ('frag',), 'room_fade': ('frag',), 'cam_mv': ('comp',), 'flash': ('comp',), 'rtao_cvt': ('comp',), 'rtao_trace': ('comp',), 'rtao_up': ('comp',), 'fsr1_easu': ('frag',), 'fsr1_rcas': ('frag',), 'fsr1_fxaa': ('frag',)}   # the others have a vertex and a fragment shader
+STAGES = {'shrink': ('frag',), 'up': ('frag',), 'taa': ('frag',), 'ao_pre': ('comp',), 'ao_main': ('comp',), 'ao_den': ('comp',), 'ao_apply': ('frag',), 'room_fade': ('frag',), 'cam_mv': ('comp',), 'flash': ('comp',), 'rtao_cvt': ('comp',), 'rtao_trace': ('comp',), 'rtao_up': ('comp',), 'fsr1_easu': ('frag',), 'fsr1_rcas': ('frag',), 'fsr1_fxaa': ('frag',), 'ov': ('frag',)}   # the others have a vertex and a fragment shader
 TARGET = {'rtao_trace': 'vulkan1.2'}   # ray queries need SPIR-V 1.4
 VARIANTS = {'hdr_pic_spv.h': (('frag',), ('SWR_PICTURE',)), 'fsr1_easu16_spv.h': (('frag',), ('FSR_FP16',)), 'fsr1_rcas16_spv.h': (('frag',), ('FSR_FP16',))}   # header: (stages, defines), for a second build of a shader
 
