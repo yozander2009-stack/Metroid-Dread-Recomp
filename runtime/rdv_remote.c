@@ -13,7 +13,10 @@
    Only a seed whose Lua calls RemoteLua.Init (Randovania's "enable remote Lua", set for the auto-tracker and
    multiworld) opens the port. Packets: one type byte, little-endian lengths: 1 handshake (reply 01 RR), 3 Lua
    (reply 03 RR SS len24 data), 4 keep-alive, 2 / 5-8 game events, 9 malformed. A client that sends nothing for 10 s
-   is dropped, except while its Lua waits for the game thread (loading screens). */
+   is dropped, except while its Lua waits for the game thread (loading screens).
+   A new connection counts only once its first packet is a handshake: until then it waits in g_pend, runs nothing and
+   leaves the connected client alone. Any program on this PC can reach the port, a web page in a browser too; what a
+   browser sends first (HTTP, TLS) never starts with a 01 byte, so it is closed there. */
 #include "rt.h"
 #ifdef _WIN32
 #include <winsock2.h>
@@ -110,6 +113,7 @@ static volatile int g_state;      /* 0 not started, 1 waiting for Randovania, 2 
 static int g_interest;            /* handshake byte: bit0 logs, bit1 game events */
 static u32 g_gen;                 /* client generation */
 static u8* g_req; static u32 g_req_len, g_req_gen; static int g_req_on;   /* Lua waiting for the game thread */
+static u32 g_run_gen;             /* g_req_gen of the Lua the game thread took last */
 static u8* g_rep; static u32 g_rep_len; static int g_rep_ok, g_rep_on;     /* its reply, for the network thread */
 static u8* g_evq; static u32 g_evq_len;                                     /* game events to send */
 static int g_log_lua, g_item_popups=1;
@@ -136,7 +140,8 @@ static void n_poll(CPU* c, u64 e){ (void)e;   /* Poll(i) -> piece i of the waiti
   u64 L=c->x[0]; c->x[1]=1; if(!gcall(c,G_LUA_TOINTEGER)) return; i64 i=(i64)c->x[0];
   u8 piece[RL_PIECE]; u32 n=0; int have=0;
   pm_lock(&g_lk);
-  if(g_req_on && i>=0){ u64 off=(u64)i*RL_PIECE; if(off<g_req_len || (off==0 && g_req_len==0)){ have=1; n=(u32)((g_req_len-off)<RL_PIECE? g_req_len-off : RL_PIECE); memcpy(piece,g_req+off,n); } }
+  if(g_req_on && i==0) g_run_gen=g_req_gen;
+  if(g_req_on && i>=0 && g_run_gen==g_req_gen){ u64 off=(u64)i*RL_PIECE; if(off<g_req_len || (off==0 && g_req_len==0)){ have=1; n=(u32)((g_req_len-off)<RL_PIECE? g_req_len-off : RL_PIECE); memcpy(piece,g_req+off,n); } }
   pm_unlock(&g_lk);
   if(!have){ c->x[0]=L; if(!gcall(c,G_LUA_PUSHNIL)) return; native_ret(c,1); return; }
   u64 sp=c->x[31], b=stack_take(c,RL_PIECE+16); memcpy(GP(b),piece,n);
@@ -148,7 +153,8 @@ static void n_reply(CPU* c, u64 e){ (void)e;  /* Reply(ok, text) */
   u64 s=0, len=0; int r=lua_str(c,L,2,&s,&len); if(r<0) return;
   if(len>0xFFFFFF) len=0xFFFFFF;   /* the reply length has three bytes */
   pm_lock(&g_lk);
-  if(g_req_on){ u8* q=malloc(len? len : 1);
+  if(g_req_on && g_run_gen==g_req_gen){   /* else the client that sent this Lua is gone and a new one's waits: not its reply */
+    u8* q=malloc(len? len : 1);
     if(q){ if(len) memcpy(q,GP(s),len); free(g_rep); g_rep=q; g_rep_len=(u32)len; g_rep_ok=okv; g_rep_on=1; }
     g_req_on=0; }
   pm_unlock(&g_lk);
@@ -517,6 +523,8 @@ static int net_init(void){ return 1; }
 
 static RSock g_ls[2]={RS_BAD,RS_BAD};
 static RSock g_cl=RS_BAD;
+#define RL_PEND 4
+static struct { RSock s; u64 until; int v6, got; u8 b[2]; } g_pend[RL_PEND];   /* accepted, no handshake yet (got: bytes of it in b) */
 
 static RSock listen_on(int v6){
   RSock s=p_socket(v6? AF_INET6 : AF_INET,SOCK_STREAM,IPPROTO_TCP); if(s==RS_BAD) return RS_BAD;
@@ -544,7 +552,13 @@ static void drop_client(const char* why){
   pm_lock(&g_lk); g_state=1; g_interest=0; g_gen++; g_req_on=0; g_rep_on=0; g_evq_len=0; pm_unlock(&g_lk);
   LOG("randovania: Randovania disconnected (%s), %.0f s connected; waiting for it to connect again\n",why,(double)(plat_ns()-g_conn_ns)/1e9); }
 
+static void pend_close(int i, const char* why){
+  static int logged; if(g_pend[i].s==RS_BAD) return;
+  p_close(g_pend[i].s); g_pend[i].s=RS_BAD;
+  if(g_trace || logged<5){ logged++; LOG("randovania: a connection that isn't Randovania's was closed (%s)\n",why); } }
+
 static void net_thread(void* arg){ (void)arg;
+  for(int i=0;i<RL_PEND;i++) g_pend[i].s=RS_BAD;
   if(!net_init()){ WARN("randovania: no network functions on this system: Randovania can't connect\n"); return; }
   u8* rx=NULL; u32 rxn=0, rxcap=0; u8 rr=0; int waiting=0, hs=0; u64 alive=0, next_bind=0; int warned_busy=0;
   for(;;){
@@ -554,16 +568,30 @@ static void net_thread(void* arg){ (void)arg;
       if(g_ls[0]==RS_BAD){ next_bind=now+2000000000ull; if(g_state!=2) g_state=3;
         if(!warned_busy){ warned_busy=1; WARN("randovania: port %d is in use by another program (Ryujinx or another copy of the game?); trying again every 2 s\n",RL_PORT); } }
       else { if(g_state!=2) g_state=1; if(warned_busy) LOG("randovania: port %d is free now, waiting for Randovania\n",RL_PORT); warned_busy=0; } }
-    RPoll fd[3]; int nf=0, il[2]={-1,-1}, ic=-1;
+    RPoll fd[3+RL_PEND]; int nf=0, il[2]={-1,-1}, ic=-1, ip[RL_PEND];
     for(int k=0;k<2;k++) if(g_ls[k]!=RS_BAD){ il[k]=nf; fd[nf].fd=g_ls[k]; fd[nf].events=POLLIN; fd[nf].revents=0; nf++; }
     if(g_cl!=RS_BAD && !waiting){ ic=nf; fd[nf].fd=g_cl; fd[nf].events=POLLIN; fd[nf].revents=0; nf++; }
+    for(int i=0;i<RL_PEND;i++){ ip[i]=-1; if(g_pend[i].s!=RS_BAD){ ip[i]=nf; fd[nf].fd=g_pend[i].s; fd[nf].events=POLLIN; fd[nf].revents=0; nf++; } }
     if(nf) p_poll(fd,(unsigned)nf,5); else plat_sleep_ns(5000000);
     for(int k=0;k<2;k++) if(il[k]>=0 && (fd[il[k]].revents&POLLIN)){
       RSock s=p_accept(g_ls[k],NULL,NULL); if(s==RS_BAD) continue;
-      if(g_cl!=RS_BAD) drop_client("a new connection replaced it");
       int one=1; p_sso(s,IPPROTO_TCP,TCP_NODELAY,(const char*)&one,sizeof one);
-      g_cl=s; rxn=0; rr=0; waiting=0; hs=0; pm_lock(&g_lk); g_state=2; g_gen++; pm_unlock(&g_lk); alive=plat_ns()+10000000000ull; g_conn_ns=plat_ns();
-      snprintf(g_peer,sizeof g_peer,"%s",k? "[::1]" : "127.0.0.1");
+      int f=0; for(int i=0;i<RL_PEND;i++){ if(g_pend[i].s==RS_BAD){ f=i; break; } if(g_pend[i].until<g_pend[f].until) f=i; }
+      if(g_pend[f].s!=RS_BAD) pend_close(f,"too many of them");   /* the oldest makes room */
+      g_pend[f].s=s; g_pend[f].until=plat_ns()+10000000000ull; g_pend[f].v6=k; g_pend[f].got=0; ip[f]=-1; }
+    /* the handshake 01 II makes a waiting connection the client; only these two bytes are read here */
+    for(int i=0;i<RL_PEND;i++) if(g_pend[i].s!=RS_BAD){
+      if(ip[i]<0 || !(fd[ip[i]].revents&(POLLIN|POLLHUP|POLLERR))){ if(plat_ns()>g_pend[i].until) pend_close(i,"no handshake for 10 s"); continue; }
+      int k=p_recv(g_pend[i].s,(char*)g_pend[i].b+g_pend[i].got,2-g_pend[i].got,0);
+      if(k<=0){ pend_close(i,"it closed before the handshake"); continue; }
+      g_pend[i].got+=k;
+      if(g_pend[i].b[0]!=1){ pend_close(i,"no handshake"); continue; }
+      if(g_pend[i].got<2) continue;
+      if(!rx){ rx=malloc(131072); if(!rx){ pend_close(i,"out of memory"); continue; } rxcap=131072; }
+      if(g_cl!=RS_BAD) drop_client("a new connection replaced it");
+      g_cl=g_pend[i].s; g_pend[i].s=RS_BAD; rx[0]=1; rx[1]=g_pend[i].b[1]; rxn=2; rr=0; waiting=0; hs=0;
+      pm_lock(&g_lk); g_state=2; g_gen++; pm_unlock(&g_lk); alive=plat_ns()+10000000000ull; g_conn_ns=plat_ns();
+      snprintf(g_peer,sizeof g_peer,"%s",g_pend[i].v6? "[::1]" : "127.0.0.1");
       ic=-1; }
     if(ic>=0 && (fd[ic].revents&(POLLIN|POLLHUP|POLLERR))){
       if(rxcap-rxn<65536){ u32 nc=rxcap? rxcap*2 : 131072; if(nc>RL_MAX_CODE+65536) nc=RL_MAX_CODE+65536; if(nc>rxcap){ u8* q=realloc(rx,nc); if(q){ rx=q; rxcap=nc; } } }
@@ -585,7 +613,7 @@ static void net_thread(void* arg){ (void)arg;
         pm_lock(&g_lk); free(g_req); g_req=malloc(n? n : 1); if(g_req){ memcpy(g_req,rx+5,n); g_req_len=n; g_req_on=1; g_req_gen=g_gen; waiting=1; } pm_unlock(&g_lk);
         if(!waiting){ drop_client("out of memory"); break; } }
       else if(t==4){ used=1; alive=plat_ns()+10000000000ull; }
-      else used=1;   /* unknown: ignored */
+      else { drop_client("it sent something Randovania doesn't"); break; }   /* Randovania sends 1, 3 and 4 only */
       memmove(rx,rx+used,rxn-used); rxn-=used; }
     if(g_cl==RS_BAD){ waiting=0; continue; }
     /* the game thread's reply, then game events */
