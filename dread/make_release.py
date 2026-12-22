@@ -1,8 +1,7 @@
-"""Build the Metroid Dread release and the source-only folder.
+"""Build the Metroid Dread release.
 
   make_release.py release OUT_DIR --version X.Y.Z [--exe PATH]   -> OUT_DIR\\Metroid Dread\\ (the game EXE + recompiler + licences) and a .zip
-  make_release.py source  OUT_DIR                -> a clean source tree for GitHub (no game files, no generated code, no binaries
-                                                    we don't have the right to publish, no NVIDIA files)
+  make_release.py update  OUT_DIR --version X.Y.Z                -> remakes update.txt and the update zips of that release folder
 
 The release EXE is built with SWR_RELEASE=1 (no frame generation; DLSS code in, NVIDIA's DLL fetched by the player from NVIDIA):
 python\\python.exe switchrecomp.py --build-runtime --cc gcc with SWR_RELEASE=1 set, after work-profiler\\build_imgui.py and
@@ -274,15 +273,11 @@ def release(out, exe, version):
     print('release: %s (%.0f MB), zip %s (%.0f MB)' % (dst, size / 2**20, z, os.path.getsize(z) / 2**20))
 
 
-SRC_IGNORE = ['*.o', '*.a', '*.obj', '*.exe', '*.dll', '__pycache__', 'obj', 'obj_nodlss', 'obj_new', 'obj_new_nodlss',
-              '*.tmp', '*.before*', '*.orig', '*.rej', 'externals.txt',
-              'lsfg.c', 'lsfg_spvc.cpp', 'spvc']   # no frame generation (it loads Lossless Scaling's DLL) in the public source
-
-
 def snx_keep(s2=None):
     """the renderer files the build reads (runtime/snxvk/src_new): the sources build_snxvk2.py compiles, everything they
-    #include (C and GLSL), the generator inputs and tools, our shader sources. Upstream ScarletNX's other parts (its game
-    -dump extractor and decryption, GUI, recompiler) are not built here and stay out of the public source"""
+    #include (C and GLSL), the generator inputs and tools, our shader sources. For re-vendoring (runtime/snxvk/README.txt):
+    upstream ScarletNX's other parts (its game-dump extractor, GUI, recompiler) are not built here and stay out of this
+    repository"""
     import re
     s2 = s2 or os.path.join(ROOT, 'runtime', 'snxvk', 'src_new'); nx = os.path.join(s2, 'nx')
     b = open(os.path.join(ROOT, 'work-profiler', 'build_snxvk2.py'), encoding='utf-8').read()
@@ -305,86 +300,6 @@ def snx_keep(s2=None):
                     q = os.path.normpath(os.path.join(base, inc))
                     if os.path.isfile(q): todo.append(q); break
     return keep
-
-
-_SNX_KEEP = None
-
-
-def src_ignore(d, names):
-    out = set(shutil.ignore_patterns(*SRC_IGNORE)(d, names))
-    n = os.path.normpath(d)
-    if n == os.path.normpath(os.path.join(ROOT, 'runtime')): out |= {'imgui'} & set(names)   # made by build_imgui.py
-    if n == os.path.normpath(os.path.join(ROOT, 'runtime', 'snxvk')): out |= {'src'} & set(names)   # the old renderer: src_new is it
-    # the renderer's dependencies: only what the build reads, and their licences. Their docs and tools are not needed,
-    # and their deep paths passed Windows' 260-character limit in a clone (MEASURED 2026-10-22)
-    s2 = os.path.normpath(os.path.join(ROOT, 'runtime', 'snxvk', 'src_new'))
-    if n == s2 or n.startswith(s2 + os.sep):   # only what the build reads (snx_keep)
-        global _SNX_KEEP
-        if _SNX_KEEP is None: _SNX_KEEP = snx_keep()
-        for x in names:
-            q = os.path.join(n, x)
-            if os.path.isdir(q):
-                if not any(k.startswith(q + os.sep) for k in _SNX_KEEP): out.add(x)
-            elif q not in _SNX_KEEP: out.add(x)
-    if os.path.dirname(n) == os.path.normpath(os.path.join(ROOT, 'runtime', 'snxvk', 'deps')):
-        keep = {'include', 'LICENSE.md', 'LICENSE.txt', 'LICENSES', 'README.md', 'volk.c', 'volk.h',
-                'LICENSE', 'xxhash.h', 'xxhash.c', 'xxh3.h', 'xxh_x86dispatch.c', 'xxh_x86dispatch.h'}   # + xxHash 0.8.3
-        out |= set(names) - keep
-    # ScarletNX's game-file driver (container extraction and decryption): none of it is in our build, only
-    # its headers are included on the way to fs.h, so the public source carries the headers and not the code
-    drv = os.path.normpath(os.path.join(ROOT, 'runtime', 'snxvk', 'src_new', 'nx', 'runtime', 'driver'))
-    if n == drv or n.startswith(drv + os.sep):
-        out |= {x for x in names if x.endswith('.c')}
-    return out
-
-
-def source(out):
-    if os.path.exists(out) and os.listdir(out):
-        raise SystemExit('%s is not empty' % out)
-    os.makedirs(out, exist_ok=True)
-    for f in RECOMPILER_PY + ['LICENSE.txt', 'NOTICE.txt']:
-        cp(os.path.join(ROOT, f), os.path.join(out, f))
-    cptree(os.path.join(ROOT, 'runtime'), os.path.join(out, 'runtime'), ignore=src_ignore)
-    # prebuilt third-party libraries the build links (BSD licences, sources linked in their READMEs)
-    for rel in ('runtime/vp9/win/libvpx.a', 'runtime/oh264/win/libdecoder.a', 'runtime/oh264/win/libcommon.a'):
-        if os.path.isfile(os.path.join(ROOT, rel)):
-            cp(os.path.join(ROOT, rel), os.path.join(out, rel))
-    for f in ('dread_setup.py', 'make_release.py', 'make_patches.py', 'make_manifest.py', 'randovania.py', 'dread_v210_patches.json', 'romfs_v210.manifest', 'DESIGN.md'):
-        cp(os.path.join(ROOT, 'dread', f), os.path.join(out, 'dread', f))
-    im = os.path.join(ROOT, 'third_party', 'imgui-1.92.5')
-    for f in ('imgui.cpp', 'imgui_draw.cpp', 'imgui_tables.cpp', 'imgui_widgets.cpp', 'imgui.h', 'imconfig.h', 'imgui_internal.h',
-              'imstb_rectpack.h', 'imstb_textedit.h', 'imstb_truetype.h', 'LICENSE.txt'):
-        cp(os.path.join(im, f), os.path.join(out, 'third_party', 'imgui-1.92.5', f))
-    for f in ('imgui_impl_win32', 'imgui_impl_opengl3', 'imgui_impl_dx11'):
-        for ext in ('.cpp', '.h'):
-            cp(os.path.join(im, 'backends', f + ext), os.path.join(out, 'third_party', 'imgui-1.92.5', 'backends', f + ext))
-    cp(os.path.join(im, 'backends', 'imgui_impl_opengl3_loader.h'), os.path.join(out, 'third_party', 'imgui-1.92.5', 'backends', 'imgui_impl_opengl3_loader.h'))
-    for f in ('build_imgui.py', 'build_snxvk2.py', 'gen_spv_headers.py', 'update_test.py', 'test_randovania_loader.py'):
-        cp(os.path.join(ROOT, 'work-profiler', f), os.path.join(out, 'work-profiler', f))
-    for f in os.listdir(os.path.join(ROOT, 'linux')):
-        p = os.path.join(ROOT, 'linux', f)
-        if os.path.isfile(p) and (f.endswith('.sh') or f.endswith('.h') or f.endswith('.txt')):
-            cp(p, os.path.join(out, 'linux', f))
-    for f in ('run.sh', 'README-SteamDeck.txt', 'Metroid Dread.ini'):   # the Steam Deck package's own files (linux/package.sh)
-        cp(os.path.join(ROOT, 'linux', 'dist', f), os.path.join(out, 'linux', 'dist', f))
-    for f in ('AppRun', 'metroid-dread.desktop'):   # the AppImage's own files (linux/make_appimage.sh)
-        cp(os.path.join(ROOT, 'linux', 'appimage', f), os.path.join(out, 'linux', 'appimage', f))
-    cp(os.path.join(ROOT, 'runtime', 'snxvk', 'LICENSE'), os.path.join(out, 'LICENSE-GPL-3.0.txt'))
-    open(os.path.join(out, '.gitignore'), 'w').write('\n'.join(['gcc/', 'clang/', 'python/', 'bin/', 'games/', '*_build/', '*_data/', '*_code.dll', '*.o', '*.a',
-        '!runtime/vp9/win/libvpx.a', '!runtime/oh264/win/*.a', 'runtime/imgui/', 'redist/', 'cleanbuild_test/', 'runtime/snxvk/obj*/', '__pycache__/', 'release/', '*.log', 'shader_cache/', 'vulkan_native/', '',
-        '# Linux build output (linux/*.sh)', '*.so', 'linux/test/', 'linux/dist/MetroidDread-Linux/', 'linux/dist/*.tar.gz', 'linux/dist/*.AppImage', 'linux/dist/update-linux.txt', 'linux/appimage/cache/', 'linux/appimage/AppDir/', '',
-        '# never commit binaries, archives or game files', '*.exe', '*.dll', '*.pdb', '*.zip', '*.7z', '*.rar', '*.nsp', '*.xci',
-        '*.nca', '*.nso', '*.keys', 'exefs/', 'romfs/', 'ExeFS/', 'RomFS/', 'mods/', '']))
-    # line endings exactly as written (some runtime files are CRLF by rule, the Linux scripts must stay LF)
-    open(os.path.join(out, '.gitattributes'), 'w', newline='\n').write('* -text\n')
-    cp(os.path.join(ROOT, 'DLSS.md'), os.path.join(out, 'DLSS.md'))
-    # files that only belong in the repository: at its root since the repository became the source tree
-    for f in ('README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'build.bat'):
-        cp(os.path.join(ROOT, f), os.path.join(out, f))
-    cptree(os.path.join(ROOT, '.github'), os.path.join(out, '.github'))
-    cptree(os.path.join(ROOT, 'docs'), os.path.join(out, 'docs'))
-    n = sum(len(fn) for dp, dn, fn in os.walk(out))
-    print('source: %s (%d files)' % (out, n))
 
 
 if __name__ == '__main__':
@@ -412,7 +327,5 @@ if __name__ == '__main__':
         if not version or not all(p.isdigit() for p in version.split('.')):
             raise SystemExit('usage: make_release.py update OUT_DIR --version X.Y.Z')
         update_files(os.path.abspath(sys.argv[2]), version)
-    elif sys.argv[1] == 'source':
-        source(os.path.abspath(sys.argv[2]))
     else:
         raise SystemExit(__doc__)

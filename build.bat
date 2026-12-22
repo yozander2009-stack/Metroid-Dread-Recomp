@@ -1,7 +1,7 @@
 @echo off
 rem Builds the Metroid Dread PC EXE from this repository (the steps in the README, with checks first).
 rem   build.bat                  the release EXE in bin\runtime_win64_win32.exe
-rem   build.bat release 0.2.2    also packs a release folder in release\ (needs redist\zlib1.dll and redist\SDL2.dll)
+rem   build.bat release 0.2.2    also packs a release folder in release\ (needs clang\ and redist\: see docs\BUILD-windows.md)
 setlocal
 cd /d "%~dp0"
 
