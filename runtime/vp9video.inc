@@ -29,9 +29,9 @@ static int v9_cache_enabled(void){extern char g_exename[];return !getenv("SWR_NO
 static void v9_cache_drop(V9Vid*V,V9F*f){if(f->pixels){V->cache_count--;v9_cache_bytes-=f->bytes;free(f->pixels);f->pixels=NULL;f->bytes=0;f->cached_used=0;}}
 static int v9_cache_space(u32 bytes){
   while(v9_cache_bytes+bytes>V9_CACHE_LIMIT){V9F*old=NULL;V9Vid*owner=NULL;
-    for(int v=0;v<V9N;v++)for(u32 i=0;i<g_v9[v].nfr;i++){
-      V9F*f=&g_v9[v].fr[i];if(!f->pixels||(int)i==g_v9[v].last_visible)continue;
-      if(!old||f->cached_used<old->cached_used){old=f;owner=&g_v9[v];}
+    for(int v=0;v<V9N;v++)for(V9Vid*C=&g_v9[v];C;C=(V9Vid*)C->sub)for(u32 i=0;i<C->nfr;i++){   /* a mod's video in its place too */
+      V9F*f=&C->fr[i];if(!f->pixels||(int)i==C->last_visible)continue;
+      if(!old||f->cached_used<old->cached_used){old=f;owner=C;}
     }
     if(!old)return 0;v9_cache_drop(owner,old);
   }return 1;
@@ -88,7 +88,7 @@ static void v9_addpkt(V9Vid* V, const u8* p, u32 n){
     u32 nf=(mk&7)+1, mag=((mk>>3)&3)+1, isz=2+mag*nf;
     if(n>=isz && p[n-isz]==mk){
       const u8* ix=p+n-isz+1; u32 off=0;
-      for(u32 i=0;i<nf;i++){ u32 s=0; for(u32 k=0;k<mag;k++) s|=(u32)ix[i*mag+k]<<(8*k); if(!s || off+s>n-isz) break; v9_addf(V,p+off,s); off+=s; }
+      for(u32 i=0;i<nf;i++){ u32 s=0; for(u32 k=0;k<mag;k++) s|=(u32)ix[i*mag+k]<<(8*k); if(!s || s>n-isz-off) break; v9_addf(V,p+off,s); off+=s; }
       return; } }
   v9_addf(V,p,n); }
 
@@ -232,7 +232,8 @@ static void v9_keep(const vpx_image_t* im){
 /* Holding a button makes the game fast-forward a playing video (title screen, story videos): MEASURED on the title loop
    (scratchpad title93.py, Y held): 2.0x at 30 and 60 FPS caps, the console's rate, but 2.7x at 120 and 4.1x at 144,
    because the game then asks for pictures faster the more often it runs (#93). A video asked for more than 45 new
-   pictures a second (Dread's videos play ~33) sets g_v9_fast_until; main.c pace_update paces at 60 while it lasts. */
+   pictures a second (Dread's videos play ~33) sets g_v9_fast_until; main.c pace_update paces at 60 while it lasts.
+   Counted per job on the game's own video (vp9_job), so a mod's video in its place is measured the same way. */
 volatile u64 g_v9_fast_until;
 static void v9_rate_note(V9Vid* V, u32 n){
   static V9Vid* rv; static u64 t0; static u32 cnt; static int high; u64 now=plat_ns();
@@ -246,7 +247,6 @@ static void v9_rate_note(V9Vid* V, u32 n){
 /* decode frame n of the video (decoding from the previous key frame if we are not simply going forward) */
 static int v9_show(V9Vid* V, u32 n){
   if(n>=V->nfr) return 0;
-  v9_rate_note(V,n);
   if(V->sub){ V9Vid* S=(V9Vid*)V->sub; u32 m=(u32)(((u64)n*S->nfr+V->nfr/2)/V->nfr); if(m>=S->nfr) m=S->nfr-1;   /* the same position in the mod's video */
     int r=v9_show(S,m); V->cur=V->dec_cur=(int)n; V->used=++g_v9clk; g_v9act=V; return r; }
   /* A partial cache may replay backward requests; forward playback still advances codec references so a later cache hole cannot accumulate decode work. */
@@ -319,6 +319,7 @@ static int vp9_job(u32* r, u32 codec){
   if(V && N>=0){
     v9_t_reset=v9_t_dec=v9_t_keep=v9_t_store=0;
     int trace=job_trace,previous=V->dec_cur;u32 decoded=g_vframes;u64 before=trace?plat_ns():0,hits=v9_cache_hits,calls=v9_decoder_calls;
+    v9_rate_note(V,(u32)N);
     int visible=v9_show(V,(u32)N);g_pic_sub=V->sub!=NULL;decoded_surface_save(r,(u64)(uintptr_t)V->path,(u32)N,!visible);
     {static int checked;static FILE*csv;if(!checked){checked=1;const char*e=getenv("SWR_VP9_JOB_CSV");if(e&&*e){csv=fopen(e,"w");if(csv)fprintf(csv,"ns,job,path,previous,requested,bitstream_bytes,packet_bytes,full_match,visible,fed,elapsed_ms\n");}}
       if(csv){V9F*f=&V->fr[N];u8*b=slen?iova_ptr(bs_iova,slen):NULL;int exact=b&&slen==f->size&&!memcmp(b,V->data+f->off,slen);
