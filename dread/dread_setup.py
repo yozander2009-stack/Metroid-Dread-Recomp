@@ -419,6 +419,8 @@ def main():
         gen_key = hashlib.sha1(open(os.path.join(ex_dst, 'main'), 'rb').read()[:0x100] + open(PATCHES, 'rb').read()
                                + open(os.path.join(HERE, 'codegen.py'), 'rb').read() + open(os.path.join(HERE, 'metroid_perf.py'), 'rb').read()
                                + open(RANDOVANIA, 'rb').read()
+                               # the rest of the translator: decoder, loader, module writer
+                               + b''.join(open(os.path.join(HERE, n), 'rb').read() for n in ('a64.py', 'nxloader.py', 'switchrecomp.py'))
                                # hooks only when a mod has some: without, the key (and the code) stay as before plugins
                                + ((open(plugin_hooks.__file__, 'rb').read() + plugin_hooks.key(hooks)) if hooks else b'')).hexdigest()
         if os.path.isfile(gen_marker) and open(gen_marker).read().strip() == gen_key:
