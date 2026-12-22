@@ -277,7 +277,7 @@ def crt_has(cc, sym):
 
 def build_runtime(cc, out, target_win, backend, say, opt='2'):
     if is_tcc(cc):
-        # bcn, SPIRV-Cross and OpenH264 are C++
+        # bcn and SPIRV-Cross are C++
         raise SystemExit('TCC cannot build the runtime: build it once with GCC (--build-runtime --cc gcc), '
                          'or use the prebuilt one from the release (%s).' % os.path.relpath(runtime_path(target_win, backend), HERE))
     gl = backend != 'headless'
@@ -307,9 +307,6 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
             why = 'windres %s: the EXE has no icon and no UTF-8 manifest' % (('failed (%s)' % (r.stderr or '').strip()[-300:]) if r else 'was not found')
             if release: raise SystemExit(why)
             say('WARNING: ' + why)
-    # NVDEC/VIC video: link OpenH264 (BSD) statically if we have it for this target
-    oh = os.path.join(RT, 'oh264', 'win' if target_win else 'lin')
-    h264 = os.path.isfile(os.path.join(oh, 'libdecoder.a')) and backend in ('win32', 'x11', 'headless')
     vp = os.path.join(RT, 'vp9', 'win' if target_win else 'lin')   # libvpx (VP9 .webm videos); optional
     vp9 = os.path.isfile(os.path.join(vp, 'libvpx.a')) and backend in ('win32', 'x11', 'headless')
     srcs += [os.path.join(RT, 'host1x.c'), os.path.join(RT, 'snxvk_glue.c')]
@@ -328,8 +325,8 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     if os.environ.get('SWR_SNXVK_LIB'): snxvk = os.path.join(RT, 'snxvk', os.environ['SWR_SNXVK_LIB'])   # e.g. libsnxvk_new.a (re-vendor tests)
     if backend == 'x11': snxvk = os.path.join(RT, 'snxvk', 'libsnxvk_new_nodlss_linux.a')   # Linux: always without DLSS
     snxvk = snxvk if os.path.isfile(snxvk) and (backend == 'x11' or (target_win and backend == 'win32')) and not os.environ.get('SWR_NO_SNXVK') else None
-    cmd = [cc, '-O' + opt, '-w', '-fno-strict-aliasing', '-Wl,-S', '-I', RT, '-I', os.path.join(RT, 'bcn'), '-I', os.path.join(RT, 'spvc'), '-I', os.path.join(RT, 'oh264', 'include'), '-I', os.path.join(RT, 'vp9', 'include'), '-I', os.path.join(RT, 'snxvk', 'deps', 'Vulkan-Headers-1.4.365', 'include')] + srcs + ['-o', out]
-    if not h264: cmd += ['-DSWR_NO_H264']
+    cmd = [cc, '-O' + opt, '-w', '-fno-strict-aliasing', '-Wl,-S', '-I', RT, '-I', os.path.join(RT, 'bcn'), '-I', os.path.join(RT, 'spvc'), '-I', os.path.join(RT, 'vp9', 'include'), '-I', os.path.join(RT, 'snxvk', 'deps', 'Vulkan-Headers-1.4.365', 'include')] + srcs + ['-o', out]
+    cmd += ['-DSWR_NO_H264']   # host1x.c's H.264 decoder needed OpenH264: every video of the game is VP9
     if vp9: cmd += ['-DSWR_HAVE_VP9']
     if release: cmd += ['-DSWR_RELEASE']
     if os.environ.get('SWR_RUNTIME_DEFS'): cmd += os.environ['SWR_RUNTIME_DEFS'].split()   # e.g. -DSWR_NO_SKIPCUT for a test build
@@ -343,13 +340,12 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     if overlay: cmd += ['-DSWR_HAVE_OVERLAY', '-DIMGUI_DISABLE_OBSOLETE_FUNCTIONS', '-DIM_ASSERT(_EXPR)=((void)0)', '-I', os.path.join(RT, 'imgui')]
     if overlay and lx_frontend: cmd += ['-DSWR_HAVE_FRONTEND']
     if spvc: cmd += [spvc]
-    if h264: cmd += [os.path.join(oh, 'libdecoder.a'), os.path.join(oh, 'libcommon.a')]
     if vp9:
         cmd += [os.path.join(vp, 'libvpx.a')]
         if target_win:   # libvpx was built against another CRT's setjmp entries: alias the ones this CRT lacks
             if not crt_has(cc, b'__intrinsic_setjmpex'): cmd += ['-Wl,--defsym,__intrinsic_setjmpex=_setjmpex']
             if not crt_has(cc, b'\x00_setjmp\x00'): cmd += ['-Wl,--defsym,_setjmp=__intrinsic_setjmpex']   # same (jmp_buf, frame) entry on x64
-    if spvc or h264 or snxvk or frontend or overlay:
+    if spvc or snxvk or frontend or overlay:
         # static on Linux too, so the runtime doesn't depend on the libstdc++ version of the distro
         cmd += ['-lstdc++'] if target_win else ['-Wl,-Bstatic', '-lstdc++', '-Wl,-Bdynamic', '-static-libgcc']
     if target_win:
