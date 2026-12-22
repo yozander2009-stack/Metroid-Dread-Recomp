@@ -24,6 +24,8 @@
 #include <vector>
 #include <memory>
 #include <cstdio>
+#include <cstring>
+#include <cerrno>
 #include <cstdint>
 
 namespace {
@@ -73,9 +75,12 @@ namespace fe {
 int steam_vdf_add(const std::string& path, const std::string& name, const std::string& exe, const std::string& dir, std::string& msg,
                   const std::string& icon) {
     std::string d;
-    if (FILE* f = fopen(path.c_str(), "rb")) { char buf[65536]; size_t n; while ((n = fread(buf, 1, sizeof buf, f)) > 0) d.append(buf, n); fclose(f); }
+    errno = 0;
+    if (FILE* f = fopen(path.c_str(), "rb")) { char buf[65536]; size_t n; while ((n = fread(buf, 1, sizeof buf, f)) > 0) d.append(buf, n); bool bad = ferror(f) != 0; fclose(f);
+        if (bad) { msg = "Steam's shortcut list could not be read; nothing was changed."; return -1; } }
+    else if (errno != ENOENT) { msg = "Steam's shortcut list could not be read; nothing was changed."; return -1; }   // there, but locked or not ours: a new one would drop the player's shortcuts
     Node root;
-    if (!d.empty()) { size_t p = 0; if (!parse_map(d, p, root)) { msg = "Steam's shortcut list has a format this version doesn't know; nothing was changed."; return -1; } }
+    if (!d.empty()) { size_t p = 0; Node* s; if (!parse_map(d, p, root) || d.find_first_not_of(std::string("\0\x08", 2), p) != std::string::npos || ((s = child(root, "shortcuts")) && s->type != 0)) { msg = "Steam's shortcut list has a format this version doesn't know; nothing was changed."; return -1; } }
     Node* sc = child(root, "shortcuts");
     if (!sc) { auto n = std::make_unique<Node>(); n->type = 0; n->key = "shortcuts"; sc = n.get(); root.kids.push_back(std::move(n)); }
     std::string qexe = "\"" + exe + "\"";
@@ -91,7 +96,8 @@ int steam_vdf_add(const std::string& path, const std::string& name, const std::s
     { auto t = std::make_unique<Node>(); t->type = 0; t->key = "tags"; e->kids.push_back(std::move(t)); }
     sc->kids.push_back(std::move(e));
     std::string o; write_map(o, root);
-    if (!d.empty()) { std::string bak = path + ".bak"; if (FILE* b = fopen(bak.c_str(), "wb")) { fwrite(d.data(), 1, d.size(), b); fclose(b); } }
+    if (!d.empty()) { std::string bak = path + ".bak"; FILE* b = fopen(bak.c_str(), "wb"); bool kept = b && fwrite(d.data(), 1, d.size(), b) == d.size(); if (b) kept = fclose(b) == 0 && kept;
+        if (!kept) { msg = "Could not keep a copy of Steam's shortcut list; nothing was changed."; return -1; } }
     std::string tmp = path + ".tmp";
     FILE* f = fopen(tmp.c_str(), "wb"); if (!f) { msg = "Could not write Steam's shortcut list."; return -1; }
     bool ok = fwrite(o.data(), 1, o.size(), f) == o.size(); ok = fclose(f) == 0 && ok;
