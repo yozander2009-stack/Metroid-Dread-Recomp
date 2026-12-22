@@ -391,10 +391,20 @@ static void romfs_check(void){
         why,closed,files,zero,shown);
 }
 
+/* suitcolor.c: a RomFS file's host file (NULL = none; *is_mod: a mod's), and pointing it at another file */
+const char* romfs_host_of(const char* path, int* is_mod){
+  int f=romfs_node(path); if(f<0 || !fn[f].host) return NULL;
+  extern char g_datadir[]; char mods[1200]; snprintf(mods,sizeof mods,"%smods",g_datadir);
+  *is_mod= !strncmp(fn[f].host,mods,strlen(mods));
+  return fn[f].host; }
+void romfs_redirect(const char* path, const char* host, u64 size){
+  int f=romfs_node(path); if(f<0) return;
+  free(fn[f].host); fn[f].host=strdup(host); fn[f].size=size; }
 static void romfs_build(const char* dir){
   add_dir("",0); dn[0].parent=0; g_romdir_len=strlen(dir);
   scan(dir,0);
   romfs_apply_mods();
+  { extern void suit_apply(void); suit_apply(); }   /* [Graphics] suit_*: recoloured suit textures, after the mods */
   /* table offsets */
   u32 doff=0; for(int i=0;i<ndn;i++){ dn[i].off=doff; doff+=0x18+((strlen(dn[i].name)+3)&~3u); }
   u32 foff=0; for(int i=0;i<nfn;i++){ fn[i].off=foff; foff+=0x20+((strlen(fn[i].name)+3)&~3u); }

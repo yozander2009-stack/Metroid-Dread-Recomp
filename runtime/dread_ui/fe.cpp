@@ -1539,7 +1539,137 @@ static bool seed_import(bool zip, const std::string& path, std::string* err) {  
     randovania_seeds_only(false);
     return ok;
 }
+// ---------------------------------------------------------------- suit colours (runtime suitcolor.c; MODS > SUIT COLOURS)
+// [Graphics] suit_power / suit_varia / suit_gravity / suit_metroid: one colour per paint zone ("RRGGBB", "-" = the game's),
+// made from the player's own suit textures when the game starts. The preview recolours the same texture with the same code
+extern "C" {
+int suit_count(void); const char* suit_key(int s); const char* suit_label(int s); int suit_zones(int s);
+const char* suit_zone_name(int s, int z); const char* suit_file(int s, int i); void suit_zone_default(int s, int z, char out[8]);
+unsigned char* suit_preview_rgba(const char* host, int s, const char* setting, int* w, int* h);
+}
+static int g_suit_sel, g_suit_prev_file;
+// the presets: Main, Trim, Accent (suits with two zones use the first two)
+static const struct { const char* name; const char* c[3]; } SUIT_PRESETS[] = {
+    {"Crimson", {"B4161E", "2A2A30", "D8A21E"}}, {"Midnight", {"1E3278", "141822", "4AA0E6"}}, {"Emerald", {"1E9646", "1E2A24", "D2C83C"}},
+    {"Arctic", {"D2DCE6", "3C78B4", "8CC8F0"}}, {"Gold", {"D8A41E", "8C1E1E", "F0DC64"}}, {"Shadow", {"3A3A44", "A01418", "8C8C96"}},
+    {"Rose", {"DC5A8C", "5A2850", "F0B4C8"}}, {"Violet", {"7A3CC8", "28203C", "E05AD2"}},
+};
+static std::vector<std::string> suit_split(const std::string& v, int n) {
+    std::vector<std::string> z(n, "-"); size_t i = 0; int k = 0;
+    while (k < n && i < v.size()) {
+        while (i < v.size() && (v[i] == ',' || v[i] == ' ')) i++;
+        size_t e = i; while (e < v.size() && v[e] != ',' && v[e] != ' ') e++;
+        if (e > i) { std::string t = v.substr(i, e - i); if (t[0] == '#') t.erase(0, 1);
+            bool hex = t.size() == 6 && t.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos;
+            z[k++] = hex ? t : "-"; }
+        i = e; }
+    return z;
+}
+static std::string suit_join(const std::vector<std::string>& z) {
+    std::string s; bool any = false;
+    for (size_t i = 0; i < z.size(); i++) { if (i) s += ","; s += z[i]; if (z[i] != "-") any = true; }
+    return any ? s : "";
+}
+static void suit_set(int s, const std::string& v) {
+    settings_cli_drop(suit_key(s)); g_ini.set("Graphics", suit_key(s), v); g_ini_dirty = true;
+}
+static void hex_hsv(const std::string& hx, float* h, float* sa, float* v) {
+    unsigned c = (unsigned)strtoul(hx.c_str(), nullptr, 16); float r = (c >> 16 & 255) / 255.f, g = (c >> 8 & 255) / 255.f, b = (c & 255) / 255.f;
+    float mx = std::max(r, std::max(g, b)), mn = std::min(r, std::min(g, b)), d = mx - mn;
+    *v = mx; *sa = mx > 0 ? d / mx : 0;
+    if (d <= 1e-6f) { *h = 0; return; }
+    float x = mx == r ? (g - b) / d : mx == g ? 2 + (b - r) / d : 4 + (r - g) / d; x *= 60; if (x < 0) x += 360; *h = x;
+}
+static std::string hsv_hex(float h, float sa, float v) {
+    h = fmodf(h, 360); if (h < 0) h += 360; h /= 60; int i = (int)h; float f = h - i, p = v * (1 - sa), q = v * (1 - sa * f), t = v * (1 - sa * (1 - f)), r, g, b;
+    switch (i) { case 0: r = v; g = t; b = p; break; case 1: r = q; g = v; b = p; break; case 2: r = p; g = v; b = t; break;
+        case 3: r = p; g = q; b = v; break; case 4: r = t; g = p; b = v; break; default: r = v; g = p; b = q; }
+    return fmt("%02X%02X%02X", (int)(r * 255 + 0.5f), (int)(g * 255 + 0.5f), (int)(b * 255 + 0.5f));
+}
+static ImU32 hex_col(const std::string& hx) { unsigned c = (unsigned)strtoul(hx.c_str(), nullptr, 16); return IM_COL32(c >> 16 & 255, c >> 8 & 255, c & 255, 255); }
+// the enabled mods that bring one of suit s's textures (their skin is used; the colours here are not)
+static std::vector<std::string> suit_mods(int s) {
+    std::vector<std::string> r;
+    for (const Mod& m : g_mods) if (m.enabled) for (int i = 0; suit_file(s, i); i++) {
+        std::string p = join(join(join(mods_dir(), m.name), "romfs/textures/actors/characters"), suit_file(s, i));
+        if (file_exists(p)) { r.push_back(m.name); break; } }
+    return r;
+}
+// the preview: the game's texture and the recoloured one side by side, made again shortly after the colours stop changing
+static void suit_preview(int s) {
+    static std::string shown, pending; static double changed;
+    std::vector<std::string> names; for (int i = 0; suit_file(s, i); i++) { std::string f = suit_file(s, i); f = f.substr(f.rfind('/') + 1);
+        names.push_back(f.find("morphball") != std::string::npos ? "Morph Ball" : f.find("head") != std::string::npos ? "Helmet"
+                      : f.find("hand") != std::string::npos ? "Hands" : f.find("cannon") != std::string::npos ? "Arm cannon" : "Body"); }
+    if (g_suit_prev_file >= (int)names.size()) g_suit_prev_file = 0;
+    row_choice("##suitpv", "Preview", &g_suit_prev_file, names);
+    std::string host = join(join(P.data, "romfs/textures/actors/characters"), suit_file(s, g_suit_prev_file));
+    std::string want = fmt("%d|%s|%s", s, host.c_str(), get(suit_key(s)).c_str());
+    if (want != pending) { pending = want; changed = ImGui::GetTime(); }
+    if (want != shown && ImGui::GetTime() - changed > 0.15) {
+        shown = want;
+        auto it = g_tex.find("suit:preview");
+        if (it != g_tex.end()) {
+#ifdef _WIN32
+            if (it->second.id) ((ID3D11ShaderResourceView*)it->second.id)->Release();
+#else
+            if (it->second.id) { GLuint n = (GLuint)(intptr_t)it->second.id; glDeleteTextures(1, &n); }
+#endif
+            g_tex.erase(it); }
+        int w0 = 0, h0 = 0, w1 = 0, h1 = 0;
+        unsigned char* a = suit_preview_rgba(host.c_str(), s, "", &w0, &h0);
+        unsigned char* b = suit_preview_rgba(host.c_str(), s, get(suit_key(s)).c_str(), &w1, &h1);
+        if (a && b && w0 == w1 && h0 == h1) {
+            std::vector<unsigned char> px((size_t)w0 * 2 * h0 * 4);
+            for (int y = 0; y < h0; y++) { memcpy(&px[(size_t)y * w0 * 8], a + (size_t)y * w0 * 4, (size_t)w0 * 4);
+                memcpy(&px[(size_t)y * w0 * 8 + (size_t)w0 * 4], b + (size_t)y * w0 * 4, (size_t)w0 * 4); }
+            Tex t; t.id = tex_create(px.data(), w0 * 2, h0); t.w = w0 * 2; t.h = h0; g_tex["suit:preview"] = t; }
+        free(a); free(b);
+    }
+    auto it = g_tex.find("suit:preview");
+    if (it != g_tex.end() && it->second.id) image_row(it->second.id, it->second.w, it->second.h, S(300));
+    else row_text("Preview", file_exists(host) ? "Making the preview..." : "The game's files are not installed yet", C_DIM);
+    help_text("Left: the game's texture. Right: with these colours. This is the texture as it is laid out on the model; in the game it is on Samus. Lights and glowing parts stay as the game draws them.");
+}
+static void page_suit_colours() {
+    page_title("SUIT COLOURS", "Recolour Samus's suits. Made from your own game files when the game starts: nothing is downloaded. Changes apply on the next game start.");
+    if (row_button("##suitback", "Back to your mods", "BACK")) { store_leave(0); return; }
+    std::vector<std::string> suits; for (int i = 0; i < suit_count(); i++) suits.push_back(suit_label(i));
+    if (g_suit_sel >= suit_count()) g_suit_sel = 0;
+    row_choice("##suitsel", "Suit", &g_suit_sel, suits);
+    const int s = g_suit_sel, nz = suit_zones(s);
+    std::vector<std::string> z = suit_split(get(suit_key(s)), nz);
+    std::vector<std::string> mods = suit_mods(s);
+    for (auto& m : mods) warn_text(fmt(T("The mod %s replaces this suit's textures: its own colours are used, not these. Turn it off under MODS to use these."), m.c_str()).c_str());
+    std::vector<std::string> items{"GAME"}; int active = suit_join(z).empty() ? 0 : -1;
+    for (size_t i = 0; i < sizeof SUIT_PRESETS / sizeof SUIT_PRESETS[0]; i++) {
+        items.push_back(SUIT_PRESETS[i].name);
+        std::vector<std::string> p(SUIT_PRESETS[i].c, SUIT_PRESETS[i].c + nz); if (suit_join(p) == suit_join(z)) active = (int)i + 1; }
+    int pick = row_chips("##suitpre", "Preset", items, active);
+    if (pick == 0) { suit_set(s, ""); z = suit_split("", nz); }
+    else if (pick > 0) { std::vector<std::string> p(SUIT_PRESETS[pick - 1].c, SUIT_PRESETS[pick - 1].c + nz); suit_set(s, suit_join(p)); z = p; }
+    bool ch = false;
+    for (int k = 0; k < nz; k++) {
+        char def[8]; suit_zone_default(s, k, def);
+        bool game = z[k] == "-"; std::string cur = game ? std::string(def) : z[k];
+        section(fmt(T("%s COLOUR"), suit_zone_name(s, k)).c_str());   // MAIN / TRIM / ACCENT
+        row_status("Colour", game ? fmt(T("The game's (#%s)"), def).c_str() : fmt("#%s", cur.c_str()).c_str(), hex_col(cur));
+        float h, sa, v; hex_hsv(cur, &h, &sa, &v); float H = roundf(h), Sa = roundf(sa * 100), V = roundf(v * 100);
+        bool c1 = row_slider(fmt("##suith%d", k).c_str(), "Hue", &H, 0, 359, 1, fmt("%.0f\xC2\xB0", H).c_str());
+        bool c2 = row_slider(fmt("##suits%d", k).c_str(), "Saturation", &Sa, 0, 100, 1, fmt("%.0f %%", Sa).c_str());
+        bool c3 = row_slider(fmt("##suitv%d", k).c_str(), "Brightness", &V, 0, 100, 1, fmt("%.0f %%", V).c_str());
+        if (c1 || c2 || c3) { z[k] = hsv_hex(H, Sa / 100, V / 100); ch = true; }
+        if (!game && row_button(fmt("##suitr%d", k).c_str(), "Use the game's colour for this part", "RESET")) { z[k] = "-"; ch = true; }
+    }
+    if (ch) suit_set(s, suit_join(z));
+    section("PREVIEW");
+    suit_preview(s);
+    help_text("Each suit's paint is split into parts by colour; greys, the dark undersuit and the lights keep the game's colours. "
+              "Mod-store suit skins keep working: a mod that replaces a suit texture wins over these colours.");
+}
+
 static void page_mods() {
+    if (g_store_view == 3) { page_suit_colours(); return; }
     if (g_store_view == 1) { store_open(); page_store_list(); return; }
     if (g_store_view == 2) { page_store_mod(); return; }
     if (!g_mod_page.empty()) { if (g_focus_first) g_mod_info.erase(g_mod_page); page_mod_options(); return; }
@@ -1577,6 +1707,10 @@ static void page_mods() {
                   "connection by itself while a seed exported with it plays; the in-game menu (Gameplay) shows whether Randovania is connected.");
         if (row_button("##rguide", "Step-by-step guide and troubleshooting", "OPEN")) open_url(RANDOVANIA_GUIDE_URL);
     }
+    section("SUIT COLOURS");
+    {   std::string on; for (int i = 0; i < suit_count(); i++) if (!get(suit_key(i)).empty()) { if (!on.empty()) on += ", "; on += T(suit_label(i)); }
+        if (row_button("##suits", "Recolour Samus's suits (Power, Varia, Gravity, Metroid)", on.empty() ? "OPEN" : "CHANGED")) { store_leave(3); g_focus_first = true; }
+        if (!on.empty()) help_text(fmt(T("Changed: %s"), on.c_str()).c_str()); }
     section("INSTALLED");
     if (g_mods.empty()) row_text("Mods", "None installed yet.", C_DIM);
     bool ch = false;
@@ -1862,7 +1996,7 @@ static void handle_nav() {
     if (g_page != PG_SETUP) {
         if (g_nav.act[NAV_PREV] || (!typing && ImGui::IsKeyPressed(ImGuiKey_PageUp))) go((Page)(g_page <= PG_PLAY ? PG_ABOUT : g_page - 1));
         if (g_nav.act[NAV_NEXT] || (!typing && ImGui::IsKeyPressed(ImGuiKey_PageDown))) go((Page)(g_page >= PG_ABOUT ? PG_PLAY : g_page + 1));
-        if (back && g_page == PG_MODS && g_store_view) { g_store_view = g_store_view == 2 ? 1 : 0; g_page_changed = true; }   // the store: a mod, the list, your mods
+        if (back && g_page == PG_MODS && g_store_view) { g_store_view = g_store_view == 2 ? 1 : 0; g_page_changed = true; }   // the store: a mod, the list, your mods; suit colours
         else if (back && g_page == PG_MODS && !g_mod_page.empty()) { g_mod_page.clear(); g_focus_first = true; }   // a mod's page: back to the list
         else if (back && g_page != PG_PLAY) go(PG_PLAY);
         if (g_nav.act[NAV_PLAY]) { if (g_page == PG_PLAY) { GameCheck c = check_installed(); if (c.code_ok && c.data_ok) play_or_rebuild(); } else go(PG_PLAY); }
@@ -2149,6 +2283,7 @@ static void fe_prepare() {
     GameCheck gc = check_installed(); g_page = (gc.code_ok && gc.data_ok) ? PG_PLAY : PG_SETUP; g_first_install = !gc.code_ok;
     if (g_test && getenv("SWR_FE_PAGE") && g_page != PG_SETUP) { int pg = atoi(getenv("SWR_FE_PAGE")); if (pg > PG_SETUP && pg < PG_COUNT) g_page = (Page)pg; }   // screenshots
     if (g_test && getenv("SWR_FE_MOD_PAGE")) g_mod_page = getenv("SWR_FE_MOD_PAGE");   // tests: a mod's own page (SWR_FE_PAGE=7)
+    if (g_test && getenv("SWR_FE_SUIT") && g_page == PG_MODS && !g_store_view) { g_store_view = 3; g_suit_sel = atoi(getenv("SWR_FE_SUIT")) % 4; }   // tests: suit colours (SWR_FE_PAGE=7, SWR_FE_SUIT=suit)
 }
 
 } // namespace fe

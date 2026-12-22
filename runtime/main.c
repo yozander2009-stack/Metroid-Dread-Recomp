@@ -678,6 +678,8 @@ static void ini_apply(const char* k, const char* v){
 #endif
     else if(!strcmp(k,"videos_16x9")){ extern int g_opt_videos_169; g_opt_videos_169=atoi(v)!=0; }   /* host1x.c, live */
     else if(!strcmp(k,"anisotropy")){ g_opt_aniso=atoi(v); if(g_opt_aniso<0) g_opt_aniso=0; if(g_opt_aniso>16) g_opt_aniso=16; }
+    else if(!strncmp(k,"suit_",5)){ extern char g_opt_suit[4][64]; extern int suit_count(void); extern const char* suit_key(int);   /* suitcolor.c, at start */
+      for(int i=0;i<suit_count();i++) if(!strcmp(k,suit_key(i))) snprintf(g_opt_suit[i],64,"%s",v); }
     else if(!strcmp(k,"ultrawide")){ extern int g_opt_ultrawide; if(!aspect_given) g_opt_ultrawide=atoi(v); }   /* loader.c: theboy181's 21:9 patch */
     else if(!strcmp(k,"aspect") && *v){ extern int g_opt_ultrawide;   /* aspect=16:9|21:9|16:10|32:9|window; overrides ultrawide= in any order */
       aspect_given=1; g_opt_ultrawide= !strcmp(v,"21:9")? 1 : !strcmp(v,"16:10")? 2 : !strcmp(v,"window")? 3 : !strcmp(v,"32:9")? 4 : 0; }
@@ -771,6 +773,10 @@ static const IniOpt INI_GRAPHICS[]={
   {"shadows","1","0 = disable shadow maps (more FPS)"},
   {"shadow_resolution","1","1, 2 or 4: shadow map resolution on top of the resolution scale (sharper shadow edges; restart)"},
   {"game_fxaa","0","1 = the game's own FXAA edge smoothing (softer). 0 = off: crisper (the default; at 2x and above it is always off)"},
+  {"suit_power","","Suit colours (from your own game files, at start): the Power Suit's Main and Trim colours as RRGGBB,\n;   '-' = the game's own, e.g. suit_power=1E64DC,- ; empty = the game's colours. A mod that replaces a suit texture keeps its own"},
+  {"suit_varia","","Varia Suit colours: Main, Trim, Accent (RRGGBB or '-'); empty = the game's"},
+  {"suit_gravity","","Gravity Suit colours: Main, Trim, Accent (RRGGBB or '-'); empty = the game's"},
+  {"suit_metroid","","Metroid Suit colours: Main, Trim, Accent (RRGGBB or '-'); empty = the game's"},
   {"bloom_quality","0","0 = bloom and lens flares as the game draws them, 1 = smooth: spread over the screen with a cubic filter (no blocky steps at 2x and above), 2 = off: no glow"},
   {"renderer","opengl","opengl, or vulkan = the game still renders with OpenGL but Vulkan puts the frames on screen\n;   (falls back to OpenGL output if the GPU driver can't share images between the two; restart required),\n;   or vulkan_native = native Vulkan renderer from ScarletNX (GPL-3.0; falls back to OpenGL if it can't start)"},
   {"dlss","0","1 = NVIDIA DLAA anti-aliasing (renderer=opengl or vulkan_native, RTX GPU, NVIDIA's nvngx_dlss.dll in the game folder: the Play screen downloads it from NVIDIA):\n;   DLSS at the internal resolution with the game's own motion vectors; the HUD is untouched. 0 = off"},
