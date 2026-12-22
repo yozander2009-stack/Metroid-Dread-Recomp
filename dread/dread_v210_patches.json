@@ -4,7 +4,7 @@
  "files": {
   "code_000.c": {
    "pristine": "7cbaff5c7b54f63a721f5618b23295bca49e065ee6ce9d38b5abbfe1d0025b37",
-   "result": "115efdd73cb7d107950ee43ca79d8d9e77305425d4435694029d734a9ea9d57b",
+   "result": "649c7d51141f9bfa83441dd811ea496b0edc6868ea5322c050476092f556e4bc",
    "hunks": [
     [
      3892,
@@ -31,14 +31,18 @@
       "   (game object +1700). The game writes it back every frame, so at more than 60 FPS a write from the runtime could",
       "   land after this read. While photo mode is on the runtime sets swr_photo_scale (float bits, 1e-4) and the",
       "   timer gets that instead; 0 (the default) = the game's own value */",
-      "SWR_EXPORT volatile u32 swr_photo_scale;"
+      "SWR_EXPORT volatile u32 swr_photo_scale;",
+      "/* SWR animation speed-ups (runtime animspeed.c, [Gameplay] fast_map_stations etc.): the main loop multiplies its time",
+      "   scale (game object +1700, what Game.SetSlomo sets) by swr_anim_cb() each gameplay frame; the runtime returns more",
+      "   than 1 only while a chosen sequence plays. NULL (the default) = the game's own scale, unchanged */",
+      "SWR_EXPORT f32 (*volatile swr_anim_cb)(void);"
      ]
     ],
     [
      4456,
      4457,
      [
-      " { u64 t_= swr_photo_scale? (u64)swr_photo_scale : RD32((c->x[8]+1700)); c->v[0].d[1]=0; c->v[0].d[0]=t_; }   /* SWR photo mode */"
+      " { u64 t_= swr_photo_scale? (u64)swr_photo_scale : RD32((c->x[8]+1700)); if(UNLIKELY(swr_anim_cb!=0) && !swr_photo_scale){ V128 w_; w_.d[0]=t_; w_.f[0]*=swr_anim_cb(); t_=(u32)w_.d[0]; } c->v[0].d[1]=0; c->v[0].d[0]=t_; }   /* SWR photo mode, animation speed-ups */"
      ]
     ]
    ]
@@ -686,6 +690,28 @@
     ]
    ]
   },
+  "code_077.c": {
+   "pristine": "4e8a87245a3346d0e345c9ff80afef1c1678a065b03eb0bebb601dfa70af45fb",
+   "result": "ba416f476d327e2db6dbefaef5803be0a2327335e957d6344e45813444d18592",
+   "hunks": [
+    [
+     22629,
+     22629,
+     [
+      "/* SWR animation speed-ups (runtime animspeed.c, [Gameplay] fast_lava_drain): the lava pool's level change",
+      "   (CLavaPoolComponent, x0) runs on dt (s0) x swr_lava_cb(pool); only the lava itself moves faster. NULL = unchanged */",
+      "SWR_EXPORT f32 (*volatile swr_lava_cb)(u64);"
+     ]
+    ],
+    [
+     22632,
+     22632,
+     [
+      " if(UNLIKELY(swr_lava_cb!=0)) SETS(0,c->v[0].f[0]*swr_lava_cb(c->x[0]));   /* SWR animation speed-ups */"
+     ]
+    ]
+   ]
+  },
   "code_087.c": {
    "pristine": "b15f9d88ed64d5b0d52be9eb8289fed4dfd319178f21bae3065a12cf612a5757",
    "result": "0a11deda16673ae8f004bdcf2ece66e9b1045c38647e849e2ecda5a6b4d559f4",
@@ -706,6 +732,49 @@
      18934,
      [
       " if(UNLIKELY(swr_cheats&16u) && swr_samus_aeion(M,c->x[0])){ union{ u32 u; f32 f; } cur_; cur_.u=(u32)RD32((c->x[0]+68)); if(c->v[0].f[0]<cur_.f) SETS(0,cur_.f); }   /* SWR cheats: Infinite Aeion (a drain becomes \"no change\") */"
+     ]
+    ]
+   ]
+  },
+  "code_091.c": {
+   "pristine": "d5e788561f1ca558b9367f3d4fc5cf31cef0f4c0e585f811587fef17cb39f251",
+   "result": "99f60e73fc10e4c55fca2af4b14f4565c03c1cc8bb322da438fd88509afc7567",
+   "hunks": [
+    [
+     37734,
+     37734,
+     [
+      "/* SWR animation speed-ups (runtime animspeed.c): the usable component's Lua events (x0 = the component; its class by",
+      "   its vtable): 0 PrepareUse, 1 CancelUse, 2 Use, 3 FinishInteract. NULL (the default) = nothing extra */",
+      "SWR_EXPORT void (*volatile swr_usable_cb)(int, u64);"
+     ]
+    ],
+    [
+     37737,
+     37737,
+     [
+      " if(UNLIKELY(swr_usable_cb!=0)) swr_usable_cb(0,c->x[0]);   /* SWR animation speed-ups */"
+     ]
+    ],
+    [
+     37980,
+     37980,
+     [
+      " if(UNLIKELY(swr_usable_cb!=0)) swr_usable_cb(1,c->x[0]);   /* SWR animation speed-ups */"
+     ]
+    ],
+    [
+     38113,
+     38113,
+     [
+      " if(UNLIKELY(swr_usable_cb!=0)) swr_usable_cb(2,c->x[0]);   /* SWR animation speed-ups */"
+     ]
+    ],
+    [
+     39507,
+     39507,
+     [
+      " if(UNLIKELY(swr_usable_cb!=0)) swr_usable_cb(3,c->x[0]);   /* SWR animation speed-ups */"
      ]
     ]
    ]

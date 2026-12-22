@@ -1023,6 +1023,17 @@ static std::vector<Opt> build_options() {
     C("game_speed", "Performance", "Gameplay", "Game speed (slow motion)", LIVE_YES, "100",
       {{"100", "100% (normal)"}, {"90", "90%"}, {"80", "80%"}, {"70", "70%"}, {"60", "60%"}, {"50", "50%"}},
       "The whole game runs slower, for hard fights and jumps. The sound keeps its pitch.");
+    // Animation speed-ups (animspeed.c): each one only while its sequence plays
+    B("fast_map_stations", "Performance", "Gameplay", "Faster map stations", LIVE_YES, "0",
+      "Map stations play their download animation faster. The map you get is the same.");
+    B("fast_generators", "Performance", "Gameplay", "Faster blackout generators", LIVE_YES, "0",
+      "Generators that end a blackout play their animation faster.");
+    B("fast_lava_drain", "Performance", "Gameplay", "Faster thermal devices and lava drains", LIVE_YES, "0",
+      "Thermal devices play their animation faster, and the lava they drain goes down faster.");
+    B("fast_transit", "Performance", "Gameplay", "Faster elevator and train rides", LIVE_YES, "0",
+      "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts.");
+    C("animation_speed", "Performance", "Gameplay", "Speed of these animations", LIVE_YES, "3",
+      {{"2", "2 times"}, {"3", "3 times"}, {"4", "4 times"}}, "");
     // Cheats (cheats.c)
     C("damage_taken", "Cheats", "Cheats", "Damage taken", LIVE_YES, "100", {{"50", "Half"}, {"100", "Normal"}, {"200", "Double"}, {"400", "Quadruple"}},
       "How much energy Samus loses when she is hit.");

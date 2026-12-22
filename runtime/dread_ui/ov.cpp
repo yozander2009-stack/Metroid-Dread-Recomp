@@ -611,6 +611,8 @@ void tab_content(int t) {
 #endif
             opt_row("fast_loading"); opt_row("fast_forward"); if (val("fast_forward") == "1") { opt_row("fast_forward_speed"); opt_row("fast_forward_hold"); }
             opt_row("game_speed");
+            section("FASTER ANIMATIONS"); opt_row("fast_map_stations"); opt_row("fast_generators"); opt_row("fast_lava_drain"); opt_row("fast_transit");
+            if (val("fast_map_stations") == "1" || val("fast_generators") == "1" || val("fast_lava_drain") == "1" || val("fast_transit") == "1") opt_row("animation_speed");
             section("SPEEDRUN"); opt_row("speedrun_timer"); opt_row("livesplit"); opt_row("input_display");
             if (val("speedrun_timer") != "0" || val("livesplit") == "1") { opt_row("speedrun_start"); opt_row("speedrun_splits"); }
             section("DISCORD"); opt_row("discord_presence");
@@ -762,6 +764,7 @@ void draw_menu(float W, float H, double t) {
     float bodyh = ImGui::GetContentRegionAvail().y - S(64);
     ImGui::BeginChild("##ovbody", {0, bodyh}, 0, ImGuiWindowFlags_NoBackground);
     if (g_tab_changed) { ImGui::SetScrollY(0); g_focus_first = true; g_tab_changed = false; }
+    { static const char* sc = getenv("SWR_TEST_OV_SCROLL"); if (sc && *sc) ImGui::SetScrollY(S((float)atof(sc))); }   // test only: screenshots of lower rows
     tab_content(g_tab);
     ImGui::EndChild();
     // footer: resume / quit and prompts

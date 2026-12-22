@@ -48,6 +48,10 @@ Requests from [#129]. Installs rebuild their game code once.
   to it, and a skip is never done twice). The same hold, or "by themselves", also skips the story pages of a new game
   and conversations with ADAM at Navigation Stations; the game still ends the conversation itself, so what it gives
   (map, objectives, upgrades) is kept.
+- **Faster animations** (Gameplay > Faster animations, all off by default): map stations, blackout generators, thermal
+  devices with the lava they drain, and elevator / train / teleporter rides each play 2 to 4 times faster, only while
+  the sequence lasts. Tested in game: map stations (the saved game is the same afterwards) and trains.
+  Not tested in game yet: generators, thermal devices and lava drains, elevators, capsules and teleporters.
 - **HDR output** (still experimental, Windows, [#8]): works with OpenGL too (shown through Vulkan), not only Native
   Vulkan. Only the game's 3D picture is expanded: the HUD, menus, text, title screen and videos stay at paper white,
   and blacks stay black. Paper white follows Windows' "SDR content brightness" by default; HDR paper white and HDR

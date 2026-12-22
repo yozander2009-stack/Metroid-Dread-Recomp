@@ -855,6 +855,8 @@ static void page_gameplay() {
    
     draw_opt("fast_loading"); draw_opt("fast_forward"); if (getb("fast_forward")) { draw_opt("fast_forward_speed"); draw_opt("fast_forward_hold"); }
     draw_opt("game_speed");
+    section("FASTER ANIMATIONS"); draw_opt("fast_map_stations"); draw_opt("fast_generators"); draw_opt("fast_lava_drain"); draw_opt("fast_transit");
+    if (getb("fast_map_stations") || getb("fast_generators") || getb("fast_lava_drain") || getb("fast_transit")) draw_opt("animation_speed");
 }
 
 // ---------------------------------------------------------------- cheats (fe.h). The runtime's cheats.c parses the files, so the

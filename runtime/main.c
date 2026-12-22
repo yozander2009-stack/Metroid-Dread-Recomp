@@ -360,9 +360,11 @@ static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; doubl
   else on=0;
   if(on) want= g_opt_ff_speed>=2? (double)g_opt_ff_speed : 3.0;
   else if(g_opt_game_speed>=50 && g_opt_game_speed<100) want=g_opt_game_speed/100.0;   /* slow motion */
+  /* animspeed.c: an elevator or train ride with fast_transit runs on this clock too (no on-screen fast-forward sign) */
+  int ride=0; { extern double animspeed_poll(void); double r=animspeed_poll(); if(r>1.0 && !on){ want=r; ride=1; } }
   const char* e=getenv("SWR_FF"); if(e && *e && atof(e)>1.0) want=atof(e);   /* test hook (SWR_TEST_SETENV) */
-  if(want!=cur){ g_ff_cur=want; ff_set(want); LOG("%s: game clock x%.2f\n",want<1.0? "slow motion" : "fast forward",want);
-    { extern void backend_ff_status(int,int); backend_ff_status(want>1.0,(int)want); } } }
+  if(want!=cur){ g_ff_cur=want; ff_set(want); LOG("%s: game clock x%.2f%s\n",want<1.0? "slow motion" : "fast forward",want,ride? " (ride)" : "");
+    { extern void backend_ff_status(int,int); backend_ff_status(want>1.0 && !ride,(int)want); } } }
 
 u64 guest_ns(void){
   u64 r=plat_ns()-g_t0, v;
@@ -567,6 +569,7 @@ static void shake_trace(unsigned m, const f32* w, const f32* n, const f32* o){
   if(!g_shake_tf) return; fprintf(g_shake_tf,"%d,%u",g_frames,m>>8);
   for(int i=0;i<7;i++) fprintf(g_shake_tf,",%.9g",w[i]); for(int i=0;i<7;i++) fprintf(g_shake_tf,",%.9g",n[i]); for(int i=0;i<7;i++) fprintf(g_shake_tf,",%.9g",o[i]);
   fputc('\n',g_shake_tf); static int lf; if(g_frames-lf>=30){ lf=g_frames; fflush(g_shake_tf); } }
+int animspeed_ini(const char*, const char*);
 static void ini_apply(const char* k, const char* v){
     if(!strcmp(k,"docked")) g_opt_docked=atoi(v);
     else if(!strcmp(k,"controller_map")){ snprintf(g_opt_pad_map,sizeof g_opt_pad_map,"%s",v); }
@@ -683,6 +686,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"dlss")){ extern int snxvk_dlss_mode; snxvk_dlss_mode=atoi(v); }   /* native Vulkan: snxvk dlss.c; OpenGL: dlss_gl.c + gpu_gl.c dlg_* */
     else if(!strcmp(k,"texture_threads")){ g_opt_tex_threads=atoi(v); if(g_opt_tex_threads<0) g_opt_tex_threads=0; if(g_opt_tex_threads>16) g_opt_tex_threads=16; }
     else if(!strcmp(k,"fast_forward")) g_opt_ff=atoi(v);
+    else if(animspeed_ini(k,v)){}   /* animspeed.c: fast_map_stations, fast_generators, fast_lava_drain, fast_transit, animation_speed */
     else if(!strcmp(k,"damage_taken")){ extern void cheats_damage_ini(const char*); cheats_damage_ini(v); }   /* cheats.c */
     else if(!strcmp(k,"continue")) g_opt_continue=atoi(v)!=0;   /* continue_setup, read at start */
     else if(!strcmp(k,"fast_forward_speed")){ g_opt_ff_speed=atoi(v); if(g_opt_ff_speed<2) g_opt_ff_speed=2; if(g_opt_ff_speed>8) g_opt_ff_speed=8; }
@@ -783,6 +787,11 @@ static const IniOpt INI_PERF[]={
   {"fast_forward_speed","3","Fast forward speed, 2-8 times"},
   {"fast_forward_hold","0","1 = fast forward runs only while Tab (or L3+R3) is held; 0 = each press switches it on or off"},
   {"game_speed","100","Slow motion: the game runs at this percent of its speed (50-100; 100 = normal). The sound keeps its pitch"},
+  {"fast_map_stations","0","1 = map stations play their animation faster (animation_speed)"},
+  {"fast_generators","0","1 = blackout generators play their animation faster (animation_speed)"},
+  {"fast_lava_drain","0","1 = thermal devices and the lava they drain play faster (animation_speed)"},
+  {"fast_transit","0","1 = elevator, train and teleporter rides run faster (animation_speed): the ride runs on a faster\n;   game clock, like fast_forward, only while the ride lasts"},
+  {"animation_speed","3","How much faster the fast_* sequences above play: 2-4 times"},
   {"fast_loading","0","1 = shorten the game's fixed 60 ms pauses during loads and reloads to 1 ms (faster loading;\n;   0 = keep the console's original timing)"},
   {"sleep_waits","1","1 = threads waiting on the OpenGL thread sleep instead of spinning (frees CPU on 2-4 core\n;   PCs and laptops); 0 = spin like older versions"},
   {"texture_threads","0","Threads that unpack texture loads: 0 = automatic (all cores), 1 = one thread like older versions"},
