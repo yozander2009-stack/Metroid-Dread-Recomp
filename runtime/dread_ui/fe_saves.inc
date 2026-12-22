@@ -56,7 +56,9 @@ bool backup_elsewhere(const std::string& name) {
     unsigned long long h = 14695981039346656037ull; for (unsigned char c : p) h = (h ^ c) * 1099511628211ull;
     char tag[8]; snprintf(tag, sizeof tag, "%06x", (unsigned)(h & 0xFFFFFF)); return name.compare(21, 6, tag) != 0;
 }
-// a save that was interrupted, or the files it had replaced (save_guard.inc): <mount>.interrupted-<time>, next to the mount in the save folder
+// the files from before a save that was interrupted, when the game could not tell which ones are right (save_guard.inc):
+// <mount>.interrupted-<time>, next to the mount in the save folder. What it took away from a save it did undo is in
+// <mount>.unfinished-<time>: often only a part of a save, so it is in the backups but never offered here
 static const char INTERRUPTED[] = ".interrupted-";
 
 std::vector<SaveBackup> backups_list() {
@@ -74,7 +76,7 @@ std::vector<SaveBackup> backups_list() {
     std::vector<SaveBackup> out; for (auto& e : v) out.push_back(e.second); return out;
 }
 
-// The saves as they are now, with the files of an interrupted save over them. r: its folder below the save folder.
+// The saves as they are now, with the files from before an interrupted save over them. r: its folder below the save folder.
 // 1 = done, 0 = a file can't be read, -1 = the save folder still has a save to undo or to check, which the game does at its next start
 static int merge_interrupted(std::string r, std::vector<SaveFile>& files) {
     std::vector<SaveFile> part, now; if (!backup_read_dir(join(P.saves, r), part) || !backup_read_dir(P.saves, now)) return 0;
@@ -82,7 +84,7 @@ static int merge_interrupted(std::string r, std::vector<SaveFile>& files) {
     const std::string mount = r.substr(0, r.rfind(INTERRUPTED)), undo = mount + ".undo/"; r += '/';
     for (auto& f : part) { f.rel = mount + "/" + f.rel; files.push_back(f); }
     for (auto& f : now) {
-        if (!f.rel.compare(0, undo.size(), undo)) return -1;
+        if (!f.rel.compare(0, undo.size(), undo) && f.rel.compare(f.rel.size() - 4, 4, ".log") == 0) return -1;   // <n>.log.old is only a copy
         bool other = f.rel.compare(0, r.size(), r) != 0; for (auto& p : part) other = other && p.rel != f.rel;
         if (other) files.push_back(f);
     }
@@ -91,7 +93,7 @@ static int merge_interrupted(std::string r, std::vector<SaveFile>& files) {
 
 // All or nothing: the backup is read and checked, then written to a new folder next to the saves and read back; only then
 // the two folders change places by renaming, and a rename that fails is undone. The saves that were there are backed up first.
-// An interrupted save only has its own files: the others stay as they are
+// The files from before an interrupted save are only its own: the others stay as they are
 bool restore_backup(const std::string& path, std::string* err) {
     auto fail = [&](const std::string& m) { if (err) *err = m; return false; };
     if (::g_mod) return fail("The game is running. Close it, then restore from the Play screen.");

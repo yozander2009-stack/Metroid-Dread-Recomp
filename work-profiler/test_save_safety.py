@@ -5,7 +5,8 @@ The process is ended at every single file operation of a save, and of the start 
 all files of the old save or all of the new one. Also a full disk at every operation, files that shrink and grow, a save that
 is never committed, damage after the commit (power cut), a folder where no log can be kept, and the automatic backups.
 And saves that somebody else changed after an interruption (an older version of the game, a copy by hand, a sync tool), logs that
-can't be read or are damaged, a save the game gives up in the middle of a session, and a write that takes seconds.
+can't be read or are damaged, a save the game gives up in the middle of a session (undone before the game opens a file again: on
+Windows also with files that can be replaced while they are open, as on Linux), and a write that takes seconds.
 No game files; only a temporary folder is written, never real saves or the launcher's backup folder.
 Run: python -B work-profiler/test_save_safety.py --cc /path/to/gcc
 """
@@ -82,11 +83,26 @@ int buf_xs(IpcCtx* c, int i, u64* a, u64* s){ (void)c; *a=(u64)(i+1)*4096; *s=0x
    through its data), or fails with a full disk from the full_at-th on (full_n of them) */
 static int ops, die_at, full_at, full_n; static int armed;
 static int op(void){ if(!armed) return 0; ops++; if(ops==die_at) return 1; return full_at && ops>=full_at && ops<full_at+full_n? 2 : 0; }
-/* unread: files with this in their name are held by another program; norw: the n-th file opened for a change is; bkslow: ms for each file of a backup */
-static const char* unread; static int norw, bkslow;
-static FILE* t_fopen(const char* p, const char* m){ if((unread && strstr(p,unread)) || (armed && norw && !strcmp(m,"rb+") && !--norw)){ errno=EACCES; return NULL; }
+/* unread: files with this in their name are held by another program (unreadn: only for that many reads); norw: the n-th file opened for a change is; bkslow: ms for each file of a backup */
+static const char* unread; static int unreadn=-1, norw, bkslow, lockren, busy;   /* lockren: the first n replaces fail; busy: common.bmssv can't be opened the first n times */
+#ifdef _WIN32   /* POSIX=1: an open file can be replaced, and whoever has it open goes on with the old one */
+#include <fcntl.h>
+static int posix;
+static FILE* p_fopen(const char* p, const char* m){ if(!posix) return fopen(p,m); int ro= m[0]=='r' && !strchr(m,'+');
+  HANDLE h=CreateFileA(p,ro? GENERIC_READ : GENERIC_READ|GENERIC_WRITE,7,NULL,m[0]=='w'? CREATE_ALWAYS : OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+  if(h==INVALID_HANDLE_VALUE){ DWORD e=GetLastError(); errno= e==2 || e==3? ENOENT : EACCES; return NULL; }
+  return _fdopen(_open_osfhandle((intptr_t)h,_O_BINARY|(ro? _O_RDONLY : _O_RDWR)),m); }
+static int p_replace(const char* f, const char* t){ if(!posix) return MoveFileExA(f,t,MOVEFILE_REPLACE_EXISTING)!=0;
+  struct { DWORD flags; HANDLE root; DWORD len; WCHAR name[1200]; } r={3}; WCHAR w[1200]; MultiByteToWideChar(CP_ACP,0,t,-1,w,1200); r.len=GetFullPathNameW(w,1200,r.name,NULL)*2;
+  HANDLE h=CreateFileA(f,DELETE|SYNCHRONIZE,7,NULL,OPEN_EXISTING,0,NULL); if(h==INVALID_HANDLE_VALUE) return 0;
+  int ok=SetFileInformationByHandle(h,(FILE_INFO_BY_HANDLE_CLASS)22,&r,sizeof r)!=0; CloseHandle(h); return ok; }   /* FileRenameInfoEx */
+#else
+#define p_fopen fopen
+#define p_replace(f,t) (rename(f,t)==0)
+#endif
+static FILE* t_fopen(const char* p, const char* m){ if((unread && strstr(p,unread) && (unreadn<0 || (!strcmp(m,"rb") && unreadn && unreadn--))) || (armed && norw && !strcmp(m,"rb+") && !--norw) || (busy && strstr(p,"common.bmssv") && busy--)){ errno=EACCES; return NULL; }
   if(bkslow && m[0]=='w' && strstr(p,"part-")) plat_sleep_ns(bkslow*1000000ll);
-  int r=strchr(m,'w')||strchr(m,'+')? op() : 0; if(r==1){ if(m[0]=='w') fclose(fopen(p,m)); die(99); } if(r==2 && m[0]=='w'){ errno=ENOSPC; return NULL; } return fopen(p,m); }
+  int r=strchr(m,'w')||strchr(m,'+')? op() : 0; if(r==1){ if(m[0]=='w') fclose(p_fopen(p,m)); die(99); } if(r==2 && m[0]=='w'){ errno=ENOSPC; return NULL; } return p_fopen(p,m); }
 static int slow; static void* gbuf(void);   /* slow: the game's n-th write stops halfway for 4.5 s, then the process ends */
 static size_t t_fwrite(const void* d, size_t z, size_t n, FILE* f){ if(!n) return 0; int r=op(); if(slow && d==gbuf() && !--slow){ fwrite(d,z,n/2,f); fflush(f); plat_sleep_ns(4500000000ll); die(99); } if(r){ size_t k=fwrite(d,z,n/2,f); fflush(f); if(r==1) die(99); errno=ENOSPC; return k; } return fwrite(d,z,n,f); }
 static int t_remove(const char* p){ if(op()==1) die(99); return remove(p); }
@@ -97,13 +113,7 @@ static int t_resize(int fd, i64 n){ int r=op(); if(r==1) die(99);
   if(r){ errno=ENOSPC; return -1; } return ftruncate(fd,n);
 #endif
 }
-int file_replace(const char* f, const char* t){ int r=op(); if(r==1) die(99); if(r) return 0;
-#ifdef _WIN32
-  return MoveFileExA(f,t,MOVEFILE_REPLACE_EXISTING)!=0;
-#else
-  return rename(f,t)==0;
-#endif
-}
+int file_replace(const char* f, const char* t){ int r=op(); if(r==1) die(99); if(r || (lockren && lockren--)) return 0; return p_replace(f,t); }
 static int trace;   /* names each file that is flushed to the disk */
 #ifdef _WIN32
 static HANDLE t_create(const char* p, DWORD a, DWORD s, void* q, DWORD c, DWORD f, HANDLE t){ if(trace) printf("sync %s\n",p); return CreateFileA(p,a,s,q,c,f,t); }
@@ -152,18 +162,26 @@ static int save(int gen, int commit){   /* sizes differ, so files grow and shrin
   call(mount,2,prof,NULL,&z,1);
   for(int i=0;i<3;i++){ sprintf(f,"%s/%s.bmssv",prof,N[i]); int r=save_file(f,gen,(u64)(((gen+i)%2)? 9000 : 3000)+i*100,0); if(r) return r; }
   return commit? call(mount,10,NULL,NULL,&z,0) : 0; }
+/* the game loads a slot: the generation of its files, 0 = none, -1 = of different saves */
+static int load(void){ static const char* N[3]={"pkprfl","common","samus"}; int g=0; for(int i=0;i<3;i++){ char f[64]; sprintf(f,"%s/%s.bmssv",prof,N[i]); u64 m=1, z[3]={0,0,100}; int k=0;
+  if(!call(mount,8,f,NULL,&m,1)){ SvcObj* o=made; bn=100; call(o,0,NULL,NULL,z,3); o->destroy(o); k=*(u8*)gbuf()-'a'; } if(i && k!=g) return -1; g=k; } return g; }
 static int num(const char* e){ const char* v=getenv(e); return v? atoi(v) : 0; }
-int main(int argc, char** argv){   /* folder, then: s<gen> save and commit, u<gen> save without a commit, w<ms> wait, h the helper's work, d delete, r rename;
+int main(int argc, char** argv){   /* folder, then: s<gen> save and commit, u<gen> save without a commit, w<ms> wait, h the helper's work, d delete, D delete a slot that is not there, r rename, l load (prints the generation);
    p<gen> save slot 1, x<gen> save userdata, F<n> the n-th operation from here fails with a full disk, N<n> the n-th opening for a change fails, T time since the start */
   snprintf(saves,sizeof saves,"%s/",argv[1]); char root[1100]; snprintf(root,sizeof root,"%suser",saves);
   die_at=num("DIE"); full_at=num("FULL"); full_n=num("FULLN"); helper=num("HELPER"); int at=num("AT"), rc=0;
-  unread=getenv("UNREAD"); bkslow=num("BKSLOW"); slow=num("SLOW"); trace=num("TRACE"); long t0=now_ms();
+  unread=getenv("UNREAD"); if(getenv("UNREADN")) unreadn=num("UNREADN"); bkslow=num("BKSLOW"); slow=num("SLOW"); trace=num("TRACE"); lockren=num("LOCKREN"); busy=num("BUSY");
+#ifdef _WIN32
+  posix=num("POSIX");
+#endif
+  long t0=now_ms();
   sg_init(); if(!at) armed=1;
   mount=hostfs_new(root); { FsData* d=mount->data; d->sg=sg_open(d->root); } if(!helper) g_bk=0;
   for(int i=2;i<argc;i++){ armed= at==i-1 || (armed && !at); int v=atoi(argv[i]+1), r=0; u64 z=0; SaveGuard* g=((FsData*)mount->data)->sg;
     switch(argv[i][0]){ case 'p': prof="/profile1"; r=save(v,1); prof="/profile0"; break; case 'x': r=save_file("/userdata.bmssv",v,500,1); break;
       case 'F': full_at=ops+v; full_n=1; break; case 'N': norw=v; break; case 'T': printf("ms=%ld\n",now_ms()-t0); break; case 's': r=save(v,1); break; case 'u': r=save(v,0); break; case 'h': sg_work(g); break; case 'd': r=call(mount,4,"/profile0",NULL,&z,1); break;
-      case 'r': r=call(mount,6,"/profile0","/profile1",&z,1); break; case 'c': r=call(mount,10,NULL,NULL,&z,0); break; case 'w': plat_sleep_ns(v*1000000ll); break; }
+      case 'r': r=call(mount,6,"/profile0","/profile1",&z,1); break; case 'l': printf("load=%d\n",load()); break;
+      case 'D': r=call(mount,4,"/profile2",NULL,&z,1); break; case 'c': r=call(mount,10,NULL,NULL,&z,0); break; case 'w': plat_sleep_ns(v*1000000ll); break; }
     printf("%s=%d\n",argv[i],r); if(r) rc=r; }
   armed=0; printf("ops=%d\n",ops); fflush(stdout); die(rc? 7 : 0); return 0; }
 '''
@@ -197,7 +215,16 @@ def gen(saves, prof='profile0'):
     return n
 
 
-def aside(saves): return sorted(saves.glob('user.interrupted-*'))
+def aside(saves): return sorted(saves.glob('user.interrupted-*'))      # the files from before a save, in doubt: offered in the launcher
+def undone(saves): return sorted(saves.glob('user.unfinished-*'))      # what a save that was undone left: never offered
+
+
+def restored(saves):
+    """The generation of the slot after each folder the launcher offers was put over the saves, as merge_interrupted (fe_saves.inc) does."""
+    v = []
+    for x in aside(saves):
+        y = saves / 'look'; shutil.copytree(saves / 'user/profile0', y / 'user/profile0'); shutil.copytree(x / 'profile0', y / 'user/profile0', dirs_exist_ok=True); v.append(gen(y)); shutil.rmtree(y)
+    return v
 
 
 def logs(saves): return sorted((saves / 'user.undo').glob('*')) if (saves / 'user.undo').is_dir() else []
@@ -231,7 +258,7 @@ with tempfile.TemporaryDirectory() as td:
 
     # normal save, shrink and grow (sizes are checked by gen), several in a row
     d = fresh(); r = run(d, 's2', 's3', 's2', 'h')
-    expect('three saves in one session', r.returncode == 0 and gen(d) == 2 and not logs(d) and not aside(d), r.stdout)
+    expect('three saves in one session', r.returncode == 0 and gen(d) == 2 and not logs(d) and not aside(d) and not undone(d), r.stdout)
     d = fresh(); run(d, 's2'); expect('committed, the helper never ran', gen(d) == 2 and logs(d)); run(d, 'h')
     expect('... next start keeps it', gen(d) == 2 and not logs(d) and not aside(d))
     # the process ends at each operation: of a save over an old one, of the first save, of a delete, of a second save in the session
@@ -248,7 +275,7 @@ with tempfile.TemporaryDirectory() as td:
             expect('%s ended at step %d of %d: old or new save' % (what, k, total), g in ok, '%s %s' % (g, r.stdout + r2.stdout))
             now = set(files(d).values())
             expect('%s step %d: nothing the player had is lost' % (what, k), all(v in now for v in before.values()), '')
-            expect('%s step %d: undone once' % (what, k), not logs(d))
+            expect('%s step %d: undone once, and no part of a save is offered' % (what, k), not logs(d) and len(undone(d)) <= 1 and (what == 'rename' or not aside(d)))
             f = files(d); run(d, 'h'); expect('%s step %d: the next start changes nothing' % (what, k), files(d) == f)
             shutil.rmtree(d)
         print('%s: ended at each of %d operations, outcomes %s' % (what, total, sorted(map(str, seen))))
@@ -271,22 +298,22 @@ with tempfile.TemporaryDirectory() as td:
     r = run(fresh(), 's2', AT=1, FULL=1, FULLN=99999); expect('result code: not enough space', 's2=%d' % (2 | 30 << 9) in r.stdout, r.stdout)
     d = fresh(); r = run(d, 's2', 's3', 'h', AT=1, FULL=6, FULLN=1); expect('a good save after a failed one', 's3=0' in r.stdout and gen(d) == 3, r.stdout)
     # no commit: a session that goes on for a few seconds keeps its files, one that ends at once goes back to the last save
-    d = fresh(); run(d, 'u2'); run(d, 'h'); a1 = aside(d)
-    expect('no commit, ended at once: the last save is back, the new files are kept', gen(d) == 1 and len(a1) == 1 and len(files(a1[0])) == 3)
+    d = fresh(); run(d, 'u2'); run(d, 'h'); a1 = undone(d)
+    expect('no commit, ended at once: the last save is back, the new files are kept', gen(d) == 1 and len(a1) == 1 and len(files(a1[0])) == 3 and not aside(d))
     d = fresh(); run(d, 'u2', 'w4500', HELPER=1); g = gen(d); run(d, 'h'); expect('no commit, the game ran on: the new files stay', g == 2 and gen(d) == 2 and not aside(d), g)
     d = fresh(); run(d, 'u2', 'w1000', 'c', 'w300', HELPER=1); expect('commit a second later', gen(d) == 2 and not logs(d))
     # power cut after the commit: a file is damaged, or empty
     for data in (b'', b'x' * 3100):
         d = fresh(); run(d, 's2'); p = d / 'user/profile0/common.bmssv'; p.write_bytes(data); run(d, 'h')
-        expect('damaged after the commit: the save before it is back', gen(d) == 1 and len(aside(d)) == 1)
+        expect('damaged after the commit: the save before it is back', gen(d) == 1 and len(undone(d)) == 1 and not aside(d))
     d = fresh(); run(d, 's2', 's3'); (d / 'user/profile0/common.bmssv').write_bytes(b''); run(d, 'h'); expect('the same with two saves waiting', gen(d) == 2, gen(d))
     # saves replaced by hand between two sessions are left alone
     d = fresh(); run(d, 's2', 'h'); shutil.copytree(base / 'user', d / 'user', dirs_exist_ok=True); run(d, 'h'); expect('saves replaced by hand stay', gen(d) == 1 and not aside(d))
     # no log possible: saving still works
     d = fresh(); shutil.rmtree(d / 'user.undo'); (d / 'user.undo').write_text('x'); r = run(d, 's2', 'h'); expect('no undo folder: still saves', r.returncode == 0 and gen(d) == 2, r.stdout)
     # an interrupted save that can't be put back now, and a newer one that is complete: the newer one stays
-    d = fresh(d0); r = run(d, 's3', FULL=1, FULLN=2); g = gen(d)
-    if r.returncode == 0 and 'kept aside' in r.stdout: run(d, 'h'); expect('a newer save is never undone by an old log', g == 3 and gen(d) == 3, r.stdout)
+    d = fresh(d0); r = run(d, 's3', LOCKREN=63); g = gen(d)
+    if r.returncode == 0 and "can't be put back" in r.stdout: run(d, 'h'); expect('a newer save is never undone by an old log', g == 3 and gen(d) == 3 and len(aside(d)) == 1 and len(undone(d)) <= 1, r.stdout)
     else: expect('put back impossible', False, r.stdout)
 
     # ---- saves that somebody else changed while a log was left
@@ -310,7 +337,7 @@ with tempfile.TemporaryDirectory() as td:
     hour = 3600; total = run(fresh(), 's2', AT=1).ops
     for k in range(1, total + 1):
         d = fresh(); run(d, 's2', AT=1, DIE=k); logged = [x for x in logs(d) if x.stat().st_size > 9000]; write(d, 7); stamp(d, time.time() + hour); r = run(d, 'h')
-        expect('killed at step %d, then an older version saved: its save stays' % k, gen(d) == 7 and not logs(d) and (not logged or aside(d)), '%s %s' % (gen(d), r.stdout))
+        expect('killed at step %d, then an older version saved: its save stays' % k, gen(d) == 7 and not logs(d) and (not logged or aside(d) or undone(d)) and set(restored(d)) <= {1}, '%s %s %s' % (gen(d), restored(d), r.stdout))
         f = files(d); run(d, 'h'); expect('... and the next start changes nothing', files(d) == f)
     d = fresh(); run(d, 's2'); write(d, 7); stamp(d, time.time() + hour); run(d, 'h')
     expect('the helper never finished, then an older version saved: its save stays, the save before is kept', gen(d) == 7 and kept(d, 1) and not logs(d), gen(d))
@@ -326,6 +353,26 @@ with tempfile.TemporaryDirectory() as td:
         d = fresh(); run(d, 's2'); (d / 'user/profile0/common.bmssv').write_bytes(b''); shift(d, f); run(d, 'h'); expect('power cut, ' + what, gen(d) == 1, gen(d))
         for k in range(1, run(fresh(d1), 'h').ops + 1) if what == 'a week later' else ():
             d = fresh(d1); run(d, 'h', DIE=k); run(d, 'h'); expect('undoing a week later, ended at step %d' % k, gen(d) == 1 and not logs(d), gen(d))
+    # a write that took long (a disk that wakes up, a slow server) is still this save's; a start later somebody else can have saved
+    for sec, g in ((20, 1), (45, None)):
+        d = fresh(); run(d, 's2', AT=1, DIE=total - 5); p = max((d / 'user/profile0').glob('*'), key=lambda p: p.stat().st_mtime_ns); t = time.time() + sec; os.utime(p, (t, t)); had = files(d / 'user'); run(d, 'h')
+        expect('the last write ended %d s after its record' % sec, gen(d) == 1 and not aside(d) if g else files(d / 'user') == had and aside(d), gen(d))
+    # ---- a slot and the settings are committed one after the other: the newer log says nothing about the slot
+    def slot(d, g, x):   # slot 0 is this generation, userdata.bmssv that one
+        f = files(d / 'user'); y = td / 'slot'; shutil.rmtree(y, ignore_errors=True); shutil.copytree(d / 'user/profile0', y / 'user/profile0'); return gen(y) == g and f.get('userdata.bmssv') == bytes([97 + x]) * 500
+    two = fresh(); run(two, 'x1', 'h')
+    for data in (b'', b'x' * 3100):
+        d = fresh(two); run(d, 's2', 'x2'); (d / 'user/profile0/common.bmssv').write_bytes(data); run(d, 'h')
+        expect('power cut after the slot and userdata: the slot is the save before, userdata stays', slot(d, 1, 2) and len(undone(d)) == 1 and not aside(d) and not logs(d), files(d).keys())
+        d = fresh(two); run(d, 's2', 'x2'); (d / 'user/profile0/common.bmssv').write_bytes(data); (d / 'user/userdata.bmssv').write_bytes(data); run(d, 'h'); expect('... both damaged', slot(d, 1, 1) and not aside(d) and not logs(d))
+    d = fresh(two); run(d, 's2', 's3', 'x2'); f = files(d / 'user'); run(d, 'h'); expect('... nothing damaged: nothing changes', files(d / 'user') == f and not aside(d) and not undone(d) and not logs(d))
+    d = fresh(two); run(d, 's2', 'x2'); (d / 'user/profile0/common.bmssv').write_bytes(b''); logs(d)[-1].write_bytes(b''); run(d, 'h'); expect('... and userdata\'s log is empty: the files stay, the slot from before is kept', (d / 'user/profile0/common.bmssv').read_bytes() == b'' and kept(d, 1) and not logs(d))
+    d = fresh(two); run(d, 's2', 'p2', 'x2'); logs(d)[-1].write_bytes(b''); q = [d / 'user' / x / 'common.bmssv' for x in ('profile0', 'profile1')]; [x.write_bytes(b'') for x in q]; run(d, 'h'); expect('... and the other slot too: what each log has is kept', kept(d, 1) and not logs(d), aside(d))
+    d = fresh(two); run(d, 's2', 'x2'); write(d, 7); stamp(d, time.time() + hour); run(d, 'h'); expect('... an older version saved the slot after that: its save stays', slot(d, 7, 2) and kept(d, 1) and not logs(d))
+    for k in range(1, 5):
+        d = fresh(two); run(d, 's2'); run(d, BUSY=k); run(d, 'h'); expect('a saved file that can\'t be read the first %d times is not taken for a damaged one' % k, slot(d, 2, 1) and not logs(d) and not aside(d), files(d).keys())
+    for k in range(1, total + 1):   # the files of the broken-off save are held, the next save is complete: what is offered is a whole slot
+        d = fresh(); run(d, 's2', AT=1, DIE=k); r = run(d, 's3', 'h', LOCKREN=63); expect('killed at step %d, put back impossible, saved again: only a whole slot is offered' % k, gen(d) == 3 and set(restored(d)) <= {1}, '%s %s %s' % (gen(d), restored(d), r.stdout)); shutil.rmtree(d)
     # ---- logs that say nothing
     d = fresh(); run(d, 's2', 's3'); run(d, UNREAD='00000002.log'); expect('the newest log is held by another program: the good save stays', gen(d) == 3, gen(d))
     run(d, 'h'); expect('... and at the next start', gen(d) == 3 and not logs(d) and not aside(d), gen(d))
@@ -334,9 +381,9 @@ with tempfile.TemporaryDirectory() as td:
     for data in (lambda b: bytes(len(b)), lambda b: b'', lambda b: b[:20]):
         d = fresh(); run(d, 's2', 's3'); p = logs(d)[-1]; p.write_bytes(data(p.read_bytes())); run(d, 'h'); expect('the newest log is damaged (power cut): the good save stays, the one before is kept', gen(d) == 3 and kept(d, 1) and not logs(d), gen(d))
     d = fresh(); run(d, 's2'); p = logs(d)[0]; b = p.read_bytes(); p.write_bytes(b.replace(b'b' * 100, b'b' * 99 + b'x', 1)); q = d / 'user/profile0/common.bmssv'; q.write_bytes(b'x' * 50); had = files(d / 'user')
-    run(d, 'h'); expect('an old content in the log is damaged: the files stay, the good ones are kept', files(d / 'user') == had and len(aside(d)) == 1 and len(files(aside(d)[0])) == 2, aside(d))
+    run(d, 'h'); expect('an old content in the log is damaged: the files stay, the good ones are kept', files(d / 'user') == had and not aside(d) and len(undone(d)) == 1 and len(files(undone(d)[0])) == 2, (aside(d), undone(d)))
     d = fresh(); run(d, 's2'); run(d, 'u3'); p = logs(d)[-1]; b = p.read_bytes(); p.write_bytes(b[:len(b) // 2] + bytes(len(b) - len(b) // 2)); had = files(d / 'user')
-    run(d, 'h'); expect('the end of the log is zeros (power cut): the files stay, what the log has is kept', files(d / 'user') == had and aside(d) and not logs(d), aside(d))
+    run(d, 'h'); expect('the end of the log is zeros (power cut): the files stay, what the log has is kept', files(d / 'user') == had and undone(d) and set(restored(d)) <= {1} and not logs(d), aside(d))
     r = run(fresh(), 's2', 's3', 'h', TRACE=1); v = [x.endswith('.log') for x in r.stdout.splitlines() if x.startswith('sync ')]
     expect('the logs reach the disk before any save file', v[:2] == [True, True] and v == sorted(v, reverse=True) and not all(v), r.stdout)
     # ---- a save given up in the middle of a session: the other slot and the settings after it are saved, this slot is the old one
@@ -345,18 +392,54 @@ with tempfile.TemporaryDirectory() as td:
         for x in ('profile0', 'profile1'): shutil.copytree(d / 'user' / x, one / x / 'user' / x)
         g = gen(one / 'profile0'), gen(one / 'profile1', 'profile1')
         expect(what, g[0] in (1, 2) and (g[0] == 1 or 's2=0' in r.stdout) and g[1] == 5 and f.get('userdata.bmssv') == b'f' * 500 and not logs(d) and all('%s=0' % x in r.stdout for x in ('p5', 'x5')), '%s %s' % (g, r.stdout))
-    for cmd in ['F%d' % k for k in range(1, total + 1)] + ['N1', 'N2', 'N3']:
-        d = fresh(); r = run(d, cmd, 's2', 'p5', 'x5'); run(d, 'h'); after('slot 0 failed (%s), then slot 1 and userdata were saved' % cmd, d, r)
+    modes = ({}, {'POSIX': 1}) if WIN else ({},)
+    for px in modes:
+        for cmd in ['F%d' % k for k in range(1, total + 1)] + ['N1', 'N2', 'N3']:
+            d = fresh(); r = run(d, cmd, 's2', 'p5', 'x5', **px); run(d, 'h', **px); after('slot 0 failed (%s), then slot 1 and userdata were saved' % cmd, d, r)
+            # the same slot again, on top of a save or of nothing: whole at once and after the next start, whatever the game loads in between, and also when the game ends in the middle of it
+            for src in (base, None):
+                d = fresh(src); r = run(d, cmd, 's2', 'l', 's3', 'l', **px); g = gen(d); run(d, 'h', **px); l = [x[5:] for x in r.stdout.splitlines() if x.startswith('load=')]
+                expect('saved again after a failure (%s, %s, %s)' % (cmd, px, 'over a save' if src else 'the first save'), g == gen(d) == 3 and 's3=0' in r.stdout and not logs(d) and not aside(d) and l == ['2' if 's2=0' in r.stdout else '1' if src else '0', '3'], '%s %s' % (g, r.stdout))
+                shutil.rmtree(d)
+    n3 = run(fresh(), 'N3', 's2', 's3').ops
+    for px in modes:
+        for k in range(12, n3 + 1):
+            d = fresh(); run(d, 'N3', 's2', 's3', DIE=k, **px); run(d, 'h', **px); expect('saved again after a failure, ended at step %d of %d' % (k, n3), gen(d) in (1, 3) and not aside(d), gen(d)); shutil.rmtree(d)
+    # the log of the given-up or interrupted save can't be read for a moment, and another slot or the settings are saved then
+    def gen1(d): y = d / 'one'; shutil.copytree(d / 'user/profile0', y / 'user/profile0'); r = gen(y); shutil.rmtree(y); return r
+    def whole1(d): have = set(files(d).values()); return all(x in have for x in files(base).values())
+    for k in range(1, total + 1):
+        for t in (1, 3, 40):
+            d = fresh(); run(d, 'p1', 'h'); r = run(d, 'F%d' % k, 's2', 'p5', 'x5', 'h', UNREAD='.log', UNREADN=t); run(d, 'h')
+            if 's2=0' not in r.stdout: expect('given up at step %d, its log held for %d reads: the old slot is there or kept' % (k, t), whole1(d) and (gen1(d) == 1 or set(restored(d)) <= {1}) and 'p5=0' in r.stdout, r.stdout)
+            shutil.rmtree(d)
+        d = fresh(); run(d, 's2', AT=1, DIE=k); r = run(d, 'l', 'x2', 'h', UNREAD='00000001.log' if (d / 'user.undo/00000001.log').exists() else '.log', UNREADN=40); run(d, 'h')
+        expect('killed at step %d, its log held, then userdata saved: the old slot is there or kept' % k, whole1(d) and 'x2=0' in r.stdout, '%s %s' % (sorted(x.name for x in d.iterdir()), r.stdout)); shutil.rmtree(d)
+    d = fresh(); r = run(d, 'D', 's2', 'h'); expect('a slot that is not there is deleted, then a save', r.returncode == 0 and gen(d) == 2 and not logs(d), r.stdout)
+    d = fresh(); run(d, 'D', 'c', 's2'); run(d, 'h'); expect('... and the next start has nothing to do', gen(d) == 2 and not logs(d) and not aside(d) and not undone(d))
+    # putting it back: another program has a file for a moment, or the disk is full just then
+    d = fresh(); r = run(d, 'N3', 's2', 'p5', LOCKREN=3); shutil.copytree(d / 'user/profile0', d / 'one/user/profile0'); expect('a file held for a moment: the save is still undone', 'p5=0' in r.stdout and gen(d / 'one') == 1 and not aside(d), r.stdout)
+    full = 0
+    for k in range(1, 30):
+        d = fresh(); r = run(d, 'N3', 's2', 'F%d' % k, 'p5', 'p6'); run(d, 'h'); full += 'p5=%d' % (2 | 30 << 9) in r.stdout; shutil.copytree(d / 'user/profile0', d / 'one/user/profile0')
+        expect('disk full at step %d of putting it back and the next save: the game is told, and the save is still undone' % k, 'p6=0' in r.stdout and gen(d / 'one') == 1 and not aside(d), r.stdout); shutil.rmtree(d)
+    expect('... and the game was told', full > 5, full)
     d = fresh(); r = run(d, 'N2', 's2', 'x5'); run(d, 'h'); shutil.copytree(d / 'user/profile0', d / 'one/user/profile0'); expect('files of two saves are never committed together', 'x5=0' in r.stdout and gen(d / 'one') == 1, r.stdout)
     r = run(fresh(), 'N2', 's2', 'c'); expect('a commit right after a failure is refused', 'c=0' not in r.stdout, r.stdout)
     d = fresh(); r = run(d, 's2', 'x5', UNREAD='common.bmssv'); run(d, 'h'); shutil.copytree(d / 'user/profile0', d / 'one/user/profile0'); expect('a save file held by another program: the save is given up as a whole', gen(d / 'one') == 1, r.stdout)
     d = fresh(); r = run(d, 's2', SLOW=2, HELPER=1); run(d, 'h'); expect('a write that takes longer than the automatic commit: undone whole', r.returncode == 99 and gen(d) == 1, gen(d))
 
+    if WIN:   # no folder can be made for the kept files (the path is too long): the log stays as the copy, and saving goes on
+        d = td / ('y' * (225 - len(str(td)) - 6)); d.mkdir(); run(d, 's1', 'h'); run(d, 's2', DIE=14); r = run(d, 'l', 's3', 'h'); r2 = run(d, 's4', 'h')
+        expect('a path too long for the kept files does not end saving', 's3=0' in r.stdout and 's4=0' in r2.stdout and gen(d) == 4, r.stdout + r2.stdout)
+        l = [x.name for x in logs(d)]; expect('... the log is kept as the copy', len(l) == 1 and l[0].endswith('.log.old'), l)
     # automatic backups
     b = td / 'bk'; d = fresh()
     def bk(): return sorted(p.name for p in b.iterdir()) if b.is_dir() else []
+    for x in ('user.interrupted-20990101-000000', 'user.unfinished-20990101-000000', 'user.undo'): (d / x).mkdir(exist_ok=True); (d / x / 'x').write_text('not a save')
     r = run(d, 's2', 'w500', HELPER=1, SWR_SAVE_BACKUPS=b); v = bk()
-    expect('a backup of the saves as they were before the first write', len(v) == 1 and v[0].startswith('auto-') and gen(d) == 2 and {k: x for k, x in files(b / v[0]).items()} == files(base), v)
+    expect('a backup of the saves as they were before the first write', len(v) == 1 and v[0].startswith('auto-') and gen(d) == 2 and files(b / v[0]) == files(base), v)
+    for x in aside(d) + undone(d) + [d / 'user.undo/x']: shutil.rmtree(x) if x.is_dir() else x.unlink()
     run(d, 's3', 'w500', HELPER=1, SWR_SAVE_BACKUPS=b); expect('not twice in a few hours', bk() == v)
     def old(name, h): t = time.strftime('%Y%m%d-%H%M%S', time.localtime(time.time() - h * 3600)); m = 'auto-' + t + name[20:]; (b / name).rename(b / m); return m
     m = old(v[0], 7); run(d, 'w300', HELPER=1, SWR_SAVE_BACKUPS=b); v = bk(); expect('a new one hours later, when the saves changed', len(v) == 2 and files(b / v[1]) == files(d), v)
@@ -366,6 +449,9 @@ with tempfile.TemporaryDirectory() as td:
     (b / 'auto-20200101-000000-abcdef').mkdir(); (b / 'auto-20200101-000000-abcdef/x').write_text('another install'); (b / 'Metroid-Dread-saves-20200101-000000.zip').write_text('by hand')
     run(d, 's4', 'w300', HELPER=1); run(d, 'w300', HELPER=1, SWR_SAVE_BACKUPS=b); v = [x for x in bk() if x.endswith(tag)]
     expect('the last five are kept', len(v) == 5 and files(b / v[-1]) == files(d), bk())
+    for y in (1, 2, 3, 4, 5): shutil.copytree(b / v[0], b / ('auto-20990%d01-120000-%s' % (y, tag)))
+    time.sleep(1.1); run(d, 's5', 'h'); run(d, 'w1500', HELPER=1, SWR_SAVE_BACKUPS=b); v = [x for x in bk() if x.endswith(tag)]   # the clock was years ahead for a while: the new backup stays
+    expect('backups dated in the future go first', len(v) == 5 and files(b / v[-1]) == files(d), v)
     expect('other backups are left alone', 'auto-20200101-000000-abcdef' in bk() and 'Metroid-Dread-saves-20200101-000000.zip' in bk() and not [x for x in bk() if x.startswith('part-')], bk())
     b3 = td / 'bk3'; d = fresh(); r = run(d, 's2', 'T', 'w3500', HELPER=1, SWR_SAVE_BACKUPS=b3, BKSLOW=900); v = sorted(b3.iterdir())
     expect('a slow backup folder does not hold the game up', int(r.stdout.split('ms=')[1].split()[0]) < 900 and len(v) == 1 and files(v[0]) == files(base), r.stdout)

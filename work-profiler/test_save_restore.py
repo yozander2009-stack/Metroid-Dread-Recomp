@@ -181,10 +181,14 @@ with tempfile.TemporaryDirectory() as t:
     shutil.rmtree(saves); fill(saves, A); x = bk / 'auto-20200102-000000-0a1b2c'; fill(x, B); link(x / 'user/profile2', away); refused('a link in an automatic copy', rel(x), 'damaged', want=A); unlink(x / 'user/profile2'); shutil.rmtree(x)
     real = root / 'real saves'; saves.rename(real); link(saves, real); fill(real, B); r = run('restore', rel(z1)); check('a save folder that is a link itself: the folder behind it is restored', r.startswith('ok') and tree(real) == A, r); unlink(saves); real.rename(saves)
 
-    # an interrupted save (save_guard.inc): in the list by its time; restoring puts its files back and leaves the others alone
+    # the files from before an interrupted save (save_guard.inc): in the list by its time; restoring puts its files back and leaves the others alone
     part = {'profile0/common.bmssv': b'N' * 4000, 'profile3/new.bmssv': b'M' * 9}; name = 'user.interrupted-20990102-000000'
     fill(saves / name, part); (saves / 'user.interrupted-20990103-000000').mkdir(); fill(saves / 'randovania/ab/user.interrupted-20990101-120000-2', {'profile0/x': b'R'}); fill(saves / 'randovania/ab/user', {'profile0/x': b'r', 'profile0/y': b'y'})
     l = [x.rsplit(' ', 2) for x in run('list').splitlines()]; check('interrupted saves are in the list, empty ones are not', [x[0].replace('\\', '/') for x in l][:3] == [name, 'randovania/ab/user.interrupted-20990101-120000-2', 'auto-20990101-000000-0a1b2c'] and l[0][1] == '4009', l)
+    # what a save that was undone left is only a part of one: in every backup, never in the list, and it stays where it is
+    fill(saves, {'user.unfinished-20990104-000000/profile0/common.bmssv': b'half', 'randovania/ab/user.unfinished-20990104-000000/profile0/x': b'h'})
+    check('an undone save is not in the list', 'unfinished' not in run('list')); before = set(bk.iterdir()); r = run('backup'); z = next(iter(set(bk.iterdir()) - before))
+    with zipfile.ZipFile(z) as y: check('but in the backups, as the interrupted ones', r.startswith('ok') and {'save/user.unfinished-20990104-000000/profile0/common.bmssv', 'save/' + name + '/profile0/common.bmssv'} <= set(y.namelist()), y.namelist())
     now = tree(saves); (saves / 'user.undo').mkdir(); check('an empty undo folder is no reason to refuse', run('restore', rel(saves / name), T_SYNC='1').find('disk full') > 0)
     fill(saves, {'user.undo/00000007.log': b'x'}); refused('a save the game still has to undo comes first', rel(saves / name), 'Start the game', want=dict(now, **{'user.undo/00000007.log': b'x'})); shutil.rmtree(saves / 'user.undo')
     want = {k: v for k, v in now.items() if not k.startswith(name)}; want.update({'user/' + k: v for k, v in part.items()}); before = set(bk.iterdir())

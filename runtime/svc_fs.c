@@ -691,6 +691,7 @@ static int fs_disp(SvcObj* o, IpcCtx* c){
   FsData* fs=o->data; char p[0x301], hp[1100], p2[0x301], hp2[1100];
   if(c->cmd<=15 && c->cmd!=10){ read_path(c,0,p,sizeof p); if(path_escapes(p)) return FS_NOTFOUND; }
   if(c->cmd==5 || c->cmd==6){ read_path(c,1,p2,sizeof p2); if(path_escapes(p2)) return FS_NOTFOUND; }
+  if(c->cmd<10 || c->cmd==13){ int look= c->cmd==2 || c->cmd==7 || c->cmd==9 || (c->cmd==8 && !(in32(c,0)&2)), r=sg_ready(fs->sg,!look); if(r) return r; }
   switch(c->cmd){
     case 0: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp); u64 sz=in64(c,8);
       errno=0; FILE* t=fopen(hp,"rb"); if(t){ fclose(t); return FS_EXISTS; }

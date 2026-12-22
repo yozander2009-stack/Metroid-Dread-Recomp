@@ -719,7 +719,7 @@ static void report_problem() {
 // SAVES: the backups (the player's and the game's automatic ones), newest first. RESTORE asks with two rows of its own under the
 // backup, so the controller, the keyboard and the mouse all answer it; the focus starts on CANCEL
 static std::vector<SaveBackup> g_bk; static bool g_bk_open, g_bk_bad; static std::string g_bk_ask, g_bk_msg; static int g_bk_focus;   // 1 the question, 2 back to the list's row
-static bool interrupted(const SaveBackup& b) { return b.name.find(".interrupted-") != std::string::npos; }   // the files of one save, in the save folder itself
+static bool interrupted(const SaveBackup& b) { return b.name.find(".interrupted-") != std::string::npos; }   // the files from before one save, in the save folder itself
 static std::string backup_label(const SaveBackup& b) {
     size_t own = b.name.find("-saves-"); bool au = b.name.compare(0, 5, "auto-") == 0, in = interrupted(b); std::string n = b.name;
     if (au || in || own != std::string::npos) { std::string s = b.name.substr(in ? b.name.rfind(".interrupted-") + 13 : au ? 5 : own + 7, 15);   // YYYYMMDD-HHMMSS
@@ -750,7 +750,7 @@ static void restore_rows() {
         if (row_button(fmt("##rs%d", i).c_str(), backup_label(g_bk[i]).c_str(), "RESTORE")) { g_bk_ask = g_bk[i].path; g_bk_focus = 1; g_bk_msg.clear(); }
         if (!ask) continue;
         const bool in = interrupted(g_bk[i]);
-        warn_text(in ? "Put the files of this save back? They replace the ones they belong to, everything else stays. The current saves are backed up first." : "Replace every save slot with this backup? The current saves are backed up first.");
+        warn_text(in ? "Put the files from before this save back? They replace the ones there now, everything else stays. The current saves are backed up first." : "Replace every save slot with this backup? The current saves are backed up first.");
         const bool to = g_bk_focus == 1; if (to) { g_focus_first = true; g_bk_focus = 0; }
         if (row_button("##rsno", "Keep the current saves", "CANCEL")) answer = 1;
         if (row_button("##rsyes", in ? "Put these files back" : "Replace them with this backup", "RESTORE", true)) { answer = 2; pick = g_bk[i]; }
@@ -809,7 +809,7 @@ static void page_play() {
     row_text("Save data", have ? "Every slot is backed up together. Close the game first." : "No saves yet.");
     if (row_button("##bk", "Back up saves now", "BACK UP")) { std::string z, e; if (backup_saves(&z, &e)) { flash(fmt(T("Saves backed up: %s"), z.c_str())); g_bk = backups_list(); } else flash(fmt(T("Backup failed: %s"), T(e.c_str()))); }
     { static bool read; if (!read) { read = true; g_bk = backups_list(); } }
-    for (auto& b : g_bk) if (interrupted(b)) { help_text(fmt(T("A save was interrupted: %s. The other version of its files was kept. If a slot is not as you left it, choose Restore a backup."), backup_label(b).c_str()).c_str()); break; }
+    for (auto& b : g_bk) if (interrupted(b)) { help_text(fmt(T("A save was interrupted: %s. The files from before it were kept. If a slot is not as you left it, choose Restore a backup."), backup_label(b).c_str()).c_str()); break; }
     restore_rows();
     if (row_button("##ob", "Open backups folder", "OPEN")) { make_dirs(backups_dir()); open_in_explorer(backups_dir()); }
     if (row_button("##os", "Open saves folder", "OPEN")) { if (have) open_in_explorer(P.saves); else flash("No saves yet."); }
