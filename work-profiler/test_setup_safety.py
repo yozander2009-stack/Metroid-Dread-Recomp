@@ -1,8 +1,10 @@
 """Setup's safety, offline and without game files (dread/dread_setup.py, dread/plugin_hooks.py): made-up mods, a made-up
 RomFS and a stand-in translator and compiler.
-Run: python -B work-profiler/test_setup_safety.py
+Run: python -B work-profiler/test_setup_safety.py [--cc /path/to/gcc.exe] [--cc /path/to/clang.exe]
+--cc (each compiler setup may use; default $CC, or gcc when it is on PATH) also compiles and links in a folder Windows'
+code page can't spell.
 """
-import contextlib, hashlib, io, json, os, sys, tempfile, time, types
+import argparse, contextlib, hashlib, io, json, os, shutil, subprocess, sys, tempfile, time, types
 from collections import namedtuple
 from pathlib import Path
 
@@ -10,12 +12,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from dread import dread_setup as ds, plugin_hooks as ph
 
+ap = argparse.ArgumentParser(); ap.add_argument('--cc', action='append')
+CCS = ap.parse_args().cc or [c for c in [shutil.which(os.environ.get('CC') or 'gcc')] if c]
+
 fails = 0
 
 
 def check(name, cond, detail=''):
     global fails
-    print(('ok    ' if cond else 'FAIL  ') + name + ('' if cond or not detail else ': %s' % (detail,)))
+    print((('ok    ' if cond else 'FAIL  ') + name + ('' if cond or not detail else ': %s' % (detail,))).encode('ascii', 'replace').decode())
     fails += not cond
 
 
@@ -119,8 +124,8 @@ def no_links_from(*folders):
     return patched(os, link=link)
 
 
-def assemble(base, upd, dst):
-    return quiet(ds.assemble_romfs, str(base) if base else None, str(upd) if upd else None, str(dst), 0, 1)
+def assemble(base, upd, dst, *verify):
+    return quiet(ds.assemble_romfs, str(base) if base else None, str(upd) if upd else None, str(dst), 0, 1, *verify)
 
 
 def test_romfs(t):
@@ -157,6 +162,112 @@ def test_romfs(t):
         bad = romfs(t / 'bad', {**FILES, 'packs/a.pkg': b'x' * 5000}); dst = romfs(t / 'bad_out', FILES)
         _, e, _ = assemble(bad, None, dst)
         check('romfs: a damaged source file replaces nothing', isinstance(e, ds.Fail) and content(dst) == FILES, e)
+
+
+def test_verify(t):
+    man = t / 'manifest3'
+    man.write_text(''.join('%s\t%d\t%s\n' % (n, len(d), hashlib.sha1(d).hexdigest()) for n, d in FILES.items()), encoding='utf-8')
+    with patched(ds, MANIFEST=str(man)):
+        dump = romfs(t / 'v/dump', FILES); inst = t / 'v/inst'
+        with no_links_from(dump):
+            assemble(dump, None, inst)
+        write(inst / 'packs/a.pkg', b'A' * 5000)   # the right size, the wrong content
+        _, e, said = assemble(inst, None, inst)
+        check('verify: without it only sizes are compared', e is None and 'verified earlier' in said, said)
+        _, e, said = assemble(inst, None, inst, True)
+        check('verify: a damaged installed file is named', isinstance(e, ds.Fail) and 'packs/a.pkg' in str(e) and 'b.pkg' not in str(e)
+              and not (inst / '.romfs_ok').exists(), e)
+        (inst / 'system/files.toc').unlink()
+        _, e, _ = assemble(inst, None, inst, True)
+        check('verify: a missing one too', '2 of 3' in str(e) and 'files.toc' in str(e), e)
+        with no_links_from(dump):
+            _, e, _ = assemble(dump, None, inst, True)
+        check('verify: the dump puts them right', e is None and content(inst) == FILES, e)
+        _, e, said = assemble(inst, None, inst, True)
+        check('verify: a good one passes, read in full', e is None and (inst / '.romfs_ok').exists() and 'verified earlier' not in said, said)
+
+
+def nso(bid):
+    return b'NSO0' + bytes(0x3C) + bytes.fromhex(bid) + bytes(0x100)
+
+
+def test_exefs(t):
+    good = {n: nso(b) for n, b in ds.MODULE_IDS.items()}
+    npdm = b'META' + bytes(12) + b'ACI0' + bytes(12) + ds.TITLE_ID.to_bytes(8, 'little')
+
+    def pick(change, upd=None):
+        for d, files in (('base', {**good, 'main.npdm': npdm, **change}), ('upd', upd)):
+            shutil.rmtree(t / 'x' / d, ignore_errors=True)
+            for n, b in (files or {}).items():
+                if b is not None:
+                    write(t / 'x' / d / 'exefs' / n, b)
+        r, e, _ = quiet(ds.pick_exefs, str(t / 'x/base'), str(t / 'x/upd') if upd else '')
+        return r, str(e or '')
+    check('exefs: complete', pick({})[0] == str(t / 'x/base/exefs'), pick({}))
+    check('exefs: other files in the folder are no matter', pick({'game.xci': b'x', 'readme.txt': b'x'})[0])
+    r, e = pick({'sdk': None}); check('exefs: no sdk', 'sdk is missing' in e, e)
+    r, e = pick({'rtld': None, 'subsdk0': None}); check('exefs: two missing', 'rtld and subsdk0 are missing' in e, e)
+    r, e = pick({'sdk': nso('AB' * 20)}); check('exefs: sdk of another version', 'The file sdk' in e and 'ABABABAB' in e, e)
+    r, e = pick({'rtld': b'junk'}); check('exefs: a damaged rtld', 'The file rtld' in e and 'damaged' in e, e)
+    r, e = pick({'subsdk9': nso('CD' * 20)}); check('exefs: a mod\'s module', 'subsdk9' in e and 'mod' in e, e)
+    r, e = pick({'main': nso('EF' * 20), 'sdk': None}); check('exefs: the base game is still called that', 'not version 2.1.0' in e, e)
+    r, e = pick({}, {**good, 'main.npdm': npdm, 'sdk': None})
+    check('exefs: an incomplete update, a complete game folder: that one', r == str(t / 'x/base/exefs'), e)
+
+
+def test_jobs(t):
+    def jobs(cc, cores, mb):
+        with patched(ds, memory_mb=lambda: mb), patched(os, cpu_count=lambda: cores):
+            return quiet(ds.compile_jobs, cc)[0]
+    check('jobs: this PC\'s memory is known', ds.memory_mb() > 1000, ds.memory_mb())
+    check('jobs: GCC by memory', [jobs('gcc.exe', c, m) for c, m in ((24, 8192), (24, 4096), (4, 8192), (24, 32768), (24, 1000), (24, 0))]
+          == [13, 4, 4, 24, 2, 24])
+    check('jobs: Clang one per thread', jobs('clang.exe', 24, 4096) == 24)
+
+
+def test_key(t):
+    """object names: the compiler's version counts; objects of the bundled Clang 23.1.4, made before it did, stay good"""
+    write(t / 'k/rt/cpu.h', b''); write(t / 'k/rt/cpu_helpers.c', b''); write(t / 'k/a.c', b'x')
+
+    def run_cc(cmd, cc, cwd):
+        write(Path(cwd) / cmd[-1], b'o')
+
+    def name(cc, full, short):
+        out = {'-dumpfullversion': full, '-dumpversion': short, '-dumpmachine': 'x86_64'}
+        sr = types.SimpleNamespace(RT=str(t / 'k/rt'), run_cc=run_cc)
+        with patched(subprocess, run=lambda cmd, **k: types.SimpleNamespace(stdout=out[cmd[1]], returncode=0)), patched(ds, WIN=True):
+            old = sys.modules.get('switchrecomp'); sys.modules['switchrecomp'] = sr
+            try:
+                return os.path.basename(quiet(ds.compile_all, [str(t / 'k/a.c')], str(t / cc), str(t / 'k'), 1, 0, 1)[0][0])
+            finally:
+                sys.modules.pop('switchrecomp') if old is None else sys.modules.update(switchrecomp=old)
+    check('key: Clang 23.1.4 as before', name('clang.exe', '', '23.1.4') == name('clang.exe', '', ''))
+    check('key: another Clang is another key', name('clang.exe', '', '24.1.0') != name('clang.exe', '', ''))
+    check('key: GCC as before', name('gcc.exe', '14.2.0', '14') != name('gcc.exe', '15.1.0', '15') and name('gcc.exe', '14.2.0', '14') == name('gcc.exe', '14.2.0', '9'))
+
+
+def test_folder_name(t):
+    """the real compile_all and link in a folder outside Windows' code page, with the compilers given"""
+    import switchrecomp
+    if not CCS or not ds.WIN:
+        print('skip  folder name: Windows only, with --cc')
+    for i, cc in enumerate(CCS if ds.WIN else []):
+        b = t / 'ゲーム Ж' / str(i) / 'Metroid Dread_build'; tmp = t / 'ゲーム Ж/tmp'; tmp.mkdir(parents=True, exist_ok=True)
+        files = [b / 'code_000.c', b / 'code_001.c']
+        write(files[0], b'#include <stdio.h>\nint g(void); __declspec(dllexport) int f(void) { return g(); }\n'); write(files[1], b'int g(void) { return 7; }\n')
+        new = b.parent / 'Metroid Dread_code.dll.new'
+        with patched(os, environ={**os.environ, 'TMP': str(tmp), 'TEMP': str(tmp)}):
+            def go():
+                if ds.cc_name(cc) == 'GCC':
+                    ds.plain_temp()
+                objs = ds.compile_all([str(f) for f in files], cc, str(b), 2, 0, 1)
+                if ds.cc_name(cc) == 'GCC' and not ds.ansi(str(new)):
+                    ds.link_beside(objs, cc, str(b), str(new))
+                else:
+                    switchrecomp.link_module(objs, cc, str(new), True, ds.log)
+            _, e, said = quiet(go)
+        check('folder name: %s compiles and links there' % ds.cc_name(cc), e is None and new.is_file(), e)
+        check('folder name: %s leaves nothing else' % ds.cc_name(cc), len(list(b.iterdir())) == 6 and not list(tmp.iterdir()), list(b.iterdir()))
 
 
 def test_space(t):
@@ -206,21 +317,22 @@ def test_rebuild(t):
             write(Path(bdir) / f, d)
         return [os.path.join(bdir, f) for f in src]
 
-    def run_cc(cmd, cc):
-        calls['cc'].append(os.path.basename(cmd[cmd.index('-c') + 1])); write(Path(cmd[-1]), b'o'); return None
+    def run_cc(cmd, cc, cwd):
+        src = cmd[cmd.index('-c') + 1]
+        calls['cc'].append(src); write(Path(cwd) / cmd[-1], (Path(cwd) / src).read_bytes()); return None
 
     def link_module(objs, cc, dll, win, log):
         with open(dll, 'wb') as f:
             f.write(b''.join(open(o, 'rb').read() for o in objs)); f.truncate(50 * 2**20 + 1)
-    fake = {'switchrecomp': types.SimpleNamespace(RT=str(here / 'runtime'), gen_module=gen_module, run_cc=run_cc, link_module=link_module, check_writable=lambda p: None),
+    fake = {'switchrecomp': types.SimpleNamespace(RT=str(here / 'runtime'), gen_module=gen_module, run_cc=run_cc, link_module=link_module),
             'nxloader': types.SimpleNamespace(load_program=lambda d: ([], None, None)),
             'codegen': types.SimpleNamespace(Program=lambda m, h: types.SimpleNamespace(analyze=lambda say: None)),
             'dread.randovania': types.SimpleNamespace(apply=lambda *a: None)}
     import dread
 
-    def setup():
+    def setup(*more):
         calls['cc'].clear(); calls['gen'] = 0; time.sleep(0.02)
-        with patched(sys, argv=['dread_setup.py', '--out', str(out), '--base', str(data), '--jobs', '2']):
+        with patched(sys, argv=['dread_setup.py', '--out', str(out), '--base', str(data), '--jobs', '2', *more]):
             _, e, said = quiet(ds.main)
         return 0 if e is None else e.code, said
     old = {n: sys.modules.get(n) for n in fake}; sys.modules.update(fake)
@@ -228,7 +340,7 @@ def test_rebuild(t):
     env = {'CC': sys.executable}
     try:
         with patched(ds, HERE=str(here), PATCHES=str(here / 'patches.json'), RANDOVANIA=str(here / 'randovania.py'), LX_COMPAT=str(here / 'linux/lx_compat.h'),
-                     pick_exefs=lambda b, u: str(data / 'exefs'), romfs_in=lambda f: str(data), assemble_romfs=lambda *a: None), \
+                     pick_exefs=lambda b, u: str(data / 'exefs'), romfs_in=lambda f: str(data), assemble_romfs=lambda *a: calls.update(verify=a[-1])), \
                 patched(os, environ={**os.environ, **env}):
             rc, said = setup()
             check('rebuild: first', rc == 0 and calls['gen'] == 1 and len(calls['cc']) == 4, said)
@@ -252,6 +364,58 @@ def test_rebuild(t):
             write(mod, b'{"title": "x",}')
             rc, said = setup()
             check('rebuild: a broken mod.json without hooks: goes on', rc == 0 and 'Warning: the mod "Bad"' in said and calls['gen'] == 0, said[-300:])
+            mod.unlink()
+            record = build / '.objects'; dll = next(out.glob('*_code.*'))
+            obj = lambda n: next(build.glob(n + '.*.o'))
+            code = lambda: dll.read_bytes()[:300].rstrip(b'\0')
+            record.unlink()
+            rc, said = setup()
+            check('objects: an install without the record compiles nothing', rc == 0 and not calls['cc'] and len(record.read_text().splitlines()) == 4, calls)
+            # the clock was 5 hours ahead when this object was made; then an update changes its C file
+            for forget in (False, True):
+                late = time.time() + 5 * 3600; os.utime(obj('code_002'), (late, late))
+                if forget:
+                    record.unlink()
+                write(here / 'a64.py', b'# fix %d' % forget); version['code_002.c'] += b'again\n'
+                rc, said = setup()
+                check('objects: a changed file is compiled whatever the clock was%s' % (', no record yet' if forget else ''),
+                      rc == 0 and calls['cc'] == ['code_002.c'] and code().count(b'again') == 1 + forget, (calls, code()))
+            # an older version put back by Undo compiled an object without noting it
+            write(obj('code_001'), b'old'); early = time.time() - 9e6; os.utime(obj('code_001'), (early, early))
+            rc, said = setup()
+            check('objects: one the record does not know as it is goes by its date', rc == 0 and calls['cc'] == ['code_001.c'], calls)
+            write(record, b'junk\n\xff\xfe x y z\n')
+            rc, said = setup()
+            check('objects: a damaged record is no matter', rc == 0 and not calls['cc'], calls)
+
+            write(build / 'code_000.c', b'damaged'); stray = build / 'code_009.0123456789.o'; write(stray, b'x')
+            rc, said = setup('--verify')
+            check('verify: all code is made again', rc == 0 and calls['gen'] == 1 and len(calls['cc']) == 4 and calls['verify'] is True and not stray.exists()
+                  and b'damaged' not in code(), calls)
+            rc, said = setup()
+            check('verify: only when asked', rc == 0 and not calls['cc'] and calls['verify'] is False, calls)
+
+            # a virus scanner holds a new file for a moment
+            real = os.replace; held = {}
+
+            def busy(s, d, n=2):
+                held[d] = held.get(d, 0) + 1
+                if held[d] <= n:
+                    raise PermissionError(13, 'Permission denied')
+                return real(s, d)
+            write(here / 'a64.py', b'# fix 3'); version['code_002.c'] += b'more\n'
+            with patched(os, replace=busy):
+                rc, said = setup()
+            check('in use: held for a moment: goes on', rc == 0 and calls['cc'] == ['code_002.c'] and held[str(dll)] == 3 and b'more' in code(), said[-300:])
+            old_dll = dll.read_bytes()
+            with patched(os, replace=lambda s, d: busy(s, d, 10**6) if d == str(dll) else real(s, d)):
+                rc, said = setup()
+            check('in use: held for good: says so, the old code stays', rc == 2 and 'close it' in said and dll.read_bytes() == old_dll, said[-300:])
+            write(here / 'a64.py', b'# fix 4'); os.chmod(dll, 0o444)
+            if not os.access(dll, os.W_OK):   # root on Linux writes anyway
+                rc, said = setup()
+                check('in use: said before translating and compiling', rc == 2 and 'close it' in said and not calls['gen'] and not calls['cc'], (calls, said[-300:]))
+            os.chmod(dll, 0o644)
     finally:
         del dread.randovania
         for n, m in old.items():
@@ -262,7 +426,7 @@ def test_rebuild(t):
 
 
 with tempfile.TemporaryDirectory() as td:
-    for fn in (test_mods, test_weave, test_romfs, test_space, test_rebuild):
+    for fn in (test_mods, test_weave, test_romfs, test_verify, test_exefs, test_space, test_jobs, test_key, test_rebuild, test_folder_name):
         fn(Path(td))
 print('%d failed' % fails if fails else 'PASS')
 raise SystemExit(fails != 0)

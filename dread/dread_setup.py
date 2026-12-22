@@ -7,7 +7,9 @@ with the bundled Clang (else GCC) and links Metroid Dread_code.dll next to the E
 Output protocol on stdout (one line each): '@@P <percent> <stage>|<detail>' progress, '@@E <message>' failure,
 '@@D' done; everything else is log. Every stage leaves a marker so a stopped or failed setup continues where it was.
 
-Usage: dread_setup.py --out DIR --name "Metroid Dread" --base DIR [--update DIR]
+Usage: dread_setup.py --out DIR --name "Metroid Dread" --base DIR [--update DIR] [--verify]
+--verify ("Check game files and rebuild"): nothing done earlier is taken over: every RomFS file is read and compared, all
+code is translated and compiled again.
 
 On Linux (linux/setup_game.sh) the same steps give Metroid Dread_code.so, compiled with the system's gcc and with
 linux/lx_compat.h force-included, so the patched (Windows) sources compile unchanged.
@@ -24,6 +26,9 @@ LX_COMPAT = os.path.join(HERE, 'linux', 'lx_compat.h')
 TITLE_ID = 0x010093801237C000
 BUILD_ID = '646761F643AFEBB379EDD5E6A5151AF2CEF93DC1'
 VERSION = '2.1.0'
+# the ExeFS's code modules and their build IDs (metroid_perf.py checks sdk and subsdk0 too; rtld: docs/companion-hook.md)
+MODULE_IDS = {'main': BUILD_ID, 'rtld': '6F8B1226CC8CD958021D6BFD226EBF23F892AB9B', 'sdk': '2D369D9999E3E10E665106F840FFFF9BDAA0BB8E',
+              'subsdk0': '507F19D1240D09D00992248E8A0FD77EBD784EB4'}
 PATCHES = os.path.join(HERE, 'dread', 'dread_v210_patches.json')
 RANDOVANIA = os.path.join(HERE, 'dread', 'randovania.py')
 MANIFEST = os.path.join(HERE, 'dread', 'romfs_v210.manifest')
@@ -76,6 +81,39 @@ def log(s):
 
 class Fail(Exception):
     pass
+
+
+def again(fn, *a):
+    """fn(*a), tried for 3 seconds: a virus scanner holds a file it has just seen written for a moment (Windows)"""
+    end = time.time() + 3
+    while True:
+        try:
+            return fn(*a)
+        except PermissionError:
+            if time.time() > end:
+                raise
+            time.sleep(0.2)
+
+
+def in_use(path, e):
+    return Fail('%s is in use or can\'t be written (%s). If the game is running, close it. Then try again.' % (path, e.strerror or e))
+
+
+def check_free(path):
+    """a running game locks its code (Windows): said before the minutes of compiling, not after them"""
+    if os.path.exists(path):
+        try:
+            again(lambda: open(path, 'ab').close())
+        except OSError as e:
+            raise in_use(path, e)
+
+
+def file_sha1(path):
+    h = hashlib.sha1()
+    with open(path, 'rb') as f:
+        for blk in iter(lambda: f.read(1 << 20), b''):
+            h.update(blk)
+    return h.hexdigest()
 
 
 # ------------------------------------------------------------------ ExeFS
@@ -143,9 +181,29 @@ def romfs_in(folder):
             or _below(folder, _is_romfs))
 
 
+def exefs_problem(ex):
+    """what is wrong with the code modules in an ExeFS folder, None when it is the 2.1.0 one. Any difference shifts the
+    addresses of the modules after it, and the game fixes then don't fit the translated code"""
+    have = {n.lower(): os.path.join(ex, n) for n in os.listdir(ex) if os.path.isfile(os.path.join(ex, n))}
+    missing = [m for m in MODULE_IDS if m not in have]
+    if missing:
+        return ('The ExeFS in %s is incomplete: %s missing. A complete one has main, main.npdm, rtld, sdk and subsdk0. Extract the '
+                'whole ExeFS again.' % (ex, ' and '.join(missing) + (' is' if len(missing) == 1 else ' are')))
+    for m, want in MODULE_IDS.items():
+        bid = nso_build_id(have[m])
+        if bid != want:
+            return ('The file %s in %s is not the one of version %s (%s). Extract the ExeFS again from your copy with the 2.1.0 update '
+                    'applied, all files together.' % (m, ex, VERSION, 'build ID %s...' % bid[:16] if bid else 'it is damaged or not a code file'))
+    extra = sorted(n for n in have if n in EXEFS_FILES and n != 'main.npdm' and n not in MODULE_IDS)
+    if extra:
+        return ('The ExeFS in %s has a file version %s doesn\'t have (%s), most likely from a mod. Remove it from that folder, or '
+                'extract the ExeFS again without mods.' % (ex, VERSION, ', '.join(extra)))
+    return None
+
+
 def pick_exefs(base, update):
     cands = [(update, 'update'), (base, 'game folder')] if update else [(base, 'game folder')]
-    seen = []
+    seen = []; problem = None
     for folder, what in cands:
         ex = exefs_in(folder)
         if not ex:
@@ -157,8 +215,14 @@ def pick_exefs(base, update):
             raise Fail('The %s is not Metroid Dread: its program ID is %016X (Metroid Dread is 010093801237C000). '
                        'This build compiles Metroid Dread only.' % (what, pid))
         if bid == BUILD_ID:
-            return ex
+            p = exefs_problem(ex)
+            if not p:
+                return ex
+            problem = problem or p
+            continue
         seen.append((what, bid))
+    if problem:
+        raise Fail(problem)
     if not seen:
         raise Fail('No ExeFS found (the files main and main.npdm, looked for up to 3 folders deep). A RomFS dump alone is not '
                    'enough: the game code is in the ExeFS, which is extracted separately. Extract both the ExeFS and the RomFS of '
@@ -258,10 +322,38 @@ def own_copy(path, size):
     return st.st_size == size and st.st_nlink == 1
 
 
-def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
+def some_of(bad):
+    """a few names for the message; all of them go into the log"""
+    for p in bad:
+        log('  bad: %s' % p)
+    return ', '.join(bad[:3]) + (' and %d more, all named in the log' % (len(bad) - 3) if len(bad) > 3 else '')
+
+
+def verify_installed(rows, dst, pct0, pct1):
+    """--verify: the files of an installed RomFS that are missing, unreadable or not the 2.1.0 ones, read in full"""
+    total = sum(s for p, s, h in rows) or 1
+    done = 0; bad = []; last = 0
+    for p, s, h in rows:
+        f = os.path.join(dst, p.replace('/', os.sep))
+        try:
+            if os.path.getsize(f) != s or file_sha1(f) != h:
+                bad.append(p)
+        except OSError:
+            bad.append(p)
+        done += s
+        now = time.time()
+        if now - last > 0.25:
+            last = now
+            P(pct0 + (pct1 - pct0) * done / total, 'Game data', '%.1f of %.1f GB checked' % (done / 2**30, total / 2**30))
+    return bad
+
+
+def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1, verify=False):
     rows = load_manifest()
     mhash = hashlib.sha1(open(MANIFEST, 'rb').read()).hexdigest()
     marker = os.path.join(dst, '.romfs_ok')
+    if verify and os.path.isfile(marker):
+        os.remove(marker)   # read every file, whatever an earlier setup found
     if os.path.isfile(marker) and open(marker).read().strip() == mhash:
         missing = [p for p, s, h in rows if os.path.getsize(os.path.join(dst, p)) != s] if all(os.path.isfile(os.path.join(dst, p)) for p, s, h in rows) else ['x']
         toc = None if missing else toc_problem(dst, rows)
@@ -275,10 +367,10 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
         # a rebuild after an update (the front end passes the game's own _data folder): check in place, never copy a
         # file onto itself
         log('RomFS: checking the installed files in place')
-        bad = [p for p, s, h in rows if not os.path.isfile(os.path.join(dst, p)) or os.path.getsize(os.path.join(dst, p)) != s]
+        bad = verify_installed(rows, dst, pct0, pct1) if verify else [p for p, s, h in rows if not os.path.isfile(os.path.join(dst, p)) or os.path.getsize(os.path.join(dst, p)) != s]
         if bad:
-            raise Fail('%d installed RomFS files are missing or changed (for example %s). Run setup again with your game folder.'
-                       % (len(bad), ', '.join(bad[:3])))
+            raise Fail('%d of %d installed RomFS files are missing, damaged or changed: %s. Run setup again with the folder of your own '
+                       'copy of the game: it puts them right.' % (len(bad), len(rows), some_of(bad)))
         toc = toc_problem(dst, rows)
         if toc:
             raise Fail('The installed RomFS file system/files.toc %s, so the game would crash at start. Copy the RomFS of your '
@@ -342,13 +434,13 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
                     os.link(s_path, tmp)
                 except OSError:
                     shutil.copyfile(s_path, tmp)
-                os.replace(tmp, d_path)
+                again(os.replace, tmp, d_path)
         else:
             with open(s_path, 'rb') as f, open(tmp, 'wb') as o:
                 for blk in iter(lambda: f.read(1 << 20), b''):
                     sh.update(blk); o.write(blk)
             if sh.hexdigest() == h:
-                os.replace(tmp, d_path)
+                again(os.replace, tmp, d_path)
             else:
                 os.remove(tmp)
         if sh.hexdigest() != h:
@@ -359,9 +451,9 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
             last = now
             P(pct0 + (pct1 - pct0) * done / total, 'Game data', '%.1f of %.1f GB checked' % (done / 2**30, total / 2**30))
     if bad:
-        raise Fail('%d RomFS files are not the %s versions (for example %s). The RomFS may be modified, damaged, from another version, '
+        raise Fail('%d RomFS files are not the %s versions: %s. The RomFS may be modified, damaged, from another version, '
                    'or an update RomFS extracted without its base game (an unmerged patch). Extract it again with the update merged '
-                   '(an emulator\'s "Extract RomFS" with the update installed does this).' % (len(bad), VERSION, ', '.join(bad[:3])))
+                   '(an emulator\'s "Extract RomFS" with the update installed does this).' % (len(bad), VERSION, some_of(bad)))
     with open(marker, 'w') as f:
         f.write(mhash)
     log('RomFS: all %d files match version %s (%.0f s)' % (len(rows), VERSION, time.time() - t0))
@@ -412,7 +504,7 @@ def main():
 
     ap.add_argument('--out', required=True); ap.add_argument('--name', default='Metroid Dread')
     ap.add_argument('--base', required=True); ap.add_argument('--update', default='')
-    ap.add_argument('--jobs', type=int, default=os.cpu_count() or 4)
+    ap.add_argument('--jobs', type=int); ap.add_argument('--verify', action='store_true')
     a = ap.parse_args()
     out, name = os.path.abspath(a.out), a.name
     data = os.path.join(out, name + '_data'); build = os.path.join(out, name + '_build')
@@ -436,15 +528,19 @@ def main():
             raise Fail('No RomFS found. The game folder should contain a "romfs" folder (with system, packs, textures...).')
         log('RomFS: base %s, update %s' % (base_romfs or '-', upd_romfs or '-'))
         check_space(out, CODE_SPACE)   # assemble_romfs asks for more when RomFS files have to be copied
+        check_free(dll)
         P(2, 'Checking game files', 'Metroid Dread %s' % VERSION)
 
-        assemble_romfs(base_romfs, upd_romfs, os.path.join(data, 'romfs'), 2, 22)
+        assemble_romfs(base_romfs, upd_romfs, os.path.join(data, 'romfs'), 2, 22, a.verify)
 
         ex_dst = os.path.join(data, 'exefs'); os.makedirs(ex_dst, exist_ok=True)
         if os.path.samefile(exefs, ex_dst):
             log('ExeFS: the installed copy is used (rebuild)')
         else:
             copy_exefs(exefs, ex_dst)
+            p = exefs_problem(ex_dst)   # a module left there earlier would be translated too
+            if p:
+                raise Fail(p)
         P(23, 'Translating the game code', 'loading')
 
         import switchrecomp, nxloader, codegen   # the SwitchRecomp translator, bundled next to this script
@@ -454,6 +550,11 @@ def main():
         except plugin_hooks.HookError as e:
             raise Fail(str(e))
         gen_marker = os.path.join(build, '.generated')
+        if a.verify and os.path.isdir(build):
+            for f in os.listdir(build):
+                if f == '.generated' or f.endswith('.o'):
+                    os.remove(os.path.join(build, f))
+        made_from = objects_made_from(build)   # before the C files change
         gen_key = hashlib.sha1(open(os.path.join(ex_dst, 'main'), 'rb').read()[:0x100] + open(PATCHES, 'rb').read()
                                + open(os.path.join(HERE, 'codegen.py'), 'rb').read() + open(os.path.join(HERE, 'metroid_perf.py'), 'rb').read()
                                + open(RANDOVANIA, 'rb').read()
@@ -467,7 +568,8 @@ def main():
             files.insert(0, os.path.join(build, 'module.c'))
         else:
             # regenerating (new patches or translator after an update): remember each file's content, so a file that
-            # comes out the same keeps its date and its compiled object is reused; only changed files are compiled
+            # comes out the same keeps its date and its compiled object is reused; only changed files are compiled (this
+            # version goes by the content, an older one that Undo puts back by the date)
             before = {}
             if os.path.isfile(gen_marker):
                 os.remove(gen_marker)   # half-changed code must not count as done if this stops before the end
@@ -562,17 +664,26 @@ def main():
                 raise Fail('linux/lx_compat.h is missing next to the recompiler.')
         log('Compiler: %s (%s)' % (cc_name(cc), cc))
         P(31, 'Compiling the game with ' + cc_name(cc), '0 of %d files' % len(files))
-        objs = compile_all(files, cc, build, a.jobs, 31, 96)
+        jobs = a.jobs or compile_jobs(cc)
+        if WIN and cc_name(cc) == 'GCC':
+            plain_temp()
+        objs = compile_all(files, cc, build, jobs, 31, 96, made_from)
         P(96, 'Linking', os.path.basename(dll))
-        switchrecomp.check_writable(dll)
+        check_free(dll)
         # linked to a new file, then put in place in one step: a setup stopped while linking (power, Task Manager) leaves
         # the previous game code whole, never half a DLL
         new = dll + '.new'
         if os.path.exists(new): os.remove(new)
-        switchrecomp.link_module(objs, cc, new, WIN, log)
+        if WIN and cc_name(cc) == 'GCC' and not ansi(new):
+            link_beside(objs, cc, build, new)
+        else:
+            switchrecomp.link_module(objs, cc, new, WIN, log)
         if not os.path.isfile(new) or os.path.getsize(new) < 50 * 2**20:
             raise Fail('Linking produced no usable game code.')
-        os.replace(new, dll)
+        try:
+            again(os.replace, new, dll)
+        except PermissionError as e:
+            raise in_use(dll, e)
         ok = {'game': 'Metroid Dread', 'title_id': '%016X' % TITLE_ID, 'version': VERSION, 'build_id': BUILD_ID,
               'format': SETUP_FORMAT, 'date': time.strftime('%Y-%m-%d %H:%M:%S'),
               'dll_sha256': hashlib.sha256(open(dll, 'rb').read()).hexdigest(), 'dll_size': os.path.getsize(dll),
@@ -588,7 +699,7 @@ def main():
         tmp = os.path.join(data, 'setup.ok.tmp')
         with open(tmp, 'w') as f:
             json.dump(ok, f, indent=1)
-        os.replace(tmp, os.path.join(data, 'setup.ok'))
+        again(os.replace, tmp, os.path.join(data, 'setup.ok'))
         P(100, 'Done', '')
         log('Setup complete.')
         print('@@D', flush=True)
@@ -612,9 +723,110 @@ def cc_name(cc):
     return 'Clang' if 'clang' in os.path.basename(cc).lower() else 'GCC'
 
 
-def compile_all(files, cc, build, jobs, p0, p1):
+def ansi(path):
+    """whether Windows' system code page can spell a path. The bundled GCC's assembler and linker can't write to one it
+    can't, given in full (MEASURED with 14.2 and 16.2); a plain name in the current folder works, and Clang takes any"""
+    try:
+        path.encode('mbcs')
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def plain_temp():
+    """GCC's temporary files, when the user name in TEMP is such a name: its short form (USER~1), else Windows' own Temp"""
+    import ctypes
+    for k in ('TMPDIR', 'TMP', 'TEMP'):
+        v = os.environ.get(k)
+        if v and not ansi(v):
+            b = ctypes.create_unicode_buffer(1024)
+            n = ctypes.windll.kernel32.GetShortPathNameW(v, b, len(b))
+            os.environ[k] = b.value if 0 < n < len(b) and ansi(b.value) else os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'Temp')
+            log('Temporary files of the compiler: %s' % os.environ[k])
+
+
+def link_beside(objs, cc, build, new):
+    """switchrecomp.link_module for a folder GCC can't write to by its full name: linked in the build folder under a plain
+    name, then moved"""
+    import switchrecomp
+    with open(os.path.join(build, 'objects.rsp'), 'w') as f:
+        f.write(''.join('"%s"\n' % os.path.basename(o) for o in objs))
+    err = switchrecomp.run_cc([cc, '-shared', '-o', 'code.new', '@objects.rsp', '-static-libgcc'], cc, cwd=build)
+    if err:
+        raise SystemExit('Linking failed:\n' + err[-4000:])
+    again(os.replace, os.path.join(build, 'code.new'), new)
+
+
+def memory_mb():
+    """the PC's memory in MB, 0 when unknown"""
+    try:
+        if not WIN:
+            return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') >> 20
+        import ctypes
+        m = (ctypes.c_ulonglong * 8)()   # MEMORYSTATUSEX: dwLength and dwMemoryLoad, then ullTotalPhys
+        ctypes.cast(m, ctypes.POINTER(ctypes.c_uint32))[0] = 64
+        return m[1] >> 20 if ctypes.windll.kernel32.GlobalMemoryStatusEx(m) else 0
+    except Exception:
+        return 0
+
+
+def compile_jobs(cc):
+    """files compiled at once: one per CPU thread. GCC takes up to 480 MB for one (Clang 146 MB, MEASURED), so a PC with
+    many threads and little memory would run out of it"""
+    jobs = os.cpu_count() or 4; mb = memory_mb()
+    if cc_name(cc) == 'GCC' and mb:
+        most = max(2, (mb - 2048) // 450)
+        if jobs > most:
+            log('Compiling %d files at once instead of %d (%d MB of memory)' % (most, jobs, mb))
+            jobs = most
+    return jobs
+
+
+RECORD = '.objects'   # in the build folder: "<object> <SHA-1 of the C file it was made from> <its size> <its date>" per line
+
+
+def objects_made_from(build):
+    """{object: SHA-1 of its C file}. Dates alone could keep an old object after the PC's clock was changed. Read before
+    the C files are written anew. An object the record doesn't know as it is now (made by an older version of this
+    script, which kept none) is taken over by its date once"""
+    if not os.path.isdir(build):
+        return {}
+    known = {}; lines = []; out = {}; sha = {}
+    try:
+        with open(os.path.join(build, RECORD), encoding='ascii', errors='replace') as f:
+            for ln in f:
+                w = ln.split()
+                if len(w) == 4:
+                    known[w[0]] = w[1:]
+    except OSError:
+        pass
+    for n in sorted(os.listdir(build)):
+        if not n.endswith('.o'):
+            continue
+        st = os.stat(os.path.join(build, n)); c = os.path.join(build, n.split('.')[0] + '.c')
+        h, *now = known.get(n, (None,))
+        if now != [str(st.st_size), str(st.st_mtime_ns)]:
+            if not os.path.isfile(c) or st.st_mtime < os.path.getmtime(c):
+                continue
+            if c not in sha:
+                sha[c] = file_sha1(c)
+            h = sha[c]
+        out[n] = h; lines.append('%s %s %d %d\n' % (n, h, st.st_size, st.st_mtime_ns))
+    try:
+        with open(os.path.join(build, RECORD + '.tmp'), 'w') as f:
+            f.writelines(lines)
+        again(os.replace, os.path.join(build, RECORD + '.tmp'), os.path.join(build, RECORD))
+    except OSError as e:   # without it the next setup goes by the dates again
+        log('Could not write %s: %s' % (RECORD, e))
+    return out
+
+
+def compile_all(files, cc, build, jobs, p0, p1, made_from=None):
     """switchrecomp.compile_all with a progress line per file (same flags; objects are reused across setups)"""
     import switchrecomp, subprocess
+    if made_from is None:
+        made_from = objects_made_from(build)
+    cc = os.path.abspath(cc)   # it runs in the build folder
     flags = ['-O2', '-fno-strict-aliasing', '-fwrapv', '-w', '-I', switchrecomp.RT, '-foptimize-sibling-calls', '-fno-semantic-interposition']
     if not WIN:
         flags += ['-fPIC', '-fvisibility=hidden', '-include', LX_COMPAT]
@@ -626,7 +838,10 @@ def compile_all(files, cc, build, jobs, p0, p1):
     def ident(args):
         try: return subprocess.run([cc] + args, capture_output=True, text=True, timeout=30).stdout.strip()
         except Exception: return cc
-    cc_id = '%s %s %s' % (os.path.basename(cc), ident(['-dumpfullversion']), ident(['-dumpmachine']))
+    ver = ident(['-dumpfullversion']) or ident(['-dumpversion'])   # Clang only knows the second
+    if ver == '23.1.4' and cc_name(cc) == 'Clang':
+        ver = ''   # the first bundled Clang's objects were made without a version in the key: they stay good
+    cc_id = '%s %s %s' % (os.path.basename(cc), ver, ident(['-dumpmachine']))
     roots = sorted({switchrecomp.RT} | ({os.path.dirname(LX_COMPAT)} if not WIN else set()), key=len, reverse=True)
     def stable(f):
         for r in roots: f = f.replace(r, '<R>')
@@ -646,14 +861,26 @@ def compile_all(files, cc, build, jobs, p0, p1):
         if errors:
             return None
         obj = os.path.splitext(src)[0] + '.' + sig + '.o'
-        if os.path.exists(obj) and os.path.getmtime(obj) >= os.path.getmtime(src):
+        o = os.path.basename(obj); h = file_sha1(src)
+        if made_from.get(o) == h and os.path.exists(obj):
             with lock:
                 st['reused'] += 1
         else:
             tmp = obj + '.tmp'
-            err = switchrecomp.run_cc([cc] + flags + ['-c', src, '-o', tmp], cc)
+            # names without the folder: see ansi()
+            err = switchrecomp.run_cc([cc] + flags + ['-c', os.path.basename(src), '-o', o + '.tmp'], cc, cwd=build)
             if err is None:
-                os.replace(tmp, obj)
+                try:
+                    again(os.replace, tmp, obj)
+                except OSError as e:
+                    err = 'could not put %s in place (%s)' % (obj, e.strerror or e)
+            if err is None:
+                try:
+                    st_o = os.stat(obj)
+                    with lock, open(os.path.join(build, RECORD), 'a') as f:
+                        f.write('%s %s %d %d\n' % (o, h, st_o.st_size, st_o.st_mtime_ns))
+                except OSError:
+                    pass   # not in the record: its date decides next time
             else:
                 if os.path.exists(tmp):
                     os.remove(tmp)
