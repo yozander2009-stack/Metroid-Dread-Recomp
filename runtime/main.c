@@ -1618,6 +1618,26 @@ static void split_path(const char* argv0){
 #endif
 }
 
+#ifdef _WIN32
+/* A second start (one copy per install, below) used to end without a word: it says so, then the running copy's window comes
+   to the front (the window of a program in this folder: another install's is left alone). Test runs just end */
+static BOOL CALLBACK other_copy_window(HWND w, LPARAM out){
+  char c[64]; if(!GetClassNameA(w,c,sizeof c) || strcmp(c,"MetroidDreadWnd") || !IsWindowVisible(w)) return TRUE;   /* backend_win32.c's class */
+  wchar_t a[1024]={0}, b[1024]={0}; DWORD n=1024, pid=0; GetWindowThreadProcessId(w,&pid);
+  HANDLE p=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid); if(!p) return TRUE;
+  int ok= QueryFullProcessImageNameW(p,0,a,&n) && GetModuleFileNameW(NULL,b,1023); CloseHandle(p);
+  wchar_t *x=wcsrchr(a,L'\\'), *y=wcsrchr(b,L'\\'); if(!ok || !x || !y) return TRUE;
+  *x=*y=0; if(_wcsicmp(a,b)) return TRUE;
+  *(HWND*)out=w; return FALSE; }
+static void already_running(void){
+  static const char* const TESTS[]={"SWR_TEST_SCRIPT","SWR_TEST_EXIT_FRAME","SWR_TEST_LAUNCHER","SWR_FE_TEST","SWR_NO_FATAL_BOX",NULL};
+  for(int i=0;TESTS[i];i++) if(getenv(TESTS[i])) return;
+  if(g_amd_test) return;
+  char m[300]; snprintf(m,sizeof m,"%s is already running.",g_exename); MessageBoxA(NULL,m,g_exename,MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);
+  HWND w=NULL; EnumWindows(other_copy_window,(LPARAM)&w);
+  if(w){ if(IsIconic(w)) ShowWindowAsync(w,SW_RESTORE); SetForegroundWindow(w); } }
+#endif
+
 /* The controls are read every ~4 ms at every cap, the default 60 FPS included (the console reads its pads at ~200 Hz):
    read 60 times a second, a press reached the game up to 16 ms later. SWR_INPUT_60HZ=1 = 60 reads a second (tests).
    A press shorter than a frame (a quick mouse click or key tap lasts one read) could then start and end between two of
@@ -1683,7 +1703,11 @@ int swr_main(int argc, char** argv){
     for(int k=0;k<30 && !got && fd>=0;k++){ if(!flock(fd,LOCK_EX|LOCK_NB)) got=1; else plat_sleep_ns(100000000); }
     if(fd<0) got=1;
 #endif
-    if(!got){ fprintf(stderr,"%s is already running.\n",g_exename); _exit(0); } }   /* no log: it would replace the running copy's */
+    if(!got){ fprintf(stderr,"%s is already running.\n",g_exename);   /* no log: it would replace the running copy's */
+#ifdef _WIN32
+      already_running();
+#endif
+      _exit(0); } }
   paths_log();   /* the log's first lines: where each kind of file is, and why */
   pm_init(&g_setq_lock); g_setq_init=1;
 #if defined(SWR_HAVE_FRONTEND)
