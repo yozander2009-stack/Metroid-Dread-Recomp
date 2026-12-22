@@ -998,7 +998,8 @@ int ini_write(void){   /* 0 = not saved, the old file is untouched */
   fprintf(f,";  anisotropy, shadow_resolution, game_fxaa, bloom_quality,\n");
   fprintf(f,";  prebuild_shaders, wait_for_shaders, loading_60fps, cutscenes_60fps,\n");
   fprintf(f,";  low_priority_shader_compiler, memory_gb, sleep_waits, texture_threads,\n");
-  fprintf(f,";  serialize_media_threads, audio_channels, button_icons,\n");
+  fprintf(f,";  serialize_media_threads, audio_channels, button_icons, show_boss_health,\n");
+  fprintf(f,";  show_enemy_health, show_damage_dealt, show_damage_taken,\n");
   fprintf(f,";  controller_api, hd_rumble, deck_trackpad_rumble, continue, profile.\n");
 #ifndef SWR_RELEASE
   fprintf(f,";  dlss and frame generation (lsfg) too.\n");

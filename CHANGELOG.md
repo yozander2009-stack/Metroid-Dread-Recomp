@@ -17,6 +17,8 @@ Requests from [#129]. Installs rebuild their game code once.
   the window goes to the background or the controller disconnects (Controls, both off by default).
 - **One-hit kills** (Cheats): any hit from Samus (beam, missile, melee counter) defeats an ordinary enemy. Bosses and
   E.M.M.I. keep the game's normal damage, so their fights and the E.M.M.I. Omega sequences play as usual.
+- **Health bars and damage numbers** (Gameplay > HEALTH AND DAMAGE, off by default): the game's own hidden display of a
+  boss's health, each enemy's health, and the damage dealt and taken. Applies at the next start.
 - **Free camera without zoom limits**: ZR flies the camera forward, also past Samus and through the play plane, and ZL
   back, as far as you like.
 - **Menu button prompts with Confirm / Back swapped**: the game's prompts (for example in Samus Files) now show A and B
