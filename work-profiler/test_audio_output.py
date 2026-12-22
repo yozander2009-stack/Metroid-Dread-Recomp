@@ -2,7 +2,8 @@
 """Sound output queue: exercise the production code (audio.c aoutput, aoutput6, wasapi_write) against a modelled sound
 device whose clock runs a little fast or slow and which takes sound in 10 ms periods, with late chunks. Checked: the queue
 stays in its band without running dry or dropping, buffer sizes stay right, a device that goes away is closed and opened
-again, a sleeping PC or a slow starting device isn't taken for one. No sound is played and no game files are read.
+again, a sleeping PC or a slow starting device isn't taken for one, and WASAPI (stereo and 5.1) moves to a new default
+device at once. No sound is played and no game files are read.
 Windows only (the Linux path is built here too, with stand-ins for SDL3).
 Run: python -B work-profiler/test_audio_output.py --cc /path/to/gcc
 """
@@ -80,9 +81,23 @@ static HRESULT STDMETHODCALLTYPE r_put(IAudioRenderClient* r, UINT32 n, DWORD fl
   for(u32 k=0;k<n*(u32)c_fb;k+=2) if(*(i16*)(c_buf+k)==0x5555){ CHECK(0,"frame %u of %u not written",k/(u32)c_fb,n); break; }
   if(n==AF+1) CHECK(!memcmp(c_buf+AF*c_fb,c_buf+(AF-1)*c_fb,(size_t)c_fb),"the added frame isn't the last one"); return S_OK; }
 static ULONG STDMETHODCALLTYPE r_rel(IAudioRenderClient* r){ (void)r; return 0; }
-static IAudioClientVtbl cvt={.GetCurrentPadding=c_padding,.Stop=c_stop,.Release=c_rel}; static IAudioClient cl={&cvt};
 static IAudioRenderClientVtbl rvt={.GetBuffer=r_get,.ReleaseBuffer=r_put,.Release=r_rel}; static IAudioRenderClient rc={&rvt};
-#define CoCreateInstance(...) (d_nodev? E_FAIL : E_FAIL)   /* the real sound system is never touched */
+/* the modelled sound system: one enumerator and one device, and whom it tells about a new default device */
+static int e_on, e_opens, e_stops; static IMMNotificationClient* e_tell;
+static HRESULT STDMETHODCALLTYPE c_stop1(IAudioClient* c){ e_stops++; return c_stop(c); }
+static HRESULT STDMETHODCALLTYPE c_init(IAudioClient* c, AUDCLNT_SHAREMODE m, DWORD f, REFERENCE_TIME t, REFERENCE_TIME p, const WAVEFORMATEX* w, LPCGUID g){ (void)c;(void)m;(void)f;(void)t;(void)p;(void)g; c_fb=w->nBlockAlign; c_pad=0; return S_OK; }
+static HRESULT STDMETHODCALLTYPE c_size(IAudioClient* c, UINT32* n){ (void)c; *n=c_cap; return S_OK; }
+static HRESULT STDMETHODCALLTYPE c_service(IAudioClient* c, REFIID i, void** o){ (void)c;(void)i; *o=&rc; return S_OK; }
+static HRESULT STDMETHODCALLTYPE c_start(IAudioClient* c){ (void)c; e_opens++; return S_OK; }
+static IAudioClientVtbl cvt={.GetCurrentPadding=c_padding,.Initialize=c_init,.GetBufferSize=c_size,.GetService=c_service,.Start=c_start,.Stop=c_stop1,.Release=c_rel}; static IAudioClient cl={&cvt};
+static HRESULT STDMETHODCALLTYPE m_act(IMMDevice* d, REFIID i, DWORD x, PROPVARIANT* v, void** o){ (void)d;(void)i;(void)x;(void)v; *o=&cl; return S_OK; }
+static ULONG STDMETHODCALLTYPE m_rel(IMMDevice* d){ (void)d; return 0; } static IMMDeviceVtbl mvt={.Activate=m_act,.Release=m_rel}; static IMMDevice md={&mvt};
+static int e_refs; static ULONG STDMETHODCALLTYPE e_add(IMMDeviceEnumerator* e){ (void)e; return (ULONG)++e_refs; } static ULONG STDMETHODCALLTYPE e_rel(IMMDeviceEnumerator* e){ (void)e; return (ULONG)--e_refs; }
+static HRESULT STDMETHODCALLTYPE e_def(IMMDeviceEnumerator* e, EDataFlow f, ERole r, IMMDevice** d){ (void)e; CHECK(f==eRender && r==eConsole,"which device"); if(d_nodev) return E_FAIL; *d=&md; return S_OK; }
+static HRESULT STDMETHODCALLTYPE e_reg(IMMDeviceEnumerator* e, IMMNotificationClient* n){ (void)e; CHECK(!e_tell,"registered twice"); e_tell=n; return S_OK; }
+static IMMDeviceEnumeratorVtbl evt={.AddRef=e_add,.Release=e_rel,.GetDefaultAudioEndpoint=e_def,.RegisterEndpointNotificationCallback=e_reg}; static IMMDeviceEnumerator en_={&evt};
+static HRESULT f_create(void** o){ if(!e_on) return E_FAIL; e_refs++; *o=&en_; return S_OK; }
+#define CoCreateInstance(c,u,x,i,o) f_create(o)   /* the real sound system is never touched */
 #define CoInitializeEx(...) (void)0
 static int s_inits, s_opens, s_initfail; static u32 s_q; static bool s_init(u32 f){ CHECK(f==0x10,"init %x",f); s_inits++; return !s_initfail; }
 static void* s_open(u32 dev, const void* sp, void* a, void* b){ (void)dev;(void)sp;(void)a;(void)b; s_opens++; s_q=0; return d_nodev? NULL : (void*)&s_q; }
@@ -152,6 +167,14 @@ int main(int argc, char** argv){
   printf("device lost, asleep, slow start: opened %d times, closed %d times\n",w_opens,w_closes);
   /* WASAPI lost: closed, not used again by itself */
   mode=1; g_wclient=&cl; g_wrender=&rc; c_fail=1; CHECK(wasapi_write(pcm)==-1 && !g_wclient,"WASAPI loss"); c_fail=0;
+  /* Windows' default output changes: WASAPI, stereo and 5.1, on the new device with the next chunk */
+  e_on=1; g_opt_audio_51=0; d_fail=1; mode=0; run(0.02,0); d_fail=0; int w0=w_opens; _putenv("SWR_AUDIO_WASAPI=1"); due=g_now; g_now+=3100000000ull; aoutput(pcm); CHECK(w_opens==w0 && e_opens==1 && g_wclient==&cl,"WASAPI opened %d",e_opens); CHECK(e_tell && e_refs==1,"notifications (%d references)",e_refs);
+  { void* u=NULL; static const GUID odd={1,2,3,{4}}; CHECK(e_tell->lpVtbl->QueryInterface(e_tell,&odd,&u)==E_NOINTERFACE && !u,"QueryInterface"); }
+  c_pad=1500; aoutput(pcm); CHECK(e_opens==1 && c_pad>1500,"no change: opened again"); e_tell->lpVtbl->OnDefaultDeviceChanged(e_tell,eRender,eCommunications,L"x"); e_tell->lpVtbl->OnDefaultDeviceChanged(e_tell,eCapture,eConsole,L"x"); aoutput(pcm); CHECK(e_opens==1,"another kind of device");
+  e_stops=0; e_tell->lpVtbl->OnDefaultDeviceChanged(e_tell,eRender,eConsole,L"x"); aoutput(pcm); CHECK(e_opens==2 && e_stops==1 && g_wclient==&cl && c_pad>1500,"new default device: opened %d, stopped %d, %u queued",e_opens,e_stops,c_pad); aoutput(pcm); CHECK(e_opens==2,"opened again and again");
+  d_nodev=1; e_tell->lpVtbl->OnDefaultDeviceChanged(e_tell,eRender,eConsole,NULL); aoutput(pcm); CHECK(!g_wclient && e_opens==2,"no device left"); d_nodev=0; aoutput(pcm); CHECK(e_opens==2,"tried on every chunk"); e_tell->lpVtbl->OnDefaultDeviceChanged(e_tell,eRender,eConsole,L"x"); aoutput(pcm); CHECK(e_opens==3 && g_wclient,"a device comes back: opened %d",e_opens);
+  g_w6client=NULL; g_opt_audio_51=1; CHECK(aoutput6(pcm)==1 && e_opens==4 && c_fb==12,"5.1 opened"); aoutput6(pcm); CHECK(e_opens==4,"5.1 opened again"); e_tell->lpVtbl->OnDefaultDeviceChanged(e_tell,eRender,eConsole,L"x"); CHECK(aoutput6(pcm)==1 && e_opens==5,"5.1, new default device: opened %d",e_opens); aoutput6(pcm); CHECK(e_opens==5 && e_refs==1,"5.1 opened again and again (%d references)",e_refs);
+  printf("default device changed: followed at once, stereo and 5.1\n");
 #endif
   printf(fails? "%d checks failed\n" : "all checks passed\n",fails); return fails!=0; }
 '''

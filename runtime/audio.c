@@ -159,6 +159,22 @@ static const GUID swr_IID_IMMDeviceEnumerator={0xA95664D2,0x9614,0x4F35,{0xA7,0x
 static const GUID swr_IID_IAudioClient={0x1CB9AD4C,0xDBFA,0x4C32,{0xB1,0x78,0xC2,0xF5,0x68,0xA7,0x03,0xB2}};
 static const GUID swr_IID_IAudioRenderClient={0xF294ACFC,0x3146,0x4483,{0xA7,0xBF,0xAD,0xDC,0xA7,0xC2,0x60,0xE2}};
 static IAudioClient* g_wclient; static IAudioRenderClient* g_wrender; static UINT32 g_wframes;
+/* A WASAPI client stays on the device it was opened on. Windows says when its default output changes (headphones plugged
+   in, another device picked in the settings): the outputs below are then opened again, on the new one. waveOut's
+   WAVE_MAPPER and SDL3's default device follow by themselves. The callback comes on a thread of Windows' own and only counts */
+static volatile LONG g_wdev_gen; static LONG g_wgen, g_w6gen;   /* changes so far; as each output's last open saw it */
+static HRESULT STDMETHODCALLTYPE wn_query(IMMNotificationClient* c, REFIID id, void** o){
+  static const GUID unk={0x00000000,0x0000,0x0000,{0xC0,0x00,0x00,0x00,0x00,0x00,0x00,0x46}}, own={0x7991EEC9,0x7E89,0x4D85,{0x83,0x90,0x6C,0x70,0x3C,0xEC,0x60,0xC0}};
+  if(memcmp(id,&unk,sizeof unk) && memcmp(id,&own,sizeof own)){ *o=NULL; return E_NOINTERFACE; } *o=c; return S_OK; }
+static ULONG STDMETHODCALLTYPE wn_ref(IMMNotificationClient* c){ (void)c; return 1; }   /* never freed */
+static HRESULT STDMETHODCALLTYPE wn_state(IMMNotificationClient* c, LPCWSTR id, DWORD s){ (void)c;(void)id;(void)s; return S_OK; }
+static HRESULT STDMETHODCALLTYPE wn_device(IMMNotificationClient* c, LPCWSTR id){ (void)c;(void)id; return S_OK; }
+static HRESULT STDMETHODCALLTYPE wn_default(IMMNotificationClient* c, EDataFlow flow, ERole role, LPCWSTR id){ (void)c;(void)id;
+  if(flow==eRender && role==eConsole) InterlockedIncrement(&g_wdev_gen); return S_OK; }
+static HRESULT STDMETHODCALLTYPE wn_prop(IMMNotificationClient* c, LPCWSTR id, const PROPERTYKEY k){ (void)c;(void)id;(void)k; return S_OK; }
+static IMMNotificationClientVtbl g_wn_vt={wn_query,wn_ref,wn_ref,wn_state,wn_device,wn_device,wn_default,wn_prop}; static IMMNotificationClient g_wn={&g_wn_vt};
+static void wasapi_follow(IMMDeviceEnumerator* en){ static int on;   /* once; the enumerator is kept, the calls stop with it */
+  if(!on && SUCCEEDED(en->lpVtbl->RegisterEndpointNotificationCallback(en,&g_wn))){ on=1; en->lpVtbl->AddRef(en); } }
 static void wasapi_close(void){
   if(g_wclient) g_wclient->lpVtbl->Stop(g_wclient);
   if(g_wrender){ g_wrender->lpVtbl->Release(g_wrender); g_wrender=NULL; }
@@ -168,6 +184,7 @@ static int wasapi_open(void){
   CoInitializeEx(NULL,COINIT_MULTITHREADED);   /* this thread's; S_FALSE / RPC_E_CHANGED_MODE when it already was */
   hr=CoCreateInstance(&swr_CLSID_MMDeviceEnumerator,NULL,CLSCTX_ALL,&swr_IID_IMMDeviceEnumerator,(void**)&en);
   if(FAILED(hr)){ WARN("audio: WASAPI not available (%08lx)\n",(unsigned long)hr); return 0; }
+  wasapi_follow(en); g_wgen=g_wdev_gen;   /* before the device is asked for: a change from here on counts */
   hr=en->lpVtbl->GetDefaultAudioEndpoint(en,eRender,eConsole,&dev); en->lpVtbl->Release(en);
   if(FAILED(hr)){ WARN("audio: WASAPI found no default output device (%08lx)\n",(unsigned long)hr); return 0; }
   hr=dev->lpVtbl->Activate(dev,&swr_IID_IAudioClient,CLSCTX_ALL,NULL,(void**)&g_wclient); dev->lpVtbl->Release(dev);
@@ -212,6 +229,7 @@ static int wasapi6_open(void){
   CoInitializeEx(NULL,COINIT_MULTITHREADED);
   hr=CoCreateInstance(&swr_CLSID_MMDeviceEnumerator,NULL,CLSCTX_ALL,&swr_IID_IMMDeviceEnumerator,(void**)&en);
   if(FAILED(hr)) return 0;
+  wasapi_follow(en); g_w6gen=g_wdev_gen;
   hr=en->lpVtbl->GetDefaultAudioEndpoint(en,eRender,eConsole,&dev); en->lpVtbl->Release(en);
   if(FAILED(hr)) return 0;
   hr=dev->lpVtbl->Activate(dev,&swr_IID_IAudioClient,CLSCTX_ALL,NULL,(void**)&g_w6client); dev->lpVtbl->Release(dev);
@@ -232,6 +250,8 @@ static int aoutput6(const i16* pcm6){
   static int failed; static u64 retry_ns, writes, dropped; static SRWLOCK lock=SRWLOCK_INIT;
   if(!g_opt_audio_51 || getenv("SWR_MUTE_AUDIO")) return 0;
   AcquireSRWLockExclusive(&lock);
+  if(g_w6gen!=g_wdev_gen){ g_w6gen=g_wdev_gen; failed=0;   /* the default output changed: at once onto the new one */
+    if(g_w6client){ LOG("audio: Windows' default output changed: 5.1 output opened again\n"); wasapi6_close(); } }
   if(!g_w6client && (!failed || plat_ns()-retry_ns>3000000000ull)){ retry_ns=plat_ns(); failed= !wasapi6_open(); }
   int ok=0;
   if(g_w6client){
@@ -263,6 +283,10 @@ static void aoutput(const i16*pcm){
   static int played;static u64 last_ns,stalled;   /* a buffer finished since the device was opened; time without one */
   if(!trace_checked){trace_checked=1;const char*path=getenv("SWR_TEST_AUDIO_STATS");if(path&&*path){trace=fopen(path,"w");if(trace)fprintf(trace,"ns,guest_frame,dt_ms,writes,drops,queued,clipped,silent,potential_empty\n");}}
   AcquireSRWLockExclusive(&lock);
+#if !defined(__TINYC__)
+  if(!device && g_wgen!=g_wdev_gen){ g_wgen=g_wdev_gen; retry_ns=0;   /* the default output changed: at once onto the new one */
+    if(use_wasapi){ LOG("audio: Windows' default output changed: opened again\n"); wasapi_close(); use_wasapi=0; } }
+#endif
   /* waveOut first, then WASAPI; with neither, tried again every 3 s (a headset that connects late, a device that comes
      back), and the log says so once */
   if(!device && !use_wasapi && (!attempted || plat_ns()-retry_ns>3000000000ull) && !getenv("SWR_MUTE_AUDIO")){
