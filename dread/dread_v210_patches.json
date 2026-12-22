@@ -676,22 +676,22 @@
   },
   "code_096.c": {
    "pristine": "320ec4bce55f02b1c53f67893f2e1820e6819a781b3dbb024757a2c2f65ad5a6",
-   "result": "79880dce3213e920bfd343a4a760b7ea01c4a2cfdb972c7b151434972cf19268",
+   "result": "87dcc613b4990f99b08a4be12e5025df1d55f99f775907687106d441d8fd71f9",
    "hunks": [
     [
      1,
      1,
      [
-      "/* SWR GUI shape (aspect=window): F_8B2156C composes a GUI object world transform (out x1/x19) from its parent",
+      "/* SWR GUI shape: F_8B2156C composes a GUI object world transform (out x1/x19) from its parent",
       "   world (x0/x20) and its own properties (x2): +0x08/+0x0C position, +0x10 angle, +0x14/+0x18 size, +0x1C/+0x20 scale,",
-      "   in fractions of the screen. A window shape other than 16:9 stretches every piece. With swr_gui_shape set (the",
+      "   in fractions of the screen. A window shape other than 16:9 stretches every piece. With swr_gui_shape 1 (the",
       "   runtime sets it for aspect=window only), a piece placed directly on a parent that spans the screen on the stretched",
       "   axis keeps its 16:9 pixel size and stays at the edge (or centre) it sits nearest: its position maps about that",
       "   anchor A by A + (x - A) k and its size by k (16:9 over the base aspect, or the inverse for taller windows). Its",
       "   children follow: their offset from it and their size take the same k. The factor of each world struct is kept in a",
       "   table here, not in game memory. Scale is left alone: labels draw their glyphs from it and already keep their shape.",
       "   A piece that spans the axis itself (backdrop, fade, band) keeps covering it */",
-      "SWR_EXPORT volatile int swr_gui_shape;",
+      "SWR_EXPORT volatile int swr_gui_shape=2;   /* 0 off, 1 every piece (aspect=window), 2 the spinning loading icon only */",
       "typedef struct { f32 f, off, A; u32 has, t, ex; } SwrGs;",
       "static u64 swr_gs_key[65536]; static SwrGs swr_gs_v[65536]; static u32 swr_gs_now;",
       "static SwrGs* swr_gs_slot(u64 a, int make){   /* open addressing; when full, the entry touched longest ago goes */",
@@ -708,15 +708,52 @@
       "  u32 bw=RD32(0x9A20E18ull), bh=RD32(0x9A20E1Cull); if(!bw || !bh) return -1;",
       "  float a=(float)bw/(float)bh, r=16.0f/9.0f, q=a/r; if(q>0.99f && q<1.01f) return -1;",
       "  *k= a>r? r/a : a/r; return a>r? 0 : 1; }",
+      "#include <math.h>",
+      "/* The spinning loading icon (loadscreencomposition; the amiibo screen has its two rings too), by the crc64 of the piece's",
+      "   name: object +0x130 is its name entry, which holds the hash at +0x30. swr_gui_shape 2, the default, keeps only this icon",
+      "   in shape: the 16:10, 21:9 and 32:9 presets leave the rest of the GUI as the game lays it out */",
+      "#define SWR_GS_LETTERS 0xB6762731CFDCE266ull   /* ClanzolettersComposition */",
+      "#define SWR_GS_AMIIBO 0x4BF73F3049C16166ull    /* LoadWheelComposition: the amiibo screen's rings */",
+      "static u64 swr_gs_name(CPU* RESTRICT c, u64 out, u64 ret){ u8* const M=c->mem; if(ret!=0x91D3F4Cull) return 0;",
+      "  u64 n=RD64(out-0x38+0x130); return n? RD64(n+0x30) : 0; }",
+      "static int swr_gs_icon(u64 h){ return h==0xA9C66AF350167033ull || h==0xE597B30B615D2815ull || h==0xC7999AC90CDE447Bull || h==SWR_GS_AMIIBO || h==SWR_GS_LETTERS; }   /* wheel_in, wheel_mid, WheelOutComposition */",
+      "/* Turned pieces (the loading icon's rings): the game puts a piece's corner where its middle stays put, turning the corner",
+      "   offset in the picture's own shape, so mapping the finished position moves the middle in circles. Those get their own",
+      "   position and size (x2) scaled before the game composes them and put back after, and only the distance to the edge they",
+      "   sit at is added here. x2 +0x00/+0x04 says what the position counts from: 0 and 2 left/top, 1 the centre, 3 right/bottom */",
+      "typedef struct { u32 on, ax; f32 k, f, X, W, a; } SwrGe;",
+      "static int swr_gui_turn_enter(CPU* RESTRICT c, SwrGe* ge, int ax, float k){",
+      "  u8* const M=c->mem; u64 par=c->x[0], ch=c->x[2]; if(RDF32(ch+16)==0.0f && RDF32(par+16)==0.0f) return 0;",
+      "  SwrGs* g=swr_gs_slot(c->x[1],0); if(g && g->ex) return 0;",
+      "  SwrGs* ps=swr_gs_slot(par,0); float pf= ps && ps->f>0.0f && ps->f<1.0f? ps->f : 1.0f, f=pf;",
+      "  if(pf==1.0f){ float ps4=RDF32(par+0x1C+4*ax), pp=RDF32(par+8+4*ax), pw=RDF32(par+0x14+4*ax)*ps4, w=RDF32(ch+0x14+4*ax)*RDF32(ch+0x1C+4*ax)*ps4;",
+      "    if(!(pp>-0.002f && pp<0.002f && pw>0.98f && w<0.98f)) return 0; f=k; }",
+      "  f32* X=(f32*)MP(ch+8+4*ax); f32* W=(f32*)MP(ch+0x14+4*ax);",
+      "  ge->on= pf==1.0f? 2 : 1; ge->ax=(u32)ax; ge->k=k; ge->f=f; ge->X=*X; ge->W=*W; ge->a=(float)RD32(0x9A20E18ull)/(float)RD32(0x9A20E1Cull);",
+      "  *X*=f; *W*=f; return 1; }",
+      "static void swr_gui_turn_fix(CPU* RESTRICT c, const SwrGe* ge, u64 par, u64 out, u64 ch, int pos){",
+      "  u8* const M=c->mem; int ax=(int)ge->ax; *(f32*)MP(ch+8+4*ax)=ge->X; *(f32*)MP(ch+0x14+4*ax)=ge->W;",
+      "  swr_gs_now++; SwrGs* ps=swr_gs_slot(par,0); float pA= ps? ps->A : 0.0f; SwrGs* g=swr_gs_slot(out,1); f32* op=(f32*)MP(out+8+4*ax);",
+      "  float pp=RDF32(par+8+4*ax), k=ge->f; g->f=k; if(!pos) return;   /* the game keeps the position it composed last */",
+      "  if(ge->on==1){ g->A=pA; g->off=(*op-pp)/k; g->has=1; return; }",
+      "  u32 t=RD32(ch+4*ax); float at= t==1? 0.5f : t==3? 1.0f : 0.0f, th=RDF32(out+16), s=sinf(th), co=cosf(th);",
+      "  float w=RDF32(out+0x14)*RDF32(out+0x1C)*0.5f, h=RDF32(out+0x18)*RDF32(out+0x20)*0.5f/ge->a;",
+      "  float mid=*op+(ax? (s*w+co*h)*ge->a : co*w-s*h), cen=(mid-at*(1.0f-k))/k, A= cen<1.0f/3.0f? 0.0f : cen>2.0f/3.0f? 1.0f : 0.5f;",
+      "  *op+=(A-at)*(1.0f-k); g->A=A; g->off=(*op-A*(1.0f-k))/k-pp; g->has=1; }",
       "/* entry: the game composes the child from its parent's world size (anchors RightX/CenterX, pivots). Give it the",
       "   parent's own size for that, so the child's offset comes out as the game lays it out; the exit maps it */",
-      "static void swr_gui_shape_enter(CPU* RESTRICT c){",
+      "static void swr_gui_shape_enter(CPU* RESTRICT c, SwrGe* ge){",
       "  u8* const M=c->mem; float k; int ax=swr_gs_axis(c,&k); swr_gs_upar=0; if(ax<0) return;",
       "  if(c->x[30]==0x91F1E14ull) return;   /* glyphs of a label: laid out in pixels, they keep the label's own frame */",
+      "  if(swr_gui_shape==2){ SwrGs* p=swr_gs_slot(c->x[0],0);",
+      "    if(!(p && p->f>0.0f && p->f<1.0f) && !swr_gs_icon(swr_gs_name(c,c->x[1],c->x[30]))){ SwrGs* g=swr_gs_slot(c->x[1],0); if(g){ g->f=1.0f; g->has=0; } ge->on=3; return; } }",
+      "  if(swr_gui_turn_enter(c,ge,ax,k)) return;",
       "  u64 par=c->x[0]; SwrGs* ps=swr_gs_slot(par,0); if(!ps || !(ps->f>0.0f && ps->f<1.0f)) return;",
       "  f32* s=(f32*)MP(par+0x14+4*ax); *s=(*s)/ps->f; swr_gs_upar=par; swr_gs_uf=ps->f; swr_gs_uax=ax; }",
-      "static void swr_gui_shape_fix(CPU* RESTRICT c, u64 par, u64 out, int pos){",
+      "static void swr_gui_shape_fix(CPU* RESTRICT c, const SwrGe* ge, u64 par, u64 out, int pos){",
       "  u8* const M=c->mem;",
+      "  if(ge->on==3) return;",
+      "  if(ge->on){ swr_gui_turn_fix(c,ge,par,out,c->x[22],pos); return; }",
       "  if(swr_gs_upar==par && par){ f32* s=(f32*)MP(par+0x14+4*swr_gs_uax); *s=(*s)*swr_gs_uf; swr_gs_upar=0; }",
       "  float k; int ax=swr_gs_axis(c,&k); if(ax<0) return;",
       "  int glyph= RD64(c->x[31]+0x38)==0x91F1E14ull;",
@@ -730,7 +767,10 @@
       "  if(g->ex){ if(ps && pf<1.0f) ps->ex=1; }   /* left as the game lays it out, and so is the piece it belongs to */",
       "  else if(pf<1.0f){ x=pp+g->off*pf; f=pf; A=ps->A; }",
       "  else if(pp>-0.002f && pp<0.002f && pw>0.98f && w<0.98f){ float cen=x+w*0.5f; A= cen<1.0f/3.0f? 0.0f : cen>2.0f/3.0f? 1.0f : 0.5f;",
-      "    x=A+(x-A)*k; f=k; }",
+      "    x=A+(x-A)*k; f=k;",
+      "    if(ax==1 && swr_gs_name(c,out,RD64(c->x[31]+0x38))==SWR_GS_LETTERS){   /* whole rows, or the texture's next row shows as a line under a letter */",
+      "      float bh=(float)RD32(0x9A20E1Cull), px=floorf(w*k*bh+0.5f); if(px>=4.0f){ f=px/(w*bh); x=floorf(x*bh+0.5f)/bh; } } }",
+      "  else if(swr_gui_shape==2 && swr_gs_name(c,out,RD64(c->x[31]+0x38))==SWR_GS_AMIIBO){ x+=w*(1.0f-k)*0.5f; f=k; }   /* in a panel that stays as it is: shaped around its own middle */",
       "  *op=x; g->f=f; g->A=A; *os=(*os)*f;",
       "  }",
       "/* for code_154.c: the minimap draws its view from its GUI object's properties, not from the world transform mapped",
@@ -739,17 +779,24 @@
      ]
     ],
     [
+     725,
+     725,
+     [
+      " SwrGe ge_={0};   /* SWR GUI shape */"
+     ]
+    ],
+    [
      727,
      727,
      [
-      " swr_gui_shape_enter(c);   /* SWR GUI shape */"
+      " swr_gui_shape_enter(c,&ge_);   /* SWR GUI shape */"
      ]
     ],
     [
      809,
      809,
      [
-      " swr_gui_shape_fix(c,c->x[20],c->x[19],(int)(c->x[23]&1));   /* SWR GUI shape */"
+      " swr_gui_shape_fix(c,&ge_,c->x[20],c->x[19],(int)(c->x[23]&1));   /* SWR GUI shape */"
      ]
     ]
    ]

@@ -70,6 +70,9 @@ Requests from [#129]. Installs rebuild their game code once.
   invert options.
 
 ### Fixes
+- **Spinning loading icon at 16:10, 21:9, 32:9 and other picture shapes**: its rings were stretched into ovals and wobbled
+  (with the Window shape they also circled around the wrong spot). They are round and turn in place now, on loading
+  screens and on the amiibo screen.
 - **Linux: install on another drive** ([#137], [#142]): first-time setup has an **Install folder** row, and the
   Play screen **Folders > MOVE**, to put the game on another drive or folder. Saves, settings and mods go with it;
   the old copy is removed only after the new one is checked, and the AppImage starts the game from the new folder.
