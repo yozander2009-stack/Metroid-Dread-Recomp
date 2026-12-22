@@ -25,15 +25,16 @@ mkdir -p "$GAME" || { echo "Cannot create the game folder $GAME" >&2; exit 1; }
 if ! cmp -s "$HERE/usr/bin/metroid-dread" "$GAME/Metroid Dread"; then
   cp -f "$HERE/usr/bin/metroid-dread" "$GAME/Metroid Dread.new" && chmod +x "$GAME/Metroid Dread.new" && mv -f "$GAME/Metroid Dread.new" "$GAME/Metroid Dread"
 fi
-[ -d "$GAME/licenses" ] || cp -r "$HERE/usr/share/metroid-dread/licenses" "$GAME/licenses" 2>/dev/null
-# SDL3 and libusb (controllers, sound), loaded by the runtime from lib/ next to it (sdl3.c); their licences with them
+# the licence texts, refreshed file by file: an update can bring new ones
+mkdir -p "$GAME/licenses"
+for f in "$HERE/usr/share/metroid-dread/licenses"/*; do
+  cmp -s "$f" "$GAME/licenses/${f##*/}" || cp -f "$f" "$GAME/licenses/" 2>/dev/null
+done
+# SDL3 and libusb (controllers, sound), loaded by the runtime from lib/ next to it (sdl3.c)
 for f in libSDL3.so.0 libusb-1.0.so.0; do
   if [ -f "$HERE/usr/lib/$f" ] && ! cmp -s "$HERE/usr/lib/$f" "$GAME/lib/$f"; then
     mkdir -p "$GAME/lib" && cp -f "$HERE/usr/lib/$f" "$GAME/lib/$f.new" && mv -f "$GAME/lib/$f.new" "$GAME/lib/$f"
   fi
-done
-for f in LICENSE-SDL3.txt LICENSE-libusb.txt libusb-1.0.30.tar.bz2; do
-  [ -f "$GAME/licenses/$f" ] || cp -f "$HERE/usr/share/metroid-dread/licenses/$f" "$GAME/licenses/" 2>/dev/null
 done
 # what this AppImage is (version, recompiler hash) for the updater (dread_ui/fe_update_linux.cpp), and the icon Add to
 # Steam gives the shortcut (fe_steam.cpp)

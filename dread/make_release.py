@@ -77,12 +77,16 @@ def slim_clang(dst):
     cp(os.path.join(CLANG, 'LICENSE.TXT'), os.path.join(dst, 'LICENSE.TXT'))
 
 
-LICENSES = [
+SNX_DEPS = 'runtime/snxvk/deps/'   # libraries built into the Native Vulkan renderer
+LICENSES = [   # linux/env.sh copy_licenses is the Linux list
     ('LICENSE.txt', 'SwitchRecomp-Apache-2.0.txt'), ('NOTICE.txt', 'SwitchRecomp-NOTICE.txt'),
     ('runtime/snxvk/LICENSE', 'ScarletNX-GPL-3.0.txt'), ('runtime/snxvk/NOTICE', 'ScarletNX-NOTICE.txt'),
     ('runtime/imgui/LICENSE.txt', 'DearImGui-MIT.txt'), ('runtime/vp9/LICENSE-libvpx.txt', 'libvpx-BSD.txt'),
     ('runtime/oh264/LICENSE', 'OpenH264-BSD.txt'), ('runtime/bcn/LICENSE_texture2ddecoder.txt', 'texture2ddecoder.txt'),
     ('python/LICENSE_PYTHON.txt', 'Python-PSF.txt'), ('runtime/xegtao/LICENSE.txt', 'XeGTAO-MIT.txt'), ('runtime/ryujinx-reverb/LICENSE.txt', 'Ryujinx-reverb-MIT.txt'),
+    ('runtime/bcn/LICENSE_fp16.txt', 'FP16-MIT.txt'),
+    (SNX_DEPS + 'volk-vulkan-sdk-1.4.363.0/LICENSE.md', 'volk-MIT.txt'), (SNX_DEPS + 'VulkanMemoryAllocator-3.4.0/LICENSE.txt', 'VulkanMemoryAllocator-MIT.txt'),
+    (SNX_DEPS + 'xxHash-0.8.3/LICENSE', 'xxHash-BSD.txt'),
 ]
 ZLIB_TXT = """zlib (zlib1.dll) and SDL3 (SDL3.dll) are under the zlib licence:
 

@@ -83,8 +83,7 @@ cp "$W/runtime/cpu.h" "$W/runtime/cpu_helpers.c" "$R/runtime/"
 mkdir -p "$R/runtime/plugin"; cp "$W/runtime/plugin/swr_plugin.h" "$R/runtime/plugin/"   # code mods build against it (as on Windows)
 cp "$W/linux/lx_compat.h" "$R/linux/"
 LIC="$A/usr/share/metroid-dread/licenses"
-cp "$W/LICENSE.txt" "$LIC/LICENSE-SwitchRecomp.txt"; cp "$W/NOTICE.txt" "$W/LICENSE-GPL-3.0.txt" "$LIC/"
-cp "$W/third_party/imgui-1.92.5/LICENSE.txt" "$LIC/LICENSE-ImGui.txt"; cp "$W/runtime/vp9/LICENSE-libvpx.txt" "$LIC/"
+copy_licenses "$LIC"
 cp "$SL/LICENSE-SDL3.txt" "$SL/LICENSE-libusb.txt" "$LIC/"; cp "$C/libusb-1.0.30.tar.bz2" "$LIC/"   # LGPL: libusb's source with it
 
 # GCC: only what compiling and linking C needs (no C++, gdb and its Python, sanitizers, docs)

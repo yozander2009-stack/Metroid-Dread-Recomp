@@ -16,6 +16,20 @@ need() {   # need CMD PACKAGE-HINT: stop with a clear message when a tool is mis
   command -v "$1" > /dev/null 2>&1 || { echo "error: '$1' not found. Install it first (bash linux/install_deps.sh): $2" >&2; exit 1; }
 }
 
+# copy_licenses DIR: the licence texts of everything built into the Linux runtime (dread/make_release.py LICENSES is the
+# Windows list); the packages add those of what they ship beside it
+copy_licenses() {
+  local d="$W/runtime/snxvk/deps"
+  mkdir -p "$1"
+  cp "$W/LICENSE.txt" "$1/LICENSE-SwitchRecomp.txt"; cp "$W/NOTICE.txt" "$W/LICENSE-GPL-3.0.txt" "$1/"
+  cp "$W/runtime/snxvk/NOTICE" "$1/NOTICE-ScarletNX.txt"
+  cp "$W/third_party/imgui-1.92.5/LICENSE.txt" "$1/LICENSE-ImGui.txt"; cp "$W/runtime/vp9/LICENSE-libvpx.txt" "$1/"
+  cp "$W/runtime/xegtao/LICENSE.txt" "$1/LICENSE-XeGTAO.txt"; cp "$W/runtime/ryujinx-reverb/LICENSE.txt" "$1/LICENSE-Ryujinx-reverb.txt"
+  cp "$W/runtime/bcn/LICENSE_texture2ddecoder.txt" "$1/LICENSE-texture2ddecoder.txt"; cp "$W/runtime/bcn/LICENSE_fp16.txt" "$1/LICENSE-FP16.txt"
+  cp "$d/volk-vulkan-sdk-1.4.363.0/LICENSE.md" "$1/LICENSE-volk.txt"; cp "$d/VulkanMemoryAllocator-3.4.0/LICENSE.txt" "$1/LICENSE-VulkanMemoryAllocator.txt"
+  cp "$d/xxHash-0.8.3/LICENSE" "$1/LICENSE-xxHash.txt"
+}
+
 # the tests run on the real GPU; SWR_SOFTGL=1 forces Mesa's software OpenGL (slow, but works without a 4.3 driver)
 softgl() {
   if [ "${SWR_SOFTGL:-0}" = 1 ]; then export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe; fi

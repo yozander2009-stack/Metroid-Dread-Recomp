@@ -16,8 +16,7 @@ grep -qa "FIRST-TIME SETUP" "$RUNTIME" || { echo "error: the runtime was built w
 rm -rf "$A"; mkdir -p "$A/usr/bin" "$A/usr/share/metroid-dread/licenses"
 cp "$RUNTIME" "$A/usr/bin/metroid-dread"
 LIC="$A/usr/share/metroid-dread/licenses"
-cp "$W/LICENSE.txt" "$LIC/LICENSE-SwitchRecomp.txt"; cp "$W/NOTICE.txt" "$W/LICENSE-GPL-3.0.txt" "$LIC/"
-cp "$W/third_party/imgui-1.92.5/LICENSE.txt" "$LIC/LICENSE-ImGui.txt"; cp "$W/runtime/vp9/LICENSE-libvpx.txt" "$LIC/"
+copy_licenses "$LIC"
 cp "$W/linux/appimage_amdtest/AppRun" "$A/AppRun"; chmod +x "$A/AppRun"
 sed -e 's/^Name=.*/Name=Metroid Dread AMD test/' -e 's/^Comment=.*/Comment=Debugging build for AMD graphics (issue #12): runs the installed game and saves a report/' \
     "$W/linux/appimage/metroid-dread.desktop" > "$A/metroid-dread.desktop"
