@@ -101,15 +101,18 @@ static bool url_ok(const std::string& u) { return u.rfind("https://", 0) == 0 ||
 static bool http_get(const std::string& url, std::string* body, const std::string& path, long long expect, std::string* err) {
     if (!url_ok(url)) { *err = "refusing a non-HTTPS address"; return false; }
     std::string out; int code;
-    if (body) code = run({"curl", "-fsSL", "--retry", "2", "--connect-timeout", "10", "--max-filesize", "1048576", url}, &out);
+    const char* W = "\n%{http_code}";   // the server's answer on a last line of its own: 404 is "not there", 503 is trouble
+    if (body) code = run({"curl", "-fsSL", "-w", W, "--retry", "2", "--connect-timeout", "10", "--max-filesize", "1048576", url}, &out);
     else {
         bool done = false; std::thread prog([&] { while (!done) { struct stat st; if (expect > 0 && stat(path.c_str(), &st) == 0) set_what("Downloading", (float)(100.0 * st.st_size / expect)); usleep(200000); } });
-        code = run({"curl", "-fsSL", "--retry", "2", "--connect-timeout", "10", "-o", path, url}, nullptr);
+        code = run({"curl", "-fsSL", "-w", W, "--retry", "2", "--connect-timeout", "10", "-o", path, url}, &out);
         done = true; prog.join();
     }
+    int http = 0;
+    if (out.size() >= 4 && out[out.size() - 4] == '\n' && isdigit((unsigned char)out[out.size() - 3])) { http = atoi(out.c_str() + out.size() - 3); out.resize(out.size() - 4); }
     if (code == 127) { *err = "curl is not installed"; return false; }
-    if (code == 22) { *err = "no update information on the server yet"; return false; }
-    if (code != 0) { *err = "could not reach the update server (curl " + std::to_string(code) + ")"; return false; }
+    if (code == 22) { *err = http && http != 404 ? trf("the update server answered %d", http) : std::string("no update information on the server yet"); return false; }   // as fe_update.cpp; the second stays English here, it is looked for
+    if (code != 0) { *err = trf("could not reach the update server (curl %d)", code); return false; }
     if (body) *body = out;
     return true;
 }
@@ -119,7 +122,7 @@ bool http_fetch(const std::string& url, std::string* body, const std::string& pa
     std::string out; int code = body ? run({"curl", "-fsSL", "--proto-redir", "=https", "--retry", "2", "--connect-timeout", "10", "--max-filesize", "4194304", url}, &out)
                                      : run({"curl", "-fsSL", "--proto-redir", "=https", "--retry", "2", "--connect-timeout", "10", "-o", path, url}, nullptr);
     if (code == 127) { *err = "curl is not installed"; return false; }
-    if (code != 0) { *err = code == 22 ? "the server answered with an error (not found?)" : "could not reach the server (curl " + std::to_string(code) + ")"; return false; }
+    if (code != 0) { *err = code == 22 ? std::string("the server answered with an error (not found?)") : trf("could not reach the server (curl %d)", code); return false; }
     if (body) *body = out;
     return true;
 }
@@ -186,7 +189,7 @@ void update_install_async() {
         chmod(keep.c_str(), 0755);
         write_text(join(bk, "appimage_path"), ai);
         if (file_exists(join(P.exedir, "update.txt"))) copy_file_to(join(P.exedir, "update.txt"), join(bk, "update.txt"));
-        if (rename(part.c_str(), ai.c_str()) != 0) { remove(part.c_str()); set_error("could not replace " + ai + " (" + strerror(errno) + "): the previous version was kept"); return; }
+        if (rename(part.c_str(), ai.c_str()) != 0) { std::string why = strerror(errno); remove(part.c_str()); set_error(trf("could not replace %s (%s): the previous version was kept", ai.c_str(), why.c_str())); return; }
         bool rebuild = !m.recompiler.empty() && m.recompiler != have.recompiler;
         if (rebuild) write_text(join(P.exedir, "rebuild_pending"), m.version + "\n");   // after the restart, with the new recompiler
         write_text(join(P.exedir, "update.txt"), mtext);
@@ -208,7 +211,7 @@ bool update_rollback(std::string* msg, bool* rebuild, bool* restart) {
     std::string kept; long long ks = 0;
     if (DIR* d = opendir(newest.c_str())) { while (dirent* e = readdir(d)) { std::string n = e->d_name, p = newest + "/" + n; if (n == "appimage_path" || n == "update.txt" || !file_exists(p)) continue;
             if (file_size(p) > ks) { ks = file_size(p); kept = p; } } closedir(d); }
-    if (kept.empty()) { *msg = "The kept version is missing from " + newest + "."; return false; }
+    if (kept.empty()) { *msg = trf("The kept version is missing from %s.", newest.c_str()); return false; }
     std::string tmp = join(ai.substr(0, ai.find_last_of('/')), ".undo.part");
     if (!copy_file_to(kept, tmp) || chmod(tmp.c_str(), 0755) != 0 || rename(tmp.c_str(), ai.c_str()) != 0) { remove(tmp.c_str()); *msg = "Could not put the earlier version back."; return false; }
     LxManifest now = installed(), was = parse(read_text(join(newest, "update.txt")));
@@ -216,7 +219,7 @@ bool update_rollback(std::string* msg, bool* rebuild, bool* restart) {
     if (!was.recompiler.empty() && was.recompiler != now.recompiler) write_text(join(P.exedir, "rebuild_pending"), was.version + "\n");
     std::string aside = join(root, "undone-" + now_stamp()); rename(newest.c_str(), aside.c_str());
     *restart = true;
-    *msg = "Went back to the previous version" + (was.version.empty() ? std::string() : " (" + was.version + ")") + ". The game restarts with it.";
+    *msg = was.version.empty() ? std::string("Went back to the previous version. The game restarts with it.") : trf("Went back to the previous version (%s). The game restarts with it.", was.version.c_str());
     std::lock_guard<std::mutex> l(g_um); g_us = UpdateState(); g_us.installed = was.version;
     return true;
 }
