@@ -60,7 +60,7 @@ void reshade_gl_set_depth(unsigned tex){ g_rs_view= tex? ((unsigned long long)RS
 /* the installed layer only switches itself on for the games its installer set it up for: ReShadeApps.ini (next to
    the layer's manifest, lower-cased path json) lists this EXE, or a ReShade.ini sits next to it */
 static int rs_layer_for_us(const char* json){
-  char exe[MAX_PATH], low[MAX_PATH], p[MAX_PATH+32]; DWORD n=GetModuleFileNameA(NULL,exe,sizeof exe);
+  char exe[1024], low[1024], p[1024+32]; /* UTF-8 (app.manifest): up to 3 bytes for each of the path's characters */ DWORD n=GetModuleFileNameA(NULL,exe,sizeof exe);
   if(!n || n>=sizeof exe) return 1;   /* can't tell: assume it is */
   for(DWORD i=0;i<=n;i++) low[i]=(exe[i]>='A'&&exe[i]<='Z')? exe[i]+32 : exe[i];
   { char* s=strrchr(exe,'\\'); if(s){ snprintf(p,sizeof p,"%.*s\\ReShade.ini",(int)(s-exe),exe); if(GetFileAttributesA(p)!=INVALID_FILE_ATTRIBUTES) return 1; } }

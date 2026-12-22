@@ -11,6 +11,8 @@
 #include <sys/stat.h>
 #if defined(_WIN32)
 #include <windows.h>
+#undef MAX_PATH   /* paths are UTF-8 here, up to 3 bytes a character: 260 bytes did not hold every path Windows takes */
+#define MAX_PATH 1024
 #else
 #include <spawn.h>
 #include <limits.h>
@@ -112,7 +114,8 @@ static void ini_edit(const Game* g, const char* key, const char* val){
 static int spawn_arg(const char* exe_, const char* dir_, const char* arg){
 #if defined(_WIN32)
   char exe[MAX_PATH], dir[MAX_PATH];
-  if(!GetFullPathNameA(exe_,sizeof exe,exe,NULL) || !GetFullPathNameA(dir_[0]? dir_ : ".",sizeof dir,dir,NULL)) return -1;
+  DWORD en=GetFullPathNameA(exe_,sizeof exe,exe,NULL), dn=GetFullPathNameA(dir_[0]? dir_ : ".",sizeof dir,dir,NULL);
+  if(!en || en>=sizeof exe || !dn || dn>=sizeof dir) return -1;   /* too long: the length it needs, and nothing written */
   STARTUPINFOA si; PROCESS_INFORMATION pi; memset(&si,0,sizeof si); si.cb=sizeof si;
   char cmd[MAX_PATH+64]; snprintf(cmd,sizeof cmd,"\"%s\"%s%s",exe,arg? " " : "",arg? arg : "");
   if(!CreateProcessA(exe,cmd,NULL,NULL,FALSE,0,NULL,dir,&si,&pi)) return -1;
