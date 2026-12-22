@@ -6,9 +6,10 @@
    Events. The game's engine runs its Lua scripts by name through one function, F_8005790(name, format, ...)
    ("CurrentScenario.OnBossDeath", "CurrentScenario.OnSubAreaChange", ...). A game patch (code_000.c in setup's
    dread_v210_patches.json) hands each call's name, format and first argument registers to swr_script_cb when the
-   runtime sets it; with the timer off the pointer stays NULL and the game runs as before. The calls arrive on the
-   game's main thread, in the middle of its frame: script_cb only copies them into a small queue, speedrun_frame
-   (main.c, the end of the main thread's present) reads them.
+   runtime sets it. The calls arrive on the game's main thread, in the middle of its frame: script_cb only copies them
+   into a small queue, speedrun_frame (main.c, the end of the main thread's present) reads them. With the timer and
+   everything else that uses the events off, note_cb passes on only the few that say where the player is (new game,
+   save loaded, area, death), so a feature turned on during play knows it at once.
 
    Time. Real time runs from the start to the last split. "Without loads" stops while the game loads: whenever the
    game's main loop runs no frame because another thread draws a loading screen (elevators, trains, the first
@@ -53,12 +54,19 @@ static void gstr(char* d, size_t n, u64 a){
   u64 lim=b.addr+b.size-a; size_t i=0; const char* p=(const char*)GP(a);
   for(; i+1<n && i<lim && p[i]; i++) d[i]= (p[i]>=32 && p[i]<127)? p[i] : '?';
   d[i]=0; }
-/* called by the game, on its thread, for every script call while the timer is on */
+/* called by the game, on its thread, for every script call while the timer (or anything else that uses them) is on */
 static void script_cb(const u8* M, u64 name, u64 fmt, const u64* x){
   (void)M;
   SEv e; gstr(e.name,sizeof e.name,name); gstr(e.fmt,sizeof e.fmt,fmt);
   for(int i=0;i<3;i++){ e.x[i]=x[i]; e.s[i][0]=0; if(e.fmt[i]=='s') gstr(e.s[i],sizeof e.s[i],x[i]); }
   pm_lock(&g_ev_lock); if(g_ev_n<SEV_N) g_ev[g_ev_n++]=e; else g_ev_lost++; pm_unlock(&g_ev_lock); }
+/* the same with the timer, LiveSplit, Discord and companion modules off: every other call costs a short comparison */
+static void note_cb(const u8* M, u64 name, u64 fmt, const u64* x){
+  if(!name || name>=AS_SIZE-64) return;
+  const char* n=(const char*)GP(name);   /* the game runs the function by this name: it is there */
+  if(strncmp(n,"Scenario.SetCurrentScenario",28) && strncmp(n,"Scenario.OnLoadGameFromSaveData",32) &&
+     strncmp(n,"Init.CreateAndInitNewGame",26) && strncmp(n,"CurrentScenario.OnPlayerDead",29)) return;   /* with the closing 0: the whole name */
+  script_cb(M,name,fmt,x); }
 
 /* ------------------------------------------------------------------ LiveSplit TCP client */
 static PMutex g_ls_lock; static char g_ls_q[8192]; static size_t g_ls_qn; static volatile int g_ls_up, g_ls_thread;
@@ -121,16 +129,20 @@ static u64 g_lastf=(u64)-1;
 static int g_nsplit;
 static char g_area[48], g_room[64];
 static int g_scen_prev=-1;
+static int g_full;           /* something uses the events (else only the area and new games are followed: no runs, no splits) */
+static int g_new_area, g_new_room;   /* a run just started: the first area and room are where it starts, not a split (g_area still has the last run's) */
 static u64 game_obj(void){ u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0; return o<(1ull<<40)? o : 0; }
 static void fmt_time(char* d, size_t n, u64 ns){
   u64 cs=ns/10000000ull; unsigned h=(unsigned)(cs/360000), m=(unsigned)(cs/6000%60), s=(unsigned)(cs/100%60), c=(unsigned)(cs%100);
   snprintf(d,n,"%u:%02u:%02u.%02u",h,m,s,c); }
 static void run_start(const char* why){
+  if(!g_full) return;
+  g_new_area=g_new_room=1;
   g_run=R_RUN; g_t0=plat_ns(); g_tend=0; g_game_ns=0; g_last=g_t0; g_nsplit=0; g_last_ls=g_t0;
   LOG("speedrun: run started (%s) at frame %d\n",why,g_frames);
   ls_send("reset"); ls_send("starttimer"); ls_send("pausegametime"); ls_send("setgametime 0"); }
 static void run_split(const char* what, int final){
-  if(g_run!=R_RUN) return;
+  if(g_run!=R_RUN || !g_full) return;
   u64 now=plat_ns(); char rt[32], gt[32]; fmt_time(rt,sizeof rt,now-g_t0); fmt_time(gt,sizeof gt,g_game_ns);
   g_nsplit++;
   LOG("speedrun: split %d%s: %s (real %s, without loads %s, frame %d)\n",g_nsplit,final? " (end)" : "",what,rt,gt,g_frames);
@@ -213,10 +225,10 @@ static struct chk_game_event g_gev[GEV_N];
 static char g_gev_kind[GEV_N][16], g_gev_name[GEV_N][64];
 static struct chk_game_state g_gst;
 static u32 g_gev_seq;
-/* Other in-process consumers (Discord Rich Presence, ...): game_event_listen(fn) keeps the script hook on and calls
-   fn(kind, name) on the main thread for every game event, with the same kinds and names as the companion ring
-   (newgame load area room item boss emmi death). chk_game_state() gives the current area, room and timer.
-   Up to 4 listeners; returns 0 when full. */
+/* Other in-process consumers: game_event_listen(fn) keeps every script call coming and calls fn(kind, name) on the main
+   thread for every game event, with the same kinds and names as the companion ring (newgame load area room item boss
+   emmi death). chk_game_state() gives the current area, room and timer.
+   Up to 4 listeners; returns 0 when full. Discord Rich Presence is called by game_event itself, also while it is off. */
 typedef void (*GameEventFn)(const char* kind, const char* name);
 static GameEventFn g_listen[4]; static int g_nlisten;
 int game_event_listen(GameEventFn fn){
@@ -228,6 +240,7 @@ static void game_event(const char* kind, const char* name){
   cpy(g_gev_kind[i],sizeof g_gev_kind[i],kind); cpy(g_gev_name[i],sizeof g_gev_name[i],name);
   g_gev[i].seq=g_gev_seq; g_gev[i].frame=(u64)(unsigned)g_frames; g_gev[i].kind=g_gev_kind[i]; g_gev[i].name=g_gev_name[i];
   if(g_trace) LOG("speedrun: event %u %s %s\n",g_gev_seq,kind,name? name : "");
+  { extern void discord_game_event(const char*,const char*); discord_game_event(kind,name? name : ""); }   /* discord.c, also with its setting off */
   for(int k=0;k<g_nlisten;k++) g_listen[k](kind,name? name : ""); }
 const struct chk_game_state* chk_game_state(void){
   struct chk_game_state* g=&g_gst; u64 rt, gt; int st=speedrun_times(&rt,&gt);
@@ -243,13 +256,15 @@ static void handle(const SEv* e){
   if(!strcmp(n,"Scenario.OnLoadGameFromSaveData")){ game_event("load",""); if(g_opt_sr_start==1) run_start("save loaded"); return; }
   if(!strcmp(n,"Scenario.SetCurrentScenario")){
     if(g_opt_sr_start==1 && !strncmp(e->s[0],"s2",2)){ g_area[0]=0; run_start("boss rush fight"); }   /* s201_bossrush_scorpius ... */
-    if(!e->s[0][0] || !strcmp(e->s[0],g_area)) return;
-    int first=!g_area[0]; cpy(g_area,sizeof g_area,e->s[0]); g_room[0]=0; game_event("area",g_area);
+    if(!e->s[0][0]) return;
+    int first=g_new_area || !g_area[0]; g_new_area=0; if(!strcmp(e->s[0],g_area)) return;
+    cpy(g_area,sizeof g_area,e->s[0]); g_room[0]=0; game_event("area",g_area);
     if(!first){ snprintf(w,sizeof w,"area %s",g_area); split_if(2,w); }
     return; }
   if(!strcmp(n,"CurrentScenario.OnSubAreaChange")){
-    const char* to=e->s[2]; if(!to[0] || !strcmp(to,"GLOBAL") || !strcmp(to,g_room)) return;
-    int moved=e->s[0][0]!=0;   /* an empty old room: the area was just loaded */
+    const char* to=e->s[2]; if(!to[0] || !strcmp(to,"GLOBAL")) return;
+    int moved=e->s[0][0]!=0 && !g_new_room; g_new_room=0;   /* an empty old room: the area was just loaded */
+    if(!strcmp(to,g_room)) return;
     cpy(g_room,sizeof g_room,to); game_event("room",g_room);
     if(moved){ snprintf(w,sizeof w,"room %s",g_room); split_if(3,w); }
     return; }
@@ -267,21 +282,22 @@ static void handle(const SEv* e){
 /* main.c vi_show_buffer, after the pacing wait, on the main thread only (as companion_frame) */
 void speedrun_frame(void){
   if(g_trace<0) g_trace= getenv("SWR_TRACE_SCRIPT")!=NULL;
-  extern int companion_active(void);
-  if(!g_opt_sr && !g_opt_livesplit && !g_trace && !g_nlisten && !companion_active()){ if(g_cb_slot && *g_cb_slot){ *g_cb_slot=NULL; } return; }
+  extern int companion_active(void), g_opt_discord;
   KThread* t=kthread_cur(); if(!t || !t->is_main) return;
   if(!g_ev_lock_ok){ g_ev_lock_ok=1; pm_init(&g_ev_lock); pm_init(&g_ls_lock); }
-  { static int tried; if(!tried){ tried=1; extern void* g_code_mod;
-      g_cb_slot= g_code_mod? (ScriptCb*)plat_dl_sym(g_code_mod,"swr_script_cb") : NULL;
-      if(!g_cb_slot) LOG("speedrun: this game code was made before the speedrun patch: splits come with its next rebuild (PLAY on the Play screen); the timer still runs\n"); } }
-  if(g_cb_slot && *g_cb_slot!=script_cb) *g_cb_slot=script_cb;
+  g_full= g_opt_sr || g_opt_livesplit || g_trace || g_nlisten || g_opt_discord || companion_active();
+  { static int tried, said; if(!tried){ tried=1; extern void* g_code_mod;
+      g_cb_slot= g_code_mod? (ScriptCb*)plat_dl_sym(g_code_mod,"swr_script_cb") : NULL; }
+    if(!g_cb_slot && g_full && !said){ said=1; LOG("speedrun: this game code was made before the speedrun patch: splits come with its next rebuild (PLAY on the Play screen); the timer still runs\n"); } }
+  { ScriptCb cb= g_full? script_cb : note_cb; if(g_cb_slot && *g_cb_slot!=cb) *g_cb_slot=cb; }
   if(g_opt_livesplit && !g_ls_thread){ g_ls_thread=1; plat_thread(ls_thread,NULL,256*1024); }
-  u64 now=plat_ns(), fr=(u64)(unsigned)g_frames;
-  u64 psl= g_lastf==(u64)-1? 1 : fr-g_lastf; g_lastf=fr;
-  if(g_run==R_RUN){ u64 dt=now-g_last;
-    if(psl<=1 && dt<100000000ull) g_game_ns+=dt;   /* else: a loading screen (another thread presented) or a load behind a black screen */
-    if(now-g_last_ls>500000000ull){ g_last_ls=now; char gt[32]; fmt_time(gt,sizeof gt,g_game_ns); ls_send("setgametime %s",gt); } }
-  g_last=now;
+  if(g_full){
+    u64 now=plat_ns(), fr=(u64)(unsigned)g_frames;
+    u64 psl= g_lastf==(u64)-1? 1 : fr-g_lastf; g_lastf=fr;
+    if(g_run==R_RUN){ u64 dt=now-g_last;
+      if(psl<=1 && dt<100000000ull) g_game_ns+=dt;   /* else: a loading screen (another thread presented) or a load behind a black screen */
+      if(now-g_last_ls>500000000ull){ g_last_ls=now; char gt[32]; fmt_time(gt,sizeof gt,g_game_ns); ls_send("setgametime %s",gt); } }
+    g_last=now; }
   SEv ev[SEV_N]; int n=0, lost=0;
   pm_lock(&g_ev_lock); n=g_ev_n; memcpy(ev,g_ev,(size_t)n*sizeof *ev); g_ev_n=0; lost=g_ev_lost; g_ev_lost=0; pm_unlock(&g_ev_lock);
   if(lost) LOG("speedrun: %d script calls not seen (queue full)\n",lost);

@@ -14,7 +14,8 @@
    running, nothing is sent anywhere.
 
    What it shows. Area: speedrun.c's game events (Scenario.SetCurrentScenario, s010_cave = Artaria, ...;
-   s2xx_bossrush_* = Boss Rush). Boss: the boss music that is playing (audio.c tells streams s_boss_* apart by their
+   s2xx_bossrush_* = Boss Rush). They are followed with the setting off too, so turning it on during play shows the right
+   area and start time at once. Boss: the boss music that is playing (audio.c tells streams s_boss_* apart by their
    ADPCM coefficients; discord_boss_heard), so it covers every boss and mini-boss fight, also in Boss Rush, and ends
    when the music does. Time: from the moment a save was loaded or a new game started.
    The application ID ([Graphics] discord_app_id) names the game in Discord: the owner's Discord application. */
@@ -105,10 +106,10 @@ static void build_activity(char* out, size_t n){
   const char* details=NULL; char state[96]="";
   int in=in_game();
   if(!in && g_loading){ details="Loading"; boss=0; }
-  else if(!area[0] || !in){ details="Main menu"; boss=0; st=0; }   /* the menu counts from the start of the program */
-  if(!st) st=g_proc_start;
+  else if(!in){ details="Main menu"; boss=0; st=0; }   /* the menu counts from the start of the program */
   else if(!strncmp(area,"s2",2) && strstr(area,"bossrush")) details="Boss Rush";
-  else { for(int i=0;AREAS[i].id;i++) if(!strcmp(area,AREAS[i].id)){ details=AREAS[i].name; break; } }
+  else { for(int i=0;AREAS[i].id;i++) if(!strcmp(area,AREAS[i].id)){ details=AREAS[i].name; break; } }   /* none: game code without the script patch */
+  if(!st) st=g_proc_start;
   if(boss) snprintf(state,sizeof state,"Fighting %s",BOSSES[boss].name);
   snprintf(out,n,"{");
   if(details){ strncat(out,"\"details\":\"",n-strlen(out)-1); jcat(out,n,details); strncat(out,"\",",n-strlen(out)-1); }
@@ -207,17 +208,16 @@ static void discord_thread(void* arg){
       snprintf(last,sizeof last,"%s",pend); last_send=now; }
     plat_sleep_ns(250000000); } }
 
-/* main.c vi_show_buffer, once per present: starts the thread the first time the setting is on */
+/* main.c vi_show_buffer, once per present: starts the thread the first time the setting is on. What to show is followed
+   from the first frame on, also with the setting off (discord_game_event comes from speedrun.c either way) */
 int swr_in_scenario(void);                                      /* main.c */
-int game_event_listen(void (*fn)(const char* kind, const char* name));   /* speedrun.c: area, load, boss, ... */
 void discord_frame(void){
-  if(!g_opt_discord) return;
   KThread* t=kthread_cur(); if(!t || !t->is_main) return;   /* the loading thread presents too */
+  if(!g_proc_start) g_proc_start=time(NULL);
   g_in_game=swr_in_scenario();
   if(g_in_game){ g_loading=0; if(g_reloaded){ g_reloaded=0; g_died_ns=0; } }
-  if(g_thread) return;
+  if(!g_opt_discord || g_thread) return;
   if(!g_opt_discord_app[0]){ static int said; if(!said){ said=1; LOG("discord: discord_presence is on but discord_app_id is empty: nothing is sent\n"); } return; }
   if(g_trace<0) g_trace= getenv("SWR_TRACE_DISCORD")!=NULL;
-  lk_init(); g_proc_start=time(NULL); g_thread=1;
-  if(!game_event_listen(discord_game_event)) LOG("discord: no room for another game-event listener: the area is not shown\n");
+  lk_init(); g_thread=1;
   if(plat_thread(discord_thread,NULL,256*1024)){ WARN("discord: no thread: presence is off\n"); } }
