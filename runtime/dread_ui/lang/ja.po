@@ -165,6 +165,14 @@ msgid "21:9 is theboy181's patch (commissioned by Nikorasu081); 16:10 uses the s
 msgstr "21:9 は theboy181 さんのパッチ（Nikorasu081 さんの依頼で作成）です。16:10 は同じ箇所を 1440×900 にします（Steam Deck、1920×1200）。どちらも TVモードが必要で、一部のメニューでは端が少し切れることがあります。21:9 と 32:9 は左右がより広く見え（Hor+）、引き伸ばしや切り取りはありません。部屋の端より外はゲームが描画しないため、広がった部分が黒く見えることがあります。「ウィンドウ」は起動時のウィンドウの形に合わせます。横長なら左右が、縦長なら上下がより広く見えます。ウィンドウの形を変えたら再起動してください。"
 
 #: ui.cpp:913
+msgid "Black out beyond the room"
+msgstr "部屋の外側を暗くする"
+
+#: ui.cpp:914
+msgid "With a picture wider or taller than 16:9, the scene fades to black past the edges of the room, so the backs of walls and half-drawn rooms next door stay hidden. Everything a 16:9 picture can show stays visible."
+msgstr "16:9より横長または縦長の画面で、部屋の端より外側を徐々に黒くし、壁の裏側や描きかけの隣の部屋を隠します。16:9の画面で見える範囲はすべてそのまま表示されます。"
+
+#: ui.cpp:913
 msgid "Story videos at 16:9"
 msgstr "ストーリー映像を16:9で表示"
 

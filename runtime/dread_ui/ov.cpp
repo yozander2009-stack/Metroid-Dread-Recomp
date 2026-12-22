@@ -606,7 +606,7 @@ void tab_content(int t) {
     if (t < NBUILTIN) restart_row();
     switch (t) {
     // one place per topic, related settings next to each other (the Play screen's pages use the same groups)
-    case 0: section("SCREEN"); opt_row("fullscreen"); opt_row("docked"); opt_row("aspect"); if (val("aspect") != "16:9" && !val("aspect").empty()) opt_row("videos_16x9");
+    case 0: section("SCREEN"); opt_row("fullscreen"); opt_row("docked"); opt_row("aspect"); if (val("aspect") != "16:9" && !val("aspect").empty()) { opt_row("room_blackout"); opt_row("videos_16x9"); }
             section("RESOLUTION"); opt_row("resolution"); res_preset_row(); opt_row("dynamic_resolution"); if (val("dynamic_resolution") == "1") opt_row("dynamic_resolution_min");
             opt_row("game_dynamic_resolution");
             section("LANGUAGE"); opt_row("language"); opt_row("ui_language"); break;

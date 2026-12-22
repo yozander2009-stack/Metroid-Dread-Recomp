@@ -163,6 +163,14 @@ msgid "21:9 is theboy181's patch (commissioned by Nikorasu081); 16:10 uses the s
 msgstr ""
 
 #: ui.cpp:913
+msgid "Black out beyond the room"
+msgstr ""
+
+#: ui.cpp:914
+msgid "With a picture wider or taller than 16:9, the scene fades to black past the edges of the room, so the backs of walls and half-drawn rooms next door stay hidden. Everything a 16:9 picture can show stays visible."
+msgstr ""
+
+#: ui.cpp:913
 msgid "Story videos at 16:9"
 msgstr ""
 

@@ -770,7 +770,7 @@ static void page_display() {
         set("ultrawide", get("aspect") == "21:9" ? "1" : "0");   // the Python launcher writes both; keep them in step
         if (get("aspect") != "16:9" && !getb("docked")) { set("docked", "1"); flash("Docked mode switched on: the picture shape only applies there"); }
     }
-    if (get("aspect") != "16:9" && !get("aspect").empty()) draw_opt("videos_16x9");
+    if (get("aspect") != "16:9" && !get("aspect").empty()) { draw_opt("room_blackout"); draw_opt("videos_16x9"); }
     section("RESOLUTION"); resolution_rows(false);
     draw_opt("dynamic_resolution"); if (getb("dynamic_resolution")) draw_opt("dynamic_resolution_min");
     draw_opt("game_dynamic_resolution");

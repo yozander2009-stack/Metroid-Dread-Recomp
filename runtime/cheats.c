@@ -350,6 +350,7 @@ static void aeion_watch(u64 guest){ (void)guest; }
    view; with L3 held the right stick turns it around what it looks at (left/right all the way round, up/down tilts it);
    ZR / ZL move it closer / farther. Game code from before the turning patch has no swr_cam_turn: then L3 + up/down moves
    closer / farther as before. Everything goes back to 0 when the cheat is off */
+int cheats_freecam_on(void){ return g_swr_cheats && (*g_swr_cheats&CB_FREECAM); }   /* roomfade.c */
 static void freecam_tick(void){
   static volatile f32 *off, *turn; static int tried; static u64 last; u64 now=plat_ns();
   if(!tried){ tried=1; extern void* g_code_mod;

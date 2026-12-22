@@ -910,6 +910,9 @@ static std::vector<Opt> build_options() {
       "stretched or cropped picture; past a room's edge the game draws nothing, so the extra width can show black there. "
       "Window takes the window's own shape at start: wider shows more at the sides, taller more above and below; "
       "restart after the window changes shape.");
+    B("room_blackout", "Display", "Display", "Black out beyond the room", LIVE_YES, "0",
+      "With a picture wider or taller than 16:9, the scene fades to black past the edges of the room, so the backs of walls and half-drawn rooms "
+      "next door stay hidden. Everything a 16:9 picture can show stays visible.");
     B("videos_16x9", "Display", "Display", "Story videos at 16:9", LIVE_YES, "1",
       "With a 21:9, 32:9 or 16:10 picture, or a Window wider than 16:9, the prologue, flashback and ending videos keep their 16:9 shape, with black bars. "
       "Off: they fill the screen and lose their top and bottom (the sides at 16:10).");

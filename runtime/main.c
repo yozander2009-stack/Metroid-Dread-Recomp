@@ -682,6 +682,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"skip_cutscenes")){ g_opt_skip_cut=atoi(v); if(g_opt_skip_cut<0||g_opt_skip_cut>2) g_opt_skip_cut=1; env_switch("SWR_SKIP_CUTSCENES",g_opt_skip_cut!=0); }   /* read by the game DLL (code_141.c F_906E2A0), live */
 #endif
     else if(!strcmp(k,"videos_16x9")){ extern int g_opt_videos_169; g_opt_videos_169=atoi(v)!=0; }   /* host1x.c, live */
+    else if(!strcmp(k,"room_blackout")){ extern int g_opt_room_fade; g_opt_room_fade=atoi(v)!=0; }   /* roomfade.c, live */
     else if(!strcmp(k,"anisotropy")){ g_opt_aniso=atoi(v); if(g_opt_aniso<0) g_opt_aniso=0; if(g_opt_aniso>16) g_opt_aniso=16; }
     else if(!strncmp(k,"suit_",5)){ extern char g_opt_suit[4][64]; extern int suit_count(void); extern const char* suit_key(int);   /* suitcolor.c, at start */
       for(int i=0;i<suit_count();i++) if(!strcmp(k,suit_key(i))) snprintf(g_opt_suit[i],64,"%s",v);
@@ -730,6 +731,7 @@ static const IniOpt INI_DISPLAY[]={
   {"docked","0","1 = TV mode (1920x1080 / 1600x900 games), 0 = handheld mode (1280x720)"},
   {"fullscreen","1","1 = start in fullscreen (F11 or Alt+Enter toggles it in game)"},
   {"aspect","","Picture shape (docked mode): 16:9, 21:9 (= ultrawide=1), 32:9 (2560x720 base, super-ultrawide) or\n;   16:10 (1440x900 base, fills a Steam Deck 1280x800 or a 1920x1200 screen). Empty = use ultrawide=; when set it overrides ultrawide=\n;   window = the window's own shape: wider windows show more at the sides, taller ones more above and below\n;   (restart needed after the window changes shape)"},
+  {"room_blackout","0","1 = with a picture wider or taller than 16:9, the scene fades to black past the edges of the room (Samus Returns style).\n;   What a 16:9 picture can show, the HUD, menus and videos are never touched"},
   {"videos_16x9","1","1 = the story videos (prologue, flashbacks, ending) keep their 16:9 shape at 21:9, 32:9 and 16:10, with black\n;   bars. 0 = they fill the screen and lose the top and bottom (or the sides at 16:10)"},
   {"ultrawide","0","1 = 21:9 picture for ultrawide monitors (theboy181's 21:9 patch for Dread v2.1.0,\n;   github.com/theboy181/switch-ptchtxt-mods; minor cut-offs in videos and some menus). 0 = 16:9"},
   {"language","1","Game language: 0 Japanese, 1 English (US), 2 French, 3 German, 4 Italian, 5 Spanish,\n;   6 Chinese, 7 Korean, 8 Dutch, 10 Russian, 11 Taiwanese, 12 English (UK),\n;   13 French (Canada), 14 Spanish (Latin America)"},
@@ -1198,6 +1200,7 @@ static void pace_update(void){
 void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt){
   pace_update();
   { extern void photo_frame(void); photo_frame(); }   /* photo.c: the game held still at any frame rate */
+  { extern void roomfade_frame(void); roomfade_frame(); }   /* roomfade.c: the room's edges for this picture */
   static int trace_configured;static FILE*limiter_trace;static unsigned trace_rows;
   if(!trace_configured){trace_configured=1;const char*path=getenv("SWR_TRACE_LIMITER");if(path&&path[0]){limiter_trace=fopen(path,"w");if(limiter_trace)fprintf(limiter_trace,"frame,thread,enter_ns,enqueued_ns,limit_begin_ns,end_ns,requested_sleep_ms,actual_sleep_ms,deadline_ns\n");}}
   u64 trace_enter=limiter_trace?plat_ns():0,trace_enqueued=0,trace_begin=0,trace_sleep=0,trace_actual=0,trace_deadline=0;

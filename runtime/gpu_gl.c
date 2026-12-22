@@ -1936,7 +1936,10 @@ static int dlg_taa(void){ return g_opt_taa && !g_gles && !g_taa_failed && !dlg_d
 static int dlg_aa(void){ return dlg_dlss() || dlg_taa(); }       /* jitter and motion vectors */
 extern int g_opt_ao; static int g_ao_failed;   /* [Graphics] ambient_occlusion 0..100 (XeGTAO, below) */
 static int dlg_ao(void){ return g_opt_ao>0 && !g_gles && !g_ao_failed; }
-static int dlg_on(void){ return dlg_aa() || dlg_ao() || reshade_gl_on(); }   /* finding the scene target */
+#include "roomfade.h"
+static int g_rf_failed;   /* [Display] room_blackout (roomfade.c): the scene past the room's edges fades to black */
+static int dlg_rf(void){ return !g_rf_failed && !g_gles && roomfade_on(); }
+static int dlg_on(void){ return dlg_aa() || dlg_ao() || dlg_rf() || reshade_gl_on(); }   /* finding the scene target */
 static int dlg_full_hdr(const Tex* t){ return t && t->f.ifmt==GL_R11F_G11F_B10F && g_dlg.scene_w && t->w==g_dlg.scene_w && t->h==g_dlg.scene_h; }
 static int dlg_written(u64 a){ for(int i=0;i<g_dlg.nwritten;i++) if(g_dlg.written[i]==a) return 1; return 0; }
 static Tex* dlg_find(u64 gva, int depth){ for(Tex* t=texh[hkey(gva)];t;t=t->next) if(t->gva==gva && t->is_rt && !!t->f.depth==depth) return t; return NULL; }
@@ -2093,7 +2096,7 @@ static int dlg_scene_draw(void);
 static void dlg_cam_note(u32* r){
   u32 c=g_dmv.cur;
   /* also with AO alone (its background fade, ao_pass, needs the view matrix) */
-  if(g_dmv.camok[c] || !(dlg_aa() || dlg_ao()) || !g_dlg.chosen || g_dlg.done || !g_zt || g_zt->gva!=g_dlg.chosen_z || !(r[0x4BA] && r[0x4B3]) || ((r[0x820]|r[0x830]|r[0x840])&1)) return;
+  if(g_dmv.camok[c] || !(dlg_aa() || dlg_ao() || dlg_rf()) || !g_dlg.chosen || g_dlg.done || !g_zt || g_zt->gva!=g_dlg.chosen_z || !(r[0x4BA] && r[0x4B3]) || ((r[0x820]|r[0x830]|r[0x840])&1)) return;
   u64 ca=g_cb.cb[0][3]; u32 sz=g_cb.cbsize[0][3]; float m[32];
   if(!ca || sz<128) return;
   gmem_read(ca,m,128);
@@ -2779,6 +2782,34 @@ static void scene_dump(Tex* t, u32 w, u32 h, const char* sfx){
         char fn[600]; snprintf(fn,sizeof fn,"%s%s%d.ppm",pre,sfx,g_frames); FILE* f=fopen(fn,"wb");
         if(f){ fprintf(f,"P6\n%u %u\n255\n",ow,oh); fwrite(o,1,(size_t)ow*oh*3,f); fclose(f); } free(o); }
       free(px); } } }
+/* the scene past the room's edges fades to black (roomfade.c; the same shader as snxvk shaders/room_fade.frag) */
+static const char* RF_FS="#version 430 core\nuniform vec4 u[22]; layout(location=0) out vec4 o;\n"
+  "vec2 pt(int s,int i){ vec4 v=u[s+i/2]; return (i&1)==0? v.xy : v.zw; }\n"
+  "float dist(vec2 p,int s,int n){ float d=1e30; bool inside=false; vec2 b=pt(s,n-1);\n"
+  "  for(int i=0;i<n;i++){ vec2 a=pt(s,i), e=b-a, w=p-a; w-=e*clamp(dot(w,e)/max(dot(e,e),1e-6),0.0,1.0); d=min(d,dot(w,w));\n"
+  "    if((a.y>p.y)!=(b.y>p.y) && p.x<e.x*(p.y-a.y)/e.y+a.x) inside=!inside; b=a; }\n"
+  "  return inside? 0.0 : sqrt(d); }\n"
+  "float vis(vec2 p,int s,float n){ return 1.0-smoothstep(u[3].w,u[3].w+u[4].z,dist(p,s,int(n))); }\n"
+  "void main(){ vec2 n=vec2(2.0*gl_FragCoord.x/u[5].x-1.0,1.0-2.0*gl_FragCoord.y/u[5].y); vec3 d=u[1].xyz+n.x*u[2].xyz+n.y*u[3].xyz; float a=0.0;\n"
+  "  if(d.z<-1e-3){ vec2 p=u[0].xy-d.xy*(u[0].z/d.z); a=u[1].w*vis(p,6,u[4].x); if(u[2].w>0.0) a=max(a,u[2].w*vis(p,14,u[4].y)); }\n"
+  "  vec2 m=smoothstep(u[5].zw,u[5].zw+0.12,abs(n)); a=max(a,1.0-max(m.x,m.y)); a=mix(1.0,a,u[0].w);\n"
+  "  o= u[4].w>0.0? vec4(1.0,a,a,1.0) : vec4(vec3(a),1.0); }\n";
+static void rf_pass(Tex* t, u32 w, u32 h){   /* w, h: the picture (the target can be wider) */
+  static GLuint prog, vao, fbo; static GLint loc; RoomFadeU u;
+  if(t->target!=GL_TEXTURE_2D || !roomfade_eval(g_dmv.camok[g_dmv.cur]? g_dmv.cam[g_dmv.cur] : NULL,w,h,&u)) return;
+  if(!prog){ char err[512]; err[0]=0; GLuint a=compile(GL_VERTEX_SHADER,TAA_VS,err,sizeof err), b= a? compile(GL_FRAGMENT_SHADER,RF_FS,err,sizeof err) : 0;
+    prog= a&&b? link2(a,b,0) : 0; if(!prog){ g_rf_failed=1; LOG("room fade (OpenGL): program failed: off: %s\n",err); return; }
+    loc=glGetUniformLocation(prog,"u"); glGenVertexArrays(1,&vao); glGenFramebuffers(1,&fbo); LOG("room fade (OpenGL): on\n"); }
+  gp_mark("ours: room fade");
+  glBindFramebuffer(GL_FRAMEBUFFER,fbo); glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,t->id,0);
+  { GLenum b0=GL_COLOR_ATTACHMENT0; glDrawBuffers(1,&b0); }
+  glEnable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE); glDisable(GL_DEPTH_TEST); glDisable(GL_FRAMEBUFFER_SRGB);
+  glDisable(GL_POLYGON_OFFSET_FILL); glColorMaski(0,1,1,1,0); glViewportIndexedf(0,0,0,(float)w,(float)h);
+  glEnablei(GL_BLEND,0); glBlendEquationSeparatei(0,GL_FUNC_ADD,GL_FUNC_ADD); glBlendFuncSeparatei(0,GL_ZERO,GL_SRC_COLOR,GL_ZERO,GL_ONE);
+  glUseProgram(prog); glUniform4fv(loc,RF_VECS,&u.v[0][0]); glBindVertexArray(vao);
+  for(int i=0;i<2;i++){ glScissor(u.rect[i][0],u.rect[i][1],u.rect[i][2],u.rect[i][3]); glDrawArrays(GL_TRIANGLES,0,3); }
+  glDisable(GL_SCISSOR_TEST); glDisablei(GL_BLEND,0); glColorMaski(0,1,1,1,1); t->wgen++; g_tmap_gen++;
+  state_dirty(); g_fb_sig_ok=0; g_clip_mode=-1; g_pipe_on=0; mb_reset(); }
 static int dlg_eval(void){
   Tex* t=g_dlg.need; Tex* z=g_dlg.need_z; g_dlg.need=g_dlg.need_z=NULL;
   if(!t || !z) return 0;
@@ -2792,9 +2823,10 @@ static int dlg_eval(void){
     else if(!taa_pass(t,mv,w,h,g_dlg.reset)) g_dmv.hold=60;   /* TAA failed: stop the jitter */
     g_dlg_wasreset=g_dlg.reset; g_dlg_evrc=g_dlg_rc;
     g_dlg.reset=0; t->wgen++; g_tmap_gen++; g_dlg.evals++; }
+  if(dlg_rf()) rf_pass(t,g_dlg.vis_w,g_dlg.vis_h);
   g_dlg.evaluated=1;
   scene_dump(t,w,h,"");
-  { static int said; if(!said){ said=1; LOG("scene point (OpenGL, %s): target %llx %ux%u, depth %llx\n",dlg_dlss()? "DLAA" : dlg_taa()? "TAA" : "ReShade depth",
+  { static int said; if(!said){ said=1; LOG("scene point (OpenGL, %s): target %llx %ux%u, depth %llx\n",dlg_dlss()? "DLAA" : dlg_taa()? "TAA" : reshade_gl_on()? "ReShade depth" : dlg_rf()? "room fade" : "AO",
       (unsigned long long)t->gva,w,h,(unsigned long long)z->gva); } }
   return 1; }
 

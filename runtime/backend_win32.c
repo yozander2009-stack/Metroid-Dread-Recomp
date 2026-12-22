@@ -790,7 +790,7 @@ void backend_test_guest_start(void){if(g_script[0]&&getenv("SWR_SCRIPT_GUEST_CLO
 
 void frontend_frame(void){
   extern u64 gpu_gl_screenshot(const char* path);
-  if(g_script[0]){
+  if(g_script[0] || getenv("SWR_TEST_SCRIPT")){
     static int configured;static const char*times;static const char*prefix;static u64 next;
     if(!configured){configured=1;times=getenv("SWR_TEST_CAPTURE_MS");prefix=getenv("SWR_TEST_CAPTURE_PREFIX");if(times&&prefix)next=strtoull(times,(char**)&times,10);else times=NULL;}
     u64 elapsed=(plat_ns()-g_start)/1000000ull;

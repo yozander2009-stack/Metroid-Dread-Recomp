@@ -327,7 +327,8 @@ static int dl_aa(void) { return dl_dlss() || dl_taa(); }           /* jitter and
    off when ReShade's Vulkan layer is installed) */
 static int dl_reshade(void) { return !vk_rec_threaded() && reshade_vk_on(); }
 static int dl_ao(void); /* XeGTAO, below */
-static int dl_active(void) { return dl_aa() || dl_reshade() || dl_ao(); } /* finding the scene target */
+static int dl_rf(void); /* SWR: the scene fades to black past the room's edges, below */
+static int dl_active(void) { return dl_aa() || dl_reshade() || dl_ao() || dl_rf(); } /* finding the scene target */
 
 static int full_hdr(const Surf* s) {
     return s && (s->fkey & 0xFFFF) == DL_FMT_R11G11B10F && g_dl.scene_w && s->w == g_dl.scene_w && s->h == g_dl.scene_h;
@@ -660,7 +661,7 @@ int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int pla
                           const VkViewport* vp, const VkViewport* vpj) {
     int rt = rt_capture(); /* SWR: ray-traced AO takes the captures without anti-aliasing too */
     if (!depth_write || !plain_tris || verts < 3) return 0;
-    if (!scene_draw(zt) && !((rt || dl_ao()) && g_dl.chosen && !g_dl.done && zt && zt->gva == g_dl.chosen_z)) return 0; /* SWR: AO alone needs the camera too (its background fade) */
+    if (!scene_draw(zt) && !((rt || dl_ao() || dl_rf()) && g_dl.chosen && !g_dl.done && zt && zt->gva == g_dl.chosen_z)) return 0; /* SWR: AO alone needs the camera too (its background fade) */
     u32 c = g_mv.cur, bytes = verts / 3 * 3 * 16;
     if (!g_mv.camok[c] && g_mv.cb3 && g_mv.cb3_size >= 128) { /* SWR: this frame's camera, from its first depth-writing scene draw */
         float m[32];
@@ -1567,10 +1568,9 @@ static int ao_setup(void) {
     LOG("ao: XeGTAO on (vulkan)\n");
     return 1;
 }
-static int ao_apply_pipeline(VkFormat fmt) {
-    if (g_aov.app && g_aov.app_fmt == fmt) return 1;
-    if (g_aov.app) { vk_finish(); vkDestroyPipeline(g_vk.dev, g_aov.app, NULL); g_aov.app = VK_NULL_HANDLE; }
-    VkShaderModule vs = vk_module_spv(g_hdr_out_vert, sizeof g_hdr_out_vert / 4), fs = vk_module_spv(g_ao_apply_frag, sizeof g_ao_apply_frag / 4);
+/* a full-screen pass blended dst * src (AO, the room fade) */
+static VkPipeline mul_pipeline(VkFormat fmt, const u32* words, size_t n, VkPipelineLayout pl, int blend) {
+    VkShaderModule vs = vk_module_spv(g_hdr_out_vert, sizeof g_hdr_out_vert / 4), fs = vk_module_spv(words, n);
     VkPipelineShaderStageCreateInfo st[2] = {
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = vs, .pName = "main"},
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = fs, .pName = "main"}};
@@ -1580,9 +1580,7 @@ static int ao_apply_pipeline(VkFormat fmt) {
     VkPipelineRasterizationStateCreateInfo rs = {.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
                                                  .polygonMode = VK_POLYGON_MODE_FILL, .cullMode = VK_CULL_MODE_NONE, .lineWidth = 1};
     VkPipelineMultisampleStateCreateInfo ms = {.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT};
-    static int dbg = -1;
-    if (dbg < 0) dbg = getenv("SWR_AO_DEBUG") != NULL; /* test: the AO term alone in place of the scene */
-    VkPipelineColorBlendAttachmentState ba = {.blendEnable = dbg ? VK_FALSE : VK_TRUE,
+    VkPipelineColorBlendAttachmentState ba = {.blendEnable = blend ? VK_TRUE : VK_FALSE,
                                               .srcColorBlendFactor = VK_BLEND_FACTOR_ZERO, .dstColorBlendFactor = VK_BLEND_FACTOR_SRC_COLOR,
                                               .colorBlendOp = VK_BLEND_OP_ADD, .srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
                                               .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE, .alphaBlendOp = VK_BLEND_OP_ADD,
@@ -1594,13 +1592,21 @@ static int ao_apply_pipeline(VkFormat fmt) {
     VkGraphicsPipelineCreateInfo gci = {.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .pNext = &ri, .stageCount = 2, .pStages = st,
                                         .pVertexInputState = &vi, .pInputAssemblyState = &ia, .pViewportState = &vps,
                                         .pRasterizationState = &rs, .pMultisampleState = &ms, .pColorBlendState = &cb,
-                                        .pDynamicState = &dy, .layout = g_aov.pl[3]};
-    int ok = vs && fs && vkCreateGraphicsPipelines(g_vk.dev, vk_pipeline_cache(), 1, &gci, NULL, &g_aov.app) == VK_SUCCESS;
+                                        .pDynamicState = &dy, .layout = pl};
+    VkPipeline p = VK_NULL_HANDLE;
+    if (!vs || !fs || vkCreateGraphicsPipelines(g_vk.dev, vk_pipeline_cache(), 1, &gci, NULL, &p) != VK_SUCCESS) p = VK_NULL_HANDLE;
     if (vs) vkDestroyShaderModule(g_vk.dev, vs, NULL);
     if (fs) vkDestroyShaderModule(g_vk.dev, fs, NULL);
-    if (!ok) g_aov.app = VK_NULL_HANDLE;
+    return p;
+}
+static int ao_apply_pipeline(VkFormat fmt) {
+    if (g_aov.app && g_aov.app_fmt == fmt) return 1;
+    if (g_aov.app) { vk_finish(); vkDestroyPipeline(g_vk.dev, g_aov.app, NULL); g_aov.app = VK_NULL_HANDLE; }
+    static int dbg = -1;
+    if (dbg < 0) dbg = getenv("SWR_AO_DEBUG") != NULL; /* test: the AO term alone in place of the scene */
+    g_aov.app = mul_pipeline(fmt, g_ao_apply_frag, sizeof g_ao_apply_frag / 4, g_aov.pl[3], !dbg);
     g_aov.app_fmt = fmt;
-    return ok;
+    return g_aov.app != VK_NULL_HANDLE;
 }
 static void ao_free(void) {
     VkImageView* vs[8] = {&g_aov.vz_all, &g_aov.vz_lv[0], &g_aov.vz_lv[1], &g_aov.vz_lv[2], &g_aov.vz_lv[3], &g_aov.vz_lv[4], &g_aov.ao_v, &g_aov.ed_v};
@@ -2242,6 +2248,78 @@ static void evaluate_ao(Surf* t, Surf* z) {
    so direct light, light shafts and effects are not darkened. SWR_AO_POINT=scene = after the effects (old) */
 static int ao_at_scene(void) { static int v = -1; if (v < 0) v = getenv("SWR_AO_POINT") && strcmp(getenv("SWR_AO_POINT"), "ambient") != 0; return v; }
 
+/* SWR: [Display] room_blackout (runtime/roomfade.c): the scene fades to black past the room's edges, for pictures wider
+   or taller than 16:9. One blended draw per strip outside the middle 16:9 part; its numbers in a small mapped ring */
+#include "nx/gpu/vk/room_fade_spv.h"
+#include "../../../../../roomfade.h"
+#define RF_SLOTS 16
+#define RF_STEP 512
+static struct { VkDescriptorSetLayout dsl; VkPipelineLayout pl; VkDescriptorPool pool; VkDescriptorSet set; VkBuffer buf; VmaAllocation mem;
+                u8* map; VkPipeline pipe; VkFormat fmt; u32 slot; int failed; } g_rf;
+static int dl_rf(void) { return !g_rf.failed && roomfade_on(); }
+static int rf_setup(void) {
+    if (g_rf.map) return 1;
+    VkDescriptorSetLayoutBinding b = {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT};
+    VkDescriptorSetLayoutCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &b};
+    if (vkCreateDescriptorSetLayout(g_vk.dev, &ci, NULL, &g_rf.dsl) != VK_SUCCESS) return 0;
+    VkPipelineLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &g_rf.dsl};
+    if (vkCreatePipelineLayout(g_vk.dev, &li, NULL, &g_rf.pl) != VK_SUCCESS) return 0;
+    VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1};
+    VkDescriptorPoolCreateInfo pci = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &ps};
+    if (vkCreateDescriptorPool(g_vk.dev, &pci, NULL, &g_rf.pool) != VK_SUCCESS) return 0;
+    VkDescriptorSetAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = g_rf.pool, .descriptorSetCount = 1, .pSetLayouts = &g_rf.dsl};
+    if (vkAllocateDescriptorSets(g_vk.dev, &ai, &g_rf.set) != VK_SUCCESS) return 0;
+    VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = RF_SLOTS * RF_STEP, .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT};
+    VmaAllocationCreateInfo ma = {.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT | VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+                                  .usage = VMA_MEMORY_USAGE_AUTO, .requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT};
+    VmaAllocationInfo info = {0};
+    if (vmaCreateBuffer(g_vk.vma, &bi, &ma, &g_rf.buf, &g_rf.mem, &info) != VK_SUCCESS || !info.pMappedData) return 0;
+    VkDescriptorBufferInfo d = {g_rf.buf, 0, RF_VECS * 16};
+    VkWriteDescriptorSet wr = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_rf.set, .descriptorCount = 1,
+                               .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, .pBufferInfo = &d};
+    vkUpdateDescriptorSets(g_vk.dev, 1, &wr, 0, NULL);
+    g_rf.map = info.pMappedData;
+    LOG("room fade (vulkan): on\n");
+    return 1;
+}
+static void evaluate_rf(Surf* t, u32 w, u32 h) { /* w, h: the picture (the target can be wider) */
+    RoomFadeU u;
+    u32 c = g_mv.cur;
+    if (!roomfade_eval(g_mv.camok[c] ? g_mv.cam[c] : NULL, w, h, &u)) return;
+    if (!rf_setup()) { g_rf.failed = 1; LOG("room fade (vulkan): setup failed: off\n"); return; }
+    if (!g_rf.pipe || g_rf.fmt != t->f.vk) {
+        if (g_rf.pipe) { vk_finish(); vkDestroyPipeline(g_vk.dev, g_rf.pipe, NULL); }
+        g_rf.pipe = mul_pipeline(t->f.vk, g_room_fade_frag, sizeof g_room_fade_frag / 4, g_rf.pl, 1);
+        g_rf.fmt = t->f.vk;
+        if (!g_rf.pipe) { g_rf.failed = 1; LOG("room fade (vulkan): pipeline failed: off\n"); return; }
+    }
+    u32 off = (g_rf.slot++ % RF_SLOTS) * RF_STEP;
+    memcpy(g_rf.map + off, u.v, sizeof u.v);
+    VkCommandBuffer cb = vk_cmd();
+    vk_surf_use(cb, t, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    VkRenderingAttachmentInfo ca = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = t->att,
+                                    .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
+                                    .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
+    VkRenderingInfo ri = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, {t->sw, t->sh}}, .layerCount = 1,
+                          .colorAttachmentCount = 1, .pColorAttachments = &ca};
+    vkCmdBeginRendering(cb, &ri);
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_rf.pipe);
+    vk_set_vi(cb, NULL);
+    VkViewport v = {0, 0, (float)t->sw, (float)t->sh, 0, 1};
+    vkCmdSetViewport(cb, 0, 1, &v);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_rf.pl, 0, 1, &g_rf.set, 1, &off);
+    for (int i = 0; i < 2; i++) {
+        VkRect2D sc = {{u.rect[i][0], u.rect[i][1]}, {(u32)u.rect[i][2], (u32)u.rect[i][3]}};
+        vkCmdSetScissor(cb, 0, 1, &sc);
+        vkCmdDraw(cb, 3, 1, 0, 0);
+    }
+    vkCmdEndRendering(cb);
+    t->wgen++;
+    vk_rt_drawn(t);
+    vk_render_forget_state();
+}
+
 static void evaluate(Surf* t, Surf* z, u32 vis_w, u32 vis_h) {
     vk_render_end();
     if (dl_reshade()) reshade_depth(z, vis_w, vis_h); /* the picture's part: ReShade stretches it over the picture */
@@ -2251,6 +2329,7 @@ static void evaluate(Surf* t, Surf* z, u32 vis_w, u32 vis_h) {
     else
 #endif
     if (dl_taa()) evaluate_taa(t, z);
+    if (dl_rf()) evaluate_rf(t, vis_w, vis_h);
     g_dl.evaluated = 1;
 }
 

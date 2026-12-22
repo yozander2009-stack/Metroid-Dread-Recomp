@@ -165,6 +165,14 @@ msgid "21:9 is theboy181's patch (commissioned by Nikorasu081); 16:10 uses the s
 msgstr "El 21:9 es el parche de theboy181 (encargado por Nikorasu081); el 16:10 usa el mismo lugar para 1440×900 (Steam Deck, 1920×1200). Necesitan el modo TV y pueden recortar un poco algunos menús. El 21:9 y el 32:9 muestran más por los lados (Hor+), nunca una imagen estirada ni recortada; más allá del borde de una sala el juego no dibuja nada, así que el ancho extra puede verse negro ahí. Ventana toma la forma de la ventana al iniciar: más ancha muestra más por los lados y más alta, más por arriba y por abajo; reinicia después de cambiar la forma de la ventana."
 
 #: ui.cpp:913
+msgid "Black out beyond the room"
+msgstr "Negro más allá de la sala"
+
+#: ui.cpp:914
+msgid "With a picture wider or taller than 16:9, the scene fades to black past the edges of the room, so the backs of walls and half-drawn rooms next door stay hidden. Everything a 16:9 picture can show stays visible."
+msgstr "Con una imagen más ancha o más alta que 16:9, la escena se funde a negro más allá de los bordes de la sala, y así quedan ocultos el reverso de las paredes y las salas vecinas a medio dibujar. Todo lo que puede mostrar una imagen 16:9 sigue visible."
+
+#: ui.cpp:913
 msgid "Story videos at 16:9"
 msgstr "Vídeos de la historia en 16:9"
 

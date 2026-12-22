@@ -165,6 +165,14 @@ msgid "21:9 is theboy181's patch (commissioned by Nikorasu081); 16:10 uses the s
 msgstr "21:9는 theboy181의 패치입니다(Nikorasu081의 의뢰로 제작). 16:10은 같은 위치를 1440×900으로 바꿉니다(Steam Deck, 1920×1200). 둘 다 TV 모드가 필요하며, 일부 메뉴에서는 가장자리가 조금 잘릴 수 있습니다. 21:9와 32:9는 좌우를 더 넓게 보여 주며(Hor+), 화면이 늘어나거나 잘리지 않습니다. 방의 가장자리 너머는 게임이 그리지 않으므로, 넓어진 부분이 검게 보일 수 있습니다. '창'은 시작할 때 창의 모양을 따릅니다. 가로로 넓으면 좌우가, 세로로 길면 위아래가 더 보입니다. 창 모양이 바뀌면 재시작하세요."
 
 #: ui.cpp:913
+msgid "Black out beyond the room"
+msgstr "방 바깥을 검게 처리"
+
+#: ui.cpp:914
+msgid "With a picture wider or taller than 16:9, the scene fades to black past the edges of the room, so the backs of walls and half-drawn rooms next door stay hidden. Everything a 16:9 picture can show stays visible."
+msgstr "16:9보다 넓거나 높은 화면에서 방의 가장자리 바깥이 서서히 검게 변해, 벽 뒷면과 덜 그려진 옆방이 보이지 않습니다. 16:9 화면에서 보이는 부분은 모두 그대로 보입니다."
+
+#: ui.cpp:913
 msgid "Story videos at 16:9"
 msgstr "스토리 영상을 16:9로 표시"
 
