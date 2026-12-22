@@ -68,9 +68,11 @@ static u32 known_bits_at(u64 off){ u32 b=0; for(int j=0;j<NKNOWN;j++) if(KNOWN[j
 static int g_trace;   /* SWR_CHEAT_TRACE=1: the first few writes and broken chains of each cheat */
 #define TRACE(c,...) do{ if(g_trace && (c)->traced<6){ (c)->traced++; LOG(__VA_ARGS__); } }while(0)
 static u64 base_of(u32 m){ return m==0? g_main_base : m==1? HEAP_BASE : m==2? ALIAS_BASE : AS_BASE; }
-/* a guest range is usable when it lies in one mapped block with the needed permission */
+static int width_ok(u32 w){ return w==1||w==2||w==4||w==8; }
+/* a guest range is usable when it lies in one mapped block with the needed permission. Every read and write goes through
+   here: a malformed cheat's width (up to 15 bytes in the opcode) must not get past the 8-byte values rd and wr copy */
 static int ok_range(u64 a, u32 w, int write){
-  if(!w || a+w<a) return 0;
+  if(!width_ok(w) || a+w<a) return 0;
   MemBlock b; mem_query(a,&b);
   if(b.state==MS_FREE || b.state==MS_INACCESSIBLE || a+w>b.addr+b.size) return 0;
   return (b.perm & (write? PERM_W : PERM_R)) || b.state==MS_CODEDATA; }
@@ -94,7 +96,6 @@ static int wr(Cheat* c, u64 a, u32 w, u64 v){
   TRACE(c,"cheats: \"%s\": wrote %llx (%u bytes) to %llx\n",c->name,(unsigned long long)v,w,(unsigned long long)a);
   memcpy(GP(a),&v,w); return 1; }
 static u64 mask_w(u64 v, u32 w){ return w>=8? v : v&((1ull<<(w*8))-1); }
-static int width_ok(u32 w){ return w==1||w==2||w==4||w==8; }
 
 /* the length in words of the instruction at p, 0 = not understood */
 static u32 op_len(const u32* p, u32 left){

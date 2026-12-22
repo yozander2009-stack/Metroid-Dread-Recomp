@@ -186,6 +186,7 @@ static void* zsym(const char* name){
 /* a .bctex: "MTXT", 4 bytes, then the gzip of an XTX: the texture info block (NvBH type 2: size, alignment, width,
    height, depth, target, format, mips, slice, 17 mip offsets, block height log2) and the data block (type 3) */
 typedef struct { u8* x; size_t n; u32 w, h, fmt, bh; size_t d; u64 dn; } Xtx;
+static u64 bl_off_at(u32 bx, u32 by, u32 w, u32 bhg);
 static int xtx_read(const u8* mt, size_t an, Xtx* t){
   memset(t,0,sizeof *t);
   if(!mt || an<16 || memcmp(mt,"MTXT",4)) return 0;
@@ -198,11 +199,13 @@ static int xtx_read(const u8* mt, size_t an, Xtx* t){
   int r=inf(&s,4); size_t got=s.total_out; end(&s); if(r!=1){ free(x); return 0; }
   t->x=x; t->n=got;
   for(size_t i=0;i+0x24<=got;i++) if(!memcmp(x+i,"HBvN",4)){ u64 ds,doff; u32 ty; memcpy(&ds,x+i+8,8); memcpy(&doff,x+i+16,8); memcpy(&ty,x+i+24,4);
-      if(i+doff+ds>got) break;
-      if(ty==2 && ds>=0x78){ const u8* b=x+i+doff; t->w=ld32(b+12); t->h=ld32(b+16); t->fmt=ld32(b+28); t->bh=1u<<ld32(b+0x6C); }
+      if(doff>got || ds>got || i+doff+ds>got || !(doff+ds)) break;
+      if(ty==2 && ds>=0x78){ const u8* b=x+i+doff; u32 lg=ld32(b+0x6C); t->w=ld32(b+12); t->h=ld32(b+16); t->fmt=ld32(b+28); t->bh= lg<=5? 1u<<lg : 0; }
       if(ty==3){ t->d=i+doff; t->dn=ds; }
       i+=doff+ds-1; }
-  if(t->fmt!=0x44 || !t->dn || (u64)(t->w/4)*(t->h/4)*16>t->dn){ free(x); t->x=NULL; return 0; }   /* BC3, every atlas of 2.1.0 */
+  if(t->fmt!=0x44 || !t->dn || !t->bh || t->w<4 || t->h<4 || t->w>16384 || t->h>16384 || (u64)(t->w/4)*(t->h/4)*16>t->dn){ free(x); t->x=NULL; return 0; }   /* BC3, every atlas of 2.1.0 */
+  /* every block must lie in the data: a damaged or odd file (a mod's) is refused here, once, not at each read */
+  for(u32 by=0;by<t->h/4;by++) for(u32 bx=0;bx<t->w/4;bx++) if(bl_off_at(bx,by,t->w,t->bh)+16>t->dn){ free(x); t->x=NULL; return 0; }
   return 1; }
 static int font_load(void){
   if(F.state) return F.state>0;
@@ -215,7 +218,10 @@ static int font_load(void){
     F.tab=malloc((size_t)n*8); for(u32 i=0;i<n;i++){ F.tab[i][0]=ld32(tb+to+i*8)&0xFFFF; F.tab[i][1]=ld32(tb+to+i*8+4); } F.ntab=n; }
   if(!xtx_read(mt,an,&t)) goto out;
   F.w=t.w; F.h=t.h; F.bh=t.bh; F.sw=malloc(t.dn); if(!F.sw) goto out; memcpy(F.sw,t.x+t.d,t.dn); F.swn=t.dn;
-  F.cur=malloc(F.swn); memcpy(F.cur,F.sw,F.swn);
+  /* a glyph outside the atlas (a font of a mod, negative positions) counts as empty: its cell is never read or written */
+  for(u32 i=0;i<F.ngl;i++){ short* r=F.gl[i];
+    if(r[0]<0 || r[1]<0 || r[2]<=0 || r[3]<=0 || r[0]+r[2]>(int)(F.w&~3u) || r[1]+r[3]>(int)(F.h&~3u)) r[0]=r[1]=r[2]=r[3]=0; }
+  F.cur=malloc(F.swn); if(!F.cur) goto out; memcpy(F.cur,F.sw,F.swn);
   F.state=1; LOG("button icons: %s, %ux%u BC3, %u glyphs\n",F.atlas+ (strstr(F.atlas,"textures/")? strstr(F.atlas,"textures/")-F.atlas : 0),F.w,F.h,F.ngl);
 out:
   if(F.state<0) LOG("button icons: the game's font could not be read (%s): the icons stay the game's\n",F.atlas);
