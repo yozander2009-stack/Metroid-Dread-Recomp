@@ -324,12 +324,20 @@ static void log_runtime_callers(CONTEXT* c){
   int n=0; for(; sp<top && n<8; sp++) if(*sp>b+0x1000 && *sp<end){ if(!n) logf_(0,"  called from the runtime at"); logf_(0," +%llx",(unsigned long long)(*sp-b)); n++; }
   if(n) logf_(0," (exe offsets)\n"); }
 
-/* the rest of what a crash in someone else's DLL needs (crash_report calls it last, once everything else is in the log:
-   walking a damaged stack may crash again): the registers, the bytes at the crash, the calls that led there and the
+/* the rest of what a crash in someone else's DLL needs (crash_report calls it last, once everything else is in the log):
+   the registers, the bytes at the crash, the calls that led there and the
    modules other programs put into the process (overlays, recorders, capture tools and the graphics driver's own) */
-static CONTEXT g_crash_ctx; static volatile LONG g_crash_have; static ULONG_PTR g_crash_kind;
+static CONTEXT g_crash_ctx; static volatile LONG g_crash_have; static ULONG_PTR g_crash_kind; static volatile DWORD g_crash_walk;
 static int mem_readable(const void* p, size_t n){ MEMORY_BASIC_INFORMATION m; if(!VirtualQuery(p,&m,sizeof m) || m.State!=MEM_COMMIT || (m.Protect&(PAGE_NOACCESS|PAGE_GUARD))) return 0;
   return (const char*)p+n<=(const char*)m.BaseAddress+m.RegionSize; }
+/* on a thread of its own: walking a damaged stack may crash again, which then ends only this thread (crash_filter) */
+static DWORD WINAPI crash_walk(LPVOID a){ CONTEXT c=*(CONTEXT*)a; g_crash_walk=GetCurrentThreadId();
+  for(int i=0;i<28 && c.Rip;i++){ char mn[260]; u64 off=0;
+    if(plat_module_of((void*)c.Rip,mn,sizeof mn,&off)) logf_(0,"  call %2d: %s +%llx\n",i,mn,(unsigned long long)off); else logf_(0,"  call %2d: %llx (no module)\n",i,(unsigned long long)c.Rip);
+    DWORD64 base=0; PRUNTIME_FUNCTION f=RtlLookupFunctionEntry(c.Rip,&base,NULL);
+    if(f){ void* hd=NULL; DWORD64 fr=0; RtlVirtualUnwind(UNW_FLAG_NHANDLER,base,c.Rip,f,&c,&hd,&fr,NULL); }
+    else { if(!mem_readable((void*)c.Rsp,8)) break; c.Rip=*(DWORD64*)c.Rsp; c.Rsp+=8; } }   /* a function without unwind data: a leaf */
+  return 0; }
 void plat_crash_details(void){
   if(!g_crash_have) return; CONTEXT c=g_crash_ctx; g_crash_have=0;
   logf_(0,"  access: %s\n",g_crash_kind==0? "read" : g_crash_kind==1? "write" : g_crash_kind==8? "execute" : "?");
@@ -343,13 +351,10 @@ void plat_crash_details(void){
         if((UINT)(s-p)==sn && !_strnicmp(p,sys,sn)) continue;   /* directly in System32: Windows' own */
         if(k<(int)sizeof l-80) k+=snprintf(l+k,sizeof l-(size_t)k," %.60s",s+1); } }   /* names only: a path can hold the user's name */
     if(k) logf_(0,"  modules from outside Windows' system folder:%s\n",l); }
-  for(int i=0;i<28 && c.Rip;i++){ char mn[260]; u64 off=0;
-    if(plat_module_of((void*)c.Rip,mn,sizeof mn,&off)) logf_(0,"  call %2d: %s +%llx\n",i,mn,(unsigned long long)off); else logf_(0,"  call %2d: %llx (no module)\n",i,(unsigned long long)c.Rip);
-    DWORD64 base=0; PRUNTIME_FUNCTION f=RtlLookupFunctionEntry(c.Rip,&base,NULL);
-    if(f){ void* hd=NULL; DWORD64 fr=0; RtlVirtualUnwind(UNW_FLAG_NHANDLER,base,c.Rip,f,&c,&hd,&fr,NULL); }
-    else { if(!mem_readable((void*)c.Rsp,8)) break; c.Rip=*(DWORD64*)c.Rsp; c.Rsp+=8; } } }   /* a function without unwind data: a leaf */
+  HANDLE h=CreateThread(NULL,0,crash_walk,&g_crash_ctx,0,NULL); if(h){ WaitForSingleObject(h,3000); CloseHandle(h); } }
 
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS* e){
+  if(g_crash_walk && GetCurrentThreadId()==g_crash_walk){ logf_(0,"  (the rest of the stack can't be read)\n"); ExitThread(0); }
   if(!InterlockedExchange(&g_crash_have,1)){ g_crash_ctx=*e->ContextRecord; g_crash_kind=e->ExceptionRecord->ExceptionInformation[0]; }
   extern void crash_report(void* host_pc, void* fault_addr, int sig);
   log_runtime_callers(e->ContextRecord);
