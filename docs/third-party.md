@@ -31,7 +31,7 @@
 | libusb | Switch 2 controllers over USB (through SDL3) | LGPL-2.1 (source shipped beside it) |
 | zlib | game-data decompression | zlib |
 | libvpx | VP9 video | BSD |
-| OpenH264 | H.264 video | BSD |
+| TweetNaCl by Bernstein, van Gastel, Janssen, Lange, Schwabe, Smetsers | checking the signature of updates (`runtime/ed25519/`) | public domain |
 | Clang / LLVM (llvm-mingw on Windows) | bundled compiler | Apache-2.0 with LLVM exception |
 | GCC, binutils, MinGW-w64 | fallback compiler | GPL / LGPL with runtime exception |
 | Python | runs setup | PSF |

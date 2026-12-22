@@ -16,9 +16,9 @@ Players don't need this: download the release zip instead. This is for building 
 
 ## What is in this repository
 
-- Source code only, plus three prebuilt third-party static libraries, kept so the build doesn't need MSYS2:
-  `runtime/vp9/win/libvpx.a` (libvpx 1.14.1, VP9 decoder only, build options in `runtime/vp9/README.txt`) and
-  `runtime/oh264/win/*.a` (OpenH264 decoder). Rebuild them from the upstream sources if you prefer.
+- Source code only, plus one prebuilt third-party static library, kept so the build doesn't need MSYS2:
+  `runtime/vp9/win/libvpx.a` (libvpx 1.14.1, VP9 decoder only, build options in `runtime/vp9/README.txt`). Rebuild it
+  from the upstream sources if you prefer.
 - `.gitignore` keeps out toolchains, build output, EXEs, DLLs, archives and anything from a game folder.
 - `dread/dread_v210_patches.json` holds only this project's own edits: for each patched file, the SHA-256 of the C
   that setup generates from the player's ExeFS, the line range to replace, and the replacement lines (frame pacing,
@@ -53,4 +53,5 @@ DLLs the game ships beside it) and `redist\libusb-1.0.30.tar.bz2` (libusb's sour
 in this repository: `runtime/sdl3/README.txt` has the downloads, hashes and the SDL3 build (with libusb).
 
 A release must attach `update.txt`, `update-<version>.zip` and `clang-<version>.zip` (made by `make_release.py`) along
-with the zip, or installed copies won't see the update.
+with the zip, or installed copies won't see the update. Once the project has a signing key, `update.txt.sig` too
+([UPDATER.md](UPDATER.md#signed-updates)).

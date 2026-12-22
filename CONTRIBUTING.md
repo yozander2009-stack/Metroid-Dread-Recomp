@@ -7,10 +7,12 @@ Thanks for helping. This is a work in progress, so bug reports with logs are as 
 Use the **Bug report** form on the Issues page. Please attach:
 
 - `Metroid Dread.log` from the game folder (the crash message names it), and `performance.txt` for stutter or slowdowns;
-- your CPU, GPU, RAM, Windows version, and the renderer you use (OpenGL, Vulkan output or Native Vulkan);
+- your CPU, GPU, RAM, operating system, and the renderer you use (OpenGL, Vulkan output or Native Vulkan);
 - the version (Play screen > Updates, or the first line of `update.txt` in the game folder).
 
 Without the log most crashes can't be found.
+
+GitHub accounts younger than 7 days can't open issues or comment here (spam protection): both are removed automatically.
 
 ## Building
 
@@ -29,7 +31,7 @@ See **Build from source** in the README, or run `build.bat` from the repository 
 
 - **No Nintendo files.** No game code, RomFS files, keys, generated C, textures or other assets, not even small
   ones. Edits to the generated code go through `dread/dread_v210_patches.json` (`dread/make_patches.py`), which
-  stores only our replacement lines and hashes.
+  stores only this project's replacement lines and hashes.
 - **Don't change the game's timing.** The 60 Hz tick, physics and the game's own waits and sleeps stay as they are.
   Higher frame rates and faster loading are opt-in settings, never the default.
 - **The runtime also builds with TCC:** no `unsigned __int128` or `__atomic_*` without the guard used in
