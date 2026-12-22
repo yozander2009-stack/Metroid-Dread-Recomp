@@ -965,9 +965,19 @@ static int cli_parse(int argc, char** argv){
     snprintf(g_cli_k[j],sizeof g_cli_k[j],"%s",kn); snprintf(g_cli_v[j],sizeof g_cli_v[j],"%s",v);
     for(int x=0;CLI_ENV[x][0];x++) if(!strcmp(CLI_ENV[x][0],kn)) env_switch(CLI_ENV[x][1],0); }
   return 0; }
-void ini_write(void){
-  if(!g_ini_path[0]) return;
-  char tmp[1450]; snprintf(tmp,sizeof tmp,"%s.tmp",g_ini_path); FILE* f=fopen(tmp,"w"); if(!f) return;
+/* the new file takes the old one's place in one step: a locked file or a crash in between never leaves no settings */
+static int file_replace(const char* from, const char* to){
+#ifdef _WIN32
+  return MoveFileExA(from,to,MOVEFILE_REPLACE_EXISTING)!=0;
+#else
+  return rename(from,to)==0;
+#endif
+  }
+static int g_ini_failed;   /* the last write failed (logged once) */
+static int ini_not_saved(void){ if(!g_ini_failed) WARN("settings: %s could not be written (disk full, or the file is locked or read-only): the old one is kept\n",g_ini_path); g_ini_failed=1; return 0; }
+int ini_write(void){   /* 0 = not saved, the old file is untouched */
+  if(!g_ini_path[0]) return 1;
+  char tmp[1450]; snprintf(tmp,sizeof tmp,"%s.tmp",g_ini_path); FILE* f=fopen(tmp,"w"); if(!f) return ini_not_saved();
   fprintf(f,"; =====================================================================\n");
   fprintf(f,";  Metroid Dread - settings\n");
   fprintf(f,";  Edit a value and save: most settings apply live while the game runs\n");
@@ -979,9 +989,9 @@ void ini_write(void){
     fprintf(f,"\n[%s]\n",INI_SECS[s].title);
     for(const IniOpt* o=INI_SECS[s].o;o->key;o++) fprintf(f,"; %s\n%s=%s\n",o->help,o->key,ini_saved(o->key,o->def)); }
   int other=0; for(int i=0;i<g_ini_n;i++) if(!ini_known(g_ini_k[i])){ if(!other){ fprintf(f,"\n[Other]\n"); other=1; } fprintf(f,"%s=%s\n",g_ini_k[i],g_ini_v[i]); }
-  fclose(f);
-  remove(g_ini_path); if(rename(tmp,g_ini_path)) { remove(tmp); return; }
-  g_ini_mtime=file_mtime(g_ini_path); }
+  int ok=!ferror(f); if(fclose(f)) ok=0;   /* a full disk often shows only at the close */
+  if(!ok || !file_replace(tmp,g_ini_path)){ remove(tmp); return ini_not_saved(); }
+  g_ini_failed=0; g_ini_mtime=file_mtime(g_ini_path); return 1; }
 /* in-game toggles (F4) get persisted */
 volatile int g_ini_dirty;
 
@@ -991,7 +1001,9 @@ void ini_open(const char* path){ strncpy(g_ini_path,path,sizeof g_ini_path-1); i
 
 /* ini edited while running: reload and apply what we can live */
 void ini_poll(void){
-  if(!g_ini_path[0]) return; if(g_ini_dirty){ g_ini_dirty=0; ini_write(); return; } u64 m=file_mtime(g_ini_path); if(!m || m==g_ini_mtime) return;
+  if(!g_ini_path[0]) return; if(g_ini_dirty){ static u64 again; u64 now=plat_ns(); if(now<again) return;
+    g_ini_dirty=0; if(!ini_write()){ g_ini_dirty=1; again=now+10000000000ull; } return; }   /* not saved: tried again every 10 s and at exit */
+  u64 m=file_mtime(g_ini_path); if(!m || m==g_ini_mtime) return;
   g_ini_mtime=m; g_ini_n=0; ini_load(g_ini_path); LOG("settings: %s reloaded\n",g_ini_path); ini_write(); }
 
 /* settings changed by the in-game menu (GL thread) or the test hook: applied on the 60 Hz frontend loop like an ini
@@ -1742,6 +1754,7 @@ int swr_main(int argc, char** argv){
       if(!in60 && (g_opt_fps==0 || g_opt_fps>60)) while(next>now+4500000ull){ plat_sleep_ns(4000000); video_poll(); hid_update(); now=plat_ns(); } }
     if(next>now) plat_sleep_ns((i64)(next-now)); else if(now-next>100000000ull) next=now;
   }
+  settings_save_now();   /* ini_poll writes once a second: a change just before quitting */
   { extern void plugins_exit(void); plugins_exit(); }   /* plugin/plugin.c: on_exit callbacks */
   { extern void rumble_stop_all(void); rumble_stop_all(); }   /* the pad keeps its last rumble otherwise (#93) */
   save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } { extern void snxvk_exit(void); snxvk_exit(); } LOG("Exit.\n"); log_flush(); fflush(NULL);
