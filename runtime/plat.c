@@ -58,13 +58,33 @@ static void log_drain(void){
   u64 dt=plat_ns()-t0;
   pm_unlock(&g_logw);
   if(dt>250000000ull) logf_(2,"log: a write to the log took %.0f ms (on the log's own thread, not the game's)\n",dt/1e6); }
-void log_flush(void){ if(g_logm_ok) log_drain(); }
+/* plat_awrite: whole buffers for other files (performance.txt), written by the log's thread in the order they came.
+   Not written by log_drain, so a warning's drain on a game thread never waits for them */
+typedef struct AwJob { struct AwJob* next; size_t n; int append; char* path; char data[]; } AwJob;
+static AwJob *g_aw, *g_aw_last; static size_t g_aw_bytes; static PMutex g_aww;   /* the list: g_logm; the writing: g_aww */
+static void aw_write(const char* path, const void* data, size_t n, int append){
+  FILE* f=fopen(path,append? "ab" : "wb"); if(!f) return; if(n) fwrite(data,1,n,f); fclose(f); }
+static void aw_drain(void){
+  pm_lock(&g_aww);
+  for(;;){ pm_lock(&g_logm); AwJob* j=g_aw; g_aw=g_aw_last=NULL; g_aw_bytes=0; pm_unlock(&g_logm); if(!j) break;
+    while(j){ AwJob* next=j->next; aw_write(j->path,j->data,j->n,j->append); free(j); j=next; } }
+  pm_unlock(&g_aww); }
+void plat_awrite(const char* path, const void* data, size_t n, int append){
+  if(!path || !path[0]) return;
+  if(!g_lq_on){ aw_write(path,data,n,append); return; }
+  size_t pl=strlen(path)+1; AwJob* j=malloc(sizeof *j+n+pl); if(!j) return;
+  j->next=NULL; j->n=n; j->append=append; j->path=j->data+n; if(n) memcpy(j->data,data,n); memcpy(j->path,path,pl);
+  pm_lock(&g_logm);
+  if(g_aw_bytes+n>(16u<<20)){ pm_unlock(&g_logm); free(j); return; }   /* the disk hasn't answered for a long time */
+  if(g_aw_last) g_aw_last->next=j; else g_aw=j; g_aw_last=j; g_aw_bytes+=n; pc_signal(&g_lq_cv);
+  pm_unlock(&g_logm); }
+void log_flush(void){ if(g_logm_ok){ log_drain(); aw_drain(); } }
 static void log_thread(void* a){ (void)a;
-  for(;;){ pm_lock(&g_logm); while(!g_lq_n) pc_wait(&g_lq_cv,&g_logm,100000000); pm_unlock(&g_logm); log_drain(); } }
+  for(;;){ pm_lock(&g_logm); while(!g_lq_n && !g_aw) pc_wait(&g_lq_cv,&g_logm,100000000); pm_unlock(&g_logm); log_drain(); aw_drain(); } }
 
 __thread FILE* g_log_redirect;   /* redirect for the threads.txt dumps so they don't end up in the log; per thread, so other threads keep logging normally */
 void logf_(int lvl, const char* fmt, ...){
-  if(!g_logm_ok){ pm_init(&g_logm); pm_init(&g_logw); pc_init(&g_lq_cv); g_lq=malloc(LQ_CAP); g_lq_out=malloc(LQ_CAP); g_logm_ok=1;
+  if(!g_logm_ok){ pm_init(&g_logm); pm_init(&g_logw); pm_init(&g_aww); pc_init(&g_lq_cv); g_lq=malloc(LQ_CAP); g_lq_out=malloc(LQ_CAP); g_logm_ok=1;
     if(g_lq && g_lq_out && plat_thread(log_thread,NULL,256*1024)==0) g_lq_on=1; }
   char buf[2048]; va_list ap; va_start(ap,fmt); vsnprintf(buf,sizeof buf,fmt,ap); va_end(ap);
   { FILE* rf=g_log_redirect; if(rf){ fputs(buf,rf); return; } }

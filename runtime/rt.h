@@ -72,6 +72,9 @@ extern __thread void* tls_thread;
 extern int g_verbose;
 void logf_(int lvl, const char* fmt, ...);
 void log_flush(void);   /* writes what the log thread has not written yet (plat.c): before an exit */
+/* writes data to path on the log's thread (append=0: the file starts new), in order per path; the data is copied, the bytes
+   go out as they are (no \n to \r\n). log_flush waits for it */
+void plat_awrite(const char* path, const void* data, size_t n, int append);
 #define LOG(...)  logf_(1,__VA_ARGS__)
 #define LOGV(...) do{ if(g_verbose>=2) logf_(2,__VA_ARGS__); }while(0)
 #define WARN(...) logf_(0,__VA_ARGS__)
