@@ -379,11 +379,12 @@ static void acapture(const i16*pcm){
   if(!checked){checked=1;const char*seconds=getenv("SWR_DUMP_AUDIO_SECONDS");if(seconds){int n=atoi(seconds);if(n>0&&n<=900)limit=48000*4*(u32)n;}const char*path=getenv("SWR_DUMP_AUDIO");if(path&&*path){f=fopen(path,"wb+");if(f){u8 header[44]={0};fwrite(header,1,44,f);}}}
   if(f&&bytes<limit){fwrite(pcm,1,AF*4,f);bytes+=AF*4;u8 h[44]={0};memcpy(h,"RIFF",4);u32 n=bytes+36;memcpy(h+4,&n,4);memcpy(h+8,"WAVEfmt ",8);n=16;memcpy(h+16,&n,4);h[20]=1;h[22]=2;n=48000;memcpy(h+24,&n,4);n=192000;memcpy(h+28,&n,4);h[32]=4;h[34]=16;memcpy(h+36,"data",4);memcpy(h+40,&bytes,4);fseek(f,0,SEEK_SET);fwrite(h,1,44,f);fseek(f,0,SEEK_END);fflush(f);if(bytes>=limit){fclose(f);f=NULL;}}
 }
+static void ar3_clear(struct AR3d*s);
 static void aroutes(ARenderer*r,const u32*ih,const u8*input,u64 size){
   u64 off=64ull+ih[1]+ih[2];if(off+ih[4]>size)return;
   for(u32 i=0;i<ih[4]/0x70;i++){const u8*p=input+off+i*0x70;u32 id=au32(p);if(id<AR){memcpy(r->resources[id],p,0x70);r->resource_valid[id]=1;}}
   {u64 eo=off+ih[4]+(u64)ih[3];u32 n=ih[5]/0xC0;if(n>AE)n=AE;if(eo+(u64)n*0xC0<=size){r->effect_count=n;
-    for(u32 i=0;i<n;i++){const u8*e=input+eo+i*0xC0;AEffect*f=&r->effect[i];if(f->type!=e[0]||e[1]){if(f->rv)memset(f->rv,0,sizeof *f->rv);}
+    for(u32 i=0;i<n;i++){const u8*e=input+eo+i*0xC0;AEffect*f=&r->effect[i];if(f->type!=e[0]||(e[1]&&!f->is_new)){if(f->rv)memset(f->rv,0,sizeof *f->rv);if(f->r3)ar3_clear(f->r3);}   /* another effect: no echo of the last one (once, however long the flag stays) */
       f->type=e[0];f->is_new=e[1];f->enabled=e[2];f->mix=au32(e+4);memcpy(f->param,e+0x20,0xA0);}}}
   off+=ih[4]+(u64)ih[3]+ih[5]+ih[9];if(off+ih[6]>size)return;
   u32 count=ih[6]/0x930;const u8*p=input+off;
@@ -499,6 +500,11 @@ static void ar3_param(AR3d*s,const u8*q){
     s->d1[i].rate=echo;s->d2[i].rate=echo*-0.9f;}
   for(int i=0;i<20;i++){u32 n=(u32)lroundf(srk*((refl_delay*1000.f)+(r3_early_t[i]*1000.f*((rev_delay*0.9998f)+0.02f))));if(n>s->pre.max)n=s->pre.max;s->early_t[i]=n;}
 }
+/* the delay lines empty, as in a reverb just made; the parameters stay */
+static void r3_clear(R3Line*l){if(l->b)memset(l->b,0,((size_t)l->max+1)*sizeof(float));l->cur=0;r3_cfg(l,l->cnt);}
+static void ar3_clear(AR3d*s){
+  if(!s->ok)return;for(int i=0;i<4;i++){r3_clear(&s->fdn[i]);r3_clear(&s->d1[i].l);r3_clear(&s->d2[i].l);}
+  r3_clear(&s->pre);r3_clear(&s->fc);memset(s->prev_fb,0,sizeof s->prev_fb);s->prev_pre=0;}
 static void ar3_run(AR3d*s,float*const*in,float*const*out,int nch){
   static const int oe_mono[20]={0},oe_st[20]={0,0,0,1,1,1,1,0,0,0,1,1,1,0,0,0,0,1,1,1},oe_quad[20]={0,0,0,1,1,1,1,2,2,2,1,1,1,0,0,0,0,3,3,3},
     oe_sur[40]={4,5,0,5,0,5,1,5,1,5,1,5,1,5,2,5,2,5,2,5,1,5,1,5,1,5,0,5,0,5,0,5,0,5,3,5,3,5,3,5},
@@ -778,15 +784,19 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
         double step=(double)rate*pitch/48000.0;u32 mix=au32(vi+0x58);if(mix>=AM)mix=0;u32 nc=r->mix[mix].valid?r->mix[mix].count:2;if(nc>24)nc=24;
         if(!r->logged_voice){r->logged_voice=1;LOG("audio: first voice %u, format %u, %u channels, %u Hz, volume %.3f, mix %u, %u buffers\n",id,vi[0xB],au32(vi+0x18),rate,volume,mix,v->nq);}
         if(!g_lz_ok)alz_init();if(g_lz_lin<0)g_lz_lin=getenv("SWR_AUDIO_LINEAR")!=NULL;
+        /* where each channel goes, as {destination, gain} without the zero ones: read once, not for every sample. Again when a
+           buffer with another channel count comes up (a mono one without a routing goes to every destination) */
+        u8 gn[AC],gd[AC][24];float gv[AC][24];u32 gch=0;float*const mo=r->samples+(size_t)mix*24*AF;
         float vol0=v->vol_ok?v->vol_prev:volume;   /* the console ramps a voice's volume across the frame; a jump clicks */
         for(int n=0;n<AF&&v->nq;n++){ABuffer*b=&v->q[0];u32 at=(u32)v->position;if(at>=b->frames)at=b->frames-1;u32 next=at+1;if(next>=b->frames)next=b->loop?0:at;float fraction=(float)(v->position-at);
           float vol_n=vol0+(volume-vol0)*((float)(n+1)/AF);int ph=(int)(fraction*256.f+0.5f);if(ph>256)ph=256;if(ph<0)ph=0;const float*lw=g_lz[ph];
+          if(gch!=b->channels){gch=b->channels;for(u32 ch=0;ch<gch;ch++){gn[ch]=0;u32 resource=au32(vi+0x140+ch*4);const u8*res=resource<AR&&r->resource_valid[resource]?r->resources[resource]:NULL;
+            for(u32 dst=0;dst<nc;dst++){float gain=res?af32(res+4+dst*4):(gch==1?1.f:dst==ch?1.f:0.f);if(gain){gd[ch][gn[ch]]=(u8)dst;gv[ch][gn[ch]++]=gain;}}}}
           for(u32 ch=0;ch<b->channels;ch++){float value;
             if(g_lz_lin)value=b->pcm[at*b->channels+ch]+(b->pcm[next*b->channels+ch]-b->pcm[at*b->channels+ch])*fraction;
             else{value=0;for(int t=0;t<8;t++){i64 k=(i64)at+t-3;float x= k>=0&&k<b->frames? b->pcm[(size_t)k*b->channels+ch] : asrc_at(v,ch,k);value+=x*lw[t];}}
             value=abiquad(v,vi,ch,value)*vol_n;if(ate)*ate+=(double)value*value;
-            u32 resource=au32(vi+0x140+ch*4);const u8*res=resource<AR&&r->resource_valid[resource]?r->resources[resource]:NULL;
-            for(u32 dst=0;dst<nc;dst++){float gain=res?af32(res+4+dst*4):(b->channels==1?1.f:dst==ch?1.f:0.f);if(gain)r->samples[((size_t)mix*24+dst)*AF+n]+=value*gain;}}
+            for(u32 k=0;k<gn[ch];k++)mo[(size_t)gd[ch][k]*AF+n]+=value*gv[ch][k];}
           v->position+=step;v->played_fraction+=step;u64 whole=(u64)v->played_fraction;v->played+=whole;v->played_fraction-=whole;
           while(v->nq&&v->position>=v->q[0].frames){u32 frames=v->q[0].frames;v->position-=frames;if(v->q[0].loop){if(v->position>=frames)v->position=fmod(v->position,frames);break;}
             /* EOS resets the reported sample position, not the PCM cursor.
