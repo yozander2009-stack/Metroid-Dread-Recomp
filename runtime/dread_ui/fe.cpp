@@ -522,7 +522,8 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
                 if (row_button("##mback", "Keep the game where it is", "BACK")) { g_moving = false; g_ss = SS_WELCOME; if (g_move_back == PG_SETUP) g_page_changed = true; else go(g_move_back); }
             } else {
 #endif
-            if (row_button("##retry", "Try again (continues where it stopped)", "RETRY", true)) { g_job.t0 = ImGui::GetTime(); if (setup_start(g_job)) g_ss = SS_RUNNING; }
+            if (row_button("##retry", "Try again (continues where it stopped)", "RETRY", true)) { g_job.t0 = ImGui::GetTime(); if (pct > 30) g_job.verify = false;   // --verify: the files are checked and the old code is gone by then (dread_setup.py), so it goes on from there
+                if (setup_start(g_job)) g_ss = SS_RUNNING; }
             if (row_button("##other", "Choose other game files", "BACK")) { g_ss = SS_WELCOME; g_page_changed = true; }
 #ifndef _WIN32
             }
