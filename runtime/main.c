@@ -289,7 +289,10 @@ static PMutex g_vt_m; static int g_vt_mi;
 static u64 g_vt_ar, g_vt_av, g_vt_lastfr; static double g_vt_s=1.0, g_vt_fr=0;   /* anchor + rate */
 static volatile u64 g_vt_max;
 
-static u64 guest_ns_raw(u64 r){ return g_vt_av+(u64)((double)(r-g_vt_ar)*g_vt_s); }
+/* time since an anchor, never negative: a time read just before another thread moved the anchor is older than it. The
+   unsigned difference was then centuries; g_vt_max kept that value and the guest clock stood still for good */
+static double ns_since(u64 r, u64 anchor){ i64 d=(i64)(r-anchor); return d>0? (double)d : 0.0; }
+static u64 guest_ns_raw(u64 r){ return g_vt_av+(u64)(ns_since(r,g_vt_ar)*g_vt_s); }
 
 /* Fast forward: while active the guest clock runs g_ff_s times faster than real time (elevator and other
    rides are fixed-length animations driven by the game's measured delta time). Kept as an accumulated
@@ -298,14 +301,16 @@ static u64 guest_ns_raw(u64 r){ return g_vt_av+(u64)((double)(r-g_vt_ar)*g_vt_s)
    still only moves forward. The audio renderer's 5 ms event runs on real time (svc_core.c audio_clock), so the sound
    keeps its pitch at every speed. */
 static volatile int g_ff_used; static double g_ff_s=1.0; static u64 g_ff_r0; static i64 g_ff_off; static PMutex g_ff_m;
-static i64 ff_off(u64 r){ return g_ff_s!=1.0? g_ff_off+(i64)((double)(r-g_ff_r0)*(g_ff_s-1.0)) : g_ff_off; }
+static i64 ff_off(u64 r){ return g_ff_s!=1.0? g_ff_off+(i64)(ns_since(r,g_ff_r0)*(g_ff_s-1.0)) : g_ff_off; }
 /* Freeze game (#129): g_freeze_req = asked for (freeze key, freeze button, in-game menu); g_freeze_on = in effect. The thread
    that presents parks in vi QUEUE_BUFFER (svc_vi.c freeze_hold) and shows its frame again, the guest clock stands still (rate 0
    on this clock) and the audio renderer's 5 ms event pauses (svc_core.c audio_clock), so the game stops in place, no pause menu */
 volatile int g_freeze_req, g_freeze_on; int g_opt_freeze_key=19;   /* [Input] freeze_key, 19 = Pause */
-static double g_ff_cur=1.0;   /* the rate ff_poll wants; the freeze puts it back */
-static void ff_set(double s){ static int mi; if(!mi){ pm_init(&g_ff_m); mi=1; } u64 r=plat_ns()-g_t0;
-  pm_lock(&g_ff_m); if(g_freeze_on) s=0.0; g_ff_off=ff_off(r); g_ff_r0=r; g_ff_s=s; g_ff_used=1; pm_unlock(&g_ff_m); }
+static volatile double g_ff_cur=1.0;   /* the rate ff_poll wants; the freeze puts it back */
+/* the clock takes the rate wanted now. The time and the rate are read inside the lock: ff_poll and the freeze call this
+   from two threads, and guest_ns reads on all of them. g_ff_m: pm_init in swr_main */
+static void ff_set(void){ pm_lock(&g_ff_m); u64 r=plat_ns()-g_t0;
+  g_ff_off=ff_off(r); g_ff_r0=r; g_ff_s= g_freeze_on? 0.0 : g_ff_cur; g_ff_used=1; pm_unlock(&g_ff_m); }
 /* Freeze when the window goes to the background ([Input] freeze_on_focus_loss) or player 1's controller goes away
    (freeze_on_pad_loss); both off by default. They ask for the #129 freeze. g_fz_auto = what this freeze is for (1 the
    window, 2 the controller); it ends when none is left: the window back in front, or a controller back / any key,
@@ -347,7 +352,7 @@ int swr_autofreeze_poll(int focused, int pad, int pressed, int held){
     else if(why) LOG("freeze: also %s\n",why); }
   if(latch && !held && !pressed) latch=0;
   return latch; }
-void swr_clock_freeze(int on){ if(on){ g_freeze_on=1; ff_set(0.0); } else { g_freeze_on=0; ff_set(g_ff_cur); } }
+void swr_clock_freeze(int on){ g_freeze_on=on!=0; ff_set(); }
 volatile int g_ff_presses;   /* Tab presses (backend) */
 volatile int g_ff_key_held;   /* Tab is down (backend): fast_forward_hold */
 static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; double cur=g_ff_cur;
@@ -363,12 +368,12 @@ static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; doubl
   /* animspeed.c: an elevator or train ride with fast_transit runs on this clock too (no on-screen fast-forward sign) */
   int ride=0; { extern double animspeed_poll(void); double r=animspeed_poll(); if(r>1.0 && !on){ want=r; ride=1; } }
   const char* e=getenv("SWR_FF"); if(e && *e && atof(e)>1.0) want=atof(e);   /* test hook (SWR_TEST_SETENV) */
-  if(want!=cur){ g_ff_cur=want; ff_set(want); LOG("%s: game clock x%.2f%s\n",want<1.0? "slow motion" : "fast forward",want,ride? " (ride)" : "");
+  if(want!=cur){ g_ff_cur=want; ff_set(); LOG("%s: game clock x%.2f%s\n",want<1.0? "slow motion" : "fast forward",want,ride? " (ride)" : "");
     { extern void backend_ff_status(int,int); backend_ff_status(want>1.0 && !ride,(int)want); } } }
 
 u64 guest_ns(void){
-  u64 r=plat_ns()-g_t0, v;
-  if(!g_vt_mi){ v=r; if(g_ff_used){ pm_lock(&g_ff_m); v=r+(u64)ff_off(r); pm_unlock(&g_ff_m); } } else { pm_lock(&g_vt_m); v=guest_ns_raw(r); pm_unlock(&g_vt_m); }
+  u64 r, v;
+  if(!g_vt_mi){ if(g_ff_used){ pm_lock(&g_ff_m); r=plat_ns()-g_t0; v=r+(u64)ff_off(r); pm_unlock(&g_ff_m); } else v=plat_ns()-g_t0; } else { pm_lock(&g_vt_m); v=guest_ns_raw(plat_ns()-g_t0); pm_unlock(&g_vt_m); }
   u64 m=__atomic_load_n(&g_vt_max,__ATOMIC_RELAXED);
   while(v>m){ if(__atomic_compare_exchange_n(&g_vt_max,&m,v,0,__ATOMIC_RELAXED,__ATOMIC_RELAXED)) return v; }
   return m; }
@@ -377,7 +382,7 @@ static void vt_rebase(u64 r, double s){ g_vt_av=guest_ns_raw(r); g_vt_ar=r; g_vt
 
 static void vt_frame(void){
   if(!g_vt_mi) return;
-  u64 r=plat_ns()-g_t0; pm_lock(&g_vt_m);
+  pm_lock(&g_vt_m); u64 r=plat_ns()-g_t0;
   /* cost per frame = GPU thread busy time. don't use full frame time, the game's own waits
      would feed back and slow the clock further */
   { extern u64 gpu_busy_ns(void); u64 b=gpu_busy_ns(); static u64 lb;
@@ -390,7 +395,7 @@ static void vt_frame(void){
   vt_rebase(r,s); pm_unlock(&g_vt_m); }
 
 void vt_set(int on){
-  if(!g_vt_mi){ pm_init(&g_vt_m); u64 r=plat_ns()-g_t0; g_vt_ar=r; g_vt_av=r; g_vt_s=1.0; g_vt_mi=1; }
+  if(!g_vt_mi){ pm_init(&g_vt_m); g_vt_ar=plat_ns()-g_t0; g_vt_av=guest_ns(); g_vt_s=1.0; g_vt_mi=1; }   /* goes on from the guest clock: real time is behind it after a fast forward */
   pm_lock(&g_vt_m); vt_rebase(plat_ns()-g_t0,1.0); g_vt_fr=0; g_vt_lastfr=0; pm_unlock(&g_vt_m);
   g_vt_on= on && g_opt_rec_smooth; }
 
@@ -1698,7 +1703,7 @@ int swr_main(int argc, char** argv){
       LOG("renderer: AMD graphics card: Native Vulkan (OpenGL crashes in AMD's driver on many PCs; choosing OpenGL on the Play screen uses it anyway)\n"); } }
 #endif
   path_in(g_hints_path,sizeof g_hints_path,SP_CACHE,g_exedir,"%s.hints",g_exename);   /* g_datadir: paths_init */
-  pm_init(&g_hint_lock); pm_init(&g_flock);
+  pm_init(&g_hint_lock); pm_init(&g_flock); pm_init(&g_ff_m);
   plat_install_crash_handler(); watchdog_start();
   g_t0=plat_ns(); g_t0_ticks=plat_ticks_raw();
   g_present_pacing_candidate=!getenv("SWR_NO_PRESENT_PACING")&&(getenv("SWR_PRESENT_PACING")!=NULL||!strcmp(g_exename,"Metroid Dread"));
