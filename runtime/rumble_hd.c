@@ -244,14 +244,27 @@ static void ds_usb_cb(void* u, void* stream, int need, int total) {   /* SDL_Aud
         sa_put(stream, o, frames * 16); need -= frames * 16;
     }
 }
-static void* g_ds_audio;
+static void* g_ds_audio; static u32 g_ds_id;   /* the open stream, and SDL's id of its device (a new one after every plug) */
+static int g_ds_said;   /* "not found" is in the log for this plug */
+static void ds_usb_close(void) {
+    void (*destroy)(void*); *(void**)&destroy = g_sym("SDL_DestroyAudioStream");
+    if (g_ds_audio && destroy) destroy(g_ds_audio);
+    g_ds_audio = NULL; g_ds_said = 0;
+}
+static int ds_usb_gone(void) {   /* unplugged, perhaps plugged in again: the stream's device is no longer listed */
+    int n = 0, have = 0; if (!g_ds_audio) return 0;
+    u32* ids = sa_list(&n); if (!ids) return 0;
+    for (int i = 0; i < n; i++) if (ids[i] == g_ds_id) have = 1;
+    sa_free(ids); return !have;
+}
 static int ds_usb_open(void) {   /* the controller's own audio device: 4 channels, voice coils on 3 and 4 */
-    static int tried; if (g_ds_audio) return 1; if (tried) return 0; tried = 1;
+    static int ready; if (g_ds_audio) return 1;   /* not there yet (Windows adds it after the controller): tried at every scan */
     *(void**)&sa_init = g_sym("SDL_InitSubSystem"); *(void**)&sa_list = g_sym("SDL_GetAudioPlaybackDevices");
     *(void**)&sa_name = g_sym("SDL_GetAudioDeviceName"); *(void**)&sa_open = g_sym("SDL_OpenAudioDeviceStream");
     *(void**)&sa_resume = g_sym("SDL_ResumeAudioStreamDevice"); *(void**)&sa_put = g_sym("SDL_PutAudioStreamData");
     *(void**)&sa_free = g_sym("SDL_free");
-    if (!sa_init || !sa_list || !sa_name || !sa_open || !sa_resume || !sa_put || !sa_free || !sa_init(0x10)) return 0;
+    if (!sa_init || !sa_list || !sa_name || !sa_open || !sa_resume || !sa_put || !sa_free || (!ready && !sa_init(0x10))) return 0;
+    ready = 1;
     int n = 0; u32* ids = sa_list(&n);
     for (int i = 0; ids && i < n; i++) {
         const char* nm = sa_name(ids[i]);
@@ -260,12 +273,12 @@ static int ds_usb_open(void) {   /* the controller's own audio device: 4 channel
         dsp_init(&g_ds_usb_dsp);
         void* st = sa_open(ids[i], &want, ds_usb_cb, NULL);
         if (!st) continue;
-        sa_resume(st); g_ds_audio = st;
+        sa_resume(st); g_ds_audio = st; g_ds_id = ids[i]; g_ds_said = 0;
         LOG("input: DualSense haptics through its audio device \"%s\"\n", nm);
         sa_free(ids); return 1;
     }
     if (ids) sa_free(ids);
-    LOG("input: a DualSense is connected by USB, but its audio device was not found: plain rumble\n");
+    if (!g_ds_said) { g_ds_said = 1; LOG("input: a DualSense is connected by USB, but its audio device was not found: plain rumble\n"); }
     return 0;
 }
 
@@ -312,8 +325,17 @@ static void cover_update(void) {
     int c = 0; for (int i = 0; i < g_ndev; i++) c |= g_dev[i].kind == K_SWITCH ? 1 : g_dev[i].kind == K_DECK ? 4 : 2;
     g_cover = c;
 }
-static void scan(void) {
-    HidInfo* list = hdr_enum(0, 0);
+static void drop(int i);
+/* one maker's devices only: listing every HID device asks each for its names, and this thread also plays the rumble */
+static void scan(unsigned short vendor) {
+    if (vendor == 0x054C && ds_usb_gone()) { for (int i = g_ndev - 1; i >= 0; i--) if (g_dev[i].kind == K_DS_USB) drop(i); ds_usb_close(); }
+    HidInfo* list = hdr_enum(vendor, 0);
+    for (int i = g_ndev - 1; i >= 0; i--) {   /* unplugged while nothing played: no failed write says so (USB DualSense: never) */
+        int here = (g_dev[i].kind == K_SWITCH ? 0x057E : g_dev[i].kind == K_DECK ? 0x28DE : 0x054C) != vendor;
+        for (HidInfo* k = list; k && !here; k = k->next) here = k->path && g_dev[i].path && !strcmp(k->path, g_dev[i].path);
+        if (!here) drop(i);
+    }
+    if (vendor == 0x054C) { int usb = 0; for (int i = 0; i < g_ndev; i++) usb |= g_dev[i].kind == K_DS_USB; if (!usb && g_ds_audio) ds_usb_close(); }
     for (HidInfo* i = list; i && g_ndev < HD_MAX; i = i->next) {
         int kind = -1; unsigned short v = i->vendor_id, p = i->product_id;
         if (v == 0x057E && (p == 0x2009 || p == 0x2006 || p == 0x2007)) kind = K_SWITCH;            /* Pro Controller, Joy-Con L / R */
@@ -341,15 +363,19 @@ static void drop(int i) {
 }
 static void hd_thread(void* a) {
     (void)a; plat_diag_role("hd-rumble");
-    u64 last_scan = 0;
+    static const unsigned short maker[3] = {0x057E, 0x054C, 0x28DE};   /* Nintendo, Sony, Valve (the Deck's trackpads) */
+    u64 last_scan = 0, loud = 0; int next = 0;
     for (;;) {
         u64 now = plat_ns();
-        if (!last_scan || now - last_scan > 5000000000ull) { scan(); last_scan = now;
-            static u64 said; if (g_sent != said) { LOG("hd rumble: %llu reports sent so far\n", (unsigned long long)g_sent); said = g_sent; } }
+        /* all makers at the start, then one every 2.5 s, not in the middle of a rumble (unless that lasts 15 s) */
+        if (!last_scan || (now - last_scan > 2500000000ull && (now - loud > 500000000ull || now - last_scan > 15000000000ull))) {
+            int first = !last_scan; do { scan(maker[next]); next = (next + 1) % (g_opt_deck_pads ? 3 : 2); } while (first && next); last_scan = now;
+            static u64 said; if (!next && g_sent != said) { LOG("hd rumble: %llu reports sent so far\n", (unsigned long long)g_sent); said = g_sent; } }
         extern int hid_rumble_hd(float v[2][4]);
         float v[2][4]; hid_rumble_hd(v);
         Side cur[2]; for (int s = 0; s < 2; s++) { cur[s].al = v[s][0]; cur[s].fl = v[s][1]; cur[s].ah = v[s][2]; cur[s].fh = v[s][3]; }
         for (int s = 0; s < 2; s++) g_ds_tgt[s] = cur[s];
+        if (!side_silent(&cur[0]) || !side_silent(&cur[1])) loud = now;
         for (int i = 0; i < g_ndev; i++) {
             Dev* d = &g_dev[i]; int ok = 1;
             if (d->kind == K_SWITCH) ok = sw_tick(d, cur, now);
