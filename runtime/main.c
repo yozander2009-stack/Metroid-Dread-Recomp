@@ -859,7 +859,7 @@ static const IniOpt INI_INPUT[]={
   {"live_button_icons","0","1 = the runtime draws the button icons itself, from the game's own font: they follow\n;   button_icons (auto: the controller in use, live), controller_map and menu_buttons, with no icon pack;\n;   0 = the game's own icons, or the icon packs above"},
   {"keyboard_icons","1","1 = while you play with the keyboard (or mouse), the game's button prompts show your keys from\n;   keyboard_map; a controller's input brings its icons back. 0 = controller icons only"},
   {"controller_api","auto","auto = SDL3 when SDL3.dll is next to the game (Switch 2 over USB, Bluetooth/USB Switch Pro,\n;   DualShock 4, DualSense, 8BitDo, Xbox...), else XInput. sdl or xinput to force one"},
-  {"controller_index","0","0 = first connected controller, 1.. = that controller (in connection order) is player 1"},
+  {"controller_index","0","0 = any connected controller (all of them play), 1.. = only that controller (in connection order)"},
   {"stick_deadzone","7000","stick dead zone (0..30000, out of 32767)"},
   {"rumble","100","controller rumble strength in percent (0 = off, up to 200): the game's HD rumble on the pad's two motors"},
   {"hd_rumble","1","1 = HD rumble on Switch Pro Controller, Joy-Con and DualSense: the game's own vibration frequencies,\n;   left and right. Other pads always use their two motors"},
