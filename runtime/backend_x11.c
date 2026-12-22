@@ -363,7 +363,7 @@ void backend_gl_vsync(int on){
 static volatile int g_fs_req=-1;
 void backend_set_fullscreen(int on){ g_fs_req= on!=0; }
 int backend_is_fullscreen(void){ return g_fullscreen; }
-void backend_release_keys(void){}
+void backend_release_keys(void){}   /* the menu opened: nothing to do, every release still comes through video_poll (on Windows the menu took them) */
 
 int backend_gl_worker_current(void){
   if(!wctx) return 0; int pa[]={GLX_PBUFFER_WIDTH,4,GLX_PBUFFER_HEIGHT,4,None};
@@ -418,13 +418,18 @@ static const int MB_VK[5]={1,2,4,5,6};
 static int kb_mouse_mask(void){ int m=0; for(int i=0;i<5;i++) if(keymap_vk(MB_VK[i])) m|=1<<i; return m; }
 
 /* one-shot keys act on the first press only, not on auto-repeat */
+static KeySym g_once[8];
 static int key_once(KeySym k, int down){
-  static KeySym held[8]; int i;
+  KeySym* held=g_once; int i;
   for(i=0;i<8;i++) if(held[i]==k) break;
   if(!down){ if(i<8) held[i]=0; return 0; }
   if(i<8) return 0;
   for(i=0;i<8;i++) if(!held[i]){ held[i]=k; break; }
   return 1; }
+/* the window has the focus again: a key let go while another window had it would have its next press ignored */
+static void key_once_sync(void){
+  char km[32]; XQueryKeymap(dpy,km);
+  for(int i=0;i<8;i++) if(g_once[i]){ unsigned c=XKeysymToKeycode(dpy,g_once[i])&255; if(!(km[c>>3]>>(c&7)&1)) g_once[i]=0; } }
 
 /* the in-game menu (dread_ui/ov.cpp): F1 toggles it; while it is open it takes the keyboard and the mouse */
 extern void ov_input_toggle(void); extern void ov_input_key(int ovk, int down); extern void ov_input_char(unsigned c);
@@ -465,6 +470,8 @@ static void key_down(XKeyEvent* e){
         char t[300]; if(g_opt_fps==0) snprintf(t,sizeof t,"%s  |  FPS limit: unlimited",g_title); else snprintf(t,sizeof t,"%s  |  FPS limit: %d",g_title,g_opt_fps==1? 60 : g_opt_fps);
         set_title(t); LOG("settings: F4 fps_limit=%d (not saved)\n",g_opt_fps); } return;
   }
+  /* a movement key (stick bits 40..47) tapped for less than a frame still moves for one, at caps up to 60 as main.c input_read does for the buttons */
+  if(g_opt_fps>0 && g_opt_fps<=60) g_kb_mtap|=keymap(k)&~keys_held&(0xFFull<<40);
   keys_held|=keymap(k); }
 
 static i32 axis(u64 b, int neg, int pos){ return ((b>>pos)&1? 32767:0) - ((b>>neg)&1? 32767:0); }
@@ -575,10 +582,10 @@ void video_poll(void){
     else if(e.type==ButtonPress || e.type==ButtonRelease){ unsigned bt=e.xbutton.button; ov_input_mouse((float)e.xbutton.x,(float)e.xbutton.y);
       mouse_button(bt,e.type==ButtonPress); if(e.type==ButtonPress) g_kbm_press=1;
       if(bt==1 || bt==3) ov_input_button(bt==1? 0 : 1, e.type==ButtonPress); else if(e.type==ButtonPress && (bt==4 || bt==5)) ov_input_wheel(bt==4? 1.0f : -1.0f); }
-    else if(e.type==FocusIn){ g_focus=1; g_focus_fz=1; focus_log(&e.xfocus); }
+    else if(e.type==FocusIn){ g_focus=1; g_focus_fz=1; key_once_sync(); focus_log(&e.xfocus); }
     else if(e.type==FocusOut){ focus_log(&e.xfocus);
       if(e.xfocus.mode!=NotifyGrab && e.xfocus.detail!=NotifyInferior) g_focus_fz=0;   /* not for a keyboard grab (a window switcher's) or a child window */
-      keys_held=0; g_mbtn=g_mtap=g_aim_on=0; g_mdx=g_mdy=0; g_focus=0; g_mlast=0; XUngrabPointer(dpy,CurrentTime); }
+      extern volatile int g_ff_key_held; g_ff_key_held=0; keys_held=g_kb_mtap=0; g_mbtn=g_mtap=g_aim_on=0; g_mdx=g_mdy=0; g_focus=0; g_mlast=0; XUngrabPointer(dpy,CurrentTime); }
     else if(e.type==ConfigureNotify){ g_ww=e.xconfigure.width>0? e.xconfigure.width : 1; g_wh=e.xconfigure.height>0? e.xconfigure.height : 1; }
     else if(e.type==ClientMessage && (Atom)e.xclient.data.l[0]==wm_delete){ LOG("window: closed by the user\n"); g_quit=1; } }
   static u64 tap, tap_until;

@@ -112,6 +112,8 @@ void xinput_rumble_off(void){ if(xset){ XVIB v={0,0}; for(DWORD i=0;i<4;i++) xse
 #include "sdl3.h"
 #include "gyro.h"
 static int sdl_ok; static SdlPad* sdl_pad[8]; static int sdl_npad; static u64 sdl_rescan;
+/* controller_index as in backend_x11.c: N = only the Nth connected pad plays; 0, or fewer pads than that = every pad (-1) */
+static int pad_only(int n){ extern int g_opt_ctrl_index; return g_opt_ctrl_index>0 && g_opt_ctrl_index<=n? g_opt_ctrl_index-1 : -1; }
 static void sdl_load(void){
   static int done; if(done) return; done=1;   /* also called early by backend_pad_family */
   extern int g_opt_ctrl_api;
@@ -124,7 +126,7 @@ static int g_live_family;   /* the kind of the SDL pad that last sent input (sdl
 /* live button icons (prompts.c): the pad that last sent input, else player 1's; XInput pads are Xbox */
 int backend_pad_family_live(void){
   if(g_live_family) return g_live_family;
-  if(sdl_ok && sdl_npad){ extern int g_opt_ctrl_index; int i=g_opt_ctrl_index-1; return sdl3_family(sdl3_type(sdl_pad[i>0 && i<sdl_npad? i : 0])); }
+  if(sdl_ok && sdl_npad){ int i=pad_only(sdl_npad); return sdl3_family(sdl3_type(sdl_pad[i>0? i : 0])); }
   if(xget){ XST s; if(xin_state(0,&s)) return 1; }
   return 0; }
 /* a pad with a button down or a stick out of its dead zone is the one that last sent input (live button icons) */
@@ -133,9 +135,9 @@ static void pad_seen(SdlPad* g){
   for(int k=0;k<6 && !on;k++) on= abs(sdl3_axis(g,k))>12000;
   if(on) g_live_family=sdl3_family(sdl3_type(g)); }
 int backend_pad_family(void){
-  extern int g_opt_ctrl_index; sdl_load(); xinput_load();
-  if(sdl_ok){ sdl3_update(); unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
-    for(int j=0;j<n;j++) if(g_opt_ctrl_index<=0 || j+1==g_opt_ctrl_index) return sdl3_family(sdl3_type_id(ids[j])); }
+  sdl_load(); xinput_load();
+  if(sdl_ok){ sdl3_update(); unsigned ids[16]; int n=sdl3_pad_ids(ids,16), one=pad_only(n);
+    if(n) return sdl3_family(sdl3_type_id(ids[one>0? one : 0])); }
   if(xget){ for(DWORD i=0;i<4;i++){ XST s; if(xget(i,&s)==0) return 1; } }
   return 0; }
 static void sdl_scan(void){
@@ -161,9 +163,8 @@ static int sdl_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   sdl3_vpad_test();
   u64 now=plat_ns(); if(now-sdl_rescan>1000000000ull){ sdl_rescan=now; sdl3_pump(); sdl3_update(); sdl_scan(); }
   sdl3_update();
-  extern int g_opt_ctrl_index, g_opt_deadzone;
-  int first= g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0, last= g_opt_ctrl_index>0? g_opt_ctrl_index : sdl_npad;
-  for(int i=first;i<last && i<sdl_npad;i++){ SdlPad* g=sdl_pad[i]; pad_seen(g);
+  int one=pad_only(sdl_npad), first= one>=0? one : 0, last= one>=0? one+1 : sdl_npad;
+  for(int i=first;i<last;i++){ SdlPad* g=sdl_pad[i]; pad_seen(g);
     /* SDL: 0 A(south) 1 B(east) 2 X(west) 3 Y(north) 4 back 5 guide 6 start 7 lstick 8 rstick 9 lb 10 rb 11 up 12 down 13 left 14 right */
     if(sdl3_button(g,1)) *b|=1<<0; if(sdl3_button(g,0)) *b|=1<<1; if(sdl3_button(g,3)) *b|=1<<2; if(sdl3_button(g,2)) *b|=1<<3;
     if(sdl3_button(g,7)) *b|=1<<4; if(sdl3_button(g,8)) *b|=1<<5; if(sdl3_button(g,9)) *b|=1<<6; if(sdl3_button(g,10)) *b|=1<<7;
@@ -210,7 +211,8 @@ void backend_set_fullscreen(int on){ if(g_hwnd) PostMessageA(g_hwnd,WM_APP+11,(W
    does nothing more; a --fullscreen given for one start is only replaced by such a key press */
 static void fullscreen_key(void){ extern void settings_queue(const char*,const char*); set_fullscreen(!g_fullscreen); settings_queue("fullscreen",g_fullscreen? "1" : "0"); }
 int backend_is_fullscreen(void){ return g_fullscreen; }
-void backend_release_keys(void){ keys_held=0; keys_tapped=0; }
+/* nothing is held any more: the menu opened, or the window lost the focus, and the releases may go elsewhere */
+void backend_release_keys(void){ extern volatile int g_ff_key_held; keys_held=0; keys_tapped=0; g_ff_key_held=0; InterlockedExchange(&g_mbtn,0); InterlockedExchange(&g_mtap,0); }
 void backend_request_quit(void){ if(g_hwnd) PostMessageA(g_hwnd,WM_CLOSE,0,0); }   /* the in-game menu's Quit */
 void* backend_hwnd(void){ return g_hwnd; }
 
@@ -309,7 +311,8 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
     cursor_refresh(h); return 0; }
   if(((m==WM_KEYDOWN || m==WM_SYSKEYDOWN) && !(l&(1<<30))) || m==WM_LBUTTONDOWN || m==WM_RBUTTONDOWN || m==WM_MBUTTONDOWN || m==WM_XBUTTONDOWN)
     InterlockedIncrement(&g_kbm_press);   /* a key or click: ends a controller freeze (main.c swr_autofreeze_poll) */
-  if(!(m==WM_KEYDOWN && w==VK_F11) && !(m==WM_SYSKEYDOWN && w==VK_RETURN) && ov_wndproc(h,m,w,l)) return 0;
+  if(!(m==WM_KEYDOWN && w==VK_F11) && !(m==WM_SYSKEYDOWN && w==VK_RETURN) && ov_wndproc(h,m,w,l) &&
+     m!=WM_KEYUP && m!=WM_SYSKEYUP && m!=WM_LBUTTONUP && m!=WM_RBUTTONUP) return 0;   /* a release always counts below: one the menu or a text field also took left its key held */
   switch(m){
   case WM_CLOSE: LOG("window: closed by the user or the system\n"); g_quit=1; return 0;
   case WM_QUERYENDSESSION: LOG("window: Windows is logging off / shutting down\n"); break;
@@ -351,13 +354,15 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
       if(g_opt_fps==1) g_opt_fps=cap; else { cap=g_opt_fps; g_opt_fps=1; }
       char t[64]; if(g_opt_fps==0) snprintf(t,sizeof t,"FPS limit: unlimited"); else snprintf(t,sizeof t,"FPS limit: %d",g_opt_fps==1? 60 : g_opt_fps);
       SetWindowTextA(h,t); LOG("settings: F4 fps_limit=%d (not saved)\n",g_opt_fps); return 0; }
+    /* a movement key (stick bits 40..47) tapped for less than a frame still moves for one, at caps up to 60 as main.c input_read does for the buttons */
+    if(g_opt_fps>0 && g_opt_fps<=60) keys_tapped|=keymap(w)&~keys_held&(0xFFull<<40);
     keys_held|=keymap(w);if(test_tap_sample)keys_tapped|=keymap(w); return 0;
   case WM_SYSKEYUP: case WM_KEYUP: keys_held&=~keymap(w); if(w==VK_TAB){ extern volatile int g_ff_key_held; g_ff_key_held=0; } return 0;
   case WM_ACTIVATEAPP: { extern volatile int g_rumble_mute;   /* in the background the pad stays still (#93) */
       if(w) InterlockedAnd((volatile LONG*)&g_rumble_mute,~1); else InterlockedOr((volatile LONG*)&g_rumble_mute,1);
       g_app_active=w?1:0; }
     return DefWindowProcA(h,m,w,l);
-  case WM_KILLFOCUS: keys_held=0;keys_tapped=0; InterlockedExchange(&g_mbtn,0); InterlockedExchange(&g_mtap,0); InterlockedExchange(&g_aim_on,0); ClipCursor(NULL); ReleaseCapture(); return 0;
+  case WM_KILLFOCUS: backend_release_keys(); InterlockedExchange(&g_aim_on,0); ClipCursor(NULL); ReleaseCapture(); return 0;
   case WM_APP+8: { char t[300]; if(w) snprintf(t,sizeof t,"%s  |  RECORDING (F7 to stop)",g_title); else snprintf(t,sizeof t,"%s  |  Video saved in the recordings folder",g_title); SetWindowTextA(h,t); return 0; }
   case WM_APP+10: { char t[400]; char* s=(char*)l; if(s){ snprintf(t,sizeof t,"%s  |  %s",g_title,s); free(s); } else snprintf(t,sizeof t,"%s",g_title); SetWindowTextA(h,t); return 0; }   /* backend_status_win */
   case WM_APP+9: { char t[160]; if(w) snprintf(t,sizeof t,"%s  |  FAST FORWARD x%d (Tab or L3+R3)",g_title,(int)l); else snprintf(t,sizeof t,"%s",g_title); SetWindowTextA(h,t); return 0; }
@@ -720,7 +725,7 @@ void video_poll(void){
   { static int seen; if(sdl_on && !(seen&1) && (b&0xFFFF)){ seen|=1; LOG("input: first button press seen through SDL3\n"); } }
   /* controller_index names a pad SDL has: only that one plays. XInput's slots have their own order, so its first pad could
      be another player's, and was mixed in. A motor left on there is switched off once */
-  extern int g_opt_ctrl_index; int one= sdl_on && g_opt_ctrl_index>0 && sdl_npad>=g_opt_ctrl_index;
+  int one= sdl_on && pad_only(sdl_npad)>=0;
   if(one && g_xpad>=0){ if(xset){ XVIB v={0,0}; xset((DWORD)g_xpad,&v); } g_xpad=-1; }
   int xconn=0, xread= xget && !one && (!sdl_on || g_opt_ctrl_api!=1);
   if(xread){   /* auto: XInput pads also read directly, so they work even if SDL misses them */
@@ -777,10 +782,9 @@ void video_poll(void){
     static unsigned short plo=1, phi=1; static u64 last; u64 now=plat_ns();
     unsigned short ulo=(unsigned short)(lo*65535.0f), uhi=(unsigned short)(hi*65535.0f);
     if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now;
-      extern int g_opt_ctrl_index;
       extern int hd_rumble_covers(int,const char*);
-      if(sdl_ok){ int first= g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0, lastp= g_opt_ctrl_index>0? g_opt_ctrl_index : sdl_npad;
-        for(int i=first;i<lastp && i<sdl_npad;i++){ int t=sdl3_type(sdl_pad[i]);
+      if(sdl_ok){ int p1=pad_only(sdl_npad), first= p1>=0? p1 : 0, lastp= p1>=0? p1+1 : sdl_npad;
+        for(int i=first;i<lastp;i++){ int t=sdl3_type(sdl_pad[i]);
           if(hd_rumble_covers(t,NULL)) continue;   /* a Nintendo pad / DualSense: HD rumble (rumble_hd.c) plays it */
           sdl3_rumble(sdl_pad[i],ulo,uhi,ulo||uhi? 250 : 0); } }
       if(xset && g_xpad>=0){ XVIB v={ulo,uhi}; xset((DWORD)g_xpad,&v); } } }

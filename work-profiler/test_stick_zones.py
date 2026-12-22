@@ -19,7 +19,7 @@ def cut(path, start, end):
     i = s.index(start)
     return s[i:s.index(end, i)]
 
-dz = cut('runtime/backend_x11.c', 'static void stick_dz(', '\nstatic void pad_poll(')
+dz = cut('runtime/backend_x11.c', 'static void stick_dz(', '\n/* unplugged pads out')
 hid = cut('runtime/svc_hid.c', 'int g_opt_stick_sens=100', '/* [Input] dpad_movement')
 def controls_block(s):
     """svc_hid.c's controller-option code (the button names, the toggle and repeat handlers, hid_ini), whichever of
