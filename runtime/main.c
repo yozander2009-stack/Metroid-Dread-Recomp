@@ -800,7 +800,7 @@ static const IniOpt INI_GRAPHICS[]={
 static const IniOpt INI_PERF[]={
   {"audio_channels","stereo","stereo, mono (left and right both play the whole mix; applies live), or 5.1: the game's\n;   six-channel mix (front, centre, LFE, rear) to a 5.1 speaker set (Windows; a stereo device gets Windows' own downmix)"},
   {"audio_surround_downmix","0","1 = include all six audio channels in stereo output (experimental)"},
-  {"fps_limit","1","1 = 60 FPS (the speed of a Switch), 0 = unlimited, or a cap: 30 and 40 save battery (#39), 90..240 for fast screens.\n;   The game measures real elapsed time, so it keeps its speed at any cap; slow-motion moments run at 60. F4 changes it in game"},
+  {"fps_limit","1","1 = 60 FPS (the speed of a Switch), 0 = unlimited, or a cap: 30 and 40 save battery (#39), 90..240 for fast screens.\n;   The game measures real elapsed time, so it keeps its speed at any cap, and slow-motion moments follow the cap too (below 60 they run\n;   at 60). F4 changes it in game"},
   {"video_async_retire","0","1 = retire obsolete video pictures on a bounded worker (experimental; restart required)"},
   {"forced_vsync","0","1 = always wait for vsync (can lower FPS a lot on slow PCs)"},
   {"memory_gb","0","Memory the game sees: 0 = automatic (3.2 GB like the console, more for games that need it,\n;   e.g. Tears of the Kingdom), 4 = console (3.2 GB), 6 or 8 = extended (like yuzu's extended memory layout)"},
