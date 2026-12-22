@@ -589,6 +589,7 @@ static void ini_apply(const char* k, const char* v){
       extern int g_opt_aidebug; int b= k[5]=='b'? 1 : k[5]=='e'? 2 : k[12]=='d'? 4 : 8;   /* svc_fs.c aidebug_cfg: the game's debug display */
       if(atoi(v)) g_opt_aidebug|=b; else g_opt_aidebug&=~b; }
     else if(!strcmp(k,"hud")){ extern int g_opt_hud; g_opt_hud= *v? atoi(v)!=0 : 1; }
+    else if(!strcmp(k,"mirror")){ extern int g_opt_mirror; g_opt_mirror=atoi(v)!=0; }   /* mirror mode (svc_hid.c, gpu_gl.c, snxvk hdr.c), live */
     else if(!strcmp(k,"mouse_aim")) g_opt_mouse_aim=atoi(v)!=0;
     else if(!strcmp(k,"gyro_aim")){ extern int g_opt_gyro_aim; g_opt_gyro_aim= atoi(v)!=0; }   /* gyro.c */
     else if(!strcmp(k,"gyro_sensitivity")){ extern int g_opt_gyro_sens; g_opt_gyro_sens= *v? atoi(v) : 100; if(g_opt_gyro_sens<10) g_opt_gyro_sens=10; if(g_opt_gyro_sens>1000) g_opt_gyro_sens=1000; }
@@ -742,6 +743,7 @@ static const IniOpt INI_GRAPHICS[]={
   {"show_enemy_health","0","1 = the game's own (debug) health numbers above enemies; applies on the next start"},
   {"show_damage_dealt","0","1 = the game's own (debug) numbers for the damage Samus deals; applies on the next start"},
   {"show_damage_taken","0","1 = the game's own (debug) numbers for the damage Samus takes; applies on the next start"},
+  {"mirror","0","1 = mirror mode: the world drawn mirrored left-right, and left and right swapped on the sticks, D-pad,\n;   mouse and gyro aim while playing. The HUD, text, menus and the map stay as they are"},
   {"photo_mode","0","1 = photo_key / photo_button start photo mode: the game holds still, the camera moves freely, no HUD;\n;   A = screenshot (screenshots folder), Y = HUD, X = camera back, B = leave. The in-game menu's START button always works.\n;   D-pad up / down = field of view, D-pad left / right = screenshot size"},
   {"photo_scale","1","photo mode screenshots at 1, 2 or 4 times the render resolution (D-pad left / right in photo mode)"},
   {"show_fps","0","Top-left corner, counted from the frames that reach the screen: 0 = off, 1 = FPS counter,\n;   2 = simple box (FPS, frame time, 1% low), 3 = full box (also average / max / min of the last 5 s,\n;   frame-rate and frame-time graphs, how busy the game's main thread and the render thread are)"},

@@ -692,6 +692,14 @@ msgstr "受けるダメージ"
 msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
 msgstr "サムスが攻撃を受けるたびに、サムスの上にマゼンタの数値を表示します。ゲーム自身のデバッグ表示です。"
 
+#: ui.cpp:989
+msgid "Mirror mode"
+msgstr "ミラーモード"
+
+#: ui.cpp:990
+msgid "The world and the minimap are drawn mirrored left-right, and left and right are swapped on the sticks, the D-pad, mouse and gyro aim while you play. The HUD, text, menus and the map screen stay as they are, and so do their controls."
+msgstr "プレイ中はワールドとミニマップが左右反転して表示され、スティック、十字ボタン、マウスエイム、ジャイロエイムの左右も入れ替わります。HUD、テキスト、メニュー、マップ画面はそのままで、その操作も変わりません。"
+
 #: ui.cpp:1014
 msgid "Half"
 msgstr "半分"
@@ -1867,6 +1875,10 @@ msgstr "フォトモードとHUD"
 #: fe.cpp:846 ov.cpp:621
 msgid "HEALTH AND DAMAGE"
 msgstr "体力とダメージ"
+
+#: fe.cpp:847 ov.cpp:623
+msgid "MIRROR MODE"
+msgstr "ミラーモード"
 
 #: fe.cpp:846 ov.cpp:610
 msgid "SPEEDRUN"

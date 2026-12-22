@@ -692,6 +692,14 @@ msgstr "Dégâts subis"
 msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
 msgstr "Des chiffres magenta au-dessus de Samus pour chaque coup qu'elle reçoit. L'affichage de débogage du jeu lui-même."
 
+#: ui.cpp:989
+msgid "Mirror mode"
+msgstr "Mode miroir"
+
+#: ui.cpp:990
+msgid "The world and the minimap are drawn mirrored left-right, and left and right are swapped on the sticks, the D-pad, mouse and gyro aim while you play. The HUD, text, menus and the map screen stay as they are, and so do their controls."
+msgstr "Le monde et la mini-carte sont affichés en miroir gauche-droite, et la gauche et la droite sont inversées sur les sticks, la croix directionnelle et la visée à la souris et au gyroscope pendant le jeu. Le HUD, les textes, les menus et l'écran de la carte restent tels quels, de même que leurs commandes."
+
 #: ui.cpp:1014
 msgid "Half"
 msgstr "Moitié"
@@ -1867,6 +1875,10 @@ msgstr "MODE PHOTO ET ATH"
 #: fe.cpp:846 ov.cpp:621
 msgid "HEALTH AND DAMAGE"
 msgstr "VIE ET DÉGÂTS"
+
+#: fe.cpp:847 ov.cpp:623
+msgid "MIRROR MODE"
+msgstr "MODE MIROIR"
 
 #: fe.cpp:846 ov.cpp:610
 msgid "SPEEDRUN"

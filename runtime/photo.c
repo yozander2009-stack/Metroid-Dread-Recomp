@@ -91,6 +91,13 @@ int swr_hud_code(const u8* code, u32 avail){
     return (mask>>(i<31? i : 30))&1; }
   return 0; }
 
+/* which HUD program this is, -1 none (mirror mode; SWR_TRACE_SCENEDRAWS) */
+int swr_hud_index(const u8* code, u32 avail){
+  if(!g_hp_state) hud_load();
+  if(g_hp_state<0 || !code) return -1;
+  for(int i=0;i<g_nhp;i++) if(g_hp[i].len<=avail && !memcmp(code,g_hp[i].code,g_hp[i].len)) return i;
+  return -1; }
+
 /* 1 = a draw with a HUD program that copies the picture into the target instead (the game's last copy of the scene
    shares a program with the HUD panels): its texture has the target's size. r = the 3D engine's
    registers, tic = the header of one of the draw's fragment textures */

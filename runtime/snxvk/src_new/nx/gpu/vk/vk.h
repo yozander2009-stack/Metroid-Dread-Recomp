@@ -934,6 +934,7 @@ typedef struct VkSh {
     u64 qh, qh_a;
     struct VkSh* next;
     int hud; /* SWR: 0 not checked, 1 not a HUD program, 2 a HUD program (photo.c swr_hud_code) */
+    int hudi; /* SWR mirror mode: 0 not checked, else which HUD program + 2 (photo.c swr_hud_index; 1 = none) */
 } VkSh;
 /* the pipeline layout whose sets have no texture array bindings: compute's, and the one push constants go through
    (every layout has the same push constant range) */

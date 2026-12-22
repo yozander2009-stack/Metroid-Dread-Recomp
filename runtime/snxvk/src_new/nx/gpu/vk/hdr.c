@@ -400,9 +400,92 @@ static u64 g_cap_rt;   /* a composite draw was just made into this target: copy 
 static u64 g_pre_rt;   /* g_pre holds this target as composited this frame */
 static int g_cmp, g_scene_all; /* this frame's HDR pass: compare g_pre with g_fin / every pixel is the 3D picture */
 static u64 g_shown;    /* this frame's presented surface */
+/* SWR mirror mode ([Graphics] mirror=1, the runtime's svc_hid.c g_opt_mirror): the world drawn mirrored left-right, the
+   HUD and text as they are. The composite draw above (the finished 3D picture: bloom, tone mapping, the game's own
+   effects, after the scene point TAA/DLAA/AO use) is flipped in place in a frame with a lighting pass, at the next pass
+   event that is not another composite into the same target, or at the present: before the HUD layer, the HUD, menus and
+   text are drawn into it. Videos, the title, file select and Game Over (no lighting pass) are never flipped, nor the
+   game's menus (swr_game_menu: pause, map, options and dialogs have a lighting pass too). The same
+   bookkeeping as the HDR output's runs while either is on (vk_hdr_track).
+   The minimap: Dread draws it into its own target (1280x720 docked: the rooms, pp_minimap_nx, its icons, inside the
+   draws' scissor box) and copies that onto the picture with a HUD program. In a present whose world was flipped and
+   outside the game's menus (the map screen stays as it is), the scissor box of the pp_minimap_nx draw's target is
+   flipped in place at the next pass into another target (render.c reports the draw: vk_mir_note) */
+extern int g_opt_mirror;
+int vk_hdr_track(void);
+int vk_hdr_track(void) { return g_vk_sc_hdr || g_opt_mirror; }
+static u64 g_mir_rt;     /* the composite to flip */
+static u32 g_mir_at;     /* the present it was drawn for */
+static VkImage g_mir_tmp[2]; /* scratch copies: 0 the world, 1 the minimap */
+static VmaAllocation g_mir_mem[2];
+static u32 g_mir_w[2], g_mir_h[2];
+static VkFormat g_mir_fmt[2];
+static u64 g_mir_flips, g_mm_flips;
+static u32 g_mir_done;               /* the present whose world was flipped */
+static u64 g_mm_rt;                  /* the minimap's target, to flip at the next pass into another one */
+static u32 g_mm_at;
+static i32 g_mm_box[4];              /* guest texels x0 y0 x1 y1 */
+static int g_mm_note;
+static u32 g_mm_sx, g_mm_sy;
+void vk_mir_note(int minimap, u32 sc_on, u32 sx, u32 sy);
+void vk_mir_note(int minimap, u32 sc_on, u32 sx, u32 sy) { g_mm_note = minimap && sc_on; g_mm_sx = sx; g_mm_sy = sy; }
+/* the box x0..x1, y0..y1 (host texels) of s mirrored left-right in place, through scratch copy k */
+static void mir_flip_box(Surf* s, int k, i32 x0, i32 y0, i32 x1, i32 y1) {
+    if (!s || !s->img || !s->sw || !s->sh) return;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > (i32)s->sw) x1 = (i32)s->sw;
+    if (y1 > (i32)s->sh) y1 = (i32)s->sh;
+    if (x1 <= x0 || y1 <= y0) return;
+    if (!g_mir_tmp[k] || g_mir_w[k] != s->sw || g_mir_h[k] != s->sh || g_mir_fmt[k] != s->f.vk) {
+        if (g_mir_tmp[k]) vk_defer_image(g_mir_tmp[k], g_mir_mem[k], VK_NULL_HANDLE, VK_NULL_HANDLE);
+        g_mir_tmp[k] = VK_NULL_HANDLE;
+        VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = s->f.vk,
+                                .extent = {s->sw, s->sh, 1}, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT,
+                                .tiling = VK_IMAGE_TILING_OPTIMAL,
+                                .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
+        if (!vk_image_create(&ii, &g_mir_tmp[k], &g_mir_mem[k])) {
+            static int said;
+            if (!said++) LOG("vulkan: mirror: no image for the flip (%ux%u)\n", s->sw, s->sh);
+            g_mir_tmp[k] = VK_NULL_HANDLE;
+            return;
+        }
+        g_mir_w[k] = s->sw; g_mir_h[k] = s->sh; g_mir_fmt[k] = s->f.vk;
+    }
+    VkImage tmp = g_mir_tmp[k];
+    vk_render_end();
+    VkCommandBuffer cb = vk_cmd();
+    vk_surf_use(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    vk_barrier(cb, tmp, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+               VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkImageCopy cp = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffset = {x0, y0, 0},
+                      .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffset = {x0, y0, 0},
+                      .extent = {(u32)(x1 - x0), (u32)(y1 - y0), 1}};
+    rec_CmdCopyImage(cb, s->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, tmp, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &cp);
+    vk_barrier(cb, tmp, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    vk_surf_use(cb, s, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    VkImageBlit bl = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                      .srcOffsets = {{x0, y0, 0}, {x1, y1, 1}},
+                      .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                      .dstOffsets = {{x1, y0, 0}, {x0, y1, 1}}}; /* x mirrored, texel for texel */
+    rec_CmdBlitImage(cb, tmp, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, s->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl,
+                     VK_FILTER_NEAREST);
+    vk_surf_wrote(s);
+}
+static void mir_flip(Surf* s) {
+    if (!s) return;
+    mir_flip_box(s, 0, 0, 0, (i32)s->sw, (i32)s->sh);
+    g_mir_done = g_vk_present;
+    if (!g_mir_flips++)
+        LOG("vulkan: mirror: the 3D picture is flipped (target %llx %ux%u)\n", (unsigned long long)s->gva, s->sw, s->sh);
+}
 void vk_hdr_note_tex(Surf* t);
 void vk_hdr_note_tex(Surf* t) {
-    if (!g_vk_sc_hdr || !t || g_npend == 16) return;
+    if (!vk_hdr_track() || !t || g_npend == 16) return;
     Surf* r = vk_rt_find(t->gva);
     if (r) g_pend[g_npend++] = r->gva;
 }
@@ -433,6 +516,29 @@ static void cmp_copy(VkCommandBuffer cb, Surf* s, VkImage dst) {
 }
 void vk_hdr_pass(Surf* rt0); /* render.c, at each draw's (or clear's) pass: the reads noted since belong to rt0 */
 void vk_hdr_pass(Surf* rt0) {
+    if (g_mm_rt && (!rt0 || rt0->gva != g_mm_rt)) { /* SWR mirror mode: the minimap is finished */
+        Surf* m = vk_rt_find(g_mm_rt);
+        if (m && g_mm_at == g_vk_present && g_opt_mirror && m->w && m->h) {
+            float sx = (float)m->sw / m->w, sy = (float)m->sh / m->h;
+            mir_flip_box(m, 1, (i32)(g_mm_box[0] * sx), (i32)(g_mm_box[1] * sy), (i32)(g_mm_box[2] * sx + 0.5f),
+                         (i32)(g_mm_box[3] * sy + 0.5f));
+            if (!g_mm_flips++)
+                LOG("vulkan: mirror: the minimap is flipped too (guest box %d,%d-%d,%d)\n", g_mm_box[0], g_mm_box[1], g_mm_box[2], g_mm_box[3]);
+        }
+        g_mm_rt = 0;
+    }
+    if (g_mir_rt) { /* SWR mirror mode: the composite, unless this draw is another composite into it */
+        int again = 0;
+        if (rt0 && rt0->gva == g_mir_rt && g_mir_at == g_vk_present)
+            for (int i = 0; i < g_npend; i++) {
+                Surf* s = vk_rt_find(g_pend[i]);
+                if (s && s != rt0 && (s->fkey & 0xFFFF) == 0xE0) again = 1;
+            }
+        if (!again) {
+            if (g_mir_at == g_vk_present && g_opt_mirror) mir_flip(vk_rt_find(g_mir_rt));
+            g_mir_rt = 0;
+        }
+    }
     if (g_cap_rt) { /* the composite is drawn: keep a copy before anything else draws */
         Surf* p = vk_rt_find(g_cap_rt);
         g_cap_rt = 0;
@@ -458,7 +564,7 @@ void vk_hdr_pass(Surf* rt0) {
 }
 void vk_hdr_draw(void); /* render.c: the draw whose pass vk_hdr_pass saw is made */
 void vk_hdr_draw(void) {
-    if (!g_vk_sc_hdr || !g_draw_rt) return;
+    if (!vk_hdr_track() || !g_draw_rt) return;
     int i = 0;
     while (i < g_ndc && g_dc[i].gva != g_draw_rt) i++;
     if (i == g_ndc && g_ndc < 16) {
@@ -477,6 +583,20 @@ void vk_hdr_draw(void) {
     }
     /* the 3D picture composited into an 8-bit target (the presented one, in Dread): copied before the next draw */
     if ((g_draw_flags & 1) && rgba8(g_draw_fkey)) { g_cap_rt = g_draw_rt; g_pre_rt = 0; }
+    if ((g_draw_flags & 1) && rgba8(g_draw_fkey) && g_lit && g_opt_mirror) { /* SWR mirror mode: flipped at the next pass event */
+        int swr_game_menu(void);
+        Surf* m = swr_game_menu() ? NULL : vk_rt_find(g_draw_rt); /* the pause, map and options screens are lit too */
+        if (m && m->w >= 640 && m->h >= 360 && m->layers == 1) { g_mir_rt = g_draw_rt; g_mir_at = g_vk_present; }
+    }
+    if (g_mm_note && g_opt_mirror && g_mir_flips && g_mir_done == g_vk_present && !g_mm_rt) { /* the minimap's pp_minimap_nx draw */
+        int swr_game_menu(void);
+        if (!swr_game_menu()) {
+            g_mm_rt = g_draw_rt; g_mm_at = g_vk_present;
+            g_mm_box[0] = (i32)(g_mm_sx & 0xFFFF); g_mm_box[2] = (i32)(g_mm_sx >> 16);
+            g_mm_box[1] = (i32)(g_mm_sy & 0xFFFF); g_mm_box[3] = (i32)(g_mm_sy >> 16);
+        }
+    }
+    g_mm_note = 0;
     g_draw_flags = 0;
 }
 int vk_fmap_on(void);
@@ -553,6 +673,10 @@ static int cmp_images(u32 w, u32 h) {
 /* renderer.c show, before the frame's command buffer is taken: what this frame's HDR pass does */
 void vk_hdr_pick(Surf* src);
 void vk_hdr_pick(Surf* src) {
+    if (g_mir_rt) { /* SWR mirror mode: the composite was the frame's last draw */
+        if (src && src->gva == g_mir_rt && g_mir_at == g_vk_present && g_opt_mirror) mir_flip(src);
+        g_mir_rt = 0;
+    }
     dump_write();
     g_npend = 0;
     g_cmp = g_scene_all = 0;

@@ -690,6 +690,14 @@ msgstr ""
 msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
 msgstr ""
 
+#: ui.cpp:989
+msgid "Mirror mode"
+msgstr ""
+
+#: ui.cpp:990
+msgid "The world and the minimap are drawn mirrored left-right, and left and right are swapped on the sticks, the D-pad, mouse and gyro aim while you play. The HUD, text, menus and the map screen stay as they are, and so do their controls."
+msgstr ""
+
 #: ui.cpp:1014
 msgid "Half"
 msgstr ""
@@ -1864,6 +1872,10 @@ msgstr ""
 
 #: fe.cpp:846 ov.cpp:621
 msgid "HEALTH AND DAMAGE"
+msgstr ""
+
+#: fe.cpp:847 ov.cpp:623
+msgid "MIRROR MODE"
 msgstr ""
 
 #: fe.cpp:846 ov.cpp:610

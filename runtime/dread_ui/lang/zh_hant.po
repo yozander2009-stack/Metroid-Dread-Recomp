@@ -692,6 +692,14 @@ msgstr "受到的傷害"
 msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
 msgstr "薩姆斯每次受到攻擊時，在她上方顯示洋紅色數字。這是遊戲內建的除錯顯示。"
 
+#: ui.cpp:989
+msgid "Mirror mode"
+msgstr "鏡像模式"
+
+#: ui.cpp:990
+msgid "The world and the minimap are drawn mirrored left-right, and left and right are swapped on the sticks, the D-pad, mouse and gyro aim while you play. The HUD, text, menus and the map screen stay as they are, and so do their controls."
+msgstr "遊玩時世界和小地圖左右鏡像顯示，搖桿、十字鍵、滑鼠瞄準和體感瞄準的左右也會互換。HUD、文字、選單和地圖畫面維持不變，其操作也不變。"
+
 #: ui.cpp:1014
 msgid "Half"
 msgstr "一半"
@@ -1867,6 +1875,10 @@ msgstr "拍照模式與 HUD"
 #: fe.cpp:846 ov.cpp:621
 msgid "HEALTH AND DAMAGE"
 msgstr "生命值與傷害"
+
+#: fe.cpp:847 ov.cpp:623
+msgid "MIRROR MODE"
+msgstr "鏡像模式"
 
 #: fe.cpp:846 ov.cpp:610
 msgid "SPEEDRUN"

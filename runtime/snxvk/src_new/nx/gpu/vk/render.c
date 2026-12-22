@@ -130,8 +130,8 @@ static int render_begin(Surf** rt, Surf* zt, u32 n, int zt_ro, int srgb_write, u
     vk_dlss_pass(rt, n); /* SwitchRecomp: DLSS runs on the scene target before the pass after it */
     {   /* SwitchRecomp HDR output (hdr.c): the draw's sampled render targets belong to this pass */
         void vk_hdr_pass(Surf* rt0);
-        extern int g_vk_sc_hdr;
-        if (g_vk_sc_hdr && n) vk_hdr_pass(rt[0]);
+        int vk_hdr_track(void); /* HDR output or mirror mode */
+        if (n && vk_hdr_track()) vk_hdr_pass(rt[0]);
     }
     srgb_write = !!srgb_write;
     if (!n && !zt) return 0;
@@ -2660,6 +2660,18 @@ retry:
             if (stop_state == 2 && active) return;
         }
     }
+    { /* SWR mirror mode (hdr.c): which draw makes the minimap (HUD program 4, pp_minimap_nx), and its scissor box */
+        extern int g_opt_mirror;
+        if (g_opt_mirror) {
+            int swr_hud_index(const u8* code, u32 avail);
+            void vk_mir_note(int minimap, u32 sc_on, u32 sx, u32 sy);
+            if (sh.fs0 && !sh.fs0->hudi) {
+                u8* c = malloc(0x10000);
+                if (c) { gmem_read_code(code + r[0x851], c, 0x10000); sh.fs0->hudi = swr_hud_index(c, 0x10000) + 2; free(c); }
+            }
+            vk_mir_note(sh.fs0 && sh.fs0->hudi == 6, r[0x380] & 1, r[0x381], r[0x382]);
+        }
+    }
     { /* SWR: photo mode / [Graphics] hud=0 (photo.c): HUD draws are skipped */
         extern volatile int g_hud_hide; int swr_hud_code(const u8* code, u32 avail);
         if (g_hud_hide && sh.fs0) {
@@ -3170,8 +3182,8 @@ retry:
     }
     {   /* SwitchRecomp HDR output (hdr.c): what draws into which target, to tell the 3D picture from text and menus */
         void vk_hdr_draw(void);
-        extern int g_vk_sc_hdr;
-        if (g_vk_sc_hdr && n) vk_hdr_draw();
+        int vk_hdr_track(void);
+        if (n && vk_hdr_track()) vk_hdr_draw();
     }
     VkCommandBuffer cb = vk_cmd();
     /* only what differs from the previous draw's in this command buffer (g_dyn) */

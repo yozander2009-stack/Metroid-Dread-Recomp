@@ -627,6 +627,7 @@ void tab_content(int t) {
             opt_row("photo_mode"); opt_row("photo_scale"); opt_row("hud");
             section("HEALTH AND DAMAGE");   // the game's own debug display (svc_fs.c aidebug_cfg)
             opt_row("show_boss_health"); opt_row("show_enemy_health"); opt_row("show_damage_dealt"); opt_row("show_damage_taken");
+            section("MIRROR MODE"); opt_row("mirror");
             { static int seen = -100, nseeds; if (g_frames - seen > 30) { amiibo_rescan(); nseeds = rando_scan(); } seen = g_frames;   // re-read the folders each time the menu opens
                 if (nseeds > 0) {   // Randovania: the seed is applied when the game starts, so a change here takes a restart
                     section("RANDOVANIA");

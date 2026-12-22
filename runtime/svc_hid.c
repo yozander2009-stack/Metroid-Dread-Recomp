@@ -69,6 +69,17 @@ static void dpad_move(u64* btn, i32* lx, i32* ly, i32 rx, i32 ry){
   b&=~D;
   if(rx<-16000) b|=1ull<<12; if(ry>16000) b|=1ull<<13; if(rx>16000) b|=1ull<<14; if(ry<-16000) b|=1ull<<15;
   *btn=b; }
+/* [Graphics] mirror (mirror mode, gpu_gl.c / snxvk hdr.c flip the 3D picture): while playing, left and right are
+   swapped for the game too: both sticks, the D-pad, and with them mouse and gyro aim (the backends turn those into the
+   left stick) and the free camera. In the game's menus (title, file select, pause, map, dialogs: main.c
+   swr_game_menu), which are not mirrored, the controls stay as they are */
+int g_opt_mirror=0;
+int swr_mirror_input(void){ extern int swr_game_menu(void); return g_opt_mirror && !swr_game_menu(); }
+static i32 neg_axis(i32 v){ return v<=-32767? 32767 : -v; }
+static void mirror_input(u64* btn, i32* lx, i32* rx){
+  u64 b=*btn, l=(b>>12)&1, r=(b>>14)&1;   /* D-pad Left 12, Right 14 */
+  b&=~((1ull<<12)|(1ull<<14)|0xFF0000ull); b|=(l<<14)|(r<<12);   /* the stick-direction bits are set again from the sticks */
+  *btn=b; *lx=neg_axis(*lx); *rx=neg_axis(*rx); }
 /* [Input] game buttons by name for the controls below: a b x y l r zl zr lstick rstick, comma-separated (the names
    mouse_buttons uses). They work on the game's buttons after controller_map, so a controller, the keyboard and the
    mouse all count. Unknown names are ignored */
@@ -136,6 +147,7 @@ void hid_update(void){
   g_samp++;
   u8 st[0x28]; memset(st,0,sizeof st);
   u64 btn=g_pad.buttons;
+  if(swr_mirror_input()) mirror_input(&btn,&lx,&rx);   /* mirror mode: before dpad_movement, so it moves the mirrored way */
   if(g_opt_dpad_move) dpad_move(&btn,&lx,&ly,rx,ry);
   btn=hold_toggle(btn);
   btn=auto_repeat(btn);

@@ -840,7 +840,7 @@ static GLuint sampler_get(const u32* tsc){
 extern int g_glsl_version;
 struct WJob;
 typedef struct Sh { u64 hash; u32 key2; int stage; GLuint gl; ShaderInfo si; struct Sh* next; int failed; char* src;
-  GLuint sp; GLint uloc; int sps; struct WJob* sj; u32 clen; u64 qh; float lu[4]; int lu_ok; u64 skey; int xfb; int hud; } Sh;   /* sp: this shader's own separable program */
+  GLuint sp; GLint uloc; int sps; struct WJob* sj; u32 clen; u64 qh; float lu[4]; int lu_ok; u64 skey; int xfb; int hud, hudi; } Sh;   /* sp: this shader's own separable program */
 static Sh* shh[1024];
 /* per-address cache. shader_hash walks the whole program (~50us per stage per draw on big shaders),
    within a submit a quick hash of the same range is enough */
@@ -1953,6 +1953,61 @@ static void hdg_draw(void){
     if((g_hd.flags&4) && rt0->f.ifmt==GL_R11F_G11F_B10F) g_hd.lit=1;   /* lighting: the G-buffer read into a float target */
     if((g_hd.flags&1) && hd_rgba8(rt0->f.ifmt) && rt0->target==GL_TEXTURE_2D){ g_hd.cap=rt0->gva; g_hd.cap_pending=1; g_hd.pre_ok=0; } }
   g_hd.flags=0; }
+/* ---- Mirror mode ([Graphics] mirror=1, svc_hid.c g_opt_mirror): the world drawn mirrored left-right, the HUD and text as
+   they are. Dread composites its finished 3D picture (bloom, tone mapping, the game's own effects: everything after the
+   scene point TAA/DLAA use) into the presented 8-bit target in one draw, then draws its HUD layer, the HUD and menus over
+   it (the HDR output's "which pixels", above). In a frame with a lighting pass, that target is flipped in place right
+   after the composite: at the next draw that is not another composite into it, or at the present. So TAA, DLAA, AO and
+   their motion vectors see the game's own picture, and FXAA / sharpening (the final pass) the shown one. Videos, the
+   title, file select and Game Over (no lighting pass) are never flipped, nor the game's menus (swr_game_menu: pause,
+   map, options and dialogs have a lighting pass too, and their text would come out mirrored).
+   The minimap: Dread draws it into its own target (1280x720 docked; the rooms, then pp_minimap_nx, then its icons, inside
+   the draws' scissor box) and copies that onto the picture with a HUD program. In a frame whose world was flipped and
+   outside the game's menus (the map screen stays as it is), the scissor box of the pp_minimap_nx draw's target is
+   flipped in place at the next draw into another target, so the minimap matches the world */
+extern int g_opt_mirror;
+static struct { int flags, lit, done; Tex* pend; GLuint tmp[2]; u32 tw[2], th[2]; GLenum tf[2]; u64 flips, mflips;
+  Tex* mm; int mx0, my0, mx1, my1; } g_mir;
+static void mir_read(Tex* t){ if(g_opt_mirror) g_mir.flags|=2|(t->f.ifmt==GL_R11F_G11F_B10F? 1 : 0)|(hd_rgba8(t->f.ifmt)? 4 : 0); }
+/* the box x0..x1, y0..y1 (host texels) of t mirrored left-right in place; k: which scratch copy (0 world, 1 minimap) */
+static void mir_flip_box(Tex* t, int k, int x0, int y0, int x1, int y1){
+  u32 w=(u32)RW(t), h=(u32)RH(t);
+  if(x0<0) x0=0; if(y0<0) y0=0; if(x1>(int)w) x1=(int)w; if(y1>(int)h) y1=(int)h;
+  if(x1<=x0 || y1<=y0) return;
+  mb_reset();   /* our binds go to the scratch unit: the draw's textures stay bound */
+  if(!g_mir.tmp[k] || g_mir.tw[k]!=w || g_mir.th[k]!=h || g_mir.tf[k]!=t->f.ifmt){
+    if(g_mir.tmp[k]) glDeleteTextures(1,&g_mir.tmp[k]);
+    glGenTextures(1,&g_mir.tmp[k]); glBindTexture(GL_TEXTURE_2D,g_mir.tmp[k]); glTexStorage2D(GL_TEXTURE_2D,1,t->f.ifmt,(GLsizei)w,(GLsizei)h);
+    g_mir.tw[k]=w; g_mir.th[k]=h; g_mir.tf[k]=t->f.ifmt; }
+  glCopyImageSubData(t->id,GL_TEXTURE_2D,0,x0,y0,0,g_mir.tmp[k],GL_TEXTURE_2D,0,x0,y0,0,(GLsizei)(x1-x0),(GLsizei)(y1-y0),1);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER,g_rfbo); glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,g_mir.tmp[k],0); glReadBuffer(GL_COLOR_ATTACHMENT0);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER,g_dfbo); glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,t->id,0); { GLenum b=GL_COLOR_ATTACHMENT0; glDrawBuffers(1,&b); }
+  glDisable(GL_SCISSOR_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glColorMaski(0,1,1,1,1);
+  glBlitFramebuffer(x0,y0,x1,y1,x1,y0,x0,y1,GL_COLOR_BUFFER_BIT,GL_NEAREST);   /* x mirrored, texel for texel */
+  glBindFramebuffer(GL_FRAMEBUFFER,g_fbo);
+  t->wgen++; state_dirty(); }
+static void mir_flip(Tex* t){
+  mir_flip_box(t,0,0,0,(int)RW(t),(int)RH(t)); g_mir.done=1;
+  if(++g_mir.flips==1) LOG("mirror: the 3D picture is flipped (OpenGL, target %llx %ux%u)\n",(unsigned long long)t->gva,(u32)RW(t),(u32)RH(t)); }
+/* r3d_draw_gl, after the draw's textures are bound: 1 = it flipped (the draw's state is set again) */
+static int mir_draw(int minimap, const u32* r){
+  if(!g_opt_mirror){ g_mir.pend=NULL; g_mir.mm=NULL; g_mir.flags=0; return 0; }
+  Tex* rt0= g_nrt? g_rt[0] : NULL; int did=0;
+  if(g_mir.mm && rt0!=g_mir.mm){   /* the minimap is finished: flip its box */
+    mir_flip_box(g_mir.mm,1,g_mir.mx0,g_mir.my0,g_mir.mx1,g_mir.my1); g_mir.mm=NULL; did=1;
+    if(++g_mir.mflips==1) LOG("mirror: the minimap is flipped too (OpenGL, box %d,%d-%d,%d)\n",g_mir.mx0,g_mir.my0,g_mir.mx1,g_mir.my1); }
+  if(minimap && rt0 && g_mir.done && (r[0x380]&1) && rt0->w && rt0->h){ extern int swr_game_menu(void);
+    if(!swr_game_menu()){ float sx=(float)RW(rt0)/rt0->w, sy=(float)RH(rt0)/rt0->h; u32 xs=r[0x381], ys=r[0x382];
+      g_mir.mm=rt0; g_mir.mx0=(int)((xs&0xFFFF)*sx); g_mir.mx1=(int)((xs>>16)*sx+0.5f); g_mir.my0=(int)((ys&0xFFFF)*sy); g_mir.my1=(int)((ys>>16)*sy+0.5f); } }
+  int comp= rt0 && (g_mir.flags&1) && hd_rgba8(rt0->f.ifmt) && rt0->target==GL_TEXTURE_2D && rt0->w>=640 && rt0->h>=360;
+  if(g_mir.pend && !(comp && rt0==g_mir.pend)){ mir_flip(g_mir.pend); g_mir.pend=NULL; did=1; }
+  if(rt0 && (g_mir.flags&4) && rt0->f.ifmt==GL_R11F_G11F_B10F) g_mir.lit=1;   /* lighting: the G-buffer read into a float target */
+  if(comp && g_mir.lit){ extern int swr_game_menu(void); if(!swr_game_menu()) g_mir.pend=rt0; }   /* the pause, map and options screens are lit too */
+  g_mir.flags=0; return did; }
+/* blit_to_screen: the composite was the frame's last draw */
+static void mir_present(GLuint tex){
+  if(g_mir.pend && g_mir.pend->id==tex) mir_flip(g_mir.pend);
+  g_mir.pend=NULL; g_mir.mm=NULL; g_mir.lit=0; g_mir.done=0; g_mir.flags=0; }
 static void dlg_read(Tex* t){
   if(!dlg_on() || !t->is_rt) return;
   g_dlg_rc++;
@@ -2826,7 +2881,7 @@ static void bind_textures(GpuChannel* ch, int stage, Sh* s){
     /* the shader's sampler type wins */
     GLenum want= st->type==2? GL_TEXTURE_3D : st->type==3? (st->array? GL_TEXTURE_CUBE_MAP_ARRAY : GL_TEXTURE_CUBE_MAP) : st->array? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
     tids[i]=0;
-    if(t && t->target==want && !(want==GL_TEXTURE_3D && t->zero3d && !t->is_rt)){ if(t->is_rt){ dlg_read(t); hdg_read(t); } GLuint use=t->id;
+    if(t && t->target==want && !(want==GL_TEXTURE_3D && t->zero3d && !t->is_rt)){ if(t->is_rt){ dlg_read(t); hdg_read(t); mir_read(t); } GLuint use=t->id;
       if(want==GL_TEXTURE_2D && downsample_read(t,st)){ GLuint pf=rt_prefiltered(t); if(pf) use=pf; }
       else if(want==GL_TEXTURE_2D && bloom_off_read(t,st)){ GLuint z=null_tex(GL_TEXTURE_2D); if(z) use=z; }
       else if(want==GL_TEXTURE_2D){ u32 uw, uh; if(upsample_read(t,st,&uw,&uh)){ GLuint u=rt_upsampled(t,uw,uh); if(u) use=u; } }
@@ -3201,6 +3256,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
     fs=&nullfs; }
   if(!vs || !fs){ st_noshader++; trace_note("DRAW SKIPPED: no shader\n"); return; }
   if(vs->failed || fs->failed){ st_shfail++; trace_note("DRAW SKIPPED: failed shader vs=%016llx(%d) fs=%016llx(%d)\n",(unsigned long long)vs->hash,vs->failed,(unsigned long long)fs->hash,fs->failed); return; }
+  if((sd_trace() || g_opt_mirror) && !fs->hudi && (r[0x850]&1)){ extern int swr_hud_index(const u8*,u32); u8* c=malloc(0x10000); if(c){ gmem_read(code+r[0x801+5*0x10],c,0x10000); fs->hudi=swr_hud_index(c,0x10000)+2; free(c); } }   /* which HUD program (photo.c): the trace, and mirror mode finds the minimap (program 4, pp_minimap_nx) */
   { extern volatile int g_hud_hide; extern int swr_hud_code(const u8*,u32);   /* photo mode / [Graphics] hud=0 (photo.c): no HUD draws */
     if(g_hud_hide && (r[0x850]&1)){ if(!fs->hud){ u8* c=malloc(0x10000); if(c){ gmem_read(code+r[0x801+5*0x10],c,0x10000); fs->hud= swr_hud_code(c,0x10000)? 2 : 1; free(c); } }
       if(fs->hud==2){ extern int swr_hud_copy(const u32*,const u32*); int cp=0; u64 tb=((u64)r[0x55D]<<32)|r[0x55E];
@@ -3272,6 +3328,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
   TM(TM_CB,(ur_begin_draw(), upload_cbufs(0,vs), upload_cbufs(4,fs)));
   TM(TM_GB,(bind_gbufs(0,vs), bind_gbufs(4,fs)));
   TM(TM_TEX,(bind_textures(ch,0,vs), bind_textures(ch,4,fs)));
+  if(mir_draw(fs->hudi==6,r)) g_pf_blit=1;   /* mirror mode flipped the composited picture: this draw's state again */
   if(g_pf_blit){ g_pf_blit=0; state_dirty(); apply_state(ch); }
   if(g_up_drawn){ g_up_drawn=0;   /* the bloom upsample drew: this draw's framebuffer, program, state and textures again */
     bind_framebuffer(ch);
@@ -3284,9 +3341,10 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
      && g_rt[2]->w==g_rt[0]->w && g_rt[2]->h==g_rt[0]->h && g_rt[4]->w==g_rt[0]->w && g_rt[0]->w>=640) g_ao_nrm=g_rt[2]->gva;   /* a G-buffer draw */
   { extern int g_frames;
     if(sd_trace() && ((g_nrt && g_rt[0]) || g_zt)){ if(!g_nrt || !g_rt[0]){ LOG("scenedraw: f%d depth-only %llx %ux%u\n",g_frames,(unsigned long long)g_zt->gva,g_zt->w,g_zt->h); } else { int bl= r[0x4B9]? (int)(r[0x4D8]&1) : (int)(r[0x4D8]&1);
-      LOG("scenedraw: f%d rt0 %llx %ux%u fmt %x n%d zt %llx ztest %u zfunc %x zwrite %u blend %d chosen %llx need %d done %d vs %016llx fs %016llx\n",g_frames,
+      LOG("scenedraw: f%d rt0 %llx %ux%u fmt %x n%d zt %llx ztest %u zfunc %x zwrite %u blend %d chosen %llx need %d done %d vs %016llx fs %016llx hud %d vp %.1f %.1f %.1f %.1f sc %u %x %x\n",g_frames,
         (unsigned long long)g_rt[0]->gva,g_rt[0]->w,g_rt[0]->h,g_rt[0]->f.ifmt,g_nrt,(unsigned long long)(g_zt? g_zt->gva : 0),r[0x4B3],r[0x4C3],r[0x4BA],bl,
-        (unsigned long long)g_dlg.chosen,g_dlg.need!=0,g_dlg.done,(unsigned long long)vs->hash,(unsigned long long)fs->hash);
+        (unsigned long long)g_dlg.chosen,g_dlg.need!=0,g_dlg.done,(unsigned long long)vs->hash,(unsigned long long)fs->hash,fs->hudi-2,
+        ((float*)&r[0x280])[0],((float*)&r[0x280])[1],((float*)&r[0x280])[3],((float*)&r[0x280])[4],r[0x380]&1,r[0x381],r[0x382]);
       for(int i=1;i<g_nrt && i<8;i++) if(g_rt[i]) LOG("scenedraw:   rt%d %llx %ux%u fmt %x\n",i,(unsigned long long)g_rt[i]->gva,g_rt[i]->w,g_rt[i]->h,g_rt[i]->f.ifmt); } } }
   if(g_zt && g_dlg.chosen_z && g_zt->gva==g_dlg.chosen_z && dlg_ao()) ao_proj_note(r);
   if(g_dlg.amb){ Tex* a=g_dlg.amb; g_dlg.amb=NULL;   /* AO on the ambient light, before the lighting pass reads it */
@@ -4041,6 +4099,7 @@ static void lighting_auto_capture(GLuint tex,int tw,int th){
   memcpy(previous,pixels,sizeof pixels);last=mean;have=1;
 }
 static void blit_to_screen(GLuint tex, int flip, int tw, int th){ state_dirty();
+  mir_present(tex);   /* mirror mode: the composite was the last draw */
   lighting_auto_capture(tex,tw,th);
   /* game-requested crop (e.g. 1280x720 inside a 1920x1080 buffer) */
   float u0=0, v0=0, u1=1, v1=1; { i32 l=g_vi_crop[0], t=g_vi_crop[1], r=g_vi_crop[2], b=g_vi_crop[3];

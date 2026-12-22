@@ -363,12 +363,14 @@ static void freecam_tick(void){
   if(!(*g_swr_cheats&CB_FREECAM)){ off[0]=off[1]=off[2]=0; if(turn) turn[0]=turn[1]=turn[2]=0; return; }
   if(g_photo_on && turn){   /* photo mode: left stick moves, right stick turns, ZR / ZL fly forward / back */
     float lx=g_photo_cam[0], ly=g_photo_cam[1], rx=g_photo_cam[2], ry=g_photo_cam[3];
+    { extern int swr_mirror_input(void); if(swr_mirror_input()){ lx=-lx; rx=-rx; } }   /* mirror mode: left and right as shown */
     if(lx*lx+ly*ly<0.04f) lx=ly=0; if(rx*rx+ry*ry<0.04f) rx=ry=0;
     float a=turn[0]+rx*1.6f*dt; if(a>3.14159265f) a-=6.2831853f; if(a<-3.14159265f) a+=6.2831853f; turn[0]=a;
     float t=turn[1]-ry*1.2f*dt; if(t>1.5f) t=1.5f; if(t<-1.5f) t=-1.5f; turn[1]=t;
     float sp=300.f*dt, c=cosf(a), sn=sinf(a); off[0]+=lx*sp*c; off[2]+=lx*sp*sn; off[1]+=ly*sp;
     float d=turn[2]+g_photo_cam[4]*0.6f*dt; if(d>50.f) d=50.f; if(d<-50.f) d=-50.f; turn[2]=d; return; }
   float rx=g_pad.rx/32767.f, ry=g_pad.ry/32767.f; if(rx*rx+ry*ry<0.04f) rx=ry=0;   /* small dead zone */
+  { extern int swr_mirror_input(void); if(swr_mirror_input()) rx=-rx; }   /* mirror mode: left and right as shown */
   float sp=300.f*dt; int l3=(g_pad.buttons&0x10)!=0;
   if(!turn){ if(l3) off[2]-=ry*sp; else { off[0]+=rx*sp; off[1]+=ry*sp; } return; }
   if(l3){ float a=turn[0]+rx*1.6f*dt; if(a>3.14159265f) a-=6.2831853f; if(a<-3.14159265f) a+=6.2831853f; turn[0]=a;   /* ~90 deg/s */

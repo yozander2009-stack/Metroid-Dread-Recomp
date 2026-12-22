@@ -844,6 +844,7 @@ static void page_gameplay() {
     section("FRAME RATE"); draw_opt("fps_limit"); draw_opt("forced_vsync"); draw_opt("show_fps");
     section("PHOTO MODE AND HUD"); draw_opt("photo_mode"); draw_opt("photo_scale"); draw_opt("hud");
     section("HEALTH AND DAMAGE"); draw_opt("show_boss_health"); draw_opt("show_enemy_health"); draw_opt("show_damage_dealt"); draw_opt("show_damage_taken");
+    section("MIRROR MODE"); draw_opt("mirror");
     section("SPEEDRUN"); draw_opt("speedrun_timer"); draw_opt("livesplit"); draw_opt("input_display");
     if ((get("speedrun_timer") != "0" && !get("speedrun_timer").empty()) || getb("livesplit")) { draw_opt("speedrun_start"); draw_opt("speedrun_splits"); }
     section("DISCORD"); draw_opt("discord_presence");
