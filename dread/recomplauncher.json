@@ -100,7 +100,7 @@
     {
       "id": "fps_limit",
       "label": "Frame rate",
-      "help": "The game keeps its speed at any rate; long slow-motion moments run at 60.",
+      "help": "The game keeps its speed at any rate, slow-motion moments too.",
       "choices": [
         {
           "label": "60 FPS (console)",

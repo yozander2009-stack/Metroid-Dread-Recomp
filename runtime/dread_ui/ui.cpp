@@ -647,8 +647,12 @@ static void arrows_value(ImDrawList* dl, const ImRect& r, const char* value, boo
     float cy = r.Min.y + h / 2, a = S(6);
     dl->AddTriangleFilled({x0, cy}, {x0 + a, cy - a}, {x0 + a, cy + a}, ac);
     dl->AddTriangleFilled({x1, cy}, {x1 - a, cy - a}, {x1 - a, cy + a}, ac);
-    ImVec2 ts = ImGui::CalcTextSize(value);
-    dl->AddText({(x0 + x1) / 2 - ts.x / 2, cy - ts.y / 2}, focused ? C_CYAN : C_TEXT, value);
+    // a text wider than the box: smaller, and past that cut off at the right arrow, never over the arrows
+    float fs = ImGui::GetFontSize(), room = wv - 2 * a - S(12); ImVec2 ts = ImGui::CalcTextSize(value);
+    if (ts.x > room) { fs *= std::max(0.65f, room / ts.x); ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, value); }
+    dl->PushClipRect({x0 + a, r.Min.y}, {x1 - a, r.Max.y}, true);
+    dl->AddText(ImGui::GetFont(), fs, {std::max(x0 + a + S(6), (x0 + x1) / 2 - ts.x / 2), cy - ts.y / 2}, focused ? C_CYAN : C_TEXT, value);
+    dl->PopClipRect();
 }
 
 bool row_bool(const char* id, const char* label, bool* v, const char* tag) {
@@ -904,7 +908,7 @@ static std::vector<Opt> build_options() {
     // Display
     B("docked", "Display", "Display", "Docked (TV) mode", LIVE_RESTART, "1", "Docked: the game renders 1600\xC3\x97" "900. Handheld: 1280\xC3\x97" "720.");
     B("fullscreen", "Display", "Display", "Fullscreen", LIVE_YES, "1", "F11 or Alt+Enter also switches it.");
-    C("aspect", "Display", "Display", "Picture shape", LIVE_RESTART, "16:9", {{"16:9", "16:9"}, {"21:9", "21:9 ultrawide"}, {"32:9", "32:9 super-ultrawide"}, {"16:10", "16:10"}, {"window", "Window (fills it; restart after resizing)"}},
+    C("aspect", "Display", "Display", "Picture shape", LIVE_RESTART, "16:9", {{"16:9", "16:9"}, {"21:9", "21:9 ultrawide"}, {"32:9", "32:9 super-ultrawide"}, {"16:10", "16:10"}, {"window", "Window"}},
       "21:9 is theboy181's patch (commissioned by Nikorasu081); 16:10 uses the same spot for 1440\xC3\x97" "900 (Steam Deck, 1920\xC3\x97" "1200). "
       "They need Docked mode and may cut off a little in some menus. 21:9 and 32:9 show more to the sides (Hor+), never a "
       "stretched or cropped picture; past a room's edge the game draws nothing, so the extra width can show black there. "
@@ -969,8 +973,8 @@ static std::vector<Opt> build_options() {
       "How bright the brightest lights get. Lower it if highlights look clipped or harsh.");
     B("dlss", "Graphics", "Graphics", "NVIDIA DLAA", LIVE_RESTART, "0", "OpenGL or Native Vulkan, RTX cards. The Play screen's Graphics page downloads NVIDIA's DLSS.", false);
     // Gameplay
-    C("fps_limit", "Performance", "Gameplay", "Frame rate", LIVE_YES, "1", {{"30", "30 FPS (saves battery)"}, {"40", "40 FPS (saves battery; even on a 40 or 120 Hz screen)"}, {"1", "60 FPS (console)"}, {"90", "90 FPS"}, {"120", "120 FPS"}, {"144", "144 FPS"}, {"240", "240 FPS"}, {"0", "Unlimited"}},
-      "Dread's engine uses real elapsed time, so the game keeps its speed at any cap your PC holds steadily. Slow-motion moments run at 60. "
+    C("fps_limit", "Performance", "Gameplay", "Frame rate", LIVE_YES, "1", {{"30", "30 FPS (saves battery)"}, {"40", "40 FPS (saves battery)"}, {"1", "60 FPS (console)"}, {"90", "90 FPS"}, {"120", "120 FPS"}, {"144", "144 FPS"}, {"240", "240 FPS"}, {"0", "Unlimited"}},
+      "Dread's engine uses real elapsed time, so the game keeps its speed at any cap your PC holds steadily. Slow-motion moments follow the cap (with 30 or 40 they run at 60). "
       "30 and 40 save battery on handhelds; 40 looks even only on a screen running at 40 or 120 Hz.");
     B("forced_vsync", "Performance", "Gameplay", "Force VSync", LIVE_YES, "0", "Can lower FPS a lot on slow PCs.");
     C("show_fps", "Graphics", "Gameplay", "FPS counter", LIVE_YES, "0", {{"0", "Off"}, {"1", "FPS only"}, {"2", "Simple"}, {"3", "Full"}},
