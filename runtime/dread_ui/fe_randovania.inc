@@ -6,8 +6,11 @@
 static bool randovania_import_info(const std::string& root, const std::string& romfs,
                                    std::string& patch, std::string* err) {
     std::string path;
-    bool duplicate = false, seed = false;
+    bool duplicate = false, seed = false, names = true;
     walk(root, "", [&](const std::string& relative, bool dir, long long) {
+#ifndef _WIN32
+        if (relative.find('\\') != std::string::npos) names = false;   // part of a name here, but join() makes it a "/": "..\..\x" would leave the mod's folder
+#endif
         std::string up = "/" + relative;
         for (char& c : up) {
             if (c == '\\') c = '/';
@@ -28,6 +31,7 @@ static bool randovania_import_info(const std::string& root, const std::string& r
         if (err) *err = message;
         return false;
     };
+    if (!names) return fail("This mod holds a file name that isn't allowed (\"..\" or a backslash): nothing was installed.");   // every import without a mod.json comes through here
     if (path.empty() && !seed) return true;
     if (duplicate) return fail("Multiple Randovania seeds found. Import one seed (one Randovania output folder) at a time.");
     if (romfs.empty()) return fail("The Randovania export is missing its romfs folder. Import the whole output folder.");
@@ -137,6 +141,10 @@ static bool randovania_install(const std::string& src, const std::string& romfs,
         return false;
     }
     const std::string id = randovania_seed_id(src);
+    if (name.find_first_of("\\/") != std::string::npos) {   // it becomes a folder in mods and one in the saves
+        if (err) *err = "This mod's folder name can't be used: nothing was installed.";
+        return false;
+    }
     if (randovania_generic_name(name)) name = id.empty() ? "Randovania " + now_stamp() : "Randovania " + id;
     std::string target = join(mods_dir(), name);
     auto seed_of = [](const std::string& n) { return read_text(join(join(join(P.saves, "randovania"), n), "seed.txt")); };

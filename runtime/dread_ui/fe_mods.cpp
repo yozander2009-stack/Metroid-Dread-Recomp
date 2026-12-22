@@ -188,7 +188,11 @@ void mod_option_set(const ModInfo& m, const std::string& key, const std::string&
 // ---------------------------------------------------------------- update state, one per folder
 struct ModUp { ModUpdate pub; std::string tag, asset_url; bool checked = false; };
 static std::mutex g_mu; static std::map<std::string, ModUp> g_up;
-ModUpdate mod_update_state(const std::string& folder) { std::lock_guard<std::mutex> l(g_mu); auto it = g_up.find(folder); return it == g_up.end() ? ModUpdate() : it->second.pub; }
+static void update_ask(const std::string& folder);
+ModUpdate mod_update_state(const std::string& folder) {   // called every frame the screen shows the mod: a waiting question is asked here, on the screen's thread
+    update_ask(folder);
+    std::lock_guard<std::mutex> l(g_mu); auto it = g_up.find(folder); return it == g_up.end() ? ModUpdate() : it->second.pub;
+}
 static void up_set(const std::string& folder, ModUpStage st, const std::string& err = "") { std::lock_guard<std::mutex> l(g_mu); g_up[folder].pub.stage = st; g_up[folder].pub.error = err; }
 
 static std::string strip_v(std::string v) { if (!v.empty() && (v[0] == 'v' || v[0] == 'V')) v.erase(0, 1); return v; }
@@ -297,7 +301,49 @@ static bool copy_one(const std::string& src, const std::string& dst) {
     std::string d = read_text(src); if ((long long)d.size() != file_size(src)) return false;
     return write_text(dst, d) && file_size(dst) == (long long)d.size();
 }
-static std::vector<std::string> files_below(const std::string& root) { std::vector<std::string> r; walk_files(root, [&](const std::string& f) { r.push_back(slashes(f)); }); return r; }
+// a name from a package stays inside the mod's folder: no "..", and on Linux no "\" (there a "\" is part of the name, but join()
+// makes it a "/": "..\..\x" would leave the folder)
+static bool name_ok(const std::string& rel) {
+#ifndef _WIN32
+    if (rel.find('\\') != std::string::npos) return false;
+#endif
+    return ("/" + slashes(rel) + "/").find("/../") == std::string::npos;
+}
+static const char* const BAD_NAME = "This mod holds a file name that isn't allowed (\"..\" or a backslash): nothing was installed.";
+static std::vector<std::string> files_below(const std::string& root, bool* names) { std::vector<std::string> r; walk_files(root, [&](const std::string& f) { if (!name_ok(f)) *names = false; r.push_back(slashes(f)); }); return r; }
+
+// an unpacked mod: its program code (a plugin, anything that runs), and whether every name is allowed. whole = false: a
+// folder could not be read (a path too long, no permission), so there may be more
+struct TreeScan { std::vector<std::string> native; bool names = true, whole = true; };
+static TreeScan scan_tree(const std::string& root) {
+    TreeScan s; std::error_code ec, e2;
+    for (auto it = fs::recursive_directory_iterator(fsp(root), ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        if (!name_ok(fss(it->path().filename()))) s.names = false;
+        fs::file_type t = it->symlink_status(e2).type(); if (e2) s.whole = false;   // Windows, past 260 characters: the iterator steps over such a folder without an error
+        std::string ext = lower(fss(it->path().extension()));
+        if ((ext == ".dll" || ext == ".so" || ext == ".exe") && t != fs::file_type::directory) {
+            std::string rel = slashes(fss(fs::relative(it->path(), fsp(root), e2)));
+            s.native.push_back(rel.empty() ? fss(it->path().filename()) : rel);
+        }
+    }
+    if (ec) s.whole = false;
+    return s;
+}
+// program code goes in only with the player's yes, named file by file; a mod that can't be checked is asked about too
+static bool native_yes(const std::string& title, const TreeScan& s, bool update) {
+    if (s.native.empty() && s.whole) return true;
+    std::string q = "\"" + title + "\" ";
+    if (s.native.empty()) q += "could not be checked for program code. Program code runs inside the game, with the same access to this PC as the game itself.\n";
+    else {
+        q += std::string(update ? "has an update that adds" : "contains") + " program code that runs inside the game, with the same access to this PC as the game itself:\n\n";
+        for (size_t i = 0; i < s.native.size() && i < 8; i++) q += "    " + s.native[i] + "\n";
+        if (s.native.size() > 8) q += "    and " + std::to_string(s.native.size() - 8) + " more\n";
+        if (!s.whole) q += "    (not every file could be checked)\n";
+    }
+    q += update ? "\nInstall it only if you trust where it came from.\n\nInstall this update?" : "\nInstall it only if you trust where it came from.\n\nInstall this mod?";
+    const char* t = getenv("SWR_FE_NATIVE_ANSWER");   // tests (SWR_FE_TEST): 0 = no, else yes; no dialog
+    return getenv("SWR_FE_TEST") ? !(t && !strcmp(t, "0")) : ask_yes_no("Metroid Dread - a mod with program code", q);
+}
 
 // the mod in an unpacked package: the folder itself, or the one folder it holds, with a mod.json; "" if there is none
 static std::string package_root(const std::string& x) {
@@ -310,25 +356,40 @@ static std::string package_root(const std::string& x) {
 // copies the mod at root over <mods>/<m.folder>: files the mod keeps (settings, logs) stay, files the last install put
 // there and this one no longer has go, and a copy that fails half way puts the old files back. tmp: a scratch folder
 static bool install_tree(const ModInfo& m, const std::string& root, const std::string& tmp, std::string* err);
-static bool install(const std::string& folder, std::string* err) {
+struct Waiting { std::string root, tmp, title; TreeScan scan; };   // an update unpacked and checked, with program code to ask about first
+static std::map<std::string, Waiting> g_wait;   // under g_mu
+static int install(const std::string& folder, std::string* err) {   // 1 installed, 0 failed (err), -1 waits for the player's answer (update_ask)
     ModInfo m = mod_info(folder); std::string url, tag;
     { std::lock_guard<std::mutex> l(g_mu); url = g_up[folder].asset_url; tag = g_up[folder].tag; }
-    if (url.empty()) { *err = "No update to install."; return false; }
+    if (url.empty()) { *err = "No update to install."; return 0; }
     std::string tmp = temp_dir(folder), pkg = join(tmp, "package.zip"), x = join(tmp, "x");
     std::error_code ec; fs::create_directories(fsp(tmp), ec);
-    struct Clean { std::string d; ~Clean() { std::error_code e; fs::remove_all(fs::u8path(d), e); } } clean{tmp};
-    if (!http_fetch(url, nullptr, pkg, err)) { *err = "Download failed: " + *err; return false; }
-    if (!zip_extract(pkg, x, err)) return false;
+    struct Clean { std::string d; bool keep = false; ~Clean() { if (!keep) { std::error_code e; fs::remove_all(fs::u8path(d), e); } } } clean{tmp};
+    if (!http_fetch(url, nullptr, pkg, err)) { *err = "Download failed: " + *err; return 0; }
+    if (!zip_extract(pkg, x, err)) return 0;
     std::string root = package_root(x);
-    if (root.empty()) { *err = "The download is not a mod (no mod.json in it): nothing was changed."; return false; }
-    { Json j; if (!json_parse(read_text(join(root, "mod.json")), j) || j.t != Json::OBJ) { *err = "The download's mod.json cannot be read: nothing was changed."; return false; } }
+    if (root.empty()) { *err = "The download is not a mod (no mod.json in it): nothing was changed."; return 0; }
+    { Json j; if (!json_parse(read_text(join(root, "mod.json")), j) || j.t != Json::OBJ) { *err = "The download's mod.json cannot be read: nothing was changed."; return 0; } }
+    TreeScan s = scan_tree(root);
+    if (!s.names) { *err = BAD_NAME; return 0; }
+    // the player said yes to the program code the mod has already: only files that are new are asked about
+    s.native.erase(std::remove_if(s.native.begin(), s.native.end(), [&](const std::string& f) { return file_exists(join(m.dir, f)); }), s.native.end());
+    if (!s.native.empty() || !s.whole) { clean.keep = true; std::lock_guard<std::mutex> l(g_mu); g_wait[folder] = Waiting{root, tmp, m.title, s}; return -1; }
     (void)tag; return install_tree(m, root, tmp, err);
+}
+static void update_ask(const std::string& folder) {
+    Waiting w; { std::lock_guard<std::mutex> l(g_mu); auto it = g_wait.find(folder); if (it == g_wait.end()) return; w = it->second; g_wait.erase(it); }
+    bool yes = native_yes(w.title, w.scan, true);
+    std::thread([folder, w, yes] {
+        std::string err = w.scan.native.empty() ? "Not updated: the new version could not be checked for program code." : "Not updated: the new version adds program code."; bool ok = yes && install_tree(mod_info(folder), w.root, w.tmp, &err);
+        std::error_code e; fs::remove_all(fsp(w.tmp), e); up_set(folder, ok ? MU_INSTALLED : MU_ERROR, ok ? "" : err); }).detach();
 }
 static bool install_tree(const ModInfo& m, const std::string& root, const std::string& tmp, std::string* err) {
     std::vector<std::string> keep = m.keep; keep.push_back("settings.ini"); keep.push_back("*.log");
-    std::vector<std::string> nf = files_below(root);
+    bool names = true; std::vector<std::string> nf = files_below(root, &names);
+    if (!names) { *err = BAD_NAME; return false; }
     for (auto& f : nf) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = "The game is running (" + f + " is in use). Close every copy of the game, then try again."; return false; } }
-    std::vector<std::string> old; for (auto& l : ini_lines(join(m.dir, ".mod_files"))) if (!l.empty()) old.push_back(slashes(l));
+    std::vector<std::string> old; for (auto& l : ini_lines(join(m.dir, ".mod_files"))) if (!l.empty() && name_ok(l)) old.push_back(slashes(l));   // a list that came with the mod can't name files outside it
     for (auto& f : old) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = "The game is running (" + f + " is in use). Close every copy of the game, then try again."; return false; } }
     // replaced files are copied aside first and put back if a copy fails half way
     std::string bak = join(tmp, "backup"); std::vector<std::string> done;
@@ -354,25 +415,16 @@ static bool install_tree(const ModInfo& m, const std::string& root, const std::s
 // (plugin/coop.dll -> "coop"), else after the package's one top folder, else after the zip without its version.
 int mod_import_code(const std::string& src, const std::string& name, std::string* err) {
     std::string unused; if (!err) err = &unused;
+    // the name (a zip's or a folder's) becomes a folder in mods, for a RomFS mod too (mod_import_folder asks here first): "...zip" is named ".."
+    if (name == "." || name == ".." || name.find_first_of("\\/") != std::string::npos) { *err = "This mod's folder name can't be used: nothing was installed."; return 0; }
     std::string root = package_root(src);
     if (root.empty()) return -1;
     Json j; if (!json_parse(read_text(join(root, "mod.json")), j) || j.t != Json::OBJ) { *err = "This mod's mod.json cannot be read: nothing was installed."; return 0; }
-    {   // program code (a plugin, anything that runs): only with the player's yes, named file by file
-        std::vector<std::string> native; std::error_code ec;
-        for (auto it = fs::recursive_directory_iterator(fsp(root), ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-            std::string ext = lower(fss(it->path().extension()));
-            if (it->is_regular_file(ec) && (ext == ".dll" || ext == ".so" || ext == ".exe")) native.push_back(slashes(fss(fs::relative(it->path(), fsp(root), ec))));
-        }
-        if (!native.empty()) {
-            std::string list; for (size_t i = 0; i < native.size() && i < 8; i++) list += "    " + native[i] + "\n";
-            if (native.size() > 8) list += "    and " + std::to_string(native.size() - 8) + " more\n";
-            std::string title = j["title"].t == Json::STR && !j["title"].s.empty() ? j["title"].s : name;
-            std::string q = "\"" + title + "\" contains program code that runs inside the game, with the same access to this PC as the game itself:\n\n" + list +
-                            "\nInstall it only if you trust where it came from.\n\nInstall this mod?";
-            const char* t = getenv("SWR_FE_NATIVE_ANSWER");   // tests (SWR_FE_TEST): 0 = no, else yes; no dialog
-            bool yes = getenv("SWR_FE_TEST") ? !(t && !strcmp(t, "0")) : ask_yes_no("Metroid Dread - a mod with program code", q);
-            if (!yes) { *err = "Not installed: this mod contains program code."; return 0; }
-        }
+    {   // program code (a plugin, anything that runs): only with the player's yes
+        TreeScan s = scan_tree(root);
+        if (!s.names) { *err = BAD_NAME; return 0; }
+        if (!native_yes(j["title"].t == Json::STR && !j["title"].s.empty() ? j["title"].s : name, s, false)) {
+            *err = s.native.empty() ? "Not installed: this mod could not be checked for program code." : "Not installed: this mod contains program code."; return 0; }
     }
     std::string repo = j["repo"].t == Json::STR ? j["repo"].s : "";
     std::string folder;
@@ -412,7 +464,7 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
 }
 void mod_update_install(const std::string& folder) {
     { std::lock_guard<std::mutex> l(g_mu); ModUp& u = g_up[folder]; if (u.pub.stage != MU_AVAILABLE && u.pub.stage != MU_ERROR) return; if (u.asset_url.empty()) return; u.pub.stage = MU_INSTALLING; u.pub.error.clear(); }
-    std::thread([folder] { std::string err; bool ok = install(folder, &err); up_set(folder, ok ? MU_INSTALLED : MU_ERROR, err); }).detach();
+    std::thread([folder] { std::string err; int r = install(folder, &err); if (r >= 0) up_set(folder, r ? MU_INSTALLED : MU_ERROR, err); }).detach();
 }
 
 // ---------------------------------------------------------------- Found a bug?

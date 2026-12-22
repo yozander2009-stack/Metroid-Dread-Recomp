@@ -432,7 +432,8 @@ static void install_thread(StoreMod m, StoreFile f, int variant) {
     if (!archive_extract(part, x, &err)) { in_set(3, "", err.empty() ? "The download could not be unpacked." : err); return; }
     fs::remove(fs::u8path(part), ec);   // the archive is not needed any more (big mods: less space at once)
     std::string v = variant >= 0 && variant < (int)f.variants.size() ? f.variants[variant] : "", src = v.empty() ? x : join(x, v);
-    if (!dir_exists(src)) { in_set(3, "", "The archive's folders differ from GameBanana's list of its contents: nothing was installed."); return; }
+    if (("/" + v + "/").find("/../") != std::string::npos || !dir_exists(src)) {   // the list's folder names come from the archive: never out of x
+        in_set(3, "", "The archive's folders differ from GameBanana's list of its contents: nothing was installed."); return; }
     if (f.how == SH_CODE) {   // its question ("program code ... install?") is asked on the screen's thread
         if (!file_exists(join(src, "mod.json"))) { in_set(3, "", "The archive's folders differ from GameBanana's list of its contents: nothing was installed."); return; }
         std::lock_guard<std::mutex> l(g_imu); g_code_root = src; g_code_tmp = tmp; g_code_name = folder_name(m, f, ""); g_code_mod = m; g_code_file = f;
