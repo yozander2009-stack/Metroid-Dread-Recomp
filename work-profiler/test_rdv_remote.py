@@ -32,7 +32,7 @@ void* plat_dl_sym(void* m, const char* n){ return 0; }
 #ifdef _WIN32
 void pm_init(PMutex* m){ InitializeSRWLock(&m->l); } void pm_lock(PMutex* m){ AcquireSRWLockExclusive(&m->l); } void pm_unlock(PMutex* m){ ReleaseSRWLockExclusive(&m->l); }
 void plat_sleep_ns(i64 ns){ Sleep((DWORD)(ns/1000000)); }
-u64 plat_ns(void){ return GetTickCount64()*1000000ull; }
+u64 plat_ns(void){ LARGE_INTEGER t,f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f); return (u64)((double)t.QuadPart*1e9/(double)f.QuadPart); }   /* as the game: a coarse one gives equal times */
 static DWORD WINAPI tmain(void* p){ ((PThreadFn)p)(NULL); return 0; }
 int plat_thread(PThreadFn f, void* arg, size_t st){ return CreateThread(NULL,st,tmain,(void*)f,0,NULL)!=NULL; }
 #else

@@ -8,7 +8,7 @@ import tempfile
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--cc', required=True)
+    ap.add_argument('--cc', default=os.environ.get('CC', 'gcc'))
     args = ap.parse_args()
     repo = Path(__file__).resolve().parents[1]
     source = (repo / 'runtime/loader.c').read_text()
@@ -39,6 +39,8 @@ static u64 guest_top;
 static u64 kmem_alloc(u64 size,u32 state,u32 perm){(void)state;(void)perm;u64 a=guest_top;guest_top+=(size+0xFFF)&~0xFFFull;return a;}
 static u64 (*path_hook)(u64);
 static int path_exported;
+static int link_on;
+void rdv_remote_enable(void){link_on++;}                            /* the game connection (rdv_remote.c) */
 static void* plat_dl_sym(void* module,const char* name){
  assert(module==g_code_mod);
  if(!strcmp(name,"swr_randovania_path")) return path_exported? (void*)&path_hook : NULL;
@@ -60,7 +62,7 @@ static void reset(void){
 }
 static void reject(void){
  if(!setjmp(failed)){loader_enable_randovania();assert(!"expected rejection");}
- assert(enabled==0);
+ assert(enabled==0);assert(link_on==1);
 }
 static char json_path[1024];
 static void put_json(const char* text){FILE* f=fopen(json_path,"wb");assert(f);fputs(text,f);fclose(f);}
@@ -84,7 +86,7 @@ static void replacements(void){
 int main(int argc,char** argv){
  assert(argc==2);snprintf(json_path,sizeof json_path,"%s",argv[1]);
  memory=calloc(1,offset+(1<<20));assert(memory);guest_top=(offset+4096)&~0xFFFull;
- reset();loader_enable_randovania();assert(enabled==1);
+ reset();loader_enable_randovania();assert(enabled==1);assert(link_on==1);
  assert(!strcmp((char*)GP(main_mod.base+offset),"HasRandomizerPatches"));
  reset();exported=0;reject();assert(!memcmp(GP(main_mod.base+offset),original,sizeof original));
  reset();main_mod.build_id[0]^=1;reject();assert(!memcmp(GP(main_mod.base+offset),original,sizeof original));
@@ -99,7 +101,7 @@ int main(int argc,char** argv){
         c = Path(tmp) / 'loader_test.c'
         exe = Path(tmp) / ('loader_test.exe' if os.name == 'nt' else 'loader_test')
         c.write_text(harness)
-        env = dict(os.environ, PATH=str(Path(args.cc).resolve().parent) + os.pathsep + os.environ.get('PATH', ''))
+        env = dict(os.environ, PATH=os.path.dirname(args.cc) + os.pathsep + os.environ.get('PATH', '')) if os.path.dirname(args.cc) else None
         subprocess.run([args.cc, '-std=c11', '-O2', '-Wall', '-Wextra', str(c), '-o', str(exe)], check=True, env=env)
         subprocess.run([str(exe), str(Path(tmp) / 'replacements.json')], check=True, env=env, cwd=tmp)
 

@@ -53,6 +53,9 @@ namespace fe { bool ask_yes_no(const std::string&, const std::string& q); }
 namespace fe { bool ask_yes_no(const std::string&, const std::string& q); }
 #endif
 #include "dread_ui/fe_mods.cpp"
+#ifndef _WIN32
+namespace fe { void fe_x11_screen(int*, int*, int*) {} std::string fe_x11_gpu(int*, bool*) { return ""; } }   // fe.cpp
+#endif
 static int g_asked; static bool g_yes; static std::string g_q; static std::thread::id g_main = std::this_thread::get_id();
 struct SwrModule { int x; };
 extern "C" { void nosym() { abort(); } const SwrModule* g_mod; int path_set(int) { return 0; } const char* path_dir(int) { return ""; } int path_env_kept(const char*) { return 0; } }

@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-22.04   # what the AppImage is built on: glibc 2.35 (docs/linux.md)
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5.0.0
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8   # v5.0.0
         with:
           persist-credentials: false
       - name: Compiler and libraries
@@ -33,7 +33,6 @@ jobs:
               test_audio_output.py|test_utf8_paths.py) continue ;;      # Windows only
               test_map_pan.py|test_particle_pool.py) continue ;;        # need the generated game code
               test_launcher_rows.py) continue ;;                        # needs the Windows ImGui library
-              test_randovania_loader.py) run python3 -B "$t" --cc gcc ;;
               *) run python3 -B "$t" ;;
             esac
           done
