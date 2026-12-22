@@ -30,11 +30,25 @@ static const Suit SUITS[4]={
   {"suit_gravity","Gravity Suit",3,{{266,14,8,0,1,0.58f,0.71f,"Main"},{6,10,8,0,1,0.65f,0.86f,"Trim"},{302,12,10,0,1,0.86f,0.75f,"Accent"}},
    {"samus/models/textures/gravity_body_bc.bctex","samus/models/textures/gravity_head_bc.bctex","samus/models/textures/gravity_hand_bc.bctex",
     "morphball/models/textures/morphballgravity_bc.bctex"}},
-  {"suit_metroid","Metroid Suit",3,{{88,32,10,0,1,0.58f,0.55f,"Main"},{355,15,8,0,0.40f,0.47f,0.30f,"Trim"},{0,10,6,0.46f,1,0.65f,0.55f,"Accent"}},
+  {"suit_metroid","Metroid Suit",3,{{100,48,12,0,1,0.60f,0.55f,"Main"},{355,15,8,0,0.40f,0.47f,0.30f,"Trim"},{0,10,6,0.46f,1,0.65f,0.55f,"Accent"}},
    {"samus/models/textures/hyper_body_bc.bctex","samus/models/textures/hyper_head_bc.bctex","samus/models/textures/hyper_cannon_bc.bctex",
-    "morphball/models/textures/morphballhyper_bc.bctex"}},
+    "morphball/models/textures/morphballhyper_bc.bctex","samus_facial/models/textures/hyper_helmet_bc.bctex"}},
 };
-#define SUIT_VERSION 1   /* bump when the recolour changes: cached files are made again */
+/* Cutscene close-ups draw Samus's head with samus_facial's helmet: one texture for the Power, Varia and Gravity Suits
+   (all three helmets are the same red; its colours sit in their Trim zones), so it follows one of them:
+   [Graphics] suit_helmet = auto (the first of Power, Varia, Gravity with colours) | power | varia | gravity.
+   The Metroid Suit has its own (hyper_helmet_bc, in its list above). */
+#define SUIT_HELMET "samus_facial/models/textures/samus_helmet_bc.bctex"
+const char* suit_helmet_file(int s){ return s>=0 && s<3? SUIT_HELMET : NULL; }
+char g_opt_suit_helmet[16];
+/* the suit the shared helmet follows: -1 = none (no Power, Varia or Gravity colours) */
+int suit_helmet_follows(const char* setting, const char* const colours[3]){
+  if(setting && !strcmp(setting,"power")) return colours[0][0]? 0 : -1;
+  if(setting && !strcmp(setting,"varia")) return colours[1][0]? 1 : -1;
+  if(setting && !strcmp(setting,"gravity")) return colours[2][0]? 2 : -1;
+  for(int s=0;s<3;s++) if(colours[s][0]) return s;
+  return -1; }
+#define SUIT_VERSION 2   /* bump when the recolour changes: cached files are made again */
 
 int suit_count(void){ return 4; }
 const char* suit_key(int s){ return s>=0 && s<4? SUITS[s].key : ""; }
@@ -94,7 +108,9 @@ static u16 map565(int s, const Want* w, u16 c){
   if(sum<=0) return c;
   float k= sum>1? 1/sum : 1, R=r*(1-sum*k), G=g*(1-sum*k), B=b*(1-sum*k);
   for(int z=0; z<SUITS[s].nz; z++){ if(wt[z]<=0) continue; const Zone* Z=&SUITS[s].z[z];
-    float dh=w->h[z]-Z->hue, ns=clamp01(sa*w->s[z]/Z->s), nv=clamp01(v*w->v[z]/Z->v), rr,gg,bb;
+    /* the new hue: the target plus 30% of this colour's distance from the zone's centre (a plain shift would keep a
+       wide zone's whole spread, e.g. the Metroid Suit's greens from 60 to 120, and turn it into a rainbow) */
+    float sd=fmodf(h-Z->hue+540,360)-180, dh=w->h[z]+sd*0.3f-h, ns=clamp01(sa*w->s[z]/Z->s), nv=clamp01(v*w->v[z]/Z->v), rr,gg,bb;
     hsv2rgb(h+dh,ns,nv,&rr,&gg,&bb);
     R+=rr*wt[z]*k; G+=gg*wt[z]*k; B+=bb*wt[z]*k; }
   int ri=(int)(clamp01(R)*31+0.5f), gi=(int)(clamp01(G)*63+0.5f), bi=(int)(clamp01(B)*31+0.5f);
@@ -214,22 +230,31 @@ static u64 make_one(int s, const Want* w, const char* setting, const char* host,
   if((o=fopen(kp,"wb"))){ fputs(rec,o); fclose(o); }
   free(gz); return gn; }
 
-char g_opt_suit[4][64];   /* [Graphics] suit_power, suit_varia, suit_gravity, suit_metroid (main.c) */
 /* svc_fs.c: host/redirect of a RomFS file (path from the RomFS root); is_mod: a mod's file */
 extern const char* romfs_host_of(const char* path, int* is_mod);
 extern void romfs_redirect(const char* path, const char* host, u64 size);
+char g_opt_suit[4][64];   /* [Graphics] suit_power, suit_varia, suit_gravity, suit_metroid (main.c) */
+static int suit_one(int s, const Want* w, const char* setting, const char* dir, const char* file, int* mods){
+  char rp[300]; snprintf(rp,sizeof rp,"textures/actors/characters/%s",file);
+  int is_mod=0; const char* host=romfs_host_of(rp,&is_mod);
+  if(!host) return 0;
+  if(is_mod){ (*mods)++; LOG("suit colours: %s comes from a mod: the mod's colours are kept\n",rp); return -1; }
+  const char* base=strrchr(rp,'/')+1; char out[1400]; snprintf(out,sizeof out,"%s/%s",dir,base);
+  u64 n=make_one(s,w,setting,host,out);
+  if(!n) return 0;
+  romfs_redirect(rp,out,n); return 1; }
 void suit_apply(void){
   for(int s=0;s<4;s++){
     Want w; if(!parse(s,g_opt_suit[s],&w)) continue;
     u64 t0=plat_ns(); int made=0, mods=0, failed=0;
     char dir[1300]; path_in(dir,sizeof dir,SP_CACHE,g_exedir,"suit_colours"); plat_mkdir(dir);
-    for(int i=0;i<6 && SUITS[s].files[i];i++){
-      char rp[300]; snprintf(rp,sizeof rp,"textures/actors/characters/%s",SUITS[s].files[i]);
-      int is_mod=0; const char* host=romfs_host_of(rp,&is_mod);
-      if(!host){ failed++; continue; }
-      if(is_mod){ mods++; LOG("suit colours: %s comes from a mod: the mod's colours are kept\n",rp); continue; }
-      const char* base=strrchr(rp,'/')+1; char out[1400]; snprintf(out,sizeof out,"%s/%s",dir,base);
-      u64 n=make_one(s,&w,g_opt_suit[s],host,out);
-      if(n){ romfs_redirect(rp,out,n); made++; } else failed++; }
+    const char* const col[3]={g_opt_suit[0],g_opt_suit[1],g_opt_suit[2]};
+    int helmet= s<3 && suit_helmet_follows(g_opt_suit_helmet,col)==s;
+    for(int i=0;i<7;i++){
+      const char* file= i<6? SUITS[s].files[i] : helmet? SUIT_HELMET : NULL;
+      if(!file) continue;
+      int r=suit_one(s,&w,g_opt_suit[s],dir,file,&mods);
+      if(r>0) made++; else if(!r) failed++; }
+    if(helmet) LOG("suit colours: the cutscene helmet follows the %s\n",SUITS[s].label);
     LOG("suit colours: %s %s: %d textures recoloured, %d from mods kept, %d left as they are (%.0f ms)\n",SUITS[s].label,
         g_opt_suit[s],made,mods,failed,(plat_ns()-t0)/1e6); } }

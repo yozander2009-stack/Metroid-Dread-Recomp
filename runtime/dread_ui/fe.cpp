@@ -1546,6 +1546,13 @@ extern "C" {
 int suit_count(void); const char* suit_key(int s); const char* suit_label(int s); int suit_zones(int s);
 const char* suit_zone_name(int s, int z); const char* suit_file(int s, int i); void suit_zone_default(int s, int z, char out[8]);
 unsigned char* suit_preview_rgba(const char* host, int s, const char* setting, int* w, int* h);
+const char* suit_helmet_file(int s); int suit_helmet_follows(const char* setting, const char* const colours[3]);
+}
+// the textures a suit's colours go to: its own, then the cutscene helmet when it follows this suit
+static std::vector<std::string> suit_files(int s) {
+    std::vector<std::string> r; for (int i = 0; suit_file(s, i); i++) r.push_back(suit_file(s, i));
+    if (suit_helmet_file(s)) r.push_back(suit_helmet_file(s));
+    return r;
 }
 static int g_suit_sel, g_suit_prev_file;
 // the presets: Main, Trim, Accent (suits with two zones use the first two)
@@ -1590,20 +1597,22 @@ static ImU32 hex_col(const std::string& hx) { unsigned c = (unsigned)strtoul(hx.
 // the enabled mods that bring one of suit s's textures (their skin is used; the colours here are not)
 static std::vector<std::string> suit_mods(int s) {
     std::vector<std::string> r;
-    for (const Mod& m : g_mods) if (m.enabled) for (int i = 0; suit_file(s, i); i++) {
-        std::string p = join(join(join(mods_dir(), m.name), "romfs/textures/actors/characters"), suit_file(s, i));
+    for (const Mod& m : g_mods) if (m.enabled) for (const std::string& f : suit_files(s)) {
+        std::string p = join(join(join(mods_dir(), m.name), "romfs/textures/actors/characters"), f);
         if (file_exists(p)) { r.push_back(m.name); break; } }
     return r;
 }
 // the preview: the game's texture and the recoloured one side by side, made again shortly after the colours stop changing
 static void suit_preview(int s) {
     static std::string shown, pending; static double changed;
-    std::vector<std::string> names; for (int i = 0; suit_file(s, i); i++) { std::string f = suit_file(s, i); f = f.substr(f.rfind('/') + 1);
+    const std::vector<std::string> files = suit_files(s);
+    std::vector<std::string> names; for (std::string f : files) { f = f.substr(f.rfind('/') + 1);
         names.push_back(f.find("morphball") != std::string::npos ? "Morph Ball" : f.find("head") != std::string::npos ? "Helmet"
+                      : f.find("helmet") != std::string::npos ? "Cutscene helmet"
                       : f.find("hand") != std::string::npos ? "Hands" : f.find("cannon") != std::string::npos ? "Arm cannon" : "Body"); }
     if (g_suit_prev_file >= (int)names.size()) g_suit_prev_file = 0;
     row_choice("##suitpv", "Preview", &g_suit_prev_file, names);
-    std::string host = join(join(P.data, "romfs/textures/actors/characters"), suit_file(s, g_suit_prev_file));
+    std::string host = join(join(P.data, "romfs/textures/actors/characters"), files[g_suit_prev_file]);
     std::string want = fmt("%d|%s|%s", s, host.c_str(), get(suit_key(s)).c_str());
     if (want != pending) { pending = want; changed = ImGui::GetTime(); }
     if (want != shown && ImGui::GetTime() - changed > 0.15) {
@@ -1662,6 +1671,19 @@ static void page_suit_colours() {
         if (!game && row_button(fmt("##suitr%d", k).c_str(), "Use the game's colour for this part", "RESET")) { z[k] = "-"; ch = true; }
     }
     if (ch) suit_set(s, suit_join(z));
+    if (s < 3) {   // Power, Varia, Gravity share the close-up helmet
+        static const char* const HK[] = {"auto", "power", "varia", "gravity"};
+        std::vector<std::string> hl{"Automatic", "Power Suit", "Varia Suit", "Gravity Suit"};
+        std::string hv = get("suit_helmet"); int hi = 0; for (int i = 0; i < 4; i++) if (hv == HK[i]) hi = i;
+        section("CUTSCENES");
+        if (row_choice("##suithelm", "Close-up helmet follows", &hi, hl)) {
+            settings_cli_drop("suit_helmet"); g_ini.set("Graphics", "suit_helmet", HK[hi]); g_ini_dirty = true; }
+        std::string c0 = get(suit_key(0)), c1 = get(suit_key(1)), c2 = get(suit_key(2));
+        const char* const col[3] = {c0.c_str(), c1.c_str(), c2.c_str()};
+        int f = suit_helmet_follows(HK[hi], col);
+        help_text(f < 0 ? T("Cutscene close-ups show one helmet for all three suits. It keeps the game's colours now: the suit it follows has none.")
+                        : fmt(T("Cutscene close-ups show one helmet for all three suits. It now uses the %s's colours."), T(suit_label(f))).c_str());
+    }
     section("PREVIEW");
     suit_preview(s);
     help_text("Each suit's paint is split into parts by colour; greys, the dark undersuit and the lights keep the game's colours. "
