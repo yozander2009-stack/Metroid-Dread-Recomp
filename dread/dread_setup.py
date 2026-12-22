@@ -197,6 +197,13 @@ def load_manifest():
     return rows
 
 
+def same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:   # one of them doesn't exist
+        return False
+
+
 def toc_problem(dst, rows):
     """#86: the game parses system/files.toc first at boot, and an unreadable or damaged copy crashes it. A RomFS
     checked earlier is otherwise only checked by size: read this one file (1.4 MB) every time. None when it is fine"""
@@ -322,19 +329,21 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1):
             bad.append(p); continue
         sh = hashlib.sha1()
         os.makedirs(os.path.dirname(d_path), exist_ok=True)
-        if link:
+        here = same_file(s_path, d_path)   # the chosen file is the installed one (or already linked): only checked
+        tmp = d_path + '.part'
+        if not here and os.path.lexists(tmp):
+            os.remove(tmp)   # left by a stopped setup; it can be a link to the player's file, so never written into
+        if link or here:
             with open(s_path, 'rb') as f:
                 for blk in iter(lambda: f.read(1 << 20), b''):
                     sh.update(blk)
-            if sh.hexdigest() == h:
-                if os.path.lexists(d_path):
-                    os.remove(d_path)
+            if sh.hexdigest() == h and not here:
                 try:
-                    os.link(s_path, d_path)
+                    os.link(s_path, tmp)
                 except OSError:
-                    shutil.copyfile(s_path, d_path)
+                    shutil.copyfile(s_path, tmp)
+                os.replace(tmp, d_path)
         else:
-            tmp = d_path + '.part'
             with open(s_path, 'rb') as f, open(tmp, 'wb') as o:
                 for blk in iter(lambda: f.read(1 << 20), b''):
                     sh.update(blk); o.write(blk)
