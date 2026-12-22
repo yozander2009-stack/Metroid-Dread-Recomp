@@ -52,6 +52,9 @@ Requests from [#129]. Installs rebuild their game code once.
   devices with the lava they drain, and elevator / train / teleporter rides each play 2 to 4 times faster, only while
   the sequence lasts. Tested in game: map stations (the saved game is the same afterwards) and trains.
   Not tested in game yet: generators, thermal devices and lava drains, elevators, capsules and teleporters.
+- **Mirror mode** (Graphics > Mirror mode, off by default): the game world and the minimap are drawn mirrored left to
+  right, and left and right on the stick, D-pad, free aim, mouse aim and gyro aim are swapped to match. The HUD, text,
+  menus, the map screen and videos stay as they are. OpenGL and Native Vulkan.
 - **HDR output** (still experimental, Windows, [#8]): works with OpenGL too (shown through Vulkan), not only Native
   Vulkan. Only the game's 3D picture is expanded: the HUD, menus, text, title screen and videos stay at paper white,
   and blacks stay black. Paper white follows Windows' "SDR content brightness" by default; HDR paper white and HDR
