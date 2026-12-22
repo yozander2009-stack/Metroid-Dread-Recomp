@@ -108,25 +108,36 @@ int video_has_gl(void){ return 1; }
    The AppImage brings libSDL3 with libusb (Switch 2 controllers over USB); else the system's libSDL3.so.0. */
 #include "sdl3.h"
 #include "gyro.h"
-static SdlPad* g_pad_gc; static u64 g_pad_scan;
-static SdlPad* g_rumble_pad;   /* the pad rumble last went to: stopped at exit (rumble_stop_all) */
+static SdlPad* g_gc[8]; static unsigned g_gc_model[8]; static int g_ngc; static u64 g_pad_scan;   /* the open pads in connection order; vendor<<16 | product */
+static SdlPad* g_live;   /* the pad that last sent input (live button icons) */
 static int g_sdl_ok;
 static void sdl_load(void){
   static int done; if(done) return; done=1;   /* also called early by backend_pad_family */
   if(!sdl3_pads_init()){ LOG("controllers: SDL3 not available, keyboard only\n"); return; }
   g_sdl_ok=1; }
 
+/* controller_index as on Windows: 0 = every pad plays (-1 here), N = only the Nth connected. With fewer pads than that,
+   every pad again: a Steam Deck taken out of its dock still has its own controls */
+static int pad_only(int n){ extern int g_opt_ctrl_index; return g_opt_ctrl_index>0 && g_opt_ctrl_index<=n? g_opt_ctrl_index-1 : -1; }
+/* pad i is read: the chosen one, or all of them except the Steam Deck's own controls when Steam Input also shows them as
+   its virtual pad (the player's Steam layout would be mixed with the plain buttons) */
+static int pad_plays(int i){
+  int one=pad_only(g_ngc); if(one>=0) return i==one;
+  if(g_gc_model[i]==0x28DE1205u) for(int k=0;k<g_ngc;k++) if(g_gc_model[k]==0x28DE11FFu) return 0;
+  return 1; }
+
 /* the kind of controller connected, for the button icons (svc_fs.c), asked before the window exists: 1 Xbox or any
    other (the Steam Deck's controls and Steam Input pads among them), 2 DualShock 4, 3 DualSense, 4 Switch, 0 none */
 int backend_pad_family(void){
   sdl_load(); if(!g_sdl_ok) return 0;
-  sdl3_update(); unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
-  return n? sdl3_family(sdl3_type_id(ids[0])) : 0; }
-/* the same for the pad the game reads now (live button icons, prompts.c), from SDL's controller type */
+  sdl3_update(); unsigned ids[16]; int n=sdl3_pad_ids(ids,16), one=pad_only(n);
+  return n? sdl3_family(sdl3_type_id(ids[one>0? one : 0])) : 0; }
+/* the same for the pad that last sent input, else player 1's (live button icons, prompts.c), from SDL's controller type */
 int backend_pad_family_live(void){
-  if(!g_pad_gc) return 0;
-  int t=sdl3_type(g_pad_gc); static int said=-1;
-  if(t!=said){ said=t; LOG("controllers: SDL type %d (%s)\n",t,sdl3_name(g_pad_gc)? sdl3_name(g_pad_gc) : "?"); }
+  int one=pad_only(g_ngc); SdlPad* g= g_live? g_live : g_ngc? g_gc[one>0? one : 0] : NULL;
+  if(!g) return 0;
+  int t=sdl3_type(g); static int said=-1;
+  if(t!=said){ said=t; LOG("controllers: SDL type %d (%s)\n",t,sdl3_name(g)? sdl3_name(g) : "?"); }
   return sdl3_family(t); }
 /* stick_deadzone (main.c), round, as on Windows: inside it 0, outside rescaled from its edge in the stick's own direction.
    The old per-axis dead zone was a cross that snapped aiming onto the axes (#40). The right stick uses
@@ -138,19 +149,32 @@ static void stick_dz(i32* x, i32* y, int right){
   float out=(m-dzv)/(32767.0f-dzv); if(out>1.0f) out=1.0f;
   float k=out*32767.0f/m; *x=(i32)lrintf(fx*k); *y=(i32)lrintf(fy*k); }
 
+/* unplugged pads out (the others keep their order), new ones in: looked for once a second */
+static void pads_scan(void){
+  for(int i=0;i<g_ngc;) if(!sdl3_connected(g_gc[i])){ SdlPad* g=g_gc[i];
+      if(g_live==g) g_live=NULL; gyro_pad_closed(g); g_ngc--;
+      memmove(g_gc+i,g_gc+i+1,sizeof g_gc[0]*(size_t)(g_ngc-i)); memmove(g_gc_model+i,g_gc_model+i+1,sizeof g_gc_model[0]*(size_t)(g_ngc-i));
+      sdl3_close(g); LOG("controllers: disconnected\n"); }
+    else i++;
+  u64 now=plat_ns(); if(now-g_pad_scan<1000000000ull) return; g_pad_scan=now;
+  static unsigned short (*vendor)(void*), (*product)(void*);
+  if(!vendor){ *(void**)&vendor=sdl3_sym("SDL_GetGamepadVendor"); *(void**)&product=sdl3_sym("SDL_GetGamepadProduct"); }
+  unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
+  for(int j=0;j<n && g_ngc<8;j++){ int have=0; for(int i=0;i<g_ngc;i++) if(sdl3_id(g_gc[i])==ids[j]) have=1;
+    if(have) continue;
+    SdlPad* g=sdl3_open(ids[j]); if(!g) continue;
+    g_gc_model[g_ngc]= vendor && product? (unsigned)vendor(g)<<16|product(g) : 0; g_gc[g_ngc++]=g;
+    unsigned pp=sdl3_paddles_present(g);
+    LOG("controllers: %s%s (controller %d)\n",sdl3_name(g)? sdl3_name(g) : "connected",pp? " (has back buttons)" : "",g_ngc); } }
 static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   if(!g_sdl_ok) return;
   sdl3_vpad_test();
   sdl3_update();
   { extern int hd_rumble_open(void* (*)(const char*)); hd_rumble_open(sdl3_sym); }   /* HD rumble (rumble_hd.c, its own thread) */
-  if(g_pad_gc && !sdl3_connected(g_pad_gc)){ if(g_rumble_pad==g_pad_gc) g_rumble_pad=NULL; gyro_pad_closed(g_pad_gc); sdl3_close(g_pad_gc); g_pad_gc=NULL; g_pad_scan=0; LOG("controllers: disconnected\n"); }   /* another pad: open it now */
-  if(!g_pad_gc){ u64 now=plat_ns(); if(now-g_pad_scan<1000000000ull) return; g_pad_scan=now;
-    unsigned ids[16]; int n=sdl3_pad_ids(ids,16);
-    for(int i=0;i<n && !g_pad_gc;i++) g_pad_gc=sdl3_open(ids[i]);
-    if(!g_pad_gc) return;
-    unsigned pp=sdl3_paddles_present(g_pad_gc);
-    LOG("controllers: %s%s\n",sdl3_name(g_pad_gc)? sdl3_name(g_pad_gc) : "connected",pp? " (has back buttons)" : ""); }
-  SdlPad* g=g_pad_gc;
+  pads_scan(); if(!g_ngc) return;
+  for(int p=0;p<g_ngc;p++){ if(!pad_plays(p)){ if(pad_only(g_ngc)<0) gyro_pad_read(g_gc[p]); continue; }   /* the Deck's gyro: the virtual pad has none */
+  SdlPad* g=g_gc[p];
+  { int on=0; for(int k=0;k<15 && !on;k++) on=sdl3_button(g,k); for(int k=0;k<6 && !on;k++) on=abs(sdl3_axis(g,k))>12000; if(on) g_live=g; }
   /* SDL names buttons by Xbox position: A bottom, B right, X left, Y top */
   static const struct { int sdl, bit; } m[]={{1,0},{0,1},{3,2},{2,3},{7,4},{8,5},{9,6},{10,7},{6,10},{4,11},{13,12},{11,13},{14,14},{12,15}};
   for(unsigned i=0;i<sizeof m/sizeof m[0];i++) if(sdl3_button(g,m[i].sdl)) *b|=1ull<<m[i].bit;
@@ -163,20 +187,20 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   if(y>32767) y=32767; if(y2>32767) y2=32767;
   stick_dz(&x,&y,0); stick_dz(&x2,&y2,1);
   if(!*lx && !*ly){ *lx=x; *ly=y; } if(!*rx && !*ry){ *rx=x2; *ry=y2; }
-  gyro_pad_read(g);   /* gyro aim (gyro.c) */
+  gyro_pad_read(g); }   /* gyro aim (gyro.c) */
   { /* rumble (svc_hid.c hid_rumble_get): on a change, else refreshed every 100 ms; on a Steam Deck
        Steam Input passes it to the haptics */
     extern void hid_rumble_get(float*,float*); float lo, hi; hid_rumble_get(&lo,&hi);
     static u16 plo=1, phi=1; static u64 last; u64 now=plat_ns(); u16 ulo=(u16)(lo*65535.0f), uhi=(u16)(hi*65535.0f);
-    { extern int hd_rumble_covers(int,const char*);   /* Nintendo pads, DualSense: HD rumble plays it */
-      if(hd_rumble_covers(sdl3_type(g),sdl3_name(g))) return; }
-    if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now; sdl3_rumble(g,ulo,uhi,ulo||uhi? 250 : 0);
-      if(!g_rumble_pad){ extern void rumble_stop_all(void); atexit(rumble_stop_all); } g_rumble_pad=g; } }
+    if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now;
+      extern int hd_rumble_covers(int,const char*);   /* Nintendo pads, DualSense: HD rumble plays it */
+      for(int p=0;p<g_ngc;p++) if(pad_plays(p) && !hd_rumble_covers(sdl3_type(g_gc[p]),sdl3_name(g_gc[p]))) sdl3_rumble(g_gc[p],ulo,uhi,ulo||uhi? 250 : 0);
+      static int reg; if(!reg){ reg=1; extern void rumble_stop_all(void); atexit(rumble_stop_all); } } }
 }
-/* the pad's motors off when the game closes (normal exit, fatal error, crash): a pad keeps its last rumble (#93) */
+/* the pads' motors off when the game closes (normal exit, fatal error, crash): a pad keeps its last rumble (#93) */
 void rumble_stop_all(void){
   extern volatile int g_rumble_mute; static int once; if(once) return; once=1; g_rumble_mute|=2;
-  if(g_rumble_pad) sdl3_rumble(g_rumble_pad,0,0,0);
+  for(int i=0;i<g_ngc;i++) sdl3_rumble(g_gc[i],0,0,0);
   plat_sleep_ns(60000000); }
 /* ---------------------------------------------------------------- window */
 static void set_fullscreen(int on){
@@ -389,7 +413,7 @@ static u64 keymap_vk(int vk){   /* by Windows key code: the mouse buttons are 1,
   return t[vk&255]; }
 static u64 keymap(KeySym ks){ return keymap_vk(x11_vk(ks)); }
 /* mouse buttons in keyboard_map (#95), bits as g_mbtn (1 left 2 right 4 middle 8 back 16 forward); a quick click still
-   lasts one poll (g_kb_mtap) */
+   counts (g_kb_mtap, tap_hold) */
 static const int MB_VK[5]={1,2,4,5,6};
 static int kb_mouse_mask(void){ int m=0; for(int i=0;i<5;i++) if(keymap_vk(MB_VK[i])) m|=1<<i; return m; }
 
@@ -510,9 +534,14 @@ static void mouse_test(double* dx, double* dy, int* btn){
     long x=strtol(e+1,&e,10); if(*e==',') e++; long y=strtol(e,&e,10); if(*e==',') e++; long b=strtol(e,&e,16);
     *dx+=x; *dy+=y; held=(int)b; s= *e==';'? e+1 : e; }
   *btn|=held; }
+/* a tap shorter than a game frame still presses its button for 25 ms (it was one poll, and polls can be 4 ms apart) */
+static u64 tap_hold(u64 tapped, u64* held, u64* until){
+  u64 now=plat_ns(); if(tapped){ *held|=tapped; *until=now+25000000ull; } else if(now>*until) *held=0;
+  return *held; }
 static void mouse_apply(u64* b, i32* lx, i32* ly){
   extern int g_opt_mouse_aim, g_opt_mouse_sens, g_opt_mouse_toggle;
-  double dx=g_mdx, dy=g_mdy; int btn=g_mbtn|g_mtap; g_mdx=g_mdy=0; g_mtap=0;   /* a tap holds its button for one poll */
+  static u64 tap, tap_until;
+  double dx=g_mdx, dy=g_mdy; int btn=g_mbtn|(int)tap_hold((u64)g_mtap,&tap,&tap_until); g_mdx=g_mdy=0; g_mtap=0;
   static float vx, vy; static int was;
   mouse_test(&dx,&dy,&btn);
   btn&=~kb_mouse_mask();   /* those act as keys (mouse_button) */
@@ -552,17 +581,18 @@ void video_poll(void){
       keys_held=0; g_mbtn=g_mtap=g_aim_on=0; g_mdx=g_mdy=0; g_focus=0; g_mlast=0; XUngrabPointer(dpy,CurrentTime); }
     else if(e.type==ConfigureNotify){ g_ww=e.xconfigure.width>0? e.xconfigure.width : 1; g_wh=e.xconfigure.height>0? e.xconfigure.height : 1; }
     else if(e.type==ClientMessage && (Atom)e.xclient.data.l[0]==wm_delete){ LOG("window: closed by the user\n"); g_quit=1; } }
-  u64 k=keys_held|g_kb_mtap, b=0; g_kb_mtap=0;
+  static u64 tap, tap_until;
+  u64 k=keys_held|tap_hold(g_kb_mtap,&tap,&tap_until), b=0; g_kb_mtap=0;
   i32 lx=axis(k,40,42), ly=axis(k,43,41), rx=axis(k,44,46), ry=axis(k,47,45);
   pad_poll(&b,&lx,&ly,&rx,&ry);
   u64 phys=b; i32 plx=lx, ply=ly; b&=~(1ull<<30);
   int fz_latch;
   { /* freeze on focus / controller loss (main.c): player 1's controller = the open SDL pad; a button or a stick pushed
        out is a controller press */
-    extern int swr_autofreeze_poll(int,int,int,int);
+    extern int swr_autofreeze_poll(int,int,int,int); extern int g_opt_ctrl_index;
     static u64 pb; static int ps; u64 bb=phys&(0xFFFFull|(1ull<<30)); int st= abs(lx)>16000 || abs(ly)>16000 || abs(rx)>16000 || abs(ry)>16000;
     int pressed= (g_kbm_press? 1 : 0) | ((bb&~pb) || (st && !ps)? 2 : 0); g_kbm_press=0; pb=bb; ps=st;
-    fz_latch=swr_autofreeze_poll(g_focus_fz,g_sdl_ok? g_pad_gc!=NULL : -1,pressed,(k&0xFF000000FFFFull) || g_mbtn || bb || st); }
+    fz_latch=swr_autofreeze_poll(g_focus_fz,g_sdl_ok? g_ngc>(g_opt_ctrl_index>0? g_opt_ctrl_index-1 : 0) : -1,pressed,(k&0xFF000000FFFFull) || g_mbtn || bb || st); }
   { extern void prompts_input_seen(int); extern int g_opt_mouse_aim;   /* the device in use, for the prompts' keys or buttons (#94) */
     if((k&0xFF000000FFFFull) || (g_opt_mouse_aim && g_mbtn)) prompts_input_seen(1);
     else if((phys&0xFFFF) || abs(lx)>12000 || abs(ly)>12000 || abs(rx)>12000 || abs(ry)>12000) prompts_input_seen(0); }

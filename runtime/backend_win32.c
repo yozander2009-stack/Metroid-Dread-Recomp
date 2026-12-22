@@ -96,6 +96,12 @@ static void xinput_load(void){
   for(int i=0;i<3 && !xget;i++){ HMODULE h=LoadLibraryA(dl[i]); if(h){ xget=(XGetState)GetProcAddress(h,"XInputGetState"); xset=(XSetState)GetProcAddress(h,"XInputSetState"); if(i<2) xget_ex=(XGetState)GetProcAddress(h,(LPCSTR)(size_t)100); } }
   if(xset){ extern void rumble_stop_all(void); atexit(rumble_stop_all); }
 }
+/* pad i's state, 1 when it is connected. Asking for a slot with no pad makes Windows look for one, which is slow (up to
+   milliseconds, on the input thread): an empty slot is asked again only every 1.5 s, the four at different times */
+static int xin_state(DWORD i, XST* s){
+  static u64 next[4]; u64 now=plat_ns(); if(now<next[i]) return 0;
+  if((xget_ex? xget_ex : xget)(i,s)){ next[i]=now+1500000000ull+i*100000000ull; return 0; }
+  return 1; }
 void xinput_rumble_off(void){ if(xset){ XVIB v={0,0}; for(DWORD i=0;i<4;i++) xset(i,&v); } }   /* a motor left on would keep going after exit */
 
 /* ---------------------------------------------------------------- SDL3 game controllers (sdl3.c, loaded at run time)
@@ -118,8 +124,8 @@ static int g_live_family;   /* the kind of the SDL pad that last sent input (sdl
 /* live button icons (prompts.c): the pad that last sent input, else player 1's; XInput pads are Xbox */
 int backend_pad_family_live(void){
   if(g_live_family) return g_live_family;
-  if(sdl_ok && sdl_npad) return sdl3_family(sdl3_type(sdl_pad[0]));
-  if(xget){ XST s; if(xget(0,&s)==0) return 1; }
+  if(sdl_ok && sdl_npad){ extern int g_opt_ctrl_index; int i=g_opt_ctrl_index-1; return sdl3_family(sdl3_type(sdl_pad[i>0 && i<sdl_npad? i : 0])); }
+  if(xget){ XST s; if(xin_state(0,&s)) return 1; }
   return 0; }
 /* a pad with a button down or a stick out of its dead zone is the one that last sent input (live button icons) */
 static void pad_seen(SdlPad* g){
@@ -367,7 +373,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
       int down= m==WM_LBUTTONDOWN||m==WM_RBUTTONDOWN||m==WM_MBUTTONDOWN||m==WM_XBUTTONDOWN;
       LONG now= down? (g_mbtn|bit) : (g_mbtn&~bit); InterlockedExchange(&g_mbtn,now); if(down) InterlockedOr(&g_mtap,bit);
       { int vk= MB_VK[bit==1?0:bit==2?1:bit==4?2:bit==8?3:4];   /* a mouse button set in keyboard_map acts like that key */
-        if(down){ keys_held|=keymap(vk); keys_tapped|=keymap(vk); } else keys_held&=~keymap(vk); }   /* a quick click still lasts one poll */
+        if(down){ keys_held|=keymap(vk); keys_tapped|=keymap(vk); } else keys_held&=~keymap(vk); }   /* a quick click still counts (tap_hold) */
       extern int mouse_aim_button(void); extern int g_opt_mouse_toggle;
       if(now && GetCapture()!=h) SetCapture(h); else if(!now) ReleaseCapture();   /* releases still arrive outside the window */
       if(bit&mouse_aim_button()){   /* with mouse_aim_toggle a press turns aiming on or off: a touchpad can't hold a button while the finger moves */
@@ -680,9 +686,14 @@ static void mouse_test(LONG* dx, LONG* dy, LONG* btn){
     long x=strtol(e+1,&e,10); if(*e==',') e++; long y=strtol(e,&e,10); if(*e==',') e++; long b=strtol(e,&e,16);
     *dx+=x; *dy+=y; held=(int)b; s= *e==';'? e+1 : e; }
   *btn|=held; }
+/* a tap shorter than a game frame still presses its button for 25 ms (it was one poll, and polls can be 4 ms apart) */
+static u64 tap_hold(u64 tapped, u64* held, u64* until){
+  u64 now=plat_ns(); if(tapped){ *held|=tapped; *until=now+25000000ull; } else if(now>*until) *held=0;
+  return *held; }
 static void mouse_apply(u64* b, i32* lx, i32* ly){
   extern int g_opt_mouse_aim, g_opt_mouse_sens, g_opt_mouse_toggle;
-  LONG dx=InterlockedExchange(&g_mdx,0), dy=InterlockedExchange(&g_mdy,0), btn=g_mbtn|InterlockedExchange(&g_mtap,0);   /* a tap holds its button for one poll */
+  static u64 tap, tap_until;
+  LONG dx=InterlockedExchange(&g_mdx,0), dy=InterlockedExchange(&g_mdy,0), btn=g_mbtn|(LONG)tap_hold((u64)InterlockedExchange(&g_mtap,0),&tap,&tap_until);
   static float vx, vy; static int was;
   mouse_test(&dx,&dy,&btn);
   btn&=~kb_mouse_mask();   /* those act as keys (wndproc) */
@@ -701,14 +712,19 @@ static void mouse_apply(u64* b, i32* lx, i32* ly){
   was=aiming; }
 
 void video_poll(void){
-  u64 k=keys_held|keys_tapped, b=0;keys_tapped=0;
+  static u64 tap, tap_until;
+  u64 k=keys_held|tap_hold(keys_tapped,&tap,&tap_until), b=0;keys_tapped=0;
   i32 lx=axis(k,40,42), ly=axis(k,43,41), rx=axis(k,44,46), ry=axis(k,47,45);
   int sdl_on=sdl_poll(&b,&lx,&ly,&rx,&ry);
   extern int g_opt_ctrl_api;
   { static int seen; if(sdl_on && !(seen&1) && (b&0xFFFF)){ seen|=1; LOG("input: first button press seen through SDL3\n"); } }
-  int xconn=0, xread= xget && (!sdl_on || g_opt_ctrl_api!=1);
-  if(xget && (!sdl_on || g_opt_ctrl_api!=1)){   /* auto: XInput pads also read directly, so they work even if SDL misses them */
-    for(DWORD i=0;i<4;i++){ XST s; if((xget_ex? xget_ex : xget)(i,&s)) continue; XGP* g=&s.Gamepad; WORD x=g->wButtons; if(x&0x0400) b|=PAD_HOME;
+  /* controller_index names a pad SDL has: only that one plays. XInput's slots have their own order, so its first pad could
+     be another player's, and was mixed in. A motor left on there is switched off once */
+  extern int g_opt_ctrl_index; int one= sdl_on && g_opt_ctrl_index>0 && sdl_npad>=g_opt_ctrl_index;
+  if(one && g_xpad>=0){ if(xset){ XVIB v={0,0}; xset((DWORD)g_xpad,&v); } g_xpad=-1; }
+  int xconn=0, xread= xget && !one && (!sdl_on || g_opt_ctrl_api!=1);
+  if(xread){   /* auto: XInput pads also read directly, so they work even if SDL misses them */
+    for(DWORD i=0;i<4;i++){ XST s; if(!xin_state(i,&s)) continue; XGP* g=&s.Gamepad; WORD x=g->wButtons; if(x&0x0400) b|=PAD_HOME;
       /* map by position like a Switch pad: A right (xbox B), B bottom (xbox A), X top, Y left */
       if(x&0x2000) b|=1<<0; if(x&0x1000) b|=1<<1; if(x&0x8000) b|=1<<2; if(x&0x4000) b|=1<<3;
       if(x&0x0040) b|=1<<4; if(x&0x0080) b|=1<<5; if(x&0x0100) b|=1<<6; if(x&0x0200) b|=1<<7;
