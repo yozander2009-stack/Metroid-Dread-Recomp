@@ -27,14 +27,15 @@ Requests from [#129]. Installs rebuild their game code once.
   size for the shot). The game's sound is muted while photo mode is on. Start it from the in-game menu (Gameplay >
   PHOTO MODE), or turn on the shortcut (Gameplay > Photo mode shortcut) to use F9 (Controls > Keyboard) or a controller
   button (L3 + R3, Home, or - and + together).
-- **Practice tools** (Gameplay > Practice tools, off by default): a PRACTICE tab in the in-game menu. It shows Samus's
-  area, position, energy and missiles; goes to any area start, save station or checkpoint through the game's own
-  loading; starts a refight of any boss (the game's Boss Rush fights); goes back to the last save or checkpoint; saves
-  where you stand; and turns single upgrades, every upgrade and the full map on. Use it on a copy of your save: going
-  somewhere directly can skip story events.
-- **New Game+** (Gameplay > New Game+, with practice tools on): a new file starts with every upgrade, Hard and Dread
-  mode can be unlocked without a clear, and the Metroid Suit can be put on from the start (scripted events may break
-  with it; turning it off gives back the beams and missiles it takes away).
+- **Practice tools** (Gameplay > Practice tools, off by default, needs a restart): a PRACTICE tab in the in-game menu.
+  It shows Samus's area, position, energy and missiles; goes to any area start, save station or checkpoint through the
+  game's own loading; starts a boss again (the game's Boss Rush fights); goes back to the last save or checkpoint; saves
+  with the game's own save (you start again at the restart point shown); turns upgrades on and off; and reveals the map.
+  Practise on a copy of your save: going somewhere directly can skip story events.
+- **New Game+** (Gameplay > New Game+, with practice tools on): a new file starts with every upgrade. The PRACTICE tab
+  can also unlock Hard and Dread mode without finishing the game.
+- **Metroid Suit** (Cheats, with practice tools on): puts the suit on at any time. Scripted events may break with it;
+  turning it off gives back the beams and missiles it takes away.
 - **Internal resolution changes at once on Native Vulkan** too (it used to wait for the next start).
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.
