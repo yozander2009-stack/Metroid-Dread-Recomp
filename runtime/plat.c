@@ -135,7 +135,7 @@ void pm_init(PMutex* m){ InitializeSRWLock(&m->l); }
 /* the file name of the module (EXE or DLL) holding pc, and pc's offset in it: the crash report names a graphics
    driver or system DLL that crashed. 0 when no module holds it */
 int plat_module_of(const void* pc, char* name, int n, u64* off){
-  HMODULE m=NULL; char p[MAX_PATH];
+  HMODULE m=NULL; char p[1024];   /* UTF-8 (app.manifest): up to 3 bytes a character */
   if(!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCSTR)pc,&m) || !m) return 0;
   if(!GetModuleFileNameA(m,p,sizeof p)) return 0;
   const char* s=strrchr(p,'\\'); snprintf(name,n,"%s",s? s+1 : p); *off=(u64)(uintptr_t)pc-(u64)(uintptr_t)m; return 1; }
@@ -310,14 +310,19 @@ int plat_mkdir(const char* p){ return CreateDirectoryA(p,NULL)? 0 : -1; }
 
 int plat_is_dir(const char* p){ DWORD a=GetFileAttributesA(p); return a!=INVALID_FILE_ATTRIBUTES && (a&FILE_ATTRIBUTE_DIRECTORY); }
 
-int plat_dir_open(PDir* d, const char* path){ char p[1100]; snprintf(p,sizeof p,"%s\\*",path); WIN32_FIND_DATAA fd; HANDLE h=FindFirstFileA(p,&fd);
-  if(h==INVALID_HANDLE_VALUE) return -1; d->h=h; d->first=1; strncpy(d->name,fd.cFileName,511); d->is_dir=(fd.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)!=0;
-  d->size=((u64)fd.nFileSizeHigh<<32)|fd.nFileSizeLow; return 0; }
+/* The W functions: a long name takes more than FindNextFileA's MAX_PATH bytes in UTF-8 (app.manifest), and it then fails
+   with ERROR_MORE_DATA, which ended the listing at that file. 0 = the name doesn't fit in d->name: skipped by the caller */
+static int dir_entry(PDir* d, const WIN32_FIND_DATAW* fd){
+  d->is_dir=(fd->dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)!=0; d->size=((u64)fd->nFileSizeHigh<<32)|fd->nFileSizeLow;
+  if(WideCharToMultiByte(CP_ACP,0,fd->cFileName,-1,d->name,sizeof d->name,NULL,NULL)) return 1;
+  d->name[0]=0; LOG("files: a name longer than %d bytes was left out of a folder's list\n",(int)sizeof d->name-1); return 0; }
+int plat_dir_open(PDir* d, const char* path){ char p[1100]; snprintf(p,sizeof p,"%s\\*",path); WCHAR w[1100]; if(!MultiByteToWideChar(CP_ACP,0,p,-1,w,1100)) return -1;
+  WIN32_FIND_DATAW fd; HANDLE h=FindFirstFileW(w,&fd); if(h==INVALID_HANDLE_VALUE) return -1; d->h=h; d->first=dir_entry(d,&fd); return 0; }
 
 int plat_dir_next(PDir* d){
   for(;;){
     if(d->first){ d->first=0; }
-    else { WIN32_FIND_DATAA fd; if(!FindNextFileA((HANDLE)d->h,&fd)) return 0; strncpy(d->name,fd.cFileName,511); d->is_dir=(fd.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)!=0; d->size=((u64)fd.nFileSizeHigh<<32)|fd.nFileSizeLow; }
+    else { WIN32_FIND_DATAW fd; if(!FindNextFileW((HANDLE)d->h,&fd)) return 0; if(!dir_entry(d,&fd)) continue; }
     if(strcmp(d->name,".") && strcmp(d->name,"..")) return 1; } }
 
 void plat_dir_close(PDir* d){ FindClose((HANDLE)d->h); }
@@ -439,7 +444,7 @@ static void prof_note(u64 rip){
   u64 base=(u64)(uintptr_t)hm;
   if(hm==GetModuleHandleA(NULL)){ u32 off=(u32)((rip-base)&~0x3Full); u32 k=(off*2654435761u)>>16; int placed=0; for(int t=0;t<PEXE;t++){ u32 s=(k+t)&(PEXE-1); if(!g_pexe[s].n || g_pexe[s].off==off){ g_pexe[s].off=off; g_pexe[s].n++; placed=1; break; } } if(!placed) g_pexe_drop++; g_pexe_n++; }
   int i; for(i=0;i<g_npmod;i++) if(g_pmod[i].base==base) break;
-  if(i==g_npmod && g_npmod<PMOD){ g_pmod[i].base=base; g_pmod[i].n=0; if(!hm) strcpy(g_pmod[i].name,"(no module: generated/JIT code)"); else { char pth[MAX_PATH]; GetModuleFileNameA(hm,pth,MAX_PATH); const char* s=strrchr(pth,'\\'); snprintf(g_pmod[i].name,64,"%s",s? s+1 : pth); } g_npmod++; }
+  if(i==g_npmod && g_npmod<PMOD){ g_pmod[i].base=base; g_pmod[i].n=0; if(!hm) strcpy(g_pmod[i].name,"(no module: generated/JIT code)"); else { char pth[1024]; GetModuleFileNameA(hm,pth,sizeof pth); const char* s=strrchr(pth,'\\'); snprintf(g_pmod[i].name,64,"%s",s? s+1 : pth); } g_npmod++; }
   if(i<g_npmod) g_pmod[i].n++; }
 static const char* g_pfile="profile.txt"; static int g_pboot;
 
@@ -512,7 +517,7 @@ static void pring_name(FILE* f, u64 a){
   if(a>=g_rexe_lo && a<g_rexe_hi){ fprintf(f,"X:%llx",(unsigned long long)(a-g_rexe_lo)); return; }
   HMODULE hm=NULL;
   if(GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCSTR)(uintptr_t)a,&hm) && hm){
-    char pth[MAX_PATH]; GetModuleFileNameA(hm,pth,MAX_PATH); const char* s=strrchr(pth,'\\');
+    char pth[1024]; GetModuleFileNameA(hm,pth,sizeof pth); const char* s=strrchr(pth,'\\');
     fprintf(f,"M:%s+%llx",s? s+1 : pth,(unsigned long long)(a-(u64)(uintptr_t)hm)); return; }
   fprintf(f,"?:%llx",(unsigned long long)a); }
 /* Appends samples recorded since the last flush, so a run the watchdog kills

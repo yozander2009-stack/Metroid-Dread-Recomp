@@ -86,7 +86,7 @@ static unsigned __stdcall td_sampler(void*unused){(void)unused;plat_diag_role("h
     ResumeThread(r->handle);
    }else if(no_suspend){KThread*t=r->guest;if(t){guest_id=t->id;entry=t->entry;pc=t->cpu.pc;lr=t->cpu.x[30];wait=t->wait_kind;addr=t->wait_addr;timeout=t->wait_timeout;key=t->wait_key;
      if(wait&&t->wait_name)for(int j=0;j<63&&t->wait_name[j];j++){char c=t->wait_name[j];guest_name[j]=c==','||c=='\n'||c=='\r'?'_':c;}}}
-   HMODULE module=NULL;char name[MAX_PATH]="unknown";
+   HMODULE module=NULL;char name[1024]="unknown";
    if(rip&&GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCSTR)(uintptr_t)rip,&module))GetModuleFileNameA(module,name,sizeof name);
    char*shortname=strrchr(name,'\\');if(shortname)shortname++;else shortname=name;
    fprintf(f,"%llu,%d,%lu,%s,%llu,%llx,%s,%llx,%llx,%llx,%llx,%llx,%llx,%d,%llx,%lld,%s,%llx,%llx,%s,%llx\n",(unsigned long long)plat_ns(),g_frames,(unsigned long)r->tid,r->role,(unsigned long long)cpu,(unsigned long long)rip,shortname,(unsigned long long)(uintptr_t)module,(unsigned long long)(rip-(u64)(uintptr_t)module),(unsigned long long)guest_id,(unsigned long long)entry,(unsigned long long)pc,(unsigned long long)lr,wait,(unsigned long long)addr,(long long)timeout,td_wait_name(host_wait),(unsigned long long)object,(unsigned long long)caller,guest_name,(unsigned long long)key);

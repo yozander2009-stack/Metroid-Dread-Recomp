@@ -296,12 +296,17 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
         else: spvc = None
     if gl and not spvc: srcs += [os.path.join(RT, 'lsfg_stub.c')]
     if target_win and backend == 'win32': srcs += [os.path.join(RT, 'rec_win32.c')]   # F7 recorder, Media Foundation
-    if target_win and backend == 'win32' and os.path.isfile(os.path.join(RT, 'app.rc')):   # the EXE's icon (runtime/app.ico)
+    if target_win and backend == 'win32' and os.path.isfile(os.path.join(RT, 'app.rc')):   # the EXE's icon (runtime/app.ico) and manifest (app.manifest: UTF-8 paths)
         wr = os.path.join(os.path.dirname(cc) if os.path.dirname(cc) else '', 'windres.exe')
-        if not os.path.isfile(wr): wr = shutil.which('windres') or ''
+        if not os.path.isfile(wr): wr = shutil.which('windres') or shutil.which('x86_64-w64-mingw32-windres') or ''
         res = os.path.join(HERE, 'bin', 'app_res.o')
-        if wr and subprocess.run([wr, '-i', os.path.join(RT, 'app.rc'), '-o', res, '-O', 'coff', '--include-dir', RT], capture_output=True).returncode == 0:
-            srcs += [res]
+        os.makedirs(os.path.dirname(res), exist_ok=True)
+        r = subprocess.run([wr, '-i', os.path.join(RT, 'app.rc'), '-o', res, '-O', 'coff', '--include-dir', RT], capture_output=True, text=True, errors='replace') if wr else None
+        if r and r.returncode == 0: srcs += [res]
+        else:   # without it the game can't start from a folder whose name needs another code page
+            why = 'windres %s: the EXE has no icon and no UTF-8 manifest' % (('failed (%s)' % (r.stderr or '').strip()[-300:]) if r else 'was not found')
+            if release: raise SystemExit(why)
+            say('WARNING: ' + why)
     # NVDEC/VIC video: link OpenH264 (BSD) statically if we have it for this target
     oh = os.path.join(RT, 'oh264', 'win' if target_win else 'lin')
     h264 = os.path.isfile(os.path.join(oh, 'libdecoder.a')) and backend in ('win32', 'x11', 'headless')
