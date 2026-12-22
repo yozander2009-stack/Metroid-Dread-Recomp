@@ -326,7 +326,6 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     if backend == 'x11': snxvk = os.path.join(RT, 'snxvk', 'libsnxvk_new_nodlss_linux.a')   # Linux: always without DLSS
     snxvk = snxvk if os.path.isfile(snxvk) and (backend == 'x11' or (target_win and backend == 'win32')) and not os.environ.get('SWR_NO_SNXVK') else None
     cmd = [cc, '-O' + opt, '-w', '-fno-strict-aliasing', '-Wl,-S', '-I', RT, '-I', os.path.join(RT, 'bcn'), '-I', os.path.join(RT, 'spvc'), '-I', os.path.join(RT, 'vp9', 'include'), '-I', os.path.join(RT, 'snxvk', 'deps', 'Vulkan-Headers-1.4.365', 'include')] + srcs + ['-o', out]
-    cmd += ['-DSWR_NO_H264']   # host1x.c's H.264 decoder needed OpenH264: every video of the game is VP9
     if vp9: cmd += ['-DSWR_HAVE_VP9']
     if release: cmd += ['-DSWR_RELEASE']
     if os.environ.get('SWR_RUNTIME_DEFS'): cmd += os.environ['SWR_RUNTIME_DEFS'].split()   # e.g. -DSWR_NO_SKIPCUT for a test build
