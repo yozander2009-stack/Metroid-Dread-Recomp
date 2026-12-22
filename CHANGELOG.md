@@ -97,7 +97,8 @@ Requests from [#129]. Installs rebuild their game code once.
   presets or hue, saturation and brightness per part, with a preview. The suits are recoloured from your own game files
   when the game starts; nothing is downloaded. Lights and glowing parts stay as the game draws them, and suit skins from
   mods keep their own colours. Cutscene close-ups use one helmet for the Power, Varia and Gravity suits: Close-up helmet
-  follows picks whose colours it gets.
+  follows picks whose colours it gets. Boss Rush probably still shows the game's colours (its maps carry their own copies
+  of the suit textures).
 - **Spinning loading icon at 16:10, 21:9, 32:9 and other picture shapes**: its rings were stretched into ovals and wobbled
   (with the Window shape they also circled around the wrong spot). They are round and turn in place now, on loading
   screens and on the amiibo screen.
