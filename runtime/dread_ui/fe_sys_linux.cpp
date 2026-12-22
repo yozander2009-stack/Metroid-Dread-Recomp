@@ -12,6 +12,8 @@
 #include <ctime>
 #include <cerrno>
 #include <algorithm>
+#include <filesystem>
+#include <chrono>
 #include <thread>
 #include <mutex>
 #include <unistd.h>
@@ -36,6 +38,7 @@ Paths P;
 std::string utf8(const std::wstring& w) { std::string s; for (wchar_t c : w) s += c < 0x80 ? (char)c : '?'; return s; }
 std::wstring wide(const std::string& s) { return std::wstring(s.begin(), s.end()); }
 std::string join(const std::string& a, const std::string& b) {
+    // names read from disk or from an archive must not come through here: a '\' is part of a name, and as a '/' it could leave the folder ("..\..\x")
     if (a.empty()) return b; std::string r = a.back() == '/' ? a + b : a + "/" + b;
     for (auto& c : r) if (c == '\\') c = '/';   // the shared screens write Windows separators in a few places
     return r;
@@ -94,12 +97,13 @@ static bool ini_kv(const std::string& ln, std::string& k, std::string& v) {
     return true;
 }
 bool IniFile::load(const std::string& p) {
-    path = p; lines.clear(); std::string s = read_text(p); if (s.empty() && !file_exists(p)) return false;
+    path = p; lines.clear(); unreadable = false; std::string s = read_text(p); if (s.empty() && !file_exists(p)) return false;   // no file yet
+    if ((long long)s.size() != file_size(p)) { unreadable = true; return false; }   // locked by another program, or a disk error
     size_t i = 0; while (i <= s.size()) { size_t e = s.find('\n', i); if (e == std::string::npos) e = s.size();
         std::string l = s.substr(i, e - i); if (!l.empty() && l.back() == '\r') l.pop_back(); if (!(e == s.size() && l.empty())) lines.push_back(l); i = e + 1; }
     return true;
 }
-bool IniFile::save() const { std::string s; for (auto& l : lines) { s += l; s += "\n"; } return write_text(path, s); }
+bool IniFile::save() const { if (unreadable) return false; std::string s; for (auto& l : lines) { s += l; s += "\n"; } return write_text(path, s); }
 std::string IniFile::get(const char* key, const char* def) const {
     std::string k, v; for (auto& l : lines) if (ini_kv(l, k, v) && k == key) return v; return def;
 }
@@ -126,7 +130,8 @@ static bool on_path(const char* tool) {
 }
 // runs argv, waits, returns its stdout (trailing newline removed); *code gets the exit status
 static std::string run_capture(const std::vector<std::string>& argv, int* code) {
-    int fd[2]; if (pipe(fd)) { if (code) *code = -1; return {}; }
+    int fd[2]; if (pipe2(fd, O_CLOEXEC)) {   // not left open in a program another thread starts meanwhile (a browser): the read below would wait for it to close
+        if (code) *code = -1; return {}; }
     pid_t pid = fork();
     if (pid == 0) {
         dup2(fd[1], 1); close(fd[0]); close(fd[1]);
@@ -178,11 +183,11 @@ void open_in_explorer(const std::string& p) { run_detached({"xdg-open", p}); }
 void open_in_notepad(const std::string& p) { run_detached({"xdg-open", p}); }
 
 template <class F> static void walk(const std::string& root, const std::string& rel, F&& f) {
-    DIR* d = opendir(join(root, rel).c_str()); if (!d) return;
+    DIR* d = opendir((rel.empty() ? root : root + "/" + rel).c_str()); if (!d) return;   // not join(): names from disk
     while (dirent* e = readdir(d)) {
         std::string n = e->d_name; if (n == "." || n == "..") continue;
         std::string r = rel.empty() ? n : rel + "/" + n;
-        struct stat st; if (lstat(join(root, r).c_str(), &st)) continue;
+        struct stat st; if (lstat((root + "/" + r).c_str(), &st)) continue;
         if (S_ISLNK(st.st_mode)) continue;   // never follow links
         if (S_ISDIR(st.st_mode)) { f(r, true, 0LL); walk(root, r, f); }
         else if (S_ISREG(st.st_mode)) f(r, false, (long long)st.st_size);
@@ -193,7 +198,8 @@ static bool remove_tree(const std::string& p) {
     struct stat st; if (lstat(p.c_str(), &st)) return errno == ENOENT;
     if (S_ISDIR(st.st_mode)) {
         std::vector<std::string> kids; DIR* d = opendir(p.c_str());
-        if (d) { while (dirent* e = readdir(d)) { std::string n = e->d_name; if (n != "." && n != "..") kids.push_back(join(p, n)); } closedir(d); }
+        if (d) { while (dirent* e = readdir(d)) { std::string n = e->d_name; if (n != "." && n != "..") kids.push_back(p + "/" + n);   // not join(): names from disk
+            } closedir(d); }
         for (auto& k : kids) remove_tree(k);
         return rmdir(p.c_str()) == 0;
     }
@@ -220,7 +226,9 @@ bool copy_tree(const std::string& src, const std::string& dst, std::string* err,
     if (!make_dirs(dst)) { if (err) *err = "cannot create " + dst; return false; }
     bool ok = true;
     walk(src, "", [&](const std::string& r, bool dir, long long) {
-        if (!ok) return; std::string d = join(dst, r);
+        if (!ok) return;
+        if (r.find('\\') != std::string::npos) { ok = false; if (err) *err = "This mod holds a file name that isn't allowed (\"..\" or a backslash): nothing was installed."; return; }
+        std::string d = join(dst, r);
         if (dir) { if (!make_dirs(d)) { ok = false; if (err) *err = "cannot create " + d; } return; }
         if (!overwrite && file_exists(d)) return;
         if (!copy_file(join(src, r), d)) { ok = false; if (err) *err = "cannot copy " + r; }
@@ -489,59 +497,11 @@ static bool create_randovania_stage(const std::string& path) { return mkdir(path
 static bool publish_randovania_stage(const std::string& from, const std::string& to) { return rename(from.c_str(), to.c_str()) == 0; }
 static void clean_randovania_stage(const std::string& path) { remove_tree(path); }
 #include "fe_randovania.inc"
-
-bool mod_import_folder(const std::string& src, const std::string& name, std::string* err) {
-    g_rando_last.clear();
-    if (!g_rando_only) {
-        int code = mod_import_code(src, name, err);   // a mod with a mod.json (a code mod) goes in whole
-        if (code >= 0) return code == 1;
-    }
-    std::string rf = find_romfs(src);
-    std::string patch;
-    if (!randovania_import_info(src, rf, patch, err)) return false;
-    if (patch.empty() && g_rando_only) {   // the Randovania section's buttons take seeds only
-        if (err) *err = RANDOVANIA_NOT_A_SEED;
-        return false;
-    }
-    if (rf.empty()) { if (err) *err = "No 'romfs' folder in this mod. Import a RomFS mod or a Randovania output folder."; return false; }
-    if (!patch.empty()) return randovania_install(src, rf, patch, name, err);   // a Randovania seed (fe_randovania.inc)
-    const std::string target = join(mods_dir(), name);
-    if (file_exists(join(target, SWR_RANDOVANIA_MARKER))) {
-        if (err) *err = "A Randovania seed already uses this mod name. Remove it or use a different name.";
-        return false;
-    }
-    if (!copy_tree(rf, join(target, "romfs"), err, true)) return false;
-    auto m = mods_list(); mods_write(m); return true;
-}
-bool mod_import_zip(const std::string& zip, std::string* err) {
-    const char* t = getenv("TMPDIR"); std::string dir = join(t && *t ? t : "/tmp", "dreadmod_" + now_stamp()); make_dirs(dir);
-    // Python's zipfile (the bundled Python, or the system's): it refuses names that leave the target folder
-    int code = -1; run_capture({recompiler_python(), "-I", "-m", "zipfile", "-e", zip, dir}, &code);
-    bool ok = code == 0;
-    std::string name = zip.substr(zip.find_last_of('/') + 1); name = name.substr(0, name.find_last_of('.'));
-    if (!ok) { if (err) *err = "The zip could not be extracted."; }
-    else ok = mod_import_folder(dir, name, err);
-    remove_tree(dir);
-    return ok;
-}
+#include "fe_import.inc"
 // Brazilian Portuguese fan translation (JumpmanClub Brasil, GitHub issue #15) and cheats: as fe_sys.cpp
 const char* const PT_PACK_NAME = "Portuguese (Brazil) - JumpmanClub Brasil";
 const char* const PT_PACK_URL = "https://www.jumpmanclubbrasil.com.br/post/metroid-dread";
 bool pt_pack_installed() { return file_exists(join(join(join(mods_dir(), PT_PACK_NAME), "romfs"), "system/localization/us_english.txt")); }
-bool pt_pack_import(const std::string& src, std::string* err) {
-    std::string low = src; for (auto& ch : low) ch = (char)tolower((unsigned char)ch);
-    bool zip = low.size() > 4 && low.compare(low.size() - 4, 4, ".zip") == 0, ok;
-    if (zip) {
-        const char* t = getenv("TMPDIR"); std::string dir = join(t && *t ? t : "/tmp", "dreadpt_" + now_stamp()); make_dirs(dir);
-        int code = -1; run_capture({recompiler_python(), "-I", "-m", "zipfile", "-e", src, dir}, &code);
-        ok = code == 0; if (!ok && err) *err = "The zip could not be extracted.";
-        if (ok) ok = mod_import_folder(dir, PT_PACK_NAME, err);
-        remove_tree(dir);
-    } else ok = mod_import_folder(src, PT_PACK_NAME, err);
-    if (!ok) return false;
-    if (!pt_pack_installed()) { if (err) *err = "That isn't the Metroid Dread translation: no system/localization/us_english.txt inside."; recycle(join(mods_dir(), PT_PACK_NAME)); return false; }
-    return true;
-}
 std::string cheats_dir() { return P.cheats; }
 std::string game_build_id() {
     FILE* f = fopen(join(P.data, "exefs/main").c_str(), "rb"); if (!f) return "";
@@ -627,23 +587,20 @@ bool image_decode(const std::string& bytes, int* w, int* h, std::vector<unsigned
 }
 // GET (#134): downloads the pack with curl and unpacks it (archive_extract)
 bool icon_pack_get(int i, std::string* err) {
-    const char* t = getenv("TMPDIR"); std::string dir = join(t && *t ? t : "/tmp", "dreadicons_" + now_stamp()); make_dirs(dir);
-    std::string arc = join(dir, "pack.bin"), out = join(dir, "x"); make_dirs(out);
+    ImportDir d; std::string arc = join(d.path, "pack.bin"), out = join(d.path, "x");
     int code = -1; run_capture({"curl", "-fsSL", "--proto", "=https", "--retry", "2", "--connect-timeout", "15", "--max-filesize", "268435456", "-o", arc, ICON_PACKS[i].url}, &code);
     if (code != 0) {
         if (err) *err = code == 127 ? "curl is not installed: download the pack from GameBanana and add it with Mods > Add." : "Download failed: check the internet connection.";
         if (code == 127) open_in_explorer(ICON_PACKS[i].url);
-        remove_tree(dir); return false; }
+        return false; }
     std::string e2;
     if (!archive_extract(arc, out, &e2)) {
         if (err) *err = e2.find("install bsdtar") != std::string::npos ? std::string("This pack is a .rar: install bsdtar (libarchive), 7-Zip or unrar, then press GET again.") : std::string("The download could not be extracted.");
-        remove_tree(dir); return false; }
-    bool ok = mod_import_folder(out, ICON_PACKS[i].name, err);
-    remove_tree(dir);
-    return ok;
+        return false; }
+    return import_from(out, ICON_PACKS[i].name, true, err);
 }
 bool mod_remove(const std::string& name) {
-    bool ok = recycle(join(mods_dir(), name));
+    const std::string d = join(mods_dir(), name); bool ok = recycle(d) && !dir_exists(d);
     auto m = mods_list(); mods_write(m); return ok;
 }
 // Add to Steam: fe_steam.cpp; updates: fe_update_linux.cpp

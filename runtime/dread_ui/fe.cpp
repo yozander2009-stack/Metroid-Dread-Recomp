@@ -116,6 +116,13 @@ static void flash(const std::string& s) { g_flash = T(s); g_flash_t = ImGui::Get
 static std::string g_mod_page;   // MODS: the folder whose own page is open (page_mod_options); empty: the list
 static int g_store_view;         // MODS: 0 the mod list, 1 the mod store (GameBanana), 2 one of its mods (g_store_sel)
 static void go(Page p) { if (p != g_page) { g_page = p; g_page_changed = true; g_mod_page.clear(); g_store_view = 0; } }
+// the import buttons: the work runs on its own thread (fe_mods.cpp), import_frame shows how it went
+static bool g_play_after_import;   // PLAY while a mod is being added: the game starts when it is in
+static void import_go(int kind, const std::string& path, int pack = 0) {
+    int st = store_install_state().stage;
+    if (st == 1 || st == 4 || !import_start(kind, path, pack)) flash("Another mod is being installed: try again when it is done.");
+}
+static bool leaving() { return (g_quit || g_play) && import_leave(); }   // never in the middle of an import
 
 // ---------------------------------------------------------------- pictures (the mod store's thumbnails and screenshots)
 struct Tex { ImTextureID id = 0; int w = 0, h = 0; };
@@ -614,6 +621,7 @@ static bool code_needs_rebuild() { return code_patches_stale() || update_state()
 // a rebuild an update or a start needs runs by itself (with its progress page; CANCEL stops it, RETRY continues it)
 // and comes back to the Play screen. Called every frame
 static void update_auto() {
+    if (import_busy()) return;   // its restart or rebuild waits until the mod is in
     static int tried_gen = update_generation();
     if (g_test && getenv("SWR_FE_NO_REBUILD")) return;   // tests on a stripped-down install (no recompiler)
     if (g_ss == SS_RUNNING || g_job.running || (g_page == PG_SETUP && g_ss == SS_WELCOME)) return;
@@ -628,6 +636,7 @@ static void update_auto() {
 }
 // PLAY: the game, or first the rebuild and then the game
 static void play_or_rebuild() {
+    if (import_busy()) { g_play_after_import = true; return; }
     GameCheck c = check_installed(); if (!c.code_ok || !c.data_ok) { go(PG_SETUP); return; }
     if (!code_needs_rebuild()) { g_play = true; return; }
     UpdateState u = update_state();
@@ -845,7 +854,6 @@ static void page_display() {
     draw_opt("game_dynamic_resolution");
     section("LANGUAGE"); draw_opt("language"); draw_opt("ui_language");
     if (get("language") == "9") {   // the fan translation, installed by the player (svc_fs.c applies it)
-        std::string err;
         if (pt_pack_installed()) row_text("Portuguese text", "Installed: the JumpmanClub Brasil fan translation", C_OK);
         else row_text("Portuguese text", "Not installed yet: the game shows English until you add it", C_WARN);
         if (row_button("##ptweb", "Download the translation from JumpmanClub Brasil's website", "OPEN"))
@@ -855,9 +863,9 @@ static void page_display() {
             open_in_explorer(PT_PACK_URL);   // xdg-open (fe_sys_linux.cpp)
 #endif
         if (row_button("##ptzip", "Add the downloaded .zip", "CHOOSE")) { std::string z = pick_file(g_hwnd, T("Choose the translation (.zip)"), L"Zip archive", L"*.zip");
-            if (!z.empty()) { flash("Installing..."); if (pt_pack_import(z, &err)) flash("Portuguese translation installed"); else flash(err); } }
+            if (!z.empty()) import_go(IM_PT, z); }
         if (row_button("##ptdir", "Add the extracted folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, T("Choose the extracted translation folder"));
-            if (!d.empty()) { if (pt_pack_import(d, &err)) flash("Portuguese translation installed"); else flash(err); } }
+            if (!d.empty()) import_go(IM_PT, d); }
         help_text("Metroid Dread has no Portuguese of its own: this is the fan translation by JumpmanClub Brasil (MrVtR, CaninosVermelhos, "
                   "Davi Prado, hhgo cb, EsaanAlencar). It applies at the next game start. With it on, button symbols inside text "
                   "stay Switch-style: the translation and the icon packs change the same font texture.");
@@ -1491,7 +1499,7 @@ static void page_store_list() {
     if (row_button("##sback", "Back to your mods", "BACK")) { store_leave(0); return; }
     if (st.stage <= 1) { row_text("GameBanana", "Loading the mod list...", C_DIM); return; }
     if (st.stage == 3) {
-        row_text("GameBanana", fmt(T("The mod list could not be loaded: %s"), st.error.c_str()).c_str(), C_WARN);
+        row_text("GameBanana", fmt(T("The mod list could not be loaded: %s"), T(st.error.c_str())).c_str(), C_WARN);
         if (row_button("##sretry", "Try again", "RETRY", true)) store_open(true);
         return;
     }
@@ -1563,7 +1571,7 @@ static void page_store_mod() {
     section("FILES");
     StoreInstall in = store_install_state(); bool busy = in.stage == 1 || in.stage == 4;
     if (m.details <= 1) row_text("Files", "Loading...", C_DIM);
-    else if (m.details == 3) { row_text("Files", fmt(T("Could not load this mod's details: %s"), m.error.c_str()).c_str(), C_WARN);
+    else if (m.details == 3) { row_text("Files", fmt(T("Could not load this mod's details: %s"), T(m.error.c_str())).c_str(), C_WARN);
         if (row_button("##smretry", "Try again", "RETRY")) store_details(m.id); }
     const StoreLocal* loc = store_local(m.id);
     for (auto& f : m.files) {
@@ -1603,9 +1611,9 @@ static void seed_import_done(bool ok, const std::string& err) {
     g_rando_msg = fmt(T("Seed \"%s\" is installed and turned on. Press PLAY and start a new file: the seed has its own save files."), s.c_str());
     g_rando_msg_err = false; flash(g_rando_msg);
 }
-static bool seed_import(bool zip, const std::string& path, std::string* err) {   // the Randovania buttons: seeds only
+static bool seed_import(bool zip, const std::string& path, std::string* err) {   // tests: the Randovania buttons, without the thread
     randovania_seeds_only(true);
-    bool ok = zip ? mod_import_zip(path, err) : mod_import_folder(path, path.substr(path.find_last_of("\\/") + 1), err);
+    bool ok = zip ? mod_import_zip(path, err) : mod_import_folder(path, import_name(path), err);
     randovania_seeds_only(false);
     return ok;
 }
@@ -1767,10 +1775,11 @@ static void page_mods() {
     if (!g_mod_page.empty()) { if (g_focus_first) g_mod_info.erase(g_mod_page); page_mod_options(); return; }
     page_title("MODS & TEXTURE PACKS", "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. "
                "Changes apply on the next game start.");
-    if (g_focus_first) mods_refresh();   // the page just opened
+    if (g_focus_first && !import_busy()) mods_refresh();   // the page just opened (while a mod goes in: when it is in)
     section("GET MODS");
     if (row_button("##store", "Browse Metroid Dread mods on GameBanana", "BROWSE", true)) { g_store_local_stale = true; store_open(); store_leave(1); }
     help_text("Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it.");
+    const bool busy = import_busy(); ImGui::BeginDisabled(busy);   // one import at a time, and the list below is read again after it
     {   // Randovania: one seed at a time, applied when the game starts; each seed plays on its own saves (svc_fs.c).
         // Always shown, so a player who has no seed yet finds where one goes and what Randovania needs (docs/RANDOVANIA.md)
         std::vector<std::string> items{"Off"}; std::vector<int> at{-1}; int idx = 0;
@@ -1782,13 +1791,12 @@ static void page_mods() {
             help_text("One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. "
                       "Each seed keeps its own save files, apart from the normal game's. Off = the normal game.");
         }
-        std::string err;
         if (row_button("##raddf", "Add a seed: the folder you exported it to", "CHOOSE", items.size() == 1)) {
             std::string d = pick_folder(g_hwnd, T("Choose the folder Randovania exported the seed to"));
-            if (!d.empty()) { bool ok = seed_import(false, d, &err); g_mods = mods_list(); seed_import_done(ok, err); } }
+            if (!d.empty()) import_go(IM_SEED_FOLDER, d); }
         if (row_button("##raddz", "Add a seed from a .zip of that folder", "CHOOSE")) {
             std::string z = pick_file(g_hwnd, T("Choose a Randovania seed (.zip)"), L"Zip archive", L"*.zip");
-            if (!z.empty()) { bool ok = seed_import(true, z, &err); g_mods = mods_list(); seed_import_done(ok, err); } }
+            if (!z.empty()) import_go(IM_SEED_ZIP, z); }
         if (!g_rando_msg.empty()) { if (g_rando_msg_err) warn_text(g_rando_msg.c_str()); else help_text(g_rando_msg.c_str()); }
         const std::string romfs = join(P.data, "romfs");
         if (row_button("##rromfs", "Randovania's Input Path: your RomFS folder", "COPY")) {
@@ -1826,19 +1834,35 @@ static void page_mods() {
             g_mod_page = g_mods[g_mod_sel].name; g_focus_first = true; }
         if (row_button("##mu", "Move up (lower priority)", "UP") && g_mod_sel > 0) { std::swap(g_mods[g_mod_sel], g_mods[g_mod_sel - 1]); g_mod_sel--; ch = true; }
         if (row_button("##md", "Move down (higher priority)", "DOWN") && g_mod_sel + 1 < (int)g_mods.size()) { std::swap(g_mods[g_mod_sel], g_mods[g_mod_sel + 1]); g_mod_sel++; ch = true; }
-        if (row_button("##mr", "Remove (to the Recycle Bin)", "REMOVE")) { mod_remove(g_mods[g_mod_sel].name); g_mods = mods_list(); g_mod_sel = -1; flash("Mod moved to the Recycle Bin"); }
+        if (row_button("##mr", "Remove (to the Recycle Bin)", "REMOVE")) {
+            if (mod_remove(g_mods[g_mod_sel].name)) { g_mod_sel = -1; flash("Mod moved to the Recycle Bin"); } else flash("The mod could not be removed: close the game and any program that has its folder open, then try again.");
+            g_mods = mods_list(); if (g_mod_sel >= (int)g_mods.size()) g_mod_sel = -1; }
     }
     if (ch) mods_write(g_mods);
     section("ADD");
-    std::string err;
+    if (busy) row_text("Mods", "Importing...", C_CYAN);
     if (row_button("##az", "Add a .zip", "CHOOSE")) { std::string z = pick_file(g_hwnd, T("Choose a mod or texture pack (.zip)"), L"Zip archive", L"*.zip");
-        if (!z.empty()) { bool ok = mod_import_zip(z, &err); g_mods = mods_list();
-            if (!ok) flash(err); else if (randovania_last_import().empty()) flash("Mod installed"); else seed_import_done(true, err); } }
+        if (!z.empty()) import_go(IM_ZIP, z); }
     if (row_button("##af", "Add a folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, T("Choose a mod folder (with romfs or mod.json inside)"));
-        if (!d.empty()) { bool ok = mod_import_folder(d, d.substr(d.find_last_of("\\/") + 1), &err); g_mods = mods_list();
-            if (!ok) flash(err); else if (randovania_last_import().empty()) flash("Mod installed"); else seed_import_done(true, err); } }
+        if (!d.empty()) import_go(IM_FOLDER, d); }
+    ImGui::EndDisabled();
     if (row_button("##om", "Open the mods folder", "OPEN")) { make_dirs(mods_dir()); open_in_explorer(mods_dir()); }
     help_text("A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised.");
+}
+
+// every frame: the import buttons' work (import_go), its question asked on this thread, its result shown once
+static void import_frame() {
+    ImportState im = import_tick();
+    if (im.stage == 1) flash(g_quit ? "Importing... This window closes when the mod is in." : im.kind == IM_ICONS ? "Downloading..." : "Importing...");
+    if (im.stage != 2) return;
+    g_mods = mods_list(); g_mod_info.clear();
+    if (im.kind == IM_SEED_FOLDER || im.kind == IM_SEED_ZIP) seed_import_done(im.ok, im.error);
+    else if (!im.ok) flash(im.error);
+    else if (im.kind == IM_PT) flash("Portuguese translation installed");
+    else if (im.kind == IM_ICONS) flash(fmt(T("%s icons installed"), ICON_PACKS[im.pack].label));
+    else if (randovania_last_import().empty()) flash("Mod installed");
+    else seed_import_done(true, im.error);
+    if (g_play_after_import) { g_play_after_import = false; if (im.ok && !g_quit) play_or_rebuild(); }
 }
 
 static FILE* ufopen(const std::string& p, const char* m) {
@@ -1977,6 +2001,7 @@ static void frame() {
     if (g_rebuild_on_start && g_page != PG_SETUP) { g_rebuild_on_start = false; g_auto_rebuild_tried = true; play_or_rebuild(); }
     update_auto();
     osk_frame_begin();
+    import_frame();
     {   // the mod store's install (fe_store.cpp): a mod.json mod is put in here, on this thread (its question is a window); results shown once
         StoreInstall si = store_install_state();
         if (si.stage == 4) store_install_finish();
@@ -2250,7 +2275,7 @@ static void test_tick() {
         // SWR_FE_SEED_ONLY=1: as the RANDOVANIA section's buttons do (seeds only, their message)
         bool zip = p.size() > 4 && (p.compare(p.size() - 4, 4, ".zip") == 0 || p.compare(p.size() - 4, 4, ".ZIP") == 0);
         if (getenv("SWR_FE_SEED_ONLY")) { ok = seed_import(zip, p, &err); seed_import_done(ok, err); }
-        else ok = zip ? mod_import_zip(p, &err) : mod_import_folder(p, p.substr(p.find_last_of("\\/") + 1), &err);
+        else ok = zip ? mod_import_zip(p, &err) : mod_import_folder(p, import_name(p), &err);
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
         if (f) {
             fprintf(f, "mod_import ok=%d err=%s seed=%s msg=%s\n", ok, err.c_str(), randovania_last_import().c_str(), g_rando_msg.c_str());
@@ -2519,9 +2544,9 @@ extern "C" int fe_run(void* hwnd) {
     ImGui_ImplWin32_Init(g_hwnd); ImGui_ImplDX11_Init(g_dev, g_ctx);
     pads_init(); fe_step("loading the controller library");
     if (g_ini.get("check_updates", "1") != "0" && (!g_test || getenv("SWR_UPDATE_URL"))) update_check_async();
-    while (!g_quit && !g_play) {
+    while (!leaving()) {
         MSG msg; while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
-        if (g_quit || g_play) break;
+        if (leaving()) break;
         if (IsIconic(g_hwnd)) { Sleep(30); continue; }
         if (g_resize) { g_resize = false; if (g_rtv) { g_rtv->Release(); g_rtv = nullptr; } g_sc->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, 0); make_rtv(); }
         ImGui_ImplDX11_NewFrame(); ImGui_ImplWin32_NewFrame();
@@ -2749,9 +2774,9 @@ extern "C" int fe_run(void*) {
     pads_init();
     if (g_ini.get("check_updates", "1") != "0" && (!g_test || getenv("SWR_UPDATE_URL"))) update_check_async();
     double last = x_now();
-    while (!g_quit && !g_play) {
+    while (!leaving()) {
         x_events();
-        if (g_quit || g_play) break;
+        if (leaving()) break;
         double now = x_now(); io.DeltaTime = (float)std::max(1e-4, now - last); last = now;
         io.DisplaySize = ImVec2((float)x_w, (float)x_h); io.DisplayFramebufferScale = ImVec2(1, 1);
         ImGui_ImplOpenGL3_NewFrame();

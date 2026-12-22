@@ -80,12 +80,12 @@ bool restore_backup(const std::string& path, std::string* err) {
 #endif
         ok = make_dirs(p.substr(0, p.find_last_of("\\/"))) && file_size(p) < 0 && save_write(p, f.data) && read_text(p) == f.data;
     }
-    if (!ok) { recycle(fresh); return fail("The backup could not be unpacked next to the saves (is the disk full?). Your saves were not changed."); }
+    if (!ok) { remove_tree(fresh); return fail("The backup could not be unpacked next to the saves (is the disk full?). Your saves were not changed."); }
     const bool had = dir_exists(dst);
-    if (had && !save_move(dst, old)) { recycle(fresh); return fail("The save folder is in use by another program. Your saves were not changed."); }
+    if (had && !save_move(dst, old)) { remove_tree(fresh); return fail("The save folder is in use by another program. Your saves were not changed."); }
     if (!save_move(fresh, dst)) {
         if (had && !save_move(old, dst)) return fail("The restore stopped halfway. Your saves are in " + old + ": rename that folder to \"" + dst.substr(dst.find_last_of("\\/") + 1) + "\".");
-        recycle(fresh); return fail("The restored saves could not be put in place. Your saves were not changed.");
+        remove_tree(fresh); return fail("The restored saves could not be put in place. Your saves were not changed.");
     }
     if (had) recycle(old);   // its files are in the backup made above
     return true;

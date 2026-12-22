@@ -473,6 +473,7 @@ void store_install(long long mod, long long file, int variant) {
     std::lock_guard<std::mutex> l(g_imu);
     if (g_in.stage == 1 || g_in.stage == 4) return;   // one at a time
     g_in = StoreInstall(); g_in.mod = mod; g_in.file = file;
+    if (import_busy()) { g_in.stage = 3; g_in.error = "Another mod is being installed: try again when it is done."; return; }
     if (!found || f.listed != 2) { g_in.stage = 3; g_in.error = "This file's contents are not known yet: try again in a moment."; return; }
     if (f.archived || !f.clean) { g_in.stage = 3; g_in.error = "GameBanana has not passed this file (virus scan): it is not installed."; return; }
     if (f.how != SH_ROMFS && f.how != SH_CODE) { g_in.stage = 3; g_in.error = "This file is not a mod the game can load: see the mod's page on GameBanana."; return; }

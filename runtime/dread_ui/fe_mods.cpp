@@ -4,7 +4,7 @@
 //   "asset": "Mod-{version}.zip"    the release file to install ({version} = the tag without a leading v)
 //   "changelog": "CHANGELOG.md"     path in the repository (raw.githubusercontent.com/<repo>/HEAD/<path>); else the release notes
 //   "folder": "mymod"               the folder in <data>/mods/ that importing its zip or folder installs it in
-//   "keep": ["settings.ini", ...]   never replaced by an update (settings.ini and *.log are always kept)
+//   "keep": ["settings.ini", ...]   never replaced by an update (settings.ini, settings-*.ini and *.log are always kept)
 //   "logs": ["mymod*.log"]          packed by Found a bug? with the game's own logs
 //   "options": [{"key","type":"bool|choice|text","label","help","default","choices":[...]}]   written to <mod>/settings.ini
 //   "author", "license", "description", "title", "version"
@@ -18,6 +18,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <objbase.h>
 #endif
 #include "fe.h"
 #include <cstdio>
@@ -26,6 +27,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <mutex>
+#include <condition_variable>
 #include <thread>
 #include <chrono>
 
@@ -385,7 +387,7 @@ static void update_ask(const std::string& folder) {
         std::error_code e; fs::remove_all(fsp(w.tmp), e); up_set(folder, ok ? MU_INSTALLED : MU_ERROR, ok ? "" : err); }).detach();
 }
 static bool install_tree(const ModInfo& m, const std::string& root, const std::string& tmp, std::string* err) {
-    std::vector<std::string> keep = m.keep; keep.push_back("settings.ini"); keep.push_back("*.log");
+    std::vector<std::string> keep = m.keep; keep.push_back("settings.ini"); keep.push_back("settings-*.ini"); keep.push_back("*.log");   // settings-<plugin>.ini: a mod with several plugins (plugin.c)
     bool names = true; std::vector<std::string> nf = files_below(root, &names);
     if (!names) { *err = BAD_NAME; return false; }
     for (auto& f : nf) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = "The game is running (" + f + " is in use). Close every copy of the game, then try again."; return false; } }
@@ -413,6 +415,7 @@ static bool install_tree(const ModInfo& m, const std::string& root, const std::s
 // Its folder name is what its hooks, settings and updates go by, so a new import of a mod already here updates that
 // folder (same GitHub repo in mod.json); a new one goes in mod.json's "folder", else is named after its plugin
 // (plugin/coop.dll -> "coop"), else after the package's one top folder, else after the zip without its version.
+static bool import_yes(const std::string& title, const TreeScan& s);
 int mod_import_code(const std::string& src, const std::string& name, std::string* err) {
     std::string unused; if (!err) err = &unused;
     // the name (a zip's or a folder's) becomes a folder in mods, for a RomFS mod too (mod_import_folder asks here first): "...zip" is named ".."
@@ -423,7 +426,7 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
     {   // program code (a plugin, anything that runs): only with the player's yes
         TreeScan s = scan_tree(root);
         if (!s.names) { *err = BAD_NAME; return 0; }
-        if (!native_yes(j["title"].t == Json::STR && !j["title"].s.empty() ? j["title"].s : name, s, false)) {
+        if (!import_yes(j["title"].t == Json::STR && !j["title"].s.empty() ? j["title"].s : name, s)) {
             *err = s.native.empty() ? "Not installed: this mod could not be checked for program code." : "Not installed: this mod contains program code."; return 0; }
     }
     std::string repo = j["repo"].t == Json::STR ? j["repo"].s : "";
@@ -467,6 +470,60 @@ void mod_update_install(const std::string& folder) {
     std::thread([folder] { std::string err; int r = install(folder, &err); if (r >= 0) up_set(folder, r ? MU_INSTALLED : MU_ERROR, err); }).detach();
 }
 
+// ---------------------------------------------------------------- the import buttons' thread
+static std::mutex g_im_mu; static std::condition_variable g_im_cv; static ImportState g_im; static std::thread::id g_im_thread;
+struct ImportAsk { int state = 0; std::string title; TreeScan scan; };   // 1 waits for the player's answer, 2 yes, 3 no
+static ImportAsk g_im_ask; static bool g_im_leave;
+// the program code question of an import: its window opens on the screen's thread (import_tick), the import waits here
+static bool import_yes(const std::string& title, const TreeScan& s) {
+    std::unique_lock<std::mutex> l(g_im_mu);
+    if (g_im.stage != 1 || std::this_thread::get_id() != g_im_thread) { l.unlock(); return native_yes(title, s, false); }   // the store, tests: on the screen's thread already
+    if (s.native.empty() && s.whole) return true;
+    if (g_im_leave) return false;
+    g_im_ask.state = 1; g_im_ask.title = title; g_im_ask.scan = s;
+    g_im_cv.wait(l, [] { return g_im_ask.state != 1; });
+    bool yes = g_im_ask.state == 2; g_im_ask = ImportAsk(); return yes;
+}
+static void import_thread(int kind, std::string path, int pack) {
+    { std::lock_guard<std::mutex> l(g_im_mu); g_im_thread = std::this_thread::get_id(); }
+#ifdef _WIN32
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);   // the shell's Recycle Bin and the download want it
+#endif
+    std::string err; bool ok = false;
+    try {
+        ok = kind == IM_PT ? pt_pack_import(path, &err) : kind == IM_ICONS ? icon_pack_get(pack, &err)
+           : kind == IM_ZIP || kind == IM_SEED_ZIP ? mod_import_zip(path, &err) : mod_import_folder(path, import_name(path), &err);
+    } catch (const std::exception&) { ok = false; }   // out of memory, a name that is no text
+    if (!ok && err.empty()) err = "The mod could not be installed.";
+#ifdef _WIN32
+    CoUninitialize();
+#endif
+    std::lock_guard<std::mutex> l(g_im_mu); g_im.ok = ok; g_im.error = err; g_im.stage = 2; g_im_thread = std::thread::id();
+}
+bool import_start(int kind, const std::string& path, int pack) {
+    { std::lock_guard<std::mutex> l(g_im_mu); if (g_im.stage) return false; g_im = ImportState(); g_im.stage = 1; g_im.kind = kind; g_im.pack = pack; g_im_leave = false; }
+    randovania_seeds_only(kind == IM_SEED_FOLDER || kind == IM_SEED_ZIP);   // off again in import_tick
+    try { std::thread(import_thread, kind, path, pack).detach(); }
+    catch (const std::exception&) { std::lock_guard<std::mutex> l(g_im_mu); g_im.error = "The mod could not be installed."; g_im.stage = 2; }
+    return true;
+}
+bool import_busy() { std::lock_guard<std::mutex> l(g_im_mu); return g_im.stage == 1; }
+ImportState import_tick() {
+    std::unique_lock<std::mutex> l(g_im_mu);
+    if (g_im.stage == 1 && g_im_ask.state == 1) {
+        ImportAsk q = g_im_ask; l.unlock(); bool yes = native_yes(q.title, q.scan, false); l.lock();
+        if (g_im_ask.state == 1) { g_im_ask.state = yes ? 2 : 3; g_im_cv.notify_all(); }
+    }
+    ImportState s = g_im;
+    if (s.stage == 2) { g_im = ImportState(); randovania_seeds_only(false); }
+    return s;
+}
+bool import_leave() {
+    std::lock_guard<std::mutex> l(g_im_mu); if (g_im.stage != 1) return true;
+    g_im_leave = true; if (g_im_ask.state == 1) { g_im_ask.state = 3; g_im_cv.notify_all(); }
+    return false;
+}
+
 // ---------------------------------------------------------------- Found a bug?
 bool mod_bug_report(const ModInfo& m, const std::string& system_info, std::string* zip, std::string* url, std::string* err) {
     std::vector<std::pair<std::string, std::string>> files; std::string head = system_info;
@@ -475,10 +532,10 @@ bool mod_bug_report(const ModInfo& m, const std::string& system_info, std::strin
     files.push_back({"system.txt", head});
     int logs = 0;
     walk_files(m.dir, [&](const std::string& rel) {
-        std::string r = slashes(rel);
-        if (r == "mod.json" || r == "settings.ini" || (!m.logs.empty() && matches(m.logs, r))) {
+        std::string r = slashes(rel); const bool set = r == "settings.ini" || wild("settings-*.ini", r.c_str());
+        if (r == "mod.json" || set || (!m.logs.empty() && matches(m.logs, r))) {
             std::string d = read_text(join(m.dir, rel)); if (d.size() > (64u << 20)) d = d.substr(d.size() - (64u << 20));   // the end of a huge log
-            files.push_back({"mod/" + r, d}); if (r != "mod.json" && r != "settings.ini") logs++; }
+            files.push_back({"mod/" + r, d}); if (r != "mod.json" && !set) logs++; }
     });
     const std::string n = P.exename;
     for (const std::string f : {n + ".log", n + ".previous.log", n + ".crash.log", std::string("setup.log"), n + ".ini", std::string("update.txt"), std::string("performance.txt"), std::string("threads.txt")}) {

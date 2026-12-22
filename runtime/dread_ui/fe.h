@@ -15,6 +15,7 @@ namespace fe {
 // ---------------------------------------------------------------- line-preserving INI editor (keeps comments and unknown keys)
 struct IniFile {
     std::string path; std::vector<std::string> lines;
+    bool unreadable = false;   // the file is there but can't be read: nothing is written over it (save refuses)
     bool load(const std::string& p);
     bool save() const;
     std::string get(const char* key, const char* def = "") const;   // the runtime finds keys in any section
@@ -62,6 +63,7 @@ GameCheck check_installed();
 struct SetupJob {
     std::string base, update;                 // folders chosen by the player
     bool import_from_old = false; std::string old_exe;
+    bool verify = false;                      // "Check game files and rebuild": --verify, every installed file is checked again
     // progress, written by the reader thread
     volatile float pct = 0; volatile bool running = false, done = false, failed = false, cancelled = false;
     std::string stage, message, error; std::vector<std::string> log; double t0 = 0;
@@ -105,6 +107,15 @@ std::vector<Mod> mods_list();
 void mods_write(const std::vector<Mod>& m);
 bool mod_import_folder(const std::string& src, const std::string& name, std::string* err);
 bool mod_import_zip(const std::string& zip, std::string* err);
+std::string import_name(const std::string& path);   // the mod name for a folder the player picked (fe_import.inc)
+// the import buttons: the same imports on a thread of their own, one at a time, so the window keeps answering while a big
+// mod is unpacked and copied (fe_mods.cpp). stage 1 working, 2 finished (import_tick returns it once), 0 nothing
+enum ImportKind { IM_FOLDER, IM_ZIP, IM_SEED_FOLDER, IM_SEED_ZIP, IM_PT, IM_ICONS };
+struct ImportState { int stage = 0, kind = IM_FOLDER, pack = 0; bool ok = false; std::string error; };
+bool import_start(int kind, const std::string& path, int pack = 0);   // pack: IM_ICONS, an ICON_PACKS index; false: one is running
+bool import_busy();
+ImportState import_tick();   // every frame, on the screen's thread: a mod with program code is asked about here
+bool import_leave();         // the front end wants to close: true when nothing runs (an open question is answered No)
 int mod_import_code(const std::string& src, const std::string& name, std::string* err);   // a mod with a mod.json: 1 installed, 0 failed (err), -1 not one (fe_mods.cpp)
 // the Brazilian Portuguese fan translation (JumpmanClub Brasil): installed as the mod svc_fs.c applies with language 9
 extern const char* const PT_PACK_NAME;
