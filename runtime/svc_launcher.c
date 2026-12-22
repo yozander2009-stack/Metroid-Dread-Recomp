@@ -96,7 +96,8 @@ static int ini_read(const Game* g, const char* key, char* val, size_t n){
 
 static void ini_edit(const Game* g, const char* key, const char* val){
   char p[1300]; ini_path(g,p,sizeof p); u64 sz=0; u8* d=slurp(p,&sz);
-  char tmp[1350]; snprintf(tmp,sizeof tmp,"%s.tmp",p); FILE* f=fopen(tmp,"w"); if(!f){ free(d); return; }
+  if(!d && plat_file_size(p)){ WARN("launcher: %s could not be read: %s not changed\n",p,key); return; }   /* never replaced by a file with one key */
+  char tmp[1350]; snprintf(tmp,sizeof tmp,"%s.tmp",p); FILE* f=fopen(tmp,"wb"); if(!f){ free(d); return; }   /* wb: the other lines keep their bytes (d was read as such) */
   int done=0; size_t kl=strlen(key);
   for(u64 i=0;d && i<sz;){
     u64 e=i; while(e<sz && d[e]!='\n') e++;
@@ -104,7 +105,9 @@ static void ini_edit(const Game* g, const char* key, const char* val){
     else fprintf(f,"%.*s\n",(int)(e-i),(const char*)d+i);
     i=e+1; }
   if(!done) fprintf(f,"%s=%s\n",key,val);
-  fclose(f); free(d); remove(p); rename(tmp,p); }
+  extern int file_replace(const char*, const char*);   /* as main.c ini_write: the old file stays until the new one is whole */
+  int ok=!ferror(f); if(fclose(f)) ok=0; free(d);
+  if(!ok || !file_replace(tmp,p)){ remove(tmp); WARN("launcher: %s could not be written (disk full, or the file is locked or read-only): the old one is kept\n",p); } }
 
 static int spawn_arg(const char* exe_, const char* dir_, const char* arg){
 #if defined(_WIN32)

@@ -971,7 +971,7 @@ static int cli_parse(int argc, char** argv){
     for(int x=0;CLI_ENV[x][0];x++) if(!strcmp(CLI_ENV[x][0],kn)) env_switch(CLI_ENV[x][1],0); }
   return 0; }
 /* the new file takes the old one's place in one step: a locked file or a crash in between never leaves no settings */
-static int file_replace(const char* from, const char* to){
+int file_replace(const char* from, const char* to){   /* svc_launcher.c too */
 #ifdef _WIN32
   return MoveFileExA(from,to,MOVEFILE_REPLACE_EXISTING)!=0;
 #else
@@ -985,8 +985,17 @@ int ini_write(void){   /* 0 = not saved, the old file is untouched */
   char tmp[1450]; snprintf(tmp,sizeof tmp,"%s.tmp",g_ini_path); FILE* f=fopen(tmp,"w"); if(!f) return ini_not_saved();
   fprintf(f,"; =====================================================================\n");
   fprintf(f,";  Metroid Dread - settings\n");
-  fprintf(f,";  Edit a value and save: most settings apply live while the game runs\n");
-  fprintf(f,";  (docked, language, fullscreen and frame generation apply on restart).\n");
+  fprintf(f,";  Edit a value and save: most settings apply live while the game runs.\n");
+  fprintf(f,";  These wait for the next start: docked, aspect, ultrawide, language,\n");
+  fprintf(f,";  fullscreen (F11 switches at once), renderer, taa, ray_traced_ao, hdr,\n");
+  fprintf(f,";  anisotropy, shadow_resolution, game_fxaa, bloom_quality,\n");
+  fprintf(f,";  prebuild_shaders, wait_for_shaders, loading_60fps, cutscenes_60fps,\n");
+  fprintf(f,";  low_priority_shader_compiler, memory_gb, sleep_waits, texture_threads,\n");
+  fprintf(f,";  serialize_media_threads, audio_channels, button_icons,\n");
+  fprintf(f,";  controller_api, hd_rumble, deck_trackpad_rumble, continue, profile.\n");
+#ifndef SWR_RELEASE
+  fprintf(f,";  dlss and frame generation (lsfg) too.\n");
+#endif
   fprintf(f,";  Keys in game: F1 menu, F3 screenshot, F4 FPS limit, F5 trace,\n");
   fprintf(f,";  F7 record video, F8 full-res screenshot, F11 fullscreen.\n");
   fprintf(f,"; =====================================================================\n");
