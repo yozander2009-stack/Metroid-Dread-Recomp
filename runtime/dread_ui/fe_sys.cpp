@@ -813,5 +813,34 @@ int vk_ray_queries() {
     return (int)g_rtq;
 }
 
+// ---------------------------------------------------------------- the system's language (first start)
+std::string system_locale() {   // the display language, not the region's date and number formats
+    typedef BOOL (WINAPI *Langs)(DWORD, PULONG, PZZWSTR, PULONG);
+    Langs f = (Langs)(void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetUserPreferredUILanguages");
+    ULONG n = 0, len = 0; std::vector<wchar_t> b;
+    if (f && f(MUI_LANGUAGE_NAME, &n, nullptr, &len) && len) { b.resize(len + 1); if (f(MUI_LANGUAGE_NAME, &n, b.data(), &len) && n && b[0]) return utf8(b.data()); }
+    wchar_t w[LOCALE_NAME_MAX_LENGTH]; return GetUserDefaultLocaleName(w, LOCALE_NAME_MAX_LENGTH) > 1 ? utf8(w) : std::string();
+}
+
+// ---------------------------------------------------------------- restoring a save backup
+static bool save_write(const std::string& p, const std::string& s) {
+    FILE* f = _wfopen(lp(p).c_str(), L"wb"); if (!f) return false;
+    bool ok = fwrite(s.data(), 1, s.size(), f) == s.size() && fflush(f) == 0 && _commit(_fileno(f)) == 0; return fclose(f) == 0 && ok;
+}
+static bool save_move(const std::string& from, const std::string& to) {   // a virus scanner can hold a new folder for a moment
+    for (int k = 0; k < 15; k++) { if (MoveFileExW(lp(from).c_str(), lp(to).c_str(), 0)) return true; Sleep(100); }
+    return false;
+}
+static std::string save_real_dir(const std::string& p) {   // a junction or link: the folder it points to
+    DWORD a = GetFileAttributesW(lp(p).c_str()); if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_REPARSE_POINT)) return p;
+    HANDLE h = CreateFileW(lp(p).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr); if (h == INVALID_HANDLE_VALUE) return p;
+    std::vector<wchar_t> b(32768); DWORD n = GetFinalPathNameByHandleW(h, b.data(), (DWORD)b.size(), 0); CloseHandle(h);
+    std::string r = n && n < b.size() ? utf8(std::wstring(b.data(), n)) : ""; return r.size() > 6 && r.compare(0, 4, "\\\\?\\") == 0 && r[5] == ':' ? r.substr(4) : p;   // without the long-path prefix
+}
+static std::string backup_time(const std::string& p) {
+    WIN32_FILE_ATTRIBUTE_DATA d; FILETIME l; SYSTEMTIME t; if (!GetFileAttributesExW(lp(p).c_str(), GetFileExInfoStandard, &d) || !FileTimeToLocalFileTime(&d.ftLastWriteTime, &l) || !FileTimeToSystemTime(&l, &t)) return "";
+    char b[32]; snprintf(b, sizeof b, "%04d%02d%02d-%02d%02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); return b;
+}
+
 } // namespace fe
 #include "fe_saves.inc"

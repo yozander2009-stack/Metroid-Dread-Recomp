@@ -378,6 +378,28 @@ static void move_pick(Page back) {
     if (!p.empty()) move_to(p, back, true);
 }
 #endif
+// ---------------------------------------------------------------- the language of a first start
+// The game speaks the player's language where Dread has it and the menus follow it (ui_language=auto); a language only the
+// menus have (Portuguese) is set for them alone. game: the "language" setting, -1 = the one that goes with l
+static void language_pick(UiLang l, int game) {
+    static const int GAME[LANG_COUNT] = {1, 0, 2, 3, 4, 5, 14, 6, 7, 8, -1, 10, 11};   // by UiLang
+    if (game < 0) game = GAME[l];
+    g_ini.set("Display", "language", fmt("%d", game < 0 ? 1 : game)); g_ini.set("Launcher", "ui_language", game < 0 ? lang_code(l) : "auto"); g_ini_dirty = true;
+}
+// the system's language ("fr-CA", "zh-Hant-TW") as the menus' and, where it has its own version, the game's; false: neither has it
+static bool language_from_locale(std::string s, UiLang* l, int* game) {
+    for (auto& c : s) c = c == '_' ? '-' : (char)tolower((unsigned char)c);
+    std::string k = s.substr(0, s.find('-')), rest = s.substr(k.size()); auto has = [&](const char* p) { return rest.find(p) != std::string::npos; };
+    *game = -1;
+    if (k == "en") { *l = LANG_EN; if (has("-gb")) *game = 12; return true; }
+    if (k == "fr") { *l = LANG_FR; if (has("-ca")) *game = 13; return true; }
+    if (k == "es") { *l = rest.empty() || has("-es") ? LANG_ES : LANG_ES_419; return true; }
+    if (k == "zh") { *l = !has("-hans") && (has("-hant") || has("-tw") || has("-hk") || has("-mo")) ? LANG_ZH_HANT : LANG_ZH_HANS; return true; }
+    if (k == "pt") { *l = LANG_PT_BR; return true; }
+    for (UiLang x : {LANG_JA, LANG_DE, LANG_IT, LANG_KO, LANG_NL, LANG_RU}) if (k == lang_code(x)) { *l = x; return true; }
+    return false;
+}
+
 // ---------------------------------------------------------------- setup screens
 static std::string g_base, g_update;
 // the compiler setup will use: the bundled Clang when it is there (setup falls back to GCC if it doesn't start), else GCC
@@ -400,6 +422,12 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
         page_title("FIRST-TIME SETUP", fmt(T("This turns your own copy of Metroid Dread (version 2.1.0) into a native PC game. "
                    "Nothing from Nintendo is included: you provide the game files, and they are compiled on this PC with the bundled %s. "
                    "It takes a few minutes and needs about 7 GB of free space here."), bundled_compiler()).c_str());
+        {   // the language first; the focus still starts on the game folder, so a quick confirm changes nothing here
+            section("LANGUAGE"); bool ff = g_focus_first; g_focus_first = false;
+            std::vector<std::string> ls; for (int i = 0; i < LANG_COUNT; i++) ls.push_back(lang_native_name((UiLang)i));
+            int li = lang_requested(); if (row_choice("##setlang", "Language", &li, ls)) { settings_cli_drop("language"); settings_cli_drop("ui_language"); language_pick((UiLang)li, -1); }
+            help_text("For these menus and, where Metroid Dread has it, the game."); g_focus_first = ff;
+        }
         section("YOUR GAME FILES");
         std::string bl = g_base.empty() ? "CHOOSE" : g_base; if (bl.size() > 48) bl = "..." + bl.substr(bl.size() - 45);
         if (row_button("##base", "Game folder (with exefs and romfs)", bl.c_str())) { std::string p = pick_folder(g_hwnd, T("Choose your extracted Metroid Dread folder")); if (!p.empty()) { g_base = p; set("setup_base", p); } }
@@ -2326,7 +2354,9 @@ static void test_tick() {
 
 // the settings, the page to open and the menu buttons, before the window shows (fe_run on both systems)
 static void fe_prepare() {
-    g_ini.load(P.ini); if (g_ini.path.empty()) g_ini.path = P.ini;
+    // no settings file yet: start in the system's language. An existing file keeps what it says
+    if (!g_ini.load(P.ini)) { UiLang l; int gl; if (language_from_locale(system_locale(), &l, &gl)) language_pick(l, gl); }
+    if (g_ini.path.empty()) g_ini.path = P.ini;
     g_old = find_old_installs();
     if (g_test && getenv("SWR_FE_NO_OLD")) g_old.clear();   // tests: a PC with no earlier installation
     g_base = g_ini.get("setup_base", ""); g_update = g_ini.get("setup_update", "");

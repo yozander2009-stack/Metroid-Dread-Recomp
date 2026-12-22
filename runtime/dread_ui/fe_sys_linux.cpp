@@ -730,5 +730,27 @@ Hardware detect_hardware() {
     return h;
 }
 
+// ---------------------------------------------------------------- the system's language (first start)
+std::string system_locale() {   // as programs pick their messages: LANGUAGE (a list), LC_ALL, LC_MESSAGES, LANG
+    for (const char* v : {"LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"}) {
+        const char* e = getenv(v); std::string s = e ? e : ""; s = s.substr(0, s.find_first_of(":.@"));   // pt_BR.UTF-8 -> pt_BR
+        for (auto& c : s) if (c == '_') c = '-';
+        if (s.size() >= 2 && s != "POSIX") return s;   // "C" and "C.UTF-8" say nothing
+    }
+    return {};
+}
+
+// ---------------------------------------------------------------- restoring a save backup
+static bool save_write(const std::string& p, const std::string& s) {
+    FILE* f = fopen(p.c_str(), "wb"); if (!f) return false;
+    bool ok = fwrite(s.data(), 1, s.size(), f) == s.size() && fflush(f) == 0 && fsync(fileno(f)) == 0; return fclose(f) == 0 && ok;
+}
+static bool save_move(const std::string& from, const std::string& to) { return rename(from.c_str(), to.c_str()) == 0; }
+static std::string save_real_dir(const std::string& p) { return real(p); }
+static std::string backup_time(const std::string& p) {
+    struct stat st; tm l; char b[32]; if (stat(p.c_str(), &st) || !localtime_r(&st.st_mtime, &l)) return "";
+    strftime(b, sizeof b, "%Y%m%d-%H%M%S", &l); return b;
+}
+
 } // namespace fe
 #include "fe_saves.inc"
