@@ -50,6 +50,10 @@ extern "C" { int plugin_tab_count(void); const char* plugin_tab_title(int); void
              void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); int plugin_key(int); }   // runtime plugin/plugin.c
 extern "C" { int prompts_kb_last(void); void prompts_parse_kb(const char*, int[16]); void prompts_parse_map(const char*, int[16]); int prompts_position(int, const int[16], int);
              void prompts_key_label(int, char[8]); int backend_pad_family_live(void); int prompts_game_family(void); extern int g_opt_menu_swap, g_opt_remap_in_menus; extern char g_opt_kb_map[]; extern char g_opt_pad_map[]; }   // runtime prompts.c, main.c (hold prompts' glyphs)
+extern "C" { int practice_state(void); int practice_do(int, int, int); void practice_want_readout(void); void practice_status(char*, int); void practice_readout(char*, int);
+             int practice_area_count(void); const char* practice_area_name(int); const char* practice_area_id(int); int practice_warp_count(int);
+             const char* practice_warp_label(int, int); int practice_boss_count(void); const char* practice_boss_name(int);
+             int practice_item_count(void); const char* practice_item_name(int); }   // runtime practice.c
 extern "C" { int amiibo_count(void); const char* amiibo_name(int); const char* amiibo_status(void); int amiibo_place(int); const char* amiibo_dir(void); void amiibo_rescan(void); }   // runtime amiibo.c
 
 extern "C" {
@@ -98,8 +102,8 @@ std::map<std::string, std::string> g_vals;        // the menu's copy
 struct Revert { bool active = false; double t0 = 0; std::vector<std::pair<std::string, std::string>> old; } g_rev;
 bool g_quit_confirm;
 
-const char* const TABS[] = {"DISPLAY", "GRAPHICS", "GAMEPLAY", "AUDIO", "CONTROLS", "CHEATS", "HELP"};
-const int NTABS = 7;
+const char* const TABS[] = {"DISPLAY", "GRAPHICS", "GAMEPLAY", "AUDIO", "CONTROLS", "CHEATS", "PRACTICE", "HELP"};
+const int NTABS = 8;
 
 std::string val(const char* k) { auto it = g_vals.find(k); if (it != g_vals.end()) return it->second; const Opt* o = find_option(k); return o ? o->def : ""; }
 void change(const char* k, const std::string& v) {
@@ -154,7 +158,7 @@ void res_preset_row() {
 // ---------------------------------------------------------------- plugins (plugin/swr_plugin.h): menu tabs, HUD, notices
 // Plugin tabs sit between the built-in ones and HELP. A plugin draws with SwrUi: the rows below are the menu's own
 // widgets; the HUD primitives draw over the game (foreground list) while the menu is closed.
-const int NBUILTIN = NTABS - 1;   // DISPLAY .. CHEATS; HELP stays last
+const int NBUILTIN = NTABS - 1;   // DISPLAY .. PRACTICE; HELP stays last
 int ntabs() { return NTABS + plugin_tab_count(); }
 const char* tab_name(int i) { int np = plugin_tab_count(); return i < NBUILTIN ? TABS[i] : i < NBUILTIN + np ? plugin_tab_title(i - NBUILTIN) : TABS[NTABS - 1]; }
 
@@ -610,6 +614,7 @@ void tab_content(int t) {
             section("SPEEDRUN"); opt_row("speedrun_timer"); opt_row("livesplit"); opt_row("input_display");
             if (val("speedrun_timer") != "0" || val("livesplit") == "1") { opt_row("speedrun_start"); opt_row("speedrun_splits"); }
             section("DISCORD"); opt_row("discord_presence");
+            section("PRACTICE"); opt_row("practice_tools"); if (val("practice_tools") == "1") opt_row("new_game_plus");
             section("FREEZE");   // #129: the game stops where it is, no pause menu
             if (row_button("##ovfz", g_freeze_req ? "The game is frozen" : "Freeze the game where it is", g_freeze_req ? "RESUME" : "FREEZE")) swr_freeze_toggle("menu");
             help_text("The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls).");
@@ -671,6 +676,54 @@ void tab_content(int t) {
                 if (row_bool(fmt("##ovch%d", i).c_str(), cheats_name(i), &on, tag)) cheats_set(i, on ? 1 : 0); } }
         if (!nb && !nf) help_text("No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page.");
         else help_text("Cheats apply at once. Cheat files are added on the Play screen's Cheats page."); break; }
+    case 6: {   // practice.c: everything through the game's own Lua (loads, saves, inventory)
+        enum { PA_WARP, PA_BOSS, PA_ITEM, PA_ALL_ITEMS, PA_MAP, PA_SAVE, PA_LOAD_SAVE, PA_LOAD_CHECKPOINT, PA_UNLOCK };
+        int st = practice_state();
+        if (!st) { section("PRACTICE");
+            help_text(val("practice_tools") == "1" ? "The practice tools start with the next game start: restart the game."
+                                                   : "Turn on Practice tools (GAMEPLAY tab, PRACTICE), then restart the game.");
+            if (val("practice_tools") != "1") opt_row("practice_tools"); break; }
+        practice_want_readout();
+        char ro[512], ss[256]; practice_readout(ro, sizeof ro); practice_status(ss, sizeof ss);
+        std::vector<std::string> f; { std::string cur; for (const char* p = ro; ; p++) { if (*p == '|' || !*p) { f.push_back(cur); cur.clear(); if (!*p) break; } else cur += *p; } }
+        section("SAMUS");
+        if (st == 1) warn_text("Waiting for the game (title screen or a load)...");
+        if (f.size() >= 9) { std::string area = f[0];
+            for (int a = 0; a < practice_area_count(); a++) if (area == practice_area_id(a)) area = practice_area_name(a) + std::string(" (") + f[0] + ")";
+            row_text("Area", area.c_str()); row_text("Position", (f[1] + ", " + f[2]).c_str()); row_text("Energy", (f[3] + " / " + f[4]).c_str());
+            row_text("Missiles", (f[5] + " / " + f[6]).c_str()); row_text("Restart point", f[7].c_str()); }
+        if (ss[0]) row_text("Last action", ss);
+        static int area = 0, dest = 0, boss = 0;
+        section("GO TO");
+        { std::vector<std::string> an, dn; for (int a = 0; a < practice_area_count(); a++) an.push_back(practice_area_name(a));
+          if (row_choice("##prarea", "Area", &area, an)) dest = 0;
+          for (int i = 0; i < practice_warp_count(area); i++) dn.push_back(practice_warp_label(area, i));
+          if (dest >= (int)dn.size()) dest = 0;
+          row_choice("##prdest", "Place", &dest, dn);
+          if (row_button("##prgo", "Load the area there", "GO", true)) practice_do(PA_WARP, area, dest); }
+        help_text("The game's own area load, at its own checkpoints and save stations. Warps can skip scripted story events: practise on a copy of your save.");
+        section("BOSS FIGHT");
+        { std::vector<std::string> bn; for (int i = 0; i < practice_boss_count(); i++) bn.push_back(practice_boss_name(i));
+          row_choice("##prboss", "Boss", &boss, bn);
+          if (row_button("##prfight", "Fight it again (the game's Boss Rush fight)", "FIGHT", true)) practice_do(PA_BOSS, boss, 0); }
+        help_text("BACK TO LAST SAVE below returns to your game afterwards.");
+        section("BACK");
+        if (row_button("##prls", "Load the last save again", "BACK TO LAST SAVE")) practice_do(PA_LOAD_SAVE, 0, 0);
+        if (row_button("##prlc", "Load the last checkpoint again", "BACK TO CHECKPOINT")) practice_do(PA_LOAD_CHECKPOINT, 0, 0);
+        section("UPGRADES");
+        if (row_button("##prall", "Every upgrade, full energy and ammo", "GET ALL")) practice_do(PA_ALL_ITEMS, 0, 0);
+        { const std::string m = f.size() >= 9 ? f[8] : std::string();
+          for (int i = 0; i < practice_item_count(); i++) { bool on = i < (int)m.size() && m[i] == '1';
+              if (row_bool(fmt("##pri%d", i).c_str(), practice_item_name(i), &on)) practice_do(PA_ITEM, i, on ? 1 : 0); } }
+        section("MAP");
+        if (row_button("##prmap", "Reveal the whole map", "REVEAL")) practice_do(PA_MAP, 0, 0);
+        section("SAVE");
+        if (row_button("##prsave", "Save now (you start again at the restart point above)", "SAVE")) practice_do(PA_SAVE, 0, 0);
+        help_text("The game's own save into the file you play. Not in Boss Rush fights.");
+        section("NEW GAME+");
+        opt_row("new_game_plus");
+        if (row_button("##prunl", "Unlock Hard and Dread mode without finishing the game", "UNLOCK")) practice_do(PA_UNLOCK, 0, 0);
+        break; }
     default: {
         section("KEYS");
         const char* kb[][2] = {{"Menu", "F1"}, {"Screenshot", "F3 (F8: full resolution PNG)"}, {"Record video", "F7"}, {"Fullscreen", "F11 or Alt+Enter"},

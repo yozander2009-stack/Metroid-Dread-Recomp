@@ -645,6 +645,8 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"speedrun_splits")){ extern int g_opt_sr_splits; g_opt_sr_splits=atoi(v); if(g_opt_sr_splits<0||g_opt_sr_splits>3) g_opt_sr_splits=1; }
     else if(!strcmp(k,"livesplit")){ extern int g_opt_livesplit; g_opt_livesplit=atoi(v)!=0; }
     else if(!strcmp(k,"livesplit_port")){ extern int g_opt_ls_port; int p=atoi(v); g_opt_ls_port= p>0 && p<65536? p : 16834; }
+    else if(!strcmp(k,"practice_tools")){ extern int g_opt_practice; g_opt_practice=atoi(v)!=0; }   /* practice.c, at start */
+    else if(!strcmp(k,"new_game_plus")){ extern int g_opt_ngplus; g_opt_ngplus=atoi(v)!=0; }   /* practice.c, live */
     else if(!strcmp(k,"discord_presence")){ extern int g_opt_discord; g_opt_discord=atoi(v)!=0; }   /* discord.c, live */
     else if(!strcmp(k,"discord_app_id")){ extern char g_opt_discord_app[32]; size_t n=strlen(v), ok=n>0 && n<32;   /* digits only */
       for(size_t i=0;ok && i<n;i++) if(v[i]<'0' || v[i]>'9') ok=0;
@@ -729,6 +731,8 @@ static const IniOpt INI_GRAPHICS[]={
   {"speedrun_splits","1","Automatic splits: 0 = bosses, 1 = bosses and upgrades, 2 = also each area, 3 = also each room"},
   {"livesplit","0","1 = send the run to LiveSplit (start, splits, game time without loads) through LiveSplit's TCP server\n;   (in LiveSplit: right-click > Control > Start TCP Server)"},
   {"livesplit_port","16834","Port of LiveSplit's TCP server (LiveSplit's default is 16834)"},
+  {"practice_tools","0","1 = the in-game menu's PRACTICE tab: warps, Boss Rush fights, upgrades, map, a save and a readout (restart to apply)"},
+  {"new_game_plus","0","1 = with practice_tools, a new file starts with every upgrade"},
   {"discord_presence","0","1 = Discord shows the area, the boss being fought and the time played (Discord app running on this PC)"},
   {"discord_app_id","","Discord application ID that names the game in Discord (digits); empty = the built-in one"},
   {"discord_image","logo","Picture in Discord: an art asset key of that application, or an https URL; empty = none"},
@@ -1619,7 +1623,7 @@ int swr_main(int argc, char** argv){
     extern u64 g_sysres_size; char q[1200]; snprintf(q,sizeof q,"%sexefs/main.npdm",g_datadir); FILE* f=fopen(q,"rb");
     if(f){ u8 h[0x20]; if(fread(h,1,0x20,f)==0x20 && !memcmp(h,"META",4)){ u32 v; memcpy(&v,h+0x14,4); g_sysres_size=v; } fclose(f); }
     LOG("npdm: system resource %.1f MB\n",g_sysres_size/1048576.0); }
-  services_init(); romfs_init(); continue_setup(); gpu_init(); { extern void snxvk_gpu_init(void); snxvk_gpu_init(); }
+  services_init(); romfs_init(); { extern void practice_init(void); practice_init(); } continue_setup(); gpu_init(); { extern void snxvk_gpu_init(void); snxvk_gpu_init(); }
   video_init(g_mod->title? g_mod->title : g_exename);
   { extern void plat_prof_start(int); if(g_opt_prof){ plat_prof_start(0); LOG("profile: active (profile.txt every 10 s)\n"); } }
   { extern void dread_aspect_window(void); dread_aspect_window(); }   /* loader.c: aspect=window, needs the window's size */

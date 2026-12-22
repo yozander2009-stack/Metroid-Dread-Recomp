@@ -999,6 +999,12 @@ static std::vector<Opt> build_options() {
       "Sends the start, each split and the time without loads to LiveSplit. In LiveSplit: right-click, Control, Start TCP Server (port 16834).");
     B("discord_presence", "Graphics", "Gameplay", "Show the game in Discord", LIVE_YES, "0",
       "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off.");
+    B("practice_tools", "Graphics", "Gameplay", "Practice tools", LIVE_RESTART, "0",
+      "Adds a PRACTICE tab to the in-game menu (F1): go to any area's start, save station or checkpoint, refight bosses (the game's Boss Rush fights), "
+      "switch upgrades on and off, reveal the map, see Samus's position and save. Everything uses the game's own loads and saves. "
+      "Warps can skip scripted story events: practise on a copy of your save.");
+    B("new_game_plus", "Graphics", "Gameplay", "New Game+ (every upgrade)", LIVE_YES, "0",
+      "With practice tools on: a new file starts with every upgrade, full energy tanks, missiles and power bombs. Files you already have stay as they are.");
     B("loading_60fps", "Launcher", "Gameplay", "Elevators and loading screens at the frame-rate limit", LIVE_YES, "1", "The game draws them at 30.");
 #ifndef SWR_NO_SKIPCUT
     C("skip_cutscenes", "Gameplay", "Gameplay", "Skip any cutscene", LIVE_YES, "0", {{"0", "Off"}, {"1", "Hold -"}, {"2", "By themselves"}},

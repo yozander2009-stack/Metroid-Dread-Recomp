@@ -22,7 +22,7 @@ static Cheat* g_ch; static int g_nch;
 static u64 g_main_base, g_main_size, g_text_lo, g_text_hi;
 volatile u64 g_cheat_keys;   /* the buttons the game gets (backends), for the keypress conditional (8kkkkkkk) */
 
-enum { CB_MISSILES=1, CB_PBOMBS=2, CB_EMMI=4, CB_HP=8, CB_AEION=16, CB_FREECAM=32, CB_ONEHIT=64 };   /* swr_cheats bits, as the game patches read them */
+enum { CB_MISSILES=1, CB_PBOMBS=2, CB_EMMI=4, CB_HP=8, CB_AEION=16, CB_FREECAM=32, CB_ONEHIT=64, CB_METSUIT=1u<<24 };   /* CB_METSUIT: runtime only (practice.c Lua), never in swr_cheats */   /* swr_cheats bits, as the game patches read them */
 /* the built-in cheats: game patches (bits), or a cheat in the usual dmnt format that the VM below runs (code) */
 static const struct { const char* name; const char* help; u32 bits; const char* code; } BUILTIN[]={
   {"Infinite HP","Samus's energy never goes down; the HUD shows an infinity sign for it.",CB_HP,NULL},
@@ -36,6 +36,10 @@ static const struct { const char* name; const char* help; u32 bits; const char* 
   /* while B (jump) is held: Samus's vertical speed set to 1536 up (a jump starts at ~1600). Samus as the game finds her
      (F_8DF4CD4): the game object (the pointer in GOT slot main+0x1CBA088), its +0x2998 -> +0x10 = her entity; her
      movement component at +0x1F0, vertical speed (float, up positive) at +0x1DC. Plain dmnt: works on a console too */
+  /* practice.c: the game's own end-of-game suit change (s090_skybase's script): ITEM_HYPER_SUIT and ITEM_WEAPON_HYPER_BEAM
+     in Samus's inventory, model alias Hyper. Needs the practice tools' Lua bridge */
+  {"Metroid Suit","Samus wears the Metroid Suit and fires the Hyper Beam from the start. Scripted story events may not "
+   "expect it and can break: use a copy of your save. Needs Practice tools on.",CB_METSUIT,NULL},
   {"Moon jump","Hold the jump button and Samus keeps rising.",0,
    "[Moon jump]\n80000002\n580F0000 01CBA088\n580F1000 00000000\n580F1000 00002998\n580F1000 00000010\n580F1000 000001F0\n"
    "780F0000 000001DC\n640F0000 00000000 44C00000\n20000000\n"} };
@@ -275,7 +279,8 @@ void cheats_init(void){
     if(g_code_mod) g_swr_damage=(volatile int*)plat_dl_sym(g_code_mod,"swr_damage_pct"); }
   g_ch=calloc(CH_MAX,sizeof *g_ch); if(!g_ch) return;
   for(int k=0;k<NBUILTIN;k++){   /* game-patch ones only with game code that has the patches */
-    if(BUILTIN[k].bits && !g_swr_cheats) continue;
+    if(BUILTIN[k].bits==CB_METSUIT){ extern int g_opt_practice; if(!g_opt_practice) continue; }
+    else if(BUILTIN[k].bits && !g_swr_cheats) continue;
     { extern void* g_code_mod; if((BUILTIN[k].bits&CB_ONEHIT) && !plat_dl_sym(g_code_mod,"swr_onehit_kills")) continue; }   /* patch of #129 */
     Cheat* c=&g_ch[g_nch];
     if(BUILTIN[k].code){ if(parse_text(BUILTIN[k].code,strlen(BUILTIN[k].code),c,1)!=1) continue; }
@@ -375,6 +380,7 @@ static void freecam_tick(void){
   float d=turn[2]+z*0.6f*dt; if(d>50.f) d=50.f; if(d<-50.f) d=-50.f; turn[2]=d; }
 
 void cheats_tick(void){
+  { extern void practice_tick(void); practice_tick(); }   /* practice.c: test hooks only */
   if(g_swr_damage && *g_swr_damage!=g_damage_pct){ *g_swr_damage=g_damage_pct; LOG("cheats: damage taken %d%%\n",g_damage_pct); }
   if(!g_nch) return;
   freecam_tick();
@@ -384,6 +390,11 @@ void cheats_tick(void){
   for(int i=0;i<g_nch;i++) if(g_ch[i].on){ bits|=g_ch[i].bits; if(g_ch[i].n) run(&g_ch[i]); }
   bits|=g_fbits;
   { extern volatile int g_photo_on; if(g_photo_on) bits|=CB_FREECAM; }   /* photo mode (photo.c) uses the free camera's game patch */
+  { /* Metroid Suit: put on / taken off through the game's Lua, again after each load or area change while on */
+    extern int practice_state(void); extern int practice_epoch(void); extern int practice_do(int,int,int);
+    static int was, ep=-1; int on=(bits&CB_METSUIT)!=0, e=practice_epoch();
+    if((on!=was || (on && e!=ep)) && practice_state()==2 && practice_do(9,0,on)){ was=on; ep=e; LOG("cheats: Metroid Suit %s\n",on? "on" : "off"); }
+    bits&=~CB_METSUIT; }
   if(g_swr_cheats && *g_swr_cheats!=bits){ *g_swr_cheats=bits;
     LOG("cheats: game patches:%s%s%s%s%s%s%s\n",bits&CB_HP? " infinite HP" : "",bits&CB_MISSILES? " infinite missiles" : "",
         bits&CB_PBOMBS? " infinite power bombs" : "",bits&CB_EMMI? " E.M.M.I. break-free" : "",bits&CB_AEION? " infinite Aeion" : "",

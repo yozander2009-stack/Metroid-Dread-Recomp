@@ -377,38 +377,31 @@ static const char RL_LUA[] =
 "  if type(ch)~='number' or ch<0 or ch>=8 then error('Channel must be between 0 and 7, got '..tostring(ch),2) end\n"
 "  return Odr(3,floor(ch),p) end}\n";
 
-/* game patch: after the game's own Lua libraries are open, before init.lc */
-static void rdv_lua_register(CPU* c, u64 L){   /* runs after the game function returned: keep its result */
-  if(!g_ready) return;
-  u64 ret=c->pc, res=c->x[0], sp=c->x[31], n=sizeof RL_LUA-1, src=stack_take(c,n+32), name=src+n+1;
-  memcpy(GP(src),RL_LUA,n); memcpy(GP(name),"=randovania",12);
-  c->x[0]=L; c->x[1]=src; c->x[2]=n; c->x[3]=name;
-  if(!gcall(c,G_LUAL_LOADBUF)){ c->x[31]=sp; return; }
-  if((u32)c->x[0]){ WARN("randovania: the game connection's Lua did not load (%u)\n",(u32)c->x[0]); goto pop; }
-  for(int k=N_INIT;k<=N_ODR;k++){ c->x[0]=L; c->x[1]=g_slot[k]; c->x[2]=0; if(!gcall(c,G_LUA_PUSHCCLOS)){ c->x[31]=sp; return; } }
-  c->x[0]=L; c->x[1]=N_ODR-N_INIT+1; c->x[2]=0; c->x[3]=0;
-  if(!gcall(c,G_LUA_PCALL)){ c->x[31]=sp; return; }
-  if((u32)c->x[0]){ u64 s=0, len=0; lua_str(c,L,-1,&s,&len);
-    WARN("randovania: the game connection's Lua failed: %.*s\n",(int)(len>200? 200 : len),s? (const char*)GP(s) : "?"); goto pop; }
-  LOG("randovania: RemoteLua ready for the seed's scripts\n");
-  c->x[31]=sp; c->x[0]=res; c->pc=ret; return;
-pop:
-  c->x[0]=L; c->x[1]=(u64)(i64)-2; if(!gcall(c,G_LUA_SETTOP)){ c->x[31]=sp; return; }
-  c->x[31]=sp; c->x[0]=res; c->pc=ret; }
-
-/* loader_enable_randovania: a supported seed is on */
-void rdv_remote_enable(void){
+/* ---- the Lua bridge core, shared with practice.c (practice tools) ----
+   The game patch's swr_randovania_lua is called after the game opens its Lua libraries; each user (Randovania's
+   connection, the practice tools) adds its chunk here. Host functions get guest addresses from one block past the end
+   of main (rdv_slot). swr_randovania_enabled gates the patch: with no seed the gameplay-fix table and the RomFS path hook
+   stay empty, so turning it on for the practice tools alone only runs the Lua hook */
+#define SLOT_MAX 32
+static u64 g_slot_base; static int g_slot_n, g_core;
+static void (*g_lua_cb[4])(CPU*,u64); static int g_nlua;
+static void lua_open_hook(CPU* c, u64 L){ for(int i=0;i<g_nlua;i++) g_lua_cb[i](c,L); }   /* each keeps pc, x0 and sp */
+int rdv_gcall(CPU* c, u64 fn){ return gcall(c,fn); }
+void rdv_native_ret(CPU* c, int nres){ native_ret(c,nres); }
+u64 rdv_stack_take(CPU* c, u64 n){ return stack_take(c,n); }
+int rdv_lua_tostr(CPU* c, u64 L, int idx, u64* s, u64* len){ return lua_str(c,L,idx,s,len); }
+u64 rdv_main_base(void){ return g_main; }
+static int core_init(const char* who){
+  if(g_core) return g_core>0;
+  g_core=-1;
   extern void* g_code_mod;
   void (**hook)(CPU*,u64)=(void(**)(CPU*,u64))plat_dl_sym(g_code_mod,"swr_randovania_lua");
-  RdvHook* table=(RdvHook*)plat_dl_sym(g_code_mod,"swr_randovania_hook");
-  const unsigned* count=(const unsigned*)plat_dl_sym(g_code_mod,"swr_randovania_hook_count");
-  if(!hook || !table || !count || *count!=N_HOOKS){
-    WARN("randovania: this game code is from an older version: rebuild the game code (Advanced > Check game files and rebuild) for the auto-tracker, multiworld and the seed's gameplay fixes\n"); return; }
+  unsigned* enabled=(unsigned*)plat_dl_sym(g_code_mod,"swr_randovania_enabled");
+  if(!hook || !enabled){ WARN("%s: this game code is from an older version: rebuild the game code (Advanced > Check game files and rebuild)\n",who); return 0; }
   const SwrModInfo* m=NULL; u64 next=g_code_hi;
   for(u32 i=0;i<g_mod->nmods;i++) if(!strcmp(g_mod->mods[i].name,"main")) m=&g_mod->mods[i];
-  if(!m) return;
+  if(!m) return 0;
   g_main=m->base;
-  { const char* t=getenv("SWR_TRACE_RANDOVANIA"); g_trace= t && *t=='1'; }
   /* the host functions need guest addresses in the code range that no module uses: the first free space
      after a module, from main on. In Dread the modules sit back to back: main (with its 1.6 GB of static data) ends 4 KB
      before subsdk0, and nothing runs or lives in that page, so its start serves */
@@ -419,19 +412,62 @@ void rdv_remote_enable(void){
     if(!a) break;
     u64 cand=(a->base+a->size+0xFFF)&~(u64)0xFFF; next=g_code_hi;
     for(u32 i=0;i<g_mod->nmods;i++){ u64 b=g_mod->mods[i].base; if(b>a->base && b<next) next=b; }
-    if(cand>=g_code_lo && cand+4*N_COUNT<=next) base=cand;
+    if(cand>=g_code_lo && cand+4*SLOT_MAX<=next) base=cand;
     from=a->base+1; }
-  if(!base){ WARN("randovania: no room for the game connection's functions (code 0x%llx-0x%llx)\n",(unsigned long long)g_code_lo,(unsigned long long)g_code_hi);
-    for(u32 i=0;i<g_mod->nmods;i++) LOG("randovania:   module %s 0x%llx size 0x%llx\n",g_mod->mods[i].name,(unsigned long long)g_mod->mods[i].base,(unsigned long long)g_mod->mods[i].size);
-    return; }
-  if(g_trace) LOG("randovania: game connection functions at 0x%llx\n",(unsigned long long)base);
-  for(int k=0;k<N_COUNT;k++) if(g_disp[(base+4*k-g_code_lo)/4]){ WARN("randovania: the game connection's addresses are taken\n"); return; }
+  if(!base){ WARN("%s: no room for the game connection's functions (code 0x%llx-0x%llx)\n",who,(unsigned long long)g_code_lo,(unsigned long long)g_code_hi);
+    for(u32 i=0;i<g_mod->nmods;i++) LOG("%s:   module %s 0x%llx size 0x%llx\n",who,g_mod->mods[i].name,(unsigned long long)g_mod->mods[i].base,(unsigned long long)g_mod->mods[i].size);
+    return 0; }
+  for(int k=0;k<SLOT_MAX;k++) if(g_disp[(base+4*k-g_code_lo)/4]){ WARN("%s: the game connection's addresses are taken\n",who); return 0; }
+  g_slot_base=base; g_slot[N_RET]=base; g_disp[(base-g_code_lo)/4]=ret_stub; g_slot_n=1;
+  *hook=lua_open_hook; *enabled=1; g_core=1;
+  if(g_trace) LOG("%s: game connection functions at 0x%llx\n",who,(unsigned long long)base);
+  return 1; }
+u64 rdv_slot(GuestFn f){   /* a host function's guest address; 0 = none left */
+  if(g_core<=0 || g_slot_n>=SLOT_MAX) return 0;
+  u64 a=g_slot_base+4ull*g_slot_n++; g_disp[(a-g_code_lo)/4]=f; return a; }
+int rdv_lua_core(const char* who, void (*cb)(CPU*,u64)){   /* 1 = cb runs when the game's Lua libraries are open */
+  if(!core_init(who)) return 0;
+  for(int i=0;i<g_nlua;i++) if(g_lua_cb[i]==cb) return 1;
+  if(g_nlua>=4) return 0;
+  g_lua_cb[g_nlua++]=cb; return 1; }
+/* loads a chunk, calls it with nf host functions as arguments; keeps the caller's pc, x0 and sp. 1 = ran */
+int rdv_lua_chunk(CPU* c, u64 L, const char* src, size_t n, const char* name, const u64* fns, int nf, const char* who){
+  u64 ret=c->pc, res=c->x[0], sp=c->x[31], nl=strlen(name), b=stack_take(c,n+nl+32), nm=b+n+1; int ran=0;
+  memcpy(GP(b),src,n); memcpy(GP(nm),name,nl+1);
+  c->x[0]=L; c->x[1]=b; c->x[2]=n; c->x[3]=nm;
+  if(!gcall(c,G_LUAL_LOADBUF)){ c->x[31]=sp; return 0; }
+  if((u32)c->x[0]){ WARN("%s: the Lua chunk did not load (%u)\n",who,(u32)c->x[0]); goto pop; }
+  for(int k=0;k<nf;k++){ c->x[0]=L; c->x[1]=fns[k]; c->x[2]=0; if(!gcall(c,G_LUA_PUSHCCLOS)){ c->x[31]=sp; return 0; } }
+  c->x[0]=L; c->x[1]=(u64)nf; c->x[2]=0; c->x[3]=0;
+  if(!gcall(c,G_LUA_PCALL)){ c->x[31]=sp; return 0; }
+  if((u32)c->x[0]){ u64 s=0, len=0; lua_str(c,L,-1,&s,&len);
+    WARN("%s: the Lua chunk failed: %.*s\n",who,(int)(len>200? 200 : len),s? (const char*)GP(s) : "?"); goto pop; }
+  ran=1; c->x[31]=sp; c->x[0]=res; c->pc=ret; return 1;
+pop:
+  c->x[0]=L; c->x[1]=(u64)(i64)-2; if(!gcall(c,G_LUA_SETTOP)){ c->x[31]=sp; return 0; }
+  c->x[31]=sp; c->x[0]=res; c->pc=ret; return ran; }
+
+/* game patch: after the game's own Lua libraries are open, before init.lc */
+static void rdv_lua_register(CPU* c, u64 L){   /* runs after the game function returned: keep its result */
+  if(!g_ready) return;
+  u64 fns[N_ODR-N_INIT+1]; for(int k=N_INIT;k<=N_ODR;k++) fns[k-N_INIT]=g_slot[k];
+  if(rdv_lua_chunk(c,L,RL_LUA,sizeof RL_LUA-1,"=randovania",fns,N_ODR-N_INIT+1,"randovania"))
+    LOG("randovania: RemoteLua ready for the seed's scripts\n"); }
+
+/* loader_enable_randovania: a supported seed is on */
+void rdv_remote_enable(void){
+  extern void* g_code_mod;
+  RdvHook* table=(RdvHook*)plat_dl_sym(g_code_mod,"swr_randovania_hook");
+  const unsigned* count=(const unsigned*)plat_dl_sym(g_code_mod,"swr_randovania_hook_count");
+  { const char* t=getenv("SWR_TRACE_RANDOVANIA"); if(t && *t=='1') g_trace=1; }
+  if(!table || !count || *count!=N_HOOKS || !rdv_lua_core("randovania",rdv_lua_register)){
+    WARN("randovania: this game code is from an older version: rebuild the game code (Advanced > Check game files and rebuild) for the auto-tracker, multiworld and the seed's gameplay fixes\n"); return; }
   static const GuestFn fns[N_COUNT]={ret_stub,n_init,n_poll,n_reply,n_conn,n_send,n_flag,n_odr,n_sndcb};
-  for(int k=0;k<N_COUNT;k++){ g_slot[k]=base+4*k; g_disp[(g_slot[k]-g_code_lo)/4]=fns[k]; }
+  for(int k=1;k<N_COUNT;k++) if(!(g_slot[k]=rdv_slot(fns[k]))){ WARN("randovania: no room for the game connection's functions\n"); return; }
   g_scratch=kmem_alloc(0x1000,MS_NORMAL,PERM_RW);   /* 3 CStrIds, then their names */
   memset(GP(g_scratch),0,0x1000);
   for(int b=0;b<3;b++) memcpy(GP(g_scratch+64+32ull*b),VANILLA_BEAM[b],strlen(VANILLA_BEAM[b])+1);
-  pm_init(&g_lk); g_ready=1; *hook=rdv_lua_register;
+  pm_init(&g_lk); g_ready=1;
   for(int k=0;k<N_HOOKS;k++) table[k]=HOOKS[k];
   LOG("randovania: %d gameplay fixes of the console module on\n",N_HOOKS); }
 
