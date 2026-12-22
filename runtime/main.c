@@ -7,6 +7,7 @@
 #include "rt.h"
 #include <sys/stat.h>
 #include <ctype.h>
+#include <errno.h>
 #ifndef _WIN32
 #include <fcntl.h>
 #include <sys/file.h>
@@ -548,6 +549,8 @@ static const char* ini_norm(const char* k){ for(int i=0;INI_ALIAS[i][0];i++) if(
 /* everything we read, so the rewrite keeps unknown keys */
 #define INI_MAXK 512
 static char g_ini_k[INI_MAXK][64], g_ini_v[INI_MAXK][1024]; static int g_ini_n;
+static int g_ini_got;     /* the last ini_load: 1 = read, 0 = no such file, -1 = it is there but can't be read (locked, no permission) */
+static int g_ini_newer;   /* the first this many stored keys were changed in game while the file couldn't be read: they win over it */
 
 static void ini_store(const char* k, const char* v){ for(int i=0;i<g_ini_n;i++) if(!strcmp(g_ini_k[i],k)){ strncpy(g_ini_v[i],v,1023); return; }
   if(g_ini_n<INI_MAXK){ strncpy(g_ini_k[g_ini_n],k,63); strncpy(g_ini_v[g_ini_n],v,1023); g_ini_n++; }
@@ -723,13 +726,15 @@ static void cli_apply(void){
     else if(!strcmp(k,"loading_60fps")) env_switch("SWR_LOADING_60",atoi(v)!=0);
     else if(!strcmp(k,"wait_for_shaders")) env_switch("SWR_SYNC_SHADERS",atoi(v)!=0); } }
 void ini_load(const char* path){
-  FILE* f=fopen(path,"r"); if(!f){ cli_apply(); return; } char ln[1200];
+  FILE* f=fopen(path,"r"); if(!f){ g_ini_got= errno==ENOENT? 0 : -1; cli_apply(); return; } char ln[1200];
   while(fgets(ln,sizeof ln,f)){ char* eq=strchr(ln,'='); if(!eq||ln[0]==';'||ln[0]=='#'||ln[0]=='[') continue; *eq=0; char* v=eq+1; char* nl=strpbrk(v,"\r\n"); if(nl) *nl=0;
     char* k=ln; while(*k==' '||*k=='\t') k++; char* ke=k+strlen(k); while(ke>k && (ke[-1]==' '||ke[-1]=='\t')) *--ke=0; while(*v==' '||*v=='\t') v++;
     { char* ve=v+strlen(v); while(ve>v && (ve[-1]==' '||ve[-1]=='\t')) *--ve=0; }
     if(!strcmp(k,"vsync")) continue;   /* removed option */
-    const char* kn=ini_norm(k); ini_store(kn,v); ini_apply(kn,v); }
-  fclose(f); cli_apply(); }
+    const char* kn=ini_norm(k); int nw=0; while(nw<g_ini_newer && strcmp(g_ini_k[nw],kn)) nw++;
+    if(nw<g_ini_newer) continue;
+    ini_store(kn,v); ini_apply(kn,v); }
+  g_ini_got= ferror(f)? -1 : 1; fclose(f); cli_apply(); }
 /* rewrite the ini on every start: sorted, all keys, with help text */
 typedef struct { const char* key; const char* def; const char* help; } IniOpt;
 typedef struct { const char* title; const IniOpt* o; } IniSec;
@@ -980,8 +985,9 @@ int file_replace(const char* from, const char* to){   /* svc_launcher.c too */
   }
 static int g_ini_failed;   /* the last write failed (logged once) */
 static int ini_not_saved(void){ if(!g_ini_failed) WARN("settings: %s could not be written (disk full, or the file is locked or read-only): the old one is kept\n",g_ini_path); g_ini_failed=1; return 0; }
+static int g_ini_unread;   /* the player's file is there but couldn't be read: it is not written until it could be */
 int ini_write(void){   /* 0 = not saved, the old file is untouched */
-  if(!g_ini_path[0]) return 1;
+  if(!g_ini_path[0]) return 1; if(g_ini_unread) return 0;
   char tmp[1450]; snprintf(tmp,sizeof tmp,"%s.tmp",g_ini_path); FILE* f=fopen(tmp,"w"); if(!f) return ini_not_saved();
   fprintf(f,"; =====================================================================\n");
   fprintf(f,";  Metroid Dread - settings\n");
@@ -1011,14 +1017,22 @@ volatile int g_ini_dirty;
 
 void ini_set(const char* k, const char* v){ cli_drop(k); ini_store(k,v); g_ini_dirty=1; }
 
-void ini_open(const char* path){ strncpy(g_ini_path,path,sizeof g_ini_path-1); ini_load(path); ini_write(); }
+void ini_open(const char* path){ strncpy(g_ini_path,path,sizeof g_ini_path-1); ini_load(path);
+  if(g_ini_got<0){ g_ini_unread=1; g_ini_n=0; WARN("settings: %s could not be read (locked by another program, or no permission): the game runs with the defaults, and the file stays as it is until it can be read\n",g_ini_path); }
+  ini_write(); }
+/* 1 = it can be read, or there is none */
+static int ini_readable(void){ FILE* f=fopen(g_ini_path,"r"); if(!f) return errno==ENOENT; (void)fgetc(f); int ok=!ferror(f); fclose(f); return ok; }
 
 /* ini edited while running: reload and apply what we can live */
 void ini_poll(void){
-  if(!g_ini_path[0]) return; if(g_ini_dirty){ static u64 again; u64 now=plat_ns(); if(now<again) return;
+  if(!g_ini_path[0]) return;
+  if(g_ini_unread){ if(!ini_readable()) return;   /* the player's settings now, under what was changed in game meanwhile */
+    int n=g_ini_newer=g_ini_n; ini_load(g_ini_path); g_ini_newer=0; if(g_ini_got<0){ g_ini_n=n; return; }
+    g_ini_unread=0; g_ini_dirty=1; LOG("settings: %s can be read again: loaded\n",g_ini_path); }
+  if(g_ini_dirty){ static u64 again; u64 now=plat_ns(); if(now<again) return;
     g_ini_dirty=0; if(!ini_write()){ g_ini_dirty=1; again=now+10000000000ull; } return; }   /* not saved: tried again every 10 s and at exit */
-  u64 m=file_mtime(g_ini_path); if(!m || m==g_ini_mtime) return;
-  g_ini_mtime=m; g_ini_n=0; ini_load(g_ini_path); LOG("settings: %s reloaded\n",g_ini_path); ini_write(); }
+  u64 m=file_mtime(g_ini_path); if(!m || m==g_ini_mtime || !ini_readable()) return;   /* an editor may still hold it: next second */
+  g_ini_mtime=m; g_ini_n=0; ini_load(g_ini_path); if(g_ini_got<0){ g_ini_unread=1; g_ini_n=0; return; } LOG("settings: %s reloaded\n",g_ini_path); ini_write(); }
 
 /* settings changed by the in-game menu (GL thread) or the test hook: applied on the 60 Hz frontend loop like an ini
    edit, then written back. Launcher keys that the game DLL reads from the environment are switched here too. */
@@ -1051,7 +1065,7 @@ const char* settings_get(const char* k, const char* def){ return ini_get(k,def);
 void settings_save_now(void){
   char q[32][2][256]; int n; pm_lock(&g_setq_lock); n=g_setq_n; memcpy(q,g_setq,sizeof q); g_setq_n=0; pm_unlock(&g_setq_lock);
   for(int i=0;i<n;i++){ cli_drop(q[i][0]); ini_store(q[i][0],q[i][1]); g_ini_dirty=1; }
-  if(g_ini_path[0] && g_ini_dirty){ g_ini_dirty=0; ini_write(); LOG("settings: saved for the restart\n"); } }
+  if(g_ini_path[0] && g_ini_dirty){ g_ini_dirty=0; if(ini_write()) LOG("settings: saved at exit\n"); } }
 static void settings_drain(void){
   char q[32][2][256]; int n; pm_lock(&g_setq_lock); n=g_setq_n; memcpy(q,g_setq,sizeof q); g_setq_n=0; pm_unlock(&g_setq_lock);
   for(int i=0;i<n;i++){ const char* k=q[i][0]; const char* v=q[i][1];
