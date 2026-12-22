@@ -12,9 +12,10 @@
 
 typedef struct {
     SwrPluginApi api;
-    char name[128], dir[1200], ini[1300];
+    char name[128], dir[1200], ini[1500];
     void* lib;
     int nset; char* skey[MAXSET]; char* sval[MAXSET];
+    char sown[MAXSET];   /* the key belongs in this plugin's file (0: a starting value from the mod's shared settings.ini) */
     char sret[4][512]; int sret_i;   /* setting_get results (a few calls in flight) */
 } Plugin;
 
@@ -38,13 +39,15 @@ static void pl_log(int k, const char* fmt, va_list a) {
     size_t n = strlen(b); while (n && (b[n - 1] == '\n' || b[n - 1] == '\r')) b[--n] = 0;
     LOG("%s: %s\n", g_pl[k].name, b);
 }
-static void set_load(Plugin* p) {
-    FILE* f = fopen(p->ini, "r"); if (!f) return;
+static void set_load(Plugin* p, const char* path, int own) {
+    FILE* f = fopen(path, "r"); if (!f) return;
     char l[1100];
     while (fgets(l, sizeof l, f) && p->nset < MAXSET) {
         size_t n = strlen(l); while (n && (l[n - 1] == '\n' || l[n - 1] == '\r')) l[--n] = 0;
         char* eq = strchr(l, '='); if (!eq || l[0] == '#' || l[0] == ';') continue;
-        *eq = 0; p->skey[p->nset] = strdup(l); p->sval[p->nset++] = strdup(eq + 1);
+        *eq = 0; int i = 0; while (i < p->nset && strcmp(p->skey[i], l)) i++;
+        if (i < p->nset) continue;   /* the first one counts: the plugin's own file is read before the shared one */
+        p->skey[i] = strdup(l); p->sval[i] = strdup(eq + 1); p->sown[i] = (char)own; p->nset++;
     }
     fclose(f);
 }
@@ -61,9 +64,9 @@ static void pl_set(int k, const char* key, const char* val) {
     pm_lock(&g_plk);
     int i; for (i = 0; i < p->nset; i++) if (!strcmp(p->skey[i], key)) break;
     if (i == p->nset) { if (p->nset == MAXSET) { pm_unlock(&g_plk); return; } p->skey[p->nset++] = strdup(key); p->sval[i] = NULL; }
-    free(p->sval[i]); p->sval[i] = strdup(val ? val : "");
+    free(p->sval[i]); p->sval[i] = strdup(val ? val : ""); p->sown[i] = 1;
     FILE* f = fopen(p->ini, "w");
-    if (f) { for (int j = 0; j < p->nset; j++) fprintf(f, "%s=%s\n", p->skey[j], p->sval[j]); fclose(f); }
+    if (f) { for (int j = 0; j < p->nset; j++) if (p->sown[j]) fprintf(f, "%s=%s\n", p->skey[j], p->sval[j]); fclose(f); }
     pm_unlock(&g_plk);
 }
 static int pl_hook(int k, const char* name, SwrHookFn fn) {
@@ -150,19 +153,35 @@ static int enabled_mods(const char* root, char names[][128], int max) {
     return n;
 }
 
-static void load_one(const char* root, const char* mod, const char* file) {
+/* what a plugin registers: taken before its init and put back when it declines, so none of it stays behind */
+typedef struct { int n[6], hud_kb, nhook; int (*hook[256])(CPU*); } Regs;   /* 256: MAX_HOOKS in dread/plugin_hooks.py */
+static void regs(Regs* r, int back) {
+    int* const c[6] = { &g_nframe, &g_ninput, &g_nexit, &g_ntab, &g_nhud, &g_nkey };
+    int (**tab)(CPU*) = g_code_mod ? (int (**)(CPU*))plat_dl_sym(g_code_mod, "swr_hook_fn") : NULL;
+    const char* const* names = g_code_mod ? (const char* const*)plat_dl_sym(g_code_mod, "swr_hook_names") : NULL;
+    pm_lock(&g_plk);
+    for (int i = 0; i < 6; i++) { if (back) *c[i] = r->n[i]; else r->n[i] = *c[i]; }
+    if (back) g_hud_kb = r->hud_kb; else r->hud_kb = g_hud_kb;
+    if (!back) { r->nhook = 0; if (tab && names) while (r->nhook < 256 && names[r->nhook]) r->nhook++; }
+    for (int i = 0; i < r->nhook; i++) { if (back) tab[i] = r->hook[i]; else r->hook[i] = tab[i]; }
+    pm_unlock(&g_plk);
+}
+
+/* h, init: the library, opened by plugins_load. several: the mod has more than one plugin, each with its own settings
+   file (they used to share settings.ini, and each save dropped what the other had written) */
+static void load_one(const char* root, const char* mod, const char* file, void* h, SwrPluginInit init, int several) {
     if (g_npl >= MAXP) { WARN("plugins: more than %d, %s/%s not loaded\n", MAXP, mod, file); return; }
     int k = g_npl;
     Plugin* p = &g_pl[k]; memset(p, 0, sizeof *p);
     snprintf(p->name, sizeof p->name, "%s", mod);
     snprintf(p->dir, sizeof p->dir, "%s/%s/", root, mod);
-    snprintf(p->ini, sizeof p->ini, "%ssettings.ini", p->dir);
-    char path[1500]; snprintf(path, sizeof path, "%splugin/%s", p->dir, file);
-    void* h = plat_dl_open(path);
-    if (!h) { WARN("plugins: %s/%s could not be loaded\n", mod, file); return; }
-    SwrPluginInit init = (SwrPluginInit)plat_dl_sym(h, "swr_plugin_init");
-    if (!init) { WARN("plugins: %s/%s has no swr_plugin_init\n", mod, file); return; }
-    set_load(p);
+    char shared[1300]; snprintf(shared, sizeof shared, "%ssettings.ini", p->dir);
+    const char* dot = strrchr(file, '.'); int stem = dot ? (int)(dot - file) : (int)strlen(file);
+    snprintf(p->ini, sizeof p->ini, "%ssettings-%.*s.ini", p->dir, stem, file);
+    FILE* f = several ? NULL : fopen(p->ini, "r");   /* one plugin now, but it has its own file from when there were more */
+    if (f) fclose(f);
+    if (several || f) { set_load(p, p->ini, 1); set_load(p, shared, 0); }   /* the shared file only gives starting values */
+    else { snprintf(p->ini, sizeof p->ini, "%s", shared); set_load(p, p->ini, 1); }
     SwrPluginApi* a = &p->api;
     a->size = sizeof *a; a->version = SWR_PLUGIN_API_VERSION;
 #ifdef SWR_VERSION
@@ -180,12 +199,15 @@ static void load_one(const char* root, const char* mod, const char* file) {
     a->window_focused = backend_window_focused;
     a->image_create = api_image_create; a->image_free = ov_image_free; a->menu_open = ov_menu_open;
     p->lib = h; g_npl++;
+    static Regs before; regs(&before, 0);
     const char* msg = NULL;
     int r = init(a, SWR_PLUGIN_API_VERSION, &msg);
     if (r) {
         WARN("plugins: %s declined to load (%d): %s\n", mod, r, msg ? msg : "no reason given");
         ov_notice(msg ? msg : "A mod's plugin could not start", 8.f);
-        g_npl--;   /* its callbacks may already be registered: they stay (a declining plugin should not register) */
+        regs(&before, 1);
+        for (int i = 0; i < p->nset; i++) { free(p->skey[i]); free(p->sval[i]); }
+        p->nset = 0; g_npl--;   /* the next plugin takes the slot. The library stays in memory: a thread it started would crash without it */
         return;
     }
     LOG("plugins: %s/%s loaded\n", mod, file);
@@ -211,7 +233,14 @@ void plugins_load(void) {
 #endif
         }
         plat_dir_close(&d);
-        for (int j = 0; j < nf; j++) load_one(root, names[i], files[j]);
+        void* h[16]; SwrPluginInit init[16]; int np = 0;
+        for (int j = 0; j < nf; j++) {
+            char path[1700]; snprintf(path, sizeof path, "%s/%s", pd, files[j]); init[j] = NULL;
+            if (!(h[j] = plat_dl_open(path))) { WARN("plugins: %s/%s could not be loaded\n", names[i], files[j]); continue; }
+            if (!(init[j] = (SwrPluginInit)plat_dl_sym(h[j], "swr_plugin_init"))) { WARN("plugins: %s/%s has no swr_plugin_init\n", names[i], files[j]); continue; }
+            np++;
+        }
+        for (int j = 0; j < nf; j++) if (init[j]) load_one(root, names[i], files[j], h[j], init[j], np > 1);
     }
     if (g_npl) LOG("plugins: %d loaded\n", g_npl);
 }

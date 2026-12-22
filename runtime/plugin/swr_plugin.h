@@ -10,8 +10,10 @@
 
    A plugin exports one function:
      SWR_PLUGIN_EXPORT int swr_plugin_init(const SwrPluginApi* api, uint32_t api_version, const char** message);
-   called once at start, before the game runs. Return 0 to stay loaded; anything else unloads the plugin and shows
-   *message (if set) to the player. Keep api: the table stays valid for the whole run.
+   called once at start, before the game is loaded (don't read guest_mem yet: do that in a hook or a callback). Return
+   0 to stay loaded, and keep api: the table then stays valid for the whole run. Anything else declines: *message (if
+   set) is shown to the player, and the callbacks and hooks the plugin registered are taken back. Its library stays in
+   memory, but its api table goes to the next plugin: don't leave a thread running that uses it.
    SWR_PLUGIN_EXPORT exports it on every system (dllexport on Windows, default visibility elsewhere). Build a plugin
    with the system's own compiler and this folder (recompiler/runtime) as an include path, for example:
      Windows: clang -shared -O2 -I <recompiler>/runtime myplugin.c -o myplugin.dll
@@ -32,7 +34,8 @@
                 { "name": "canfire", "kind": "call",  "at": "0x8853C74" } ]
    kind "label": at the start of the guest block at address "at" (a block start: a function entry, a branch target or
      the instruction after a call). The hook returns SWR_HOOK_CONTINUE, or SWR_HOOK_RETURN: the guest function
-     returns at once (set c->x[0] first for a return value).
+     returns at once (set c->x[0] first for a return value). Use SWR_HOOK_RETURN at a function's entry only: further
+     in, the stack and the saved registers would not be put back, and x30 may no longer be the return address.
    kind "call": around the call instruction (bl/blr) at "at". SWR_HOOK_CONTINUE makes the call, SWR_HOOK_SKIP skips
      it (set c->x[0] for its result).
    A hook runs on the guest thread that reached it, with that thread's CPU state: guest memory is c->mem (guest
@@ -50,13 +53,15 @@
      "options": [{"key": "debug", "type": "bool", "label": "Debug mode", "help": "...", "default": "0"},
                  {"key": "update_channel", "type": "choice", "label": "Updates", "choices": ["Alpha", "Stable"], "default": "Alpha"}]
                                             rows on the mod's page, saved in settings.ini (setting_get reads them;
+                                            in a mod with several plugins, don't setting_set these keys: see there;
                                             "type": bool "1"/"0", choice its text, text). update_channel, if declared,
                                             picks the update: Alpha = the newest release (release candidates too),
                                             Stable (also without the option) = GitHub's latest release
    An update is the asset zip with mod.json at its root (or in one top folder), copied over the mod's folder before
    the game starts; files a previous update installed and the new one no longer has are removed (.mod_files).
 
-   Threads: init on the main thread before the game starts; frame / input / exit callbacks on the main thread;
+   Threads: init, frame, input and exit callbacks on the program's main thread, which is not the game's own thread (the
+   game runs meanwhile); on_key on the window's thread;
    menu and HUD callbacks on the render thread (between their begin and end only); hooks on guest threads.
    Synchronise your own state between them. */
 #ifndef SWR_PLUGIN_H
@@ -104,8 +109,9 @@ enum { SWR_COL_TEXT, SWR_COL_TEXT_DIM, SWR_COL_ACCENT /* red */, SWR_COL_ACCENT2
 /* text input filters (SwrUi.row_input / input_line) */
 enum { SWR_INPUT_ANY = 0, SWR_INPUT_ALNUM = 1 /* letters and digits */, SWR_INPUT_HOSTPORT = 2 /* host:port: letters, digits . : - [ ] / */,
        SWR_INPUT_NUMBER = 3 /* digits, . and - (API 4) */ };
-/* With a controller, a text field opens the menu's on-screen keyboard when the focus reaches it: a keypad for
-   SWR_INPUT_NUMBER and SWR_INPUT_HOSTPORT (ABC for letters), the full keyboard for the others */
+/* With a controller, a row_input opens the menu's on-screen keyboard when the player confirms on it (reaching it is not
+   enough), an input_line when it gets the focus: a keypad for SWR_INPUT_NUMBER and SWR_INPUT_HOSTPORT (ABC for letters),
+   the full keyboard for the others */
 
 /* Drawing for menu tabs and the HUD, in the runtime's own style. Valid only inside the callback it is passed to.
    Row widgets (menu tabs): one focusable row each, navigated like the built-in tabs (controller, keyboard, mouse);
@@ -132,7 +138,8 @@ typedef struct SwrUi {
     void (*text)(float x, float y, float size, uint32_t col, const char* text);
     void (*text_size)(float size, const char* text, float* w, float* h);
     /* a one-line text field on the HUD (chat): drawn at x,y, width w; takes the keyboard while focused.
-       Returns 1 when Enter was pressed, -1 when Esc was pressed (the field loses focus either way) */
+       Returns 1 when Enter was pressed, -1 when the player gave it up (Esc, or a click elsewhere): the field loses focus
+       either way. B on the on-screen keyboard closes that keyboard and the field, with 0: the text stays */
     int  (*input_line)(const char* id, float x, float y, float w, char* buf, int buf_size, int focus);
     /* (added in API 2, check with SWR_HAS) text turned 90 degrees counter-clockwise, read bottom to top: x,y is its
        bottom-left corner on screen (the text runs up from y, its letters' tops face left; it takes size px across) */
@@ -205,7 +212,7 @@ typedef int (*SwrKeyFn)(int key, void* user);   /* return 1: the key is taken (t
 
 typedef struct SwrPluginApi {
     uint32_t size, version;     /* sizeof(SwrPluginApi) of the runtime, its SWR_PLUGIN_API_VERSION */
-    const char* runtime_version;    /* "0.6.1" */
+    const char* runtime_version;    /* "0.6.1"; "dev" when no release is installed */
     const char* game_version;       /* "2.1.0" */
     const char* mod_name;           /* the mod's folder name */
     const char* mod_dir;            /* <game>_data/mods/<name>/ (ends with a slash) */
@@ -213,7 +220,11 @@ typedef struct SwrPluginApi {
     const char* save_dir;           /* the game's save files */
     void (*log)(const char* fmt, ...);   /* into the game's .log, prefixed with the mod's name */
 
-    /* per-mod settings: <game>_data/mods/<name>/settings.ini (strings; get returns def when unset) */
+    /* settings: <game>_data/mods/<name>/settings.ini, one key=value a line. A mod with more than one plugin: each plugin
+       writes settings-<its file's name without .dll / .so>.ini, and settings.ini (the options on the mod's page) gives
+       the values the plugin has not set itself.
+       get: the value, or def when unset. The text is cut at 511 bytes and good for the next three calls: copy it.
+       set: saved at once; no line breaks, no = in the key, at most 128 keys. Any thread */
     const char* (*setting_get)(const char* key, const char* def);
     void (*setting_set)(const char* key, const char* value);
 
@@ -222,8 +233,9 @@ typedef struct SwrPluginApi {
     int (*hook)(const char* name, SwrHookFn fn);   /* a hook from mod.json; 0 = ok, -1 = not woven (setup not rerun) */
 
     /* host callbacks */
-    void (*on_frame)(SwrFn fn, void* user);        /* main thread, about 60 times a second */
-    void (*on_input)(SwrPadFn fn, void* user);     /* each controller poll, before the game reads it */
+    /* (at most 32 of each kind over all plugins) */
+    void (*on_frame)(SwrFn fn, void* user);        /* main thread, about 60 times a second at any frame rate */
+    void (*on_input)(SwrPadFn fn, void* user);     /* each controller poll (often several a frame), before the game reads it. Windows and Linux */
     void (*on_exit)(SwrFn fn, void* user);         /* the game is closing */
 
     /* UI */
@@ -235,7 +247,9 @@ typedef struct SwrPluginApi {
 
     /* version 2 (check with SWR_HAS(api, SwrPluginApi, on_key)) */
     /* a key pressed on the keyboard while the menu is closed and the HUD does not have the keyboard (not repeats).
-       Called on the window thread: keep it short (set a flag). A taken key's typed character is dropped too. */
+       Letters, digits, Enter, Tab, Space, Backspace and F2 .. F12; Esc and F1 are the menu's. Windows only so far (elsewhere
+       it is never called). Called on the window thread: keep it short (set a flag). A taken key's typed character is
+       dropped too. */
     void (*on_key)(SwrKeyFn fn, void* user);
 
     /* version 3 (check with SWR_HAS(api, SwrPluginApi, bug_report)) */
