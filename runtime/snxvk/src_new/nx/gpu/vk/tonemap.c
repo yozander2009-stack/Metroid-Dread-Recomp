@@ -65,7 +65,7 @@ static int video_playing(void) {
     static unsigned seen;
     static int since = 1000;
     if (g_vic_jobs != seen) {
-        if (since >= 15) LOG_LIMIT(4, "hdr: a video is playing: shown at paper white\n");
+        if (since >= 15 && g_tm_shown) LOG_LIMIT(4, "hdr: a video is playing: shown at paper white\n");
         seen = g_vic_jobs;
         since = 0;
     } else if (since < 1000) since++;
@@ -76,7 +76,11 @@ static int video_playing(void) {
    video plays is decided once a frame, here, for the frame drawn next: its tone map pass (vk_tm_push) and, when it is
    shown, its present pass (hdr.c, vk_tm_video) use the same answer */
 void vk_tm_latch(void) {
-    g_tm_shown = vk_tm_hdr_active();
+    int on = vk_tm_hdr_active();
+    if (on != g_tm_shown && g_tm_nmod)
+        LOG_LIMIT(16, "tonemap: HDR from the game's tone map %s (the swapchain is %s)\n", on ? "on" : "off",
+                  g_vk_sc_hdr == 1 ? "scRGB" : g_vk_sc_hdr == 2 ? "HDR10" : "SDR");
+    g_tm_shown = on;
     g_tm_video_shown = g_tm_video_draw;
     g_tm_video_draw = video_playing();
 }

@@ -73,6 +73,7 @@ typedef struct {
     int sc_srgb;            /* its format is sRGB: what presented frames in sRGB formats are blitted to */
     VkFormat sc_format;     /* its images' format, which the on-screen controls draw to (gpu/vk/ui.c) */
     int sc_vsync;  /* the vsync setting it was made for (1: FIFO; 0 is FIFO too on a surface with nothing else) */
+    int sc_hdr_opt; /* SWR: the HDR setting it was made for (hdr.c vk_hdr_wanted; show() makes a new one when it moves) */
     int sc_turned; /* upright on a display held another way: Android calls each present suboptimal for it */
     int sc_lost;   /* the last create found the surface lost: show() has it made anew */
     u32 sc_count;

@@ -390,7 +390,6 @@ static u64 g_ph[10], g_bk[8];
 #define PH(i) (g_ph[i] = plat_ns())
 static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
     SNX_ZONE(z_show, "vk show");
-    vk_tm_latch(); /* SWR: HDR from the game's tone map, fixed for this frame's present pass (tonemap.c) */
     if (game) { /* SWR: HDR from the game's tone map: the targets of a frame it drew become float (tonemap.c) */
         void vk_tm_present(const Surf* src);
         vk_tm_present(src);
@@ -406,15 +405,20 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
     shown = shown && !g_lost;
     PH(3);
     int tried = 0; /* a create already ran this frame: one that failed waits for the next frame */
-    /* a new vsync in the .ini takes a new swapchain, as a new size does */
+    /* a new vsync in the .ini takes a new swapchain, as a new size does. SWR: so does HDR turned on or off in the menu:
+       compared with the setting the swapchain was made for, not with what it got (with Windows HDR off it stays SDR).
+       On again works only when the session started with hdr=1 (the colour space extension is enabled at start) */
+    int vk_hdr_wanted(void);
     if (shown && ww > 0 && wh > 0 &&
         (ww != g_vk.sc_win_w || wh != g_vk.sc_win_h || srgb != g_sc_srgb ||
-         __atomic_load_n(&g_settings.vsync, __ATOMIC_RELAXED) != g_vk.sc_vsync)) {
+         __atomic_load_n(&g_settings.vsync, __ATOMIC_RELAXED) != g_vk.sc_vsync || vk_hdr_wanted() != g_vk.sc_hdr_opt)) {
         vk_finish();
         g_sc_srgb = srgb;
         vk_swapchain_create(srgb);
         tried = 1;
     }
+    vk_tm_latch(); /* SWR: HDR from the game's tone map, fixed for this frame's present pass (tonemap.c), on the
+                      swapchain it is shown on */
     VkSemaphore wait = VK_NULL_HANDLE, signal = VK_NULL_HANDLE;
     u32 idx = 0;
     int recreate = 0, hdr_used = 0;

@@ -1214,6 +1214,7 @@ int vk_swapchain_create(int srgb) {
     g_vk.sc_format = fmt.format;
     g_vk.sc_turned = transform != caps.currentTransform;
     g_vk.sc_vsync = vsync;
+    { int vk_hdr_wanted(void); g_vk.sc_hdr_opt = vk_hdr_wanted(); } /* SWR: HDR on or off in the menu remakes it (show()) */
     g_vk.sc_count = nimg;
     vkGetSwapchainImagesKHR(g_vk.dev, sc, &g_vk.sc_count, g_vk.sc_images);
     memcpy(g_vk.sc_done, done, sizeof done[0] * nimg);
