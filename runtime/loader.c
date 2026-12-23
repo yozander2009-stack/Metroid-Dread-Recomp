@@ -35,6 +35,7 @@ static u8* read_all(const char* path, u64* size){
    ultrawide=3 (aspect=window): the same spot sized from the window's drawable at start, dread_aspect_window below */
 int g_opt_ultrawide;
 int g_aspect_window;   /* aspect=window in use: the presenters cover the window (aspect_window.h aw_letterbox) */
+static int g_preset;   /* 16:10, 21:9 or 32:9: GUI pieces keep their shape too */
 static u8* g_aw_base;   /* aspect=window: main+0x1A1BE18, the base render size, once it is known to hold the game's own */
 static void dread_ultrawide(const SwrModInfo* mi){
   static const u8 id[20]={0x64,0x67,0x61,0xF6,0x43,0xAF,0xEB,0xB3,0x79,0xED,0xD5,0xE6,0xA5,0x15,0x1A,0xF2,0xCE,0xF9,0x3D,0xC1};
@@ -48,6 +49,7 @@ static void dread_ultrawide(const SwrModInfo* mi){
   u64 off=0x1A1BE18ull; if(off+6>mi->size) return;
   u8* p=GP(mi->base+off);
   if(on==3){ if(memcmp(p,orig,6)) WARN("aspect: unexpected bytes at main+%llx: window shape not applied\n",(unsigned long long)off); else g_aw_base=p; return; }
+  g_preset=1;
   if(!memcmp(p,wide,6)) return;
   if(memcmp(p,orig,6)){ WARN("ultrawide: unexpected bytes at main+%llx (%02x %02x %02x %02x %02x %02x): not applied\n",(unsigned long long)off,p[0],p[1],p[2],p[3],p[4],p[5]); return; }
   memcpy(p,wide,6);
@@ -60,7 +62,10 @@ static void dread_ultrawide(const SwrModInfo* mi){
    (F_8137970 width, F_8137980 height) and makes its display buffers and render targets from it. Its targets are made
    once, so a later window size needs a restart. Docked mode only, as the presets: started handheld the game renders
    1280 pixels wide in the window's shape (a soft picture on wide windows), and that path is not checked at every shape */
+static void gui_shape_on(void){ extern void* g_code_mod; volatile int* gs= g_code_mod? (volatile int*)plat_dl_sym(g_code_mod,"swr_gui_shape") : NULL;   /* game patch code_096.c */
+  if(gs){ *gs=1; LOG("aspect: GUI pieces keep their 16:9 shape at the picture's edges\n"); } }
 void dread_aspect_window(void){
+  if(g_preset) gui_shape_on();   /* 16:10, 21:9, 32:9: their size is set already */
   if(!g_aw_base) return;
   if(!g_opt_docked){ LOG("aspect: window needs docked mode (docked=1); base stays\n"); return; }
   int ww=0, wh=0; backend_window_settle(); backend_window_size(&ww,&wh);
@@ -68,8 +73,7 @@ void dread_aspect_window(void){
   if(!aspect_window_size(ww>0? (u32)ww : 0,wh>0? (u32)wh : 0,bw,bh,&w,&h) || (w==bw && h==bh)){ LOG("aspect: window %dx%d, base stays %ux%u\n",ww,wh,bw,bh); return; }
   memcpy(g_aw_base,&w,4); memcpy(g_aw_base+4,&h,4);
   LOG("aspect: window %dx%d, base %ux%u (was %ux%u)%s\n",ww,wh,w,h,bw,bh,(w==AW_MAX || h==AW_MAX)? ", scaled: past the texture limit" : "");
-  { extern void* g_code_mod; volatile int* gs= g_code_mod? (volatile int*)plat_dl_sym(g_code_mod,"swr_gui_shape") : NULL;   /* game patch code_096.c */
-    if(gs){ *gs=1; LOG("aspect: GUI pieces keep their 16:9 shape at the window's edges\n"); } }
+  gui_shape_on();
   { extern void snxvk_res_recap(void); snxvk_res_recap(); } }   /* Native Vulkan capped its resolution before this base was written */
 
 /* aspect=window: the base render size the game has now, what dread_aspect_window wrote (the game's own 1600x900 before

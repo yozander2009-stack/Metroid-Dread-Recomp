@@ -946,7 +946,7 @@
   },
   "code_096.c": {
    "pristine": "320ec4bce55f02b1c53f67893f2e1820e6819a781b3dbb024757a2c2f65ad5a6",
-   "result": "87dcc613b4990f99b08a4be12e5025df1d55f99f775907687106d441d8fd71f9",
+   "result": "42052e92633064d6c4cfd71e632f2f7726c70fe6404e839fbdcfa15a05a534a9",
    "hunks": [
     [
      1,
@@ -955,13 +955,13 @@
       "/* SWR GUI shape: F_8B2156C composes a GUI object world transform (out x1/x19) from its parent",
       "   world (x0/x20) and its own properties (x2): +0x08/+0x0C position, +0x10 angle, +0x14/+0x18 size, +0x1C/+0x20 scale,",
       "   in fractions of the screen. A window shape other than 16:9 stretches every piece. With swr_gui_shape 1 (the",
-      "   runtime sets it for aspect=window only), a piece placed directly on a parent that spans the screen on the stretched",
+      "   runtime sets it for every picture shape but 16:9), a piece placed directly on a parent that spans the screen on the stretched",
       "   axis keeps its 16:9 pixel size and stays at the edge (or centre) it sits nearest: its position maps about that",
       "   anchor A by A + (x - A) k and its size by k (16:9 over the base aspect, or the inverse for taller windows). Its",
       "   children follow: their offset from it and their size take the same k. The factor of each world struct is kept in a",
       "   table here, not in game memory. Scale is left alone: labels draw their glyphs from it and already keep their shape.",
-      "   A piece that spans the axis itself (backdrop, fade, band) keeps covering it */",
-      "SWR_EXPORT volatile int swr_gui_shape=2;   /* 0 off, 1 every piece (aspect=window), 2 the spinning loading icon only */",
+      "   A piece that spans the axis itself (backdrop, fade, band) keeps covering it, except the two of swr_gs_whole */",
+      "SWR_EXPORT volatile int swr_gui_shape=2;   /* 0 off, 1 every piece (aspect=window, 16:10, 21:9, 32:9), 2 the spinning loading icon and the gallery's picture only */",
       "typedef struct { f32 f, off, A; u32 has, t, ex; } SwrGs;",
       "static u64 swr_gs_key[65536]; static SwrGs swr_gs_v[65536]; static u32 swr_gs_now;",
       "static SwrGs* swr_gs_slot(u64 a, int make){   /* open addressing; when full, the entry touched longest ago goes */",
@@ -981,11 +981,44 @@
       "#include <math.h>",
       "/* The spinning loading icon (loadscreencomposition; the amiibo screen has its two rings too), by the crc64 of the piece's",
       "   name: object +0x130 is its name entry, which holds the hash at +0x30. swr_gui_shape 2, the default, keeps only this icon",
-      "   in shape: the 16:10, 21:9 and 32:9 presets leave the rest of the GUI as the game lays it out */",
+      "   (and the gallery's picture) in shape: what an EXE without the presets' switch (loader.c gui_shape_on) gets */",
       "#define SWR_GS_LETTERS 0xB6762731CFDCE266ull   /* ClanzolettersComposition */",
       "#define SWR_GS_AMIIBO 0x4BF73F3049C16166ull    /* LoadWheelComposition: the amiibo screen's rings */",
       "static u64 swr_gs_name(CPU* RESTRICT c, u64 out, u64 ret){ u8* const M=c->mem; if(ret!=0x91D3F4Cull) return 0;",
       "  u64 n=RD64(out-0x38+0x130); return n? RD64(n+0x30) : 0; }",
+      "/* Pieces that span the screen and still keep their shape: the picture of the gallery's viewer (chozoarchivesinspectorcomposition",
+      "   Content.Image, a 16:9 drawing), and the difficulty dialog's Content, which the game makes as high as the screen when",
+      "   Dread mode is a fourth choice: its title and prompts would sit at the window's edges, the panel around the middle */",
+      "static int swr_gs_whole(CPU* RESTRICT c, u64 par, u64 h){ u8* const M=c->mem;",
+      "  if(h==0x5AF6414C4001737Eull) return 1;   /* Image */",
+      "  if(h!=0x2552D8F40FCCB638ull) return 0;   /* Content */",
+      "  u64 n=RD64(par-0x38+0x130); return n && RD64(n+0x30)==0x99FF70240A69F49Bull; }   /* difficultycomposition */",
+      "/* The credits (CCreditsMode): 40 labels and 4 pictures that roll up the screen, each placed on the screen itself. In a",
+      "   picture taller than 16:9 they must not gather at the top, the middle and the bottom: they keep the game's places, each",
+      "   shaped around its own middle. In a wide picture a label's box is as wide as its letters, which have their shape",
+      "   already: it stays, or the text sits right of the middle. 1..40 Header_0..39, 41..44 CreditsSprite_0..3 */",
+      "static int swr_gs_credits(u64 h){ static const u64 t[44]={",
+      "  0x8994C52069C7A688ull, 0x3ABA899E6A60F9E7ull, 0x7D10F377C18706D3ull, 0xCE3EBFC9C22059BCull, 0xF24406A49648F8BBull, 0x416A4A1A95EFA7D4ull,",
+      "  0x06C030F33E0858E0ull, 0xB5EE7C4D3DAF078Full, 0x7E35422996D91AEEull, 0xCD1B0E97957E4581ull, 0xEC01DE83A7752F54ull, 0x5F2F923DA4D2703Bull,",
+      "  0x1885E8D40F358F0Full, 0xABABA46A0C92D060ull, 0x97D11D0758FA7167ull, 0x24FF51B95B5D2E08ull, 0x63552B50F0BAD13Cull, 0xD07B67EEF31D8E53ull,",
+      "  0x1BA0598A586B9332ull, 0xA88E15345BCCCC5Dull, 0x113A543542043C43ull, 0xA214188B41A3632Cull, 0xE5BE6262EA449C18ull, 0x56902EDCE9E3C377ull,",
+      "  0x6AEA97B1BD8B6270ull, 0xD9C4DB0FBE2C3D1Full, 0x9E6EA1E615CBC22Bull, 0x2D40ED58166C9D44ull, 0xE69BD33CBD1A8025ull, 0x55B59F82BEBDDF4Aull,",
+      "  0x45D32DA71ED4CD4Eull, 0xF6FD61191D739221ull, 0xB1571BF0B6946D15ull, 0x0279574EB533327Aull, 0x3E03EE23E15B937Dull, 0x8D2DA29DE2FCCC12ull,",
+      "  0xCA87D874491B3326ull, 0x79A994CA4ABC6C49ull, 0xB272AAAEE1CA7128ull, 0x015CE610E26D2E47ull, 0x5834716847D4BA6Cull, 0xEB1A3DD64473E503ull,",
+      "  0xACB0473FEF941A37ull, 0x1F9E0B81EC334558ull };",
+      "  for(int i=0;i<44;i++) if(t[i]==h) return i+1;",
+      "  return 0; }",
+      "/* In a wide picture the middle keeps what belongs to it: the lines beside a screen's title, the mission log's frame and",
+      "   scroll bar, the Boss Rush result lists. Their middles lie in the outer thirds, so they would go to the edges alone.",
+      "   In a tall picture the map's item count goes up with the title it is drawn under: its box lies in the middle */",
+      "static float swr_gs_edge(u64 h, int ax, float cen){ static const u64 t[]={",
+      "  0x52D21496AE5DF780ull, 0x78EEBAEBBF81EDA0ull, 0x57BCC77457BFD3C7ull, 0x455E12D5B41B107Dull, 0x052C9ED6CAC82231ull, 0x00424D34332A0676ull,",
+      "  0xC406E0B957AA3F0Dull, 0xC168335BAE481B4Aull, 0x68BC847FDC4BE36Bull, 0x78B930815986B32Dull, 0x0D64A0024B60FBD4ull, 0x7E1E3ECB48AF9E0Bull,",
+      "  0x8BF1BB1379C146EEull, 0x29D038D40F315E95ull, 0xCD46EB32EDA2F586ull, 0xDFDF365CC8CAB376ull, 0xB607436A12685709ull, 0xF1AD3983B98FA83Dull,",
+      "  0xFA69203F9D8D2A16ull, 0xBDC35AD6366AD522ull, 0x9866D8958EA474A9ull };",
+      "  if(ax==1 && h==0xE29EE5EF9FAB2535ull) return 0.0f;   /* ItemDiscovered */",
+      "  if(ax==0) for(u32 i=0;i<sizeof t/sizeof *t;i++) if(t[i]==h) return 0.5f;",
+      "  return cen<1.0f/3.0f? 0.0f : cen>2.0f/3.0f? 1.0f : 0.5f; }",
       "static int swr_gs_icon(u64 h){ return h==0xA9C66AF350167033ull || h==0xE597B30B615D2815ull || h==0xC7999AC90CDE447Bull || h==SWR_GS_AMIIBO || h==SWR_GS_LETTERS; }   /* wheel_in, wheel_mid, WheelOutComposition */",
       "/* Turned pieces (the loading icon's rings): the game puts a piece's corner where its middle stays put, turning the corner",
       "   offset in the picture's own shape, so mapping the finished position moves the middle in circles. Those get their own",
@@ -1015,8 +1048,8 @@
       "static void swr_gui_shape_enter(CPU* RESTRICT c, SwrGe* ge){",
       "  u8* const M=c->mem; float k; int ax=swr_gs_axis(c,&k); swr_gs_upar=0; if(ax<0) return;",
       "  if(c->x[30]==0x91F1E14ull) return;   /* glyphs of a label: laid out in pixels, they keep the label's own frame */",
-      "  if(swr_gui_shape==2){ SwrGs* p=swr_gs_slot(c->x[0],0);",
-      "    if(!(p && p->f>0.0f && p->f<1.0f) && !swr_gs_icon(swr_gs_name(c,c->x[1],c->x[30]))){ SwrGs* g=swr_gs_slot(c->x[1],0); if(g){ g->f=1.0f; g->has=0; } ge->on=3; return; } }",
+      "  if(swr_gui_shape==2){ SwrGs* p=swr_gs_slot(c->x[0],0); u64 h=swr_gs_name(c,c->x[1],c->x[30]);",
+      "    if(!(p && p->f>0.0f && p->f<1.0f) && !swr_gs_icon(h) && !(h==0x5AF6414C4001737Eull && RDF32(c->x[2]+0x14+4*ax)>=0.98f)){ SwrGs* g=swr_gs_slot(c->x[1],0); if(g){ g->f=1.0f; g->has=0; } ge->on=3; return; } }",
       "  if(swr_gui_turn_enter(c,ge,ax,k)) return;",
       "  u64 par=c->x[0]; SwrGs* ps=swr_gs_slot(par,0); if(!ps || !(ps->f>0.0f && ps->f<1.0f)) return;",
       "  f32* s=(f32*)MP(par+0x14+4*ax); *s=(*s)/ps->f; swr_gs_upar=par; swr_gs_uf=ps->f; swr_gs_uax=ax; }",
@@ -1036,7 +1069,9 @@
       "  float x=pp+g->off, f=1.0f, A=0.0f;",
       "  if(g->ex){ if(ps && pf<1.0f) ps->ex=1; }   /* left as the game lays it out, and so is the piece it belongs to */",
       "  else if(pf<1.0f){ x=pp+g->off*pf; f=pf; A=ps->A; }",
-      "  else if(pp>-0.002f && pp<0.002f && pw>0.98f && w<0.98f){ float cen=x+w*0.5f; A= cen<1.0f/3.0f? 0.0f : cen>2.0f/3.0f? 1.0f : 0.5f;",
+      "  else if(ax==1 && swr_gs_credits(swr_gs_name(c,out,RD64(c->x[31]+0x38)))){ x+=w*(1.0f-k)*0.5f; f=k; }",
+      "  else if(ax==0 && (u32)swr_gs_credits(swr_gs_name(c,out,RD64(c->x[31]+0x38)))-1u<40u) ;",
+      "  else if(pp>-0.002f && pp<0.002f && pw>0.98f && (w<0.98f || swr_gs_whole(c,par,swr_gs_name(c,out,RD64(c->x[31]+0x38))))){ float cen=x+w*0.5f; A= swr_gs_edge(swr_gs_name(c,out,RD64(c->x[31]+0x38)),ax,cen);",
       "    x=A+(x-A)*k; f=k;",
       "    if(ax==1 && swr_gs_name(c,out,RD64(c->x[31]+0x38))==SWR_GS_LETTERS){   /* whole rows, or the texture's next row shows as a line under a letter */",
       "      float bh=(float)RD32(0x9A20E1Cull), px=floorf(w*k*bh+0.5f); if(px>=4.0f){ f=px/(w*bh); x=floorf(x*bh+0.5f)/bh; } } }",
@@ -1582,9 +1617,30 @@
     ]
    ]
   },
+  "code_153.c": {
+   "pristine": "c582ed91f873e84045a3c0ca0251649e85d8b29bfe325c6c4fe4c1e18940008f",
+   "result": "fbee5c9dd36507e8e996f75b066998907f3ac6e88ffd36b04c7e1fe70d24ce0a",
+   "hunks": [
+    [
+     1,
+     1,
+     [
+      "extern volatile int swr_gui_shape;   /* code_096.c */"
+     ]
+    ],
+    [
+     2208,
+     2208,
+     [
+      " if(swr_gui_shape==1){ f32 w_=c->v[8].f[0], h_=(f32)(u32)c->x[0], r_= w_>0.0f && h_>0.0f? w_/h_*0.5625f : 1.0f, s_= r_<0.99f || r_>1.01f? 1600.0f/w_ : 0.0f, t_= s_>0.0f? 900.0f/h_ : 0.0f; if(s_<t_) s_=t_;",
+      "  if(s_>1.001f){ c->v[8].f[0]=w_*s_; c->x[0]=(u32)(h_*s_+0.5f); } }   /* SWR: letters are sized in pixels of a 1600x900 picture (a 16:9 one keeps the game's own size). The 16:10 preset is 1440 wide and 21:9 and 32:9 are 720 high: their letters were too big for the boxes of a GUI in its 16:9 shape (\"275 / 275\" lost its second number at 16:10) */"
+     ]
+    ]
+   ]
+  },
   "code_154.c": {
    "pristine": "64bcbf7ee0b0fcc6b042888bad3ec0c4bbd32c8690832de1b41171cd8d2fbe8d",
-   "result": "ac68276e18f95ee6461ef170cc170afa713e3930f19760484ff27145cfa91fab",
+   "result": "0688c339d4e8fb68b281acaf4ff66ef23bd820a57941fe818b445e7b38867847",
    "hunks": [
     [
      1,
@@ -1597,6 +1653,25 @@
       "void swr_gs_exempt(u64 world); extern volatile int swr_gui_shape;",
       "static void swr_mm_enter(CPU* RESTRICT c){",
       "  u8* const M=c->mem; if(!swr_gui_shape) return; u64 p=RD64(c->x[0]+0x2C8); if(!p) return; u64 obj=RD64(p+0x10); if(obj) swr_gs_exempt(obj+0x38); }"
+     ]
+    ],
+    [
+     1,
+     1,
+     [
+      "extern volatile int swr_gui_shape;   /* code_096.c */",
+      "void F_91D2C30(CPU* RESTRICT c, u64 e);",
+      "/* SWR gallery viewer (chozoarchivesinspectorcomposition, updated once a frame by F_8AF7B28): its picture keeps its 16:9",
+      "   shape, so in another picture shape the gallery's title and tab behind it would show beside it. They are made",
+      "   invisible while the viewer is open (F_91D2C30 is the game's own setter) and come back when it closes */",
+      "static void swr_viewer(CPU* RESTRICT c, u64 obj){",
+      "  u8* const M=c->mem; u32 bw=RD32(0x9A20E18ull), bh=RD32(0x9A20E1Cull);",
+      "  if(!swr_gui_shape || !bw || !bh || (bw*9u>bh*16u? bw*9u-bh*16u : bh*16u-bw*9u)*100u<bh*16u) return;",
+      "  u64 img=RD64(obj+736), par=RD64(obj+288), box= img? RD64(img+288) : 0; if(!par || !box) return;",
+      "  u32 open= RD8(obj+180) && RD8(box+180) && RD8(box+181);",
+      "  for(u64 n=RD64(par+464), i=0; n && i<64; n=RD64(n+8), i++){ u64 o=RD64(n), nm= o? RD64(o+0x130) : 0; if(!nm) continue;",
+      "    u64 h=RD64(nm+0x30); if((h!=0x13F2335F93C50C16ull && h!=0x783ED7AC154CADDBull) || RD8(o+181)==(open? 0u : 1u)) continue;",
+      "    c->x[0]=o; c->x[1]=open? 0 : 1; c->x[30]=152952804; F_91D2C30(c,152906800); if(c->pc!=152952804) return; } }"
      ]
     ],
     [
@@ -1652,6 +1727,13 @@
      15656,
      [
       " if(UNLIKELY(swr_continue_slot >= 0 && (u32)swr_continue_step < 2)) swr_continue_tick(c);   /* SWR continue */"
+     ]
+    ],
+    [
+     15656,
+     15656,
+     [
+      " if(c->x[30]==0x8AF7B44ull){ u64 x_[31]; V128 v_=c->v[0]; memcpy(x_,c->x,sizeof x_); swr_viewer(c,c->x[0]); memcpy(c->x,x_,sizeof x_); c->v[0]=v_; }   /* SWR gallery viewer */"
      ]
     ],
     [

@@ -140,6 +140,15 @@ Requests from [#129]. Installs rebuild their game code once.
   With "Story videos at 16:9" on, the story pages at 16:10 are as wide as the screen (they had bars on all four sides);
   off, they fill it. The GAME OVER text is no longer cut off at the top at 32:9 and in very wide windows. 16:9 and
   21:9 are unchanged.
+- **Gallery artwork in its own shape**: an opened gallery picture was stretched at every picture shape except 16:9. It is
+  shown whole in 16:9 now, with the menu background around it.
+- **Menus and HUD at 16:10, 21:9 and 32:9 keep their 16:9 shape**, as they already did in the Window shape: icons, boxes
+  and bars were squeezed at 16:10 and stretched wide at 21:9 and 32:9, with letters too large for them. At 16:10 the HUD
+  lost the second number of three-digit missile counts ("275 /").
+- **More fixes for the Window shape**: the credits no longer overlap in tall windows, the title and button prompts of the
+  difficulty box (with Dread mode unlocked) are inside the box again, and the map's item count is no longer printed over
+  the label under it. In wide windows the mission log's frame, the lines beside menu titles and the Boss Rush results
+  stay in the middle.
 - **Energy number cut off in Samus Files at 16:10**: the file select and the file page showed only the first digit of
   Samus's energy ("7" for 79). Menu text boxes are narrower at 16:10 but the letters are not, so the game split the
   number over two lines. Numbers and words that fit at 16:9 now stay in one piece in every menu.
