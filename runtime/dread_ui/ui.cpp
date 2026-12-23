@@ -863,18 +863,34 @@ void image_row(ImTextureID tex, int iw, int ih, float max_h) {
 // ---------------------------------------------------------------- achievements (../achievements.c, ../achievements.def)
 static std::string ach_text(const char* t, const char* arg) {   // the translation with the name in its %s
     std::string s = T(t); size_t i = s.find("%s"); if (*arg && i != std::string::npos) s.replace(i, 2, T(arg)); return s; }
-// the picture for a kind of achievement: AC_* in achievements.c (E.M.M.I., boss, ability, items, finishing the game, challenge)
-static void ach_icon(ImDrawList* dl, ImVec2 c, float r, int cat, ImU32 col) {
-    float t = std::max(1.0f, r * 0.14f);
-    switch (cat) {
-    case 0: dl->AddCircle(c, r, col, 0, t); dl->AddCircleFilled(c, r * 0.42f, col); dl->AddLine({c.x - r * 1.45f, c.y}, {c.x - r, c.y}, col, t); dl->AddLine({c.x + r, c.y}, {c.x + r * 1.45f, c.y}, col, t); break;   // an eye
-    case 1: for (int i = 0; i < 4; i++) { float x = i & 1 ? 1.f : -1.f, y = i & 2 ? 1.f : -1.f; dl->AddLine({c.x + x * r, c.y + y * r * 0.3f}, {c.x + x * r, c.y + y * r}, col, t); dl->AddLine({c.x + x * r, c.y + y * r}, {c.x + x * r * 0.3f, c.y + y * r}, col, t); }
-            dl->AddQuadFilled({c.x, c.y - r * 0.5f}, {c.x + r * 0.5f, c.y}, {c.x, c.y + r * 0.5f}, {c.x - r * 0.5f, c.y}, col); break;   // a target
-    case 2: dl->AddTriangleFilled({c.x + r * 0.35f, c.y - r}, {c.x - r * 0.65f, c.y + r * 0.18f}, {c.x + r * 0.1f, c.y + r * 0.18f}, col);
-            dl->AddTriangleFilled({c.x - r * 0.35f, c.y + r}, {c.x + r * 0.65f, c.y - r * 0.18f}, {c.x - r * 0.1f, c.y - r * 0.18f}, col); break;   // a bolt
-    case 3: dl->AddNgon(c, r, col, 6, t); dl->AddNgonFilled(c, r * 0.5f, col, 6); break;   // a capsule
-    case 4: dl->AddLine({c.x - r * 0.6f, c.y - r}, {c.x - r * 0.6f, c.y + r}, col, t); dl->AddTriangleFilled({c.x - r * 0.5f, c.y - r}, {c.x + r * 0.9f, c.y - r * 0.4f}, {c.x - r * 0.5f, c.y + r * 0.2f}, col); break;   // a flag
-    default: for (int i = 0; i < 3; i++) { float y = c.y - r * 0.75f + i * r * 0.65f; dl->AddLine({c.x - r * 0.8f, y + r * 0.55f}, {c.x, y}, col, t); dl->AddLine({c.x, y}, {c.x + r * 0.8f, y + r * 0.55f}, col, t); } break;   // rank stripes
+// each achievement's own picture: ach_icons.inc says what the strokes mean; c is the middle, r half its size
+static const struct { const char *id, *draw; } ACH_ICONS[] = {
+#include "ach_icons.inc"
+};
+static const ImU32 C_TILE = IM_COL32(196, 27, 41, 255);   // behind an earned one
+static void ach_icon(ImDrawList* dl, ImVec2 c, float r, const char* id, ImU32 ink, ImU32 back) {
+    const char* s = ACH_ICONS[0].draw; for (auto& e : ACH_ICONS) if (!strcmp(e.id, id)) s = e.draw;
+    float g = r / 12, t = std::max(1.0f, 1.9f * g); const float D = 3.14159265f / 180;
+    while (*s) {
+        char k = *s++; float v[80]; int n = 0; ImU32 col = k < 'a' ? back : ink; k |= 32;   // a capital letter cuts out
+        while (n < 80) { char* e; float x = strtof(s, &e); if (e == s) break; v[n++] = x; s = e; }
+        while (*s == ';' || *s == ' ') s++;
+        if (k == 'l' || k == 'p' || k == 'f') {
+            ImVec2 q[40]; int m = n / 2; for (int i = 0; i < m; i++) q[i] = {c.x + (v[2 * i] - 12) * g, c.y + (v[2 * i + 1] - 12) * g};
+            if (k == 'f') {   // ImGui smooths the edge on the right side only when the points run clockwise
+                float w = 0; for (int i = 0; i < m; i++) { const ImVec2 &e = q[i], &h = q[(i + 1) % m]; w += e.x * h.y - h.x * e.y; }
+                if (w < 0) std::reverse(q, q + m);
+                dl->AddConcavePolyFilled(q, m, col); continue;
+            }
+            dl->AddPolyline(q, m, col, k == 'p' ? ImDrawFlags_Closed : 0, t);
+            if (k == 'l' && t > 2) { dl->AddCircleFilled(q[0], t / 2, col); dl->AddCircleFilled(q[m - 1], t / 2, col); }   // round ends
+            continue;
+        }
+        if (n < 3) continue;
+        ImVec2 o(c.x + (v[0] - 12) * g, c.y + (v[1] - 12) * g);
+        if (k == 'c') dl->AddCircle(o, v[2] * g, col, 0, t);
+        else if (k == 'o') dl->AddCircleFilled(o, v[2] * g, col);
+        else if (n >= 5) { dl->PathArcTo(o, v[2] * g, v[3] * D, v[4] * D); if (k == 'h') dl->PathFillConvex(col); else dl->PathStroke(col, 0, t); }
     }
 }
 static void ach_fit(ImDrawList* dl, float fs, ImVec2 p, float w, ImU32 col, const char* s) {   // smaller when it doesn't fit, not cut off
@@ -888,10 +904,10 @@ static void ach_row(int i, const AchView& v) {
     if (f || hv) dl->AddRectFilled(p, q, IM_COL32(64, 214, 255, f ? 30 : 14)); else dl->AddLine({p.x, q.y - 1}, {q.x, q.y - 1}, IM_COL32(52, 96, 128, 50), 1);
     if (f) { dl->AddRectFilled(p, {p.x + S(4), q.y}, C_RED); dl->AddRect(p, q, C_CYAN_DIM, 0, 0, 1); }
     ImVec2 a(p.x + S(16), p.y + S(9)), b(a.x + h - S(18), q.y - S(9));
-    chamfer_rect(dl, a, b, S(7), got ? IM_COL32(226, 30, 44, 200) : IM_COL32(14, 24, 40, 255), got ? C_RED_HI : C_LINE, 1);
+    chamfer_rect(dl, a, b, S(7), got ? C_TILE : IM_COL32(14, 24, 40, 255), got ? C_RED_HI : C_LINE, 1);
     ImVec2 c((a.x + b.x) / 2, (a.y + b.y) / 2);
     if (hide) { ImVec2 ts = ImGui::CalcTextSize("?"); dl->AddText({c.x - ts.x / 2, c.y - ts.y / 2}, C_DIM, "?"); }
-    else ach_icon(dl, c, S(12), v.cat, got ? IM_COL32(255, 255, 255, 255) : C_DIM);
+    else ach_icon(dl, c, S(18), v.id, got ? IM_COL32(255, 255, 255, 255) : C_DIM, got ? C_TILE : IM_COL32(14, 24, 40, 255));
     float fs1 = ImGui::GetFontSize(), fs2 = fs1 * 0.8f, right = q.x - S(16);
     std::string pt = fmt(T("%d points"), v.points), st;
     if (got) { time_t tt = (time_t)v.when; struct tm* m = localtime(&tt); if (m) { char d[24]; snprintf(d, sizeof d, "%04d-%02d-%02d", m->tm_year + 1900, m->tm_mon + 1, m->tm_mday); st = d; } }
@@ -927,8 +943,8 @@ void ach_popup(ImDrawList* dl, ImVec2 a, ImVec2 size, int idx, int n, float al) 
     ImVec2 b(a.x + size.x, a.y + size.y); AchView v; bool one = idx >= 0 && ach_get(idx, &v);
     chamfer_rect(dl, a, b, S(12), A(IM_COL32(5, 10, 19, 235)), A(C_CYAN, 0.8f), 1); dl->AddRectFilled(a, {a.x + S(5), b.y}, A(C_RED));
     float ic = size.y - S(28); ImVec2 i0(a.x + S(20), a.y + S(14)), i1(i0.x + ic, i0.y + ic);
-    chamfer_rect(dl, i0, i1, S(8), A(IM_COL32(226, 30, 44, 220)), A(C_RED_HI), 1);
-    ach_icon(dl, {(i0.x + i1.x) / 2, (i0.y + i1.y) / 2}, ic * 0.27f, one ? v.cat : 5, A(IM_COL32(255, 255, 255, 255)));
+    chamfer_rect(dl, i0, i1, S(8), A(C_TILE), A(C_RED_HI), 1);
+    ach_icon(dl, {(i0.x + i1.x) / 2, (i0.y + i1.y) / 2}, ic * 0.38f, one ? v.id : "", A(IM_COL32(255, 255, 255, 255)), A(C_TILE));
     float tx = i1.x + S(16), tw = b.x - S(18) - tx, f1 = S(16), f2 = S(25);
     std::string head = T(one ? "ACHIEVEMENT" : "ACHIEVEMENTS"), name = one ? ach_text(v.title, v.arg) : fmt(T("Already earned in this save: %d"), n);
     if (one) head += std::string("   ") + fmt(T("%d points"), v.points);

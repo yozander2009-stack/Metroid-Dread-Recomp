@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline test of the achievements (runtime/achievements.c): the real code against made-up save data in a stand-in for
 the game's memory. New game, one condition of each kind, what blocks earning, past progress, the progress file and its
-copy when damaged; and that docs/achievements.md lists what achievements.def has.
+copy when damaged; and that docs/achievements.md lists what achievements.def has and each has its own picture.
 
 Run: python work-profiler/test_achievements.py --cc gcc
 """
@@ -103,6 +103,13 @@ bad = []
 if len(set(ids)) != len(ids) or len(set(events)) != len(events): bad.append('an id or event name is there twice')
 bad += ['not in docs/achievements.md: ' + i for i in ids if '`%s`' % i not in doc]
 bad += ['in docs/achievements.md only: ' + i for i in re.findall(r'\| `(\w+)` \|', doc) if i not in ids]
+icons = dict(re.findall(r'^\{"(\w*)", "([^"]*)"\}', (ROOT / 'runtime' / 'dread_ui' / 'ach_icons.inc').read_text(encoding='utf-8'), re.M))
+bad += ['no picture of its own: ' + i for i in ids + [''] if i not in icons or list(icons.values()).count(icons[i]) != 1]
+bad += ['picture without an achievement: ' + i for i in icons if i and i not in ids]
+for i, d in icons.items():
+    for c in d.split(';'):
+        k, *v = c.split(); k = k.lower(); n = len([float(x) for x in v])
+        if not (n % 2 == 0 and 4 <= n <= 80 if k in 'lpf' else n == {'c': 3, 'o': 3, 'a': 5, 'h': 5}.get(k)): bad.append('picture %s: %s' % (i, c))
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
     c = os.path.join(t, 't.c'); exe = os.path.join(t, 't.exe' if os.name == 'nt' else 't')
     open(c, 'w', encoding='utf-8').write(SRC)
@@ -110,4 +117,4 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
     r = subprocess.run([exe], cwd=t, capture_output=True, text=True, errors='replace', timeout=120)
 n = r.stdout.count('PASS ') ; fail = [l for l in r.stdout.splitlines() if 'FAIL' in l] + bad
 if r.returncode or fail or 'ALL PASS' not in r.stdout: print(r.stdout[-3000:], r.stderr[-1000:]); print('\n'.join(fail)); sys.exit('achievements: FAILED')
-print('achievements: %d in the list, all in the docs; %d checks PASS' % (len(ids), n))
+print('achievements: %d in the list, all in the docs, each with its own picture; %d checks PASS' % (len(ids), n))
