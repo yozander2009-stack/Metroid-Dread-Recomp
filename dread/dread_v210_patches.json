@@ -1180,6 +1180,40 @@
     ]
    ]
   },
+  "code_118.c": {
+   "pristine": "39071b4320557a6eb809e31831a1a315624ba5f7d0e8b236a5739589fecdacff",
+   "result": "22c6262014469adc15fb9a0dbba708f08ba954cc9535791cb1c798cff1ed16a0",
+   "hunks": [
+    [
+     1,
+     1,
+     [
+      "SWR_EXPORT volatile int swr_mirror_numbers;   /* SWR: 1 = the picture is mirrored (svc_hid.c mirror_frame): x from -1 to 1, 0 in the middle */"
+     ]
+    ],
+    [
+     3545,
+     3545,
+     [
+      " if(UNLIKELY(swr_mirror_numbers)) SETS(2,-c->v[2].f[0]);   /* SWR: mirror mode, enemy health */"
+     ]
+    ],
+    [
+     3677,
+     3677,
+     [
+      " if(UNLIKELY(swr_mirror_numbers)) SETS(2,-c->v[2].f[0]);   /* SWR: mirror mode, damage numbers */"
+     ]
+    ],
+    [
+     6702,
+     6702,
+     [
+      " if(UNLIKELY(swr_mirror_numbers)) SETS(3,-c->v[3].f[0]);   /* SWR: mirror mode, a damage number's first picture */"
+     ]
+    ]
+   ]
+  },
   "code_127.c": {
    "pristine": "85c70563edb6e3e593b5de9e71f32bc2416e1cb5a1066971c8dd96a0e023beb7",
    "result": "9e65e8ffc05ac3dcca4f1c84966569f0616aa51eae0b4120ef88aab51cf5e1e6",

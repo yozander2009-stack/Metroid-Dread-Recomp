@@ -75,6 +75,11 @@ static void dpad_move(u64* btn, i32* lx, i32* ly, i32 rx, i32 ry){
    swr_game_menu), which are not mirrored, the controls stay as they are */
 int g_opt_mirror=0;
 int swr_mirror_input(void){ extern int swr_game_menu(void); return g_opt_mirror && !swr_game_menu(); }
+/* every picture (main.c vi_show_buffer): the game's own health and damage numbers sit beside their enemy in the HUD, which is
+   not flipped, so the patched game code (code_118.c) puts them at the mirrored place. NULL: game code made before the patch */
+void mirror_frame(void){ extern void* g_code_mod; static volatile int* p; static int tried;
+  if(!tried && g_code_mod){ tried=1; if(!getenv("SWR_TEST_NO_MIRROR_NUMBERS")) p=(volatile int*)plat_dl_sym(g_code_mod,"swr_mirror_numbers"); }
+  if(p) *p=swr_mirror_input(); }
 static i32 neg_axis(i32 v){ return v<=-32767? 32767 : -v; }
 static void mirror_input(u64* btn, i32* lx, i32* rx){
   u64 b=*btn, l=(b>>12)&1, r=(b>>14)&1;   /* D-pad Left 12, Right 14 */

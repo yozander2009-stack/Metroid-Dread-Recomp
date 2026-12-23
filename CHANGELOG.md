@@ -67,7 +67,8 @@ Requests from [#129]. Installs rebuild their game code once.
   Not tested in game yet: generators, thermal devices and lava drains, elevators, capsules and teleporters.
 - **Mirror mode** (Graphics > Mirror mode, off by default): the game world and the minimap are drawn mirrored left to
   right, and left and right on the stick, D-pad, free aim, mouse aim and gyro aim are swapped to match. The HUD, text,
-  menus, the map screen and videos stay as they are. OpenGL and Native Vulkan.
+  menus, the map screen and videos stay as they are; the game's own health and damage numbers move with their enemy.
+  OpenGL and Native Vulkan.
 - **Black out beyond the room** (Display > Picture shape, off by default, [#151]): with 21:9, 32:9, 16:10 or a Window
   shape, the scene fades softly to black past the room's own edges, so the backs of walls, loose scenery and half-drawn
   rooms next door stay hidden. The fade follows the boundary the game's camera uses for each room; open areas, and all

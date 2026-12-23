@@ -1257,6 +1257,7 @@ static void pace_update(void){
 void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt){
   pace_update();
   { extern void photo_frame(void); photo_frame(); }   /* photo.c: the game held still at any frame rate */
+  { extern void mirror_frame(void); mirror_frame(); }   /* svc_hid.c: mirror mode moves the health and damage numbers too */
   { extern void roomfade_frame(void); roomfade_frame(); }   /* roomfade.c: the room's edges for this picture */
   static int trace_configured;static FILE*limiter_trace;static unsigned trace_rows;
   if(!trace_configured){trace_configured=1;const char*path=getenv("SWR_TRACE_LIMITER");if(path&&path[0]){limiter_trace=fopen(path,"w");if(limiter_trace)fprintf(limiter_trace,"frame,thread,enter_ns,enqueued_ns,limit_begin_ns,end_ns,requested_sleep_ms,actual_sleep_ms,deadline_ns\n");}}
