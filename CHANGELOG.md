@@ -232,8 +232,9 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
   60; now they run as fast as they draw, as they already did at 90-240 caps. The option is now called "Elevators and
   loading screens at the frame-rate limit". Loading takes as long as before.
 - **Slow motion at any frame rate** ([#85], [#80], [#21]): above 60 FPS the E.M.M.I. counter and slide now run at
-  your frame cap instead of dropping to 60 while they last, and the slide still gets Samus clear. Installs rebuild
-  their game code once.
+  your frame cap instead of dropping to 60 while they last, and the slide still gets Samus clear. The small
+  doors the E.M.M.I. crawls through in cutscenes open again above 60 FPS ([#96]). Installs rebuild their game code
+  once.
 - **Randovania's Export Game output imports directly** ([#117]): the folder Randovania's Export Game button writes
   (or a zip of it) is a seed in Mods & Texture Packs, and seeds already imported as plain mods switch to seed
   mode by themselves ("invalid game version" before). The files it lists in `replacements.json` are read from the

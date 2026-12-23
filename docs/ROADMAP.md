@@ -80,7 +80,8 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | 🔧 | Line down the middle of the screen on OpenGL ([#33]) |
 | 🔧 | Hologram screens flickering in the E.M.M.I. zones ([#96]) |
 | 🔧 | Loading icon round at every picture shape |
-| ⬜ | Door glitches ([#47]); E.M.M.I. walking through a closed door ([#96]) |
+| ✅ | E.M.M.I. walking through a closed door above 60 FPS ([#96]) |
+| ⬜ | Door drawn with stray pieces on OpenGL ([#47]): one report (Radeon 660M, Linux); correct on NVIDIA, Intel and the Steam Deck |
 | ⬜ | Save room glow staying on screen at window shapes ([#150]) |
 | ⬜ | Optional: black out the area beyond the room on wide screens ([#151]) |
 | ✅ | 21:9 and 32:9 out of experimental, Hor+ ([#19]) |
