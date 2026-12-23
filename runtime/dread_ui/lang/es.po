@@ -144,7 +144,7 @@ msgstr "Modo TV"
 msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
 msgstr "Modo TV: el juego se dibuja a 1600×900. Modo portátil: 1280×720."
 
-#: ui.cpp:918 fe.cpp:1343 ov.cpp:783
+#: ui.cpp:918 fe.cpp:1343 ov.cpp:784
 msgid "Fullscreen"
 msgstr "Pantalla completa"
 
@@ -1300,7 +1300,7 @@ msgstr "Se está instalando otro mod: inténtalo de nuevo cuando termine."
 msgid "LIVE"
 msgstr "AL MOMENTO"
 
-#: fe.cpp:282 fe.cpp:853 ov.cpp:633
+#: fe.cpp:282 fe.cpp:853 ov.cpp:634
 msgid "SCREEN"
 msgstr "PANTALLA"
 
@@ -1396,7 +1396,7 @@ msgstr "PRIMERA INSTALACIÓN"
 msgid "This turns your own copy of Metroid Dread (version 2.1.0) into a native PC game. Nothing from Nintendo is included: you provide the game files, and they are compiled on this PC with the bundled %s. It takes a few minutes and needs about 7 GB of free space here."
 msgstr "Esto convierte tu propia copia de Metroid Dread (versión 2.1.0) en un juego nativo de PC. No incluye nada de Nintendo: tú aportas los archivos del juego, que se compilan en este PC con el %s incluido. Tarda unos minutos y necesita unos 7 GB libres aquí."
 
-#: fe.cpp:433 fe.cpp:864 ov.cpp:636
+#: fe.cpp:433 fe.cpp:864 ov.cpp:637
 msgid "LANGUAGE"
 msgstr "IDIOMA"
 
@@ -1752,11 +1752,11 @@ msgstr "LISTO"
 msgid "The settings file is there but could not be read (another program may have it open). The defaults are shown, and nothing is saved over it: changes made now are lost. Close that program, then start the game again."
 msgstr "El archivo de ajustes existe, pero no se pudo leer (puede que otro programa lo tenga abierto). Se muestran los valores predeterminados y no se guarda nada encima: los cambios que hagas ahora se perderán. Cierra ese programa e inicia el juego de nuevo."
 
-#: fe.cpp:787 fe.cpp:886 ov.cpp:637
+#: fe.cpp:787 fe.cpp:886 ov.cpp:638
 msgid "RENDERER"
 msgstr "RENDERIZADOR"
 
-#: fe.cpp:787 fe.cpp:861 ov.cpp:634
+#: fe.cpp:787 fe.cpp:861 ov.cpp:635
 msgid "RESOLUTION"
 msgstr "RESOLUCIÓN"
 
@@ -1988,7 +1988,7 @@ msgstr "Tarjeta gráfica AMD: OpenGL (y la salida Vulkan, que dibuja con OpenGL)
 msgid "EXPERIMENTAL"
 msgstr "EXPERIMENTAL"
 
-#: fe.cpp:897 ov.cpp:644
+#: fe.cpp:897 ov.cpp:645
 msgid "ANTI-ALIASING AND SHARPNESS"
 msgstr "ANTIALIASING Y NITIDEZ"
 
@@ -2020,15 +2020,15 @@ msgstr "LEER"
 msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
 msgstr "Bordes más limpios que con TAA en tarjetas RTX. DLSS es de NVIDIA y no forma parte de este juego: OBTENER lo descarga desde NVIDIA (59 MB) y activa DLAA. Al pulsar OBTENER aceptas la licencia de NVIDIA correspondiente (LEER)."
 
-#: fe.cpp:919 ov.cpp:645
+#: fe.cpp:919 ov.cpp:646
 msgid "LIGHTING AND SHADOWS"
 msgstr "ILUMINACIÓN Y SOMBRAS"
 
-#: fe.cpp:924 ov.cpp:650
+#: fe.cpp:924 ov.cpp:651
 msgid "TEXTURES"
 msgstr "TEXTURAS"
 
-#: fe.cpp:925 ov.cpp:651
+#: fe.cpp:925 ov.cpp:652
 msgid "ACCESSIBILITY"
 msgstr "ACCESIBILIDAD"
 
@@ -2036,7 +2036,7 @@ msgstr "ACCESIBILIDAD"
 msgid "Frame rate, cinematics and loading."
 msgstr "Fotogramas por segundo, cinemáticas y cargas."
 
-#: fe.cpp:930 ov.cpp:652
+#: fe.cpp:930 ov.cpp:653
 msgid "FRAME RATE"
 msgstr "FOTOGRAMAS POR SEGUNDO"
 
@@ -2044,31 +2044,31 @@ msgstr "FOTOGRAMAS POR SEGUNDO"
 msgid "PHOTO MODE AND HUD"
 msgstr "MODO FOTO E INTERFAZ"
 
-#: fe.cpp:932 ov.cpp:673
+#: fe.cpp:932 ov.cpp:674
 msgid "HEALTH AND DAMAGE"
 msgstr "SALUD Y DAÑO"
 
-#: fe.cpp:933 ov.cpp:675
+#: fe.cpp:933 ov.cpp:676
 msgid "MIRROR MODE"
 msgstr "MODO ESPEJO"
 
-#: fe.cpp:934 ov.cpp:661
+#: fe.cpp:934 ov.cpp:662
 msgid "SPEEDRUN"
 msgstr "SPEEDRUN"
 
-#: fe.cpp:936 ov.cpp:663
+#: fe.cpp:936 ov.cpp:664
 msgid "DISCORD"
 msgstr "DISCORD"
 
-#: fe.cpp:937 ov.cpp:110 ov.cpp:664
+#: fe.cpp:937 ov.cpp:110 ov.cpp:665
 msgid "PRACTICE"
 msgstr "PRÁCTICA"
 
-#: fe.cpp:938 ov.cpp:653
+#: fe.cpp:938 ov.cpp:654
 msgid "CUTSCENES AND LOADING"
 msgstr "ESCENAS Y CARGAS"
 
-#: fe.cpp:945 ov.cpp:659
+#: fe.cpp:945 ov.cpp:660
 msgid "FASTER ANIMATIONS"
 msgstr "ANIMACIONES MÁS RÁPIDAS"
 
@@ -2100,11 +2100,11 @@ msgstr "No hay archivos de trucos .txt en esa carpeta"
 msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
 msgstr "Los trucos integrados están hechos para esta versión de PC. Los archivos de trucos de Atmosphere (.txt) para la versión 2.1.0 funcionan cuando cambian valores (energía, misiles, objetos); los que modifican el código del juego no hacen nada aquí, salvo que la modificación sea uno de los trucos integrados. Los cambios se aplican al iniciar el juego, y el menú del juego (F1) los activa o desactiva mientras juegas."
 
-#: fe.cpp:1036 ov.cpp:718
+#: fe.cpp:1036 ov.cpp:719
 msgid "DAMAGE"
 msgstr "DAÑO"
 
-#: fe.cpp:1037 ov.cpp:721
+#: fe.cpp:1037 ov.cpp:722
 msgid "BUILT-IN"
 msgstr "INTEGRADOS"
 
@@ -2120,7 +2120,7 @@ msgstr "Archivos de trucos"
 msgid "None yet: add a file or folder below."
 msgstr "Todavía ninguno: añade un archivo o una carpeta abajo."
 
-#: fe.cpp:1047 ov.cpp:723
+#: fe.cpp:1047 ov.cpp:724
 msgid "PATCHES GAME CODE: NO EFFECT"
 msgstr "MODIFICA EL CÓDIGO: SIN EFECTO"
 
@@ -2184,11 +2184,11 @@ msgstr "Abrir la carpeta de trucos"
 msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
 msgstr "Los archivos de trucos usan el formato de Atmosphere: una línea [nombre] y luego sus códigos. Los archivos con el nombre del identificador de compilación de otra versión se omiten (el de esta es %s). En una carpeta se buscan archivos .txt, incluidas las carpetas de trucos de Atmosphere y de Yuzu."
 
-#: fe.cpp:1067 ov.cpp:703
+#: fe.cpp:1067 ov.cpp:704
 msgid "SOUND"
 msgstr "SONIDO"
 
-#: fe.cpp:1068 ov.cpp:704
+#: fe.cpp:1068 ov.cpp:705
 msgid "MIX"
 msgstr "MEZCLA"
 
@@ -2492,11 +2492,11 @@ msgstr "Iconos %s: no instalados  (de %s, desde GameBanana)"
 msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
 msgstr "Los paquetes de iconos son mods de la comunidad de gamebanana.com y solo se descargan al pulsar OBTENER. Se aplican al iniciar el juego la próxima vez."
 
-#: fe.cpp:1253 ov.cpp:706
+#: fe.cpp:1253 ov.cpp:707
 msgid "STICKS"
 msgstr "STICKS"
 
-#: fe.cpp:1255 ov.cpp:707
+#: fe.cpp:1255 ov.cpp:708
 msgid "GYRO AIM"
 msgstr "APUNTADO CON GIROSCOPIO"
 
@@ -2508,7 +2508,7 @@ msgstr "Este mando tiene giroscopio."
 msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
 msgstr "No se encontró giroscopio en el mando conectado. Steam Deck: con Steam Input activado, el juego recibe el mando propio de Steam, que no tiene giroscopio; desactiva Steam Input para este juego para apuntar con el giroscopio del Deck."
 
-#: fe.cpp:1259 ov.cpp:708
+#: fe.cpp:1259 ov.cpp:709
 msgid "BACK BUTTONS"
 msgstr "BOTONES TRASEROS"
 
@@ -2520,7 +2520,7 @@ msgstr "Este mando tiene botones traseros: mantén uno pulsado para verlo en la 
 msgid "For controllers with back buttons: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 msgstr "Para mandos con botones traseros: mando Pro de Switch 2 (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 
-#: fe.cpp:1263 ov.cpp:709
+#: fe.cpp:1263 ov.cpp:710
 msgid "RUMBLE"
 msgstr "VIBRACIÓN"
 
@@ -2532,7 +2532,7 @@ msgstr "Probar la vibración"
 msgid "PULSE"
 msgstr "VIBRAR"
 
-#: fe.cpp:1270 ov.cpp:710
+#: fe.cpp:1270 ov.cpp:711
 msgid "HOLD TO TOGGLE"
 msgstr "MANTENER CON UNA PULSACIÓN"
 
@@ -2540,7 +2540,7 @@ msgstr "MANTENER CON UNA PULSACIÓN"
 msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
 msgstr "Activado: una pulsación mantiene pulsado el botón y la siguiente lo suelta. Al abrir un menú (el menú de pausa del juego, el mapa o un diálogo, o el menú del juego) se suelta."
 
-#: fe.cpp:1273 ov.cpp:712
+#: fe.cpp:1273 ov.cpp:713
 msgid "AUTO-REPEAT"
 msgstr "REPETICIÓN AUTOMÁTICA"
 
@@ -2692,19 +2692,19 @@ msgstr "SALIR DEL JUEGO en el menú"
 msgid "Screenshot"
 msgstr "Captura de pantalla"
 
-#: fe.cpp:1339 ov.cpp:779
+#: fe.cpp:1339 ov.cpp:780
 msgid "F3 (F8: full resolution PNG)"
 msgstr "F3 (F8: PNG a resolución completa)"
 
-#: fe.cpp:1341 ov.cpp:781
+#: fe.cpp:1341 ov.cpp:782
 msgid "Record video"
 msgstr "Grabar vídeo"
 
-#: fe.cpp:1341 ov.cpp:781
+#: fe.cpp:1341 ov.cpp:782
 msgid "F7 (OpenGL only)"
 msgstr "F7 (solo OpenGL)"
 
-#: fe.cpp:1343 ov.cpp:783
+#: fe.cpp:1343 ov.cpp:784
 msgid "F11 or Alt+Enter"
 msgstr "F11 o Alt+Intro"
 
@@ -2712,11 +2712,11 @@ msgstr "F11 o Alt+Intro"
 msgid "Fast forward"
 msgstr "Avance rápido"
 
-#: fe.cpp:1343 ov.cpp:784
+#: fe.cpp:1343 ov.cpp:785
 msgid "60 FPS and your own frame rate"
 msgstr "60 FPS y tu propio límite"
 
-#: fe.cpp:1343 ov.cpp:784
+#: fe.cpp:1343 ov.cpp:785
 msgid "F4 (not saved)"
 msgstr "F4 (no se guarda)"
 
@@ -2812,7 +2812,7 @@ msgstr "Cargando..."
 msgid "The full changelog on GitHub"
 msgstr "El registro de cambios completo en GitHub"
 
-#: fe.cpp:1420 fe.cpp:1567 ov.cpp:789
+#: fe.cpp:1420 fe.cpp:1567 ov.cpp:790
 msgid "ABOUT"
 msgstr "ACERCA DE"
 
@@ -3276,7 +3276,7 @@ msgstr "EXPLORAR"
 msgid "Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it."
 msgstr "Busca los mods de la comunidad en gamebanana.com, lee sobre ellos e instálalos aquí. La lista se carga de Internet al abrirla."
 
-#: fe.cpp:1797 ov.cpp:681
+#: fe.cpp:1797 ov.cpp:682
 msgid "Seed"
 msgstr "Semilla"
 
@@ -3668,7 +3668,7 @@ msgstr "Versión del juego 2.1.0"
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "Instalado como \"%s\" (Mods > Instalados); se aplica al iniciar de nuevo el juego"
 
-#: fe.cpp:2059 ov.cpp:837
+#: fe.cpp:2059 ov.cpp:838
 msgid "Select"
 msgstr "Elegir"
 
@@ -3680,7 +3680,7 @@ msgstr "Cambiar"
 msgid "Page"
 msgstr "Página"
 
-#: fe.cpp:2063 ov.cpp:839
+#: fe.cpp:2063 ov.cpp:840
 msgid "Scroll"
 msgstr "Desplazar"
 
@@ -3692,23 +3692,23 @@ msgstr "Jugar"
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "Flechas: moverse   Intro: elegir   Izquierda / derecha: cambiar   Esc: atrás   F11: pantalla completa"
 
-#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1068
+#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1069
 msgid "Type"
 msgstr "Escribir"
 
-#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1068
+#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1069
 msgid "Delete"
 msgstr "Borrar"
 
-#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1068
+#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1069
 msgid "Cursor"
 msgstr "Cursor"
 
-#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1071
+#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1072
 msgid "Symbols"
 msgstr "Símbolos"
 
-#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1072
+#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1073
 msgid "Done"
 msgstr "Listo"
 
@@ -3716,7 +3716,7 @@ msgstr "Listo"
 msgid "Leave"
 msgstr "Salir"
 
-#: fe.cpp:2079 ov.cpp:1067
+#: fe.cpp:2079 ov.cpp:1068
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "Escribe con el teclado.   Izquierda / derecha: cursor   Intro: listo   Esc: cerrar   Ratón: haz clic en una tecla"
 
@@ -3776,7 +3776,7 @@ msgstr "Esa tecla no se puede usar: elige otra"
 msgid "HELP"
 msgstr "AYUDA"
 
-#: ov.cpp:127 ov.cpp:681
+#: ov.cpp:127 ov.cpp:682
 msgid "NEXT START"
 msgstr "PRÓXIMO INICIO"
 
@@ -3877,422 +3877,426 @@ msgid "Metroid Suit off"
 msgstr "Traje metroide desactivado"
 
 #: ov.cpp:615
+msgid "Not on the Game Over screen: choose CONTINUE first"
+msgstr "No en la pantalla de fin de la partida: elige primero CONTINUAR"
+
+#: ov.cpp:616
 msgid "Did not work: %s"
 msgstr "No ha funcionado: %s"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Going to %s"
 msgstr "Yendo a %s"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Fight: %s"
 msgstr "Combate: %s"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Saved: you start at %s"
 msgstr "Guardado: empezarás en %s"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Unlocked: %s"
 msgstr "Desbloqueado: %s"
 
-#: ov.cpp:621
+#: ov.cpp:622
 msgid " on"
 msgstr " activado"
 
-#: ov.cpp:621
+#: ov.cpp:622
 msgid "%s: on"
 msgstr "%s: activado"
 
-#: ov.cpp:622
+#: ov.cpp:623
 msgid " off"
 msgstr " desactivado"
 
-#: ov.cpp:622
+#: ov.cpp:623
 msgid "%s: off"
 msgstr "%s: desactivado"
 
-#: ov.cpp:639
+#: ov.cpp:640
 msgid "AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."
 msgstr "Tarjeta gráfica AMD: OpenGL (y la salida Vulkan) se cuelga en el controlador de AMD en muchos PC. Se recomienda Vulkan nativo."
 
-#: ov.cpp:665 ov.cpp:666
+#: ov.cpp:666 ov.cpp:667
 msgid "FREEZE"
 msgstr "CONGELAR"
 
-#: ov.cpp:666
+#: ov.cpp:667
 msgid "The game is frozen"
 msgstr "El juego está congelado"
 
-#: ov.cpp:666
+#: ov.cpp:667
 msgid "Freeze the game where it is"
 msgstr "Congelar el juego donde está"
 
-#: ov.cpp:666
+#: ov.cpp:667
 msgid "RESUME"
 msgstr "REANUDAR"
 
-#: ov.cpp:667
+#: ov.cpp:668
 msgid "The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls)."
 msgstr "El juego y su sonido se detienen hasta que vuelvas a pulsar. También la tecla Pausa (otra tecla: pantalla de inicio, Controles) y el botón Congelar juego (Controles)."
 
-#: ov.cpp:669
+#: ov.cpp:670
 msgid "PHOTO MODE"
 msgstr "MODO FOTO"
 
-#: ov.cpp:670
+#: ov.cpp:671
 msgid "Hold the game still and move the camera"
 msgstr "Detener el juego y mover la cámara"
 
-#: ov.cpp:670
+#: ov.cpp:671
 msgid "START"
 msgstr "INICIAR"
 
-#: ov.cpp:671
+#: ov.cpp:672
 msgid "A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back. D-pad up / down: field of view, left / right: screenshot size."
 msgstr "A: captura de pantalla (carpeta screenshots)   Y: interfaz   X: restablecer cámara   B: salir. El stick izquierdo mueve la cámara, el derecho la gira y ZR / ZL la llevan adelante / atrás. Cruceta arriba / abajo: campo de visión; izquierda / derecha: tamaño de la captura."
 
-#: ov.cpp:683
+#: ov.cpp:684
 msgid "Restart the game now to use it"
 msgstr "Reiniciar el juego ahora para usarla"
 
-#: ov.cpp:684
+#: ov.cpp:685
 msgid "Progress since the last save is lost. Each seed plays on its own save files."
 msgstr "Se pierde el progreso desde la última vez que guardaste. Cada semilla usa sus propias partidas."
 
-#: ov.cpp:685
+#: ov.cpp:686
 msgid "Playing without a Randovania seed (normal save files)."
 msgstr "Jugando sin semilla de Randovania (partidas normales)."
 
-#: ov.cpp:685
+#: ov.cpp:686
 msgid "Playing seed %s on its own save files."
 msgstr "Jugando la semilla %s con sus propias partidas."
 
-#: ov.cpp:687 ov.cpp:688 ov.cpp:690
+#: ov.cpp:688 ov.cpp:689 ov.cpp:691
 msgid "Game connection"
 msgstr "Conexión con el juego"
 
-#: ov.cpp:687
+#: ov.cpp:688
 msgid "Connected to Randovania"
 msgstr "Conectado a Randovania"
 
-#: ov.cpp:688
+#: ov.cpp:689
 msgid "Waiting for Randovania"
 msgstr "Esperando a Randovania"
 
-#: ov.cpp:689
+#: ov.cpp:690
 msgid "In Randovania open the game connection, choose Dread, then Ryujinx. It connects by itself, also after a restart."
 msgstr "En Randovania abre la conexión con el juego, elige Dread y luego Ryujinx. Se conecta sola, también tras reiniciar."
 
-#: ov.cpp:690
+#: ov.cpp:691
 msgid "Port 6969 is in use"
 msgstr "El puerto 6969 está ocupado"
 
-#: ov.cpp:691
+#: ov.cpp:692
 msgid "Another program has Randovania's port: close Ryujinx or a second copy of this game. The game keeps trying."
 msgstr "Otro programa usa el puerto de Randovania: cierra Ryujinx o una segunda copia de este juego. El juego sigue intentándolo."
 
-#: ov.cpp:692
+#: ov.cpp:693
 msgid "Not used by this seed"
 msgstr "Esta semilla no la usa"
 
-#: ov.cpp:693
+#: ov.cpp:694
 msgid "For the auto-tracker or multiworld, export the seed from Randovania with its game connection (remote Lua) on."
 msgstr "Para el seguimiento automático o multiworld, exporta la semilla desde Randovania con la conexión con el juego (Lua remoto) activada."
 
-#: ov.cpp:696
+#: ov.cpp:697
 msgid "SCAN"
 msgstr "ESCANEAR"
 
-#: ov.cpp:698
+#: ov.cpp:699
 msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
 msgstr "ESCANEAR pone la figura en el lector; el juego la lee cuando pide un amiibo."
 
-#: ov.cpp:699
+#: ov.cpp:700
 msgid "Put amiibo dumps (.bin) in %s"
 msgstr "Pon los volcados de amiibo (.bin) en %s"
 
-#: ov.cpp:700
+#: ov.cpp:701
 msgid "STARTUP"
 msgstr "INICIO"
 
-#: ov.cpp:701
+#: ov.cpp:702
 msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
 msgstr "El próximo inicio va directo al juego. Desactívalo para volver a ver la pantalla de inicio (actualizaciones, recompilaciones, todos los ajustes)."
 
-#: ov.cpp:702
+#: ov.cpp:703
 msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
 msgstr "El próximo inicio abre la pantalla de inicio (actualizaciones, recompilaciones, todos los ajustes)."
 
-#: ov.cpp:711
+#: ov.cpp:712
 msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
 msgstr "Activado: una pulsación mantiene pulsado el botón y la siguiente lo suelta. Al abrir un menú se suelta."
 
-#: ov.cpp:713
+#: ov.cpp:714
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "Activado: mientras lo mantienes, el botón se pulsa una y otra vez, para los avisos que piden pulsar rápido. Se detiene mientras hay un menú abierto."
 
-#: ov.cpp:715
+#: ov.cpp:716
 msgid "MOUSE"
 msgstr "RATÓN"
 
-#: ov.cpp:716
+#: ov.cpp:717
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
 msgstr "Los botones del mando, las teclas, los botones del ratón y el manejo de los menús se configuran en la página Controles de la pantalla de inicio."
 
-#: ov.cpp:721
+#: ov.cpp:722
 msgid "CHEAT FILES"
 msgstr "ARCHIVOS DE TRUCOS"
 
-#: ov.cpp:725
+#: ov.cpp:726
 msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
 msgstr "Todavía no hay trucos. Añade archivos de trucos (.txt de Atmosphere o Yuzu) en la página Trucos de la pantalla de inicio."
 
-#: ov.cpp:726
+#: ov.cpp:727
 msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
 msgstr "Los trucos se aplican al momento. Los archivos de trucos se añaden en la página Trucos de la pantalla de inicio."
 
-#: ov.cpp:731
+#: ov.cpp:732
 msgid "The practice tools start with the next game start: restart the game."
 msgstr "Las herramientas de práctica se activan al iniciar el juego la próxima vez: reinicia el juego."
 
-#: ov.cpp:732
+#: ov.cpp:733
 msgid "Turn on Practice tools (GAMEPLAY tab, PRACTICE), then restart the game."
 msgstr "Activa las herramientas de práctica (pestaña JUEGO, PRÁCTICA) y reinicia el juego."
 
-#: ov.cpp:737
+#: ov.cpp:738
 msgid "SAMUS"
 msgstr "SAMUS"
 
-#: ov.cpp:738
+#: ov.cpp:739
 msgid "Waiting for the game (title screen or a load)..."
 msgstr "Esperando al juego (pantalla de título o carga)..."
 
-#: ov.cpp:741 ov.cpp:748
+#: ov.cpp:742 ov.cpp:749
 msgid "Area"
 msgstr "Zona"
 
-#: ov.cpp:741
+#: ov.cpp:742
 msgid "Position"
 msgstr "Posición"
 
-#: ov.cpp:741
+#: ov.cpp:742
 msgid "Energy"
 msgstr "Energía"
 
-#: ov.cpp:742
+#: ov.cpp:743
 msgid "Missiles"
 msgstr "Misiles"
 
-#: ov.cpp:742
+#: ov.cpp:743
 msgid "Restart point"
 msgstr "Punto de reinicio"
 
-#: ov.cpp:743
+#: ov.cpp:744
 msgid "Last action"
 msgstr "Última acción"
 
-#: ov.cpp:744
+#: ov.cpp:745
 msgid "Game Over: choose CONTINUE first. The practice tools work again once Samus is back."
 msgstr "Fin de la partida: elige primero CONTINUAR. Las herramientas de práctica vuelven a funcionar cuando Samus esté de vuelta."
 
-#: ov.cpp:746
+#: ov.cpp:747
 msgid "GO TO"
 msgstr "IR A"
 
-#: ov.cpp:751
+#: ov.cpp:752
 msgid "Place"
 msgstr "Lugar"
 
-#: ov.cpp:752
+#: ov.cpp:753
 msgid "Load the area there"
 msgstr "Cargar la zona en ese lugar"
 
-#: ov.cpp:752
+#: ov.cpp:753
 msgid "GO"
 msgstr "IR"
 
-#: ov.cpp:753
+#: ov.cpp:754
 msgid "The game's own area load, at its own checkpoints and save stations. Warps can skip scripted story events: practise on a copy of your save."
 msgstr "La carga de zona del propio juego, en sus propios puntos de control y estaciones de guardado. Estos saltos pueden omitir eventos de la historia: practica con una copia de tu partida guardada."
 
-#: ov.cpp:754
+#: ov.cpp:755
 msgid "BOSS FIGHT"
 msgstr "COMBATE CONTRA UN JEFE"
 
-#: ov.cpp:756
+#: ov.cpp:757
 msgid "Boss"
 msgstr "Jefe"
 
-#: ov.cpp:757
+#: ov.cpp:758
 msgid "Fight it again (the game's Boss Rush fight)"
 msgstr "Repetir el combate (el del Boss Rush del juego)"
 
-#: ov.cpp:757
+#: ov.cpp:758
 msgid "FIGHT"
 msgstr "LUCHAR"
 
-#: ov.cpp:758
+#: ov.cpp:759
 msgid "BACK TO LAST SAVE below returns to your game afterwards."
 msgstr "ÚLTIMO GUARDADO, más abajo, te devuelve después a tu partida."
 
-#: ov.cpp:760
+#: ov.cpp:761
 msgid "Load the last save again"
 msgstr "Volver a cargar el último guardado"
 
-#: ov.cpp:760
+#: ov.cpp:761
 msgid "BACK TO LAST SAVE"
 msgstr "ÚLTIMO GUARDADO"
 
-#: ov.cpp:761
+#: ov.cpp:762
 msgid "Load the last checkpoint again"
 msgstr "Volver a cargar el último punto de control"
 
-#: ov.cpp:761
+#: ov.cpp:762
 msgid "BACK TO CHECKPOINT"
 msgstr "ÚLTIMO PUNTO DE CONTROL"
 
-#: ov.cpp:762
+#: ov.cpp:763
 msgid "UPGRADES"
 msgstr "MEJORAS"
 
-#: ov.cpp:763
+#: ov.cpp:764
 msgid "Every upgrade, full energy and ammo"
 msgstr "Todas las mejoras, energía y munición al máximo"
 
-#: ov.cpp:763
+#: ov.cpp:764
 msgid "GET ALL"
 msgstr "OBTENER TODO"
 
-#: ov.cpp:767
+#: ov.cpp:768
 msgid "MAP"
 msgstr "MAPA"
 
-#: ov.cpp:768
+#: ov.cpp:769
 msgid "Reveal the whole map"
 msgstr "Revelar todo el mapa"
 
-#: ov.cpp:768
+#: ov.cpp:769
 msgid "REVEAL"
 msgstr "REVELAR"
 
-#: ov.cpp:769 ov.cpp:770
+#: ov.cpp:770 ov.cpp:771
 msgid "SAVE"
 msgstr "GUARDAR"
 
-#: ov.cpp:770
+#: ov.cpp:771
 msgid "Save now (you start again at the restart point above)"
 msgstr "Guardar ahora (empezarás en el punto de reinicio de arriba)"
 
-#: ov.cpp:771
+#: ov.cpp:772
 msgid "The game's own save into the file you play. Not in Boss Rush fights."
 msgstr "El guardado del propio juego, en la partida que estás jugando. No en los combates del Boss Rush."
 
-#: ov.cpp:773
+#: ov.cpp:774
 msgid "NEW GAME+"
 msgstr "NUEVA PARTIDA+"
 
-#: ov.cpp:775
+#: ov.cpp:776
 msgid "Unlock Hard and Dread mode without finishing the game"
 msgstr "Desbloquear los modos difícil y aterrador sin terminar el juego"
 
-#: ov.cpp:775
+#: ov.cpp:776
 msgid "UNLOCK"
 msgstr "DESBLOQUEAR"
 
-#: ov.cpp:778
+#: ov.cpp:779
 msgid "KEYS"
 msgstr "TECLAS"
 
-#: ov.cpp:779
+#: ov.cpp:780
 msgid "F1 or Esc (quit: QUIT below)"
 msgstr "F1 o Esc (salir: SALIR DEL JUEGO abajo)"
 
-#: ov.cpp:785
+#: ov.cpp:786
 msgid "Fast forward (if on)"
 msgstr "Avance rápido (si está activado)"
 
-#: ov.cpp:785
+#: ov.cpp:786
 msgid "Tab, or L3 + R3"
 msgstr "Tab, o L3 + R3"
 
-#: ov.cpp:785
+#: ov.cpp:786
 msgid "Pause (another key: Play screen, Controls)"
 msgstr "Pausa (otra tecla: pantalla de inicio, Controles)"
 
-#: ov.cpp:785
+#: ov.cpp:786
 msgid "Move / aim"
 msgstr "Moverse / apuntar"
 
-#: ov.cpp:787 fe_sys.cpp:651 fe_sys.cpp:681
+#: ov.cpp:788 fe_sys.cpp:651 fe_sys.cpp:681
 msgid "Controller"
 msgstr "Mando"
 
-#: ov.cpp:787
+#: ov.cpp:788
 msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
 msgstr "Arriba/abajo: filas, izquierda/derecha: valores, ZL/ZR: página, L/R: pestañas, +: volver al juego"
 
-#: ov.cpp:789
+#: ov.cpp:790
 msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL3. Full credits on the Play screen."
 msgstr "Metroid Dread recompilado para PC. SwitchRecomp by MZ Labs; Vulkan nativo de ScarletNX; escenas a 60 FPS de theboy181; Dear ImGui; SDL3. Los créditos completos están en la pantalla de inicio."
 
-#: ov.cpp:805 ov.cpp:806
+#: ov.cpp:806 ov.cpp:807
 msgid "MENU"
 msgstr "MENÚ"
 
-#: ov.cpp:825
+#: ov.cpp:826
 msgid "RETURN TO GAME"
 msgstr "VOLVER AL JUEGO"
 
-#: ov.cpp:828
+#: ov.cpp:829
 msgid "PLAY SCREEN: SURE?"
 msgstr "¿PANTALLA DE INICIO?"
 
-#: ov.cpp:828
+#: ov.cpp:829
 msgid "PLAY SCREEN"
 msgstr "PANTALLA DE INICIO"
 
-#: ov.cpp:831
+#: ov.cpp:832
 msgid "The game closes and opens the Play screen (mods, controls, all settings). Progress since your last save is lost."
 msgstr "El juego se cierra y abre la pantalla de inicio (mods, controles, todos los ajustes). Se pierde el progreso desde la última vez que guardaste."
 
-#: ov.cpp:833
+#: ov.cpp:834
 msgid "QUIT: SURE?"
 msgstr "¿SALIR SEGURO?"
 
-#: ov.cpp:833
+#: ov.cpp:834
 msgid "QUIT GAME"
 msgstr "SALIR DEL JUEGO"
 
-#: ov.cpp:837
+#: ov.cpp:838
 msgid "Return to game"
 msgstr "Volver al juego"
 
-#: ov.cpp:837
+#: ov.cpp:838
 msgid "Page / tab"
 msgstr "Página / pestaña"
 
-#: ov.cpp:854
+#: ov.cpp:855
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game"
 msgstr "Flechas, Intro, izquierda/derecha, RePág/AvPág: pestañas, Tab: secciones, Esc: volver al juego"
 
-#: ov.cpp:854
+#: ov.cpp:855
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
 msgstr "Flechas, Intro, izquierda/derecha, RePág/AvPág: pestañas, Esc: volver al juego"
 
-#: ov.cpp:878
+#: ov.cpp:879
 msgid "Keep these display settings?"
 msgstr "¿Mantener estos ajustes de pantalla?"
 
-#: ov.cpp:879
+#: ov.cpp:880
 msgid "They change back in %d s unless you keep them."
 msgstr "Se revierten en %d s si no los mantienes."
 
-#: ov.cpp:881
+#: ov.cpp:882
 msgid "KEEP"
 msgstr "MANTENER"
 
-#: ov.cpp:883
+#: ov.cpp:884
 msgid "REVERT"
 msgstr "REVERTIR"
 

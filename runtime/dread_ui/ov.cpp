@@ -611,7 +611,8 @@ std::string practice_place(const std::string& s) {
 }
 std::string practice_reply(const std::string& s) {
     static const char* const WHOLE[] = {"Samus is not in the game yet", "Not in a Boss Rush room", "Every upgrade on", "Map revealed", "Back to the last save",
-                                        "Back to the last checkpoint", "No difficulty settings", "Metroid Suit on", "Metroid Suit off"};
+                                        "Back to the last checkpoint", "No difficulty settings", "Metroid Suit on", "Metroid Suit off",
+                                        "Not on the Game Over screen: choose CONTINUE first"};
     static const char* const START[] = {"Did not work: %s", "Going to %s", "Fight: %s", "Saved: you start at %s", "Unlocked: %s"};
     for (auto w : WHOLE) if (s == w) return T(w);
     for (auto p : START) { size_t n = strlen(p) - 2; if (s.compare(0, n, p, n)) continue;

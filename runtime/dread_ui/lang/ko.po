@@ -144,7 +144,7 @@ msgstr "TV 모드"
 msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
 msgstr "TV 모드: 게임을 1600×900으로 렌더링합니다. 휴대 모드: 1280×720."
 
-#: ui.cpp:918 fe.cpp:1343 ov.cpp:783
+#: ui.cpp:918 fe.cpp:1343 ov.cpp:784
 msgid "Fullscreen"
 msgstr "전체 화면"
 
@@ -1300,7 +1300,7 @@ msgstr "다른 MOD를 설치하는 중입니다: 끝난 뒤 다시 시도하세�
 msgid "LIVE"
 msgstr "즉시 적용"
 
-#: fe.cpp:282 fe.cpp:853 ov.cpp:633
+#: fe.cpp:282 fe.cpp:853 ov.cpp:634
 msgid "SCREEN"
 msgstr "화면에 맞춤"
 
@@ -1396,7 +1396,7 @@ msgstr "첫 설치"
 msgid "This turns your own copy of Metroid Dread (version 2.1.0) into a native PC game. Nothing from Nintendo is included: you provide the game files, and they are compiled on this PC with the bundled %s. It takes a few minutes and needs about 7 GB of free space here."
 msgstr "가지고 계신 「메트로이드 드레드」(버전 2.1.0)를 PC에서 바로 실행되는 게임으로 만듭니다. Nintendo의 것은 아무것도 포함되어 있지 않습니다. 게임 파일은 직접 준비하며, 함께 제공되는 %s로 이 PC에서 컴파일합니다. 몇 분이 걸리고, 이곳에 약 7 GB의 여유 공간이 필요합니다."
 
-#: fe.cpp:433 fe.cpp:864 ov.cpp:636
+#: fe.cpp:433 fe.cpp:864 ov.cpp:637
 msgid "LANGUAGE"
 msgstr "언어"
 
@@ -1752,11 +1752,11 @@ msgstr "준비 완료"
 msgid "The settings file is there but could not be read (another program may have it open). The defaults are shown, and nothing is saved over it: changes made now are lost. Close that program, then start the game again."
 msgstr "설정 파일이 있지만 읽을 수 없습니다(다른 프로그램이 열고 있을 수 있습니다). 기본값을 표시하며, 설정 파일에는 아무것도 저장하지 않습니다. 지금 바꾼 내용은 사라집니다. 그 프로그램을 닫은 뒤 게임을 다시 시작하세요."
 
-#: fe.cpp:787 fe.cpp:886 ov.cpp:637
+#: fe.cpp:787 fe.cpp:886 ov.cpp:638
 msgid "RENDERER"
 msgstr "렌더러"
 
-#: fe.cpp:787 fe.cpp:861 ov.cpp:634
+#: fe.cpp:787 fe.cpp:861 ov.cpp:635
 msgid "RESOLUTION"
 msgstr "해상도"
 
@@ -1988,7 +1988,7 @@ msgstr "AMD 그래픽 카드: OpenGL(그리고 OpenGL로 그리는 Vulkan 출력
 msgid "EXPERIMENTAL"
 msgstr "실험적"
 
-#: fe.cpp:897 ov.cpp:644
+#: fe.cpp:897 ov.cpp:645
 msgid "ANTI-ALIASING AND SHARPNESS"
 msgstr "안티에일리어싱과 선명도"
 
@@ -2020,15 +2020,15 @@ msgstr "읽기"
 msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
 msgstr "RTX 카드에서 TAA보다 깨끗한 가장자리를 얻습니다. DLSS는 NVIDIA의 것이며 이 게임에 포함되어 있지 않습니다. '받기'를 누르면 NVIDIA에서 내려받아(59 MB) DLAA를 켭니다. '받기'를 누르면 NVIDIA의 라이선스('읽기')에 동의하는 것입니다."
 
-#: fe.cpp:919 ov.cpp:645
+#: fe.cpp:919 ov.cpp:646
 msgid "LIGHTING AND SHADOWS"
 msgstr "조명과 그림자"
 
-#: fe.cpp:924 ov.cpp:650
+#: fe.cpp:924 ov.cpp:651
 msgid "TEXTURES"
 msgstr "텍스처"
 
-#: fe.cpp:925 ov.cpp:651
+#: fe.cpp:925 ov.cpp:652
 msgid "ACCESSIBILITY"
 msgstr "접근성"
 
@@ -2036,7 +2036,7 @@ msgstr "접근성"
 msgid "Frame rate, cinematics and loading."
 msgstr "프레임 레이트, 컷신, 로딩."
 
-#: fe.cpp:930 ov.cpp:652
+#: fe.cpp:930 ov.cpp:653
 msgid "FRAME RATE"
 msgstr "프레임 레이트"
 
@@ -2044,31 +2044,31 @@ msgstr "프레임 레이트"
 msgid "PHOTO MODE AND HUD"
 msgstr "사진 모드와 HUD"
 
-#: fe.cpp:932 ov.cpp:673
+#: fe.cpp:932 ov.cpp:674
 msgid "HEALTH AND DAMAGE"
 msgstr "체력과 대미지"
 
-#: fe.cpp:933 ov.cpp:675
+#: fe.cpp:933 ov.cpp:676
 msgid "MIRROR MODE"
 msgstr "미러 모드"
 
-#: fe.cpp:934 ov.cpp:661
+#: fe.cpp:934 ov.cpp:662
 msgid "SPEEDRUN"
 msgstr "스피드런"
 
-#: fe.cpp:936 ov.cpp:663
+#: fe.cpp:936 ov.cpp:664
 msgid "DISCORD"
 msgstr "DISCORD"
 
-#: fe.cpp:937 ov.cpp:110 ov.cpp:664
+#: fe.cpp:937 ov.cpp:110 ov.cpp:665
 msgid "PRACTICE"
 msgstr "연습"
 
-#: fe.cpp:938 ov.cpp:653
+#: fe.cpp:938 ov.cpp:654
 msgid "CUTSCENES AND LOADING"
 msgstr "컷신과 로딩"
 
-#: fe.cpp:945 ov.cpp:659
+#: fe.cpp:945 ov.cpp:660
 msgid "FASTER ANIMATIONS"
 msgstr "빠른 애니메이션"
 
@@ -2100,11 +2100,11 @@ msgstr "그 폴더에 치트 .txt 파일이 없습니다"
 msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
 msgstr "내장 치트는 이 PC 버전을 위해 만들었습니다. 버전 2.1.0용 Atmosphere 치트 파일(.txt)은 값(에너지, 미사일, 아이템)을 바꾸는 것이라면 작동합니다. 게임 코드를 고치는 치트는 내장 치트 중 하나에 해당하지 않는 한 여기서 효과가 없습니다. 변경 사항은 게임을 시작할 때 적용되며, 플레이 중에는 게임 내 메뉴(F1)에서 켜고 끌 수 있습니다."
 
-#: fe.cpp:1036 ov.cpp:718
+#: fe.cpp:1036 ov.cpp:719
 msgid "DAMAGE"
 msgstr "대미지"
 
-#: fe.cpp:1037 ov.cpp:721
+#: fe.cpp:1037 ov.cpp:722
 msgid "BUILT-IN"
 msgstr "내장"
 
@@ -2120,7 +2120,7 @@ msgstr "치트 파일"
 msgid "None yet: add a file or folder below."
 msgstr "아직 없음: 아래에서 파일이나 폴더를 추가하세요."
 
-#: fe.cpp:1047 ov.cpp:723
+#: fe.cpp:1047 ov.cpp:724
 msgid "PATCHES GAME CODE: NO EFFECT"
 msgstr "게임 코드 수정: 효과 없음"
 
@@ -2184,11 +2184,11 @@ msgstr "치트 폴더 열기"
 msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
 msgstr "치트 파일은 Atmosphere 형식입니다: [이름] 줄 다음에 코드가 이어집니다. 다른 버전의 빌드 ID가 이름인 파일은 건너뜁니다(이 버전은 %s). 폴더를 고르면 Atmosphere와 Yuzu의 치트 폴더를 포함해 .txt 파일을 찾습니다."
 
-#: fe.cpp:1067 ov.cpp:703
+#: fe.cpp:1067 ov.cpp:704
 msgid "SOUND"
 msgstr "사운드"
 
-#: fe.cpp:1068 ov.cpp:704
+#: fe.cpp:1068 ov.cpp:705
 msgid "MIX"
 msgstr "믹스"
 
@@ -2492,11 +2492,11 @@ msgstr "%s 아이콘: 설치되지 않음(제작: %s, GameBanana)"
 msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
 msgstr "아이콘 팩은 gamebanana.com의 커뮤니티 MOD이며, '받기'를 누를 때만 내려받습니다. 다음 게임 시작부터 적용됩니다."
 
-#: fe.cpp:1253 ov.cpp:706
+#: fe.cpp:1253 ov.cpp:707
 msgid "STICKS"
 msgstr "스틱"
 
-#: fe.cpp:1255 ov.cpp:707
+#: fe.cpp:1255 ov.cpp:708
 msgid "GYRO AIM"
 msgstr "자이로 조준"
 
@@ -2508,7 +2508,7 @@ msgstr "이 컨트롤러에는 자이로가 있습니다."
 msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
 msgstr "연결된 컨트롤러에서 자이로를 찾지 못했습니다. Steam Deck: Steam 입력이 켜져 있으면 게임은 자이로가 없는 Steam 자체 컨트롤러를 받습니다. 이 게임의 Steam 입력을 끄면 Deck의 자이로로 조준할 수 있습니다."
 
-#: fe.cpp:1259 ov.cpp:708
+#: fe.cpp:1259 ov.cpp:709
 msgid "BACK BUTTONS"
 msgstr "뒷면 버튼"
 
@@ -2520,7 +2520,7 @@ msgstr "이 컨트롤러에는 뒷면 버튼이 있습니다: 하나를 누르�
 msgid "For controllers with back buttons: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 msgstr "뒷면 버튼이 있는 컨트롤러용: Switch 2 Pro 컨트롤러(GR / GL), Xbox Elite, DualSense Edge, Steam Deck(R4 / L4 / R5 / L5)."
 
-#: fe.cpp:1263 ov.cpp:709
+#: fe.cpp:1263 ov.cpp:710
 msgid "RUMBLE"
 msgstr "진동"
 
@@ -2532,7 +2532,7 @@ msgstr "진동 테스트"
 msgid "PULSE"
 msgstr "진동"
 
-#: fe.cpp:1270 ov.cpp:710
+#: fe.cpp:1270 ov.cpp:711
 msgid "HOLD TO TOGGLE"
 msgstr "누를 때마다 전환"
 
@@ -2540,7 +2540,7 @@ msgstr "누를 때마다 전환"
 msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
 msgstr "켜면: 한 번 누르면 버튼이 눌린 상태로 유지되고, 다시 누르면 놓입니다. 메뉴(게임의 일시 정지 메뉴, 맵, 대화 상자 또는 게임 내 메뉴)를 열면 놓입니다."
 
-#: fe.cpp:1273 ov.cpp:712
+#: fe.cpp:1273 ov.cpp:713
 msgid "AUTO-REPEAT"
 msgstr "연타"
 
@@ -2692,19 +2692,19 @@ msgstr "메뉴의 '게임 종료'"
 msgid "Screenshot"
 msgstr "스크린샷"
 
-#: fe.cpp:1339 ov.cpp:779
+#: fe.cpp:1339 ov.cpp:780
 msgid "F3 (F8: full resolution PNG)"
 msgstr "F3(F8: 전체 해상도 PNG)"
 
-#: fe.cpp:1341 ov.cpp:781
+#: fe.cpp:1341 ov.cpp:782
 msgid "Record video"
 msgstr "동영상 녹화"
 
-#: fe.cpp:1341 ov.cpp:781
+#: fe.cpp:1341 ov.cpp:782
 msgid "F7 (OpenGL only)"
 msgstr "F7(OpenGL 전용)"
 
-#: fe.cpp:1343 ov.cpp:783
+#: fe.cpp:1343 ov.cpp:784
 msgid "F11 or Alt+Enter"
 msgstr "F11 또는 Alt+Enter"
 
@@ -2712,11 +2712,11 @@ msgstr "F11 또는 Alt+Enter"
 msgid "Fast forward"
 msgstr "빨리 감기"
 
-#: fe.cpp:1343 ov.cpp:784
+#: fe.cpp:1343 ov.cpp:785
 msgid "60 FPS and your own frame rate"
 msgstr "60 FPS와 설정한 프레임 레이트 전환"
 
-#: fe.cpp:1343 ov.cpp:784
+#: fe.cpp:1343 ov.cpp:785
 msgid "F4 (not saved)"
 msgstr "F4(저장되지 않음)"
 
@@ -2812,7 +2812,7 @@ msgstr "불러오는 중..."
 msgid "The full changelog on GitHub"
 msgstr "GitHub의 전체 변경 내역"
 
-#: fe.cpp:1420 fe.cpp:1567 ov.cpp:789
+#: fe.cpp:1420 fe.cpp:1567 ov.cpp:790
 msgid "ABOUT"
 msgstr "정보"
 
@@ -3276,7 +3276,7 @@ msgstr "둘러보기"
 msgid "Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it."
 msgstr "gamebanana.com의 커뮤니티 MOD를 찾아보고, 설명을 읽고, 여기서 설치하세요. 목록은 열 때 인터넷에서 불러옵니다."
 
-#: fe.cpp:1797 ov.cpp:681
+#: fe.cpp:1797 ov.cpp:682
 msgid "Seed"
 msgstr "시드"
 
@@ -3668,7 +3668,7 @@ msgstr "게임 버전 2.1.0"
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "\"%s\"(으)로 설치했습니다 (MOD > 설치됨). 다음에 게임을 시작할 때 적용됩니다"
 
-#: fe.cpp:2059 ov.cpp:837
+#: fe.cpp:2059 ov.cpp:838
 msgid "Select"
 msgstr "선택"
 
@@ -3680,7 +3680,7 @@ msgstr "변경"
 msgid "Page"
 msgstr "페이지"
 
-#: fe.cpp:2063 ov.cpp:839
+#: fe.cpp:2063 ov.cpp:840
 msgid "Scroll"
 msgstr "스크롤"
 
@@ -3692,23 +3692,23 @@ msgstr "플레이"
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "화살표: 이동   Enter: 선택   왼쪽 / 오른쪽: 변경   Esc: 뒤로   F11: 전체 화면"
 
-#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1068
+#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1069
 msgid "Type"
 msgstr "입력"
 
-#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1068
+#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1069
 msgid "Delete"
 msgstr "삭제"
 
-#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1068
+#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1069
 msgid "Cursor"
 msgstr "커서"
 
-#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1071
+#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1072
 msgid "Symbols"
 msgstr "기호"
 
-#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1072
+#: fe.cpp:2077 fe.cpp:2160 ov.cpp:1073
 msgid "Done"
 msgstr "완료"
 
@@ -3716,7 +3716,7 @@ msgstr "완료"
 msgid "Leave"
 msgstr "나가기"
 
-#: fe.cpp:2079 ov.cpp:1067
+#: fe.cpp:2079 ov.cpp:1068
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "키보드로 입력하세요.   왼쪽 / 오른쪽: 커서   Enter: 완료   Esc: 닫기   마우스: 키 클릭"
 
@@ -3776,7 +3776,7 @@ msgstr "이 키는 쓸 수 없습니다: 다른 키를 고르세요"
 msgid "HELP"
 msgstr "도움말"
 
-#: ov.cpp:127 ov.cpp:681
+#: ov.cpp:127 ov.cpp:682
 msgid "NEXT START"
 msgstr "다음 시작부터"
 
@@ -3877,422 +3877,426 @@ msgid "Metroid Suit off"
 msgstr "메트로이드 슈트를 껐습니다"
 
 #: ov.cpp:615
+msgid "Not on the Game Over screen: choose CONTINUE first"
+msgstr "게임 오버 화면에서는 쓸 수 없습니다: 먼저 계속을 선택하세요"
+
+#: ov.cpp:616
 msgid "Did not work: %s"
 msgstr "실패했습니다: %s"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Going to %s"
 msgstr "이동 중: %s"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Fight: %s"
 msgstr "전투: %s"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Saved: you start at %s"
 msgstr "세이브했습니다. 재시작 지점: %s"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Unlocked: %s"
 msgstr "개방됨: %s"
 
-#: ov.cpp:621
+#: ov.cpp:622
 msgid " on"
 msgstr " 켜짐"
 
-#: ov.cpp:621
+#: ov.cpp:622
 msgid "%s: on"
 msgstr "%s: 켜짐"
 
-#: ov.cpp:622
+#: ov.cpp:623
 msgid " off"
 msgstr " 꺼짐"
 
-#: ov.cpp:622
+#: ov.cpp:623
 msgid "%s: off"
 msgstr "%s: 꺼짐"
 
-#: ov.cpp:639
+#: ov.cpp:640
 msgid "AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."
 msgstr "AMD 그래픽 카드: OpenGL(그리고 Vulkan 출력)은 많은 PC에서 AMD 드라이버 안에서 충돌합니다. 네이티브 Vulkan을 권장합니다."
 
-#: ov.cpp:665 ov.cpp:666
+#: ov.cpp:666 ov.cpp:667
 msgid "FREEZE"
 msgstr "정지"
 
-#: ov.cpp:666
+#: ov.cpp:667
 msgid "The game is frozen"
 msgstr "게임이 정지됨"
 
-#: ov.cpp:666
+#: ov.cpp:667
 msgid "Freeze the game where it is"
 msgstr "그 자리에서 게임 정지"
 
-#: ov.cpp:666
+#: ov.cpp:667
 msgid "RESUME"
 msgstr "재개"
 
-#: ov.cpp:667
+#: ov.cpp:668
 msgid "The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls)."
 msgstr "다시 누를 때까지 게임과 소리가 멈춥니다. Pause 키(다른 키: 플레이 화면, 조작)와 게임 정지 버튼(조작)으로도 가능합니다."
 
-#: ov.cpp:669
+#: ov.cpp:670
 msgid "PHOTO MODE"
 msgstr "사진 모드"
 
-#: ov.cpp:670
+#: ov.cpp:671
 msgid "Hold the game still and move the camera"
 msgstr "게임을 멈추고 카메라 이동"
 
-#: ov.cpp:670
+#: ov.cpp:671
 msgid "START"
 msgstr "시작"
 
-#: ov.cpp:671
+#: ov.cpp:672
 msgid "A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back. D-pad up / down: field of view, left / right: screenshot size."
 msgstr "A: 스크린샷(screenshots 폴더)   Y: HUD   X: 카메라 되돌리기   B: 나가기. 왼쪽 스틱으로 카메라를 움직이고 오른쪽 스틱으로 돌리며, ZR / ZL로 앞 / 뒤로 이동합니다. 방향 버튼 위 / 아래: 시야각, 왼쪽 / 오른쪽: 스크린샷 크기."
 
-#: ov.cpp:683
+#: ov.cpp:684
 msgid "Restart the game now to use it"
 msgstr "지금 게임을 재시작해 사용"
 
-#: ov.cpp:684
+#: ov.cpp:685
 msgid "Progress since the last save is lost. Each seed plays on its own save files."
 msgstr "마지막 세이브 이후의 진행은 사라집니다. 시드마다 전용 세이브 파일을 씁니다."
 
-#: ov.cpp:685
+#: ov.cpp:686
 msgid "Playing without a Randovania seed (normal save files)."
 msgstr "Randovania 시드 없이 플레이 중(일반 세이브 파일)."
 
-#: ov.cpp:685
+#: ov.cpp:686
 msgid "Playing seed %s on its own save files."
 msgstr "시드 %s을(를) 전용 세이브 파일로 플레이 중."
 
-#: ov.cpp:687 ov.cpp:688 ov.cpp:690
+#: ov.cpp:688 ov.cpp:689 ov.cpp:691
 msgid "Game connection"
 msgstr "게임 연결"
 
-#: ov.cpp:687
+#: ov.cpp:688
 msgid "Connected to Randovania"
 msgstr "Randovania에 연결됨"
 
-#: ov.cpp:688
+#: ov.cpp:689
 msgid "Waiting for Randovania"
 msgstr "Randovania를 기다리는 중"
 
-#: ov.cpp:689
+#: ov.cpp:690
 msgid "In Randovania open the game connection, choose Dread, then Ryujinx. It connects by itself, also after a restart."
 msgstr "Randovania에서 게임 연결을 열고 Dread, 그다음 Ryujinx를 고르세요. 다시 시작한 뒤에도 자동으로 연결됩니다."
 
-#: ov.cpp:690
+#: ov.cpp:691
 msgid "Port 6969 is in use"
 msgstr "포트 6969를 사용 중입니다"
 
-#: ov.cpp:691
+#: ov.cpp:692
 msgid "Another program has Randovania's port: close Ryujinx or a second copy of this game. The game keeps trying."
 msgstr "다른 프로그램이 Randovania의 포트를 쓰고 있습니다: Ryujinx나 이 게임의 두 번째 창을 닫으세요. 게임은 계속 다시 시도합니다."
 
-#: ov.cpp:692
+#: ov.cpp:693
 msgid "Not used by this seed"
 msgstr "이 시드는 사용하지 않음"
 
-#: ov.cpp:693
+#: ov.cpp:694
 msgid "For the auto-tracker or multiworld, export the seed from Randovania with its game connection (remote Lua) on."
 msgstr "자동 트래커나 멀티월드를 쓰려면 Randovania에서 게임 연결(원격 Lua)을 켜고 시드를 내보내세요."
 
-#: ov.cpp:696
+#: ov.cpp:697
 msgid "SCAN"
 msgstr "스캔"
 
-#: ov.cpp:698
+#: ov.cpp:699
 msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
 msgstr "'스캔'은 amiibo를 리더에 올립니다. 게임이 amiibo를 요구할 때 읽힙니다."
 
-#: ov.cpp:699
+#: ov.cpp:700
 msgid "Put amiibo dumps (.bin) in %s"
 msgstr "amiibo 덤프(.bin)를 %s에 넣으세요"
 
-#: ov.cpp:700
+#: ov.cpp:701
 msgid "STARTUP"
 msgstr "시작"
 
-#: ov.cpp:701
+#: ov.cpp:702
 msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
 msgstr "다음에는 게임이 바로 시작됩니다. 플레이 화면(업데이트, 다시 빌드, 모든 설정)을 다시 보려면 이것을 끄세요."
 
-#: ov.cpp:702
+#: ov.cpp:703
 msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
 msgstr "다음에는 플레이 화면(업데이트, 다시 빌드, 모든 설정)이 열립니다."
 
-#: ov.cpp:711
+#: ov.cpp:712
 msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
 msgstr "켜면: 한 번 누르면 버튼이 눌린 상태로 유지되고, 다시 누르면 놓입니다. 메뉴를 열면 놓입니다."
 
-#: ov.cpp:713
+#: ov.cpp:714
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "켜면: 누르고 있는 동안 버튼이 계속 반복해서 눌리며, 빠른 연타를 요구하는 안내에 쓸 수 있습니다. 메뉴가 열려 있는 동안에는 멈춥니다."
 
-#: ov.cpp:715
+#: ov.cpp:716
 msgid "MOUSE"
 msgstr "마우스"
 
-#: ov.cpp:716
+#: ov.cpp:717
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
 msgstr "컨트롤러 버튼, 키보드 키, 마우스 버튼, 메뉴 조작은 플레이 화면의 '조작' 페이지에서 설정합니다."
 
-#: ov.cpp:721
+#: ov.cpp:722
 msgid "CHEAT FILES"
 msgstr "치트 파일"
 
-#: ov.cpp:725
+#: ov.cpp:726
 msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
 msgstr "아직 치트가 없습니다. 플레이 화면의 '치트' 페이지에서 치트 파일(Atmosphere 또는 Yuzu .txt)을 추가하세요."
 
-#: ov.cpp:726
+#: ov.cpp:727
 msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
 msgstr "치트는 바로 적용됩니다. 치트 파일은 플레이 화면의 '치트' 페이지에서 추가합니다."
 
-#: ov.cpp:731
+#: ov.cpp:732
 msgid "The practice tools start with the next game start: restart the game."
 msgstr "연습 도구는 다음 게임 시작부터 사용할 수 있습니다: 게임을 재시작하세요."
 
-#: ov.cpp:732
+#: ov.cpp:733
 msgid "Turn on Practice tools (GAMEPLAY tab, PRACTICE), then restart the game."
 msgstr "연습 도구를 켜고('게임 플레이' 탭의 '연습') 게임을 재시작하세요."
 
-#: ov.cpp:737
+#: ov.cpp:738
 msgid "SAMUS"
 msgstr "사무스"
 
-#: ov.cpp:738
+#: ov.cpp:739
 msgid "Waiting for the game (title screen or a load)..."
 msgstr "게임을 기다리는 중(타이틀 화면 또는 로딩)..."
 
-#: ov.cpp:741 ov.cpp:748
+#: ov.cpp:742 ov.cpp:749
 msgid "Area"
 msgstr "지역"
 
-#: ov.cpp:741
+#: ov.cpp:742
 msgid "Position"
 msgstr "위치"
 
-#: ov.cpp:741
+#: ov.cpp:742
 msgid "Energy"
 msgstr "에너지"
 
-#: ov.cpp:742
+#: ov.cpp:743
 msgid "Missiles"
 msgstr "미사일"
 
-#: ov.cpp:742
+#: ov.cpp:743
 msgid "Restart point"
 msgstr "재시작 지점"
 
-#: ov.cpp:743
+#: ov.cpp:744
 msgid "Last action"
 msgstr "마지막 동작"
 
-#: ov.cpp:744
+#: ov.cpp:745
 msgid "Game Over: choose CONTINUE first. The practice tools work again once Samus is back."
 msgstr "게임 오버: 먼저 계속을 선택하세요. 사무스가 돌아오면 연습 도구를 다시 쓸 수 있습니다."
 
-#: ov.cpp:746
+#: ov.cpp:747
 msgid "GO TO"
 msgstr "이동"
 
-#: ov.cpp:751
+#: ov.cpp:752
 msgid "Place"
 msgstr "장소"
 
-#: ov.cpp:752
+#: ov.cpp:753
 msgid "Load the area there"
 msgstr "그 장소에서 지역 불러오기"
 
-#: ov.cpp:752
+#: ov.cpp:753
 msgid "GO"
 msgstr "이동"
 
-#: ov.cpp:753
+#: ov.cpp:754
 msgid "The game's own area load, at its own checkpoints and save stations. Warps can skip scripted story events: practise on a copy of your save."
 msgstr "게임 자체의 지역 불러오기로, 게임의 체크포인트와 세이브 스테이션으로 이동합니다. 워프하면 스토리 이벤트가 생략될 수 있으니 세이브의 복사본으로 연습하세요."
 
-#: ov.cpp:754
+#: ov.cpp:755
 msgid "BOSS FIGHT"
 msgstr "보스전"
 
-#: ov.cpp:756
+#: ov.cpp:757
 msgid "Boss"
 msgstr "보스"
 
-#: ov.cpp:757
+#: ov.cpp:758
 msgid "Fight it again (the game's Boss Rush fight)"
 msgstr "다시 싸우기(게임의 보스 러시 전투)"
 
-#: ov.cpp:757
+#: ov.cpp:758
 msgid "FIGHT"
 msgstr "싸우기"
 
-#: ov.cpp:758
+#: ov.cpp:759
 msgid "BACK TO LAST SAVE below returns to your game afterwards."
 msgstr "끝난 뒤 아래의 '마지막 세이브로 돌아가기'를 누르면 내 게임으로 돌아갑니다."
 
-#: ov.cpp:760
+#: ov.cpp:761
 msgid "Load the last save again"
 msgstr "마지막 세이브 다시 불러오기"
 
-#: ov.cpp:760
+#: ov.cpp:761
 msgid "BACK TO LAST SAVE"
 msgstr "마지막 세이브로 돌아가기"
 
-#: ov.cpp:761
+#: ov.cpp:762
 msgid "Load the last checkpoint again"
 msgstr "마지막 체크포인트 다시 불러오기"
 
-#: ov.cpp:761
+#: ov.cpp:762
 msgid "BACK TO CHECKPOINT"
 msgstr "체크포인트로 돌아가기"
 
-#: ov.cpp:762
+#: ov.cpp:763
 msgid "UPGRADES"
 msgstr "업그레이드"
 
-#: ov.cpp:763
+#: ov.cpp:764
 msgid "Every upgrade, full energy and ammo"
 msgstr "모든 업그레이드, 에너지와 탄약 가득"
 
-#: ov.cpp:763
+#: ov.cpp:764
 msgid "GET ALL"
 msgstr "모두 받기"
 
-#: ov.cpp:767
+#: ov.cpp:768
 msgid "MAP"
 msgstr "맵"
 
-#: ov.cpp:768
+#: ov.cpp:769
 msgid "Reveal the whole map"
 msgstr "맵 전체 공개"
 
-#: ov.cpp:768
+#: ov.cpp:769
 msgid "REVEAL"
 msgstr "공개"
 
-#: ov.cpp:769 ov.cpp:770
+#: ov.cpp:770 ov.cpp:771
 msgid "SAVE"
 msgstr "세이브"
 
-#: ov.cpp:770
+#: ov.cpp:771
 msgid "Save now (you start again at the restart point above)"
 msgstr "지금 세이브(다음에는 위의 재시작 지점에서 시작합니다)"
 
-#: ov.cpp:771
+#: ov.cpp:772
 msgid "The game's own save into the file you play. Not in Boss Rush fights."
 msgstr "플레이 중인 파일에 게임 자체의 방식으로 세이브합니다. 보스 러시 전투에서는 사용할 수 없습니다."
 
-#: ov.cpp:773
+#: ov.cpp:774
 msgid "NEW GAME+"
 msgstr "새 게임+"
 
-#: ov.cpp:775
+#: ov.cpp:776
 msgid "Unlock Hard and Dread mode without finishing the game"
 msgstr "게임을 클리어하지 않고 하드 모드와 드레드 모드 개방"
 
-#: ov.cpp:775
+#: ov.cpp:776
 msgid "UNLOCK"
 msgstr "개방"
 
-#: ov.cpp:778
+#: ov.cpp:779
 msgid "KEYS"
 msgstr "키"
 
-#: ov.cpp:779
+#: ov.cpp:780
 msgid "F1 or Esc (quit: QUIT below)"
 msgstr "F1 또는 Esc(종료: 아래의 '게임 종료')"
 
-#: ov.cpp:785
+#: ov.cpp:786
 msgid "Fast forward (if on)"
 msgstr "빨리 감기(켜져 있을 때)"
 
-#: ov.cpp:785
+#: ov.cpp:786
 msgid "Tab, or L3 + R3"
 msgstr "Tab, 또는 L3 + R3"
 
-#: ov.cpp:785
+#: ov.cpp:786
 msgid "Pause (another key: Play screen, Controls)"
 msgstr "Pause (다른 키: 플레이 화면, 조작)"
 
-#: ov.cpp:785
+#: ov.cpp:786
 msgid "Move / aim"
 msgstr "이동 / 조준"
 
-#: ov.cpp:787 fe_sys.cpp:651 fe_sys.cpp:681
+#: ov.cpp:788 fe_sys.cpp:651 fe_sys.cpp:681
 msgid "Controller"
 msgstr "컨트롤러"
 
-#: ov.cpp:787
+#: ov.cpp:788
 msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
 msgstr "위/아래로 줄, 왼쪽/오른쪽으로 값, ZL/ZR로 페이지, L/R로 탭, +로 게임으로 돌아가기"
 
-#: ov.cpp:789
+#: ov.cpp:790
 msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL3. Full credits on the Play screen."
 msgstr "PC용으로 리컴파일한 「메트로이드 드레드」. SwitchRecomp by MZ Labs, 네이티브 Vulkan: ScarletNX, 60 FPS 컷신: theboy181, Dear ImGui, SDL3. 전체 제작진은 플레이 화면에 있습니다."
 
-#: ov.cpp:805 ov.cpp:806
+#: ov.cpp:806 ov.cpp:807
 msgid "MENU"
 msgstr "메뉴"
 
-#: ov.cpp:825
+#: ov.cpp:826
 msgid "RETURN TO GAME"
 msgstr "게임으로 돌아가기"
 
-#: ov.cpp:828
+#: ov.cpp:829
 msgid "PLAY SCREEN: SURE?"
 msgstr "플레이 화면: 확실한가요?"
 
-#: ov.cpp:828
+#: ov.cpp:829
 msgid "PLAY SCREEN"
 msgstr "플레이 화면"
 
-#: ov.cpp:831
+#: ov.cpp:832
 msgid "The game closes and opens the Play screen (mods, controls, all settings). Progress since your last save is lost."
 msgstr "게임을 닫고 플레이 화면(모드, 조작, 모든 설정)을 엽니다. 마지막 저장 이후의 진행 상황은 사라집니다."
 
-#: ov.cpp:833
+#: ov.cpp:834
 msgid "QUIT: SURE?"
 msgstr "정말 종료할까요?"
 
-#: ov.cpp:833
+#: ov.cpp:834
 msgid "QUIT GAME"
 msgstr "게임 종료"
 
-#: ov.cpp:837
+#: ov.cpp:838
 msgid "Return to game"
 msgstr "게임으로 돌아가기"
 
-#: ov.cpp:837
+#: ov.cpp:838
 msgid "Page / tab"
 msgstr "페이지 / 탭"
 
-#: ov.cpp:854
+#: ov.cpp:855
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game"
 msgstr "화살표, Enter, 왼쪽/오른쪽, PgUp/PgDn으로 탭, Tab으로 섹션, Esc로 게임으로 돌아가기"
 
-#: ov.cpp:854
+#: ov.cpp:855
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
 msgstr "화살표, Enter, 왼쪽/오른쪽, PgUp/PgDn으로 탭, Esc로 게임으로 돌아가기"
 
-#: ov.cpp:878
+#: ov.cpp:879
 msgid "Keep these display settings?"
 msgstr "이 화면 설정을 유지할까요?"
 
-#: ov.cpp:879
+#: ov.cpp:880
 msgid "They change back in %d s unless you keep them."
 msgstr "유지하지 않으면 %d초 뒤에 원래대로 돌아갑니다."
 
-#: ov.cpp:881
+#: ov.cpp:882
 msgid "KEEP"
 msgstr "유지"
 
-#: ov.cpp:883
+#: ov.cpp:884
 msgid "REVERT"
 msgstr "되돌리기"
 

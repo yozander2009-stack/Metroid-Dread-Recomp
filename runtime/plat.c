@@ -375,7 +375,7 @@ void plat_crash_details(void){
   { HMODULE m[512]; DWORD need=0; typedef BOOL (WINAPI*EPM)(HANDLE,HMODULE*,DWORD,LPDWORD);
     EPM epm=(EPM)GetProcAddress(GetModuleHandleA("kernel32.dll"),"K32EnumProcessModules"); char sys[MAX_PATH], l[1800]; UINT sn=GetSystemDirectoryA(sys,sizeof sys); int k=0; l[0]=0;
     if(epm && epm(GetCurrentProcess(),m,sizeof m,&need)){ int n=(int)(need/sizeof *m); if(n>512) n=512;
-      for(int i=0;i<n;i++){ char p[MAX_PATH]; DWORD pn=GetModuleFileNameA(m[i],p,sizeof p); if(!pn || pn>=sizeof p) continue; char* s=strrchr(p,'\\'); if(!s || m[i]==GetModuleHandleA(NULL)) continue;
+      for(int i=0;i<n;i++){ char p[1024]; DWORD pn=GetModuleFileNameA(m[i],p,sizeof p);   /* UTF-8 (app.manifest) */ if(!pn || pn>=sizeof p) continue; char* s=strrchr(p,'\\'); if(!s || m[i]==GetModuleHandleA(NULL)) continue;
         if((UINT)(s-p)==sn && !_strnicmp(p,sys,sn)) continue;   /* directly in System32: Windows' own */
         if(k<(int)sizeof l-80) k+=snprintf(l+k,sizeof l-(size_t)k," %.60s",s+1); } }   /* names only: a path can hold the user's name */
     if(k) logf_(0,"  modules from outside Windows' system folder:%s\n",l); }
