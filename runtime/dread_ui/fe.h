@@ -139,6 +139,11 @@ extern const char* const PT_PACK_URL;
 bool pt_pack_installed();
 bool pt_pack_import(const std::string& folder_or_zip, std::string* err);   // the download as it comes (Yuzu layout is fine)
 bool mod_remove(const std::string& name);
+// program code in mods (plugin/*.dll, *.so): none runs before the player allowed exactly these files (fe_mods.cpp).
+// The mods that are on and still have to be asked about: files = those not allowed yet, changed = one of them replaces an allowed one
+struct ModCode { std::string folder, title; std::vector<std::string> files, hashes; bool changed = false; };
+std::vector<ModCode> mods_code_pending();
+void mods_code_answer(const ModCode& m, bool allow);   // no: the mod is turned off
 bool mod_is_seed(const std::string& name);   // a Randovania seed: randovania.ips next to its romfs (fe_randovania.inc)
 const std::string& randovania_last_import();  // the seed the last mod import installed ("" if none)
 void randovania_seeds_only(bool on);         // mod imports refuse anything that is not a Randovania seed while on
@@ -165,6 +170,9 @@ bool dlss_installed();
 void dlss_get_start();                          // background download + SHA-256 check into the game folder
 int dlss_get_state(std::string* msg);          // 0 idle, 1 downloading, 2 done, 3 failed (msg = why); nullptr = acknowledge done
 std::string sha256_file(const std::string& path);   // fe_update.cpp
+#ifdef _WIN32
+std::string acp_to_utf8(const char* s);   // fe_sys.cpp: the runtime's narrow paths
+#endif
 int steam_add_shortcut(const std::string& exe, const std::string& dir, std::string& msg);   // fe_steam.cpp: 1 added, 0 already there, -1 error
 std::string mods_dir();
 bool http_fetch(const std::string& url, std::string* body, const std::string& path, std::string* err);   // fe_update(_linux).cpp: https GET into *body or the file path

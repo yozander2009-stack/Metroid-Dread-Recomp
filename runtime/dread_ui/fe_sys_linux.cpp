@@ -56,7 +56,9 @@ std::string read_text(const std::string& p) {
     std::string s; char b[65536]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) s.append(b, n); fclose(f); return s;
 }
 bool write_text(const std::string& p, const std::string& s) {
-    std::string tmp = p + ".tmp"; FILE* f = fopen(tmp.c_str(), "wb"); if (!f) return false;
+    std::string tmp = p + ".tmp"; unlink(tmp.c_str());   // a link of that name (one can come with a mod's folder) is removed, not written through
+    int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0666); if (fd < 0) return false;
+    FILE* f = fdopen(fd, "wb"); if (!f) { close(fd); unlink(tmp.c_str()); return false; }
     bool ok = fwrite(s.data(), 1, s.size(), f) == s.size(); ok = fclose(f) == 0 && ok;
     if (!ok) { unlink(tmp.c_str()); return false; }
     return rename(tmp.c_str(), p.c_str()) == 0;

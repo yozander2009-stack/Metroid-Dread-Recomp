@@ -68,7 +68,8 @@ std::string read_text(const std::string& p) {
     std::string s; char b[65536]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) s.append(b, n); fclose(f); return s;
 }
 bool write_text(const std::string& p, const std::string& s) {
-    std::string tmp = p + ".tmp"; FILE* f = _wfopen(wide(tmp).c_str(), L"wb"); if (!f) return false;
+    std::string tmp = p + ".tmp"; DeleteFileW(wide(tmp).c_str());   // a link of that name is removed, not written through
+    FILE* f = _wfopen(wide(tmp).c_str(), L"wb"); if (!f) return false;
     bool ok = fwrite(s.data(), 1, s.size(), f) == s.size(); ok = fclose(f) == 0 && ok;
     if (!ok) { DeleteFileW(wide(tmp).c_str()); return false; }
     return MoveFileExW(wide(tmp).c_str(), wide(p).c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
@@ -77,7 +78,7 @@ std::string now_stamp() { time_t t = time(nullptr); tm l; localtime_s(&l, &t); c
 
 // argv[0] (main.c) is in the ANSI code page (itself UTF-8 with app.manifest, Windows 10 1903 on), but every path here is UTF-8: a folder name with an accented letter (#89) read
 // as broken UTF-8 and setup reported the recompiler missing. The folder comes from the EXE's own wide path instead.
-static std::string acp_to_utf8(const char* s) {
+std::string acp_to_utf8(const char* s) {
     int n = MultiByteToWideChar(CP_ACP, 0, s, -1, nullptr, 0); if (n <= 1) return s;
     std::wstring w(n - 1, 0); MultiByteToWideChar(CP_ACP, 0, s, -1, &w[0], n); return utf8(w);
 }

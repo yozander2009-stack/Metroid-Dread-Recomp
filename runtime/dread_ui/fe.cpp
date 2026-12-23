@@ -124,6 +124,9 @@ static void import_go(int kind, const std::string& path, int pack = 0) {
     int st = store_install_state().stage;
     if (st == 1 || st == 4 || !import_start(kind, path, pack)) flash("Another mod is being installed: try again when it is done.");
 }
+static std::vector<ModCode> g_ask; static int g_ask_then;   // mods whose program code the player hasn't allowed: asked one by one (ask_screen), then 1 play_or_rebuild, 2 the game
+static double g_ask_t;   // when this question was first drawn (-1: not yet)
+static bool ask_first(int then) { g_ask = mods_code_pending(); g_ask_then = then; g_ask_t = -1; if (!g_ask.empty()) g_focus_first = true; return !g_ask.empty(); }
 static bool leaving() { return (g_quit || g_play) && import_leave(); }   // never in the middle of an import
 
 // ---------------------------------------------------------------- pictures (the mod store's thumbnails and screenshots)
@@ -530,7 +533,7 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
 #endif
             if (row_button("##log", "Open the full log (setup.log)", "OPEN")) open_in_notepad(join(P.logs, "setup.log"));
         } else if (g_ss == SS_DONE) {
-            if (g_play_after_setup && !g_restart_after_setup) { g_play_after_setup = false; g_ini.load(P.ini); go(PG_PLAY); g_play = true; }
+            if (g_play_after_setup && !g_restart_after_setup) { g_play_after_setup = false; g_ini.load(P.ini); go(PG_PLAY); if (!ask_first(2)) g_play = true; }
             else if (g_auto_continue && !g_restart_after_setup) { g_auto_continue = false; g_ini.load(P.ini); go(PG_PLAY); flash("The game code was rebuilt for this version"); }
             ImGui::Dummy({1, S(8)});
             if (!g_mig_report.empty()) help_text(g_mig_report.c_str());
@@ -622,7 +625,7 @@ static bool code_needs_rebuild() { return code_patches_stale() || update_state()
 // a rebuild an update or a start needs runs by itself (with its progress page; CANCEL stops it, RETRY continues it)
 // and comes back to the Play screen. Called every frame
 static void update_auto() {
-    if (import_busy()) return;   // its restart or rebuild waits until the mod is in
+    if (import_busy() || !g_ask.empty()) return;   // its restart or rebuild waits until the mod is in, or the question is answered
     static int tried_gen = update_generation();
     if (g_test && getenv("SWR_FE_NO_REBUILD")) return;   // tests on a stripped-down install (no recompiler)
     if (g_ss == SS_RUNNING || g_job.running || (g_page == PG_SETUP && g_ss == SS_WELCOME)) return;
@@ -636,9 +639,10 @@ static void update_auto() {
     g_auto_continue = true; start_rebuild(false);
 }
 // PLAY: the game, or first the rebuild and then the game
-static void play_or_rebuild() {
+static void play_or_rebuild(bool ask = true) {   // ask = false: the questions were just answered (a no that could not be saved must not ask for ever; plugin.c refuses that code)
     if (import_busy()) { g_play_after_import = true; return; }
     GameCheck c = check_installed(); if (!c.code_ok || !c.data_ok) { go(PG_SETUP); return; }
+    if (ask && ask_first(1)) return;
     if (!code_needs_rebuild()) { g_play = true; return; }
     UpdateState u = update_state();
     if (u.stage == UP_REBUILD && u.restart) { start_rebuild(true); return; }   // a new EXE as well: the rebuild restarts into it
@@ -1225,7 +1229,7 @@ static void page_controls() {
       for (int i = 0; i < 2; i++) { ImVec2 c(q.x + S(90) + i * S(150), q.y + S(80)); float R = S(50);
           dl->AddCircle(c, R, C_DIM, 0, S(2)); float x = (i ? s.rx : s.lx) / 32767.0f, y = -(i ? s.ry : s.ly) / 32767.0f;
           dl->AddCircleFilled({c.x + x * R * 0.85f, c.y + y * R * 0.85f}, S(10), C_RED);
-          { const char* sl = T(i ? "R stick" : "L stick"); dl->AddText({c.x - ImGui::CalcTextSize(sl).x / 2, q.y + h - S(30)}, C_DIM, sl); } }   // centred: longer translations
+          text_fit(dl, {c.x, q.y + h - S(30) + ImGui::GetFontSize() / 2}, S(142), C_DIM, T(i ? "R stick" : "L stick")); }   // S(150) apart: a longer translation gets smaller
       for (int i = 0; i < 2; i++) { float v = (i ? s.rt : s.lt) / 32767.0f; ImVec2 b0(q.x + S(330) + i * S(46), q.y + S(30));
           dl->AddRect(b0, {b0.x + S(30), b0.y + S(100)}, C_DIM); dl->AddRectFilled({b0.x, b0.y + S(100) * (1 - v)}, {b0.x + S(30), b0.y + S(100)}, C_RED);
           dl->AddText({b0.x + S(2), q.y + h - S(30)}, C_DIM, i ? "ZR" : "ZL"); }
@@ -1978,6 +1982,37 @@ static void page_about() {
     if (row_button("##lic", "Open the licenses folder", "OPEN")) open_in_explorer(join(P.exedir, "licenses"));
 }
 
+// a mod with program code that was copied in by hand, or whose program files changed: nothing of it runs without a yes
+static void ask_answer(bool allow) {
+    mods_code_answer(g_ask[0], allow); g_ask.erase(g_ask.begin()); g_focus_first = true; g_ask_t = -1; g_mods = mods_list(); g_mod_info.clear();
+    if (!g_ask.empty()) return;
+    if (g_ask_then == 2) g_play = true; else play_or_rebuild(false);
+}
+static void ask_screen(ImVec2 a, ImVec2 b) {
+    ImGui::SetNextWindowPos(a); ImGui::SetNextWindowSize({b.x - a.x, b.y - a.y});
+    ImGui::Begin("##ask", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+    float W = b.x - a.x, colw = std::min(S(1100), W - S(120)), x0 = a.x + (W - colw) / 2;
+    logo(ImGui::GetWindowDrawList(), {x0, a.y + S(50)}, S(54), true);
+    ImGui::SetCursorScreenPos({x0, a.y + S(230)});
+    ImGui::BeginChild("##askb", {colw, b.y - a.y - S(250)}, 0, ImGuiWindowFlags_NoBackground);
+    const ModCode& m = g_ask[0];
+    page_title("A MOD WITH PROGRAM CODE", fmt(T(m.changed ? "The program code of \"%s\" has changed since you allowed it. It runs inside the game, with the same access to this PC as the game itself:"
+                                                          : "\"%s\" contains program code that runs inside the game, with the same access to this PC as the game itself:"), m.title.c_str()).c_str());
+    std::string l; for (size_t i = 0; i < m.files.size() && i < 8; i++) l += (i ? "\n" : "") + m.files[i];
+    if (m.files.size() > 8) l += "\n" + fmt(T("and %d more"), (int)m.files.size() - 8);
+    ImGui::PushTextWrapPos(0); ImGui::TextUnformatted(l.c_str()); ImGui::PopTextWrapPos();
+    ImGui::Dummy({1, S(10)});
+    help_text("The game can't check it for malware. Allow it only if you trust where it came from.");
+    ImGui::Dummy({1, S(10)});
+    if (g_ask_t < 0) g_ask_t = ImGui::GetTime();
+    int r = 0;
+    if (row_button("##askno", "Don't run it: the mod is turned off", "DON'T ALLOW")) r = 1;   // the focus starts here
+    if (row_button("##askyes", "Run this mod's program code", "ALLOW", true)) r = 2;
+    help_text("Once allowed, you are asked again only if its program files change. A mod that was turned off can be turned on again under MODS.");
+    ImGui::EndChild(); ImGui::End();
+    if (r && ImGui::GetTime() - g_ask_t >= 0.7) ask_answer(r == 2);   // a double click, or the press that hit PLAY, answers nothing the player has not seen
+}
+
 // ---------------------------------------------------------------- frame
 static void sidebar(ImVec2 a, ImVec2 b) {
     ImGui::SetNextWindowPos(a); ImGui::SetNextWindowSize({b.x - a.x, b.y - a.y});
@@ -2027,7 +2062,8 @@ static void frame() {
     float sc = std::max(std::min(0.85f, W / 1500.0f), std::max(0.55f, std::min(2.2f, std::min(H / 1080.0f, W / 1700.0f))));
     if (fabsf(sc - g_scale) > 0.01f) apply_style(sc);
     ImDrawList* bg = ImGui::GetBackgroundDrawList(); background(bg, {0, 0}, {W, H}, (float)ImGui::GetTime(), false);
-    if (g_page == PG_SETUP) { if (g_page_changed) { g_focus_first = true; g_page_changed = false; } setup_screen({0, 0}, {W, H - S(70)}); }
+    if (!g_ask.empty() && !g_quit) ask_screen({0, 0}, {W, H - S(70)});
+    else if (g_page == PG_SETUP) { if (g_page_changed) { g_focus_first = true; g_page_changed = false; } setup_screen({0, 0}, {W, H - S(70)}); }
     else {
         float sw = S(300);
         sidebar({0, 0}, {sw, H - S(70)});
@@ -2059,7 +2095,7 @@ static void frame() {
     if (hints && g_nav.any_pad && g_nav.enabled) {
         PromptStyle st = fe_style(g_pad.name);
         std::vector<std::pair<int, const char*>> it = {{g_nav.bind[NAV_CONFIRM], "Select"}, {g_nav.bind[NAV_BACK], "Back"}, {12, "Change"}};
-        if (g_page != PG_SETUP) {
+        if (g_page != PG_SETUP && g_ask.empty()) {
             it.push_back({g_nav.bind[NAV_PREV], ""}); it.push_back({g_nav.bind[NAV_NEXT], "Page"});
             bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_nav.bind[i] == 8) zl = false; if (g_nav.bind[i] == 9) zr = false; }
             if (zl && zr) { it.push_back({8, ""}); it.push_back({9, "Scroll"}); }
@@ -2128,7 +2164,8 @@ static void handle_nav() {
     }
     bool typing = io.WantTextInput;   // a text field has the keyboard: Esc / Page Up / Page Down are its
     bool back = !capturing && (g_nav.act[NAV_BACK] || (!typing && ImGui::IsKeyPressed(ImGuiKey_Escape)));
-    if (g_page != PG_SETUP) {
+    if (!g_ask.empty()) { if (back) { g_ask.clear(); g_page_changed = true; } }   // back: not answered, the game doesn't start
+    else if (g_page != PG_SETUP) {
         if (g_nav.act[NAV_PREV] || (!typing && ImGui::IsKeyPressed(ImGuiKey_PageUp))) go((Page)(g_page <= PG_PLAY ? PG_ABOUT : g_page - 1));
         if (g_nav.act[NAV_NEXT] || (!typing && ImGui::IsKeyPressed(ImGuiKey_PageDown))) go((Page)(g_page >= PG_ABOUT ? PG_PLAY : g_page + 1));
         if (back && g_page == PG_MODS && g_store_view) { g_store_view = g_store_view == 2 ? 1 : 0; g_page_changed = true; }   // the store: a mod, the list, your mods; suit colours
@@ -2508,7 +2545,7 @@ extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const c
     bool skip = (play || (sl ? std::string(sl) : ini.get("skip_launcher", "0")) == "1") && !launcher && !(GetAsyncKeyState(VK_SHIFT) & 0x8000);
     GameCheck g = check_installed();
     if (!g.code_ok || !g.data_ok) return 1;   // setup first, whatever was asked
-    if (skip && !g_amd_test && code_needs_rebuild()) { g_rebuild_on_start = true; return 1; }   // never old game code: rebuild, then play
+    if (skip && !g_amd_test && (code_needs_rebuild() || !mods_code_pending().empty())) { g_rebuild_on_start = true; return 1; }   // never old game code or a mod's code nobody allowed: rebuild or ask, then play
     if (skip) { apply_env(ini); return 0; }
     return 1;
 }
@@ -2775,7 +2812,7 @@ extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const c
     bool skip = (play || (sl ? std::string(sl) : ini.get("skip_launcher", "0")) == "1") && !launcher;   // --launcher: the Play screen even when it is skipped
     GameCheck g = check_installed();
     if (!g.code_ok || !g.data_ok) return 1;   // setup first, whatever was asked
-    if (skip && !g_amd_test && code_needs_rebuild()) { g_rebuild_on_start = true; return 1; }   // never old game code: rebuild, then play
+    if (skip && !g_amd_test && (code_needs_rebuild() || !mods_code_pending().empty())) { g_rebuild_on_start = true; return 1; }   // never old game code or a mod's code nobody allowed: rebuild or ask, then play
     if (skip) { apply_env(ini); return 0; }
     return 1;
 }

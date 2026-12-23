@@ -141,6 +141,7 @@ bool row_tile(const char* id, ImTextureID tex, float aspect, const char* title, 
 void image_row(ImTextureID tex, int w, int h, float max_h);   // a picture, centred, at most max_h tall (not a focus stop)
 void help_text(const char* s);
 void warn_text(const char* s);   // help_text in red
+void text_fit(ImDrawList* dl, ImVec2 c, float w, ImU32 col, const char* t);   // centred on c, smaller when wider than w
 void section(const char* title);
 void page_title(const char* title, const char* sub);
 bool big_button(const char* id, const char* label, ImVec2 size, bool primary = true);

@@ -6,6 +6,11 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 Requests from [#129]. Installs rebuild their game code once.
 
+- **Mods with program code are asked about before they run**, also when their folder was copied into `mods` by hand or
+  their program files changed: the Play screen names the files, and "Don't allow" (the default) turns the mod off. Mods
+  with program code that you already use are asked about once after this update.
+- **Menu labels**: the SCREEN resolution button fits in German and Japanese, and the stick names in the controller test no
+  longer overlap in Portuguese.
 - **Performance overlay**: Gameplay > FPS counter is now Off / FPS only / Simple / Full. Simple is a box in the
   top-left corner with the frame rate, frame time and 1% low; Full adds the average, highest and lowest frame rate of
   the last 5 seconds, frame-rate and frame-time graphs, and how busy the game's main thread and the render thread are.

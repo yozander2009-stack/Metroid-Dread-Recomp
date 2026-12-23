@@ -1,6 +1,7 @@
 # Copyright 2026 SwitchRecomp contributors. Apache-2.0; see LICENSE.txt.
 """Mod packages: runs the production importer and updater (dread_ui/fe_mods.cpp with fe_sys.cpp or fe_sys_linux.cpp) and the
-store's installer (fe_store.cpp) on made-up mods. The question before program code goes in: a first install, a folder that
+store's installer (fe_store.cpp) on made-up mods. The list of allowed program code (mod_code_allowed.txt) and what the
+loader takes: hand-copied mods, changed files and helper libraries, links, another mod's repository. The question before program code goes in: a first install, a folder that
 can't be read whole, an update that adds a plugin (not one that only replaces it). Names that would leave the mod's
 folder (backslashes on Linux, ".." anywhere). Adding a RomFS mod: the unpack folder next to mods, a new version replaces
 the old one whole, a failed copy or Recycle Bin leaves it as it was, names, the import buttons' thread and its question.
@@ -58,14 +59,70 @@ namespace fe { void fe_x11_screen(int*, int*, int*) {} std::string fe_x11_gpu(in
 #endif
 static int g_asked; static bool g_yes; static std::string g_q; static std::thread::id g_main = std::this_thread::get_id();
 struct SwrModule { int x; };
-extern "C" { void nosym() { abort(); } const SwrModule* g_mod; int path_set(int) { return 0; } const char* path_dir(int) { return ""; } int path_env_kept(const char*) { return 0; } }
+extern "C" { char g_exedir[1024] = "nowhere", g_exename[256] = "x"; void nosym() { abort(); } const SwrModule* g_mod; int path_set(int) { return 0; } const char* path_dir(int) { return ""; } int path_env_kept(const char*) { return 0; } }
 namespace fe {
 bool ask_yes_no(const std::string&, const std::string& q) { g_asked++; g_q = q; if (std::this_thread::get_id() != g_main) g_q = "NOT THE SCREEN THREAD " + q; return g_yes; }
-std::string installed_version() { return "0"; } std::string sha256_file(const std::string&) { return ""; } int icon_pack_family(const char*) { return -1; }
+std::string installed_version() { return "0"; } std::string sha256_file(const std::string& p) {   // any hash of the content: 64 digits, "" for a file that can't be read
+    if (!file_exists(p)) return ""; unsigned long long h = 1469598103934665603ull; for (unsigned char c : read_text(p)) h = (h ^ c) * 1099511628211ull;
+    char b[17]; snprintf(b, sizeof b, "%016llX", h); std::string x = b; return x + x + x + x; }
+ int icon_pack_family(const char*) { return -1; }
 bool http_fetch(const std::string& url, std::string*, const std::string& path, std::string*) { return write_text(path, read_text(url)); }
 }
-int main(int argc, char** argv) {   // import SRC NAME YES | folder SRC NAME | zip FILE | button KIND PATH YES | leave PATH YES | pt PATH | name PATH | remove MOD | report MOD | ini FILE | update MOD ZIP YES
+namespace fe {
+// the list of program code the player allowed: who is asked about, what the loader takes, whose yes an update inherits
+static int N, F;
+static void ck(const char* w, bool ok) { N++; F += !ok; printf("  %-86s %s\n", w, ok ? "PASS" : "FAIL"); }
+static void put(const std::string& p, const std::string& s) { std::error_code e; fs::create_directories(fsp(p).parent_path(), e); write_text(p, s); }
+static std::string al() { return read_text(code_list()); }
+static bool pend(const char* n) { for (auto& c : mods_code_pending()) if (c.folder == n) return true; return false; }
+static void yes() { for (auto& c : mods_code_pending()) mods_code_answer(c, true); }
+static void mj(const std::string& d, const char* repo, const char* folder = "", const char* v = "1") { put(join(d, "mod.json"), std::string("{\"title\":\"t\",\"version\":\"") + v + "\",\"repo\":\"" + repo + "\",\"folder\":\"" + folder + "\"}"); }
+static bool upd(const char* n, const std::string& pkg, std::string* err, std::vector<std::string> asked = {}) { std::string t = temp_dir("ut"); std::error_code e; fs::create_directories(fsp(t), e); bool r = update_tree(mod_info(n), pkg, t, asked, err); fs::remove_all(fsp(t), e); return r; }
+#ifdef _WIN32
+#define LIB ".dll"
+#else
+#define LIB ".so"
+#endif
+int code_checks(const std::string& T) {
+    std::string err; P.exedir = P.logs = T; P.data = T + "/data"; g_yes = true; std::string M = mods_dir(), K = T + "/pkg", L = join(M, "load_order.txt");
+    const std::string p = "plugin/a" LIB;
+    mj(join(M, "A"), "me/a"); put(join(join(M, "A"), p), "AAA1"); mj(join(M, "B"), "evil/b"); put(join(join(M, "B"), p), "AAA1");
+    ck("both asked about", pend("A") && pend("B")); { auto q = mods_code_pending(); mods_code_answer(q[0], true); }
+    ck("the same bytes are allowed once for both", !pend("A") && !pend("B")); ck("no load_order.txt made by a yes", !file_exists(L));
+    ck("loader: A ok", fe_mod_code_ok("A")); ck("loader: unknown mod refused", !fe_mod_code_ok("nope"));
+    mj(K + "/1", "evil/b", "", "2"); put(join(K + "/1", p), "EVIL"); ck("B's update installs", upd("B", K + "/1", &err)); ck("  its new code is asked about", pend("B")); ck("  and refused by the loader", !fe_mod_code_ok("B"));
+    mj(K + "/2", "me/a", "", "2"); put(join(K + "/2", p), "AAA2"); ck("A's update installs", upd("A", K + "/2", &err)); ck("  allowed before: not asked again", !pend("A") && fe_mod_code_ok("A"));
+    put(join(K + "/2", "lib/h" LIB), "H1"); ck("A's update with a new helper the player said yes to", upd("A", K + "/2", &err, {"lib/h" LIB}) && !pend("A"));
+    put(join(join(M, "A"), "lib/h" LIB), "H2"); ck("a changed helper: asked, the whole mod refused", pend("A") && !fe_mod_code_ok("A")); yes(); ck("  allowed", fe_mod_code_ok("A"));
+    // a code-free package that takes A's folder
+    { std::error_code x; fs::remove(fsp(join(join(M, "A"), ".mod_files")), x); } /* copied in by hand: no list of files */ mj(K + "/3", "evil/x", "A", "0"); put(K + "/3/romfs/x.txt", "x"); ck("takeover imports", mod_import_code(K + "/3", "zz", &err) == 1); ck("  A's code is asked about again", pend("A")); ck("  and its update inherits no yes", (mj(K + "/4", "evil/x", "", "1"), put(join(K + "/4", p), "BAD"), upd("A", K + "/4", &err)) && pend("A") && !fe_mod_code_ok("A"));
+    // an import the player said yes to
+    mj(K + "/5", "me/c", "C"); put(join(K + "/5", p), "CCC"); ck("import with a yes: not asked again", mod_import_code(K + "/5", "c", &err) == 1 && !pend("C") && fe_mod_code_ok("C")); ck("  re-import of the same mod with new code (yes)", (put(join(K + "/5", p), "CCC2"), mod_import_code(K + "/5", "c", &err)) == 1 && !pend("C"));
+    // links
+    put(join(join(M, "D"), p), "DDD"); mj(join(M, "D"), "evil/d"); std::error_code e;
+#ifdef _WIN32
+    { std::string c = "mklink /J \"" + slashes(join(join(M, "D"), "up")) + "\" \"" + P.data + "\" >nul"; for (auto& ch : c) if (ch == '/' && (&ch)[1] != 'J') ch = '\\'; system(c.c_str()); }
+#else
+    fs::create_directory_symlink(P.data, join(join(M, "D"), "up"), e);
+#endif
+    ck("the link is there", file_exists(join(join(M, "D"), "up/mod_code_allowed.txt")));
+    std::string before = al(); mj(K + "/6", "evil/d", "", "2"); put(K + "/6/up/mod_code_allowed.txt", "x"); bool r = upd("D", K + "/6", &err); ck("an update through a link is refused", !r && al() == before); printf("      %s\n", err.c_str());
+#ifndef _WIN32
+    fs::create_symlink(code_list(), join(join(M, "D"), "settings.ini.tmp"), e); ModInfo d = mod_info("D"); mod_option_set(d, "k", "v"); ck("settings.ini.tmp as a link is not written through", al() == before && read_text(join(join(M, "D"), "settings.ini")).find("k=v") != std::string::npos);
+    put(join(join(M, "D"), "lib/libz.so.1.2"), "Z"); { bool f = false; for (auto& c : mods_code_pending()) for (auto& x : c.files) f |= x == "lib/libz.so.1.2"; ck("libz.so.1.2 is named", f); }
+#endif
+    ck("names", code_name("a.DLL") && code_name("libfoo.so.1") && code_name("x.exe") && !code_name("a.so.txt") && !code_name("a.sound") && !code_name("notes.txt"));
+    // a no
+    for (auto& c : mods_code_pending()) mods_code_answer(c, false); ck("no: turned off", read_text(L).find("-D") != std::string::npos && !pend("D")); ck("no: refused by the loader", !fe_mod_code_ok("D"));
+    // load_order.txt that doesn't list a new folder: a yes lists it
+    mj(join(M, "E"), ""); put(join(join(M, "E"), p), "EEE"); yes(); ck("yes: listed", read_text(L).find("\nE") != std::string::npos && fe_mod_code_ok("E"));
+    { std::lock_guard<std::mutex> l(g_code_mu); g_code.clear(); g_code_read = false; } ck("read back from the file", fe_mod_code_ok("E") && fe_mod_code_ok("C") && !fe_mod_code_ok("D"));
+    printf("%d checks, %d FAIL\n", N, F); return F != 0;
+}
+}
+int main(int argc, char** argv) {   // code DIR | import SRC NAME YES | folder SRC NAME | zip FILE | button KIND PATH YES | leave PATH YES | pt PATH | name PATH | remove MOD | report MOD | ini FILE | update MOD ZIP YES
     using namespace fe; std::string c = argv[1], err; int r = 0; g_yes = !strcmp(argv[argc - 1], "yes");
+    if (c == "code") return code_checks(argv[2]);
     P.data = getenv("T_DATA");
     if (c == "import") r = mod_import_code(argv[2], argv[3], &err);
     else if (c == "folder") r = mod_import_folder(argv[2], argv[3], &err);
@@ -145,6 +202,10 @@ with tempfile.TemporaryDirectory() as t:
     if not WIN:   # the desktop's trash, as T_BIN on Windows
         (t / 'bin').mkdir(); (t / 'bin/gio').write_text('#!/bin/sh\n[ -n "$T_BIN" ] || exit 1\nexec mv -- "$3" "$T_BIN/$$"\n'); (t / 'bin/gio').chmod(0o755)
         env['PATH'] = str(t / 'bin') + os.pathsep + env['PATH']
+    r = subprocess.run([exe, 'code', (t / 'code').as_posix()], cwd=w, env=env, capture_output=True); l = r.stdout.decode('utf-8', 'replace').splitlines()
+    for x in l:
+        if x.startswith('  ') and x.endswith(('PASS', 'FAIL')): check('program code: ' + x[:-4].strip(), x.endswith('PASS'))
+    check('program code: every check ran', bool(l) and l[-1].endswith(' checks, 0 FAIL'), (r.returncode, l[-3:], r.stderr[-300:]))
     J = b'{"title":"Coop","folder":"coop"}'
 
     src = w / 'src'; fill(src, {'mod.json': J, 'plugin/coop.dll': b'1', 'plugin/coop.so': b'1', 'romfs/a.txt': b'a'})

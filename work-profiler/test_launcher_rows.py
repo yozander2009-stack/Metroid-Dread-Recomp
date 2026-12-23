@@ -47,7 +47,7 @@ using namespace fe;
 extern "C" void prompts_parse_map(const char*, int* m) { for (int i = 0; i < 16; i++) m[i] = i; }   // prompts.c, not used here
 extern "C" int prompts_position(int b, const int*, int) { return b; }
 ''' + rows + r'''
-static Nav g_nav; static struct { std::string name; } g_pad; enum { PG_SETUP, PG_PLAY }; static int g_page = PG_PLAY; static double g_flash_t = -100;
+static Nav g_nav; static struct { std::string name; } g_pad; enum { PG_SETUP, PG_PLAY }; static int g_page = PG_PLAY; static double g_flash_t = -100; static std::vector<int> g_ask;
 static PromptStyle fe_style(const std::string&) { return PROMPT_XBOX; }
 static bool g_hints;   // drawn this frame
 static void foot(float W, float H) { ImDrawList* dl = ImGui::GetWindowDrawList();

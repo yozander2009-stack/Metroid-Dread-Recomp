@@ -84,7 +84,9 @@ static int pl_hook(int k, const char* name, SwrHookFn fn) {
 extern void fe_open_url(const char* url);
 extern int fe_mod_bug_report(const char* folder, const char* title, char* out, int n);
 extern const char* fe_installed_version(void);
+extern int fe_mod_code_ok(const char* folder);
 #else
+static int fe_mod_code_ok(const char* folder) { (void)folder; return 1; }   /* a developer build: there is no Play screen to ask on */
 static const char* fe_installed_version(void) { return ""; }
 static void fe_open_url(const char* url) { (void)url; }
 static int fe_mod_bug_report(const char* folder, const char* title, char* out, int n) { (void)folder; (void)title; (void)out; (void)n; return 0; }
@@ -233,6 +235,11 @@ void plugins_load(void) {
 #endif
         }
         plat_dir_close(&d);
+        if (nf && !fe_mod_code_ok(names[i])) {   /* asked about before the game starts (dread_ui/fe.cpp); this is for a start that never showed the question */
+            WARN("plugins: %s not loaded: its program code has not been allowed on the Play screen (or a file of it can't be read)\n", names[i]);
+            ov_notice("A mod's program code was not loaded: the Play screen asks about it when you press PLAY there", 10.f);
+            continue;
+        }
         void* h[16]; SwrPluginInit init[16]; int np = 0;
         for (int j = 0; j < nf; j++) {
             char path[1700]; snprintf(path, sizeof path, "%s/%s", pd, files[j]); init[j] = NULL;

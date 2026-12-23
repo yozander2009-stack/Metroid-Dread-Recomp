@@ -316,14 +316,18 @@ static std::vector<std::string> files_below(const std::string& root, bool* names
 
 // an unpacked mod: its program code (a plugin, anything that runs), and whether every name is allowed. whole = false: a
 // folder could not be read (a path too long, no permission), so there may be more
+static bool code_name(const std::string& file) {   // .dll, .exe, .so, and Linux's numbered libraries (libfoo.so.1.2)
+    std::string n = lower(file); auto ends = [&](const char* e) { size_t l = strlen(e); return n.size() >= l && !n.compare(n.size() - l, l, e); };
+    size_t v = n.rfind(".so.");
+    return ends(".dll") || ends(".exe") || ends(".so") || (v != std::string::npos && n.find_first_not_of("0123456789.", v + 4) == std::string::npos);
+}
 struct TreeScan { std::vector<std::string> native; bool names = true, whole = true; };
 static TreeScan scan_tree(const std::string& root) {
     TreeScan s; std::error_code ec, e2;
     for (auto it = fs::recursive_directory_iterator(fsp(root), ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         if (!name_ok(fss(it->path().filename()))) s.names = false;
         fs::file_type t = it->symlink_status(e2).type(); if (e2) s.whole = false;   // Windows, past 260 characters: the iterator steps over such a folder without an error
-        std::string ext = lower(fss(it->path().extension()));
-        if ((ext == ".dll" || ext == ".so" || ext == ".exe") && t != fs::file_type::directory) {
+        if (code_name(fss(it->path().filename())) && t != fs::file_type::directory) {
             std::string rel = slashes(fss(fs::relative(it->path(), fsp(root), e2)));
             s.native.push_back(rel.empty() ? fss(it->path().filename()) : rel);
         }
@@ -331,6 +335,85 @@ static TreeScan scan_tree(const std::string& root) {
     if (ec) s.whole = false;
     return s;
 }
+// ---------------------------------------------------------------- program code the player allowed
+// <data>/mod_code_allowed.txt, outside mods/ so that no mod can bring its own: a line "<SHA-256>  <folder>/<file>" per program
+// file. Installing a mod on the MODS page asks and adds its files; a mod copied in by hand, or whose files changed since, is
+// asked about before the game starts (mods_code_pending), and plugin.c loads no plugin that isn't on the list (fe_mod_code_ok)
+static std::mutex g_code_mu; static std::vector<std::pair<std::string, std::string>> g_code; static bool g_code_read;   // hash, folder/file
+static std::string code_list() { return join(P.data, "mod_code_allowed.txt"); }
+static void code_read() {   // g_code_mu held
+    if (g_code_read) return;
+    g_code_read = true;
+    for (auto& l : ini_lines(code_list())) if (l.size() > 66 && l[0] != '#' && l[64] == ' ') g_code.push_back({lower(l.substr(0, 64)), l.substr(66)});
+}
+static bool code_allowed(const std::string& hash, const std::string& as = "") {   // as: only as this folder/file
+    if (hash.empty()) return false;   // unreadable: not allowed
+    std::lock_guard<std::mutex> l(g_code_mu); code_read();
+    return std::any_of(g_code.begin(), g_code.end(), [&](const std::pair<std::string, std::string>& c) { return c.first == hash && (as.empty() || c.second == as); });
+}
+static void code_write() {   // g_code_mu held. Not written (a full disk): it still counts for this start, and is asked again next time
+    std::string s = "# Program files in mods that you allowed to run (SHA-256, file). Delete a line to be asked again.\n";
+    for (auto& c : g_code) s += c.first + "  " + c.second + "\n";
+    write_text(code_list(), s);
+}
+static void code_forget(const std::string& folder) {
+    std::lock_guard<std::mutex> l(g_code_mu); code_read(); size_t n = g_code.size();
+    g_code.erase(std::remove_if(g_code.begin(), g_code.end(), [&](const std::pair<std::string, std::string>& c) { return c.second.rfind(folder + "/", 0) == 0; }), g_code.end());
+    if (g_code.size() != n) code_write();
+}
+static void code_allow(const std::string& folder, const std::vector<std::string>& files, const std::vector<std::string>& hashes) {
+    std::lock_guard<std::mutex> l(g_code_mu); code_read();
+    for (size_t i = 0; i < files.size() && i < hashes.size(); i++) {
+        if (hashes[i].empty()) continue;
+        std::string p = folder + "/" + files[i];
+        g_code.erase(std::remove_if(g_code.begin(), g_code.end(), [&](const std::pair<std::string, std::string>& c) { return c.second == p; }), g_code.end());
+        g_code.push_back({hashes[i], p});
+    }
+    code_write();
+}
+static std::vector<std::string> code_hashes(const std::string& root, const std::vector<std::string>& files) {
+    std::vector<std::string> h; for (auto& f : files) h.push_back(lower(sha256_file(join(root, f)))); return h;
+}
+// the program files of an installed mod that this system can run; empty when nothing in plugin/ is loaded here
+static std::vector<std::string> code_files(const std::string& dir) {
+#ifdef _WIN32
+    const char* const lib = ".dll"; auto here = [](const std::string& f) { std::string e = lower(fss(fsp(f).extension())); return e == ".dll" || e == ".exe"; };
+#else
+    const char* const lib = ".so"; auto here = [](const std::string& f) { std::string e = lower(fss(fsp(f).extension())); return e != ".dll" && e != ".exe"; };
+#endif
+    std::vector<std::string> r; std::error_code ec;
+    for (auto it = fs::directory_iterator(fsp(join(dir, "plugin")), ec); !ec && it != fs::directory_iterator(); it.increment(ec))   // what plugin.c loads, behind a linked folder too
+        if (lower(fss(it->path().extension())) == lib) r.push_back("plugin/" + fss(it->path().filename()));
+    if (r.empty()) return r;
+    for (auto& f : scan_tree(dir).native) if (here(f) && std::find(r.begin(), r.end(), f) == r.end()) r.push_back(f);
+    std::sort(r.begin(), r.end()); return r;
+}
+std::vector<ModCode> mods_code_pending() {
+    std::vector<ModCode> r; std::error_code ec; bool any = false;
+    for (auto it = fs::directory_iterator(fsp(mods_dir()), ec); !any && !ec && it != fs::directory_iterator(); it.increment(ec)) any = dir_exists(join(fss(it->path()), "plugin"));
+    if (!any) return r;   // mods_list() measures every mod: only when one has code
+    for (auto& m : mods_list()) {
+        if (!m.enabled) continue;
+        std::string dir = join(mods_dir(), m.name); std::vector<std::string> f = code_files(dir), h = code_hashes(dir, f);
+        ModCode c; c.folder = m.name;
+        for (size_t i = 0; i < f.size(); i++) if (!h[i].empty() && !code_allowed(h[i])) {   // unreadable: a yes could not be kept, plugin.c doesn't load it
+            c.files.push_back(f[i]); c.hashes.push_back(h[i]);
+            std::lock_guard<std::mutex> l(g_code_mu); for (auto& k : g_code) if (k.second == m.name + "/" + f[i]) c.changed = true;
+        }
+        if (c.files.empty()) continue;
+        c.title = mod_info(m.name).title; if (c.title.empty()) c.title = m.name;
+        r.push_back(c);
+    }
+    return r;
+}
+void mods_code_answer(const ModCode& c, bool allow) {
+    if (allow) code_allow(c.folder, c.files, c.hashes);   // the hashes of when it was asked: a file swapped since is asked about again
+    auto ms = mods_list(); for (auto& m : ms) if (m.name == c.folder) m.enabled = allow;
+    // a yes too: a folder copied in next to a load_order.txt that doesn't list it would not load. Without that file every folder
+    // loads, and creating it would keep the next one copied in by hand from loading
+    if (!allow || file_exists(join(mods_dir(), "load_order.txt"))) mods_write(ms);
+}
+
 // program code goes in only with the player's yes, named file by file; a mod that can't be checked is asked about too
 static bool native_yes(const std::string& title, const TreeScan& s, bool update) {
     if (s.native.empty() && s.whole) return true;
@@ -359,6 +442,16 @@ static std::string package_root(const std::string& x) {
 // copies the mod at root over <mods>/<m.folder>: files the mod keeps (settings, logs) stay, files the last install put
 // there and this one no longer has go, and a copy that fails half way puts the old files back. tmp: a scratch folder
 static bool install_tree(const ModInfo& m, const std::string& root, const std::string& tmp, std::string* err);
+// an update from the mod's own page: the files the player was just asked about, and new versions of files allowed before, are
+// allowed. A plugin that was never allowed (copied in by hand) stays unknown and is asked about before the game starts
+static bool update_tree(const ModInfo& m, const std::string& root, const std::string& tmp, const std::vector<std::string>& asked, std::string* err) {
+    std::vector<std::string> ok = asked;
+    for (auto& f : scan_tree(root).native) { std::string d = join(m.dir, f); if (file_exists(d) && code_allowed(lower(sha256_file(d)), m.folder + "/" + f)) ok.push_back(f); }   // allowed as this mod's file: a copy of another mod's library is no yes to this one's updates
+    std::vector<std::string> h = code_hashes(root, ok);
+    if (!install_tree(m, root, tmp, err)) return false;
+    if (!ok.empty()) code_allow(m.folder, ok, h);
+    return true;
+}
 struct Waiting { std::string root, tmp, title; TreeScan scan; };   // an update unpacked and checked, with program code to ask about first
 static std::map<std::string, Waiting> g_wait;   // under g_mu
 static int install(const std::string& folder, std::string* err) {   // 1 installed, 0 failed (err), -1 waits for the player's answer (update_ask)
@@ -378,14 +471,29 @@ static int install(const std::string& folder, std::string* err) {   // 1 install
     // the player said yes to the program code the mod has already: only files that are new are asked about
     s.native.erase(std::remove_if(s.native.begin(), s.native.end(), [&](const std::string& f) { return file_exists(join(m.dir, f)); }), s.native.end());
     if (!s.native.empty() || !s.whole) { clean.keep = true; std::lock_guard<std::mutex> l(g_mu); g_wait[folder] = Waiting{root, tmp, m.title, s}; return -1; }
-    (void)tag; return install_tree(m, root, tmp, err);
+    (void)tag; return update_tree(m, root, tmp, {}, err);
 }
 static void update_ask(const std::string& folder) {
     Waiting w; { std::lock_guard<std::mutex> l(g_mu); auto it = g_wait.find(folder); if (it == g_wait.end()) return; w = it->second; g_wait.erase(it); }
     bool yes = native_yes(w.title, w.scan, true);
     std::thread([folder, w, yes] {
-        std::string err = w.scan.native.empty() ? "Not updated: the new version could not be checked for program code." : "Not updated: the new version adds program code."; bool ok = yes && install_tree(mod_info(folder), w.root, w.tmp, &err);
+        std::string err = w.scan.native.empty() ? "Not updated: the new version could not be checked for program code." : "Not updated: the new version adds program code."; bool ok = yes && update_tree(mod_info(folder), w.root, w.tmp, w.scan.native, &err);
         std::error_code e; fs::remove_all(fsp(w.tmp), e); up_set(folder, ok ? MU_INSTALLED : MU_ERROR, ok ? "" : err); }).detach();
+}
+// the first folder between dir and dir/rel that is a link (Windows: a junction too), "" if none
+static std::string link_above(const std::string& dir, const std::string& rel) {
+    for (size_t i = rel.find('/'); i != std::string::npos; i = rel.find('/', i + 1)) {
+        std::string p = join(dir, rel.substr(0, i));
+#ifdef _WIN32
+        WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(wide(p).c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        FindClose(h);
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && (fd.dwReserved0 == IO_REPARSE_TAG_SYMLINK || fd.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT)) return rel.substr(0, i);
+#else
+        std::error_code ec; if (fs::is_symlink(fs::symlink_status(fsp(p), ec))) return rel.substr(0, i);
+#endif
+    }
+    return "";
 }
 static bool install_tree(const ModInfo& m, const std::string& root, const std::string& tmp, std::string* err) {
     std::vector<std::string> keep = m.keep; keep.push_back("settings.ini"); keep.push_back("settings-*.ini"); keep.push_back("*.log");   // settings-<plugin>.ini: a mod with several plugins (plugin.c)
@@ -393,6 +501,8 @@ static bool install_tree(const ModInfo& m, const std::string& root, const std::s
     if (!names) { *err = BAD_NAME; return false; }
     for (auto& f : nf) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = trf("The game is running (%s is in use). Close every copy of the game, then try again.", f.c_str()); return false; } }
     std::vector<std::string> old; for (auto& l : ini_lines(join(m.dir, ".mod_files"))) if (!l.empty() && name_ok(l)) old.push_back(slashes(l));   // a list that came with the mod can't name files outside it
+    // a link inside the mod's folder would send the files somewhere else (the list of allowed code, the game itself)
+    for (auto* l : {&nf, &old}) for (auto& f : *l) { std::string k = link_above(m.dir, f); if (!k.empty()) { *err = trf("This mod's folder has a link in it (%s): nothing was changed. Put the real folder there, then try again.", k.c_str()); return false; } }
     for (auto& f : old) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = trf("The game is running (%s is in use). Close every copy of the game, then try again.", f.c_str()); return false; } }
     // replaced files are copied aside first and put back if a copy fails half way
     std::string bak = join(tmp, "backup"); std::vector<std::string> done;
@@ -424,11 +534,13 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
     std::string root = package_root(src);
     if (root.empty()) return -1;
     Json j; if (!json_parse(read_text(join(root, "mod.json")), j) || j.t != Json::OBJ) { *err = "This mod's mod.json cannot be read: nothing was installed."; return 0; }
+    std::vector<std::string> code, code_h;
     {   // program code (a plugin, anything that runs): only with the player's yes
         TreeScan s = scan_tree(root);
         if (!s.names) { *err = BAD_NAME; return 0; }
         if (!import_yes(j["title"].t == Json::STR && !j["title"].s.empty() ? j["title"].s : name, s)) {
             *err = s.native.empty() ? "Not installed: this mod could not be checked for program code." : "Not installed: this mod contains program code."; return 0; }
+        code = s.native; code_h = code_hashes(root, code);
     }
     std::string repo = j["repo"].t == Json::STR ? j["repo"].s : "";
     std::string folder;
@@ -462,7 +574,10 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
     std::error_code ec; fs::create_directories(fsp(dir), ec);
     std::string tmp = temp_dir("import"); fs::create_directories(fsp(tmp), ec);
     struct Clean { std::string d; ~Clean() { std::error_code e; fs::remove_all(fs::u8path(d), e); } } clean{tmp};
+    const std::string was = mod_info(folder).repo;   // before mod.json is replaced
     if (!install_tree(mod_info(folder), root, tmp, err)) return 0;
+    if (repo.empty() || lower(was) != lower(repo)) code_forget(folder);   // another mod took this folder: a yes to the old one doesn't cover it or its updates
+    if (!code.empty()) code_allow(folder, code, code_h);
     auto ms = mods_list(); mods_write(ms);
     return 1;
 }
@@ -586,6 +701,21 @@ using namespace fe;
 extern "C" void fe_open_url(const char* url) { if (url) open_url(url); }
 // the installed version (update.txt next to the program, as the Play screen shows it), for SwrPluginApi.runtime_version
 extern "C" const char* fe_installed_version(void) { static std::string v; if (v.empty()) v = installed_version(); return v.c_str(); }
+// plugin.c, before it loads a mod's plugins: 1 when the player allowed every program file the mod has now (its helper
+// libraries too). folder: the mod's, as the runtime reads it
+extern "C" char g_exedir[], g_exename[];
+extern "C" int fe_mod_code_ok(const char* folder) {
+    const char* t = getenv("SWR_FE_NATIVE_ANSWER");   // tests (SWR_FE_TEST): 1 = every plugin
+    if (getenv("SWR_FE_TEST") && t && !strcmp(t, "1")) return 1;
+    if (P.data.empty()) P.init(g_exedir, g_exename);   // a start without the Play screen (--no-launcher)
+#ifdef _WIN32
+    std::string dir = join(mods_dir(), acp_to_utf8(folder));
+#else
+    std::string dir = join(mods_dir(), folder);
+#endif
+    std::vector<std::string> h = code_hashes(dir, code_files(dir));
+    return !h.empty() && std::all_of(h.begin(), h.end(), [](const std::string& x) { return code_allowed(x); });
+}
 extern "C" int fe_mod_bug_report(const char* folder, const char* title, char* out, int n) {
     if (!folder || !*folder || P.exedir.empty()) return 0;
     ModInfo m = mod_info(folder); std::string zip, url, err;

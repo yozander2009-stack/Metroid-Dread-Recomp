@@ -725,6 +725,12 @@ bool row_button(const char* id, const char* label, const char* value, bool prima
     return c || (f && g_row.confirm);
 }
 
+void text_fit(ImDrawList* dl, ImVec2 c, float w, ImU32 col, const char* t) {
+    float fs = ImGui::GetFontSize(); ImVec2 ts = ImGui::CalcTextSize(t);
+    if (ts.x > w && ts.x > 0) { fs *= w / ts.x; ts.x = w; }
+    dl->AddText(ImGui::GetFont(), fs, {c.x - ts.x / 2, c.y - fs / 2}, col, t);
+}
+
 int row_chips(const char* id, const char* label, const std::vector<std::string>& items, int active, const char* tag, int before) {
     ImRect r; bool f, c; row_begin(id, label, tag, r, f, c); label = T(label); tag = T(tag);
     int n = (int)items.size(); if (n == 0) return -1;
@@ -735,15 +741,18 @@ int row_chips(const char* id, const char* label, const std::vector<std::string>&
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float gap = S(6), x1 = r.Max.x - S(16), x0 = r.Min.x + S(30) + ImGui::CalcTextSize(label).x + (tag && *tag ? S(90) : 0);
     float cw = std::min(S(82), (x1 - x0 - gap * (n - 1)) / n); if (cw < S(40)) cw = S(40);
-    float h = r.GetHeight(), ch = S(30), y0 = r.Min.y + (h - ch) / 2, sx = x1 - n * cw - (n - 1) * gap;
+    // a longer translation makes its own chip wider while the row has room for it, else its text smaller
+    std::vector<float> ws(n, cw); float total = gap * (n - 1);
+    for (int i = 0; i < n; i++) { ws[i] = std::max(cw, ImGui::CalcTextSize(T(items[i].c_str())).x + S(16)); total += ws[i]; }
+    if (total > x1 - x0) { ws.assign(n, cw); total = n * cw + gap * (n - 1); }
+    float h = r.GetHeight(), ch = S(30), y0 = r.Min.y + (h - ch) / 2, sx = x1 - total;
     float mx = ImGui::GetIO().MousePos.x;
     for (int i = 0; i < n; i++) {
-        ImVec2 a(sx + i * (cw + gap), y0), b(a.x + cw, y0 + ch);
+        ImVec2 a(sx, y0), b(a.x + ws[i], y0 + ch); sx = b.x + gap;
         if (c && mx >= a.x && mx < b.x + gap) pick = i;
         bool on = i == active;
         chamfer_rect(dl, a, b, S(5), on ? IM_COL32(226, 30, 44, f ? 255 : 210) : IM_COL32(20, 36, 58, 255), on ? C_RED_HI : (f ? C_CYAN_DIM : C_LINE), 1);
-        const char* it = T(items[i].c_str()); ImVec2 ts = ImGui::CalcTextSize(it);
-        dl->AddText({(a.x + b.x) / 2 - ts.x / 2, (a.y + b.y) / 2 - ts.y / 2}, on ? IM_COL32(255, 255, 255, 255) : C_TEXT, it);
+        text_fit(dl, {(a.x + b.x) / 2, (a.y + b.y) / 2}, ws[i] - S(8), on ? IM_COL32(255, 255, 255, 255) : C_TEXT, T(items[i].c_str()));
     }
     return pick;
 }

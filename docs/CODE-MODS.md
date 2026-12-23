@@ -132,6 +132,12 @@ mod holds `.dll`, `.so` or `.exe` files, the Play screen asks before anything is
 - A mod update that adds new program files asks again.
 - A mod that can't be checked completely is asked about too.
 - On Linux the question needs `zenity` or `kdialog`. Without either, the answer is no.
-- A folder copied into `mods/` by hand is not asked about.
+- A mod whose program code hasn't been allowed yet (a folder copied into `mods/` by hand), or whose program files changed
+  since, is asked about on the Play screen before the game starts, with skipped Play screens too. **DON'T ALLOW** has the
+  focus and turns the mod off; Back returns to the Play screen without starting the game.
+- What was allowed is in `Metroid Dread_data/mod_code_allowed.txt` (SHA-256 and file). The game loads no plugin of a
+  mod unless every program file the mod has is on it, helper libraries included. The mod's own update button counts as a yes for new versions of files that were allowed before.
+- This is a question, not a virus check: once allowed, the code can do anything the game can.
+- While developing a plugin, every build is a changed file and is asked about once.
 
 Say in the mod's description what its code does, and link the source: that is what players can judge it by.
