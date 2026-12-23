@@ -28,6 +28,8 @@ NO_BLEND = (0,) * 7
 RG32F, RGB32F, RGBA32F = 103, 106, 109
 LOCATION = {0: 0, 1: 4, 2: 1, 3: 2, 4: 3, 5: 5, 6: 6, 7: 7, 8: 8}  # a mesh stream's semantic: the attribute it feeds
 FORMAT = {2: RG32F, 3: RGB32F, 4: RGBA32F}
+ANY = {0: (RGB32F, 0, 12), 1: (RG32F, 0, 8), 4: (RGB32F, 0, 12), 5: (RGBA32F, 0, 16), 6: (RGBA32F, 0, 16),
+       7: (RGBA32F, 0, 16), 8: (RGBA32F, 0, 16)}  # the streams most models have (few have a second UV set)
 PARTICLE = {0: (RGB32F, 0, 36), 1: (RG32F, 0, 36), 5: (RGBA32F, 0, 36)}
 INSTANCE = {n: (RGBA32F, 1, 48) for n in (13, 14, 15)}  # the instance's matrix
 
@@ -140,6 +142,12 @@ def with_layout(key, layout):
     return bytes(k)
 
 
+def layout_of(r):
+    n, m = struct.unpack_from("<2I", r, SHADERS + VI)
+    return (tuple(struct.unpack_from("<4I", r, SHADERS + ATTR + 16 * i) for i in range(n)),
+            tuple(struct.unpack_from("<2I", r, SHADERS + BIND + 8 * i) for i in range(m)))
+
+
 def with_state(key, targets, blend, mask):
     k = bytearray(with_layout(key, None))
     struct.pack_into("<9I", k, COLOR, len(targets), *targets, *([0] * (8 - len(targets))))
@@ -238,6 +246,9 @@ def main():
     have = {(ids(r), r[SHADERS:]) for r in ship}
     more = [recipe(*w) for w in want if w not in have]
     seen, lay_more = {(ids(r), r[SHADERS:]) for r in lay}, []
+    known, by_vs = {ids(r) for r in lay}, collections.defaultdict(set)
+    for r in lay:
+        by_vs[ids(r)[0]].add(layout_of(r))
     for (p, key), src in want.items():
         found = set()
         for m in src:
@@ -251,6 +262,12 @@ def main():
                     found.add(layouts(a, {**fed, **INSTANCE}))
             if m[1] == 8 and not sets:
                 found.add(layouts(a, PARTICLE))
+            if m not in meshes:  # no model names it: the game puts it on any, rigid or skinned (damage, dissolves)
+                fed = {x: ANY[x] for x in a if x in ANY}
+                found.add(layouts(a, fed))
+                found.add(layouts(a, {x: f for x, f in fed.items() if x not in (6, 7)}))
+        if p not in known:  # rc_add_layouts takes the vertex program's other layouts only for a pair without any
+            found |= by_vs[p[0]]
         for x in sorted(found):
             k = with_layout(key, x)
             if (p, k) not in seen:
