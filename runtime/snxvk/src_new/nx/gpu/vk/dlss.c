@@ -2242,9 +2242,9 @@ static void evaluate_ao(Surf* t, Surf* z) {
    so direct light, light shafts and effects are not darkened. SWR_AO_POINT=scene = after the effects (old) */
 static int ao_at_scene(void) { static int v = -1; if (v < 0) v = getenv("SWR_AO_POINT") && strcmp(getenv("SWR_AO_POINT"), "ambient") != 0; return v; }
 
-static void evaluate(Surf* t, Surf* z) {
+static void evaluate(Surf* t, Surf* z, u32 vis_w, u32 vis_h) {
     vk_render_end();
-    if (dl_reshade()) reshade_depth(z, t->sw, t->sh);
+    if (dl_reshade()) reshade_depth(z, vis_w, vis_h); /* the picture's part: ReShade stretches it over the picture */
     if (dl_ao() && !g_aamb.done) evaluate_ao(t, z); /* before TAA: its noise is resolved over frames */
 #ifndef SWR_NO_NGX
     if (dl_dlss()) evaluate_dlss(t, z);
@@ -2255,11 +2255,16 @@ static void evaluate(Surf* t, Surf* z) {
 }
 
 /* texture.c, before a texture over a render target takes its pixels */
-void vk_dlss_before_read(u64 gva);
-void vk_dlss_before_read(u64 gva) {
-    if (!dl_active()) return;
+int vk_dlss_before_read(Surf* t);
+int vk_dlss_before_read(Surf* t) {
+    if (!dl_active()) return 0;
+    u64 gva = t->gva;
     Surf* r = vk_rt_find(gva);
-    if (!r) return;
+    if (!r) return 0;
+    /* a picture width that is no multiple of 16 (picture shape Window) is read through a copy of the target's visible
+       part (texture.c rt_crop), taken before the passes below change the target: 1 = the caller takes it again */
+    int crop = t != r && t->is_rt;
+    u32 wgen = r->wgen;
     if (g_dl.chosen && !g_dl.done) g_mv.reads_rt = 1;
     if (full_hdr(r) && g_dl.nreads < 16) {
         int dup = 0;
@@ -2277,9 +2282,10 @@ void vk_dlss_before_read(u64 gva) {
             if (!said) { said = 1; LOG("ao (Vulkan): on the ambient light (target %llx, read by the lighting pass)\n", (unsigned long long)gva); }
         }
     }
-    if (g_dl.done || !g_dl.chosen || gva != g_dl.chosen || !written_now(gva)) return;
+    if (g_dl.done || !g_dl.chosen || gva != g_dl.chosen || !written_now(gva)) return crop && r->wgen != wgen;
     g_dl.done = 1;
     Surf* z = g_dl.chosen_z ? vk_rt_find(g_dl.chosen_z) : NULL;
-    if (!z || !z->f.depth || r->sw != z->sw || r->sh != z->sh) return;
-    evaluate(r, z);
+    if (!z || !z->f.depth || r->sw != z->sw || r->sh != z->sh) return crop && r->wgen != wgen;
+    evaluate(r, z, crop ? t->sw : r->sw, crop ? t->sh : r->sh);
+    return crop && r->wgen != wgen;
 }

@@ -110,6 +110,9 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Glow staying on screen after leaving a room** ([#150]): with the Window picture shape and an internal resolution above
   1x, the bloom and lens flare of the first bright room (for example a save room) could stay on screen in every room
   after it. The glow now always comes from the current picture. Both renderers.
+- **Anti-aliasing and shadows at the Window picture shape**: at most window sizes, TAA, DLAA, ambient occlusion and
+  ReShade's depth did nothing on OpenGL. They work at every window size now. Mirror mode shifted the picture a little to
+  the side there, on both renderers.
 - **Spinning loading icon at 16:10, 21:9, 32:9 and other picture shapes**: its rings were stretched into ovals and wobbled
   (with the Window shape they also circled around the wrong spot). They are round and turn in place now, on loading
   screens and on the amiibo screen.

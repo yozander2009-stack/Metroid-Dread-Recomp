@@ -1635,10 +1635,12 @@ static void tex_take_drawn(Surf* t) {
     if (d != small) free(d);
 }
 int vk_fmap_on(void);                  /* SwitchRecomp */
-void vk_dlss_before_read(u64 gva); /* SwitchRecomp, dlss.c: DLSS runs on the scene target before anything reads it */
+/* SwitchRecomp, dlss.c: DLSS, TAA and AO run on the scene target before anything reads it. 1 = t is a copy of the
+   target's visible part (rt_crop) made before they ran: looked up again, which refreshes it */
+int vk_dlss_before_read(Surf* t);
 Surf* vk_tex_from_tic(const u32* tic) {
     Surf* t = tex_from_tic(tic, 0, 0);
-    if (t) vk_dlss_before_read(t->gva);
+    if (t && vk_dlss_before_read(t)) t = tex_from_tic(tic, 0, 0);
     tex_take_drawn(t);
     { /* SwitchRecomp HDR output (hdr.c): render targets the frame samples, to find the game's UI layer */
         int vk_hdr_track(void); /* HDR output or mirror mode */
@@ -1654,7 +1656,7 @@ Surf* vk_tex_from_tic(const u32* tic) {
 }
 Surf* vk_tex_from_tic_storage(const u32* tic) {
     Surf* t = tex_from_tic(tic, 0, 1);
-    if (t) vk_dlss_before_read(t->gva);
+    if (t && vk_dlss_before_read(t)) t = tex_from_tic(tic, 0, 1);
     tex_take_drawn(t);
     return t;
 }
@@ -1666,7 +1668,7 @@ Surf* vk_tex_recheck(Surf* t) {
 }
 Surf* vk_tex_from_tic_raw(const u32* tic) {
     Surf* t = tex_from_tic(tic, 1, 0);
-    if (t) vk_dlss_before_read(t->gva);
+    if (t && vk_dlss_before_read(t)) t = tex_from_tic(tic, 1, 0);
     tex_take_drawn(t);
     return t;
 }

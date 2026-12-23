@@ -412,6 +412,7 @@ static u64 g_shown;    /* this frame's presented surface */
    outside the game's menus (the map screen stays as it is), the scissor box of the pp_minimap_nx draw's target is
    flipped in place at the next pass into another target (render.c reports the draw: vk_mir_note) */
 extern int g_opt_mirror;
+extern volatile i32 g_vi_crop[4]; /* the game's crop of the presented buffer (gpu_gl.c) */
 int vk_hdr_track(void);
 int vk_hdr_track(void) { return g_vk_sc_hdr || g_opt_mirror; }
 static u64 g_mir_rt;     /* the composite to flip */
@@ -478,7 +479,14 @@ static void mir_flip_box(Surf* s, int k, i32 x0, i32 y0, i32 x1, i32 y1) {
 }
 static void mir_flip(Surf* s) {
     if (!s) return;
-    mir_flip_box(s, 0, 0, 0, (i32)s->sw, (i32)s->sh);
+    /* the part that is shown: the target can be wider (widths are rounded up to 16) */
+    i32 l = g_vi_crop[0], r = g_vi_crop[2], b = g_vi_crop[3], x0 = 0, x1 = (i32)s->sw;
+    if (l >= 0 && r > l && r <= (i32)s->w && b <= (i32)s->h) {
+        float k = (float)s->sw / (float)s->w;
+        x0 = (i32)((float)l * k + 0.5f);
+        x1 = (i32)((float)r * k + 0.5f);
+    }
+    mir_flip_box(s, 0, x0, 0, x1, (i32)s->sh);
     g_mir_done = g_vk_present;
     if (!g_mir_flips++)
         LOG("vulkan: mirror: the 3D picture is flipped (target %llx %ux%u)\n", (unsigned long long)s->gva, s->sw, s->sh);

@@ -1923,6 +1923,7 @@ static struct {
   u64 cand, cand_z, last_z, frame_best, frame_best_z; int small_seen; u32 scene_w, scene_h; Tex* last_rt0;
   u64 stable, stable_z, chosen, chosen_z; int streak, missing, done, reset, evals, evaluated;
   Tex *need, *need_z;    /* DLSS runs before the draw that first reads the scene target */
+  u32 vis_w, vis_h;      /* the part of it the game reads: the picture (ReShade's depth) */
   Tex *amb; int amb_seen;   /* AO: the ambient light target (ao_point 0) */
 } g_dlg;
 /* DLAA: our own NGX calls; NVIDIA's nvngx_dlss.dll is not shipped: the Play screen fetches it from NVIDIA after the player
@@ -2015,8 +2016,11 @@ static void mir_flip_box(Tex* t, int k, int x0, int y0, int x1, int y1){
   glBlitFramebuffer(x0,y0,x1,y1,x1,y0,x0,y1,GL_COLOR_BUFFER_BIT,GL_NEAREST);   /* x mirrored, texel for texel */
   glBindFramebuffer(GL_FRAMEBUFFER,g_fbo);
   t->wgen++; state_dirty(); }
-static void mir_flip(Tex* t){
-  mir_flip_box(t,0,0,0,(int)RW(t),(int)RH(t)); g_mir.done=1;
+extern volatile i32 g_vi_crop[4];
+static void mir_flip(Tex* t){   /* the part that is shown: the target can be wider (widths are rounded up to 16) */
+  int x0=0, x1=(int)RW(t); { i32 l=g_vi_crop[0], r=g_vi_crop[2], b=g_vi_crop[3];
+    if(l>=0 && r>l && r<=(i32)t->w && b<=(i32)t->h){ float k=(float)RW(t)/t->w; x0=(int)(l*k+0.5f); x1=(int)(r*k+0.5f); } }
+  mir_flip_box(t,0,x0,0,x1,(int)RH(t)); g_mir.done=1;
   if(++g_mir.flips==1) LOG("mirror: the 3D picture is flipped (OpenGL, target %llx %ux%u)\n",(unsigned long long)t->gva,(u32)RW(t),(u32)RH(t)); }
 /* r3d_draw_gl, after the draw's textures are bound: 1 = it flipped (the draw's state is set again) */
 static int mir_draw(int minimap, const u32* r){
@@ -2040,6 +2044,9 @@ static void mir_present(GLuint tex){
 static void dlg_read(Tex* t){
   if(!dlg_on() || !t->is_rt) return;
   g_dlg_rc++;
+  /* a picture width that is no multiple of 16 (picture shape Window) is read through a copy of the target's visible part
+     (rt_crop): the effects work on the target itself. The copy is refreshed when the draw's textures are bound again */
+  u32 vw=RW(t), vh=RH(t); { Tex* p=dlg_find(t->gva,t->f.depth); if(p && p->crop==t) t=p; }
   /* the frame's first full-size HDR -> full-size HDR read (Dread: the lighting pass reading the ambient/probe light the
      G-buffer pass accumulated): AO goes there */
   if(dlg_ao() && ao_point()==0 && !g_dlg.amb_seen && dlg_full_hdr(t) && dlg_written(t->gva) && g_nrt && g_rt[0] && g_rt[0]!=t && dlg_full_hdr(g_rt[0])){ g_dlg.amb_seen=1; g_dlg.amb=t; }
@@ -2049,7 +2056,7 @@ static void dlg_read(Tex* t){
   g_dlg.done=1;
   Tex* z= g_dlg.chosen_z? dlg_find(g_dlg.chosen_z,1) : NULL;
   if(!z || z->w!=t->w || z->h!=t->h || t->target!=GL_TEXTURE_2D || z->target!=GL_TEXTURE_2D) return;
-  g_dlg.need=t; g_dlg.need_z=z;
+  g_dlg.need=t; g_dlg.need_z=z; g_dlg.vis_w=vw; g_dlg.vis_h=vh;
   if(sp_trace()){ extern int g_frames; LOG("scenept: frame %d at read %u (written %d, reads %d)\n",g_frames,g_dlg_rc,g_dlg.nwritten,g_dlg.nreads); } }
 /* r3d_draw_gl, after the draw's textures are bound: a new small pass ends the scene part of the frame; what it writes */
 static void dlg_draw(void){
@@ -2755,6 +2762,7 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
           fprintf(f,"proj %.9g %.9g %.9g %.9g\n",g_proj.p00,g_proj.p11,g_proj.a,g_proj.b); fclose(f); }
         free(px); } } }
   state_dirty(); g_fb_sig_ok=0; g_clip_mode=-1; g_pipe_on=0; mb_reset();
+  t->wgen++; g_tmap_gen++;   /* copies made from it (rt_crop, rt_prefiltered) are remade */
   return 1; }
 
 /* test: SWR_SCENE_DUMP=F0-F1:prefix writes the scene target after AO/TAA (before the game's post effects), tone-mapped,
@@ -2775,7 +2783,7 @@ static int dlg_eval(void){
   Tex* t=g_dlg.need; Tex* z=g_dlg.need_z; g_dlg.need=g_dlg.need_z=NULL;
   if(!t || !z) return 0;
   u32 w=RW(t), h=RH(t);
-  if(reshade_gl_on()) rs_depth_copy(z,w,h);
+  if(reshade_gl_on()) rs_depth_copy(z,g_dlg.vis_w,g_dlg.vis_h);   /* ReShade stretches it over the picture */
   if(dlg_ao() && !g_taa.ao_done) ao_pass(t,z,w,h);   /* before TAA: its noise is resolved over frames (normally done at the opaque point) */
   { static int sp=-1; if(sp<0) sp=getenv("SWR_SCENE_DUMP_PRE")!=NULL; if(sp) scene_dump(t,w,h,"pre"); }
   if(dlg_aa()){
@@ -2783,7 +2791,7 @@ static int dlg_eval(void){
     if(dlg_dlss()) dlgl_queue(t->id,z->id,mv,z->f.ifmt,w,h,g_dmv.jit_used? g_dmv.jx : 0.0f,g_dmv.jit_used? g_dmv.jy : 0.0f,g_dlg.reset);
     else if(!taa_pass(t,mv,w,h,g_dlg.reset)) g_dmv.hold=60;   /* TAA failed: stop the jitter */
     g_dlg_wasreset=g_dlg.reset; g_dlg_evrc=g_dlg_rc;
-    g_dlg.reset=0; t->wgen++; g_dlg.evals++; }
+    g_dlg.reset=0; t->wgen++; g_tmap_gen++; g_dlg.evals++; }
   g_dlg.evaluated=1;
   scene_dump(t,w,h,"");
   { static int said; if(!said){ said=1; LOG("scene point (OpenGL, %s): target %llx %ux%u, depth %llx\n",dlg_dlss()? "DLAA" : dlg_taa()? "TAA" : "ReShade depth",
