@@ -513,6 +513,7 @@ typedef struct Surf {
     /* depth targets: undefined but for draws and clears predicated on the GPU, which may not have run, so they count
        as no draw (render.c zt_written) */
     int pred_undefined;
+    int tm_f16; /* SWR: a colour target made RGBA16F for HDR from the game's tone map (tonemap.c), its bytes not the guest's */
 } Surf;
 enum { VK_LRU_NONE, VK_LRU_TEX, VK_LRU_RT };
 /* resolution= in the .ini: render targets are made this much bigger (read once, at startup) */
@@ -1043,6 +1044,14 @@ u64 vk_rt_made(void);                         /* render targets made so far */
 VkPipelineCache vk_pipeline_cache(void); /* for pipelines made elsewhere (compute) */
 void vk_pipeline_save(int at_exit);
 VkShaderModule vk_module_spv(const u32* words, size_t count);
+/* SWR tonemap.c: the game's tone map pass replaced for HDR (vk_module_spv), its draws, settings and float targets */
+const u32* vk_tm_swap(const u32* spv, size_t nw, size_t* out_nw);
+void vk_tm_module(VkShaderModule m);
+int vk_tm_f16(u64 gva, u32 fkey);
+int vk_tm_hdr_active(void);
+void vk_tm_latch(void);
+int vk_tm_hdr_frame(void);
+int vk_tm_video(void); /* SWR: a video plays in the frame being shown: all of it at paper white (tonemap.c) */
 /* SWR (#102): vkCreateShaderModule for every module, marked per vertex input mode on AMD's driver (pipeline.c) */
 VkResult vk_create_module(VkDevice dev, const VkShaderModuleCreateInfo* ci, const VkAllocationCallbacks* alloc,
                           VkShaderModule* m);

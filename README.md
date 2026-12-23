@@ -153,7 +153,7 @@ See [Building on Windows](docs/BUILD-windows.md) and [Building on Linux](docs/li
 ## Credits and licenses
 
 Built on **SwitchRecomp** by MZ Labs (Apache-2.0) with the **ScarletNX** Vulkan renderer (GPL-3.0), Dear ImGui (MIT),
-Intel XeGTAO (MIT), AMD FidelityFX FSR (MIT), a Ryujinx reverb port (MIT), libvpx (BSD), SDL3, libusb (LGPL) and zlib. Brazilian Portuguese
+Intel XeGTAO (MIT), AMD FidelityFX FSR (MIT), RenoDX by Carlos Lopez Jr. (MIT), a Ryujinx reverb port (MIT), libvpx (BSD), SDL3, libusb (LGPL) and zlib. Brazilian Portuguese
 translation by JumpmanClub Brasil; Arabic translation by Hesham; button-icon packs by Krydar, Nova77 and xSeRosiSx. Full list:
 [Credits](docs/third-party.md).
 

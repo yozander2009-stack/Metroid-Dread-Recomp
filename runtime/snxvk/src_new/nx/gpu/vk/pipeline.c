@@ -1002,10 +1002,18 @@ VkResult vk_create_module(VkDevice dev, const VkShaderModuleCreateInfo* ci, cons
     return r;
 }
 VkShaderModule vk_module_spv(const u32* spv, size_t nw) {
+    /* SWR: the game's tone map pass, replaced for HDR (tonemap.c) */
+    size_t tnw = 0;
+    const u32* tm = vk_tm_swap(spv, nw, &tnw);
+    if (tm) {
+        spv = tm;
+        nw = tnw;
+    }
     VkShaderModuleCreateInfo mi = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = nw * 4, .pCode = spv};
     VkShaderModule m = VK_NULL_HANDLE;
     VK_OK(vk_create_module(g_vk.dev, &mi, NULL, &m));
+    if (tm) vk_tm_module(m);
     return m;
 }
 VkShaderModule vk_module_spv_location(const u32* source, size_t nw, u32 location) {
