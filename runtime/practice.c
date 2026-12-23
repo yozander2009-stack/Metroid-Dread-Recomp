@@ -5,6 +5,8 @@
    - warps and boss fights: Scenario.FadeOutAndLoad(level, scenario, start point), the game's scenario load with its fade;
      the start points are the game's checkpoints and save stations (names from the area packages);
    - back to the last save / checkpoint: Game.LoadGame('savedatacache' | 'checkpoint') as the in-game debug menu does;
+     Refused while Samus is dead (like everything but the unlock): on the Game Over screen that load fades to black and
+     never starts, and Game.LoadGame loads the room behind a Game Over screen that stays (both MEASURED). CONTINUE first;
    - items: Samus's INVENTORY:SetItemAmount(item, n, true), then guicallbacks.OnPlayerReinit() (the debug menu's toggles);
    - map: Game.ScanVisitDiscoverEverything();
    - save: Game.SaveGame('savedata', ..., start point, true), the call the game's scripts use, refused in Boss Rush rooms;
@@ -116,12 +118,14 @@ static char g_status[256], g_readout[512];
 static int g_readout_pending; static u64 g_readout_ns;
 static volatile u64 g_beat_ns;           /* the loop's last run (plat_ns) */
 static int g_ready;                      /* the chunk ran */
+static volatile int g_dead;              /* Samus is dead (Game Over screen), from the loop */
 static void lk(void){ if(!g_lk_ok){ g_lk_ok=1; pm_init(&g_lk); } pm_lock(&g_lk); }
 static void ul(void){ pm_unlock(&g_lk); }
 
 int practice_state(void){   /* 0 off, 1 waiting for the game (title screen, loading), 2 ready */
   if(!g_opt_practice || !g_ready) return 0;
   u64 b=g_beat_ns; return b && plat_ns()-b<1500000000ull? 2 : 1; }
+int practice_dead(void){ return g_dead && practice_state()==2; }   /* the tools wait for CONTINUE */
 static int queue(const char* lua, int kind){
   size_t n=strlen(lua); if(n>=PQ_MAX) return 0;
   lk(); int ok=0;
@@ -132,6 +136,7 @@ void practice_readout(char* d, int n){ lk(); snprintf(d,(size_t)n,"%s",g_readout
 
 /* Lua helpers shared by the commands */
 #define PL_PLAYER "local p=Game.GetPlayer() if p==nil then return 'Samus is not in the game yet' end\n"
+#define PL_ALIVE  "if SwrPractice.Dead() then return 'Not on the Game Over screen: choose CONTINUE first' end\n"
 #define PL_STORY  "local sc=Game.GetScenarioID() if type(sc)=='string' and sc:sub(1,2)=='s2' then return 'Not in a Boss Rush room' end\n"
 static const char PL_READ[]=
   "local p=Game.GetPlayer() if p==nil then return '' end\n"
@@ -154,29 +159,29 @@ int practice_do(int what, int a, int b){
   case PA_WARP:
     if(a<0 || a>=NAREAS || b<0 || b>=practice_warp_count(a)) return 0;
     warp_sp(a,b,sp,sizeof sp);
-    snprintf(L,sizeof L,PL_PLAYER "SwrPractice.Load('%s','%s') return 'Going to %s, %s'",AREAS[a].id,sp,AREAS[a].name,practice_warp_label(a,b)); break;
+    snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "SwrPractice.Load('%s','%s') return 'Going to %s, %s'",AREAS[a].id,sp,AREAS[a].name,practice_warp_label(a,b)); break;
   case PA_BOSS:
     if(a<0 || a>=NBOSSES) return 0;
-    snprintf(L,sizeof L,PL_PLAYER "SwrPractice.Load('%s','ST_BossRush') return 'Fight: %s'",BOSSES[a][0],BOSSES[a][1]); break;
+    snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "SwrPractice.Load('%s','ST_BossRush') return 'Fight: %s'",BOSSES[a][0],BOSSES[a][1]); break;
   case PA_ITEM:
     if(a<0 || a>=NITEMS) return 0;
-    snprintf(L,sizeof L,PL_PLAYER "p.INVENTORY:SetItemAmount('%s',%d,true) pcall(guicallbacks.OnPlayerReinit) return '%s %s'",
+    snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "p.INVENTORY:SetItemAmount('%s',%d,true) pcall(guicallbacks.OnPlayerReinit) return '%s %s'",
              ITEMS[a][0],b? 1 : 0,ITEMS[a][1],b? "on" : "off"); break;
   case PA_ALL_ITEMS:
-    snprintf(L,sizeof L,PL_PLAYER "for k,v in pairs(SwrPractice.all) do p.INVENTORY:SetItemAmount(k,v,true) end\n"
+    snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "for k,v in pairs(SwrPractice.all) do p.INVENTORY:SetItemAmount(k,v,true) end\n"
              "pcall(Game.ReinitPlayerFromBlackboard) pcall(guicallbacks.OnPlayerReinit) return 'Every upgrade on'"); break;
-  case PA_MAP: snprintf(L,sizeof L,PL_PLAYER "Game.ScanVisitDiscoverEverything() return 'Map revealed'"); break;
+  case PA_MAP: snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "Game.ScanVisitDiscoverEverything() return 'Map revealed'"); break;
   case PA_SAVE:
-    snprintf(L,sizeof L,PL_PLAYER PL_STORY "local sec=Game.GetPlayerBlackboardSectionName() local st=Blackboard.GetProp(sec,'StartPoint')\n"
+    snprintf(L,sizeof L,PL_PLAYER PL_ALIVE PL_STORY "local sec=Game.GetPlayerBlackboardSectionName() local st=Blackboard.GetProp(sec,'StartPoint')\n"
              "if type(st)~='string' or st=='' then st='StartPoint0' end Game.SaveGame('savedata','SwrPractice',st,true) return 'Saved: you start at '..st"); break;
-  case PA_LOAD_SAVE: snprintf(L,sizeof L,"Game.LoadGame('savedatacache') return 'Back to the last save'"); break;
-  case PA_LOAD_CHECKPOINT: snprintf(L,sizeof L,"Game.LoadGame('checkpoint') return 'Back to the last checkpoint'"); break;
+  case PA_LOAD_SAVE: snprintf(L,sizeof L,PL_ALIVE "Game.LoadGame('savedatacache') return 'Back to the last save'"); break;
+  case PA_LOAD_CHECKPOINT: snprintf(L,sizeof L,PL_ALIVE "Game.LoadGame('checkpoint') return 'Back to the last checkpoint'"); break;
   case PA_UNLOCK:
     snprintf(L,sizeof L,"local t=Game.GetDifficultyModesUnlocked() if type(t)~='table' then return 'No difficulty settings' end\n"
              "local s={} for k,v in pairs(t) do if type(k)=='string' and (k:find('Hard') or k:find('Expert') or k:find('Dread')) then t[k]=true s[#s+1]=k end end\n"
              "Game.SetDifficultyModesUnlocked(t) return 'Unlocked: '..table.concat(s,', ')"); break;
   case PA_METSUIT:
-    snprintf(L,sizeof L,PL_PLAYER "return SwrPractice.Suit(%d)",b? 1 : 0); break;
+    snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "return SwrPractice.Suit(%d)",b? 1 : 0); break;
   case 99: { const char* s=getenv("SWR_TEST_PRACTICE_CODE"); if(!s) return 0; snprintf(L,sizeof L,"%s",s); break; }   /* tests only */
   default: return 0; }
   return queue(L,0); }
@@ -205,7 +210,9 @@ static void h_reply(CPU* c, u64 e){ (void)e;   /* Reply(ok, text) */
   else { snprintf(g_status,sizeof g_status,"%s%s",okv? "" : "Did not work: ",t); LOG("practice: %s%s\n",okv? "" : "failed: ",t); }
   g_cur=-1; ul();
   rdv_native_ret(c,0); }
-static void h_beat(CPU* c, u64 e){ (void)e; g_beat_ns=plat_ns(); rdv_native_ret(c,0); }
+static void h_beat(CPU* c, u64 e){ (void)e;   /* Beat(Samus is dead) */
+  c->x[1]=1; if(!rdv_gcall(c,G_LUA_TOBOOLEAN)) return;
+  g_dead=(u32)c->x[0]!=0; g_beat_ns=plat_ns(); rdv_native_ret(c,0); }
 static void h_stale(CPU* c, u64 e){ (void)e;   /* true once per quiet spell: the caller schedules a new loop */
   u64 now=plat_ns(), b=g_beat_ns; int st= !b || now-b>1500000000ull;
   if(st){ g_beat_ns=now; static int said; if(!said || b){ said=1; LOG("practice: %s the game connection loop\n",b? "restarting" : "starting"); } }
@@ -225,13 +232,14 @@ static const char PR_LUA[]=
 "  ITEM_WEAPON_MISSILE_MAX=150,ITEM_WEAPON_MISSILE_CURRENT=150,ITEM_WEAPON_POWER_BOMB_MAX=10,ITEM_WEAPON_POWER_BOMB_CURRENT=10,ITEM_SPECIAL_ENERGY=1}\n"
 "for _,k in pairs(P.items) do P.all[k]=1 end\n"
 "local addgui\n"
-"local function step() Beat()\n"
+"function P.Dead() local p=Game.GetPlayer() return p~=nil and p.LIFE~=nil and p.LIFE.fCurrentLife<=0 end\n"
+"local function step() Beat(P.dead==true) P.dead=P.Dead()\n"
 "  if P.fadein~=nil and Game.GetScenarioID()==P.fadein and Game.GetPlayer()~=nil then P.fadein=nil pcall(Scenario.FadeIn) end\n"
 "  for i=1,8 do local s=Poll() if s==nil then break end\n"
 "    local f,err=loadstring(s,'practice')\n"
 "    if f==nil then Reply(false,tostring(err)) else local ok,r=pcall(f) Reply(ok,tostring(r)) end end end\n"
 "local function start()\n"
-"  P.n=P.n+1 local name='U'..P.n P.cur=name\n"
+"  P.dead=false P.n=P.n+1 local name='U'..P.n P.cur=name\n"
 "  P[name]=function() local ok,err=pcall(step) if not ok then pcall(Reply,false,tostring(err)) end\n"
 "    if P.cur==name then addgui(0,'SwrPractice.'..name,'') end end\n"
 "  addgui(0,'SwrPractice.'..name,'') end\n"
@@ -287,7 +295,11 @@ static void practice_register(CPU* c, u64 L){
 /* load / area events (speedrun.c's script hook): the Metroid Suit cheat puts the suit on again after them */
 static volatile int g_epoch;
 int practice_epoch(void){ return g_epoch; }
-static void on_event(const char* kind, const char* name){ (void)name; if(!strcmp(kind,"load") || !strcmp(kind,"area")) g_epoch++; }
+static volatile u64 g_death_ns;          /* the last CurrentScenario.OnPlayerDead (tests: actions timed from it) */
+static void on_event(const char* kind, const char* name){
+  if(!strcmp(kind,"load") || !strcmp(kind,"area")) g_epoch++;
+  if(!strcmp(kind,"death")) g_death_ns=plat_ns();
+  if(getenv("SWR_TEST_PRACTICE")) LOG("practice: game event %s %s\n",kind,name); }
 
 /* main.c, after the game code is loaded and before the game starts: practice_tools=1 */
 void practice_init(void){
@@ -301,7 +313,8 @@ const char* practice_area_id(int a){ return a>=0 && a<NAREAS? AREAS[a].id : ""; 
 
 /* Tests only. SWR_TEST_PRACTICE="T:action:a:b;..." queues practice_do(action, a, b) T seconds after the start (actions as
    in practice_do's enum: 0 warp, 1 boss, 2 item, 3 every upgrade, 4 map, 5 save, 6 last save, 7 last checkpoint, 8 unlock,
-   9 Metroid Suit). SWR_TEST_PRACTICE_READOUT=1 logs the readout every 2 s. Called from cheats_tick (main thread) */
+   9 Metroid Suit); "dT:..." counts the seconds from Samus's last death instead. SWR_TEST_PRACTICE_READOUT=1 logs the readout
+   every 2 s. Called from cheats_tick (main thread) */
 void practice_tick(void){
   if(!g_opt_practice) return;
   static int init; static const char* plan; static u64 t0, next_ro;
@@ -311,9 +324,10 @@ void practice_tick(void){
     if(ro && now>=next_ro){ next_ro=now+2000000000ull; practice_want_readout();
       char r[512]; practice_readout(r,sizeof r); if(r[0]) LOG("practice: readout %s\n",r); } }
   while(plan && *plan){
-    double t=0; int w=0, a=0, b=0;
-    if(sscanf(plan,"%lf:%d:%d:%d",&t,&w,&a,&b)<2){ plan=NULL; break; }
-    if((double)(now-t0)/1e9<t) break;
+    double t=0; int w=0, a=0, b=0; u64 from=t0;
+    if(*plan=='d'){ from=g_death_ns; if(!from) break; }
+    if(sscanf(plan+(*plan=='d'),"%lf:%d:%d:%d",&t,&w,&a,&b)<2){ plan=NULL; break; }
+    if(now<from || (double)(now-from)/1e9<t) break;
     if(practice_state()<2) break;   /* waits for the loop */
     int ok=practice_do(w,a,b); LOG("practice: test action %d %d %d at %.1f s%s\n",w,a,b,(double)(now-t0)/1e9,ok? "" : " (refused)");
     const char* n=strchr(plan,';'); plan= n? n+1 : NULL; }

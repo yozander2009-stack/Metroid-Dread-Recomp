@@ -50,7 +50,7 @@ extern "C" { int plugin_tab_count(void); const char* plugin_tab_title(int); void
              void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); int plugin_key(int); }   // runtime plugin/plugin.c
 extern "C" { int prompts_kb_last(void); void prompts_parse_kb(const char*, int[16]); void prompts_parse_map(const char*, int[16]); int prompts_position(int, const int[16], int);
              void prompts_key_label(int, char[8]); int backend_pad_family_live(void); int prompts_game_family(void); extern int g_opt_menu_swap, g_opt_remap_in_menus; extern char g_opt_kb_map[]; extern char g_opt_pad_map[]; }   // runtime prompts.c, main.c (hold prompts' glyphs)
-extern "C" { int practice_state(void); int practice_do(int, int, int); void practice_want_readout(void); void practice_status(char*, int); void practice_readout(char*, int);
+extern "C" { int practice_state(void); int practice_dead(void); int practice_do(int, int, int); void practice_want_readout(void); void practice_status(char*, int); void practice_readout(char*, int);
              int practice_area_count(void); const char* practice_area_name(int); const char* practice_area_id(int); int practice_warp_count(int);
              const char* practice_warp_label(int, int); int practice_boss_count(void); const char* practice_boss_name(int);
              int practice_item_count(void); const char* practice_item_name(int); }   // runtime practice.c
@@ -191,11 +191,13 @@ void dis_end() {
     ImDrawList* dl = ImGui::GetWindowDrawList(); if (dl != g_dis_dl) return;
     for (int i = g_dis_vtx; i < dl->VtxBuffer.Size; i++) { ImU32& c = dl->VtxBuffer[i].col; c = (c & ~IM_COL32_A_MASK) | (((c >> IM_COL32_A_SHIFT & 0xFF) * 2 / 5) << IM_COL32_A_SHIFT); }
 }
-void s_disabled(int on) {
-    if (g_pg_tab < 0) return;   // the HUD has no rows
-    if (!on) { dis_end(); return; }
+void dis_begin() {
     if (g_dis) return;
     ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true); g_dis = true; g_dis_dl = ImGui::GetWindowDrawList(); g_dis_vtx = g_dis_dl->VtxBuffer.Size;
+}
+void s_disabled(int on) {
+    if (g_pg_tab < 0) return;   // the HUD has no rows
+    if (on) dis_begin(); else dis_end();
 }
 void s_section(const char* t) { section(t); }
 int s_row_bool(const char* id, const char* label, int* v, const char* tag) { bool b = *v != 0; bool r = row_bool(id, label, &b, tag); *v = b ? 1 : 0; return r; }
@@ -715,6 +717,7 @@ void tab_content(int t) {
             row_text("Area", area.c_str()); row_text("Position", (f[1] + ", " + f[2]).c_str()); row_text("Energy", (f[3] + " / " + f[4]).c_str());
             row_text("Missiles", (f[5] + " / " + f[6]).c_str()); row_text("Restart point", f[7].c_str()); }
         if (ss[0]) row_text("Last action", ss);
+        if (practice_dead()) { warn_text("Game Over: choose CONTINUE first. The practice tools work again once Samus is back."); dis_begin(); }
         static int area = 0, dest = 0, boss = 0;
         section("GO TO");
         { std::vector<std::string> an, dn; for (int a = 0; a < practice_area_count(); a++) an.push_back(practice_area_name(a));
@@ -742,6 +745,7 @@ void tab_content(int t) {
         section("SAVE");
         if (row_button("##prsave", "Save now (you start again at the restart point above)", "SAVE")) practice_do(PA_SAVE, 0, 0);
         help_text("The game's own save into the file you play. Not in Boss Rush fights.");
+        dis_end();
         section("NEW GAME+");
         opt_row("new_game_plus");
         if (row_button("##prunl", "Unlock Hard and Dread mode without finishing the game", "UNLOCK")) practice_do(PA_UNLOCK, 0, 0);

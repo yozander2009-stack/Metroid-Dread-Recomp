@@ -32,6 +32,7 @@ Requests from [#129]. Installs rebuild their game code once.
   game's own loading; starts a boss again (the game's Boss Rush fights); goes back to the last save or checkpoint; saves
   with the game's own save (you start again at the restart point shown); turns upgrades on and off; and reveals the map.
   Practise on a copy of your save: going somewhere directly can skip story events.
+  On the Game Over screen the tools wait until you choose CONTINUE.
 - **New Game+** (Gameplay > New Game+, with practice tools on): a new file starts with every upgrade. The PRACTICE tab
   can also unlock Hard and Dread mode without finishing the game.
 - **Metroid Suit** (Cheats, with practice tools on): puts the suit on at any time. Scripted events may break with it;

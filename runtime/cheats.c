@@ -393,9 +393,9 @@ void cheats_tick(void){
   bits|=g_fbits;
   { extern volatile int g_photo_on; if(g_photo_on) bits|=CB_FREECAM; }   /* photo mode (photo.c) uses the free camera's game patch */
   { /* Metroid Suit: put on / taken off through the game's Lua, again after each load or area change while on */
-    extern int practice_state(void); extern int practice_epoch(void); extern int practice_do(int,int,int);
+    extern int practice_state(void); extern int practice_epoch(void); extern int practice_do(int,int,int); extern int practice_dead(void);
     static int was, ep=-1; int on=(bits&CB_METSUIT)!=0, e=practice_epoch();
-    if((on!=was || (on && e!=ep)) && practice_state()==2 && practice_do(9,0,on)){ was=on; ep=e; LOG("cheats: Metroid Suit %s\n",on? "on" : "off"); }
+    if((on!=was || (on && e!=ep)) && practice_state()==2 && !practice_dead() && practice_do(9,0,on)){ was=on; ep=e; LOG("cheats: Metroid Suit %s\n",on? "on" : "off"); }
     bits&=~CB_METSUIT; }
   if(g_swr_cheats && *g_swr_cheats!=bits){ *g_swr_cheats=bits;
     LOG("cheats: game patches:%s%s%s%s%s%s%s\n",bits&CB_HP? " infinite HP" : "",bits&CB_MISSILES? " infinite missiles" : "",
