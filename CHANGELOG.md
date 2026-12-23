@@ -149,6 +149,8 @@ Requests from [#129]. Installs rebuild their game code once.
   Windows and in the Linux AppImage, so a Switch 2 Pro Controller works over USB without re-plugging. Back buttons (Switch 2 GR / GL, Xbox Elite and DualSense Edge paddles, Steam Deck R4 / L4 / R5 / L5) can
   press any button: Play screen, Controls > Back buttons. On Linux the controller's USB device must be writable: if it
   isn't, the Controls page says so and the log names the udev rule that allows it.
+  SDL3 also knows newer controllers the old SDL2 2.30 did not, such as the 8BitDo Pro 3 in D mode ([#148]: "no
+  controller found" in 0.7.0; X mode works there through XInput).
 - **Confirm / back swap in conversations** ([#141]): with Controls > Confirm / back in menus set to Swapped, the
   bottom button now also turns the page in ADAM's and other conversations, as it does in menus.
 - **Confirm / back swap after the credits** ([#141]): with the same setting, the title and Samus Files kept the normal
@@ -532,6 +534,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#151]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/151
 [#152]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/152
 [#153]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/153
+[#148]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/148
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
 [#46]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/46
 [#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81
