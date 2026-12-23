@@ -111,8 +111,6 @@ Requests from [#129]. Installs rebuild their game code once.
   saves.
 - **First start in your language**: without a settings file, setup, the menus and the game start in the system's
   language where they have it, and the setup screen has a language row.
-
-### Fixes
 - **Suit colours** (Mods > SUIT COLOURS, off by default): recolour the Power, Varia, Gravity and Metroid suits with
   presets or hue, saturation and brightness per part, with a preview. The suits are recoloured from your own game files
   when the game starts; nothing is downloaded. Lights and glowing parts stay as the game draws them, and suit skins from
@@ -128,6 +126,8 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Rare crash on a loading screen** (seen after about 15 reloads in a row): the loading screen could make its own graphics
   buffers at the moment the game gave back those of the old room, and both changed the same list. That now goes one at a
   time. The game code is rebuilt once after the update.
+
+### Fixes
 - **Glow staying on screen after leaving a room** ([#150]): with the Window picture shape and an internal resolution above
   1x, the bloom and lens flare of the first bright room (for example a save room) could stay on screen in every room
   after it. The glow now always comes from the current picture. Both renderers.
