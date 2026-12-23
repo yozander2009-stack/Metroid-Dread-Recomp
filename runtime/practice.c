@@ -235,6 +235,7 @@ static const char PR_LUA[]=
 "function P.Dead() local p=Game.GetPlayer() return p~=nil and p.LIFE~=nil and p.LIFE.fCurrentLife<=0 end\n"
 "local function step() Beat(P.dead==true) P.dead=P.Dead()\n"
 "  if P.fadein~=nil and Game.GetScenarioID()==P.fadein and Game.GetPlayer()~=nil then P.fadein=nil pcall(Scenario.FadeIn) end\n"
+"  if P.lock and Scenario~=nil and not Scenario.bWaitingForScenarioChange and Game.GetPlayer()~=nil then P.Lock(false) end\n"
 "  for i=1,8 do local s=Poll() if s==nil then break end\n"
 "    local f,err=loadstring(s,'practice')\n"
 "    if f==nil then Reply(false,tostring(err)) else local ok,r=pcall(f) Reply(ok,tostring(r)) end end end\n"
@@ -244,7 +245,10 @@ static const char PR_LUA[]=
 "    if P.cur==name then addgui(0,'SwrPractice.'..name,'') end end\n"
 "  addgui(0,'SwrPractice.'..name,'') end\n"
 "local function chk() if Stale() then pcall(start) end end\n"
+   /* energy locked from GO until the new area is in: dying in the 1.4 s before the load made an arrival checkpoint with 0 energy (MEASURED) */
+"function P.Lock(on) P.lock=on local p=Game.GetPlayer() if p~=nil and p.LIFE~=nil then pcall(function() p.LIFE.bCurrentLifeLocked=on end) end end\n"
 "function P.Load(sc,st)\n"
+"  P.Lock(true)\n"
 "  if st=='ST_BossRush' then P.fadein=sc end\n"   /* a Boss Rush room waits for the Boss Rush menu's fade-in */
 "  if Scenario~=nil and type(Scenario.FadeOutAndLoad)=='function' then Scenario.FadeOutAndLoad('c10_samus',sc,st) else Game.LoadScenario('c10_samus',sc,st,'',1.0) end end\n"
 "function P.Suit(on)\n"
