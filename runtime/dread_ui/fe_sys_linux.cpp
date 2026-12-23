@@ -182,14 +182,15 @@ std::string pick_file(void*, const char* title, const wchar_t*, const wchar_t* f
 void open_in_explorer(const std::string& p) { run_detached({"xdg-open", p}); }
 void open_in_notepad(const std::string& p) { run_detached({"xdg-open", p}); }
 
-template <class F> static void walk(const std::string& root, const std::string& rel, F&& f) {
+// never follows a link: the first one goes to *link
+template <class F> static void walk(const std::string& root, const std::string& rel, F&& f, std::string* link = nullptr) {
     DIR* d = opendir((rel.empty() ? root : root + "/" + rel).c_str()); if (!d) return;   // not join(): names from disk
     while (dirent* e = readdir(d)) {
         std::string n = e->d_name; if (n == "." || n == "..") continue;
         std::string r = rel.empty() ? n : rel + "/" + n;
         struct stat st; if (lstat((root + "/" + r).c_str(), &st)) continue;
-        if (S_ISLNK(st.st_mode)) continue;   // never follow links
-        if (S_ISDIR(st.st_mode)) { f(r, true, 0LL); walk(root, r, f); }
+        if (S_ISLNK(st.st_mode)) { if (link && link->empty()) *link = r; continue; }
+        if (S_ISDIR(st.st_mode)) { f(r, true, 0LL); walk(root, r, f, link); }
         else if (S_ISREG(st.st_mode)) f(r, false, (long long)st.st_size);
     }
     closedir(d);
@@ -209,6 +210,7 @@ bool recycle(const std::string& p) {
     int code = -1; if (on_path("gio")) run_capture({"gio", "trash", "--", p}, &code);   // to the desktop's trash when there is one
     return code == 0 || remove_tree(p);
 }
+static std::string tree_link(const std::string& p) { std::string l; walk(p, "", [](const std::string&, bool, long long) {}, &l); return l; }   // a link below p, "" = none
 long long dir_size(const std::string& p, int* files) {
     long long t = 0; int n = 0; walk(p, "", [&](const std::string&, bool dir, long long sz) { if (!dir) { t += sz; n++; } });
     if (files) *files = n; return t;
@@ -223,15 +225,15 @@ static bool copy_file(const std::string& s, const std::string& d) {
     return rename(tmp.c_str(), d.c_str()) == 0;
 }
 bool copy_tree(const std::string& src, const std::string& dst, std::string* err, bool overwrite) {
-    if (!make_dirs(dst)) { if (err) *err = "cannot create " + dst; return false; }
+    if (!make_dirs(dst)) { if (err) *err = trf("cannot create %s", dst.c_str()); return false; }
     bool ok = true;
     walk(src, "", [&](const std::string& r, bool dir, long long) {
         if (!ok) return;
         if (r.find('\\') != std::string::npos) { ok = false; if (err) *err = "This mod holds a file name that isn't allowed (\"..\" or a backslash): nothing was installed."; return; }
         std::string d = join(dst, r);
-        if (dir) { if (!make_dirs(d)) { ok = false; if (err) *err = "cannot create " + d; } return; }
+        if (dir) { if (!make_dirs(d)) { ok = false; if (err) *err = trf("cannot create %s", d.c_str()); } return; }
         if (!overwrite && file_exists(d)) return;
-        if (!copy_file(join(src, r), d)) { ok = false; if (err) *err = "cannot copy " + r; }
+        if (!copy_file(join(src, r), d)) { ok = false; if (err) *err = trf("cannot copy %s", r.c_str()); }
     });
     return ok;
 }
@@ -285,7 +287,7 @@ static void reader(SetupJob* jp, int rd, pid_t pid) {
     close(rd);
     int st = 0; waitpid(pid, &st, 0); int code = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + (WIFSIGNALED(st) ? WTERMSIG(st) : 0);
     setup_lock();
-    if (!j.done && !j.failed) { j.failed = true; if (j.error.empty()) j.error = j.cancelled ? "Cancelled." : "The recompiler stopped unexpectedly (exit code " + std::to_string(code) + ")."; }
+    if (!j.done && !j.failed) { j.failed = true; if (j.error.empty()) j.error = j.cancelled ? std::string("Cancelled.") : trf("The recompiler stopped unexpectedly (exit code %d).", code); }
     if (code != 0 && !j.cancelled && j.error.empty()) j.error = "The compiler stopped with an error (see the log).";
     j.running = false; j.proc = nullptr;
     setup_unlock();
@@ -317,7 +319,7 @@ static bool job_start(SetupJob& j, const std::vector<std::string>& argv, const c
 bool setup_start(SetupJob& j) {
     std::string py = recompiler_python(), script = join(P.recompiler, "dread_setup.py");
     if (!file_exists(script)) script = join(P.recompiler, "dread/dread_setup.py");   // SWR_RECOMPILER pointing at the repository
-    if (!file_exists(script)) { j.failed = true; j.error = "The recompiler is missing: expected " + script + "."; return false; }
+    if (!file_exists(script)) { j.failed = true; j.error = trf("The recompiler is missing: expected %s.", script.c_str()); return false; }
     if (py == "python3" && !on_path("python3")) { j.failed = true; j.error = "Python 3 was not found: install python3, or use the AppImage (it brings its own)."; return false; }
     make_dirs(P.game);   // a game folder set by --game-dir may not exist yet
     std::vector<std::string> argv = {py, "-I", "-u", script, "--out", P.game, "--name", P.exename, "--base", j.base};
@@ -360,7 +362,7 @@ MoveCheck install_move_check(const std::string& picked) {
     std::string out = run_capture(argv, &code), l = line_after(out, "@@I ");
     char mode[16] = {0}; long long b = 0, f = 0; int n = 0;
     if (!l.empty() && sscanf(l.c_str(), "%15s %lld %lld %n", mode, &b, &f, &n) >= 3 && n > 0) { c.mode = mode; c.bytes = b; c.free = f; c.dest = l.substr((size_t)n); }
-    if (c.mode.empty()) { c.error = line_after(out, "@@E "); if (c.error.empty()) c.error = "The folder could not be checked (exit code " + std::to_string(code) + ")."; }
+    if (c.mode.empty()) { c.error = line_after(out, "@@E "); if (c.error.empty()) c.error = trf("The folder could not be checked (exit code %d).", code); }
     { FILE* lf = fopen(join(P.logs, "setup.log").c_str(), "ab"); if (lf) { fprintf(lf, "\n===== move check %s =====\n%s -> %s\n%s\n", now_stamp().c_str(), P.exedir.c_str(), picked.c_str(), out.c_str()); fclose(lf); } }
     return c;
 }
@@ -416,21 +418,21 @@ bool ask_yes_no(const std::string& title, const std::string& text) {   // zenity
     else fprintf(stderr, "front end: no dialog to ask \"%s\" (install zenity or kdialog)\n", title.c_str());
     return code == 0;
 }
-std::string backups_dir() { return join(P.appdata, "save-backups"); }
 bool backup_saves(std::string* out, std::string* err) {
     std::string src = P.saves;
     if (!dir_exists(src)) { if (err) *err = "No saves yet."; return false; }
+    { std::string l = tree_link(src); if (!l.empty()) { if (err) *err = trf("The save folder has a link in it (%s), and the files behind it can't be backed up. Put the real folder there, then try again.", l.c_str()); return false; } }
     std::vector<ZipEntry> es; long long before = dir_size(src); std::string bad;   // bad: a file that could not be read whole (locked, disk error)
     walk(src, "", [&](const std::string& r, bool dir, long long) { if (dir || !bad.empty()) return; ZipEntry e; e.name = "save/" + r; e.data = read_text(join(src, r));
         if ((long long)e.data.size() != file_size(join(src, r))) { bad = r; return; } es.push_back(e); });
-    if (!bad.empty()) { if (err) *err = "Could not read " + bad + ". Close the game and try again."; return false; }
+    if (!bad.empty()) { if (err) *err = trf("Could not read %s. Close the game and try again.", bad.c_str()); return false; }
     if (es.empty()) { if (err) *err = "The save folder is empty."; return false; }
     if (dir_size(src) != before) { if (err) *err = "Saves changed during the backup. Close the game and try again."; return false; }
     std::string z = stored_zip(es);
     make_dirs(backups_dir());
     std::string path = join(backups_dir(), "Metroid-Dread-saves-" + now_stamp() + ".zip");
     for (int k = 2; file_exists(path); k++) path = join(backups_dir(), "Metroid-Dread-saves-" + now_stamp() + "-" + std::to_string(k) + ".zip");   // never over another backup
-    if (!write_text(path, z)) { if (err) *err = "Could not write " + path; return false; }
+    if (!write_text(path, z)) { if (err) *err = trf("Could not write %s", path.c_str()); return false; }
     std::string back = read_text(path);   // verify: same bytes, every entry's CRC still matches
     if (back != z) { if (err) *err = "Backup verification failed."; unlink(path.c_str()); return false; }
     for (auto& e : es) if (crc32(back.substr(e.off + 30 + e.name.size(), e.data.size())) != e.crc) { if (err) *err = "Backup verification failed."; return false; }
@@ -456,7 +458,7 @@ bool make_report(const std::string& info, std::string* out, std::string* err) {
     if (es.size() < 2) { if (err) *err = "There are no logs yet. Start the game once, then try again."; return false; }
     make_dirs(reports_dir());
     std::string path = join(reports_dir(), "Metroid-Dread-report-" + now_stamp() + ".zip");
-    if (!write_text(path, stored_zip(es))) { if (err) *err = "Could not write " + path; return false; }
+    if (!write_text(path, stored_zip(es))) { if (err) *err = trf("Could not write %s", path.c_str()); return false; }
     if (out) *out = path; return true;
 }
 
@@ -550,7 +552,7 @@ bool archive_extract(const std::string& arc, const std::string& out, std::string
     for (auto& a : tries) { int code = -1; run_capture(a, &code); if (code == 0) return true; remove_tree(out); make_dirs(out); }
     bool tool = false; for (auto& a : tries) if (a[0] != recompiler_python()) tool = true;
     if (err) *err = (rar || sz) && !tool
-        ? std::string(rar ? "This download is a .rar" : "This download is a .7z") + ": install bsdtar (libarchive) or 7-Zip, then try again."
+        ? std::string(rar ? "This download is a .rar: install bsdtar (libarchive) or 7-Zip, then try again." : "This download is a .7z: install bsdtar (libarchive) or 7-Zip, then try again.")
         : std::string("The download could not be extracted.");
     return false;
 }

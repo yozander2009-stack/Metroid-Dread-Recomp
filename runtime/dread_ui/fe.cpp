@@ -60,6 +60,8 @@ void osk_nav(bool up, bool down, bool left, bool right, const bool act[ui::NAV_C
 bool osk_open();   // osk.cpp (global)
 namespace fe {
 
+[[maybe_unused]] static const bool g_tr_set = (g_tr = T, true);   // fe.h tr() / trf(): this screen's language
+
 // ---------------------------------------------------------------- state
 #ifdef _WIN32
 static HWND g_hwnd; static ID3D11Device* g_dev; static ID3D11DeviceContext* g_ctx; static IDXGISwapChain* g_sc; static ID3D11RenderTargetView* g_rtv;
@@ -286,7 +288,7 @@ static void resolution_rows(bool live_tag) {
 
 static void controller_status_card() {
     section("CONTROLLER");
-    std::string n = g_pad.name.empty() ? std::string(T("No controller detected (keyboard and mouse work)")) : fmt(T("%s \xE2\x80\x94 connected"), g_pad.name.c_str());
+    std::string n = g_pad.name.empty() ? std::string(T("No controller detected (keyboard and mouse work)")) : fmt(T("%s \xE2\x80\x94 connected"), T(g_pad.name).c_str());
     row_text("Player 1", n.c_str(), g_pad.name.empty() ? C_DIM : C_OK);
     if (row_button("##ctlcfg", "Controller settings", "CONFIGURE")) go(PG_CONTROLS);
 }
@@ -348,7 +350,7 @@ static void apply_rec(const Rec& r) {
 static std::string hw_line(bool tr = true) {   // tr = false: English, for problem reports
     if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; }
     auto t = [&](const char* s) { return tr ? T(s) : s; };
-    return fmt(t("%s%s  \xC2\xB7  %d\xC3\x97%d at %d Hz  \xC2\xB7  %d CPU threads%s"), g_hw.gpu.c_str(), g_hw.integrated ? t(" (integrated)") : "", g_hw.w, g_hw.h, g_hw.hz, g_hw.cores,
+    return fmt(t("%s%s  \xC2\xB7  %d\xC3\x97%d at %d Hz  \xC2\xB7  %d CPU threads%s"), t(g_hw.gpu.c_str()), g_hw.integrated ? t(" (integrated)") : "", g_hw.w, g_hw.h, g_hw.hz, g_hw.cores,
                g_hw.ram_gb ? fmt(t("  \xC2\xB7  %d GB memory"), g_hw.ram_gb).c_str() : "");
 }
 
@@ -501,7 +503,7 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
         page_title(g_ss == SS_DONE ? "SETUP COMPLETE" : g_ss == SS_FAILED ? "SETUP STOPPED" : "BUILDING METROID DREAD",
                    g_ss == SS_RUNNING ? "You can leave this running. Everything is kept if it stops: Retry continues where it left off." : "");
         double el = ImGui::GetTime() - g_job.t0;
-        std::string bar = fmt("%.0f%%  \xE2\x80\x94  %s", pct, stage.c_str());
+        std::string bar = fmt("%.0f%%  \xE2\x80\x94  %s", pct, T(stage).c_str());
         progress_bar(g_ss == SS_DONE ? 1.0f : pct / 100.0f, {ImGui::GetContentRegionAvail().x, S(54)}, g_ss == SS_DONE ? "100%  \xE2\x80\x94  Done" : bar.c_str());
         std::string eta = pct > 3 && running ? fmt(T("   \xC2\xB7   about %d min left"), (int)ceil(el * (100 - pct) / pct / 60)) : "";
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(C_DIM));
@@ -677,7 +679,7 @@ static void update_rows_body(bool banner) {
                                "replaced files are kept so you can go back. Your saves and settings are not touched.");
         break;
     case UP_DOWNLOADING:
-        progress_bar(u.pct / 100.0f, {ImGui::GetContentRegionAvail().x, S(40)}, fmt("%s  —  %.0f%%", u.what.c_str(), u.pct).c_str());
+        progress_bar(u.pct / 100.0f, {ImGui::GetContentRegionAvail().x, S(40)}, fmt("%s  —  %.0f%%", T(u.what).c_str(), u.pct).c_str());
         break;
     case UP_INSTALLED:
         if (u.restart) { if (row_button("##updr", fmt(T("Version %s is installed. Restart to use it"), u.installed.c_str()).c_str(), "RESTART", true)) { g_do_restart = true; g_quit = true; } }
@@ -716,11 +718,14 @@ static void report_problem() {
 // SAVES: the backups (the player's and the game's automatic ones), newest first. RESTORE asks with two rows of its own under the
 // backup, so the controller, the keyboard and the mouse all answer it; the focus starts on CANCEL
 static std::vector<SaveBackup> g_bk; static bool g_bk_open, g_bk_bad; static std::string g_bk_ask, g_bk_msg; static int g_bk_focus;   // 1 the question, 2 back to the list's row
+static bool interrupted(const SaveBackup& b) { return b.name.find(".interrupted-") != std::string::npos; }   // the files of one save, in the save folder itself
 static std::string backup_label(const SaveBackup& b) {
-    size_t own = b.name.find("-saves-"); bool au = b.name.compare(0, 5, "auto-") == 0; std::string n = b.name;
-    if (au || own != std::string::npos) { std::string s = b.name.substr(au ? 5 : own + 7, 15);   // YYYYMMDD-HHMMSS
+    size_t own = b.name.find("-saves-"); bool au = b.name.compare(0, 5, "auto-") == 0, in = interrupted(b); std::string n = b.name;
+    if (au || in || own != std::string::npos) { std::string s = b.name.substr(in ? b.name.rfind(".interrupted-") + 13 : au ? 5 : own + 7, 15);   // YYYYMMDD-HHMMSS
         if (s.size() == 15 && s[8] == '-' && s.find_first_not_of("0123456789-") == std::string::npos)
-            n = s.substr(0, 4) + "-" + s.substr(4, 2) + "-" + s.substr(6, 2) + "  " + s.substr(9, 2) + ":" + s.substr(11, 2) + ":" + s.substr(13, 2) + (au ? std::string("  \xC2\xB7  ") + T("automatic") : ""); }
+            n = s.substr(0, 4) + "-" + s.substr(4, 2) + "-" + s.substr(6, 2) + "  " + s.substr(9, 2) + ":" + s.substr(11, 2) + ":" + s.substr(13, 2) +
+                (in || au ? std::string("  \xC2\xB7  ") + (in ? T("interrupted save") : backup_elsewhere(b.name) ? T("automatic, another installation") : T("automatic")) : "");
+        size_t dir = in ? b.name.find_last_of("\\/") : std::string::npos; if (dir != std::string::npos) n += "  \xC2\xB7  " + b.name.substr(0, dir); }   // a Randovania seed's
     return n + "  \xC2\xB7  " + fmt("%.0f KB", b.bytes / 1024.0);
 }
 static bool restore_now(const SaveBackup& b) {
@@ -743,10 +748,11 @@ static void restore_rows() {
         const bool ask = g_bk[i].path == g_bk_ask;
         if (row_button(fmt("##rs%d", i).c_str(), backup_label(g_bk[i]).c_str(), "RESTORE")) { g_bk_ask = g_bk[i].path; g_bk_focus = 1; g_bk_msg.clear(); }
         if (!ask) continue;
-        warn_text("Replace every save slot with this backup? The current saves are backed up first.");
+        const bool in = interrupted(g_bk[i]);
+        warn_text(in ? "Put the files of this save back? They replace the ones they belong to, everything else stays. The current saves are backed up first." : "Replace every save slot with this backup? The current saves are backed up first.");
         const bool to = g_bk_focus == 1; if (to) { g_focus_first = true; g_bk_focus = 0; }
         if (row_button("##rsno", "Keep the current saves", "CANCEL")) answer = 1;
-        if (row_button("##rsyes", "Replace them with this backup", "RESTORE", true)) { answer = 2; pick = g_bk[i]; }
+        if (row_button("##rsyes", in ? "Put these files back" : "Replace them with this backup", "RESTORE", true)) { answer = 2; pick = g_bk[i]; }
         if (to) ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
     }
     if (answer) { g_bk_ask.clear(); g_bk_focus = 2; if (answer == 2) { restore_now(pick); g_bk = backups_list(); } }
@@ -801,6 +807,8 @@ static void page_play() {
     bool have = dir_exists(P.saves);
     row_text("Save data", have ? "Every slot is backed up together. Close the game first." : "No saves yet.");
     if (row_button("##bk", "Back up saves now", "BACK UP")) { std::string z, e; if (backup_saves(&z, &e)) { flash(fmt(T("Saves backed up: %s"), z.c_str())); g_bk = backups_list(); } else flash(fmt(T("Backup failed: %s"), T(e.c_str()))); }
+    { static bool read; if (!read) { read = true; g_bk = backups_list(); } }
+    for (auto& b : g_bk) if (interrupted(b)) { help_text(fmt(T("A save was interrupted: %s. The other version of its files was kept. If a slot is not as you left it, choose Restore a backup."), backup_label(b).c_str()).c_str()); break; }
     restore_rows();
     if (row_button("##ob", "Open backups folder", "OPEN")) { make_dirs(backups_dir()); open_in_explorer(backups_dir()); }
     if (row_button("##os", "Open saves folder", "OPEN")) { if (have) open_in_explorer(P.saves); else flash("No saves yet."); }
@@ -1205,7 +1213,7 @@ static void page_controls() {
     if (row_button("##any", "Any connected controller", cur == 0 ? "SELECTED" : "USE")) set("controller_index", "0");
     for (auto& pd : pads) { if (pd.index < 0) continue; k++;
         std::string id = fmt("##pad%d", pd.index);
-        if (row_button(id.c_str(), fmt("%d. %s", pd.index, pd.name.c_str()).c_str(), cur == pd.index ? "SELECTED" : "USE")) set("controller_index", std::to_string(pd.index)); }
+        if (row_button(id.c_str(), fmt("%d. %s", pd.index, T(pd.name).c_str()).c_str(), cur == pd.index ? "SELECTED" : "USE")) set("controller_index", std::to_string(pd.index)); }
     for (auto& pd : pads) if (pd.index < 0) row_text("XInput", pd.name.c_str());
     if (pads.empty()) row_text("Connected", "No controller found. Connect or pair one.", C_DIM);
     // live tester
@@ -1349,7 +1357,7 @@ static void mod_update_rows(const ModInfo& mi, int i, bool page) {
     case MU_AVAILABLE:
         if (g_test && getenv("SWR_FE_MOD_UPDATE") && mi.folder == getenv("SWR_FE_MOD_UPDATE")) mod_update_install(mi.folder);   // tests: press UPDATE
         if (row_button(fmt("##mup%d", i).c_str(), fmt(T("%s: %s available (%s; installed %s)"), page ? T("Update") : ("   " + mi.title).c_str(), u.latest.c_str(), u.channel.c_str(), mi.version.empty() ? "?" : mi.version.c_str()).c_str(), "UPDATE", true))
-            { mod_update_install(mi.folder); flash("Updating " + mi.title + "..."); }
+            { mod_update_install(mi.folder); flash(fmt(T("Updating %s..."), mi.title.c_str())); }
         break;
     case MU_INSTALLING: row_text(page ? "Update" : ("   " + mi.title).c_str(), fmt(T("Installing %s..."), u.latest.c_str()).c_str()); break;
     case MU_INSTALLED: row_text(page ? "Update" : ("   " + mi.title).c_str(), fmt(T("Updated to %s"), u.latest.c_str()).c_str(), C_OK);
@@ -1425,7 +1433,7 @@ static void page_mod_options() {
     static bool bug_test = g_test && getenv("SWR_FE_MOD_BUG");   // tests: press REPORT once; the zip and the address into SWR_FE_RESULT
     if (row_button("##mbug", "Report a bug in this mod", "REPORT", true) || bug_test) {
         if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; }
-        std::string sys = fmt("game %s\ngpu %s\ncpu %s\n%s\n", installed_version().c_str(), g_hw.gpu.c_str(), cpu_name().c_str(), hw_line().c_str());
+        std::string sys = fmt("game %s\ngpu %s\ncpu %s\n%s\n", installed_version().c_str(), g_hw.gpu.c_str(), cpu_name().c_str(), hw_line(false).c_str());
         std::string zip, url, err;
         if (!mod_bug_report(mi, sys, &zip, &url, &err)) flash(err);
         else if (bug_test) { bug_test = false; const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr; if (f) { fprintf(f, "mod bug report zip=%s url=%s\n", zip.c_str(), url.c_str()); fclose(f); } }
@@ -2458,8 +2466,8 @@ extern "C" int fe_crash_report(const char* exedir, const char* exename) {
     Sleep(1500);   // the crashed process finishes and closes its log
     P.init(exedir, exename);
     g_hw = detect_hardware(); g_hw_done = true;
-    IniFile ini; ini.load(P.ini);
-    std::string sys = fmt("version %s\nrenderer %s\ngpu %s\ncpu %s\n%s\n", installed_version().c_str(), ini.get("renderer", "opengl").c_str(), g_hw.gpu.c_str(), cpu_name().c_str(), hw_line().c_str());
+    IniFile ini; ini.load(P.ini); lang_set(ini.get("ui_language").c_str(), ini.get("language").c_str());   // its messages, not the report
+    std::string sys = fmt("version %s\nrenderer %s\ngpu %s\ncpu %s\n%s\n", installed_version().c_str(), ini.get("renderer", "opengl").c_str(), g_hw.gpu.c_str(), cpu_name().c_str(), hw_line(false).c_str());
     std::string zip, url, summary, err;
     bool ok = crash_report_issue(sys, &zip, &url, &summary, &err);
     if (getenv("SWR_FE_TEST") || getenv("SWR_CRASH_REPORT_QUIET")) {   // tests: the result into SWR_FE_RESULT, no windows
@@ -2467,13 +2475,13 @@ extern "C" int fe_crash_report(const char* exedir, const char* exename) {
         if (f) { fprintf(f, "crash report ok=%d zip=%s summary=%s url=%s err=%s\n", ok, zip.c_str(), summary.c_str(), url.c_str(), err.c_str()); fclose(f); }
         return ok ? 0 : 1;
     }
-    if (!ok) { MessageBoxW(nullptr, wide("The crash report could not be saved: " + err).c_str(), L"Metroid Dread - crash report", MB_OK | MB_ICONWARNING); return 1; }
+    if (!ok) { MessageBoxW(nullptr, wide(fmt(T("The crash report could not be saved: %s"), T(err).c_str())).c_str(), wide(T("Metroid Dread - crash report")).c_str(), MB_OK | MB_ICONWARNING); return 1; }
     std::wstring sel = L"/select,\"" + wide(zip) + L"\"";
     ShellExecuteW(nullptr, L"open", L"explorer.exe", sel.c_str(), nullptr, SW_SHOWNORMAL);
     open_url(url);
-    std::wstring m = L"Thank you for reporting it.\n\nThe logs are saved here:\n" + wide(zip) +
-                     L"\n\nA new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit.";
-    MessageBoxW(nullptr, m.c_str(), L"Metroid Dread - crash report", MB_OK | MB_ICONINFORMATION);
+    std::string m = std::string(T("Thank you for reporting it.")) + "\n\n" + T("The logs are saved here:") + "\n" + zip + "\n\n" +
+                    T("A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit.");
+    MessageBoxW(nullptr, wide(m).c_str(), wide(T("Metroid Dread - crash report")).c_str(), MB_OK | MB_ICONINFORMATION);
     return 0;
 }
 
@@ -2519,7 +2527,7 @@ extern "C" int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l
     if (ImGui::GetCurrentContext() && ImGui_ImplWin32_WndProcHandler((HWND)h, m, (WPARAM)w, (LPARAM)l)) { *result = 1; return 1; }
     switch (m) {
     case WM_SIZE: if (w != SIZE_MINIMIZED) g_resize = true; *result = 0; return 1;
-    case WM_CLOSE: if (g_job.running) { if (MessageBoxW((HWND)h, L"Setup is still running. Stop it? (You can continue it later.)", L"Metroid Dread", MB_YESNO | MB_ICONQUESTION) != IDYES) { *result = 0; return 1; } setup_cancel(g_job); }
+    case WM_CLOSE: if (g_job.running) { if (MessageBoxW((HWND)h, wide(T("Setup is still running. Stop it? (You can continue it later.)")).c_str(), L"Metroid Dread", MB_YESNO | MB_ICONQUESTION) != IDYES) { *result = 0; return 1; } setup_cancel(g_job); }
         g_quit = true; *result = 0; return 1;
     case WM_TIMER: if (w == 77) { pads_rumble_off(); KillTimer((HWND)h, 77); } *result = 0; return 1;
     case WM_ERASEBKGND: *result = 1; return 1;
@@ -2543,7 +2551,7 @@ extern "C" int fe_run(void* hwnd) {
     // fullscreen before the first show: it used to appear as a window and jump to fullscreen a moment later
     if (g_ini.get("fullscreen", "1") == "1") backend_fe_fullscreen(1);
     ShowWindow(g_hwnd, SW_SHOW); UpdateWindow(g_hwnd); fe_step("showing the window");
-    if (!d3d_init()) { MessageBoxW(g_hwnd, L"Direct3D 11 is not available: the Play screen can't open. The game will start directly.", L"Metroid Dread", MB_OK | MB_ICONWARNING); apply_env(g_ini); return 0; }
+    if (!d3d_init()) { MessageBoxW(g_hwnd, wide(T("Direct3D 11 is not available: the Play screen can't open. The game will start directly.")).c_str(), L"Metroid Dread", MB_OK | MB_ICONWARNING); apply_env(g_ini); return 0; }
     fe_step("starting Direct3D 11");
     IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGuiIO& io = ImGui::GetIO(); io.ConfigDebugHighlightIdConflicts = false;   /* no programmer popups for players */
     io.IniFilename = nullptr; io.LogFilename = nullptr;

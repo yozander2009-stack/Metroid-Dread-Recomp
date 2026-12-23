@@ -1,10 +1,14 @@
-// Restoring a save backup (fe_sys.h), shared by fe_sys.cpp and fe_sys_linux.cpp. Those define before including it: walk,
+// Restoring a save backup (fe_sys.h), shared by fe_sys.cpp and fe_sys_linux.cpp. Those define before including it: walk, tree_link,
 // crc32, backup_saves, save_write (the bytes are on the disk when it returns), save_move (renames a folder),
 // save_real_dir (the folder behind a link) and backup_time (a file's or folder's last change, as now_stamp writes it).
 struct SwrModule;
 extern "C" const SwrModule* g_mod;   // main.c, at global scope: set when the game's code is loaded (the Play screen is over)
 namespace fe {
 
+std::string backups_dir() {
+    const char* o = getenv("SWR_SAVE_BACKUPS"); if (o && *o && strcmp(o, "0")) return o;   // tests, as save_guard.inc: never the player's folder
+    return join(getenv("SWR_FE_TEST") ? P.data : P.appdata, "save-backups");
+}
 struct SaveFile { std::string rel, data; };   // rel: below the save folder, with '/'
 
 // a name in a backup must stay inside the save folder: no "..", drive, root or empty part
@@ -38,12 +42,22 @@ static bool backup_read_zip(const std::string& path, std::vector<SaveFile>& out)
     return true;
 }
 static bool backup_read_dir(const std::string& path, std::vector<SaveFile>& out) {
-    bool ok = true;
+    bool ok = tree_link(path).empty();
     walk(path, "", [&](const std::string& r, bool dir, long long) {
         if (dir || !ok) return; std::string p = join(path, r); SaveFile f; f.rel = r; for (auto& c : f.rel) if (c == '\\') c = '/';
         f.data = read_text(p); if ((long long)f.data.size() != file_size(p)) { ok = false; return; } out.push_back(f); });
     return ok;
 }
+
+// save_guard.inc names a backup after the save folder it was made from: the same hash of the same path
+bool backup_elsewhere(const std::string& name) {
+    if (name.compare(0, 5, "auto-") || name.size() != 27) return false;
+    std::string p = path_dir(1); while (p.size() > 1 && (p.back() == '/' || p.back() == '\\')) p.pop_back();
+    unsigned long long h = 14695981039346656037ull; for (unsigned char c : p) h = (h ^ c) * 1099511628211ull;
+    char tag[8]; snprintf(tag, sizeof tag, "%06x", (unsigned)(h & 0xFFFFFF)); return name.compare(21, 6, tag) != 0;
+}
+// a save that was interrupted, or the files it had replaced (save_guard.inc): <mount>.interrupted-<time>, next to the mount in the save folder
+static const char INTERRUPTED[] = ".interrupted-";
 
 std::vector<SaveBackup> backups_list() {
     std::vector<std::pair<std::string, SaveBackup>> v; std::string dir = backups_dir();
@@ -53,22 +67,45 @@ std::vector<SaveBackup> backups_list() {
         v.push_back({when.empty() ? backup_time(b.path) : when, b}); };
     for (auto& n : list_files(dir)) if (n.size() > 4 && n.compare(n.size() - 4, 4, ".zip") == 0) add(n, file_size(join(dir, n)));
     walk(dir, "", [&](const std::string& r, bool d, long long) { if (d && r.compare(0, 5, "auto-") == 0 && r.find_first_of("\\/") == std::string::npos) add(r, dir_size(join(dir, r))); });
+    dir = P.saves;
+    walk(dir, "", [&](const std::string& r, bool d, long long) { size_t i = r.rfind(INTERRUPTED); if (!d || i == std::string::npos || r.find_first_of("\\/", i) != std::string::npos) return;
+        int n = 0; long long z = dir_size(join(dir, r), &n); if (n) add(r, z); });
     std::stable_sort(v.begin(), v.end(), [](const std::pair<std::string, SaveBackup>& a, const std::pair<std::string, SaveBackup>& b) { return a.first > b.first; });
     std::vector<SaveBackup> out; for (auto& e : v) out.push_back(e.second); return out;
 }
 
+// The saves as they are now, with the files of an interrupted save over them. r: its folder below the save folder.
+// 1 = done, 0 = a file can't be read, -1 = the save folder still has a save to undo or to check, which the game does at its next start
+static int merge_interrupted(std::string r, std::vector<SaveFile>& files) {
+    std::vector<SaveFile> part, now; if (!backup_read_dir(join(P.saves, r), part) || !backup_read_dir(P.saves, now)) return 0;
+    for (auto& c : r) if (c == '\\') c = '/';
+    const std::string mount = r.substr(0, r.rfind(INTERRUPTED)), undo = mount + ".undo/"; r += '/';
+    for (auto& f : part) { f.rel = mount + "/" + f.rel; files.push_back(f); }
+    for (auto& f : now) {
+        if (!f.rel.compare(0, undo.size(), undo)) return -1;
+        bool other = f.rel.compare(0, r.size(), r) != 0; for (auto& p : part) other = other && p.rel != f.rel;
+        if (other) files.push_back(f);
+    }
+    return part.empty() ? 0 : 1;
+}
+
 // All or nothing: the backup is read and checked, then written to a new folder next to the saves and read back; only then
-// the two folders change places by renaming, and a rename that fails is undone. The saves that were there are backed up first
+// the two folders change places by renaming, and a rename that fails is undone. The saves that were there are backed up first.
+// An interrupted save only has its own files: the others stay as they are
 bool restore_backup(const std::string& path, std::string* err) {
     auto fail = [&](const std::string& m) { if (err) *err = m; return false; };
     if (::g_mod) return fail("The game is running. Close it, then restore from the Play screen.");
     std::vector<SaveFile> files;
-    if (!(dir_exists(path) ? backup_read_dir(path, files) : backup_read_zip(path, files))) return fail("This backup is damaged or was not made by this game. Your saves were not changed.");
+    const std::string top = join(P.saves, ""); const bool part = !path.compare(0, top.size(), top) && path.rfind(INTERRUPTED) != std::string::npos;
+    const int merged = part ? merge_interrupted(path.substr(top.size()), files) : 1;
+    if (merged < 0) return fail("The last save is not finished yet. Start the game once and close it, then restore this one. Your saves were not changed.");
+    if (!merged) return fail("The files of this save can't be read. Your saves were not changed.");
+    if (!part && !(dir_exists(path) ? backup_read_dir(path, files) : backup_read_zip(path, files))) return fail("This backup is damaged or was not made by this game. Your saves were not changed.");
     if (files.empty()) return fail("This backup is empty. Your saves were not changed.");
     std::string dst = P.saves; while (dst.size() > 3 && (dst.back() == '\\' || dst.back() == '/')) dst.pop_back();
     dst = save_real_dir(dst);
     int have = 0; dir_size(dst, &have); std::string e;
-    if (have && !backup_saves(nullptr, &e)) return fail("The current saves could not be backed up (" + e + "). Your saves were not changed.");
+    if ((have || !tree_link(dst).empty()) && !backup_saves(nullptr, &e)) return fail(trf("The current saves could not be backed up (%s). Your saves were not changed.", tr(e).c_str()));
     const std::string stamp = now_stamp(), fresh = dst + ".restore-" + stamp, old = dst + ".before-" + stamp;
     if (dir_exists(fresh) || dir_exists(old)) return fail("Another restore just ran. Try again in a moment.");
     bool ok = make_dirs(fresh);
@@ -84,7 +121,7 @@ bool restore_backup(const std::string& path, std::string* err) {
     const bool had = dir_exists(dst);
     if (had && !save_move(dst, old)) { remove_tree(fresh); return fail("The save folder is in use by another program. Your saves were not changed."); }
     if (!save_move(fresh, dst)) {
-        if (had && !save_move(old, dst)) return fail("The restore stopped halfway. Your saves are in " + old + ": rename that folder to \"" + dst.substr(dst.find_last_of("\\/") + 1) + "\".");
+        if (had && !save_move(old, dst)) return fail(trf("The restore stopped halfway. Your saves are in %s: rename that folder to \"%s\".", old.c_str(), dst.substr(dst.find_last_of("\\/") + 1).c_str()));
         remove_tree(fresh); return fail("The restored saves could not be put in place. Your saves were not changed.");
     }
     if (had) recycle(old);   // its files are in the backup made above

@@ -39,6 +39,7 @@ using namespace ui;
 static std::string g_flash; static void flash(const std::string& s) { g_flash = T(s); }
 static std::vector<std::string> g_done; static bool g_refuse; static int g_n = 3;
 namespace fe {
+bool backup_elsewhere(const std::string& n) { return n.find("-ffffff") != std::string::npos; }
 std::vector<SaveBackup> backups_list() { std::vector<SaveBackup> v; for (int i = 0; i < g_n; i++) { SaveBackup b; b.name = i == 1 ? "auto-20261221-10111" + std::to_string(i) : "Metroid-Dread-saves-20261221-10101" + std::to_string(i) + ".zip"; b.path = "p" + std::to_string(i); b.bytes = 40960; v.push_back(b); } return v; }
 bool restore_backup(const std::string& p, std::string* e) { if (g_refuse) { *e = "The game is running."; return false; } g_done.push_back(p); return true; }
 }

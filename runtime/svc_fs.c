@@ -650,7 +650,7 @@ static void copy_tree(const char* src, const char* dst){
 #include "save_guard.inc"
 
 /* a file command's result: e = 0 or errno */
-static int file_done(FileData* f, int e, const char* what){ sg_result(f->sg,f->path,e!=0); if(!e) return 0; clearerr(f->f); return fs_fail(what,f->path,e); }
+static int file_done(FileData* f, int e, const char* what){ if(!e) return 0; sg_hold(f->sg); clearerr(f->f); return fs_fail(what,f->path,e); }
 
 static int file_disp(SvcObj* o, IpcCtx* c){
   FileData* f=o->data;
@@ -659,12 +659,12 @@ static int file_disp(SvcObj* o, IpcCtx* c){
     case 0: { u64 off=in64(c,8), sz=in64(c,16), a, bs; buf_out(c,0,&a,&bs); if(sz>bs) sz=bs;
       fseek(f->f,(long)off,SEEK_SET); u64 n=fread(GP(a),1,sz,f->f); out64(c,n); return 0; }
     case 1: { u64 off=in64(c,8), sz=in64(c,16), a, bs; buf_in(c,0,&a,&bs); if(sz>bs) sz=bs;
-      int r=sg_touch(f->sg,f->path); if(r) return r;
+      int r=sg_begin(f->sg,f->path); if(r) return r;
       errno=0; int e=0; if(fseek(f->f,(long)off,SEEK_SET) || fwrite(GP(a),1,sz,f->f)!=sz || ((f->sg || (in32(c,0)&1)) && fflush(f->f))) e=errno? errno : EIO;
-      return file_done(f,e,"written"); }
-    case 2: { errno=0; int e=0; if((f->mode&2) && fflush(f->f)) e=errno? errno : EIO; return e? file_done(f,e,"written") : 0; }
-    case 3: { u64 n=in64(c,0); int r=sg_touch(f->sg,f->path); if(r) return r;
-      errno=0; return file_done(f,fs_resize(f->f,n),"resized"); }
+      sg_end(f->sg); return file_done(f,e,"written"); }
+    case 2: { errno=0; int e=0; if((f->mode&2) && fflush(f->f)) e=errno? errno : EIO; return file_done(f,e,"written"); }
+    case 3: { u64 n=in64(c,0); int r=sg_begin(f->sg,f->path); if(r) return r;
+      errno=0; r=fs_resize(f->f,n); sg_end(f->sg); return file_done(f,r,"resized"); }
     case 4: { fflush(f->f); fseek(f->f,0,SEEK_END); out64(c,(u64)ftell(f->f)); return 0; }
     case 5: { u8 z[0x40]; memset(z,0,sizeof z); outbytes(c,z,0x40); return 0; }
   }
@@ -694,24 +694,24 @@ static int fs_disp(SvcObj* o, IpcCtx* c){
   switch(c->cmd){
     case 0: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp); u64 sz=in64(c,8);
       errno=0; FILE* t=fopen(hp,"rb"); if(t){ fclose(t); return FS_EXISTS; }
-      if(errno!=ENOENT) return plat_is_dir(hp)? FS_EXISTS : fs_fail("created",hp,errno);   /* it is there but can't be read: "wb" would empty it */
-      { int r=sg_touch(fs->sg,hp); if(r) return r; }
-      errno=0; t=fopen(hp,"wb"); if(!t){ int e=errno; sg_hold(fs->sg); return e==ENOENT? FS_NOTFOUND : fs_fail("created",hp,e); }
+      if(errno!=ENOENT){ int e=errno; if(plat_is_dir(hp)) return FS_EXISTS; sg_hold(fs->sg); return fs_fail("created",hp,e); }   /* it is there but can't be read: "wb" would empty it */
+      { int r=sg_begin(fs->sg,hp); if(r) return r; }
+      errno=0; t=fopen(hp,"wb"); if(!t){ int e=errno; sg_end(fs->sg); if(e==ENOENT) return FS_NOTFOUND; sg_hold(fs->sg); return fs_fail("created",hp,e); }
       { int e=sz? fs_resize(t,sz) : 0; errno=0; if(fclose(t) && !e) e=errno? errno : EIO;
-        if(e){ remove(hp); sg_hold(fs->sg); return fs_fail("created",hp,e); } }   /* not half a file */
+        sg_end(fs->sg); if(e){ remove(hp); sg_hold(fs->sg); return fs_fail("created",hp,e); } }   /* not half a file */
       return 0; }
     case 1: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp); int r=sg_touch(fs->sg,hp); if(r) return r; return remove(hp)? FS_NOTFOUND : 0; }
     case 2: read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp); if(plat_is_dir(hp)) return FS_EXISTS; return plat_mkdir(hp)? FS_NOTFOUND : 0;
     case 3: case 4: case 13: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp);
       /* simple recursive delete */
-      extern void rm_rf(const char*, int keep); int r=sg_touch_tree(fs->sg,hp,NULL); if(r) return r; rm_rf(hp,c->cmd==13); return 0; }
+      int r=sg_touch_tree(fs->sg,hp,NULL); if(r) return r; rm_rf(hp,c->cmd==13); return 0; }
     case 5: case 6: { read_path(c,0,p,sizeof p); read_path(c,1,p2,sizeof p2); host_path(fs,p,hp,sizeof hp); host_path(fs,p2,hp2,sizeof hp2);
       int r=sg_touch_tree(fs->sg,hp,hp2); if(r) return r; return rename(hp,hp2)? FS_NOTFOUND : 0; }
     case 7: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp);
       if(plat_is_dir(hp) || !strcmp(p,"/") || !p[0]){ out32(c,0); return 0; }
       FILE* t=fopen(hp,"rb"); if(!t) return FS_NOTFOUND; fclose(t); out32(c,1); return 0; }
     case 8: { read_path(c,0,p,sizeof p); host_path(fs,p,hp,sizeof hp); u32 mode=in32(c,0);
-      errno=0; FILE* t=fopen(hp,(mode&2)? "rb+" : "rb"); if(!t){ int e=errno; if(mode&2) sg_hold(fs->sg); return e==ENOENT || plat_is_dir(hp)? FS_NOTFOUND : fs_fail("opened",hp,e); }
+      errno=0; FILE* t=fopen(hp,(mode&2)? "rb+" : "rb"); if(!t){ int e=errno; if(e==ENOENT || plat_is_dir(hp)) return FS_NOTFOUND; if(mode&2) sg_hold(fs->sg); return fs_fail("opened",hp,e); }
       { /* diagnostic, opt-in: SWR_TRACE_FS=path logs plat_ns and each file opened through IFileSystem */
         static int checked; static FILE* tr; if(!checked){ const char* e=getenv("SWR_TRACE_FS"); checked=1; if(e && e[0]){ tr=fopen(e,"w"); if(tr) fprintf(tr,"ns,mode,path\n"); } }
         if(tr){ fprintf(tr,"%llu,%u,%s\n",(unsigned long long)plat_ns(),mode,p); fflush(tr); } }

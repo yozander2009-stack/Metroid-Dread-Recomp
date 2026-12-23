@@ -4,6 +4,8 @@ driven with the same calls as the game's save routine (create, open, write with 
 The process is ended at every single file operation of a save, and of the start after it: the next start must find either
 all files of the old save or all of the new one. Also a full disk at every operation, files that shrink and grow, a save that
 is never committed, damage after the commit (power cut), a folder where no log can be kept, and the automatic backups.
+And saves that somebody else changed after an interruption (an older version of the game, a copy by hand, a sync tool), logs that
+can't be read or are damaged, a save the game gives up in the middle of a session, and a write that takes seconds.
 No game files; only a temporary folder is written, never real saves or the launcher's backup folder.
 Run: python -B work-profiler/test_save_safety.py --cc /path/to/gcc
 """
@@ -11,6 +13,7 @@ import argparse
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
@@ -79,8 +82,13 @@ int buf_xs(IpcCtx* c, int i, u64* a, u64* s){ (void)c; *a=(u64)(i+1)*4096; *s=0x
    through its data), or fails with a full disk from the full_at-th on (full_n of them) */
 static int ops, die_at, full_at, full_n; static int armed;
 static int op(void){ if(!armed) return 0; ops++; if(ops==die_at) return 1; return full_at && ops>=full_at && ops<full_at+full_n? 2 : 0; }
-static FILE* t_fopen(const char* p, const char* m){ int r=strchr(m,'w')||strchr(m,'+')? op() : 0; if(r==1){ if(m[0]=='w') fclose(fopen(p,m)); die(99); } if(r==2 && m[0]=='w'){ errno=ENOSPC; return NULL; } return fopen(p,m); }
-static size_t t_fwrite(const void* d, size_t z, size_t n, FILE* f){ if(!n) return 0; int r=op(); if(r){ size_t k=fwrite(d,z,n/2,f); fflush(f); if(r==1) die(99); errno=ENOSPC; return k; } return fwrite(d,z,n,f); }
+/* unread: files with this in their name are held by another program; norw: the n-th file opened for a change is; bkslow: ms for each file of a backup */
+static const char* unread; static int norw, bkslow;
+static FILE* t_fopen(const char* p, const char* m){ if((unread && strstr(p,unread)) || (armed && norw && !strcmp(m,"rb+") && !--norw)){ errno=EACCES; return NULL; }
+  if(bkslow && m[0]=='w' && strstr(p,"part-")) plat_sleep_ns(bkslow*1000000ll);
+  int r=strchr(m,'w')||strchr(m,'+')? op() : 0; if(r==1){ if(m[0]=='w') fclose(fopen(p,m)); die(99); } if(r==2 && m[0]=='w'){ errno=ENOSPC; return NULL; } return fopen(p,m); }
+static int slow; static void* gbuf(void);   /* slow: the game's n-th write stops halfway for 4.5 s, then the process ends */
+static size_t t_fwrite(const void* d, size_t z, size_t n, FILE* f){ if(!n) return 0; int r=op(); if(slow && d==gbuf() && !--slow){ fwrite(d,z,n/2,f); fflush(f); plat_sleep_ns(4500000000ll); die(99); } if(r){ size_t k=fwrite(d,z,n/2,f); fflush(f); if(r==1) die(99); errno=ENOSPC; return k; } return fwrite(d,z,n,f); }
 static int t_remove(const char* p){ if(op()==1) die(99); return remove(p); }
 static int t_resize(int fd, i64 n){ int r=op(); if(r==1) die(99);
 #ifdef _WIN32
@@ -89,6 +97,22 @@ static int t_resize(int fd, i64 n){ int r=op(); if(r==1) die(99);
   if(r){ errno=ENOSPC; return -1; } return ftruncate(fd,n);
 #endif
 }
+int file_replace(const char* f, const char* t){ int r=op(); if(r==1) die(99); if(r) return 0;
+#ifdef _WIN32
+  return MoveFileExA(f,t,MOVEFILE_REPLACE_EXISTING)!=0;
+#else
+  return rename(f,t)==0;
+#endif
+}
+static int trace;   /* names each file that is flushed to the disk */
+#ifdef _WIN32
+static HANDLE t_create(const char* p, DWORD a, DWORD s, void* q, DWORD c, DWORD f, HANDLE t){ if(trace) printf("sync %s\n",p); return CreateFileA(p,a,s,q,c,f,t); }
+#undef CreateFileA
+#define CreateFileA t_create
+#else
+static int t_open(const char* p, int m){ if(trace) printf("sync %s\n",p); return open(p,m); }
+#define open t_open
+#endif
 #define fopen t_fopen
 #define fwrite t_fwrite
 #define remove t_remove
@@ -104,6 +128,14 @@ static int t_resize(int fd, i64 n){ int r=op(); if(r==1) die(99);
 #undef fopen
 #undef fwrite
 #undef remove
+static void* gbuf(void){ return GP(1<<20); }
+static long now_ms(void){
+#ifdef _WIN32
+  return (long)GetTickCount();
+#else
+  struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec*1000l+t.tv_nsec/1000000;
+#endif
+}
 static SvcObj* mount;
 static int call(SvcObj* o, u32 cmd, const char* p, const char* p2, const u64* in, int n){ IpcCtx c; memset(&c,0,sizeof c); c.cmd=cmd; c.raw=(const u8*)in; c.raw_size=n*8;
   if(p) strcpy((char*)GP(4096),p); if(p2) strcpy((char*)GP(8192),p2); return o->dispatch(o,&c); }
@@ -114,19 +146,23 @@ static int save_file(const char* p, int gen, u64 size, int commit){
   memset(GP(1<<20),'a'+gen,size); bn=size; u64 w[3]={1,0,size}; r=call(f,1,NULL,NULL,w,3); if(!r) r=call(f,3,NULL,NULL,&size,1);
   f->destroy(f); if(r) return r;
   return commit? call(mount,10,NULL,NULL,z,0) : 0; }
+static const char* prof="/profile0";
 static int save(int gen, int commit){   /* sizes differ, so files grow and shrink */
-  static const char* N[3]={"/profile0/pkprfl.bmssv","/profile0/common.bmssv","/profile0/samus.bmssv"}; u64 z=0;
-  call(mount,2,"/profile0",NULL,&z,1);
-  for(int i=0;i<3;i++){ int r=save_file(N[i],gen,(u64)(((gen+i)%2)? 9000 : 3000)+i*100,0); if(r) return r; }
+  static const char* N[3]={"pkprfl","common","samus"}; u64 z=0; char f[64];
+  call(mount,2,prof,NULL,&z,1);
+  for(int i=0;i<3;i++){ sprintf(f,"%s/%s.bmssv",prof,N[i]); int r=save_file(f,gen,(u64)(((gen+i)%2)? 9000 : 3000)+i*100,0); if(r) return r; }
   return commit? call(mount,10,NULL,NULL,&z,0) : 0; }
 static int num(const char* e){ const char* v=getenv(e); return v? atoi(v) : 0; }
-int main(int argc, char** argv){   /* folder, then: s<gen> save and commit, u<gen> save without a commit, w<ms> wait, h the helper's work, d delete, r rename, m mount again */
+int main(int argc, char** argv){   /* folder, then: s<gen> save and commit, u<gen> save without a commit, w<ms> wait, h the helper's work, d delete, r rename;
+   p<gen> save slot 1, x<gen> save userdata, F<n> the n-th operation from here fails with a full disk, N<n> the n-th opening for a change fails, T time since the start */
   snprintf(saves,sizeof saves,"%s/",argv[1]); char root[1100]; snprintf(root,sizeof root,"%suser",saves);
   die_at=num("DIE"); full_at=num("FULL"); full_n=num("FULLN"); helper=num("HELPER"); int at=num("AT"), rc=0;
+  unread=getenv("UNREAD"); bkslow=num("BKSLOW"); slow=num("SLOW"); trace=num("TRACE"); long t0=now_ms();
   sg_init(); if(!at) armed=1;
   mount=hostfs_new(root); { FsData* d=mount->data; d->sg=sg_open(d->root); } if(!helper) g_bk=0;
   for(int i=2;i<argc;i++){ armed= at==i-1 || (armed && !at); int v=atoi(argv[i]+1), r=0; u64 z=0; SaveGuard* g=((FsData*)mount->data)->sg;
-    switch(argv[i][0]){ case 's': r=save(v,1); break; case 'u': r=save(v,0); break; case 'h': sg_work(g); break; case 'd': r=call(mount,4,"/profile0",NULL,&z,1); break;
+    switch(argv[i][0]){ case 'p': prof="/profile1"; r=save(v,1); prof="/profile0"; break; case 'x': r=save_file("/userdata.bmssv",v,500,1); break;
+      case 'F': full_at=ops+v; full_n=1; break; case 'N': norw=v; break; case 'T': printf("ms=%ld\n",now_ms()-t0); break; case 's': r=save(v,1); break; case 'u': r=save(v,0); break; case 'h': sg_work(g); break; case 'd': r=call(mount,4,"/profile0",NULL,&z,1); break;
       case 'r': r=call(mount,6,"/profile0","/profile1",&z,1); break; case 'c': r=call(mount,10,NULL,NULL,&z,0); break; case 'w': plat_sleep_ns(v*1000000ll); break; }
     printf("%s=%d\n",argv[i],r); if(r) rc=r; }
   armed=0; printf("ops=%d\n",ops); fflush(stdout); die(rc? 7 : 0); return 0; }
@@ -253,6 +289,69 @@ with tempfile.TemporaryDirectory() as td:
     if r.returncode == 0 and 'kept aside' in r.stdout: run(d, 'h'); expect('a newer save is never undone by an old log', g == 3 and gen(d) == 3, r.stdout)
     else: expect('put back impossible', False, r.stdout)
 
+    # ---- saves that somebody else changed while a log was left
+    def write(d, g):   # a whole save by another program
+        for i, x in enumerate(('pkprfl', 'common', 'samus')): (d / 'user/profile0' / (x + '.bmssv')).write_bytes(bytes([97 + g]) * ((9000 if (g + i) % 2 else 3000) + i * 100))
+    def stamp(d, t):
+        for p in (d / 'user').rglob('*.bmssv'): os.utime(p, (t, t))
+    def shift(d, f, logs_only=False):   # every time in the save folder, also those in the logs, through f
+        for p in list((d / 'user.undo').glob('*.log')) + ([] if logs_only else list((d / 'user').rglob('*.bmssv'))):
+            t = f(p.stat().st_mtime); b = bytearray(p.read_bytes()); i = 0
+            while p.suffix == '.log' and i + 48 <= len(b) and b[i:i + 4] == b'SSG2':
+                kind, size, hsh, was, at, rl = struct.unpack_from('<IQQqqI', b, i + 4)
+                struct.pack_into('<qq', b, i + 24, int(f(was)) if was else 0, int(f(at))); i += 48 + rl + (size if kind == 1 else 0)
+            if p.suffix == '.log': p.write_bytes(b)
+            os.utime(p, (t, t))
+    def kept(d, g):   # a whole save of this generation is in one of the folders next to the saves
+        for x in aside(d):
+            y = d / 'look'; shutil.copytree(x, y / 'user'); r = gen(y); shutil.rmtree(y)
+            if r == g: return True
+        return False
+    hour = 3600; total = run(fresh(), 's2', AT=1).ops
+    for k in range(1, total + 1):
+        d = fresh(); run(d, 's2', AT=1, DIE=k); logged = [x for x in logs(d) if x.stat().st_size > 9000]; write(d, 7); stamp(d, time.time() + hour); r = run(d, 'h')
+        expect('killed at step %d, then an older version saved: its save stays' % k, gen(d) == 7 and not logs(d) and (not logged or aside(d)), '%s %s' % (gen(d), r.stdout))
+        f = files(d); run(d, 'h'); expect('... and the next start changes nothing', files(d) == f)
+    d = fresh(); run(d, 's2'); write(d, 7); stamp(d, time.time() + hour); run(d, 'h')
+    expect('the helper never finished, then an older version saved: its save stays, the save before is kept', gen(d) == 7 and kept(d, 1) and not logs(d), gen(d))
+    d = fresh(); run(d, 's2'); write(d, 0); stamp(d, 1.7e9); run(d, 'h'); expect('a backup copied over the saves by hand, with its old times, stays', gen(d) == 0 and kept(d, 1), gen(d))
+    d = fresh(); shift(d, lambda t: t - 9 * hour); run(d, 's2'); write(d, 5); stamp(d, time.time() - hour); run(d, 'h')
+    expect('a sync tool brought a save from between the two: it stays', gen(d) == 5 and kept(d, 1), gen(d))
+    d = fresh(); run(d, 's2'); shift(d, lambda t: t + 5e8); write(d, 7); stamp(d, time.time() + hour); run(d, 'h'); expect('the PC clock was years ahead during the save, then an older version saved: its save stays', gen(d) == 7, gen(d))
+    d = fresh(d0); shift(d, lambda t: t - 7 * 24 * hour, True); stamp(d, time.time()); had = files(d / 'user'); run(d, 'h')
+    expect('the folder was copied without its times: the files stay, the save before is kept', files(d / 'user') == had and aside(d), aside(d))
+    # ... and the ones nobody changed are still undone: a week later, on a file system with steps of 2 s, with the clock years ahead
+    for what, f in (('a week later', lambda t: t - 7 * 24 * hour), ('times in steps of 2 s', lambda t: -(-t // 2) * 2), ('steps of 2 s, rounded down', lambda t: t // 2 * 2), ('the clock was wrong', lambda t: t + 5e8)):
+        d = fresh(d0); shift(d, f); d1 = fresh(d); run(d, 'h'); expect('undone, ' + what, gen(d) == 1 and not logs(d), gen(d))
+        d = fresh(); run(d, 's2'); (d / 'user/profile0/common.bmssv').write_bytes(b''); shift(d, f); run(d, 'h'); expect('power cut, ' + what, gen(d) == 1, gen(d))
+        for k in range(1, run(fresh(d1), 'h').ops + 1) if what == 'a week later' else ():
+            d = fresh(d1); run(d, 'h', DIE=k); run(d, 'h'); expect('undoing a week later, ended at step %d' % k, gen(d) == 1 and not logs(d), gen(d))
+    # ---- logs that say nothing
+    d = fresh(); run(d, 's2', 's3'); run(d, UNREAD='00000002.log'); expect('the newest log is held by another program: the good save stays', gen(d) == 3, gen(d))
+    run(d, 'h'); expect('... and at the next start', gen(d) == 3 and not logs(d) and not aside(d), gen(d))
+    d = fresh(d0); run(d, 'h', UNREAD='.log'); expect('the log of an interrupted save is held: it is not thrown away', len(logs(d)) == 1); run(d, 'h'); expect('... and undone at the next start', gen(d) == 1, gen(d))
+    d = fresh(d0); r = run(d, 's4', 'h', UNREAD='00000001.log'); run(d, 'h'); expect('... or left behind by a newer save', gen(d) == 4 and not logs(d), r.stdout)
+    for data in (lambda b: bytes(len(b)), lambda b: b'', lambda b: b[:20]):
+        d = fresh(); run(d, 's2', 's3'); p = logs(d)[-1]; p.write_bytes(data(p.read_bytes())); run(d, 'h'); expect('the newest log is damaged (power cut): the good save stays, the one before is kept', gen(d) == 3 and kept(d, 1) and not logs(d), gen(d))
+    d = fresh(); run(d, 's2'); p = logs(d)[0]; b = p.read_bytes(); p.write_bytes(b.replace(b'b' * 100, b'b' * 99 + b'x', 1)); q = d / 'user/profile0/common.bmssv'; q.write_bytes(b'x' * 50); had = files(d / 'user')
+    run(d, 'h'); expect('an old content in the log is damaged: the files stay, the good ones are kept', files(d / 'user') == had and len(aside(d)) == 1 and len(files(aside(d)[0])) == 2, aside(d))
+    d = fresh(); run(d, 's2'); run(d, 'u3'); p = logs(d)[-1]; b = p.read_bytes(); p.write_bytes(b[:len(b) // 2] + bytes(len(b) - len(b) // 2)); had = files(d / 'user')
+    run(d, 'h'); expect('the end of the log is zeros (power cut): the files stay, what the log has is kept', files(d / 'user') == had and aside(d) and not logs(d), aside(d))
+    r = run(fresh(), 's2', 's3', 'h', TRACE=1); v = [x.endswith('.log') for x in r.stdout.splitlines() if x.startswith('sync ')]
+    expect('the logs reach the disk before any save file', v[:2] == [True, True] and v == sorted(v, reverse=True) and not all(v), r.stdout)
+    # ---- a save given up in the middle of a session: the other slot and the settings after it are saved, this slot is the old one
+    def after(what, d, r):
+        f = files(d / 'user'); one = td / 'one'; shutil.rmtree(one, ignore_errors=True)
+        for x in ('profile0', 'profile1'): shutil.copytree(d / 'user' / x, one / x / 'user' / x)
+        g = gen(one / 'profile0'), gen(one / 'profile1', 'profile1')
+        expect(what, g[0] in (1, 2) and (g[0] == 1 or 's2=0' in r.stdout) and g[1] == 5 and f.get('userdata.bmssv') == b'f' * 500 and not logs(d) and all('%s=0' % x in r.stdout for x in ('p5', 'x5')), '%s %s' % (g, r.stdout))
+    for cmd in ['F%d' % k for k in range(1, total + 1)] + ['N1', 'N2', 'N3']:
+        d = fresh(); r = run(d, cmd, 's2', 'p5', 'x5'); run(d, 'h'); after('slot 0 failed (%s), then slot 1 and userdata were saved' % cmd, d, r)
+    d = fresh(); r = run(d, 'N2', 's2', 'x5'); run(d, 'h'); shutil.copytree(d / 'user/profile0', d / 'one/user/profile0'); expect('files of two saves are never committed together', 'x5=0' in r.stdout and gen(d / 'one') == 1, r.stdout)
+    r = run(fresh(), 'N2', 's2', 'c'); expect('a commit right after a failure is refused', 'c=0' not in r.stdout, r.stdout)
+    d = fresh(); r = run(d, 's2', 'x5', UNREAD='common.bmssv'); run(d, 'h'); shutil.copytree(d / 'user/profile0', d / 'one/user/profile0'); expect('a save file held by another program: the save is given up as a whole', gen(d / 'one') == 1, r.stdout)
+    d = fresh(); r = run(d, 's2', SLOW=2, HELPER=1); run(d, 'h'); expect('a write that takes longer than the automatic commit: undone whole', r.returncode == 99 and gen(d) == 1, gen(d))
+
     # automatic backups
     b = td / 'bk'; d = fresh()
     def bk(): return sorted(p.name for p in b.iterdir()) if b.is_dir() else []
@@ -268,6 +367,12 @@ with tempfile.TemporaryDirectory() as td:
     run(d, 's4', 'w300', HELPER=1); run(d, 'w300', HELPER=1, SWR_SAVE_BACKUPS=b); v = [x for x in bk() if x.endswith(tag)]
     expect('the last five are kept', len(v) == 5 and files(b / v[-1]) == files(d), bk())
     expect('other backups are left alone', 'auto-20200101-000000-abcdef' in bk() and 'Metroid-Dread-saves-20200101-000000.zip' in bk() and not [x for x in bk() if x.startswith('part-')], bk())
+    b3 = td / 'bk3'; d = fresh(); r = run(d, 's2', 'T', 'w3500', HELPER=1, SWR_SAVE_BACKUPS=b3, BKSLOW=900); v = sorted(b3.iterdir())
+    expect('a slow backup folder does not hold the game up', int(r.stdout.split('ms=')[1].split()[0]) < 900 and len(v) == 1 and files(v[0]) == files(base), r.stdout)
+    home = dict(APPDATA=td / 'home', XDG_DATA_HOME=td / 'home', SWR_SAVE_BACKUPS='', HELPER=1); real = td / 'home/MetroidDreadRecomp/save-backups'
+    for x in ('SWR_TEST_SCRIPT', 'SWR_TEST_SCRIPT_MS', 'SWR_TEST_EXIT_FRAME', 'SWR_TEST_EXIT_MS', 'SWR_TEST_LAUNCHER', 'SWR_FE_TEST', 'SWR_NO_FATAL_BOX'):
+        run(base, 'w200', **home, **{x: '1'}); expect('a test run (%s) writes no backup' % x, not real.exists()); shutil.rmtree(real, ignore_errors=True)
+    run(base, 'w300', **home); expect('a player\'s run does', real.is_dir() and len(list(real.iterdir())) == 1)
     d = td / 'none'; d.mkdir(); b2 = td / 'bk2'; run(d, 'w300', HELPER=1, SWR_SAVE_BACKUPS=b2); expect('no saves, no backup', not b2.exists())
 print('%d checks, %d failed' % (cases, fails))
 raise SystemExit(1 if fails else 0)

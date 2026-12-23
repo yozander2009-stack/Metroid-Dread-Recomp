@@ -2,7 +2,8 @@
 """Save backups: runs the production code (dread_ui/fe_sys.cpp or fe_sys_linux.cpp, with fe_saves.inc) in a small harness
 on made-up save folders. Back up and restore round trip, damaged and foreign zips refused, automatic copies, order of the
 list, a full disk or a locked folder at every step leaves the saves as they were, a file that can't be read is named,
-the system's language. No game files needed; never touches real saves.
+links in the save folder, saves an interrupted write left behind (save_guard.inc), saves taken over from an older installation,
+which installation made an automatic copy, the system's language. No game files needed; never touches real saves.
 Run: python -B work-profiler/test_save_restore.py --cxx /path/to/g++
 """
 import argparse
@@ -55,8 +56,12 @@ static int t_rename(const char* f, const char* t) { if (strstr(f, ".tmp")) retur
 #include "dread_ui/fe_sys_linux.cpp"
 #endif
 struct SwrModule { int x; }; static SwrModule g_m;
-extern "C" { void nosym() { abort(); } const SwrModule* g_mod; int path_set(int) { return 0; } const char* path_dir(int) { return ""; } int path_env_kept(const char*) { return 0; } }
-namespace fe { int mod_import_code(const std::string&, const std::string&, std::string*) { return -1; } int icon_pack_family(const char*) { return -1; } std::string sha256_file(const std::string&) { return ""; } }
+extern "C" { void nosym() { abort(); } const SwrModule* g_mod; int path_set(int) { return 0; } const char* path_dir(int) { const char* d = getenv("T_SAVES"); return d ? d : ""; } int path_env_kept(const char*) { return 0; } }
+namespace fe { int mod_import_code(const std::string&, const std::string&, std::string*) { return -1; } int icon_pack_family(const char*) { return -1; } std::string sha256_file(const std::string&) { return ""; }
+#ifndef _WIN32
+void fe_x11_screen(int*, int*, int*) {} std::string fe_x11_gpu(int*, bool*) { return ""; }
+#endif
+}
 int main(int argc, char** argv) {
     using namespace fe; std::string root, c = argv[1], arg = argc > 2 ? argv[2] : "", e, o; bool ok = false;
 #ifdef _WIN32
@@ -65,12 +70,14 @@ int main(int argc, char** argv) {
     { char b[4096]; root = getcwd(b, sizeof b); }
 #endif
     arg = join(root, arg);
-    P.saves = join(join(root, "Game_data"), "save") + (WIN_SEP); P.appdata = join(root, "appdata");
+    P.saves = join(join(root, "Game_data"), "save") + (WIN_SEP); P.appdata = join(root, "appdata"); P.data = join(root, "Game_data");
     if (const char* v = getenv("T_FAIL")) sscanf(v, "%d-%d", &g_fail, &g_fail2);
     g_syncfail = getenv("T_SYNC") != nullptr; if (getenv("T_RUNNING")) g_mod = &g_m;
     if (c == "backup") ok = backup_saves(&o, &e);
     else if (c == "restore") ok = restore_backup(arg, &e);
     else if (c == "list") { for (auto& b : backups_list()) printf("%s %lld %d\n", b.name.c_str(), b.bytes, b.path == join(backups_dir(), b.name)); return 0; }
+    else if (c == "elsewhere") { printf("%d\n", backup_elsewhere(argv[2])); return 0; }
+    else if (c == "migrate") { OldInstall i; i.exe = "x"; i.saves = arg; MigrateResult m = migrate(i, false, true, false, false); ok = m.ok; e = m.text; }
     else if (c == "locale") { printf("%s\n", system_locale().c_str()); return 0; }
     else if (c == "init") { P.init("wrong", "Game"); printf("%s\n", P.exedir.c_str()); return 0; }
     printf("%s|%s|%s\n", ok ? "ok" : "failed", o.c_str(), e.c_str()); return 0; }
@@ -159,6 +166,49 @@ with tempfile.TemporaryDirectory() as t:
     check('list, newest first', [x[0] for x in l] == ['auto-20990101-000000-0a1b2c', z1.name, 'auto-20200101-000000.zip'] and all(x[2] == '1' for x in l) and int(l[0][1]) == 4010, l)
     check('restore an automatic copy (folder)', run('restore', rel(bk / 'auto-20990101-000000-0a1b2c')).startswith('ok') and tree(saves) == B)
     check('restore an automatic copy (zip)', run('restore', rel(bk / 'auto-20200101-000000.zip')).startswith('ok') and tree(saves) == A)
+
+    # a link in the save folder: what is behind it can't be backed up, so it is named and nothing is replaced
+    def link(at, to):
+        at.parent.mkdir(parents=True, exist_ok=True)
+        if WIN: import _winapi; _winapi.CreateJunction(str(to), str(at))
+        else: at.symlink_to(to, True)
+    def unlink(at): os.rmdir(at) if WIN else at.unlink()
+    def zips(): return sorted(x.name for x in bk.iterdir())
+    away = root / 'other disk'; fill(away, {'common.bmssv': b'L' * 700}); at = saves / 'user/profile2'; link(at, away); had = zips()
+    r = run('backup'); check('a link in the saves fails the backup and is named', r.startswith('failed') and 'profile2' in r and zips() == had, r)
+    r = run('restore', rel(z1)); check('and stops a restore', r.startswith('failed') and 'profile2' in r and at.is_dir() and tree(away) == {'common.bmssv': b'L' * 700} and zips() == had and not leftovers(), r); unlink(at)
+    shutil.rmtree(saves); link(saves / 'user', away); r = run('restore', rel(z1)); check('nothing but a link there: the same', r.startswith('failed') and (saves / 'user/common.bmssv').is_file(), r); unlink(saves / 'user')
+    shutil.rmtree(saves); fill(saves, A); x = bk / 'auto-20200102-000000-0a1b2c'; fill(x, B); link(x / 'user/profile2', away); refused('a link in an automatic copy', rel(x), 'damaged', want=A); unlink(x / 'user/profile2'); shutil.rmtree(x)
+    real = root / 'real saves'; saves.rename(real); link(saves, real); fill(real, B); r = run('restore', rel(z1)); check('a save folder that is a link itself: the folder behind it is restored', r.startswith('ok') and tree(real) == A, r); unlink(saves); real.rename(saves)
+
+    # an interrupted save (save_guard.inc): in the list by its time; restoring puts its files back and leaves the others alone
+    part = {'profile0/common.bmssv': b'N' * 4000, 'profile3/new.bmssv': b'M' * 9}; name = 'user.interrupted-20990102-000000'
+    fill(saves / name, part); (saves / 'user.interrupted-20990103-000000').mkdir(); fill(saves / 'randovania/ab/user.interrupted-20990101-120000-2', {'profile0/x': b'R'}); fill(saves / 'randovania/ab/user', {'profile0/x': b'r', 'profile0/y': b'y'})
+    l = [x.rsplit(' ', 2) for x in run('list').splitlines()]; check('interrupted saves are in the list, empty ones are not', [x[0].replace('\\', '/') for x in l][:3] == [name, 'randovania/ab/user.interrupted-20990101-120000-2', 'auto-20990101-000000-0a1b2c'] and l[0][1] == '4009', l)
+    now = tree(saves); (saves / 'user.undo').mkdir(); check('an empty undo folder is no reason to refuse', run('restore', rel(saves / name), T_SYNC='1').find('disk full') > 0)
+    fill(saves, {'user.undo/00000007.log': b'x'}); refused('a save the game still has to undo comes first', rel(saves / name), 'Start the game', want=dict(now, **{'user.undo/00000007.log': b'x'})); shutil.rmtree(saves / 'user.undo')
+    want = {k: v for k, v in now.items() if not k.startswith(name)}; want.update({'user/' + k: v for k, v in part.items()}); before = set(bk.iterdir())
+    r = run('restore', rel(saves / name)); new = set(bk.iterdir()) - before; check('an interrupted save is put back, everything else stays', r.startswith('ok') and tree(saves) == want and not leftovers(), r)
+    check('and the saves before that are a backup', len(new) == 1 and run('restore', rel(next(iter(new)))).startswith('ok') and tree(saves) == now)
+    r = run('restore', rel(saves / 'randovania/ab/user.interrupted-20990101-120000-2')); check('a Randovania seed\'s', r.startswith('ok') and (saves / 'randovania/ab/user/profile0/x').read_bytes() == b'R' and (saves / 'randovania/ab/user/profile0/y').read_bytes() == b'y' and (saves / 'user/profile0/common.bmssv').read_bytes() == b'A' * 5000, r)
+    shutil.rmtree(saves); fill(saves, A)
+
+    # whose automatic copy: the name ends with a hash of the save folder's path, as save_guard.inc writes it
+    h = 14695981039346656037
+    for c in b'X:/some/save': h = (h ^ c) * 1099511628211 % 2**64
+    tag = '%06x' % (h & 0xFFFFFF); got = [run('elsewhere', n, T_SAVES='X:/some/save/') for n in ('auto-20990101-000000-' + tag, 'auto-20990101-000000-000000', 'Metroid-Dread-saves-20990101-000000.zip')]; check("another installation's automatic copy is known", got == ['0', '1', '0'], got)
+    # test runs: never into the player's backup folder
+    had = zips(); r = run('backup', SWR_FE_TEST='1'); check('a test run backs up into its own data folder', r.startswith('ok') and zips() == had and len(list((root / 'Game_data/save-backups').iterdir())) == 1, r); shutil.rmtree(root / 'Game_data/save-backups', ignore_errors=True)
+    r = run('backup', SWR_SAVE_BACKUPS=str(t / 'elsewhere')); check('or where SWR_SAVE_BACKUPS says', r.startswith('ok') and zips() == had and len(list((t / 'elsewhere').iterdir())) == 1, r)
+
+    # saves of an older installation over these: the undo log here belongs to the files that go, and would put them back
+    if WIN:
+        old = root / 'old/save'; fill(old, {'user/profile0/common.bmssv': b'O' * 600}); fill(saves, {'user.undo/00000004.log': b'log', 'device.undo/00000001.log': b'log2'}); before = set(bk.iterdir())
+        r = run('migrate', rel(old)); new = list(set(bk.iterdir()) - before)
+        check('older saves taken over: the undo log of the replaced ones goes, others stay', r.startswith('ok') and not (saves / 'user.undo').exists() and (saves / 'device.undo/00000001.log').is_file() and (saves / 'user/profile0/common.bmssv').read_bytes() == b'O' * 600, r)
+        with zipfile.ZipFile(new[0]) as z: check('it is in the backup', z.read('save/user.undo/00000004.log') == b'log')
+        fill(saves, A); link(old / 'user/profile1', away); r = run('migrate', rel(old)); check('a link in the older saves: named, nothing is replaced', r.startswith('failed') and 'profile1' in r and (saves / 'user/profile0/common.bmssv').read_bytes() == b'A' * 5000, r); unlink(old / 'user/profile1')
+        shutil.rmtree(saves); fill(saves, A)
 
     # a file that cannot be read fails the backup, by name
     if WIN:

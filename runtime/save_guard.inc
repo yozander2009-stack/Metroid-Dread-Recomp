@@ -8,7 +8,10 @@
      no log                       nothing was going on
      a log without a commit       the save was interrupted: the old contents are put back
      a log with a commit          the files are checked against it; if they differ (power cut) the old contents are put back
-   Before anything is put back, the files that are there go to <mount>.interrupted-<time>, so nothing is ever lost.
+   Before anything is put back, the files that are there go to <mount>.interrupted-<time>. When somebody else may have changed
+   the files since (sg_foreign), or a log is damaged, the files stay and the old contents go to that folder: nothing is ever
+   lost, and newer files are never replaced by older ones on a guess. The launcher lists these folders and puts them back.
+   A save the game gives up (a file could not be written) is undone the same way before the next change.
    The game's thread waits for no disk: a process that ends keeps what it wrote, only the helper's flush is for power cuts.
    No commit for 3 s after the last change: the files are complete, and count as committed. */
 #include <time.h>
@@ -16,7 +19,9 @@
 #include <io.h>
 #else
 #include <fcntl.h>
+#include <sys/stat.h>
 #endif
+void rm_rf(const char*, int keep); int file_replace(const char* from, const char* to);   /* svc_fs.c, main.c */
 
 #define FS_FULL  RC(2,30)   /* not enough space */
 #define FS_HOST  RC(2,7)    /* target locked: any other host error. The SDK gives results below 1000 back to the game */
@@ -66,51 +71,61 @@ static int sg_sync(const char* p){   /* the file's data on the disk itself. 0 = 
   int r=fsync(h); close(h); return r;
 #endif
 }
+static i64 sg_time(const char* p){   /* the last change in seconds, by the clock of the disk or server it is on. 0 = no such file */
+#if defined(_WIN32)
+  WIN32_FILE_ATTRIBUTE_DATA a; if(!GetFileAttributesExA(p,GetFileExInfoStandard,&a)) return 0;
+  return (i64)((((u64)a.ftLastWriteTime.dwHighDateTime<<32)|a.ftLastWriteTime.dwLowDateTime)/10000000);
+#else
+  struct stat s; return stat(p,&s)? 0 : (i64)s.st_mtime;
+#endif
+}
 static int sg_gone(const char* p){ errno=0; return !remove(p) || errno==ENOENT; }
 
 /* one record of a log: the header, the file's name below the mount, then for SG_OLD its content */
 enum { SG_OLD=1, SG_NEW, SG_HAS, SG_NONE, SG_END };   /* before the save: content, no such file; after it: size and hash, no such file; complete (size = how many) */
-#define SG_MAGIC 0x31475353u
-typedef struct { u32 magic, kind; u64 size, hash; u32 rl, pad; } SgRec;
-typedef struct { char* rel; int failed; } SgEnt;
+#define SG_MAGIC 0x32475353u
+typedef struct { u32 magic, kind; u64 size, hash; i64 was, at; u32 rl, pad; } SgRec;   /* was: the file's last change; at: the log's, before this record */
 typedef struct SaveGuard {
-  char root[1024], dir[1040]; u32 lo, n, keep;   /* logs lo..n; n is the open one while open is set. keep: up to here they could not be undone at the start, and stay until a newer save is committed */
+  char root[1024], dir[1040]; u32 lo, done, n;   /* logs lo..n; those up to done belong to complete saves, the helper deletes them */
   FILE* log; u64 len, synced;
-  int open, bare, hold, idle;   /* a save is going on; without a log; a file of it could not be written, so only the game's own commit ends it; half seconds since its last change */
-  SgEnt* ent; int nent, cap;
+  int open, hold, writing, idle;   /* log n takes a save that is going on; the last save broke off, its files go back before anything else is written; writes running now; half seconds since the last change */
+  char** ent; int nent, cap;   /* the files in the open log */
 } SaveGuard;
-static SaveGuard* g_sg[8]; static int g_nsg; static PMutex g_sgm; static PCond g_sgc; static int g_bk;   /* g_bk: 1 = the backup is being made, saves wait */
+static SaveGuard* g_sg[8]; static int g_nsg; static PMutex g_sgm; static PCond g_sgc; static int g_bk;   /* g_bk: 1 = the saves are read for the backup, changes wait */
 
 static void sg_log(SaveGuard* g, u32 n, char* p, size_t m){ snprintf(p,m,"%s/%08u.log",g->dir,n); }
 static void sg_file(SaveGuard* g, const char* rel, char* p, size_t m){ snprintf(p,m,"%s/%s",g->root,rel); }
 
 static int sg_put(SaveGuard* g, u32 kind, const char* rel, const u8* d, u64 n, u64 hash){   /* 0 or errno: then the log is as before */
-  SgRec r={SG_MAGIC,kind,n,hash,(u32)strlen(rel),0}; u64 k= kind==SG_OLD? n : 0; errno=0;
+  char f[1700], lg[1100]; sg_file(g,rel,f,sizeof f); sg_log(g,g->n,lg,sizeof lg);
+  SgRec r={SG_MAGIC,kind,n,hash,sg_time(f),sg_time(lg),(u32)strlen(rel),0}; u64 k= kind==SG_OLD? n : 0; errno=0;
   if(fwrite(&r,1,sizeof r,g->log)==sizeof r && fwrite(rel,1,r.rl,g->log)==r.rl && fwrite(d,1,k,g->log)==k && !fflush(g->log)){ g->len+=sizeof r+r.rl+k; return 0; }
   int e=errno? errno : EIO; clearerr(g->log); fs_resize(g->log,g->len); fseek(g->log,(long)g->len,SEEK_SET); return e; }
 static void sg_close(SaveGuard* g){   /* the open save is over */
-  if(g->log){ fclose(g->log); g->log=NULL; } for(int i=0;i<g->nent;i++) free(g->ent[i].rel); g->nent=0; g->open=g->bare=g->hold=0; }
-/* deletes all logs, oldest first: a log must never outlive a later one, its files would look damaged at the next start */
-static int sg_drop(SaveGuard* g){ char p[1100]; for(;g->lo<=g->n;g->lo++){ sg_log(g,g->lo,p,sizeof p); if(!sg_gone(p)) return -1; } return 0; }
+  if(g->log){ fclose(g->log); g->log=NULL; } for(int i=0;i<g->nent;i++) free(g->ent[i]); g->nent=0; g->open=0; }
+/* deletes the logs up to n, oldest first: a log must never outlive a later one, its files would look damaged at the next start */
+static int sg_drop(SaveGuard* g, u32 n){ char p[1100]; for(;g->lo<=n;g->lo++){ sg_log(g,g->lo,p,sizeof p); if(!sg_gone(p)) return -1; } return 0; }
 
+static int sg_recover(SaveGuard* g, int last);
 /* before a change to host (a file below the mount): 0, or the result for the game, which must then leave the file alone */
 static int sg_touch(SaveGuard* g, const char* host){
   if(!g || strlen(host)<=strlen(g->root)+1) return 0;
-  const char* rel=host+strlen(g->root)+1; char p[1100]; int rc=0,e=0; u8* d=NULL; u64 n=0;
+  const char* rel=host+strlen(g->root)+1; char p[1100], *name=NULL; int rc=0,e; u8* d=NULL; u64 n=0;
   pm_lock(&g_sgm); while(g_bk) pc_wait(&g_sgc,&g_sgm,100000000);
-  g->idle=0; if(g->bare){ if(sg_drop(g)) rc=fs_fail("saved safely",host,EACCES); goto out; }
-  for(int i=0;i<g->nent;i++) if(!strcmp(g->ent[i].rel,rel)) goto out;
-  e=sg_read(host,&d,&n); int isnew= e==ENOENT; if(isnew) e=0;
-  if(!e && !g->open){ g->n++; sg_log(g,g->n,p,sizeof p); g->len=g->synced=0; g->open=1; errno=0; g->log=fopen(p,"wb+"); if(!g->log) e=errno? errno : EIO; }
-  if(!e && g->nent==g->cap){ int c=g->cap? g->cap*2 : 16; SgEnt* t=realloc(g->ent,c*sizeof *t); if(t){ g->ent=t; g->cap=c; } else e=ENOMEM; }
-  char* name=e? NULL : malloc(strlen(rel)+1); if(!e && !name) e=ENOMEM;
-  if(!e) e=sg_put(g,isnew? SG_NEW : SG_OLD,rel,d,n,sg_hash(d,n));
-  if(!e){ strcpy(name,rel); g->ent[g->nent].failed=0; g->ent[g->nent++].rel=name; pc_signal(&g_sgc); }
-  else { free(name);
-    if(fs_full(e)){ rc=fs_fail("saved safely",host,e); if(g->open && !g->nent){ sg_close(g); sg_log(g,g->n,p,sizeof p); sg_gone(p); } else g->hold=1; }   /* the old save stays whole */
-    else { if(g->log){ fclose(g->log); g->log=NULL; } g->open=g->bare=1;   /* no log possible (rights, ...): the save itself still goes on */
-      if(sg_drop(g)) rc=fs_fail("saved safely",host,e);
-      else { static int said; if(!said){ said=1; LOG("saves: no copy of the old save can be kept in %s (%s): an interrupted save can't be undone\n",g->dir,strerror(e)); } } } }
+  g->idle=0; if(g->hold && (e=sg_recover(g,1))){ rc=fs_fail("saved safely",host,e); goto out; }
+  for(int i=0;i<g->nent;i++) if(!strcmp(g->ent[i],rel)) goto out;
+  e=sg_read(host,&d,&n); int isnew= e==ENOENT; if(e && !isnew){ if(!plat_is_dir(host)){ rc=fs_fail("read",host,e); g->hold=g->open; } goto out; }
+  if(!g->open){ sg_log(g,g->n+1,p,sizeof p); errno=0; g->log=fopen(p,"wb+");
+    if(!g->log){ e=errno? errno : EIO;   /* no log possible (rights, ...): the save itself still goes on */
+      if(fs_full(e) || sg_drop(g,g->n)) rc=fs_fail("saved safely",host,e);
+      else { static int said; if(!said){ said=1; LOG("saves: no copy of the old save can be kept in %s (%s): an interrupted save can't be undone\n",g->dir,strerror(e)); } }
+      goto out; }
+    g->n++; g->len=g->synced=0; g->open=1; }
+  if(g->nent==g->cap){ int c=g->cap? g->cap*2 : 16; char** t=realloc(g->ent,c*sizeof *t); if(t){ g->ent=t; g->cap=c; } }
+  if(g->nent<g->cap) name=malloc(strlen(rel)+1);
+  e= name? sg_put(g,isnew? SG_NEW : SG_OLD,rel,d,n,sg_hash(d,n)) : ENOMEM;
+  if(!e){ strcpy(name,rel); g->ent[g->nent++]=name; pc_signal(&g_sgc); }
+  else { free(name); rc=fs_fail("saved safely",host,e); if(g->nent) g->hold=1; else { sg_close(g); sg_log(g,g->n,p,sizeof p); sg_gone(p); } }   /* the old save stays whole */
 out: pm_unlock(&g_sgm); free(d); return rc; }
 /* the same for all files below a folder; to: also their names below that one (a rename) */
 static int sg_touch_tree(SaveGuard* g, const char* host, const char* to){
@@ -120,100 +135,130 @@ static int sg_touch_tree(SaveGuard* g, const char* host, const char* to){
   while(!rc && plat_dir_next(&d)){ char a[1700], b[1700]; snprintf(a,sizeof a,"%s/%s",host,d.name); if(to) snprintf(b,sizeof b,"%s/%s",to,d.name);
     rc=sg_touch_tree(g,a,to? b : NULL); }
   plat_dir_close(&d); return rc; }
-/* how a change went: a save with a file that could not be written whole is not committed */
-static void sg_result(SaveGuard* g, const char* host, int failed){
-  if(!g || strlen(host)<=strlen(g->root)+1) return;
-  pm_lock(&g_sgm); g->idle=0; for(int i=0;i<g->nent;i++) if(!strcmp(g->ent[i].rel,host+strlen(g->root)+1)) g->ent[i].failed=failed; pm_unlock(&g_sgm); }
-/* the game gives this save up (a file could not be made or opened): files of two saves must not count as complete */
+/* the game gives this save up (a file could not be made, opened or written whole): files of two saves must not count as complete */
 static void sg_hold(SaveGuard* g){ if(!g) return; pm_lock(&g_sgm); if(g->open) g->hold=1; pm_unlock(&g_sgm); }
+/* around a write: sg_touch, and no automatic commit in the middle of it */
+static int sg_begin(SaveGuard* g, const char* host){ int r=sg_touch(g,host); if(g && !r){ pm_lock(&g_sgm); g->writing++; pm_unlock(&g_sgm); } return r; }
+static void sg_end(SaveGuard* g){ if(!g) return; pm_lock(&g_sgm); g->idle=0; g->writing--; pm_unlock(&g_sgm); }
 
 static int sg_commit_locked(SaveGuard* g){
   if(!g->open) return 0;
-  if(g->bare){ if(sg_drop(g)) return FS_HOST; sg_close(g); return 0; }
-  for(int i=0;i<g->nent;i++) if(g->ent[i].failed) return FS_HOST;
+  if(g->hold) return FS_HOST;
   char p[1700]; int e=0; u64 at=g->len;
-  for(int i=0;i<g->nent && !e;i++){ u8* d; u64 n; sg_file(g,g->ent[i].rel,p,sizeof p); e=sg_read(p,&d,&n);
-    if(e==ENOENT) e=sg_put(g,SG_NONE,g->ent[i].rel,NULL,0,0); else if(!e){ e=sg_put(g,SG_HAS,g->ent[i].rel,NULL,n,sg_hash(d,n)); free(d); } }
+  for(int i=0;i<g->nent && !e;i++){ u8* d; u64 n; sg_file(g,g->ent[i],p,sizeof p); e=sg_read(p,&d,&n);
+    if(e==ENOENT) e=sg_put(g,SG_NONE,g->ent[i],NULL,0,0); else if(!e){ e=sg_put(g,SG_HAS,g->ent[i],NULL,n,sg_hash(d,n)); free(d); } }
   if(!e) e=sg_put(g,SG_END,"",NULL,(u64)g->nent,0);
-  if(!e){ sg_close(g); pc_signal(&g_sgc); return 0; }
-  /* the log can't take it (disk full): to the disk now, then the log can go */
-  int bad=0; for(int i=0;i<g->nent;i++){ sg_file(g,g->ent[i].rel,p,sizeof p); bad|=sg_sync(p); }
-  if(!bad){ sg_close(g); if(!sg_drop(g)) return 0; g->open=g->bare=1; return fs_fail("committed",g->root,e); }
-  g->len=at; clearerr(g->log); fs_resize(g->log,at); fseek(g->log,(long)at,SEEK_SET); return fs_fail("committed",g->root,e); }
+  if(e){   /* the log can't take it (disk full): the files to the disk now, then an empty log says the same */
+    int bad=0; for(int i=0;i<g->nent && !bad;i++){ sg_file(g,g->ent[i],p,sizeof p); bad=sg_sync(p); }
+    if(bad || fs_resize(g->log,0)){ clearerr(g->log); fs_resize(g->log,at); g->len=at; fseek(g->log,(long)at,SEEK_SET); return fs_fail("committed",g->root,e); } }
+  sg_close(g); g->done=g->n; pc_signal(&g_sgc); return 0; }
 static int sg_commit(SaveGuard* g){ if(!g) return 0; pm_lock(&g_sgm); int r=sg_commit_locked(g); pm_unlock(&g_sgm); return r; }
 
 /* ---- reading a log */
-typedef struct { u32 kind; u64 size, hash; const u8* data; char rel[1024]; } SgItem;
-typedef struct { u8* raw; SgItem* it; int n, committed, bad; } SgLog;   /* committed: SG_END is there; bad: an old content is damaged */
-static int sg_load(const char* p, SgLog* l){
-  memset(l,0,sizeof *l); u64 n,at=0; if(sg_read(p,&l->raw,&n)) return -1;
-  while(at+sizeof(SgRec)<=n && !l->committed){ SgRec r; memcpy(&r,l->raw+at,sizeof r); at+=sizeof r; u64 k= r.kind==SG_OLD? r.size : 0;
-    if(r.magic!=SG_MAGIC || r.kind<SG_OLD || r.kind>SG_END || r.rl>=1024 || r.rl>n-at || k>n-at-r.rl) break;   /* cut off while it was written: its file was not touched yet */
-    if(r.kind==SG_END){ int c=0; for(int i=0;i<l->n;i++) c+= l->it[i].kind==SG_HAS || l->it[i].kind==SG_NONE; l->committed= (u64)c==r.size; break; }
-    SgItem* t=realloc(l->it,(l->n+1)*sizeof *t); if(!t){ l->bad=1; break; } l->it=t; t+=l->n++;
-    t->kind=r.kind; t->size=r.size; t->hash=r.hash; memcpy(t->rel,l->raw+at,r.rl); t->rel[r.rl]=0; at+=r.rl; t->data=l->raw+at; at+=k;
-    if(path_escapes(t->rel)){ l->bad=1; break; }
-    if(r.kind==SG_OLD && sg_hash(t->data,k)!=r.hash) l->bad=1; }
+typedef struct { u32 kind; u64 size, hash; i64 was, at; const u8* data; char rel[1024]; } SgItem;
+typedef struct { u8* raw; SgItem* it; int n, committed, bad; } SgLog;   /* committed: SG_END is there; bad: a part of it is damaged */
+static int sg_load(const char* p, SgLog* l){   /* 0 or errno: it can't be read now */
+  memset(l,0,sizeof *l); u64 n,at=0; int e=sg_read(p,&l->raw,&n); if(e) return e;
+  while(at+sizeof(SgRec)<=n){ SgRec r; memcpy(&r,l->raw+at,sizeof r); at+=sizeof r; u64 k= r.kind==SG_OLD? r.size : 0;
+    if(r.magic!=SG_MAGIC || r.kind<SG_OLD || r.kind>SG_END || r.rl>=1024 || r.rl>n-at || k>n-at-r.rl){ l->bad|= r.magic!=SG_MAGIC; break; }   /* cut off while it was written: its file was not touched yet. Another magic: damaged */
+    if(r.kind==SG_END){ int c=0; for(int i=0;i<l->n;i++) c+= l->it[i].kind>=SG_HAS; l->committed= (u64)c==r.size; break; }
+    SgItem* t=realloc(l->it,(l->n+1)*sizeof *t); if(!t){ l->bad=1; break; } l->it=t; t+=l->n;
+    t->kind=r.kind; t->size=r.size; t->hash=r.hash; t->was=r.was; t->at=r.at; memcpy(t->rel,l->raw+at,r.rl); t->rel[r.rl]=0; at+=r.rl; t->data=l->raw+at; at+=k;
+    if(path_escapes(t->rel) || (r.kind==SG_OLD && sg_hash(t->data,k)!=r.hash)) l->bad=1; else l->n++; }
   return 0; }
 static void sg_unload(SgLog* l){ free(l->raw); free(l->it); }
 static int sg_is(SaveGuard* g, const SgItem* t){   /* the file is as this record says */
   char p[1700]; u8* d; u64 n; sg_file(g,t->rel,p,sizeof p); int e=sg_read(p,&d,&n); if(e) return e==ENOENT && (t->kind==SG_NEW || t->kind==SG_NONE);
   int r= (t->kind==SG_OLD || t->kind==SG_HAS) && n==t->size && sg_hash(d,n)==t->hash; free(d); return r; }
-static void sg_parent(const char* p){ char t[1700]; snprintf(t,sizeof t,"%s",p); char* s=strrchr(t,'/'); if(s){ *s=0; mkdirs(t); } }
 
-/* puts the files of log n back as they were. 0 = done, -1 = not now (the log stays, tried again at the next start) */
-static int sg_undo(SaveGuard* g, SgLog* l){
-  int differ=0; for(int i=0;i<l->n;i++) if(l->it[i].kind<=SG_NEW) differ|= !sg_is(g,&l->it[i]);
-  if(!differ) return 0;
-  if(l->bad){ WARN("saves: the last save was interrupted and its copy of the old files is damaged: the files stay as they are\n"); return 0; }
-  char stamp[32], aside[1100], p[1700], q[1700]; time_t t=time(NULL); struct tm* tm=localtime(&t); if(!tm || !strftime(stamp,sizeof stamp,"%Y%m%d-%H%M%S",tm)) strcpy(stamp,"0");
-  snprintf(aside,sizeof aside,"%s.interrupted-%s",g->root,stamp); for(int k=2;plat_is_dir(aside) && k<100;k++) snprintf(aside,sizeof aside,"%s.interrupted-%s-%d",g->root,stamp,k);
-  for(int i=0;i<l->n;i++){ if(l->it[i].kind>SG_NEW) continue; u8 *d,*b=NULL; u64 n,m=0; sg_file(g,l->it[i].rel,p,sizeof p); int e=sg_read(p,&d,&n); if(e==ENOENT) continue;
-    if(!e){ snprintf(q,sizeof q,"%s/%s",aside,l->it[i].rel); sg_parent(q); e=sg_write(q,d,n); if(!e && (sg_sync(q) || sg_read(q,&b,&m) || m!=n || memcmp(b,d,n))) e=EIO; free(b); free(d); }
-    if(e){ WARN("saves: the last save was interrupted, but %s can't be kept aside (%s): nothing was changed\n",p,strerror(e)); return -1; } }
-  for(int i=l->n;i-->0;){ if(l->it[i].kind>SG_NEW) continue; sg_file(g,l->it[i].rel,p,sizeof p); int e=0;
-    if(l->it[i].kind==SG_NEW) e=sg_gone(p)? 0 : EACCES; else { sg_parent(p); e=sg_write(p,l->it[i].data,l->it[i].size); if(!e && sg_sync(p)) e=EIO; }
-    if(e){ WARN("saves: %s can't be put back (%s): tried again at the next start. The interrupted files are in %s\n",p,strerror(e),aside); return -1; } }
-  WARN("saves: the last save was interrupted: the files from before it are back, the interrupted ones are in %s\n",aside); return 0; }
+/* 1 = a file of this log may have been written by somebody else since (an older version of the game, the player, a sync tool):
+   it is neither the old nor the saved one, and its time is not the one it had before the save, nor within the save. All times
+   are the save folder's own, so a wrong PC clock or a file system with steps of 2 s changes nothing; restored or copied files are "maybe" */
+static int sg_foreign(SaveGuard* g, const SgLog* l){
+  i64 from=l->it[0].at-2, to=l->it[l->n-1].at+10;   /* the last file is written after its record: up to 10 s for a disk that has to wake up, less than a new start of the game takes to its first save */
+  for(int i=0;i<l->n;i++){ const SgItem* t=&l->it[i]; if(t->kind>SG_NEW || sg_is(g,t)) continue;
+    int saved=0; for(int k=0;k<l->n && !saved;k++) saved= l->it[k].kind>=SG_HAS && !strcmp(l->it[k].rel,t->rel) && sg_is(g,&l->it[k]);
+    char p[1700]; sg_file(g,t->rel,p,sizeof p); i64 m=sg_time(p);
+    if(!saved && m && (m<from || m>to) && (m<t->was-2 || m>t->was+2)) return 1; }
+  return 0; }
+
+static void sg_parent(const char* p){ char t[1700]; snprintf(t,sizeof t,"%s",p); char* s=strrchr(t,'/'); if(s){ *s=0; mkdirs(t); } }
+static int sg_copy(const char* p, const u8* d, u64 n){   /* a new file, on the disk and read back. 0 or errno */
+  u8* b=NULL; u64 m; sg_parent(p); int e=sg_write(p,d,n); if(!e && (sg_sync(p) || sg_read(p,&b,&m) || m!=n || memcmp(b,d,n))) e=EIO; free(b); return e; }
+/* the files of a log into a new folder dir=<mount>.interrupted-<time>: with old their contents from the log, else as they are now.
+   0 or errno: then there is no folder. dir is "" when there was nothing to keep */
+static int sg_aside(SaveGuard* g, const SgLog* l, int old, char* dir, size_t m){
+  char stamp[32], q[2200]; time_t t=time(NULL); struct tm* tm=localtime(&t); if(!tm || !strftime(stamp,sizeof stamp,"%Y%m%d-%H%M%S",tm)) strcpy(stamp,"0");
+  snprintf(dir,m,"%s.interrupted-%s",g->root,stamp); for(int k=2;plat_is_dir(dir);k++) snprintf(dir,m,"%s.interrupted-%s-%d",g->root,stamp,k);
+  int e=0, some=0;
+  for(int i=0;i<l->n && !e;i++){ const SgItem* f=&l->it[i]; const u8* d=f->data; u64 n=f->size; u8* own=NULL; if(f->kind>SG_NEW || (old && f->kind==SG_NEW)) continue;
+    if(!old){ sg_file(g,f->rel,q,sizeof q); e=sg_read(q,&own,&n); if(e==ENOENT){ e=0; continue; } d=own; }
+    snprintf(q,sizeof q,"%s/%s",dir,f->rel); if(!e) e=sg_copy(q,d,n); some=1; free(own); }
+  if(e) rm_rf(dir,0); if(e || !some) dir[0]=0; return e; }
+/* puts the files of a log back as they were, each in one step, after a copy of what is there went to aside. 0 or errno */
+static int sg_undo(SaveGuard* g, const SgLog* l, char* aside, size_t m){
+  char p[1700], q[1710]; int e=sg_aside(g,l,0,aside,m); if(e){ WARN("saves: the last save was interrupted, but its files can't be kept aside (%s): nothing was changed\n",strerror(e)); return e; }
+  for(int i=l->n;i-->0 && !e;){ const SgItem* f=&l->it[i]; if(f->kind>SG_NEW || sg_is(g,f)) continue; sg_file(g,f->rel,p,sizeof p);
+    if(f->kind==SG_NEW) e=sg_gone(p)? 0 : EACCES;
+    else { snprintf(q,sizeof q,"%s.undo",p); e=sg_copy(q,f->data,f->size); if(!e && !file_replace(q,p)) e=EACCES; if(e) sg_gone(q); }
+    if(e) WARN("saves: %s can't be put back (%s). The interrupted files are in %s\n",p,strerror(e),aside); }
+  return e; }
 
 static int sg_num(const char* s, u32* n){ for(int i=0;i<8;i++) if(s[i]<'0'||s[i]>'9') return 0; if(strcmp(s+8,".log")) return 0; *n=(u32)strtoul(s,NULL,10); return 1; }
-static void sg_recover(SaveGuard* g){
-  PDir d; u32 lo=0,hi=0,n; if(!plat_dir_open(&d,g->dir)){ while(plat_dir_next(&d)) if(!d.is_dir && sg_num(d.name,&n) && n){ if(!lo || n<lo) lo=n; if(n>hi) hi=n; } plat_dir_close(&d); }
-  g->n=hi; g->lo= lo? lo : 1; if(!hi) return;
-  for(u32 k=hi;k>=lo && k;k--){ char p[1100]; sg_log(g,k,p,sizeof p); SgLog l; if(sg_load(p,&l)){ sg_unload(&l); continue; }
-    int good=l.committed; for(int i=0;good && i<l.n;i++) if(l.it[i].kind>=SG_HAS && !sg_is(g,&l.it[i])) good=0;
-    if(good){ sg_unload(&l); return; }   /* complete, and so is everything before it: the helper deletes the logs */
-    int r=sg_undo(g,&l); sg_unload(&l);
-    if(r || !sg_gone(p)){ g->keep=hi; return; } } }
+/* the logs that are there, newest first: a save that broke off is undone. In doubt the files stay as they are, and the old ones
+   from the log go aside. 0 = settled. Else errno: g->hold stays set, and the next change tries again with last=1: what can't be
+   put back then goes aside too, and a log that still can't be read is left alone, until a newer save is complete */
+static int sg_recover(SaveGuard* g, int last){
+  sg_close(g); PDir d; u32 lo=0,hi=0,n; if(!plat_dir_open(&d,g->dir)){ while(plat_dir_next(&d)) if(!d.is_dir && sg_num(d.name,&n) && n){ if(!lo || n<lo) lo=n; if(n>hi) hi=n; } plat_dir_close(&d); }
+  if(hi>g->n) g->n=hi; g->lo= lo? lo : g->n+1; g->hold=0; int doubt=0;
+  for(u32 k=hi;k>=lo && k;k--){ char p[1100], aside[1100]=""; sg_log(g,k,p,sizeof p); SgLog l; int e=sg_load(p,&l);
+    if(e==ENOENT) continue;
+    if(e){ if(last) return 0; g->hold=1; return e; }
+    if(!l.n && !l.committed){ doubt=1; sg_unload(&l); continue; }   /* empty, or damaged from its start on: the older logs may not know the newest files */
+    int good=l.committed, differ=l.bad; for(int i=0;i<l.n;i++){ int is=sg_is(g,&l.it[i]); if(l.it[i].kind>=SG_HAS) good&=is; else differ|=!is; }
+    if(good){ sg_unload(&l); break; }   /* complete, and so is everything before it */
+    if(differ){
+      doubt|= l.bad || sg_foreign(g,&l);
+      if(!doubt){ e=sg_undo(g,&l,aside,sizeof aside); if(!e) WARN("saves: the last save was interrupted: the files from before it are back, the interrupted ones are in %s\n",aside); doubt= e && last; }
+      if(doubt){ e=sg_aside(g,&l,1,aside,sizeof aside); if(!e) WARN("saves: the last save was interrupted, but its files were changed since or can't be put back: they stay as they are. The ones from before that save: %s\n",aside[0]? aside : "none"); }
+      if(e){ sg_unload(&l); g->hold=1; return e; } }
+    sg_unload(&l); if(differ && doubt){ sg_drop(g,g->n); break; } sg_gone(p); }
+  g->done=g->n; return 0; }
 
 /* the helper's round: the open log to the disk; for each committed one the files, then the log goes */
 static void sg_work(SaveGuard* g){
-  char p[1100], q[1700]; pm_lock(&g_sgm); u32 lo=g->lo, end=g->open? g->n : g->n+1; u64 len=g->open && !g->bare && g->len!=g->synced? g->len : 0; u32 cur=g->n; pm_unlock(&g_sgm);
+  char p[1100], q[1700]; pm_lock(&g_sgm); u32 lo=g->lo, end=g->done+1; u64 len=g->open && g->len!=g->synced? g->len : 0; u32 cur=g->n; pm_unlock(&g_sgm);
   if(len){ sg_log(g,cur,p,sizeof p); if(!sg_sync(p)){ pm_lock(&g_sgm); if(g->n==cur) g->synced=len; pm_unlock(&g_sgm); } }
-  if(g->keep>=end-1) return;   /* set once, before the helper starts */
-  for(;lo<end;lo++){ sg_log(g,lo,p,sizeof p); SgLog l;
-    if(!sg_load(p,&l)) for(int i=0;i<l.n;i++) if(l.it[i].kind==SG_HAS){ sg_file(g,l.it[i].rel,q,sizeof q); if(sg_sync(q)) LOG("saves: %s could not be flushed to the disk\n",q); }
-    sg_unload(&l); pm_lock(&g_sgm); int ok= g->lo>lo || sg_gone(p); if(ok && g->lo==lo) g->lo++; pm_unlock(&g_sgm);
+  for(u32 k=lo;k<end;k++){ sg_log(g,k,p,sizeof p); if(sg_sync(p)) return; }   /* all logs first: after a power cut no file may be newer than what the logs on the disk know */
+  for(;lo<end;lo++){ sg_log(g,lo,p,sizeof p); SgLog l; int e=sg_load(p,&l);
+    for(int i=0;i<l.n;i++) if(l.it[i].kind==SG_HAS){ sg_file(g,l.it[i].rel,q,sizeof q); if(sg_sync(q)) LOG("saves: %s could not be flushed to the disk\n",q); }
+    sg_unload(&l); if(e && e!=ENOENT) break;
+    pm_lock(&g_sgm); int ok= g->lo>lo || sg_gone(p); if(ok && g->lo==lo) g->lo++; pm_unlock(&g_sgm);
     if(!ok) break; } }
 
 /* ---- automatic backups: the save folder as it is when the game starts, before anything is written. The launcher lists
    and restores them (dread_ui/fe_saves.inc): <save-backups>/auto-<time>-<install>, the last 5 of this install */
 #define BK_KEEP 5
 #define BK_EVERY (6*3600)
+typedef struct { char* rel; u8* d; u64 n; } BkFile;
+typedef struct { BkFile* f; int n; u64 sum, bytes; } BkTree;   /* sum: over names and contents */
 static int bk_skip(const char* n){ size_t l=strlen(n); return (l>5 && !strcmp(n+l-5,".undo")) || strstr(n,".interrupted-")!=NULL; }   /* this file's own */
-/* every file of a folder: names and contents into sum, sizes into bytes, and with to a copy there. 0 or errno */
-static int bk_tree(const char* dir, const char* to, size_t base, u64* sum, u64* bytes){
-  PDir d; if(plat_dir_open(&d,dir)) return errno? errno : EIO; int e=0; if(to) mkdirs(to);
-  while(!e && plat_dir_next(&d)){ if(bk_skip(d.name)) continue; char s[1600], t[1600]=""; snprintf(s,sizeof s,"%s/%s",dir,d.name); if(to) snprintf(t,sizeof t,"%s/%s",to,d.name);
-    if(d.is_dir){ e=bk_tree(s,to? t : NULL,base,sum,bytes); continue; }
-    if((*bytes+=d.size)>(64ull<<20)){ e=EFBIG; break; }
+/* every file of a folder; keep: also their contents, in memory. base: length of the top folder's name. 0 or errno */
+static int bk_read(BkTree* t, const char* dir, size_t base, int keep){
+  PDir d; if(plat_dir_open(&d,dir)) return errno? errno : EIO; int e=0;
+  while(!e && plat_dir_next(&d)){ if(bk_skip(d.name)) continue; char s[1600]; snprintf(s,sizeof s,"%s/%s",dir,d.name);
+    if(d.is_dir){ e=bk_read(t,s,base,keep); continue; }
+    if((t->bytes+=d.size)>(64ull<<20)){ e=EFBIG; break; }
     u8* b; u64 n; e=sg_read(s,&b,&n); if(e) break;
-    *sum+=sg_hash((const u8*)s+base,strlen(s)-base)*31+sg_hash(b,n); if(to) e=sg_write(t,b,n); free(b); }
+    t->sum+=sg_hash((const u8*)s+base,strlen(s)-base)*31+sg_hash(b,n); if(!keep){ free(b); continue; }
+    BkFile* f=realloc(t->f,(t->n+1)*sizeof *f); if(f) t->f=f; char* rel= f? malloc(strlen(s+base)+1) : NULL; if(!rel){ free(b); e=ENOMEM; break; }
+    strcpy(rel,s+base); f+=t->n++; f->rel=rel; f->d=b; f->n=n; }
   plat_dir_close(&d); return e; }
 static int bk_dir(char* p, size_t n){
+  static const char* const TESTS[]={"SWR_TEST_SCRIPT","SWR_TEST_SCRIPT_MS","SWR_TEST_EXIT_FRAME","SWR_TEST_EXIT_MS","SWR_TEST_LAUNCHER","SWR_FE_TEST","SWR_NO_FATAL_BOX",NULL};   /* test runs: none among the player's */
   const char* o=getenv("SWR_SAVE_BACKUPS");   /* tests: another folder, 0 = none */
   if(o && o[0]){ snprintf(p,n,"%s",o); return strcmp(o,"0")!=0; }
-  if(getenv("SWR_TEST_SCRIPT") || getenv("SWR_TEST_SCRIPT_MS") || getenv("SWR_TEST_EXIT_FRAME") || getenv("SWR_TEST_EXIT_MS")) return 0;
+  for(int i=0;TESTS[i];i++) if(getenv(TESTS[i])) return 0;
 #if defined(_WIN32)
   const char* h=getenv("APPDATA"); if(!h || !h[0]) return 0; snprintf(p,n,"%s/MetroidDreadRecomp/save-backups",h);
 #elif defined(__ANDROID__)
@@ -231,34 +276,35 @@ static int bk_list(const char* dir, const char* tag, char (*v)[32], int max){
     int k=n++; while(k && strcmp(v[k-1],s)>0){ strcpy(v[k],v[k-1]); k--; } strcpy(v[k],s); }
   plat_dir_close(&d); return n; }
 static void bk_done(void){ pm_lock(&g_sgm); g_bk=0; pc_broadcast(&g_sgc); pm_unlock(&g_sgm); }   /* the saves are read: the game may write */
-static void save_backup(void){
-  extern void rm_rf(const char*, int keep);
-  char dir[1100], src[1024], part[1200], p[1200], tag[16], have[64][32]; if(!bk_dir(dir,sizeof dir)) return;
+static void save_backup(BkTree* t){
+  char dir[1100], src[1024], part[1200], p[2300], tag[16], have[64][32]; if(!bk_dir(dir,sizeof dir)) return;
   snprintf(src,sizeof src,"%s",path_dir(SP_SAVES)); size_t l=strlen(src); while(l>1 && (src[l-1]=='/' || src[l-1]=='\\')) src[--l]=0;
   snprintf(tag,sizeof tag,"%06x",(unsigned)(sg_hash((const u8*)src,l)&0xFFFFFF));
-  u64 sum=0,bytes=0,s2=0,b2=0; int e=bk_tree(src,NULL,l,&sum,&bytes);
-  if(e==EFBIG) LOG("saves: no automatic backup, %s is larger than 64 MB\n",src);
-  if(e || !bytes) return;
-  time_t now=time(NULL); int n=bk_list(dir,tag,have,64);
-  if(n){ struct tm t; memset(&t,0,sizeof t); sscanf(have[n-1]+5,"%4d%2d%2d-%2d%2d%2d",&t.tm_year,&t.tm_mon,&t.tm_mday,&t.tm_hour,&t.tm_min,&t.tm_sec); t.tm_year-=1900; t.tm_mon--; t.tm_isdst=-1;
-    double age=difftime(now,mktime(&t)); if(age>=0 && age<BK_EVERY) return;
-    snprintf(p,sizeof p,"%s/%s",dir,have[n-1]); if(!bk_tree(p,NULL,strlen(p),&s2,&b2) && s2==sum && b2==bytes) return; }   /* nothing new since the last one */
+  int e=bk_read(t,src,l,1); bk_done();
+  if(e && e!=ENOENT) LOG("saves: no automatic backup of %s: %s\n",src,e==EFBIG? "it is larger than 64 MB" : strerror(e));
+  if(e || !t->bytes) return;
+  BkTree c={0}; time_t now=time(NULL); int n=bk_list(dir,tag,have,64);
+  if(n){ struct tm b; memset(&b,0,sizeof b); sscanf(have[n-1]+5,"%4d%2d%2d-%2d%2d%2d",&b.tm_year,&b.tm_mon,&b.tm_mday,&b.tm_hour,&b.tm_min,&b.tm_sec); b.tm_year-=1900; b.tm_mon--; b.tm_isdst=-1;
+    double age=difftime(now,mktime(&b)); if(age>=0 && age<BK_EVERY) return; }
+  if(n){ snprintf(p,sizeof p,"%s/%s",dir,have[n-1]); if(!bk_read(&c,p,strlen(p),0) && c.sum==t->sum && c.bytes==t->bytes) return; }   /* nothing new since the last one */
   /* made under another name, read back, then renamed: a backup in the list is complete */
   char stamp[32]; struct tm* tm=localtime(&now); if(!tm || !strftime(stamp,sizeof stamp,"%Y%m%d-%H%M%S",tm)) return;
-  mkdirs(dir); snprintf(part,sizeof part,"%s/part-%s",dir,tag); rm_rf(part,0); snprintf(p,sizeof p,"%s/auto-%s-%s",dir,stamp,tag);
-  errno=0; s2=b2=0; e=bk_tree(src,part,l,&s2,&b2); bk_done(); if(!e){ s2=b2=0; e=bk_tree(part,NULL,strlen(part),&s2,&b2); } if(!e && (s2!=sum || b2!=bytes)) e=EIO;
+  mkdirs(dir); snprintf(part,sizeof part,"%s/part-%s",dir,tag); rm_rf(part,0); e=0;
+  for(int i=0;i<t->n && !e;i++){ snprintf(p,sizeof p,"%s%s",part,t->f[i].rel); sg_parent(p); e=sg_write(p,t->f[i].d,t->f[i].n); }
+  memset(&c,0,sizeof c); if(!e) e=bk_read(&c,part,strlen(part),0); if(!e && (c.sum!=t->sum || c.bytes!=t->bytes)) e=EIO;
+  snprintf(p,sizeof p,"%s/auto-%s-%s",dir,stamp,tag); errno=0;
   if(!e) for(int k=0;rename(part,p);k++){ if(k==20){ e=errno? errno : EIO; break; } plat_sleep_ns(100000000); }   /* a virus scanner can hold a new folder for a moment */
   if(e){ LOG("saves: the automatic backup in %s failed (%s)\n",dir,strerror(e)); rm_rf(part,0); return; }
   LOG("saves: automatic backup %s\n",p);
   n=bk_list(dir,tag,have,64); for(int i=0;i+BK_KEEP<n;i++){ snprintf(p,sizeof p,"%s/%s",dir,have[i]); rm_rf(p,0); } }
 
 static void sg_thread(void* a){ (void)a;
-  save_backup(); bk_done();
+  { BkTree t={0}; save_backup(&t); bk_done(); for(int i=0;i<t.n;i++){ free(t.f[i].rel); free(t.f[i].d); } free(t.f); }
   for(;;){ pm_lock(&g_sgm); int n=g_nsg; pm_unlock(&g_sgm);
     for(int i=0;i<n;i++) sg_work(g_sg[i]);
-    pm_lock(&g_sgm); int busy=0; for(int i=0;i<g_nsg;i++) busy|= g_sg[i]->open || g_sg[i]->lo<=g_sg[i]->n;
+    pm_lock(&g_sgm); int busy=0; for(int i=0;i<g_nsg;i++) busy|= g_sg[i]->open || g_sg[i]->lo<=g_sg[i]->done;
     int late=pc_wait(&g_sgc,&g_sgm,busy? 500000000ll : -1);
-    for(int i=0;late && i<g_nsg;i++) if(g_sg[i]->open && ++g_sg[i]->idle>=6 && !g_sg[i]->hold) sg_commit_locked(g_sg[i]);
+    for(int i=0;late && i<g_nsg;i++) if(g_sg[i]->open && !g_sg[i]->writing && ++g_sg[i]->idle>=6 && !g_sg[i]->hold) sg_commit_locked(g_sg[i]);
     pm_unlock(&g_sgm); } }
 
 /* a save mount: undoes an interrupted save, once per start. NULL = no protection (no memory, too many mounts) */
@@ -266,6 +312,6 @@ static SaveGuard* sg_open(const char* root){
   SaveGuard* g=NULL; pm_lock(&g_sgm);
   for(int i=0;i<g_nsg && !g;i++) if(!strcmp(g_sg[i]->root,root)) g=g_sg[i];
   if(!g && g_nsg<8 && (g=calloc(1,sizeof *g))){ snprintf(g->root,sizeof g->root,"%s",root); snprintf(g->dir,sizeof g->dir,"%s.undo",root); mkdirs(g->dir);
-    sg_recover(g); g_sg[g_nsg++]=g; if(g_nsg==1) g_bk=!plat_thread(sg_thread,NULL,256*1024); else pc_signal(&g_sgc); }
+    sg_recover(g,0); g_sg[g_nsg++]=g; if(g_nsg==1) g_bk=!plat_thread(sg_thread,NULL,256*1024); else pc_signal(&g_sgc); }
   pm_unlock(&g_sgm); return g; }
 static void sg_init(void){ pm_init(&g_fsm); pm_init(&g_sgm); pc_init(&g_sgc); }

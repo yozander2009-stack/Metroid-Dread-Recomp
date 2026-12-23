@@ -170,27 +170,29 @@ static bool remove_tree(const std::string& p) {
     return RemoveDirectoryW(w.c_str()) != 0;
 }
 
-template <class F> static void walk(const std::string& root, const std::string& rel, F&& f) {
+// never follows a link (the first one goes to *link). Other reparse points, a cloud service's files, are files like any other
+template <class F> static void walk(const std::string& root, const std::string& rel, F&& f, std::string* link = nullptr) {
     WIN32_FIND_DATAW d; HANDLE h = FindFirstFileW(lp(join(join(root, rel), "*")).c_str(), &d); if (h == INVALID_HANDLE_VALUE) return;
     do { std::string n = utf8(d.cFileName); if (n == "." || n == "..") continue;
          std::string r = rel.empty() ? n : rel + "\\" + n;
-         if (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;   // never follow links
-         if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { f(r, true, 0LL); walk(root, r, f); }
+         if ((d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(d.dwReserved0)) { if (link && link->empty()) *link = r; continue; }
+         if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { f(r, true, 0LL); walk(root, r, f, link); }
          else f(r, false, ((long long)d.nFileSizeHigh << 32) | d.nFileSizeLow);
     } while (FindNextFileW(h, &d)); FindClose(h);
 }
+static std::string tree_link(const std::string& p) { std::string l; walk(p, "", [](const std::string&, bool, long long) {}, &l); return l; }   // a link below p, "" = none
 long long dir_size(const std::string& p, int* files) {
     long long t = 0; int n = 0; walk(p, "", [&](const std::string&, bool dir, long long sz) { if (!dir) { t += sz; n++; } });
     if (files) *files = n; return t;
 }
 bool copy_tree(const std::string& src, const std::string& dst, std::string* err, bool overwrite) {
-    if (!make_dirs(dst)) { if (err) *err = "cannot create " + dst; return false; }
+    if (!make_dirs(dst)) { if (err) *err = trf("cannot create %s", dst.c_str()); return false; }
     bool ok = true;
     walk(src, "", [&](const std::string& r, bool dir, long long) {
         if (!ok) return; std::string d = join(dst, r);
-        if (dir) { if (!make_dirs(d)) { ok = false; if (err) *err = "cannot create " + d; } return; }
+        if (dir) { if (!make_dirs(d)) { ok = false; if (err) *err = trf("cannot create %s", d.c_str()); } return; }
         if (!overwrite && file_exists(d)) return;
-        if (!CopyFileW(lp(join(src, r)).c_str(), lp(d).c_str(), FALSE)) { ok = false; if (err) *err = "cannot copy " + r; }
+        if (!CopyFileW(lp(join(src, r)).c_str(), lp(d).c_str(), FALSE)) { ok = false; if (err) *err = trf("cannot copy %s", r.c_str()); }
     });
     return ok;
 }
@@ -244,7 +246,7 @@ static DWORD WINAPI reader(void* p) {
     }
     WaitForSingleObject(a->proc, INFINITE); DWORD code = 1; GetExitCodeProcess(a->proc, &code);
     setup_lock();
-    if (!j.done && !j.failed) { j.failed = true; if (j.error.empty()) j.error = j.cancelled ? "Cancelled." : "The recompiler stopped unexpectedly (exit code " + std::to_string(code) + ")."; }
+    if (!j.done && !j.failed) { j.failed = true; if (j.error.empty()) j.error = j.cancelled ? std::string("Cancelled.") : trf("The recompiler stopped unexpectedly (exit code %lu).", code); }
     if (code != 0 && !j.cancelled && j.error.empty()) j.error = "The compiler stopped with an error (see the log).";
     j.running = false; j.proc = nullptr;
     setup_unlock();
@@ -254,7 +256,7 @@ static DWORD WINAPI reader(void* p) {
 
 bool setup_start(SetupJob& j) {
     std::string py = recompiler_python(), script = join(P.recompiler, "dread_setup.py");
-    if (!file_exists(py) || !file_exists(script)) { j.failed = true; j.error = "The recompiler is missing: expected " + P.recompiler + " (python\\python.exe and dread_setup.py). Re-extract the release."; return false; }
+    if (!file_exists(py) || !file_exists(script)) { j.failed = true; j.error = trf("The recompiler is missing: expected %s (python\\python.exe and dread_setup.py). Re-extract the release.", P.recompiler.c_str()); return false; }
     // command-line quoting: a backslash before the closing quote must be doubled ("C:\dir\\")
     auto q = [](const std::string& v) { std::wstring w = wide(v); size_t n = 0; while (n < w.size() && w[w.size() - 1 - n] == L'\\') n++; w.append(n, L'\\'); return L"\"" + w + L"\""; };
     make_dirs(P.game);   // a game folder set by --game-dir may not exist yet
@@ -272,7 +274,7 @@ bool setup_start(SetupJob& j) {
     j.log.clear(); j.error.clear(); j.pct = 0; j.done = j.failed = j.cancelled = false; j.running = true; j.stage = "Starting"; j.message = "";
     { std::string lp = join(P.logs, "setup.log"); FILE* f = _wfopen(wide(lp).c_str(), L"ab"); if (f) { fprintf(f, "\r\n===== setup %s =====\r\n", now_stamp().c_str()); fclose(f); } }
     if (!CreateProcessW(nullptr, c.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED | BELOW_NORMAL_PRIORITY_CLASS, nullptr, wide(P.recompiler).c_str(), &si, &pi)) {
-        CloseHandle(rd); CloseHandle(wr); CloseHandle(job); j.running = false; j.failed = true; j.error = "Could not start the recompiler (error " + std::to_string(GetLastError()) + ")."; return false;
+        CloseHandle(rd); CloseHandle(wr); CloseHandle(job); j.running = false; j.failed = true; j.error = trf("Could not start the recompiler (error %lu).", GetLastError()); return false;
     }
     AssignProcessToJobObject(job, pi.hProcess); ResumeThread(pi.hThread); CloseHandle(pi.hThread); CloseHandle(wr);
     j.proc = job;
@@ -338,23 +340,27 @@ MigrateResult migrate(const OldInstall& o, bool settings, bool saves, bool mods,
             }
         }
         dst.set("Launcher", "migrated_from", o.exe);
-        if (!dst.save()) { m.ok = false; m.text += "Settings could not be written.\n"; } else m.text += "Settings: " + std::to_string(n) + " values imported.\n";
+        if (!dst.save()) { m.ok = false; m.text += tr("Settings could not be written.") + "\n"; } else m.text += trf("Settings: %d values imported.", n) + "\n";
     }
     if (saves && !o.saves.empty()) {
-        std::string dst = P.saves;
-        if (dir_exists(dst) && dir_size(dst) > 0) {   // keep what is there: back it up first
-            std::string zip, e2; if (!backup_saves(&zip, &e2)) { m.ok = false; m.text += "Existing saves could not be backed up (" + e2 + "); saves not imported.\n"; goto after_saves; }
-            m.text += "Saves already here were backed up to " + zip + ".\n";
+        std::string dst = P.saves, link = tree_link(o.saves); bool ok = true;
+        if (!link.empty()) { m.ok = false; m.text += trf("The old save folder has a link in it (%s); saves not imported.", link.c_str()) + "\n"; goto after_saves; }
+        if (dir_exists(dst) && (dir_size(dst) > 0 || !tree_link(dst).empty())) {   // keep what is there: back it up first
+            std::string zip, e2; if (!backup_saves(&zip, &e2)) { m.ok = false; m.text += trf("Existing saves could not be backed up (%s); saves not imported.", tr(e2).c_str()) + "\n"; goto after_saves; }
+            m.text += trf("Saves already here were backed up to %s.", zip.c_str()) + "\n";
         }
-        if (!copy_tree(o.saves, dst, &err, true) || !trees_equal(o.saves, dst)) { m.ok = false; m.text += "Saves: copy failed (" + err + ").\n"; }
-        else m.text += "Saves: copied and verified (the originals were only read).\n";
+        // what an interrupted save left there (save_guard.inc) belongs to the files that are replaced now: it is in the backup
+        walk(o.saves, "", [&](const std::string& r, bool dir, long long) { if (dir && ok) ok = remove_tree(join(dst, r) + ".undo"); });
+        if (!ok) { m.ok = false; m.text += tr("The save folder is in use by another program; saves not imported.") + "\n"; goto after_saves; }
+        if (!copy_tree(o.saves, dst, &err, true) || !trees_equal(o.saves, dst)) { m.ok = false; m.text += trf("Saves: copy failed (%s).", tr(err).c_str()) + "\n"; }
+        else m.text += tr("Saves: copied and verified (the originals were only read).") + "\n";
     }
 after_saves:
-    if (mods && !o.mods.empty()) { if (copy_tree(o.mods, mods_dir(), &err, false)) m.text += "Mods copied.\n"; else { m.ok = false; m.text += "Mods: " + err + "\n"; } }
+    if (mods && !o.mods.empty()) { if (copy_tree(o.mods, mods_dir(), &err, false)) m.text += tr("Mods copied.") + "\n"; else { m.ok = false; m.text += trf("Mods: %s", tr(err).c_str()) + "\n"; } }
     if (caches) {
         if (!o.shader_cache.empty()) copy_tree(o.shader_cache, join(P.cache, "shader_cache"), &err, false);
         if (!o.vk_cache.empty()) copy_tree(o.vk_cache, join(P.cache, "vulkan_native"), &err, false);
-        if (!o.shader_cache.empty() || !o.vk_cache.empty()) m.text += "Shader caches copied.\n";
+        if (!o.shader_cache.empty() || !o.vk_cache.empty()) m.text += tr("Shader caches copied.") + "\n";
     }
     if (!o.sdl.empty() && !file_exists(join(P.exedir, "SDL3.dll"))) {   // SDL3 and the libusb it uses for Switch 2 controllers
         CopyFileW(wide(o.sdl).c_str(), wide(join(P.exedir, "SDL3.dll")).c_str(), TRUE);
@@ -424,21 +430,21 @@ void open_url(const std::string& url) { if (url.rfind("https://", 0) == 0) Shell
 bool ask_yes_no(const std::string& title, const std::string& text) {
     return MessageBoxW(GetActiveWindow(), wide(text).c_str(), wide(title).c_str(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND) == IDYES;
 }
-std::string backups_dir() { return join(P.appdata, "save-backups"); }
 bool backup_saves(std::string* out, std::string* err) {
     std::string src = P.saves;
     if (!dir_exists(src)) { if (err) *err = "No saves yet."; return false; }
+    { std::string l = tree_link(src); if (!l.empty()) { if (err) *err = trf("The save folder has a link in it (%s), and the files behind it can't be backed up. Put the real folder there, then try again.", l.c_str()); return false; } }
     std::vector<ZipEntry> es; long long before = dir_size(src); std::string bad;   // bad: a file that could not be read whole (locked, disk error)
     walk(src, "", [&](const std::string& r, bool dir, long long) { if (dir || !bad.empty()) return; ZipEntry e; e.name = "save/" + r; for (auto& c : e.name) if (c == '\\') c = '/'; e.data = read_text(join(src, r));
         if ((long long)e.data.size() != file_size(join(src, r))) { bad = r; return; } es.push_back(e); });
-    if (!bad.empty()) { if (err) *err = "Could not read " + bad + ". Close the game and try again."; return false; }
+    if (!bad.empty()) { if (err) *err = trf("Could not read %s. Close the game and try again.", bad.c_str()); return false; }
     if (es.empty()) { if (err) *err = "The save folder is empty."; return false; }
     if (dir_size(src) != before) { if (err) *err = "Saves changed during the backup. Close the game and try again."; return false; }
     std::string z = stored_zip(es);
     make_dirs(backups_dir());
     std::string path = join(backups_dir(), "Metroid-Dread-saves-" + now_stamp() + ".zip");
     for (int k = 2; file_exists(path); k++) path = join(backups_dir(), "Metroid-Dread-saves-" + now_stamp() + "-" + std::to_string(k) + ".zip");   // never over another backup
-    if (!write_text(path, z)) { if (err) *err = "Could not write " + path; return false; }
+    if (!write_text(path, z)) { if (err) *err = trf("Could not write %s", path.c_str()); return false; }
     std::string back = read_text(path);   // verify: same bytes, every entry's CRC still matches
     if (back != z) { if (err) *err = "Backup verification failed."; DeleteFileW(wide(path).c_str()); return false; }
     for (auto& e : es) if (crc32(back.substr(e.off + 30 + e.name.size(), e.data.size())) != e.crc) { if (err) *err = "Backup verification failed."; return false; }
@@ -462,7 +468,7 @@ bool make_report(const std::string& info, std::string* out, std::string* err) {
     if (es.size() < 2) { if (err) *err = "There are no logs yet. Start the game once, then try again."; return false; }
     make_dirs(reports_dir());
     std::string path = join(reports_dir(), "Metroid-Dread-report-" + now_stamp() + ".zip");
-    if (!write_text(path, stored_zip(es))) { if (err) *err = "Could not write " + path; return false; }
+    if (!write_text(path, stored_zip(es))) { if (err) *err = trf("Could not write %s", path.c_str()); return false; }
     if (out) *out = path; return true;
 }
 
@@ -644,7 +650,7 @@ std::vector<PadInfo> pads_list() {
     std::vector<PadInfo> r;
     if (s_ok) { sdl3_pump(); sdl3_update(); unsigned ids[16]; int n = sdl3_pad_ids(ids, 16);
         for (int j = 0; j < n; j++) { const char* nm = sdl3_name_id(ids[j]); r.push_back({j + 1, nm ? nm : "Controller"}); } }
-    if (xget) for (DWORD i = 0; i < 4; i++) { XST s; if (xget(i, &s) == 0) r.push_back({-(int)i - 1, "Xbox controller (XInput " + std::to_string(i + 1) + ")"}); }
+    if (xget) for (DWORD i = 0; i < 4; i++) { XST s; if (xget(i, &s) == 0) r.push_back({-(int)i - 1, trf("Xbox controller (XInput %d)", (int)i + 1)}); }
     return r;
 }
 PadState pads_read(int api, int index) {

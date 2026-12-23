@@ -1,5 +1,7 @@
 // Front end internals shared by fe.cpp (the screens) and fe_sys.cpp (files, processes, controllers).
 #pragma once
+#include <cstdarg>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -11,6 +13,19 @@
 extern "C" { int path_set(int kind); const char* path_dir(int kind); int path_env_kept(const char* name); }
 
 namespace fe {
+
+// ---------------------------------------------------------------- texts with something put in, translated where they are made
+// (a whole sentence that comes with a blank for the name or number: put together first, it would never be found again).
+// ui::T comes in through g_tr (fe.cpp): the files below have no ImGui, and their offline tests run without it, in English.
+// Whole messages need none of this: the screens translate what they show
+inline const char* (*g_tr)(const char* en) = nullptr;
+inline std::string tr(const std::string& en) { return g_tr ? g_tr(en.c_str()) : en; }
+__attribute__((format(printf, 1, 2))) inline std::string trf(const char* en, ...) {
+    const char* f = g_tr ? g_tr(en) : en; va_list a, b; va_start(a, en); va_copy(b, a);
+    int n = vsnprintf(nullptr, 0, f, a); va_end(a); std::string s(n > 0 ? n : 0, '\0');
+    if (n > 0) vsnprintf(&s[0], (size_t)n + 1, f, b);
+    va_end(b); return s;
+}
 
 // ---------------------------------------------------------------- line-preserving INI editor (keeps comments and unknown keys)
 struct IniFile {
@@ -100,6 +115,7 @@ std::string cpu_name();
 std::string reports_dir();
 bool make_report(const std::string& info, std::string* out_zip, std::string* err);   // reports\\Metroid-Dread-report-<time>.zip: logs + settings
 std::string backups_dir();
+bool backup_elsewhere(const std::string& name);   // an automatic backup (auto-<time>-<install>) that another installation made
 
 // ---------------------------------------------------------------- mods (LayeredFS folders + load_order.txt, same format as the Python launcher)
 struct Mod { std::string name; bool enabled; int files; long long bytes; };
