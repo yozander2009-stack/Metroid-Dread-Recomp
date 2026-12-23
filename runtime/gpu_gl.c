@@ -1975,7 +1975,7 @@ static int getenv_cached_rtswz(void){ static int v=-1; if(v<0) v=getenv("SWR_OLD
    a full-size R11G11B10F pass before the first small (<= 1/4 width) pass, i.e. the post-effects input. DLSS runs on it at
    its first read after it was drawn this frame, so post effects, bloom and the HUD get the anti-aliased image. A new
    target has to win 30 frames in a row before DLSS moves to it; 30 frames without one (menus, videos) drop it */
-extern int snxvk_dlss_mode; extern int dlgl_failed(void);
+extern int snxvk_dlss_mode; extern int dlgl_failed(void), dlgl_waiting(void); extern void dlgl_size(u32 w, u32 h);
 extern void dlgl_queue(GLuint color, GLuint depth, GLuint mv, GLenum zfmt, u32 w, u32 h, float jx, float jy, int reset);
 static struct {
   u64 reads[16]; int nreads; u64 written[8]; int nwritten;
@@ -1998,7 +1998,7 @@ static int dlg_ao(void){ return g_opt_ao>0 && !g_gles && !g_ao_failed; }
 #include "roomfade.h"
 static int g_rf_failed;   /* [Display] room_blackout (roomfade.c): the scene past the room's edges fades to black */
 static int dlg_rf(void){ return !g_rf_failed && !g_gles && roomfade_on(); }
-static int dlg_on(void){ return dlg_aa() || dlg_ao() || dlg_rf() || reshade_gl_on(); }   /* finding the scene target */
+static int dlg_on(void){ return dlg_aa() || dlg_ao() || dlg_rf() || reshade_gl_on() || (snxvk_dlss_mode>0 && dlgl_waiting()); }   /* finding the scene target */
 static int dlg_full_hdr(const Tex* t){ return t && t->f.ifmt==GL_R11F_G11F_B10F && g_dlg.scene_w && t->w==g_dlg.scene_w && t->h==g_dlg.scene_h; }
 static int dlg_written(u64 a){ for(int i=0;i<g_dlg.nwritten;i++) if(g_dlg.written[i]==a) return 1; return 0; }
 static Tex* dlg_find(u64 gva, int depth){ for(Tex* t=texh[hkey(gva)];t;t=t->next) if(t->gva==gva && t->is_rt && !!t->f.depth==depth) return t; return NULL; }
@@ -2113,6 +2113,7 @@ static void dlg_read(Tex* t){
      G-buffer pass accumulated): AO goes there */
   if(dlg_ao() && ao_point()==0 && !g_dlg.amb_seen && dlg_full_hdr(t) && dlg_written(t->gva) && g_nrt && g_rt[0] && g_rt[0]!=t && dlg_full_hdr(g_rt[0])){ g_dlg.amb_seen=1; g_dlg.amb=t; }
   if(sd_trace()) LOG("scenedraw:   reads %llx %ux%u fmt %x%s\n",(unsigned long long)t->gva,t->w,t->h,t->f.ifmt,t->f.depth? " depth" : "");
+  if(dlg_full_hdr(t) && dlgl_waiting()) dlgl_size(RW(t),RH(t));   /* DLAA had no memory at another size: again */
   if(dlg_full_hdr(t) && g_dlg.nreads<16){ int dup=0; for(int i=0;i<g_dlg.nreads;i++) dup|=g_dlg.reads[i]==t->gva; if(!dup) g_dlg.reads[g_dlg.nreads++]=t->gva; }
   if(g_dlg.done || !g_dlg.chosen || t->gva!=g_dlg.chosen || !dlg_written(t->gva)) return;
   g_dlg.done=1;

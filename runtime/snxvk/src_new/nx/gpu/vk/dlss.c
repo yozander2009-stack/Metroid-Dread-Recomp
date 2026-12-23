@@ -314,6 +314,34 @@ static struct {
     int reset, evals, failed, switches;
 } g_dl;
 static struct { int seen, done; } g_aamb; /* AO on the ambient light this frame (below, evaluate) */
+/* SWR: DLSS, TAA, AO or ray-traced AO failed: its flag is 1 = off for this run (not supported here) or 2 = no memory at
+   this scene size: one photo at 4x or a resolution set too high must not cost it for the whole session, so it is tried
+   again once the scene has another size (mem_retry). 8 such failures = off for this run */
+static struct {
+    int* flag;
+    const char* what;
+    u32 w, h, n;
+} g_memfail[4];
+static int g_memwait; /* features off with flag 2: the scene target is still looked for */
+static void mem_fail(int i, int* flag, const char* what, const char* where, u32 w, u32 h) {
+    int more = ++g_memfail[i].n < 8;
+    if (!*flag) g_memwait += more;
+    *flag = more ? 2 : 1;
+    g_memfail[i].flag = flag;
+    g_memfail[i].what = what;
+    g_memfail[i].w = w;
+    g_memfail[i].h = h;
+    LOG("%s: no memory for %s at %ux%u: off %s\n", what, where, w, h, more ? "at this size" : "for this run");
+}
+static void mem_retry(u32 w, u32 h) {
+    if (!g_memwait) return;
+    for (int i = 0; i < 4; i++)
+        if (g_memfail[i].flag && *g_memfail[i].flag == 2 && (g_memfail[i].w != w || g_memfail[i].h != h)) {
+            *g_memfail[i].flag = 0;
+            g_memwait--;
+            LOG("%s: the scene is %ux%u now (failed at %ux%u): trying again\n", g_memfail[i].what, w, h, g_memfail[i].w, g_memfail[i].h);
+        }
+}
 
 /* The scene point serves DLSS, TAA (ini taa=1, when DLSS is not running) and ReShade's depth (runtime/reshade_gl.c) */
 extern int g_opt_taa;
@@ -328,7 +356,7 @@ static int dl_aa(void) { return dl_dlss() || dl_taa(); }           /* jitter and
 static int dl_reshade(void) { return !vk_rec_threaded() && reshade_vk_on(); }
 static int dl_ao(void); /* XeGTAO, below */
 static int dl_rf(void); /* SWR: the scene fades to black past the room's edges, below */
-static int dl_active(void) { return dl_aa() || dl_reshade() || dl_ao() || dl_rf(); } /* finding the scene target */
+static int dl_active(void) { return dl_aa() || dl_reshade() || dl_ao() || dl_rf() || g_memwait; } /* finding the scene target */
 
 static int full_hdr(const Surf* s) {
     return s && (s->fkey & 0xFFFF) == DL_FMT_R11G11B10F && g_dl.scene_w && s->w == g_dl.scene_w && s->h == g_dl.scene_h;
@@ -413,6 +441,13 @@ void vk_dlss_frame(void) {
     g_aamb.seen = g_aamb.done = 0;
 }
 
+/* tests: SWR_TEST_IMG_FAIL=N: the N-th image made here (DLSS, TAA, AO) fails as if the memory was full */
+static int test_img_fail(void) {
+    static int at = -1, n;
+    if (at < 0) at = getenv("SWR_TEST_IMG_FAIL") ? atoi(getenv("SWR_TEST_IMG_FAIL")) : 0;
+    return at > 0 && ++n == at;
+}
+
 static int image2d(u32 w, u32 h, VkFormat f, VkImageUsageFlags usage, VkImage* img, VmaAllocation* mem, VkImageView* view) {
     VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
                             .imageType = VK_IMAGE_TYPE_2D,
@@ -425,7 +460,7 @@ static int image2d(u32 w, u32 h, VkFormat f, VkImageUsageFlags usage, VkImage* i
                             .usage = usage,
                             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
-    if (vmaCreateImage(g_vk.vma, &ii, &ai, img, mem, NULL) != VK_SUCCESS) return 0;
+    if (test_img_fail() || vmaCreateImage(g_vk.vma, &ii, &ai, img, mem, NULL) != VK_SUCCESS) return 0;
     VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
                                 .image = *img,
                                 .viewType = VK_IMAGE_VIEW_TYPE_2D,
@@ -1007,9 +1042,9 @@ static void mv_frame(int evaluated) {
 static void evaluate_dlss(Surf* t, Surf* z) {
     u32 w = t->sw, h = t->sh;
     vk_render_end();
-    if (!ensure_images(w, h)) return dl_fail("image creation", 0);
+    if (!ensure_images(w, h)) return mem_fail(0, &g_dl.failed, "dlss", "its images", w, h);
     VkImageView zv = depth_view(z);
-    if (!zv) return dl_fail("depth view", 0);
+    if (!zv) return mem_fail(0, &g_dl.failed, "dlss", "the depth view", w, h);
     VkCommandBuffer cb = vk_cmd();
     if (!g_dl.params && !NGX_OK(g_ngx.alloc_params(&g_dl.params))) return dl_fail("parameter allocation", 0);
     NgxParam* p = g_dl.params;
@@ -1035,7 +1070,11 @@ static void evaluate_dlss(Surf* t, Surf* z) {
         }
         cb = vk_cmd();
         NgxResult r = g_ngx.create(cb, NGX_FEATURE_SUPERSAMPLING, p, &g_dl.feat);
-        if (!NGX_OK(r) || !g_dl.feat) return dl_fail("feature creation", r);
+        if (!NGX_OK(r) || !g_dl.feat) {
+            g_dl.feat = NULL;
+            if ((unsigned)r == 0xBAD0000Du) return mem_fail(0, &g_dl.failed, "dlss", "the DLSS feature", w, h); /* NGX: out of GPU memory */
+            return dl_fail("feature creation", r);
+        }
         g_dl.fw = w;
         g_dl.fh = h;
         g_dl.reset = 1;
@@ -1308,10 +1347,10 @@ static int taa_cr16(void) { static int v = -1; if (v < 0) v = getenv("SWR_TAA_CR
 static void evaluate_taa(Surf* t, Surf* z) {
     u32 w = t->sw, h = t->sh;
     if (!g_mv.on && per_draw_mv()) return taa_fail("motion vectors (no transform feedback)");
-    if (!ensure_images(w, h)) return taa_fail("motion-vector image");
+    if (!ensure_images(w, h)) return mem_fail(1, &g_taa_failed, "taa (vulkan)", "the motion-vector image", w, h);
     if (!taa_layout()) return taa_fail("layout");
     if (!taa_pipeline(t->f.vk)) return taa_fail("pipeline");
-    if (!taa_images(w, h, t->f.vk)) return taa_fail("images");
+    if (!taa_images(w, h, t->f.vk)) return mem_fail(1, &g_taa_failed, "taa (vulkan)", "its images", w, h);
     if (g_dl.reset) g_taa.valid = 0;
     u32 c = (g_taa.cur ^= 1), p = c ^ 1;
     /* the set for this parity: scene, last result, motion vectors (rewritten only when one of them changed) */
@@ -1628,7 +1667,7 @@ static int ao_image(u32 w, u32 h, u32 levels, VkImage* img, VmaAllocation* mem) 
                             .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
-    return vmaCreateImage(g_vk.vma, &ii, &ai, img, mem, NULL) == VK_SUCCESS;
+    return !test_img_fail() && vmaCreateImage(g_vk.vma, &ii, &ai, img, mem, NULL) == VK_SUCCESS;
 }
 static VkImageView ao_view(VkImage img, u32 level, u32 count) {
     VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = img, .viewType = VK_IMAGE_VIEW_TYPE_2D,
@@ -1984,12 +2023,12 @@ static int rt_prepare(u32 w, u32 h) {
     u32 c = g_mv.cur;
     if (!g_mv.camok[c] || !g_mv.nrec[c] || !g_mv.buf[0] || !g_mv.buf[1]) return 0;
     if (!rt_setup()) { rt_fail("setup"); return 0; }
-    if (!rt_size_for(g_mv.used[c] / 48)) { rt_fail("acceleration structure memory"); return 0; }
+    if (!rt_size_for(g_mv.used[c] / 48)) { mem_fail(3, &g_rt.failed, "ray-traced AO", "the acceleration structures (XeGTAO instead)", w, h); return 0; }
     u32 tw = (w + g_rt.step - 1) / g_rt.step, th = (h + g_rt.step - 1) / g_rt.step;
     if (!g_rt.tao || g_rt.w != w || g_rt.h != h) {
         if (g_rt.tao) vk_finish();
         rt_free_images();
-        if (!ao_image(tw, th, 1, &g_rt.tao, &g_rt.tao_mem) || !ao_image(tw, th, 1, &g_rt.tz, &g_rt.tz_mem)) { rt_free_images(); rt_fail("images"); return 0; }
+        if (!ao_image(tw, th, 1, &g_rt.tao, &g_rt.tao_mem) || !ao_image(tw, th, 1, &g_rt.tz, &g_rt.tz_mem)) { rt_free_images(); mem_fail(3, &g_rt.failed, "ray-traced AO", "its images (XeGTAO instead)", w, h); return 0; }
         g_rt.tao_v = ao_view(g_rt.tao, 0, 1);
         g_rt.tz_v = ao_view(g_rt.tz, 0, 1);
         g_rt.w = w; g_rt.h = h; g_rt.tw = tw; g_rt.th = th;
@@ -2146,7 +2185,8 @@ static void evaluate_ao(Surf* t, Surf* z) {
     if (!g_vproj.ok) return;
     if (!ao_setup()) { g_ao_failed = 1; LOG("ao (vulkan): setup failed: AO off\n"); return; }
     u32 lv = ao_level(w, h, rt_active()), aw = (w + lv) >> lv, ah = (h + lv) >> lv;
-    if (!ao_apply_pipeline(t->f.vk) || !ao_images(w, h, lv)) { g_ao_failed = 1; LOG("ao (vulkan): images or pipeline failed: AO off\n"); return; }
+    if (!ao_apply_pipeline(t->f.vk)) { g_ao_failed = 1; LOG("ao (vulkan): pipeline failed: AO off\n"); return; }
+    if (!ao_images(w, h, lv)) return mem_fail(2, &g_ao_failed, "ao (vulkan)", "its images", w, h);
     VkImageView zv = depth_view(z);
     if (!zv) return;
     static int dn = -1;
@@ -2344,6 +2384,7 @@ int vk_dlss_before_read(Surf* t) {
        part (texture.c rt_crop), taken before the passes below change the target: 1 = the caller takes it again */
     int crop = t != r && t->is_rt;
     u32 wgen = r->wgen;
+    if (full_hdr(r)) mem_retry(r->sw, r->sh); /* SWR */
     if (g_dl.chosen && !g_dl.done) g_mv.reads_rt = 1;
     if (full_hdr(r) && g_dl.nreads < 16) {
         int dup = 0;

@@ -81,7 +81,8 @@ static struct { PFN_CMO cmo; PFN_MOPI mopi; PFN_IMW imw; PFN_TSM2 tsm2; PFN_GS g
 /* the shared images: 0 colour, 1 depth, 2 motion vectors, 3 output */
 enum { IM_COLOR, IM_DEPTH, IM_MV, IM_OUT, IM_N };
 static struct {
-  int tried, ok, failed;
+  int tried, ok; volatile int failed;   /* 1 = off for this run, 2 = no memory at mw x mh: tried again at another size (dlgl_size) */
+  u32 mw, mh, mn; int oom;
   VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkCommandPool pool; VkCommandBuffer cb[2]; VkFence fence[2]; u32 cur;
   int kmt, dedicated;
   VkSemaphore s_ready, s_done; GLuint g_ready, g_done;
@@ -92,6 +93,9 @@ static struct {
 } D;
 
 static int fail(const char* what){ LOG("dlaa (OpenGL): %s - DLAA off\n",what); D.failed=1; return 0; }
+/* no memory at this size (one photo at 4x, a resolution set too high): off until the scene has another size; the 8th time for good */
+static int fail_mem(const char* what, u32 w, u32 h){ int more= ++D.mn<8;
+  LOG("dlaa (OpenGL): no memory for %s at %ux%u - DLAA off %s\n",what,w,h,more? "at this size" : ""); D.mw=w; D.mh=h; D.failed= more? 2 : 1; return 0; }
 
 static int ngx_load(void){
   char dir[MAX_PATH]={0}, path[MAX_PATH+32]; DWORD n=sizeof dir;
@@ -195,12 +199,14 @@ static int shared_image(int i, VkFormat vf, GLenum gf, VkImageUsageFlags use, Vk
   VkExternalMemoryHandleTypeFlagBits ht= D.kmt? VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_KMT_BIT : VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
   VkExternalMemoryImageCreateInfo emi={VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO,NULL,ht};
   VkImageCreateInfo ci={VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,&emi,0,VK_IMAGE_TYPE_2D,vf,{D.w,D.h,1},1,1,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_TILING_OPTIMAL,use,VK_SHARING_MODE_EXCLUSIVE,0,NULL,VK_IMAGE_LAYOUT_UNDEFINED};
-  if(vkCreateImage(D.dev,&ci,NULL,&D.img[i])!=VK_SUCCESS) return 0;
+  { static int at=-1, n; if(at<0) at= getenv("SWR_TEST_IMG_FAIL")? atoi(getenv("SWR_TEST_IMG_FAIL")) : 0; if(at>0 && ++n==at){ D.oom=1; return 0; } }   /* tests: the N-th image fails as if the memory was full */
+  VkResult vr=vkCreateImage(D.dev,&ci,NULL,&D.img[i]); if(vr!=VK_SUCCESS){ D.oom|= vr==VK_ERROR_OUT_OF_DEVICE_MEMORY || vr==VK_ERROR_OUT_OF_HOST_MEMORY; return 0; }
   VkMemoryRequirements mr; vkGetImageMemoryRequirements(D.dev,D.img[i],&mr);
   VkMemoryDedicatedAllocateInfo ded={VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO,NULL,D.img[i],VK_NULL_HANDLE};
   VkExportMemoryAllocateInfo exm={VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,D.dedicated? &ded : NULL,ht};
   VkMemoryAllocateInfo ai={VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,&exm,mr.size,memtype(mr.memoryTypeBits)};
-  if(vkAllocateMemory(D.dev,&ai,NULL,&D.mem[i])!=VK_SUCCESS || vkBindImageMemory(D.dev,D.img[i],D.mem[i],0)!=VK_SUCCESS) return 0;
+  vr=vkAllocateMemory(D.dev,&ai,NULL,&D.mem[i]); D.oom|= vr==VK_ERROR_OUT_OF_DEVICE_MEMORY || vr==VK_ERROR_OUT_OF_HOST_MEMORY;
+  if(vr!=VK_SUCCESS || vkBindImageMemory(D.dev,D.img[i],D.mem[i],0)!=VK_SUCCESS) return 0;
   VkMemoryGetWin32HandleInfoKHR hi={VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR,NULL,D.mem[i],ht}; HANDLE h=NULL;
   if(vkGetMemoryWin32HandleKHR(D.dev,&hi,&h)!=VK_SUCCESS || !h) return 0;
   while(gl.err()){}
@@ -209,7 +215,7 @@ static int shared_image(int i, VkFormat vf, GLenum gf, VkImageUsageFlags use, Vk
   gl.geti(GL_TEXTURE_BINDING_2D,&prev);
   gl.gentex(1,&D.gtex[i]); gl.bindtex(GL_TEXTURE_2D,D.gtex[i]); gl.tsm2(GL_TEXTURE_2D,1,gf,(GLsizei)D.w,(GLsizei)D.h,D.gmem[i],0);
   gl.bindtex(GL_TEXTURE_2D,(GLuint)prev);
-  if(gl.err()) return 0;
+  GLenum ge=gl.err(); if(ge){ D.oom|= ge==GL_OUT_OF_MEMORY; return 0; }
   VkImageViewCreateInfo vi={VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,NULL,0,D.img[i],VK_IMAGE_VIEW_TYPE_2D,vf,{0},{aspect,0,1,0,1}};
   if(vkCreateImageView(D.dev,&vi,NULL,&D.view[i])!=VK_SUCCESS) return 0;
   D.vf[i]=vf; return 1; }
@@ -239,7 +245,7 @@ static int images(u32 w, u32 h, GLenum zfmt){
   VkFormat zf=depth_vk(zfmt); if(zf==VK_FORMAT_UNDEFINED) return fail("unexpected depth format");
   int stencil= zf==VK_FORMAT_D32_SFLOAT_S8_UINT || zf==VK_FORMAT_D24_UNORM_S8_UINT;
   static const int modes[4][2]={{1,1},{1,0},{0,1},{0,0}};   /* KMT/NT handles, dedicated or not: what this driver takes */
-  int ok=0;
+  int ok=0; D.oom=0;
   for(int m=0; m<4 && !ok; m++){
     if(D.ok>1 && m) break;                       /* the mode is known: only that one */
     if(D.ok<2){ D.kmt=modes[m][0]; D.dedicated=modes[m][1]; }
@@ -248,6 +254,7 @@ static int images(u32 w, u32 h, GLenum zfmt){
      && shared_image(IM_MV,VK_FORMAT_R16G16_SFLOAT,GL_RG16F,VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_STORAGE_BIT,VK_IMAGE_ASPECT_COLOR_BIT)
      && shared_image(IM_OUT,VK_FORMAT_R16G16B16A16_SFLOAT,GL_RGBA16F,VK_IMAGE_USAGE_STORAGE_BIT|VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,VK_IMAGE_ASPECT_COLOR_BIT);
     if(!ok){ free_images(); D.w=w; D.h=h; D.zfmt=zfmt; } }
+  if(!ok && (D.oom || D.ok>1)) return fail_mem("the shared images",w,h);   /* sharing worked before, or the driver says so */
   if(!ok) return fail("the driver cannot share images between OpenGL and Vulkan");
   if(D.ok<2) LOG("dlaa (OpenGL): sharing images with Vulkan (%s handles%s), %ux%u, depth %s\n",D.kmt? "KMT" : "NT",D.dedicated? ", dedicated" : "",w,h,stencil? "with stencil" : "only");
   D.ok=2;
@@ -298,6 +305,11 @@ static void dl_run(const DlJob* j){
     p_seti(p,"DLSS.Feature.Create.Flags",(1<<0)|(1<<1)|(1<<6));   /* IsHDR | MVLowRes | AutoExposure */
     p_seti(p,"DLSS.Enable.Output.Subrects",0);
     NgxResult r=ngx.create(cb,1,p,&D.feat);
+    if((unsigned)r==0xBAD0000Du){   /* NGX: out of GPU memory. The step still has to take GL's signal and end its fence, or the next one waits for both forever */
+      vkEndCommandBuffer(cb); vkResetCommandBuffer(cb,0); vkBeginCommandBuffer(cb,&bi); vkEndCommandBuffer(cb); D.feat=NULL;
+      VkPipelineStageFlags es=VK_PIPELINE_STAGE_ALL_COMMANDS_BIT; VkSubmitInfo ei={VK_STRUCTURE_TYPE_SUBMIT_INFO,NULL,1,&D.s_ready,&es,1,&cb,0,NULL};
+      if(vkQueueSubmit(D.q,1,&ei,D.fence[c])!=VK_SUCCESS) fail("Vulkan submit"); else fail_mem("the DLSS feature",j->w,j->h);
+      return; }
     if(!NGX_OK(r) || !D.feat){ LOG("dlaa (OpenGL): DLSS feature creation failed (%08x)\n",(unsigned)r); vkEndCommandBuffer(cb); D.failed=1; return; }
     D.fw=j->w; D.fh=j->h; reset=1; LOG("dlaa (OpenGL): DLSS feature %ux%u created\n",j->w,j->h); }
   NgxResourceVK rc=res(IM_COLOR,VK_IMAGE_ASPECT_COLOR_BIT,0), rz=res(IM_DEPTH,VK_IMAGE_ASPECT_DEPTH_BIT,0), rm=res(IM_MV,VK_IMAGE_ASPECT_COLOR_BIT,0), ro=res(IM_OUT,VK_IMAGE_ASPECT_COLOR_BIT,1);
@@ -329,11 +341,15 @@ static void dl_run(const DlJob* j){
 extern void* glq_alloc(size_t sz, size_t extra, void (*ex)(void*)); extern void glq_commit(void); extern int glq_active(void);
 static void e_dl(void* p){ dl_run((const DlJob*)p); }
 int dlgl_failed(void){ return D.failed; }
+int dlgl_waiting(void){ return D.failed==2; }   /* off for lack of memory: gpu_gl.c keeps looking for the scene target and reports its size */
+void dlgl_size(u32 w, u32 h){ if(D.failed==2 && (w!=D.mw || h!=D.mh)){ LOG("dlaa (OpenGL): the scene is %ux%u now (failed at %ux%u): trying again\n",w,h,D.mw,D.mh); D.failed=0; } }
 void dlgl_queue(GLuint color, GLuint depth, GLuint mv, GLenum zfmt, u32 w, u32 h, float jx, float jy, int reset){
   DlJob j={color,depth,mv,zfmt,w,h,jx,jy,reset,mv!=0};
   if(!glq_active()){ dl_run(&j); return; }
   DlJob* q=(DlJob*)glq_alloc(sizeof *q,0,e_dl); *q=j; glq_commit(); }
 #else
 int dlgl_failed(void){ return 1; }
+int dlgl_waiting(void){ return 0; }
+void dlgl_size(unsigned w, unsigned h){ (void)w; (void)h; }
 void dlgl_queue(unsigned color, unsigned depth, unsigned mv, unsigned zfmt, unsigned w, unsigned h, float jx, float jy, int reset){ (void)color; (void)depth; (void)mv; (void)zfmt; (void)w; (void)h; (void)jx; (void)jy; (void)reset; }
 #endif
