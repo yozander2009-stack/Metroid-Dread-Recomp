@@ -112,6 +112,9 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Spinning loading icon at 16:10, 21:9, 32:9 and other picture shapes**: its rings were stretched into ovals and wobbled
   (with the Window shape they also circled around the wrong spot). They are round and turn in place now, on loading
   screens and on the amiibo screen.
+- **Energy number cut off in Samus Files at 16:10**: the file select and the file page showed only the first digit of
+  Samus's energy ("7" for 79). Menu text boxes are narrower at 16:10 but the letters are not, so the game split the
+  number over two lines. Numbers and words that fit at 16:9 now stay in one piece in every menu.
 - **Linux: install on another drive** ([#137], [#142]): first-time setup has an **Install folder** row, and the
   Play screen **Folders > MOVE**, to put the game on another drive or folder. Saves, settings and mods go with it;
   the old copy is removed only after the new one is checked, and the AppImage starts the game from the new folder.

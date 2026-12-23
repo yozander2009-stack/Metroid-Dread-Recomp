@@ -1469,6 +1469,46 @@
     ]
    ]
   },
+  "code_155.c": {
+   "pristine": "8452c070e7acb0f17688880365cd0796cc07eb01f783a725115da532072ff064",
+   "result": "35b8a2f6bbf8f24fb452331de933d0f12d0fe59bb6eb11f6628dcb374b494d85",
+   "hunks": [
+    [
+     1263,
+     1263,
+     [
+      "/* SWR narrow pictures (16:10, and window shapes below 16:9): label boxes are fractions of the screen's width, letters",
+      "   keep their size, so a box that just held its text at 16:9 is too narrow here. F_91F21E8 (label text layout) then",
+      "   splits a word it can't fit: the file select's energy \"99\" became \"9\" with the second 9 on a line of its own that",
+      "   isn't drawn. A word that fits the box at 16:9 stays whole; text still wraps at its spaces. F_91F3C70 (alignment of",
+      "   the laid-out text) keeps such a text at the box's right edge or centre as at 16:9 */",
+      "static f32 swr_narrow(CPU* RESTRICT c){   /* 16:9 over the picture's shape, 0 at 16:9 and wider */",
+      "  u8* const M=c->mem; u32 bw=RD32(0x9A20E18ull), bh=RD32(0x9A20E1Cull);   /* the base render size */",
+      "  if(!bw || !bh) return 0.0f;",
+      "  f32 k=(16.0f*(f32)bh)/(9.0f*(f32)bw); return k>1.01f? k : 0.0f; }",
+      "static int swr_word_whole(CPU* RESTRICT c, u64 label, u32 i, u32 ch, f32 x, f32 limit){   /* called when letter i ends at x, past limit */",
+      "  u8* const M=c->mem; f32 k=swr_narrow(c); u64 t=RD64(label+0x220);",
+      "  if(k==0.0f || !i || !t || x>limit*k) return 0;",
+      "  return ch<0x2E80 && RD32(t+4ull*(i-1))<0x2E80; }   /* Chinese and Japanese text may break between any two characters */"
+     ]
+    ],
+    [
+     1920,
+     1920,
+     [
+      " if(((RD32((c->x[31]+116))>>31)&1) && swr_word_whole(c,c->x[19],(u32)c->x[26],(u32)c->x[22],c->v[15].f[0],c->v[8].f[0])) goto L_91F2B48;   /* SWR narrow pictures */"
+     ]
+    ],
+    [
+     3579,
+     3580,
+     [
+      " if(!(!c->z&&c->n==c->vf)){ f32 k_=swr_narrow(c), w_; { u32 t_=RD32((c->x[0]+24)); memcpy(&w_,&t_,4); }   /* SWR narrow pictures: text wider than its box, but not at 16:9 */",
+      "  if(k_==0.0f || !(c->v[2].f[0]<0.0f) || c->v[4].f[0]>w_*k_) goto L_91F3D08; }"
+     ]
+    ]
+   ]
+  },
   "code_217.c": {
    "pristine": "b7f14f2fd6442b334665e1044ff5ce4fc3fce45a6b05e7d13e41e034a01f285f",
    "result": "2afb34829d6461b8eabdf04134b107d1079bdcdc05948975bde4b60377f14ac0",
