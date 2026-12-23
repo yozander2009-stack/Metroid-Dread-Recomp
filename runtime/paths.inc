@@ -4,7 +4,7 @@
 /* Where each kind of file lives (included by main.c). Every folder the runtime and the Play screen use comes from here.
      game      <name>_code.so / .dll and <name>_data/ (exefs, romfs, mods, fonts, amiibo, setup.ok); setup writes there
      saves     what the game's save service writes, in its own layout (user/, device/, system/, randovania/<seed>/...),
-               and the SD card (sdmc/)
+               and the SD card (sdmc/); a saves folder set also gets achievements.txt and .bak (else in <name>_data)
      settings  <name>.ini, cheats/ (cheat files and enabled.txt), launcher_played.txt
      cache     shader_cache/ (OpenGL), vulkan_native/ (Native Vulkan), <name>.hints
      logs      <name>.log and .previous.log, threads.txt, performance.txt, profile.txt, setup.log, captures/, reports/

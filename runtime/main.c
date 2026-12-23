@@ -251,10 +251,10 @@ static void rt_note_hint(u64 pc){
     LOGV("interpreter: entering %llx (not recompiled)\n",(unsigned long long)pc); }
   pm_unlock(&g_hint_lock); }
 
-void save_hints(void){   /* every normal exit */
-  { extern void ach_exit(void); ach_exit(); }
+static void hints_write(void){
   if(!g_hints_dirty) return; FILE* f=fopen(g_hints_path,"w"); if(!f) return;
   pm_lock(&g_hint_lock); for(int i=0;i<g_nhints;i++) fprintf(f,"%llx\n",(unsigned long long)g_hints[i]); g_hints_dirty=0; pm_unlock(&g_hint_lock); fclose(f); }
+void save_hints(void){ extern void ach_exit(void); ach_exit(); hints_write(); }   /* every normal exit; ach_exit can wait for a slow disk, so not for the 60 Hz loop */
 
 static void load_hints(void){ FILE* f=fopen(g_hints_path,"r"); if(!f) return; char ln[64]; while(fgets(ln,sizeof ln,f)){ u64 v=strtoull(ln,NULL,16); if(v){ if(g_nhints==g_caphints){ g_caphints=g_caphints?g_caphints*2:256; g_hints=realloc(g_hints,8*g_caphints);} g_hints[g_nhints++]=v; } } fclose(f); }
 
@@ -1832,7 +1832,7 @@ int swr_main(int argc, char** argv){
     { static int lf=-1, still; if(g_vt_on){ if(g_frames!=lf){ lf=g_frames; still=0; } else if(++still==180){ vt_set(0); WARN("smooth recording: the game stopped presenting images; back to the normal clock (recording continues)\n"); } } else { lf=-1; still=0; } }
     frontend_frame();
     { extern void plugins_frame(void); plugins_frame(); }
-    if(++tick%300==0) save_hints();
+    if(++tick%300==0) hints_write();
     game_fxaa_sync();
     { extern void snxvk_tick(int); snxvk_tick(tick); }   /* native Vulkan: saves its pipeline cache every 5 s */
     /* dump thread states to threads.txt every 15s, useful when something hangs */

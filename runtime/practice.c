@@ -220,7 +220,8 @@ static void h_stale(CPU* c, u64 e){ (void)e;   /* true once per quiet spell: the
   c->x[1]=(u64)st; if(!rdv_gcall(c,G_LUA_PUSHBOOL)) return; rdv_native_ret(c,1); }
 static void h_flag(CPU* c, u64 e){ (void)e;   /* Flag(1): New Game+ (every upgrade on a new file) */
   u64 L=c->x[0]; c->x[1]=1; if(!rdv_gcall(c,G_LUA_TOINTEGER)) return; i64 w=(i64)c->x[0];
-  int on= w==1 && g_opt_ngplus; if(on) LOG("practice: New Game+: the new file starts with every upgrade\n");
+  int on= w==1 && g_opt_ngplus; if(w==1){ extern void ach_ngplus(int on); ach_ngplus(on); }
+  if(on) LOG("practice: New Game+: the new file starts with every upgrade\n");
   c->x[0]=L; c->x[1]=(u64)on; if(!rdv_gcall(c,G_LUA_PUSHBOOL)) return; rdv_native_ret(c,1); }
 
 /* The chunk. Arguments: the five host functions. SwrPractice.Load is the game's own fade-out-and-load (Scenario module) */

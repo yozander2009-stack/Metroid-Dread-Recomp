@@ -597,7 +597,7 @@ static const double POP_SECS = 5;
 static bool ach_pop_active() { return g_opt_ach && g_opt_ach_popups && !photo_active() && (g_pop.on || ach_toast_waiting()); }
 static bool ach_pop_warm() { return g_opt_ach && g_opt_ach_popups && !g_ready; }   // fonts and textures at the first frame of the start, not when the first one is earned
 static void ach_pop_draw(float W, float H) {
-    double now = now_s();
+    double now = now_s(); static double seen; if (g_pop.on && now - seen > 0.25) g_pop.t0 += now - seen; seen = now;   // its time stands still while it is hidden
     if (g_pop.on && now - g_pop.t0 > POP_SECS) g_pop.on = false;
     if (!g_pop.on) { if (!ach_toast_take(&g_pop.idx, &g_pop.n)) return; g_pop.on = true; g_pop.t0 = now; }
     double age = now - g_pop.t0; float a = (float)std::min(1.0, std::min(age / 0.25, (POP_SECS - age) / 0.4)); if (a <= 0) return;

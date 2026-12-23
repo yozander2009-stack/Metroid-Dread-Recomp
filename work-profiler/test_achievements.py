@@ -14,7 +14,9 @@ SRC = r'''
 #include <stdarg.h>
 u8* g_mem; u64 g_heap_size=0; char g_datadir[1024]=""; int g_frames; int g_opt_ngplus; static KThread T; static int in=1, assist; static const char* rando="";
 void logf_(int l,const char* f,...){ (void)l; va_list a; va_start(a,f); printf("  | "); vprintf(f,a); va_end(a); }
-void pm_init(PMutex*m){(void)m;} void pm_lock(PMutex*m){(void)m;} void pm_unlock(PMutex*m){(void)m;}
+static int held, twice; void pm_init(PMutex*m){(void)m;} void pm_lock(PMutex*m){(void)m; if(held++) twice=1;} void pm_unlock(PMutex*m){(void)m; held--;}
+static int deny; int file_replace(const char*f,const char*t){ if(deny) return 0; remove(t); return rename(f,t)==0; }
+static struct chk_game_state GS; const struct chk_game_state* chk_game_state(void){ return &GS; }
 int plat_thread(PThreadFn fn,void*a,size_t s){ (void)s; fn(a); return 0; } u64 plat_ns(void){ return g_frames*16666667ull; } void plat_sleep_ns(i64 n){(void)n;}
 KThread* kthread_cur(void){ return &T; } int swr_in_scenario(void){ return in; } int cheats_assist(void){ return assist; } const char* rando_running(void){ return rando; }
 char* path_in(char*o,size_t n,int k,const char*b,const char*f,...){ (void)k;(void)b; va_list a; va_start(a,f); vsnprintf(o,(size_t)n,f,a); va_end(a); return o; }
@@ -69,7 +71,9 @@ int live(void){
   L("room","a"); frames(3); setf(LIFE+84,90); frames(2); L("boss","SP_kraid"); ck("hurt: not flawless",!has("flawless"));
   L("room","b"); frames(3); setf(LIFE+84,99); frames(2); L("boss","SP_scorpius_1"); ck("flawless",has("flawless") && g_nflawless==1);
   L("boss","SP_scorpius_1"); L("room","c"); frames(2); L("boss","SP_hydrogiga"); ck("two different",!has("flawless_3")); L("boss","SP_CooldownX"); ck("three different",has("flawless_3"));
-  L("boss","SP_chozorobotsoldier"); ck("other boss names ignored",g_nflawless==3);
+  L("boss","SP_ChozoWarriorX_chozowarrior"); L("boss","SP_ChozoCommander_X_chozocommanderx"); L("boss","SP_Somebody"); ck("first phase, the X after the last fight, others: ignored",g_nflawless==3);
+  L("boss","SP_RCW_001_chozorobotsoldier"); L("boss","SP_ChozoWarriorX_Phase2_chozowarriorx"); L("boss","SP_CWX_Phase2_chozowarriorxnormal"); L("boss","SP_CWX_Elite_Phase2_chozowarriorxelite"); L("boss","SP_ChozoCommander_chozocommander"); ck("the other bosses",g_nflawless==7 && !strcmp(g_flawless[5],"elite")); g_nflawless=3; save_soon(); save_soon();   /* the copy too */
+  L("room","r1"); frames(3); setf(LIFE+84,50); frames(2); ck("hurt",g_hurt); setf(LIFE+84,0); frames(2); L("death","Samus"); frames(2); setf(LIFE+84,99); frames(3); ck("a new try after a death in the same room",!g_hurt);
   /* cheats: skipped for this save, not for another; not granted by a later load */
   assist=1; frames(2); ck("blocked",ach_block()==1); int n=got(); put('g',"MINIMAP","MINIMAP:EmmyDead[s020_magma]",'b',"1"); frames(NA+2); ck("cheats: nothing",got()==n && g_nmark==1);
   L("room","d"); frames(2); L("boss","SP_quetzoa"); ck("cheats: no flawless",g_nflawless==3);
@@ -88,20 +92,40 @@ int live(void){
   ck("clear, hard, 8 h; not dread, not 4 h",has("clear") && has("clear_hard") && has("clear_8h") && !has("clear_dread") && !has("clear_4h") && has("boss_ravenbeak") && has("clear_light")); reset(); load("new.txt"); setf(G+0x730,14500); L("load",""); L("area","s010_cave"); frames(300); put('p',"SETTINGS","GameCompleted",'b',"1"); frames(300); ck("running time 14500 s, saved 100 s: 8 h, not 4 h",has("clear_8h") && !has("clear_4h")); toasts();
   /* rando, ng+ */
   reset(); rando="Dread-X"; load("done.txt"); L("load",""); L("area","s010_cave"); frames(300); ck("randovania: nothing but the player's own",ach_block()==5 && !has("clear") && !has("power_varia")); rando=""; frames(1);
-  g_opt_ngplus=1; load("new.txt"); L("newgame",""); L("area","s010_cave"); put('g',"PLAYER_INVENTORY","ITEM_VARIA_SUIT",'f',"1"); frames(300); g_opt_ngplus=0; ck("new game+",ach_block()==4 && !has("power_varia"));
+  g_opt_ngplus=1; load("new.txt"); L("newgame",""); L("area","s010_cave"); frames(300); ck("new game+ set but not applied: a normal file",ach_block()==0 && !marked("*","new-file-1"));
+  load("new.txt"); L("newgame",""); ach_ngplus(1); L("area","s010_cave"); put('g',"PLAYER_INVENTORY","ITEM_VARIA_SUIT",'f',"1"); frames(300); g_opt_ngplus=0; ck("new game+",ach_block()==4 && !has("power_varia"));
   L("load",""); L("area","s010_cave"); frames(300); ck("new game+ file loaded later",ach_block()==4 && !has("power_varia"));
   /* damaged file: main cut off / garbage, bak good */
   reset(); g_got[0].when=5; g_got[3].when=6; save_soon(); g_got[7].when=7; save_soon(); f=fopen("achievements.txt","rb+"); fseek(f,0,2); long z=ftell(f); fclose(f); 
   f=fopen("achievements.txt","wb"); for(int i=0;i<z;i++) fputc(i*37&255,f); fputs("\ngot emmi_first 5 live\ngot nope 9 live x\nfuture thing 1\n",f); fclose(f);
   memset(g_got,0,sizeof g_got); g_loaded=0; g_nkeep=0; ach_load(); ck("damaged file: the older copy is used",g_got[0].when==5 && g_got[3].when==6 && !g_got[7].when); ck("newer version's lines kept",g_nkeep==2); save_soon(); { char b[4000]; f=fopen("achievements.txt","rb"); size_t r=fread(b,1,3999,f); b[r]=0; fclose(f); ck("and written back",strstr(b,"future thing 1") && strstr(b,"got nope 9 live x")); }
   g_opt_ach=0; n=got(); load("done.txt"); L("load",""); frames(300); ck("off: nothing",got()==n); g_opt_ach=1;
+
+  /* the setting goes on during play: past progress, no events needed; bosses don't count while it is off */
+  reset(); t_unblock(); load("done.txt"); L("load",""); L("area","s010_cave"); g_opt_ach=0; frames(5); setf(LIFE+84,99); g_hurt=0; g_energy=99; L("boss","SP_kraid"); L("boss","SP_chozocommanderx"); ck("off: no boss",got()==0 && g_nflawless==0);
+  g_area[0]=0; GS.area="s010_cave"; g_opt_ach=1; frames(2); ck("switched on in the middle of a fight: not without damage",g_hurt==1); frames(300); ck("switched on during play: earlier progress",has("clear") && has("power_varia") && g_got[def_find("clear")].early && g_nt==1);
+  reset(); assist=1; g_opt_ach=0; frames(3); assist=0; g_opt_ach=1; frames(3); ck("a cheat used while it was off still blocks",ach_block()==1); t_unblock();
+  reset(); g_opt_ach=0; load("new.txt"); L("newgame",""); ach_ngplus(1); frames(3); ck("new game+ while off: written down",marked("*","new-file-1") && !g_ng); g_opt_ach=1; g_nmark=0;
+  /* the reason shown: cheats before practice tools; 50% damage */
+  reset(); t_unblock(); load("new.txt"); L("load",""); L("area","s010_cave"); frames(300); assist=2; frames(2); put('g',"PLAYER_INVENTORY","ITEM_VARIA_SUIT",'f',"1"); frames(NA+2); ck("50% damage",ach_block()==2 && got()==0);
+  assist=0; ach_practice_used(); frames(NA+2); ck("practice tools",ach_block()==3 && got()==0); assist=1; frames(2); ck("cheat and practice tools: cheat",ach_block()==1); assist=0; t_unblock();
+  /* finished too late, then the save from before the end is loaded */
+  reset(); setf(G+0x730,0); load("new.txt"); L("load",""); L("area","s010_cave"); put('g',"GAME","TotalPlayTime",'f',"14000"); setf(G+0x730,14500); frames(300);
+  in=0; put('p',"SETTINGS","GameCompleted",'b',"1"); frames(16*2*NA); in=1; ck("4 h missed",has("clear") && has("clear_8h") && !has("clear_4h"));
+  setf(G+0x730,14000); L("load",""); L("area","s010_cave"); frames(300); ck("4 h not given by the save from before the end",!has("clear_4h")); setf(G+0x730,0);
+  /* Boss Rush: the player's own data */
+  reset(); t_unblock(); L("area","s201_bossrush_scorpius"); put('u',"MINIMAP","BossRushCompleted",'b',"1"); frames(NA+2); ck("boss rush",has("rush_boss") && !has("rush_dread")); g_rush=0;
+  /* the disk: a failed write is tried again at the end, the old file stays */
+  reset(); g_got[0].when=5; save_soon(); g_got[1].when=6; deny=1; save_soon(); ck("failed: noted",g_failed && !g_writer && !g_dirty); deny=0; memset(g_got,0,sizeof g_got); g_loaded=0; ach_load(); ck("failed: the old file is whole",g_got[0].when==5 && !g_got[1].when);
+  g_got[1].when=6; g_failed=1; ach_exit(); memset(g_got,0,sizeof g_got); g_loaded=0; ach_load(); ck("one more try at the end",g_got[1].when==6 && !g_failed);
+  ck("no lock taken twice",!twice && !held);
   reset(); return 0; }
 '''
 defs = re.findall(r'^ACH\("(\w+)", (\w+), (\d+), (\d), "([^"]+)", "([^"]*)", "([^"]*)", "([^"]*)"', (ROOT / 'runtime' / 'achievements.def').read_text(encoding='utf-8'), re.M)
 ids = [d[0] for d in defs]; events = [d[4] for d in defs]; doc = (ROOT / 'docs' / 'achievements.md').read_text(encoding='utf-8')
 bad = []
 if len(set(ids)) != len(ids) or len(set(events)) != len(events): bad.append('an id or event name is there twice')
-bad += ['not in docs/achievements.md: ' + i for i in ids if '`%s`' % i not in doc]
+bad += ['row not in docs/achievements.md: ' + d[0] for d in defs if '| %s | %s | %s | `%s` |' % (d[5].replace('%s', d[7]), d[6].replace('%s', d[7]), d[2], d[0]) not in doc]
 bad += ['in docs/achievements.md only: ' + i for i in re.findall(r'\| `(\w+)` \|', doc) if i not in ids]
 icons = dict(re.findall(r'^\{"(\w*)", "([^"]*)"\}', (ROOT / 'runtime' / 'dread_ui' / 'ach_icons.inc').read_text(encoding='utf-8'), re.M))
 bad += ['no picture of its own: ' + i for i in ids + [''] if i not in icons or list(icons.values()).count(icons[i]) != 1]

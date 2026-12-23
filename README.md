@@ -105,8 +105,8 @@ Every key, and any mouse button, can be rebound on the Play screen (Controls > K
 ## In-game menu
 
 Press **F1** or **Esc**, or the **Home / Guide** button on a controller, to open the in-game menu while playing. Its
-tabs are Display, Graphics, Gameplay, Audio, Controls, Cheats and Help. Most settings change right away; the ones
-marked **NEXT START** apply the next time the game starts.
+tabs are Display, Graphics, Gameplay, Audio, Controls, Cheats, [Achievements](docs/achievements.md) and Help. Most
+settings change right away; the ones marked **NEXT START** apply the next time the game starts.
 
 - **RETURN TO GAME** (or Esc, or **+** on a controller) closes the menu.
 - **QUIT GAME** closes the game. Press it a second time to confirm, so unsaved progress isn't lost by accident.

@@ -24,11 +24,13 @@ later either when that save is loaded without them. Doing it again without them,
 
 Known limits:
 
-- New Game+ files started before this feature existed can't be told apart from normal ones.
+- What was done before this feature existed, or while `achievements` was off, can't be told apart from normal play:
+  cheats, damage at 50%, practice tools and New Game+ files from then count when the save is loaded.
+- For a file finished before then, the time and the items are those of its last save, from before the end.
 - Boss Rush and Dread Rush finished with cheats on stay without their achievement: the game only keeps a "finished" mark.
 - Game mods are not looked at.
 - The game keeps no record of fights without damage, so those two challenges only count from now on. Energy lost since
-  Samus came into the room (or since the last load) counts, also from other enemies.
+  Samus came into the room (or since the last load or death) counts, also from other enemies.
 
 ## The list
 
@@ -93,7 +95,7 @@ Known limits:
 
 ## The progress file
 
-`Metroid Dread_data/achievements.txt`, with the previous version next to it as `achievements.bak`. It is plain text, one
+`Metroid Dread_data/achievements.txt`, with the previous version next to it as `achievements.bak` (in the saves folder instead if one is set with `--saves-dir`). It is plain text, one
 line for each achievement with the time and the save file it came from. Lines that can't be read are left out, and each
 file fills in what the other one lost. Updates keep both. Deleting both starts the list over.
 
