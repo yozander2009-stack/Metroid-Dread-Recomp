@@ -949,7 +949,7 @@ static std::vector<Opt> build_options() {
     B("antialiasing", "Graphics", "Graphics", "Anti-aliasing (FXAA)", LIVE_YES, "0", "Smooths jagged edges on the final picture. Not needed above 1\xC3\x97 resolution.");
     B("taa", "Graphics", "Graphics", "Temporal anti-aliasing (TAA)", LIVE_RESTART, "0", "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA runs.");
     C("ambient_occlusion", "Graphics", "Graphics", "Ambient occlusion (XeGTAO)", LIVE_YES, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
-      "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL, and Native Vulkan after a restart.");
+      "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL and Native Vulkan.");
 #ifdef _WIN32
     C("ray_traced_ao", "Graphics", "Graphics", "Ray-traced ambient occlusion", LIVE_RESTART, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
       "Native Vulkan on graphics cards with ray tracing (RTX, Radeon RX 6000 and newer). Traces rays against the frame's own "

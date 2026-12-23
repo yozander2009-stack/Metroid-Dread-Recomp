@@ -27,6 +27,7 @@
 #include <cstring>
 #include <cerrno>
 #include <cstdint>
+#include "fe.h"
 
 namespace {
 struct Node {
@@ -147,7 +148,7 @@ int steam_add_shortcut(const std::string& exe, const std::string& dir, std::stri
         Sleep(1000);
     }
     int r = steam_vdf_add(cfg + "\\shortcuts.vdf", "Metroid Dread", exe, dir, msg, "");
-    if (was) { ShellExecuteA(nullptr, "open", (steam + "\\steam.exe").c_str(), "-silent", nullptr, SW_SHOWMINNOACTIVE); if (r == 1) msg += " Steam was restarted to pick it up."; }
+    if (was) { ShellExecuteA(nullptr, "open", (steam + "\\steam.exe").c_str(), "-silent", nullptr, SW_SHOWMINNOACTIVE); if (r == 1) msg = tr(msg) + " " + tr("Steam was restarted to pick it up."); }
     return r; }
 #else
 // ---------------------------------------------------------------- Linux (Steam Deck Desktop Mode, any distribution)
@@ -226,7 +227,7 @@ int steam_add_shortcut(const std::string& exe, const std::string& dir, std::stri
         sleep(1);
     }
     int r = steam_vdf_add(cfg + "/shortcuts.vdf", "Metroid Dread", target, tdir, msg, icon);
-    if (was) { spawn({steam_cmd(steam), "-silent"}); if (r == 1) msg += " Steam was restarted to pick it up."; }
+    if (was) { spawn({steam_cmd(steam), "-silent"}); if (r == 1) msg = tr(msg) + " " + tr("Steam was restarted to pick it up."); }
     return r; }
 #endif
 }   // namespace fe

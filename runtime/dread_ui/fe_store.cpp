@@ -423,7 +423,7 @@ static void install_thread(StoreMod m, StoreFile f, int variant) {
     std::string url = (dl && *dl ? std::string(dl) : std::string("https://gamebanana.com/dl")) + "/" + std::to_string(f.id);
     bool got = false;   // a slow answer from GameBanana's file servers (a timeout) is tried again twice
     for (int i = 0; i < 3 && !got; i++) { if (i) std::this_thread::sleep_for(std::chrono::seconds(2 * i)); err.clear(); got = http_fetch(url, nullptr, part, &err); }
-    if (!got) { in_set(3, "", "Download failed: " + err); return; }
+    if (!got) { in_set(3, "", trf("Download failed: %s", tr(err).c_str())); return; }
     in_set(1, "Checking the download...");
     if (file_size(part) != f.size) { in_set(3, "", "The download is not the file GameBanana lists (its size differs): nothing was installed."); return; }
     if (f.md5.size() != 32 || md5_file(part) != f.md5) { in_set(3, "", "The download is not the file GameBanana lists (its MD5 checksum differs): nothing was installed."); return; }

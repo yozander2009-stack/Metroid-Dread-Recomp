@@ -102,16 +102,16 @@ std::string update_notes_url() { ulock(); std::string t = g_latest.tag; uunlock(
 // download host) are followed by WinHTTP; https only, except http://127.0.0.1 for tests.
 // A file download continues a partial one already at `path` (an HTTP range: GitHub's download host takes them), so a
 // dropped connection costs a retry, not the whole package again
-static bool http_get(const std::string& url, std::string* body, const std::string& path, long long expect, std::string* err) {
+static bool http_get(const std::string& url, std::string* body, const std::string& path, long long expect, std::string* err, bool upd = true) {   // upd: messages name the update server; false: a mod's host
     long long from = body ? 0 : std::max(0LL, file_size(path));
     if (expect > 0 && from >= expect) from = 0;   // complete or too long: fetched again
     std::wstring w = wide(url); URL_COMPONENTS uc = {sizeof uc}; wchar_t host[256], up[2048]; uc.lpszHostName = host; uc.dwHostNameLength = 256; uc.lpszUrlPath = up; uc.dwUrlPathLength = 2048;
-    if (!WinHttpCrackUrl(w.c_str(), 0, 0, &uc)) { *err = "bad address " + url; return false; }
+    if (!WinHttpCrackUrl(w.c_str(), 0, 0, &uc)) { *err = trf("bad address %s", url.c_str()); return false; }
     bool https = uc.nScheme == INTERNET_SCHEME_HTTPS;
     if (!https && wcscmp(host, L"127.0.0.1") != 0) { *err = "refusing a non-HTTPS address"; return false; }
     HINTERNET s = WinHttpOpen(UA, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!s) s = WinHttpOpen(UA, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!s) { *err = "network unavailable (WinHTTP " + std::to_string(GetLastError()) + ")"; return false; }
+    if (!s) { *err = trf("network unavailable (WinHTTP %lu)", GetLastError()); return false; }
     WinHttpSetTimeouts(s, 10000, 10000, 15000, 30000);
     HINTERNET c = WinHttpConnect(s, host, uc.nPort, 0);
     HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", up, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, https ? WINHTTP_FLAG_SECURE : 0) : nullptr;
@@ -119,11 +119,12 @@ static bool http_get(const std::string& url, std::string* body, const std::strin
     bool ok = r && WinHttpSendRequest(r, rh.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : rh.c_str(), rh.empty() ? 0 : (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) && WinHttpReceiveResponse(r, nullptr);
     DWORD code = 0, cl = sizeof code;
     if (ok) WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &cl, WINHTTP_NO_HEADER_INDEX);
-    if (!ok) *err = "could not reach the update server (error " + std::to_string(GetLastError()) + ")";
-    else if (code != 200 && !(code == 206 && from > 0)) { *err = code == 404 ? "no update information on the server yet" : "the update server answered " + std::to_string(code); ok = false; }
+    if (!ok) { DWORD le = GetLastError(); *err = upd ? trf("could not reach the update server (error %lu)", le) : trf("could not reach the server (error %lu)", le); }
+    else if (code != 200 && !(code == 206 && from > 0)) {   // the 404 text stays English here: check_thread and fe_mods.cpp look for it
+        *err = code == 404 ? std::string("no update information on the server yet") : upd ? trf("the update server answered %lu", code) : trf("the server answered %lu", code); ok = false; }
     FILE* f = nullptr;
     if (code != 206) from = 0;   // the whole file again
-    if (ok && body == nullptr) { f = _wfopen(wide(path).c_str(), from ? L"ab" : L"wb"); if (!f) { *err = "cannot write " + path; ok = false; } }
+    if (ok && body == nullptr) { f = _wfopen(wide(path).c_str(), from ? L"ab" : L"wb"); if (!f) { *err = trf("cannot write %s", path.c_str()); ok = false; } }
     long long got = from;
     while (ok) {
         DWORD avail = 0; if (!WinHttpQueryDataAvailable(r, &avail)) { *err = "download interrupted"; ok = false; break; }
@@ -141,10 +142,7 @@ static bool http_get(const std::string& url, std::string* body, const std::strin
 
 bool http_fetch(const std::string& url, std::string* body, const std::string& path, std::string* err) {   // mods (fe_mods.cpp): no progress, no resume
     if (!body) DeleteFileW(wide(path).c_str());
-    bool ok = http_get(url, body, path, 0, err);
-    size_t i = err->find("the update server");   // not the update server here: GameBanana or a mod's host
-    if (i != std::string::npos) err->replace(i, 17, "the server");
-    return ok;
+    return http_get(url, body, path, 0, err, false);   // not the update server here: GameBanana or a mod's host
 }
 
 // ---------------------------------------------------------------- SHA-256, MD5 (CNG)
@@ -235,14 +233,14 @@ static bool move_in(const std::vector<ManFile>& files, const std::string& x, con
     for (auto& f : files) {
         std::string rel = f.path; for (auto& ch : rel) if (ch == '/') ch = '\\';
         std::string dst = local_path(f.path), src = join(x, rel), b;
-        if (!file_exists(src)) { if (strict) { *err = "the update package lost " + f.path; goto undo; } continue; }
+        if (!file_exists(src)) { if (strict) { *err = trf("the update package lost %s", f.path.c_str()); goto undo; } continue; }
         if (!strict && (sha256_file(src) != f.sha || (file_size(dst) == f.size && sha256_file(dst) == f.sha))) continue;   // damaged, or already in place
         parent_dirs(dst);
         if (file_exists(dst)) { b = join(bk, rel); parent_dirs(b);   // a running EXE or loaded DLL can be renamed, not overwritten
             if (file_exists(b)) b = join(bk, rel + ".2");            // a resumed install: the first copy is the original
-            if (!MoveFileExW(wide(dst).c_str(), wide(b).c_str(), MOVEFILE_REPLACE_EXISTING)) { *err = "could not move " + f.path + " aside (error " + std::to_string(GetLastError()) + ")"; goto undo; } }
+            if (!MoveFileExW(wide(dst).c_str(), wide(b).c_str(), MOVEFILE_REPLACE_EXISTING)) { *err = trf("could not move %s aside (error %lu)", f.path.c_str(), GetLastError()); goto undo; } }
         if (!MoveFileExW(wide(src).c_str(), wide(dst).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
-            *err = "could not install " + f.path + " (error " + std::to_string(GetLastError()) + ")"; if (!b.empty()) MoveFileExW(wide(b).c_str(), wide(dst).c_str(), MOVEFILE_REPLACE_EXISTING); goto undo; }
+            *err = trf("could not install %s (error %lu)", f.path.c_str(), GetLastError()); if (!b.empty()) MoveFileExW(wide(b).c_str(), wide(dst).c_str(), MOVEFILE_REPLACE_EXISTING); goto undo; }
         done.push_back({dst, b}); if (moved) ++*moved;
         // tests (SWR_FE_TEST): the process ends after N files were moved in, as a power cut would leave it
         { static const char* k = getenv("SWR_FE_TEST") ? getenv("SWR_TEST_UPDATE_KILL_AFTER") : nullptr; if (k && strict && (int)done.size() >= atoi(k)) ExitProcess(9); }
@@ -252,7 +250,7 @@ static bool move_in(const std::vector<ManFile>& files, const std::string& x, con
     undo:
         if (strict)   // put back what was already replaced
             for (auto it = done.rbegin(); it != done.rend(); ++it) { if (!it->second.empty()) MoveFileExW(wide(it->second).c_str(), wide(it->first).c_str(), MOVEFILE_REPLACE_EXISTING); else DeleteFileW(wide(it->first).c_str()); }
-        *err += strict ? ": the previous version was kept" : ""; return false;
+        if (strict) *err = trf("%s: the previous version was kept", err->c_str()); return false;
     }
     return true;
 }
@@ -274,7 +272,7 @@ static bool install_pkg(const Manifest& m, const std::string& pkg, const std::st
                         bool* rebuild, bool* exe, std::string* err) {
     std::string zip = join(tmp, pkg);
     for (int a = 0;; a++) {
-        ulock(); g_us.what = "Downloading " + pkg; uunlock();
+        ulock(); g_us.what = trf("Downloading %s", pkg.c_str()); uunlock();
         bool got = http_get(package_url(m, pkg), nullptr, zip, size, err);
         if (got && file_size(zip) == size && sha256_file(zip) == sha) break;
         if (got || file_size(zip) >= size) { DeleteFileW(wide(zip).c_str()); *err = "the download is damaged (checksum mismatch): nothing was changed"; }   // a short one stays: the next try continues it
@@ -286,7 +284,7 @@ static bool install_pkg(const Manifest& m, const std::string& pkg, const std::st
     if (!unpack(zip, x, err)) return false;
     for (auto& f : changed) {   // every new file checked before anything is replaced
         std::string rel = f.path; for (auto& ch : rel) if (ch == '/') ch = '\\';
-        if (sha256_file(join(x, rel)) != f.sha) { *err = "the update package does not match its file list (" + f.path + "): nothing was changed"; return false; }
+        if (sha256_file(join(x, rel)) != f.sha) { *err = trf("the update package does not match its file list (%s): nothing was changed", f.path.c_str()); return false; }
     }
     ulock(); g_us.what = "Installing"; uunlock();
     { const char* k = getenv("SWR_FE_TEST") ? getenv("SWR_TEST_UPDATE_KILL_AFTER") : nullptr; if (k && atoi(k) == 0) ExitProcess(9); }   // tests: stopped before the first move
@@ -310,7 +308,7 @@ static DWORD WINAPI install_thread(void*) {
     ULARGE_INTEGER fr; bool got_free = GetDiskFreeSpaceExW(wide(P.exedir).c_str(), &fr, nullptr, nullptr) != 0;
     if (const char* t = getenv("SWR_FE_TEST") ? getenv("SWR_TEST_FREE_MB") : nullptr) { fr.QuadPart = (ULONGLONG)atoll(t) << 20; got_free = true; }   // tests: a nearly full disk
     if (got_free && (long long)fr.QuadPart < need) {
-        set_error("not enough free space for the update: " + std::to_string((need >> 20) + 1) + " MB needed, " + std::to_string((long long)(fr.QuadPart >> 20)) + " MB free. Nothing was changed"); return 0; }
+        set_error(trf("not enough free space for the update: %lld MB needed, %lld MB free. Nothing was changed", (need >> 20) + 1, (long long)(fr.QuadPart >> 20))); return 0; }
     // a download from a stopped install is kept (continued if it is the same package); unpacked files are not
     { WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(wide(join(tmp, "*")).c_str(), &fd);
       if (h != INVALID_HANDLE_VALUE) { do { std::string n = utf8(fd.cFileName); if (n == "." || n == "..") continue; std::string p = join(tmp, n);
@@ -329,7 +327,7 @@ static DWORD WINAPI install_thread(void*) {
     if (!xchanged.empty()) {   // the bundled Clang (recompiler\clang): new files only, so nothing to back up
         if (!install_pkg(m, m.xpkg, m.xpkg_sha, m.xpkg_size, xchanged, tmp, bk, &rebuild, &exe, &err)) {
             remove_tree(tmp); DeleteFileW(wide(journal_path()).c_str()); InterlockedIncrement(&g_gen);   // the release itself is in
-            set_error("the compiler download failed: " + err); return 0; }
+            set_error(trf("the compiler download failed: %s", tr(err).c_str())); return 0; }
     }
     remove_tree(tmp); DeleteFileW(wide(journal_path()).c_str()); InterlockedIncrement(&g_gen);
     ulock(); g_us.stage = rebuild ? UP_REBUILD : UP_INSTALLED; g_us.rebuild = rebuild; g_us.restart = exe || g_us.restart; g_us.files = (int)(changed.size() + xchanged.size()); g_us.installed = m.version; g_us.compiler = false; g_us.repair = 0; g_us.pct = 100; uunlock();
@@ -389,7 +387,7 @@ bool update_rollback(std::string* msg, bool* rebuild, bool* restart) {
         if (_stricmp(r.c_str(), (P.exename + ".exe").c_str()) == 0) *restart = true;
     }
     remove_empty_dirs(dir); InterlockedIncrement(&g_gen);
-    *msg = "Went back to the previous version (" + std::to_string(n) + " files). The newer files are in update_backup\\" + aside.substr(root.size() + 1) + ".";
+    *msg = trf("Went back to the previous version (%d files). The newer files are in %s.", n, ("update_backup\\" + aside.substr(root.size() + 1)).c_str());
     ulock(); g_us = UpdateState(); g_us.installed = installed_version(); uunlock();
     return true;
 }

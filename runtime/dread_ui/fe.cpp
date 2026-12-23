@@ -1438,7 +1438,7 @@ static void page_mod_options() {
         std::string zip, url, err;
         if (!mod_bug_report(mi, sys, &zip, &url, &err)) flash(err);
         else if (bug_test) { bug_test = false; const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr; if (f) { fprintf(f, "mod bug report zip=%s url=%s\n", zip.c_str(), url.c_str()); fclose(f); } }
-        else { open_in_explorer(reports_dir()); if (!url.empty()) open_url(url); flash("Logs packed: " + zip + (url.empty() ? "" : ". Drag it into the GitHub issue.")); }
+        else { open_in_explorer(reports_dir()); if (!url.empty()) open_url(url); flash(fmt(url.empty() ? T("Logs packed: %s") : T("Logs packed: %s. Drag it into the GitHub issue."), zip.c_str())); }
         bug_test = false;
     }
 }

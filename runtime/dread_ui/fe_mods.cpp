@@ -239,7 +239,7 @@ static void check_thread(std::string folder) {
     // a release candidate included (the first one /releases lists)
     bool alpha = mod_channel(m) == "Alpha";
     if (!http_fetch(api_base() + "/repos/" + m.repo + (alpha ? "/releases" : "/releases/latest"), &body, "", &err)) {
-        up_set(folder, MU_ERROR, err.find("no update information") != std::string::npos ? (alpha ? "No release on GitHub yet" : "No stable release on GitHub yet (Alpha also gets release candidates)") : "Update check failed: " + err); return; }
+        up_set(folder, MU_ERROR, err.find("no update information") != std::string::npos ? std::string(alpha ? "No release on GitHub yet" : "No stable release on GitHub yet (Alpha also gets release candidates)") : trf("Update check failed: %s", tr(err).c_str())); return; }
     Json doc; if (!json_parse(body, doc) || (doc.t != Json::OBJ && doc.t != Json::ARR)) { up_set(folder, MU_ERROR, "Update check failed: GitHub's answer was not understood"); return; }
     if (doc.t == Json::ARR && doc.a.empty()) { up_set(folder, MU_ERROR, "No release on GitHub yet"); return; }
     const Json& j = doc.t == Json::ARR ? doc.a[0] : doc;
@@ -253,7 +253,7 @@ static void check_thread(std::string folder) {
     std::lock_guard<std::mutex> l(g_mu); ModUp& u = g_up[folder];
     u.tag = tag; u.asset_url = url; u.pub.latest = strip_v(tag); u.pub.notes = j["body"].str(); u.pub.error.clear();
     if (m.version.empty() || vcmp(m.version, tag) < 0) {
-        if (url.empty()) { u.pub.stage = MU_ERROR; u.pub.error = "Version " + strip_v(tag) + " is out, but its release has no " + (want.empty() ? std::string(".zip") : want); }
+        if (url.empty()) { u.pub.stage = MU_ERROR; u.pub.error = trf("Version %s is out, but its release has no %s", strip_v(tag).c_str(), want.empty() ? ".zip" : want.c_str()); }
         else u.pub.stage = MU_AVAILABLE;
     } else u.pub.stage = MU_CURRENT;
 }
@@ -274,7 +274,7 @@ static void changelog_thread(std::string folder) {
     std::lock_guard<std::mutex> l(g_mu); ModUp& u = g_up[folder];
     if (ok) { u.pub.changelog_text = body; u.pub.changelog = 2; }
     else if (!u.pub.notes.empty()) { u.pub.changelog_text = "## " + u.pub.latest + "\n" + u.pub.notes; u.pub.changelog = 2; }
-    else { u.pub.changelog_text = m.repo.empty() ? "This mod names no GitHub repository." : "The changelog could not be loaded (" + err + ")."; u.pub.changelog = 3; }
+    else { u.pub.changelog_text = m.repo.empty() ? std::string("This mod names no GitHub repository.") : trf("The changelog could not be loaded (%s).", tr(err).c_str()); u.pub.changelog = 3; }
 }
 void mod_changelog_load(const std::string& folder) {
     { std::lock_guard<std::mutex> l(g_mu); ModUp& u = g_up[folder]; if (u.pub.changelog == 1 || u.pub.changelog == 2) return; u.pub.changelog = 1; }
@@ -334,17 +334,18 @@ static TreeScan scan_tree(const std::string& root) {
 // program code goes in only with the player's yes, named file by file; a mod that can't be checked is asked about too
 static bool native_yes(const std::string& title, const TreeScan& s, bool update) {
     if (s.native.empty() && s.whole) return true;
-    std::string q = "\"" + title + "\" ";
-    if (s.native.empty()) q += "could not be checked for program code. Program code runs inside the game, with the same access to this PC as the game itself.\n";
+    std::string q;
+    if (s.native.empty()) q = trf("\"%s\" could not be checked for program code. Program code runs inside the game, with the same access to this PC as the game itself.", title.c_str()) + "\n";
     else {
-        q += std::string(update ? "has an update that adds" : "contains") + " program code that runs inside the game, with the same access to this PC as the game itself:\n\n";
+        q = (update ? trf("\"%s\" has an update that adds program code that runs inside the game, with the same access to this PC as the game itself:", title.c_str())
+                    : trf("\"%s\" contains program code that runs inside the game, with the same access to this PC as the game itself:", title.c_str())) + "\n\n";
         for (size_t i = 0; i < s.native.size() && i < 8; i++) q += "    " + s.native[i] + "\n";
-        if (s.native.size() > 8) q += "    and " + std::to_string(s.native.size() - 8) + " more\n";
-        if (!s.whole) q += "    (not every file could be checked)\n";
+        if (s.native.size() > 8) q += "    " + trf("and %d more", (int)s.native.size() - 8) + "\n";
+        if (!s.whole) q += "    " + tr("(not every file could be checked)") + "\n";
     }
-    q += update ? "\nInstall it only if you trust where it came from.\n\nInstall this update?" : "\nInstall it only if you trust where it came from.\n\nInstall this mod?";
+    q += "\n" + tr("Install it only if you trust where it came from.") + "\n\n" + (update ? tr("Install this update?") : tr("Install this mod?"));
     const char* t = getenv("SWR_FE_NATIVE_ANSWER");   // tests (SWR_FE_TEST): 0 = no, else yes; no dialog
-    return getenv("SWR_FE_TEST") ? !(t && !strcmp(t, "0")) : ask_yes_no("Metroid Dread - a mod with program code", q);
+    return getenv("SWR_FE_TEST") ? !(t && !strcmp(t, "0")) : ask_yes_no(tr("Metroid Dread - a mod with program code"), q);
 }
 
 // the mod in an unpacked package: the folder itself, or the one folder it holds, with a mod.json; "" if there is none
@@ -367,7 +368,7 @@ static int install(const std::string& folder, std::string* err) {   // 1 install
     std::string tmp = temp_dir(folder), pkg = join(tmp, "package.zip"), x = join(tmp, "x");
     std::error_code ec; fs::create_directories(fsp(tmp), ec);
     struct Clean { std::string d; bool keep = false; ~Clean() { if (!keep) { std::error_code e; fs::remove_all(fs::u8path(d), e); } } } clean{tmp};
-    if (!http_fetch(url, nullptr, pkg, err)) { *err = "Download failed: " + *err; return 0; }
+    if (!http_fetch(url, nullptr, pkg, err)) { *err = trf("Download failed: %s", tr(*err).c_str()); return 0; }
     if (!zip_extract(pkg, x, err)) return 0;
     std::string root = package_root(x);
     if (root.empty()) { *err = "The download is not a mod (no mod.json in it): nothing was changed."; return 0; }
@@ -390,9 +391,9 @@ static bool install_tree(const ModInfo& m, const std::string& root, const std::s
     std::vector<std::string> keep = m.keep; keep.push_back("settings.ini"); keep.push_back("settings-*.ini"); keep.push_back("*.log");   // settings-<plugin>.ini: a mod with several plugins (plugin.c)
     bool names = true; std::vector<std::string> nf = files_below(root, &names);
     if (!names) { *err = BAD_NAME; return false; }
-    for (auto& f : nf) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = "The game is running (" + f + " is in use). Close every copy of the game, then try again."; return false; } }
+    for (auto& f : nf) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = trf("The game is running (%s is in use). Close every copy of the game, then try again.", f.c_str()); return false; } }
     std::vector<std::string> old; for (auto& l : ini_lines(join(m.dir, ".mod_files"))) if (!l.empty() && name_ok(l)) old.push_back(slashes(l));   // a list that came with the mod can't name files outside it
-    for (auto& f : old) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = "The game is running (" + f + " is in use). Close every copy of the game, then try again."; return false; } }
+    for (auto& f : old) { std::string d = join(m.dir, f); if (file_exists(d) && in_use(d)) { *err = trf("The game is running (%s is in use). Close every copy of the game, then try again.", f.c_str()); return false; } }
     // replaced files are copied aside first and put back if a copy fails half way
     std::string bak = join(tmp, "backup"); std::vector<std::string> done;
     auto restore = [&] { for (auto& f : done) { std::error_code e; if (file_exists(join(bak, f))) copy_one(join(bak, f), join(m.dir, f)); else fs::remove(fsp(join(m.dir, f)), e); } };
@@ -400,9 +401,9 @@ static bool install_tree(const ModInfo& m, const std::string& root, const std::s
         std::string d = join(m.dir, f);
         if (matches(keep, f) && file_exists(d)) continue;
         if (f == ".mod_files") continue;
-        if (file_exists(d) && !copy_one(d, join(bak, f))) { restore(); *err = "Could not back up " + f + ": nothing was changed."; return false; }
+        if (file_exists(d) && !copy_one(d, join(bak, f))) { restore(); *err = trf("Could not back up %s: nothing was changed.", f.c_str()); return false; }
         done.push_back(f);
-        if (!copy_one(join(root, f), d)) { restore(); *err = "Could not write " + f + ": the old version was put back."; return false; }
+        if (!copy_one(join(root, f), d)) { restore(); *err = trf("Could not write %s: the old version was put back.", f.c_str()); return false; }
     }
     // what the previous update installed and this one no longer has
     for (auto& f : old) if (!matches(keep, f) && std::find(nf.begin(), nf.end(), f) == nf.end()) { std::error_code e; fs::remove(fsp(join(m.dir, f)), e); }
@@ -457,7 +458,7 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
     bool safe = !folder.empty() && folder != "." && folder != ".." && folder.find_first_of("\\/:*?\"<>|") == std::string::npos;
     if (!safe) { *err = "This mod's folder name can't be used: nothing was installed."; return 0; }
     std::string dir = join(mods_dir(), folder);
-    if (mod_is_seed(folder)) { *err = "A Randovania seed already uses the folder '" + folder + "'. Remove it first."; return 0; }
+    if (mod_is_seed(folder)) { *err = trf("A Randovania seed already uses the folder '%s'. Remove it first.", folder.c_str()); return 0; }
     std::error_code ec; fs::create_directories(fsp(dir), ec);
     std::string tmp = temp_dir("import"); fs::create_directories(fsp(tmp), ec);
     struct Clean { std::string d; ~Clean() { std::error_code e; fs::remove_all(fs::u8path(d), e); } } clean{tmp};
@@ -543,7 +544,7 @@ bool mod_bug_report(const ModInfo& m, const std::string& system_info, std::strin
         if (file_exists(p)) files.push_back({"game/" + f, read_text(p)}); }
     make_dirs(reports_dir());
     std::string path = join(reports_dir(), m.folder + "-bugreport-" + now_stamp() + ".zip");
-    if (!zip_write(path, files)) { if (err) *err = "Could not write " + path; return false; }
+    if (!zip_write(path, files)) { if (err) *err = trf("Could not write %s", path.c_str()); return false; }
     if (zip) *zip = path;
     if (url) {
         std::string fname = path.substr(path.find_last_of("\\/") + 1);
