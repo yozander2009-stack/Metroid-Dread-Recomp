@@ -68,16 +68,14 @@ Requests from [#129]. Installs rebuild their game code once.
   rooms next door stay hidden. The fade follows the boundary the game's camera uses for each room; open areas, and all
   that a 16:9 picture can show, stay as they were. The HUD, menus, videos and cutscenes are never touched. OpenGL and
   Native Vulkan.
+  menus, the map screen and videos stay as they are. Sound and HD rumble sides follow the picture. OpenGL and Native
+  Vulkan.
 - **HDR output** (still experimental, Windows, [#8]): works with OpenGL too (shown through Vulkan), not only Native
   Vulkan. Only the game's 3D picture is expanded: the HUD, menus, text, title screen and videos stay at paper white,
   and blacks stay black. Paper white follows Windows' "SDR content brightness" by default; HDR paper white and HDR
   peak brightness can be changed in the menu while playing. Without "Use HDR" in Windows the picture stays SDR.
 - **Ray-traced ambient occlusion** (Graphics, off by default, needs a restart): Native Vulkan on Windows, on cards with
   ray tracing. Softer, wider shading in corners than the normal ambient occlusion.
-- **Health bars and damage numbers** (off by default, needs a restart): boss and enemy health, damage dealt and damage
-  taken, drawn by the game's own hidden display.
-- **Freeze when you leave** (off by default): the game can freeze when its window loses focus or when the controller
-  disconnects, and goes on when it is back.
 - **Speedrun timer and LiveSplit** (Gameplay > SPEEDRUN, off by default): a timer in the top-left corner with real
   time, time without loads, or both, on OpenGL and Native Vulkan. It starts with a new game (or, for practice, at each
   save load and Boss Rush fight) and ends at Raven Beak X. Automatic splits at bosses, items, areas or every room, sent
@@ -227,7 +225,7 @@ Requests from [#129]. Installs rebuild their game code once.
 - **AMD on Native Vulkan** ([#68]): the setting that is changed automatically after a graphics crash at start is changed
   back when it doesn't help or the driver is updated; it gives some cards a black picture.
 - **Fast forward, slow motion and Freeze game** could, rarely, stop the game clock for good when pressed at the wrong
-  moment.
+  moment, and did nothing any more once a video had been recorded with F7.
 - **Randovania connection**: web pages and other programs that try the port are refused, and can no longer run
   anything in the game or cut off the tracker.
 - **Particle effects**: a very large burst above 60 FPS can no longer run past the game's effect list and crash.
@@ -605,7 +603,4 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#153]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/153
 [#148]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/148
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
-[#46]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/46
-[#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81
-[#143]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/143
 [#147]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/147
