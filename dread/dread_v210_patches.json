@@ -107,7 +107,7 @@
   },
   "code_011.c": {
    "pristine": "289e28642249d66884704e0e3d2710519b2af54578ecbbfc5a4447605dd8cf6a",
-   "result": "b5d38477d57e6fbfe78f779a3e57b9322c92428b151f4c077b6d0f7b8ddae3ba",
+   "result": "714bcf18629db4c573bcbc705ba7913e1782914e41e266eaf93cb9f65da6c17b",
    "hunks": [
     [
      1339,
@@ -396,6 +396,13 @@
      40291,
      [
       " (void)(subs64(c,c->x[25],(u64)swr_particle_pool*16));   /* SWR particle pool */"
+     ]
+    ],
+    [
+     42056,
+     42056,
+     [
+      " if((u32)c->x[11]>=(u32)swr_particle_pool) goto L_8174ED4;   /* SWR particle pool: all taken: this effect gives its buffers back and is skipped for a frame, as one with no particles */"
      ]
     ]
    ]
