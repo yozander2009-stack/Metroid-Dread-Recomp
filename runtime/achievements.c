@@ -210,7 +210,8 @@ static int is_story(const char* a){ return a[0]=='s' && a[1]=='0'; }   /* s010_c
 static void block_set(int why){ if(g_block!=why){ pm_lock(&g_lk); g_block=why; pm_unlock(&g_lk);
     static const char* const W[]={"on","off: cheats","off: damage taken 50%","off: practice tools","off: a New Game+ save file","off: a Randovania seed"}; LOG("achievements: earning %s\n",W[why]); } }
 static const struct { const char* part; const char* name; } FLAWLESS[]={ {"scorpius","corpius"}, {"kraid","kraid"}, {"hydrogiga","drogyga"}, {"cooldown","z57"},
-  {"quetzoa","escue"}, {"goliath","golzuna"}, {"chozorobotsoldier","soldier"},
+  {"corex_core_x_superquetzoa","escue"}, {"superquetzoa",NULL}, {"supergoliath_corex","golzuna"}, {"supergoliath",NULL},   /* the Core-X each leaves is the end */
+  {"chozorobotsoldier","soldier"},
   {"phase2_chozowarriorxelite","elite"}, {"phase2_chozowarriorx","warrior"},   /* two phases, two spawn points: the second is the end */
   {"commanderx",NULL}, {"chozocommander","ravenbeak"} };   /* the X version is only the last moment after the fight */
 static int has_ci(const char* h, const char* n){ for(;*h;h++){ const char* a=h; const char* b=n; while(*a && *b && (*a|32)==(*b|32)){ a++; b++; } if(!*b) return 1; } return 0; }

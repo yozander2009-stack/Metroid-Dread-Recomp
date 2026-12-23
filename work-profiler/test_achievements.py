@@ -70,6 +70,11 @@ int live(void){
   /* boss: only when both marks are there */
   put('g',"s010_cave","SG_Scorpius:SPAWNGROUP:NumDeaths",'i',"1"); put('g',"s010_cave","SG_Scorpius:SPAWNGROUP:Enabled",'b',"1"); frames(NA+2); ck("boss half marked: no",!has("boss_corpius"));
   put('g',"s010_cave","SG_Scorpius:SPAWNGROUP:Enabled",'b',"0"); frames(NA+2); ck("boss",has("boss_corpius"));
+  /* Escue and Golzuna: the Core-X they leave is the end */
+  L("room","x"); frames(3); L("boss","SP_SuperQuetzoa_superquetzoa"); L("boss","SP_SuperGoliath_supergoliath"); ck("before the Core-X: not yet",!has("flawless") && !g_nflawless);
+  setf(LIFE+84,98); frames(2); L("boss","SP_SuperQuetzoa_CoreX_core_x_superquetzoa"); ck("hurt by the Core-X: no",!has("flawless") && !g_nflawless); setf(LIFE+84,99);
+  L("room","y"); frames(3); L("boss","SP_SuperQuetzoa_CoreX_core_x_superquetzoa"); L("boss","SP_SuperGoliath_CoreX_core_x"); ck("after the Core-X: both",has("flawless") && g_nflawless==2);
+  g_nflawless=0; g_got[def_find("flawless")].when=0;
   /* flawless */
   L("room","a"); frames(3); setf(LIFE+84,90); frames(2); L("boss","SP_kraid"); ck("hurt: not flawless",!has("flawless"));
   L("room","b"); frames(3); setf(LIFE+84,99); frames(2); L("boss","SP_scorpius_1"); ck("flawless",has("flawless") && g_nflawless==1);
@@ -79,7 +84,7 @@ int live(void){
   L("room","r1"); frames(3); setf(LIFE+84,50); frames(2); ck("hurt",g_hurt); setf(LIFE+84,0); frames(2); L("death","Samus"); frames(2); setf(LIFE+84,99); frames(3); ck("a new try after a death in the same room",!g_hurt);
   /* cheats: skipped for this save, not for another; not granted by a later load */
   assist=1; frames(2); ck("blocked",ach_block()==1); int n=got(); put('g',"MINIMAP","MINIMAP:EmmyDead[s020_magma]",'b',"1"); frames(NA+2); ck("cheats: nothing",got()==n && g_nmark==1);
-  L("room","d"); frames(2); L("boss","SP_quetzoa"); ck("cheats: no flawless",g_nflawless==3);
+  L("room","d"); frames(2); L("boss","SP_SuperQuetzoa_CoreX_core_x_superquetzoa"); ck("cheats: no flawless",g_nflawless==3);
   assist=0; frames(2); ck("still blocked after cheats go off",ach_block()==1);
   /* the next start of the game */
   Got k[NA_MAX]; memcpy(k,g_got,sizeof k); int nm=g_nmark; memset(g_got,0,sizeof g_got); g_nmark=g_nflawless=0; g_loaded=0; ach_load(); ck("file read back",!memcmp(k,g_got,sizeof k) && g_nmark==nm && g_nflawless==3);
