@@ -3754,10 +3754,6 @@ msgstr ""
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr ""
 
-#: fe.cpp:2499
-msgid "checking the installation"
-msgstr ""
-
 #: fe.cpp:2518 fe.cpp:2669
 msgid "%s is reserved: pick another key"
 msgstr ""
@@ -3766,44 +3762,8 @@ msgstr ""
 msgid "Setup is still running. Stop it? (You can continue it later.)"
 msgstr ""
 
-#: fe.cpp:2541
-msgid "the window"
-msgstr ""
-
-#: fe.cpp:2543
-msgid "reading the settings"
-msgstr ""
-
-#: fe.cpp:2553
-msgid "showing the window"
-msgstr ""
-
 #: fe.cpp:2554
 msgid "Direct3D 11 is not available: the Play screen can't open. The game will start directly."
-msgstr ""
-
-#: fe.cpp:2555
-msgid "starting Direct3D 11"
-msgstr ""
-
-#: fe.cpp:2559
-msgid "loading the fonts"
-msgstr ""
-
-#: fe.cpp:2561
-msgid "loading the controller library"
-msgstr ""
-
-#: fe.cpp:2581
-msgid "the first picture"
-msgstr ""
-
-#: fe.cpp:2585
-msgid "waiting for the controller search"
-msgstr ""
-
-#: fe.cpp:2591
-msgid "closing the Play screen"
 msgstr ""
 
 #: fe.cpp:2668

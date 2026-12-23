@@ -277,3 +277,13 @@ LC_ALL
 LC_MESSAGES
 LANG
 POSIX
+checking the installation
+the window
+reading the settings
+showing the window
+starting Direct3D 11
+loading the fonts
+loading the controller library
+the first picture
+waiting for the controller search
+closing the Play screen

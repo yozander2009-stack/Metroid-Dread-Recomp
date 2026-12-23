@@ -3756,10 +3756,6 @@ msgstr "Les journaux sont enregistrés ici :"
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr "Un nouveau ticket GitHub est ouvert dans votre navigateur (connectez-vous à GitHub si on vous le demande). Décrivez ce que vous faisiez, faites-y glisser le zip, puis envoyez-le."
 
-#: fe.cpp:2499
-msgid "checking the installation"
-msgstr ""
-
 #: fe.cpp:2518 fe.cpp:2669
 msgid "%s is reserved: pick another key"
 msgstr "%s est réservée : choisissez une autre touche"
@@ -3768,45 +3764,9 @@ msgstr "%s est réservée : choisissez une autre touche"
 msgid "Setup is still running. Stop it? (You can continue it later.)"
 msgstr "L'installation est encore en cours. L'arrêter ? (Vous pourrez la reprendre plus tard.)"
 
-#: fe.cpp:2541
-msgid "the window"
-msgstr ""
-
-#: fe.cpp:2543
-msgid "reading the settings"
-msgstr ""
-
-#: fe.cpp:2553
-msgid "showing the window"
-msgstr ""
-
 #: fe.cpp:2554
 msgid "Direct3D 11 is not available: the Play screen can't open. The game will start directly."
 msgstr "Direct3D 11 n'est pas disponible : l'écran de lancement ne peut pas s'ouvrir. Le jeu va démarrer directement."
-
-#: fe.cpp:2555
-msgid "starting Direct3D 11"
-msgstr ""
-
-#: fe.cpp:2559
-msgid "loading the fonts"
-msgstr ""
-
-#: fe.cpp:2561
-msgid "loading the controller library"
-msgstr ""
-
-#: fe.cpp:2581
-msgid "the first picture"
-msgstr ""
-
-#: fe.cpp:2585
-msgid "waiting for the controller search"
-msgstr ""
-
-#: fe.cpp:2591
-msgid "closing the Play screen"
-msgstr ""
 
 #: fe.cpp:2668
 msgid "This key can't be used: pick another key"
@@ -4134,7 +4094,7 @@ msgstr "Dernière action"
 
 #: ov.cpp:744
 msgid "Game Over: choose CONTINUE first. The practice tools work again once Samus is back."
-msgstr ""
+msgstr "Game Over : choisissez d'abord CONTINUER. Les outils d'entraînement fonctionnent à nouveau dès que Samus est de retour."
 
 #: ov.cpp:746
 msgid "GO TO"
