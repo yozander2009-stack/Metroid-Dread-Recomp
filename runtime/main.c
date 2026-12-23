@@ -573,6 +573,7 @@ static const char* ini_saved(const char* k, const char* def){ for(int i=0;i<g_in
    only. ini_write never writes them, and a change of the same key in game replaces them (and that change is saved) */
 #define CLI_MAXK 64
 static char g_cli_k[CLI_MAXK][64], g_cli_v[CLI_MAXK][1024]; static int g_cli_n;
+const char* settings_cli_at(int i, const char** v){ if(i<0 || i>=g_cli_n) return NULL; *v=g_cli_v[i]; return g_cli_k[i]; }   /* svc_launcher.c: a restart passes them on */
 static const char* cli_get(const char* k){ for(int i=0;i<g_cli_n;i++) if(!strcmp(g_cli_k[i],k)) return g_cli_v[i]; return NULL; }
 static void cli_drop(const char* k){ for(int i=0;i<g_cli_n;i++) if(!strcmp(g_cli_k[i],k)){
     LOG("settings: %s changed in game: its one-launch value (%s) ends\n",k,g_cli_v[i]);

@@ -589,7 +589,7 @@ void draw_notices(float W, float H) {
 
 // #146: settings marked NEXT START that differ from what this copy started with; RESTART applies them now
 bool restart_needed() {
-    for (auto& o : options()) { if (!live_tag(o) || !strcmp(o.key, "continue")) continue;   // continue: only how the game starts
+    for (auto& o : options()) { if (!live_tag(o) || !strcmp(o.key, "continue") || !strcmp(o.key, "skip_launcher")) continue;   // these two: only how the game starts
         auto it = g_start.find(o.key); if (it != g_start.end() && val(o.key) != it->second) return true; }
     return false;
 }

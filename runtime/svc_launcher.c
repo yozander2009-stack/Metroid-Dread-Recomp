@@ -111,13 +111,25 @@ static void ini_edit(const Game* g, const char* key, const char* val){
   int ok=!ferror(f); if(fclose(f)) ok=0; free(d);
   if(!ok || !file_replace(tmp,p)){ remove(tmp); WARN("launcher: %s could not be written (disk full, or the file is locked or read-only): the old one is kept\n",p); } }
 
-static int spawn_arg(const char* exe_, const char* dir_, const char* arg){
+/* av: na more arguments */
 #if defined(_WIN32)
-  char exe[MAX_PATH], dir[MAX_PATH];
+static void quote_arg(char* d, size_t cap, const char* a){   /* as CommandLineToArgvW and the C start-up code read them back */
+  size_t n=strlen(d); int bs=0;
+  #define PUT(c) do{ if(n+1<cap) d[n++]=(c); }while(0)
+  PUT(' '); PUT('"');
+  for(;*a;a++){ if(*a=='\\'){ bs++; PUT('\\'); continue; } if(*a=='"') for(int i=0;i<=bs;i++) PUT('\\'); bs=0; PUT(*a); }
+  while(bs-->0) PUT('\\');
+  PUT('"'); d[n]=0;
+  #undef PUT
+}
+#endif
+static int spawn_args(const char* exe_, const char* dir_, char* const* av, int na){
+#if defined(_WIN32)
+  char exe[1300], dir[1300];   /* UTF-8: more bytes than MAX_PATH's characters */
   DWORD en=GetFullPathNameA(exe_,sizeof exe,exe,NULL), dn=GetFullPathNameA(dir_[0]? dir_ : ".",sizeof dir,dir,NULL);
   if(!en || en>=sizeof exe || !dn || dn>=sizeof dir) return -1;   /* too long: the length it needs, and nothing written */
   STARTUPINFOA si; PROCESS_INFORMATION pi; memset(&si,0,sizeof si); si.cb=sizeof si;
-  char cmd[MAX_PATH+64]; snprintf(cmd,sizeof cmd,"\"%s\"%s%s",exe,arg? " " : "",arg? arg : "");
+  static char cmd[32000]; snprintf(cmd,sizeof cmd,"\"%s\"",exe); for(int i=0;i<na;i++) quote_arg(cmd,sizeof cmd,av[i]);
   if(!CreateProcessA(exe,cmd,NULL,NULL,FALSE,0,NULL,dir,&si,&pi)) return -1;
   CloseHandle(pi.hThread); CloseHandle(pi.hProcess); return 0;
 #else
@@ -130,13 +142,13 @@ static int spawn_arg(const char* exe_, const char* dir_, const char* arg){
   posix_spawn_file_actions_addchdir_np(&fa,dir);
 #endif
   posix_spawnattr_init(&at); posix_spawnattr_setflags(&at,POSIX_SPAWN_SETPGROUP); posix_spawnattr_setpgroup(&at,0);
-  char* argv[3]={exe,(char*)arg,NULL}; pid_t pid;
+  char* argv[72]; int k=0; argv[k++]=exe; for(int i=0;i<na && k<71;i++) argv[k++]=av[i]; argv[k]=NULL; pid_t pid;
   int r=posix_spawn(&pid,exe,&fa,&at,argv,environ);
   posix_spawn_file_actions_destroy(&fa); posix_spawnattr_destroy(&at);
   return r? -1 : 0;
 #endif
 }
-static int spawn(const char* exe_, const char* dir_){ return spawn_arg(exe_,dir_,NULL); }
+static int spawn(const char* exe_, const char* dir_){ return spawn_args(exe_,dir_,NULL,0); }
 
 static int launch(const Game* g){
   char exe[1300]; snprintf(exe,sizeof exe,"%s%s" EXE_SUFFIX,g->dir,g->name);
@@ -170,7 +182,10 @@ void game_restart_on_exit(void){
   const char* ai=getenv("APPIMAGE"); if(ai && *ai){ snprintf(exe,sizeof exe,"%s",ai); }   /* the AppImage, not its mount (gone after this exit) */
   if(ps) unsetenv("RECOMPLAUNCHER"); else setenv("RECOMPLAUNCHER","1",1);
 #endif
-  if(spawn_arg(exe,dir,ps? "--launcher" : NULL)) WARN("restart: could not start %s\n",exe); else LOG("restart: started %s%s\n",exe,ps? " --launcher" : "");
+  /* the settings given for this launch (--key=value) go along; the menu drops the ones changed there (main.c cli_drop) */
+  extern const char* settings_cli_at(int i, const char** v); char* av[70]; int na=0; if(ps) av[na++]=(char*)"--launcher";
+  { const char *k, *v; for(int i=0;na<66 && (k=settings_cli_at(i,&v));i++){ size_t n=strlen(k)+strlen(v)+4; char* a=malloc(n); if(!a) break; snprintf(a,n,"--%s=%s",k,v); av[na++]=a; } }
+  if(spawn_args(exe,dir,av,na)) WARN("restart: could not start %s\n",exe); else LOG("restart: started %s%s\n",exe,ps? " --launcher" : "");
   log_flush();
 #if defined(_WIN32)
   _putenv("SWR_LAUNCHER=");   /* the new copy brings the launcher back when it quits, not this one */
