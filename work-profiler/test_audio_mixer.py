@@ -29,7 +29,7 @@ u8* g_mem; int g_verbose, g_frames, g_opt_audio_surround_downmix=1, g_opt_volume
 void logf_(int l, const char* f, ...){ (void)l;(void)f; } u64 plat_ns(void){ static u64 t; return t+=1000; }
 void pm_init(PMutex* m){ (void)m; } void pm_lock(PMutex* m){ (void)m; } void pm_unlock(PMutex* m){ (void)m; } int plat_thread(PThreadFn f, void* p, size_t s){ (void)f;(void)p;(void)s; return 1; }
 int romfs_read(u64 o, void* b, u64 n){ (void)o;(void)b;(void)n; return 1; } int romfs_list(const char* d, int (*e)(void*,const char*,u64,u64), void* c){ (void)d;(void)e;(void)c; return -1; }
-int discord_boss_of_stream(const char* f){ (void)f; return 0; } int discord_wants_audio(void){ return 0; } void discord_boss_heard(int b){ (void)b; }
+int discord_boss_of_stream(const char* f){ (void)f; return 0; } int discord_wants_audio(void){ return 0; } int swr_mirror_input(void){ return 0; } void discord_boss_heard(int b){ (void)b; }
 #define MEM (1u<<20)
 void mem_query(u64 a, MemBlock* b){ memset(b,0,sizeof *b); if(a<MEM){ b->addr=0; b->size=MEM; b->perm=PERM_R; } }
 static u64 g_h=1469598103934665603ull; static FILE* out;
@@ -67,6 +67,15 @@ static void reverb(void){ static const int nc[4]={1,2,4,6}; for(int t=0;t<40;t++
   for(unsigned k=0;k<sizeof T/sizeof *T;k++){ e[0]=T[k].type; e[1]=T[k].isnew; aroutes(r,ih,in,64+0xC0); memset(r->samples,0,AM*24*AF*sizeof(float)); double s=0; for(int i=0;i<60;i++){ memset(r->samples+24*AF,0,24*AF*sizeof(float)); aeffects_run(r,1); for(int n=0;n<24*AF;n++) s+=fabs(r->samples[24*AF+n]); }
     if(T[k].type) CHECK((s==0)==T[k].silent,"reverb, %s: echo %g",T[k].what,s);
     for(int i=0;i<40;i++){ for(int n=0;n<6*AF;n++) r->samples[24*AF+n]=F()-0.5f; aeffects_run(r,1); } } }
+/* mirror mode: front and rear sides swapped, centre and low left alone, no jump when it goes on or off */
+static void mirror(void){ ARenderer* r=calloc(1,sizeof *r); r->samples=calloc(24*AF,sizeof(float)); static const float L[6]={1,-1,3,4,5,-5}; r->sink_count=6; for(int c=0;c<6;c++) r->sink_inputs[c]=(u32)c;
+  for(int k=0;k<3;k++){ for(int c=0;c<6;c++) for(int n=0;n<AF;n++) r->samples[c*AF+n]=L[c]; amirror(r,k>0,k<2);
+    float *f=r->samples; CHECK(f[2*AF]==3 && f[3*AF+AF-1]==4,"mirror: centre changed"); int e=AF-1;
+    if(k==0) CHECK(f[0]>0.98f && f[e]==-1 && f[AF]<-0.98f && f[AF+e]==1 && f[4*AF+e]==-5,"mirror on: %g..%g",f[0],f[e]);
+    if(k==1) CHECK(f[0]==-1 && f[AF]==1 && f[4*AF]==-5 && f[5*AF+e]==5,"mirrored: %g",f[0]);
+    if(k==2) CHECK(f[0]<-0.98f && fabsf(f[e]-1)<1e-6f && fabsf(f[5*AF+e]+5)<1e-5f,"mirror off: %g..%g",f[0],f[e]);
+    for(int c=0;c<6;c++) for(int n=1;n<AF;n++) CHECK(fabsf(f[c*AF+n]-f[c*AF+n-1])<0.1f,"mirror: jump in channel %d",c); }
+  free(r->samples); free(r); }
 #endif
 int main(int argc, char** argv){ (void)argc; g_mem=malloc(MEM); for(u32 i=0;i<MEM;i++) g_mem[i]=(u8)rnd();
   static const i16 cf[16]={2048,0,1536,-256,1024,512,3000,-1200,2048,-512,512,256,3400,-1500,0,0}; memcpy(g_mem+64,cf,32);
@@ -82,7 +91,7 @@ int main(int argc, char** argv){ (void)argc; g_mem=malloc(MEM); for(u32 i=0;i<ME
     ARenderer* r=(ARenderer*)(size_t)o.u[4]; for(int i=0;i<AV;i++) aclear(&r->voices[i],1); free(r->voices); free(r->samples); free(r); }
   fclose(out); printf("%u voice updates played, loudest sample %.2f\n",played,peak); if(played<10000 || !(peak>0.1f)){ printf("FAIL: too little sound to mean anything\n"); return 1; }
 #ifdef NEW
-  reverb(); if(fails) return 1;
+  reverb(); mirror(); if(fails) return 1;
 #endif
   return 0; }
 '''

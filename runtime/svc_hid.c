@@ -249,10 +249,11 @@ void hid_rumble_get(float* lo, float* hi){
    strength setting applied, a side not refreshed for 200 ms silent. 1 = something plays */
 int hid_rumble_hd(float v[2][4]){
   u64 now=plat_ns(); float s= g_opt_rumble>0 && !g_rumble_mute? g_opt_rumble/100.0f : 0; int on=0;
-  for(int d=0;d<2;d++){ int p= g_vib_ns[8][d]>g_vib_ns[0][d]? 8 : 0;
-    if(!g_vib_ns[p][d] || now-g_vib_ns[p][d]>200000000ull){ v[d][0]=v[d][2]=0; v[d][1]=160; v[d][3]=320; continue; }
-    for(int i=0;i<4;i++) v[d][i]=g_vib[p][d][i];
-    v[d][0]*=s; v[d][2]*=s; if(v[d][0]>0.001f || v[d][2]>0.001f) on=1; }
+  int m=swr_mirror_input();   /* mirror mode: what is felt on the left is on the left of the picture */
+  for(int d=0;d<2;d++){ int o= m? 1-d : d, p= g_vib_ns[8][d]>g_vib_ns[0][d]? 8 : 0;
+    if(!g_vib_ns[p][d] || now-g_vib_ns[p][d]>200000000ull){ v[o][0]=v[o][2]=0; v[o][1]=160; v[o][3]=320; continue; }
+    for(int i=0;i<4;i++) v[o][i]=g_vib[p][d][i];
+    v[o][0]*=s; v[o][2]*=s; if(v[o][0]>0.001f || v[o][2]>0.001f) on=1; }
   return on; }
 
 static int hid_disp(SvcObj* o, IpcCtx* c){

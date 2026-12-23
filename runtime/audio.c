@@ -762,6 +762,12 @@ static const AtSlot*at_frame(void){
   return table;}
 static int at_voice_type(const AtSlot*t,const u8*vi){
   if(vi[0xB]!=6)return AT_OTHER;u64 ep=au64(vi+0x48);if(au64(vi+0x50)<32||!avalid(ep,32))return AT_OTHER;return at_get(t,GP(ep));}
+/* swaps the sink's left and right channels (front and rear); from one state to the other over this update */
+static void amirror(ARenderer*r,int was,int now){
+  for(u32 p=0;p+1<r->sink_count&&p<6;p+=p?2:4){u32 a=r->sink_inputs[p],b=r->sink_inputs[p+1];if(a>=24||b>=24||a==b)continue;
+    float*x=r->samples+(size_t)a*AF,*y=r->samples+(size_t)b*AF;
+    for(int n=0;n<AF;n++){float l=x[n],q=y[n],t=was==now?1.0f:now?(float)(n+1)/AF:1.0f-(float)(n+1)/AF;if(t>=1.0f){x[n]=q;y[n]=l;}else{x[n]=l+(q-l)*t;y[n]=q+(l-q)*t;}}}}
+
 void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,u32 count,u8*status){
   audio_eos_env();
   if(!o->u[4]){ARenderer*r=calloc(1,sizeof *r);if(!r)return;r->voices=calloc(AV,sizeof(AVoice));r->samples=calloc(AM*24*AF,sizeof(float));if(!r->voices||!r->samples){free(r->voices);free(r->samples);free(r);return;}o->u[4]=(u64)(size_t)r;}
@@ -825,6 +831,7 @@ void audio_render(SvcObj*o,const u32*ih,const u8*input,u64 size,const u8*voices,
     m->gprev_ok=1;}
     if(!progressed)break;}
   aeffects(r,0);
+  {extern int swr_mirror_input(void);static int was;int m=swr_mirror_input()!=0;if(m||was)amirror(r,was,m);was=m;}   /* mirror mode: left and right as the picture shows them */
   if(o->u[3]==0){i16 pcm[AF*2];extern int g_opt_volume;float final_volume=(r->mix[0].valid?r->mix[0].volume:1)*(float)g_opt_volume*0.01f;   /* [Audio] volume, live */float peak=0;
     { extern volatile int g_photo_on; if(g_photo_on) final_volume=0; }   /* photo mode (photo.c): the game's sound is muted */
     {static int checked;static FILE*csv;if(!checked){checked=1;const char*e=getenv("SWR_AUDIO_MIX_CSV");if(e&&*e){csv=fopen(e,"w");if(csv)fprintf(csv,"ns,tick,active,sink_count,input,source,rms,peak\n");}}
