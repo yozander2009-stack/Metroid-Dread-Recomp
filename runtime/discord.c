@@ -64,7 +64,7 @@ static const struct { const char* key; const char* name; } BOSSES[]={
   {NULL,NULL},
   {"s_boss_scorpius","Corpius"},{"s_boss_kraid","Kraid"},{"s_boss_cooldown-x","Experiment No. Z-57"},
   {"s_boss_mid_hydrogiga","Drogyga"},{"s_boss_mid_chozorobotsoldier","Chozo Soldier"},{"s_boss_mid_chozowarrior-x","Chozo Warrior"},
-  {"s_boss_mid_supergoliath-x","Escue"},{"s_boss_mid_superquetzoa-x","Golzuna"},{"s_boss_commander_x","Raven Beak X"},
+  {"s_boss_mid_supergoliath-x","Golzuna"},{"s_boss_mid_superquetzoa-x","Escue"},{"s_boss_commander_x","Raven Beak X"},
   {"s_boss_commander","Raven Beak"}};
 #define NBOSS ((int)(sizeof BOSSES/sizeof BOSSES[0]))
 

@@ -295,7 +295,8 @@ Requests from [#129]. Installs rebuild their game code once.
 - **165 FPS** is a frame rate choice. A value written by hand in the settings file shows as "Custom" and stays.
 - **Messages in the menu's language**: errors and notices of updates, mods, saves, Steam and photo mode too.
 - **Speedrun timer and Discord status**: a second run in the same session no longer starts with a wrong split, and
-  turning the Discord status on during play shows the right area and time at once.
+  turning the Discord status on during play shows the right area and time at once. Discord no longer
+  mixes up Escue and Golzuna.
 - **Cheats**: a file with a malformed line can't damage the game's memory.
 - **Add to Steam** changes nothing when Steam's shortcut list can't be read. On Linux, Undo works after the AppImage was
   renamed, and the AppImage needs glibc 2.35 or newer (SteamOS 3.5, Ubuntu 22.04), not 2.38.
