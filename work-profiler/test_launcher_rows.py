@@ -36,6 +36,7 @@ harness = r'''
 #include "imgui_internal.h"
 #include "dread_ui/ui.h"
 #include "dread_ui/fe_sys.h"
+#include "achievements.h"
 using namespace ui;
 static std::string g_flash; static void flash(const std::string& s) { g_flash = T(s); }
 static std::vector<std::string> g_done; static bool g_refuse; static int g_n = 3;
@@ -49,6 +50,9 @@ using namespace fe;
 extern "C" void prompts_parse_map(const char*, int* m) { for (int i = 0; i < 16; i++) m[i] = i; }   // prompts.c, not used here
 extern "C" int prompts_position(int b, const int*, int) { return b; }
 extern "C" int practice_area_count(void) { return 0; } extern "C" const char* practice_area_id(int) { return ""; } extern "C" const char* practice_area_name(int) { return ""; }   // practice.c
+extern "C" int ach_count(void) { return 0; }   // achievements.c, not used here
+extern "C" int ach_get(int, AchView*) { return 0; }
+extern "C" int ach_block(void) { return 0; }
 ''' + rows + r'''
 static Nav g_nav; static struct { std::string name; } g_pad; enum { PG_SETUP, PG_PLAY }; static int g_page = PG_PLAY; static double g_flash_t = -100; static std::vector<int> g_ask;
 static PromptStyle fe_style(const std::string&) { return PROMPT_XBOX; }

@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Offline test of the achievements (runtime/achievements.c): the real code against made-up save data in a stand-in for
+the game's memory. New game, one condition of each kind, what blocks earning, past progress, the progress file and its
+copy when damaged; and that docs/achievements.md lists what achievements.def has.
+
+Run: python work-profiler/test_achievements.py --cc gcc
+"""
+import argparse, os, re, subprocess, sys, tempfile
+from pathlib import Path
+ROOT = Path(__file__).resolve().parent.parent
+ap = argparse.ArgumentParser(); ap.add_argument('--cc', default=os.environ.get('CC', 'gcc')); a = ap.parse_args()
+SRC = r'''
+#include "achievements.c"
+#include <stdarg.h>
+u8* g_mem; u64 g_heap_size=0; char g_datadir[1024]=""; int g_frames; int g_opt_ngplus; static KThread T; static int in=1, assist; static const char* rando="";
+void logf_(int l,const char* f,...){ (void)l; va_list a; va_start(a,f); printf("  | "); vprintf(f,a); va_end(a); }
+void pm_init(PMutex*m){(void)m;} void pm_lock(PMutex*m){(void)m;} void pm_unlock(PMutex*m){(void)m;}
+int plat_thread(PThreadFn fn,void*a,size_t s){ (void)s; fn(a); return 0; } u64 plat_ns(void){ return g_frames*16666667ull; } void plat_sleep_ns(i64 n){(void)n;}
+KThread* kthread_cur(void){ return &T; } int swr_in_scenario(void){ return in; } int cheats_assist(void){ return assist; } const char* rando_running(void){ return rando; }
+char* path_in(char*o,size_t n,int k,const char*b,const char*f,...){ (void)k;(void)b; va_list a; va_start(a,f); vsnprintf(o,(size_t)n,f,a); va_end(a); return o; }
+static void (*L)(const char*,const char*); int game_event_listen(void(*fn)(const char*,const char*)){ L=fn; return 1; }
+/* guest memory made from a dump */
+static u64 top=0x20000000; static u64 al(u64 n){ u64 a=top; top+=(n+15)&~15ull; memset(GP(a),0,n); return a; }
+static void w8(u64 a,u64 v){ memcpy(GP(a),&v,8); } static void w4(u64 a,u32 v){ memcpy(GP(a),&v,4); }
+static u64 str(const char*s){ u64 a=al(strlen(s)+1); strcpy((char*)GP(a),s); return a; } static u64 mkid(const char*s){ u64 e=al(0x40); w8(e+0x10,str(s)); w4(e+0x18,(u32)strlen(s)); return e; }
+static u64 G,U,E,LIFE; typedef struct{ char s[80]; u64 sec; int n; } Sec;
+static void setf(u64 a,float f){ memcpy(GP(a),&f,4); }
+static u64 bbs(char c){ return c=='u'? U : G+(c=='p'? 0x820 : 0x968); }
+static void put(char st,const char*sn,const char*q,char ty,const char*v){
+  u64 b=bbs(st), sp=gp(b+8), ip=gp(b+0x10); if(!sp){ sp=al(8*64); ip=al(8*64); w8(b+8,sp); w8(b+0x10,ip); } u32 n=gu(b+0x18); u64 s=0;
+  for(u32 i=0;i<n;i++) if(id_is(gp(ip+8*i),sn,(u32)strlen(sn))) s=gp(sp+8*i);
+  if(!s){ s=al(0x40); w8(s+0x20,al(24*6000)); w8(s+0x28,al(8*6000)); w8(sp+8*n,s); w8(ip+8*n,mkid(sn)); w4(b+0x18,n+1); }
+  u32 k=gu(s+0x30), i; for(i=0;i<k;i++) if(id_is(gp(gp(s+0x28)+8*i),q,(u32)strlen(q))) break;
+  u64 a=gp(s+0x20)+24*i; if(i==k){ w8(gp(s+0x28)+8*i,mkid(q)); w4(s+0x30,k+1); } w8(a+8,0x1000);
+  int ref=(i%3)==0; u64 d=a; if(ref){ d=al(8); w8(a,d); w4(a+20,1); } else w4(a+20,0);
+  if(ty=='b') *(u8*)GP(d)=(u8)atoi(v); else if(ty=='i') w4(d,(u32)atoll(v)); else if(ty=='f') setf(d,(float)atof(v));
+  else { u64 o=al(0x30); w8(o,str(v)); w4(o+8,(u32)strlen(v)); w8(a,o); w4(a+20,0); } }
+static void load(const char*f){  char l[4096]; u64 t0=top; (void)t0; FILE*h=fopen(f,"rb"); if(!h){ printf("no %s\n",f); exit(1); }
+  memset(GP(G),0,0x2A00); w8(G+10680,E); if(U) memset(GP(U),0,0xf0);
+  while(fgets(l,sizeof l,h)){ char*p[5]={0}; int n=0; l[strcspn(l,"\r\n")]=0; char*q=l; while(n<5){ p[n++]=q; q=strchr(q,'\t'); if(!q) break; *q++=0; } if(n==5) put(p[0][0],p[1],p[2],p[3][0],p[4]); } fclose(h); }
+static void frames(int n){ while(n--){ g_frames++; ach_frame(); } }
+static int got(void){ int n=0; for(int i=0;i<NA;i++) n+=g_got[i].when!=0; return n; }
+static void toasts(void){ int i,n; while(ach_toast_take(&i,&n)) printf("  POPUP %s %d\n",i<0? "earlier" : DEF[i].id,n); }
+static int fails; static void ck(const char*w,int c){ if(!c) fails++; printf("%s %s\n",c? "PASS" : "**FAIL**",w); }
+static void reset(void){ memset(g_got,0,sizeof g_got); g_nmark=g_nflawless=0; g_practiced=0; assist=0; g_nt=0; remove("achievements.txt"); remove("achievements.bak"); }
+static int has(const char*id){ return g_got[def_find(id)].when!=0; }
+int main(int c,char**v){ setvbuf(stdout,0,_IONBF,0);
+  g_mem=(u8*)calloc(1,1ull<<30)   /* touched only where used */; T.is_main=1; if(!g_mem) return 1;
+  G=al(0x2A00); u64 slot=al(8); w8(MAINB+0x1CBA088,slot); w8(slot,G); u64 uo=al(0x300); w8(MAINB+0x1D47308,uo); U=al(0xf0); w8(uo+688,U); E=al(0x20); u64 en=al(0x200); w8(E+16,en); LIFE=al(0x60); w8(en+448,LIFE); setf(LIFE+84,99); w8(G+10680,E);
+  remove("achievements.txt"); remove("achievements.bak"); frames(1);
+  int pts=0; for(int i=0;i<NA;i++) pts+=DEF[i].points; printf("%d achievements, %d points\n",NA,pts);
+  (void)c; (void)v; ck("49 achievements, 950 points",NA==49 && pts==950);
+  extern int live(void); live(); printf("%s\n",fails? "FAILED" : "ALL PASS"); return fails; }
+void t_unblock(void){ g_assisted=0; g_practiced=0; }
+int live(void){
+  /* a made-up new file: nothing at first, then one thing at a time */
+  FILE*f=fopen("new.txt","wb"); fprintf(f,"p\tGAME\tSaveDataID\ts\tnew-file-1\np\tSETTINGS\tDifficulty\ti\t1\ng\tGAME\tCompletion\ti\t0\ng\tGAME\tTotalPlayTime\tf\t100\ng\tPLAYER_INVENTORY\tITEM_VARIA_SUIT\tf\t0\ng\ts010_cave\tNumTanksPickedUp\ti\t0\ng\ts010_cave\tNumTanksPickedUpMax\ti\t29\n"); fclose(f);
+  f=fopen("done.txt","wb"); fprintf(f,"p\tGAME\tSaveDataID\ts\tdone-file-1\np\tSETTINGS\tDifficulty\ti\t1\np\tSETTINGS\tGameCompleted\tb\t1\ng\tGAME\tCompletion\ti\t100\ng\tGAME\tTotalPlayTime\tf\t30000\ng\tPLAYER_INVENTORY\tITEM_VARIA_SUIT\tf\t1\n"); fclose(f);
+  reset(); load("done.txt"); L("load",""); L("area","s010_cave"); frames(300); ck("a finished save: past progress, no pop-up each",has("clear") && has("power_varia") && g_nt==1 && g_toast[0].idx==-1); toasts();
+  reset(); load("new.txt"); L("newgame",""); L("area","s010_cave"); frames(300); toasts(); ck("new game: nothing",got()==0);
+  put('g',"PLAYER_INVENTORY","ITEM_VARIA_SUIT",'f',"1"); frames(NA+2); toasts(); ck("ability",got()==1 && has("power_varia"));
+  put('g',"s010_cave","NumTanksPickedUp",'i',"28"); frames(NA+2); AchView av; ach_get(def_find("items_artaria"),&av); ck("progress 28/29",av.cur==28 && av.goal==29 && got()==1);
+  put('g',"s010_cave","NumTanksPickedUp",'i',"29"); frames(NA+2); ck("area complete",has("items_artaria"));
+  put('g',"MINIMAP","MINIMAP:EmmyDead[s010_cave]",'b',"1"); frames(NA+2); ck("E.M.M.I.",has("emmi_artaria"));
+  /* boss: only when both marks are there */
+  put('g',"s010_cave","SG_Scorpius:SPAWNGROUP:NumDeaths",'i',"1"); put('g',"s010_cave","SG_Scorpius:SPAWNGROUP:Enabled",'b',"1"); frames(NA+2); ck("boss half marked: no",!has("boss_corpius"));
+  put('g',"s010_cave","SG_Scorpius:SPAWNGROUP:Enabled",'b',"0"); frames(NA+2); ck("boss",has("boss_corpius"));
+  /* flawless */
+  L("room","a"); frames(3); setf(LIFE+84,90); frames(2); L("boss","SP_kraid"); ck("hurt: not flawless",!has("flawless"));
+  L("room","b"); frames(3); setf(LIFE+84,99); frames(2); L("boss","SP_scorpius_1"); ck("flawless",has("flawless") && g_nflawless==1);
+  L("boss","SP_scorpius_1"); L("room","c"); frames(2); L("boss","SP_hydrogiga"); ck("two different",!has("flawless_3")); L("boss","SP_CooldownX"); ck("three different",has("flawless_3"));
+  L("boss","SP_chozorobotsoldier"); ck("other boss names ignored",g_nflawless==3);
+  /* cheats: skipped for this save, not for another; not granted by a later load */
+  assist=1; frames(2); ck("blocked",ach_block()==1); int n=got(); put('g',"MINIMAP","MINIMAP:EmmyDead[s020_magma]",'b',"1"); frames(NA+2); ck("cheats: nothing",got()==n && g_nmark==1);
+  L("room","d"); frames(2); L("boss","SP_quetzoa"); ck("cheats: no flawless",g_nflawless==3);
+  assist=0; frames(2); ck("still blocked after cheats go off",ach_block()==1);
+  /* the next start of the game */
+  Got k[NA_MAX]; memcpy(k,g_got,sizeof k); int nm=g_nmark; memset(g_got,0,sizeof g_got); g_nmark=g_nflawless=0; g_loaded=0; ach_load(); ck("file read back",!memcmp(k,g_got,sizeof k) && g_nmark==nm && g_nflawless==3);
+  L("load",""); L("area","s010_cave"); frames(300); ck("later load doesn't grant it",!has("emmi_cataris"));
+  put('p',"GAME","SaveDataID",'s',"other-file"); L("load",""); L("area","s010_cave"); frames(300); ck("the same in another save file counts (still in the blocked session: earlier)",has("emmi_cataris"));
+  reset(); t_unblock(); load("new.txt"); L("load",""); L("area","s010_cave"); frames(300); assist=1; put('g',"MINIMAP","MINIMAP:EmmyDead[s010_cave]",'b',"1"); frames(300); ck("cheated",!has("emmi_artaria"));
+  t_unblock(); assist=0; load("new.txt"); L("load",""); L("area","s010_cave"); frames(300); ck("an older save of it loaded without cheats",!has("emmi_artaria")); put('g',"MINIMAP","MINIMAP:EmmyDead[s010_cave]",'b',"1"); frames(300); ck("done again without cheats: earned",has("emmi_artaria")); toasts();
+  /* the area's maximum counts up while it loads: no unlock from it */
+  put('g',"s020_magma","NumTanksPickedUp",'i',"5"); put('g',"s020_magma","NumTanksPickedUpMax",'i',"5"); frames(300); ck("area max still counting",!has("items_cataris"));
+  put('g',"GAME","NumTanksPickedUp",'i',"61"); frames(300); ck("61 of 123",!has("items_half")); put('g',"GAME","NumTanksPickedUp",'i',"62"); frames(300); ck("62 of 123",has("items_half")); toasts();
+  setf(G+0x730,14500); /* finish: hard, on the way out (no scenario) */
+  toasts(); reset(); { extern void t_unblock(void); t_unblock(); } load("new.txt"); L("load",""); L("area","s010_cave"); frames(300); n=got(); in=0; put('p',"SETTINGS","GameCompleted",'b',"1"); put('g',"GAME","TotalPlayTime",'f',"15000"); frames(16*2*NA); in=1; toasts();
+  ck("clear, hard, 8 h; not dread, not 4 h",has("clear") && has("clear_hard") && has("clear_8h") && !has("clear_dread") && !has("clear_4h") && has("boss_ravenbeak") && has("clear_light")); reset(); load("new.txt"); setf(G+0x730,14500); L("load",""); L("area","s010_cave"); frames(300); put('p',"SETTINGS","GameCompleted",'b',"1"); frames(300); ck("running time 14500 s, saved 100 s: 8 h, not 4 h",has("clear_8h") && !has("clear_4h")); toasts();
+  /* rando, ng+ */
+  reset(); rando="Dread-X"; load("done.txt"); L("load",""); L("area","s010_cave"); frames(300); ck("randovania: nothing but the player's own",ach_block()==5 && !has("clear") && !has("power_varia")); rando=""; frames(1);
+  g_opt_ngplus=1; load("new.txt"); L("newgame",""); L("area","s010_cave"); put('g',"PLAYER_INVENTORY","ITEM_VARIA_SUIT",'f',"1"); frames(300); g_opt_ngplus=0; ck("new game+",ach_block()==4 && !has("power_varia"));
+  L("load",""); L("area","s010_cave"); frames(300); ck("new game+ file loaded later",ach_block()==4 && !has("power_varia"));
+  /* damaged file: main cut off / garbage, bak good */
+  reset(); g_got[0].when=5; g_got[3].when=6; save_soon(); g_got[7].when=7; save_soon(); f=fopen("achievements.txt","rb+"); fseek(f,0,2); long z=ftell(f); fclose(f); 
+  f=fopen("achievements.txt","wb"); for(int i=0;i<z;i++) fputc(i*37&255,f); fputs("\ngot emmi_first 5 live\ngot nope 9 live x\nfuture thing 1\n",f); fclose(f);
+  memset(g_got,0,sizeof g_got); g_loaded=0; g_nkeep=0; ach_load(); ck("damaged file: the older copy is used",g_got[0].when==5 && g_got[3].when==6 && !g_got[7].when); ck("newer version's lines kept",g_nkeep==2); save_soon(); { char b[4000]; f=fopen("achievements.txt","rb"); size_t r=fread(b,1,3999,f); b[r]=0; fclose(f); ck("and written back",strstr(b,"future thing 1") && strstr(b,"got nope 9 live x")); }
+  g_opt_ach=0; n=got(); load("done.txt"); L("load",""); frames(300); ck("off: nothing",got()==n); g_opt_ach=1;
+  reset(); return 0; }
+'''
+defs = re.findall(r'^ACH\("(\w+)", (\w+), (\d+), (\d), "([^"]+)", "([^"]*)", "([^"]*)", "([^"]*)"', (ROOT / 'runtime' / 'achievements.def').read_text(encoding='utf-8'), re.M)
+ids = [d[0] for d in defs]; events = [d[4] for d in defs]; doc = (ROOT / 'docs' / 'achievements.md').read_text(encoding='utf-8')
+bad = []
+if len(set(ids)) != len(ids) or len(set(events)) != len(events): bad.append('an id or event name is there twice')
+bad += ['not in docs/achievements.md: ' + i for i in ids if '`%s`' % i not in doc]
+bad += ['in docs/achievements.md only: ' + i for i in re.findall(r'\| `(\w+)` \|', doc) if i not in ids]
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+    c = os.path.join(t, 't.c'); exe = os.path.join(t, 't.exe' if os.name == 'nt' else 't')
+    open(c, 'w', encoding='utf-8').write(SRC)
+    subprocess.run([a.cc, '-O1', '-w', '-I', str(ROOT / 'runtime'), '-o', exe, c] + ([] if os.name == 'nt' else ['-lm', '-lpthread']), check=True)
+    r = subprocess.run([exe], cwd=t, capture_output=True, text=True, errors='replace', timeout=120)
+n = r.stdout.count('PASS ') ; fail = [l for l in r.stdout.splitlines() if 'FAIL' in l] + bad
+if r.returncode or fail or 'ALL PASS' not in r.stdout: print(r.stdout[-3000:], r.stderr[-1000:]); print('\n'.join(fail)); sys.exit('achievements: FAILED')
+print('achievements: %d in the list, all in the docs; %d checks PASS' % (len(ids), n))
