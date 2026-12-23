@@ -1004,6 +1004,57 @@
     ]
    ]
   },
+  "code_129.c": {
+   "pristine": "8d507e7429a32e95c9ebd3ce23ba61d1a1f920669d3e01207048bf8e0f3f1411",
+   "result": "3d4ed9ad283c08697e215b9aec71bb3d26c40756450962ff38e682e237e7d5aa",
+   "hunks": [
+    [
+     26748,
+     26748,
+     [
+      "/* SWR picture shapes: a full-screen video (title, menu background, Game Over, story) is as wide as the picture and as high",
+      "   as its own shape asks: a picture narrower than 16:9 (16:10, a tall window) got black bars above and below it. There the",
+      "   video now fills the height and loses a little at both sides, as a wider picture already cuts it above and below; at most",
+      "   16:9 on a square, so the middle of it (the logo) always stays. \"Story videos at 16:9\" still shows those whole: the",
+      "   runtime (host1x.c vic_pillarbox) shrinks their picture by the same factor. s_: the video's size, 1 x height/width */",
+      "static void swr_video_cover(CPU* c, u64 s_){",
+      " u8* const M=c->mem; u32 bw_=RD32(0x9A20E18ull), bh_=RD32(0x9A20E1Cull), hb_=RD32(s_+4); f32 h_; memcpy(&h_,&hb_,4);   /* the base render size */",
+      " if(!bw_ || !bh_ || bw_*9ull>=bh_*16ull || !(h_>0)) return;",
+      " f32 k_=(f32)bh_/((f32)bw_*h_); if(!(k_>1)) return;",
+      " if(k_>16.f/9) k_=16.f/9;",
+      " h_*=k_; memcpy(&hb_,&h_,4); WR32(s_+4,hb_); memcpy(&hb_,&k_,4); WR32(s_,hb_); }"
+     ]
+    ],
+    [
+     26983,
+     26983,
+     [
+      " swr_video_cover(c,c->x[1]);"
+     ]
+    ],
+    [
+     27000,
+     27000,
+     [
+      " swr_video_cover(c,c->x[1]);"
+     ]
+    ],
+    [
+     27093,
+     27093,
+     [
+      " swr_video_cover(c,c->x[1]);"
+     ]
+    ],
+    [
+     27110,
+     27110,
+     [
+      " swr_video_cover(c,c->x[1]);"
+     ]
+    ]
+   ]
+  },
   "code_135.c": {
    "pristine": "f0715e34305b9db48e615349267cee73d9ca43865b7376ad54af1ecceb0f3b96",
    "result": "774fce385816e9755206dd1c4f79afc9991291cbc4abf32af5b4c4259d109c34",
@@ -1274,6 +1325,37 @@
       " if(UNLIKELY(swr_damage_pct!=100) && swr_samus_life(M,c->x[20])) SETS(0,c->v[0].f[0]*(f32)swr_damage_pct*0.01f);   /* SWR damage_taken: Samus's hit scaled */",
       " SETS(0,(UNLIKELY(swr_cheats&8u) && swr_samus_life(M,c->x[20]))? c->v[1].f[0] : c->v[1].f[0]-c->v[0].f[0]);   /* SWR cheats: Samus's energy doesn't go down */",
       " if(UNLIKELY(swr_cheats&64u) && c->v[0].f[0]>0.0f && swr_onehit_life(M,c->x[20])){ SETS(0,0.0f); swr_onehit_kills++; }   /* SWR cheats: one-hit kills */"
+     ]
+    ]
+   ]
+  },
+  "code_151.c": {
+   "pristine": "548c1afa7f7254e910fe820eb45e48e7e04a67cadce3aca398f1b9a9fe22f08b",
+   "result": "5e4adf7adb44c20fb015d08556b1462226bbf0e9c6e47622aa535bb92d248e7d",
+   "hunks": [
+    [
+     23197,
+     23197,
+     [
+      "/* SWR picture shapes: the GAME OVER text's size and height above the middle are parts of the picture's width, so wider than",
+      "   21:9 the letters left the picture at the top. There they shrink to sit as they do at 21:9 */",
+      "static u32 swr_wide_text(CPU* c, u32 v_){",
+      " u8* const M=c->mem; u32 bw_=RD32(0x9A20E18ull), bh_=RD32(0x9A20E1Cull); f32 f_; if(!bh_ || bw_*3ull<=bh_*7ull) return v_;   /* the base render size */",
+      " memcpy(&f_,&v_,4); f_*=7.f*(f32)bh_/(3.f*(f32)bw_); memcpy(&v_,&f_,4); return v_; }"
+     ]
+    ],
+    [
+     23349,
+     23349,
+     [
+      " WR32((c->x[31]+8),swr_wide_text(c,(u32)c->x[8])); WR32((c->x[31]+12),swr_wide_text(c,(u32)(c->x[8]>>32)));"
+     ]
+    ],
+    [
+     23367,
+     23367,
+     [
+      " c->x[21]=(u64)swr_wide_text(c,(u32)(c->x[21]>>32))<<32;"
      ]
     ]
    ]

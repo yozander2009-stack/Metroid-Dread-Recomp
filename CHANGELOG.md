@@ -116,6 +116,11 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Spinning loading icon at 16:10, 21:9, 32:9 and other picture shapes**: its rings were stretched into ovals and wobbled
   (with the Window shape they also circled around the wrong spot). They are round and turn in place now, on loading
   screens and on the amiibo screen.
+- **Black bars at 16:10 on the title screen, Samus Files, its pages and Game Over**: the background video was only as high
+  as a 16:9 picture. At 16:10 and in tall windows it now fills the screen, cut a little at the sides instead of stretched.
+  With "Story videos at 16:9" on, the story pages at 16:10 are as wide as the screen (they had bars on all four sides);
+  off, they fill it. The GAME OVER text is no longer cut off at the top at 32:9 and in very wide windows. 16:9 and
+  21:9 are unchanged.
 - **Energy number cut off in Samus Files at 16:10**: the file select and the file page showed only the first digit of
   Samus's energy ("7" for 79). Menu text boxes are narrower at 16:10 but the letters are not, so the game split the
   number over two lines. Numbers and words that fit at 16:9 now stay in one piece in every menu.
