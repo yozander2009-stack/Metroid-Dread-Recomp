@@ -111,8 +111,12 @@ Requests from [#129]. Installs rebuild their game code once.
   the game: with it on, the game gets Steam's own controller, which has no gyro.
   The turn directions have not been checked with a real controller yet: if the aim moves the wrong way, use the
   invert options.
-- **Restore a save backup** (Play screen, SAVES): lists the backups and puts one back, after a backup of the current
-  saves.
+- **Automatic save backups** (Play screen, SAVES; on by default): the saves are copied to the backups folder when the
+  game starts, after a save while you play (at most every 30 minutes) and when it ends, and only if they changed. The last
+  10 automatic ones are kept (3 to 50); backups you made yourself are never deleted. If a backup fails, the game goes on
+  and the Play screen says why.
+- **Restore a save backup** (Play screen, SAVES): lists the backups with the date and the area and play time of each save
+  file, and puts one back, after a backup of the current saves.
 - **First start in your language**: without a settings file, setup, the menus and the game start in the system's
   language where they have it, and the setup screen has a language row.
 - **Suit colours** (Mods > SUIT COLOURS, off by default): recolour the Power, Varia, Gravity and Metroid suits with

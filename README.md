@@ -84,7 +84,8 @@ finished at the next start, and **UNDO** goes back. Saves, settings and mods are
 - **Windows:** `Metroid Dread_data\save` next to `Metroid Dread.exe`
 - **Linux / Steam Deck:** `~/.local/share/MetroidDreadRecomp/Metroid Dread_data/save`
 
-Close the game and copy the whole folder to back it up.
+The game backs them up by itself and can restore them: **SAVES** on the Play screen ([FAQ](docs/FAQ.md)). To copy them by
+hand, close the game and copy the whole folder.
 
 ## Controls
 

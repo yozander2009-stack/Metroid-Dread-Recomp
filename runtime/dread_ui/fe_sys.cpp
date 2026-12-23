@@ -805,6 +805,11 @@ static std::string save_real_dir(const std::string& p) {   // a junction or link
     std::vector<wchar_t> b(32768); DWORD n = GetFinalPathNameByHandleW(h, b.data(), (DWORD)b.size(), 0); CloseHandle(h);
     std::string r = n && n < b.size() ? utf8(std::wstring(b.data(), n)) : ""; return r.size() > 6 && r.compare(0, 4, "\\\\?\\") == 0 && r[5] == ':' ? r.substr(4) : p;   // without the long-path prefix
 }
+static std::vector<std::string> folders_in(const std::string& p) {
+    std::vector<std::string> v; WIN32_FIND_DATAW d; HANDLE h = FindFirstFileW(lp(join(p, "*")).c_str(), &d); if (h == INVALID_HANDLE_VALUE) return v;
+    do if ((d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) v.push_back(utf8(d.cFileName)); while (FindNextFileW(h, &d));
+    FindClose(h); return v;
+}
 static std::string backup_time(const std::string& p) {
     WIN32_FILE_ATTRIBUTE_DATA d; FILETIME l; SYSTEMTIME t; if (!GetFileAttributesExW(lp(p).c_str(), GetFileExInfoStandard, &d) || !FileTimeToLocalFileTime(&d.ftLastWriteTime, &l) || !FileTimeToSystemTime(&l, &t)) return "";
     char b[32]; snprintf(b, sizeof b, "%04d%02d%02d-%02d%02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); return b;

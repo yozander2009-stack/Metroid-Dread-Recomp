@@ -517,7 +517,7 @@ static void test_frame_hooks(void){
     if(*times==','){ times++; next=strtoull(times,(char**)&times,10); } else { times=NULL; next=0; } }
   static u64 heartbeat; u64 now=plat_ns(); if(!heartbeat || now-heartbeat>=1000000000ull){ heartbeat=now; LOG("test heartbeat: frame=%d fps_limit=%d ns=%llu\n",g_frames,g_opt_fps,(unsigned long long)now); }
   const char* stop=getenv("SWR_TEST_EXIT_FRAME"), *stop_ms=getenv("SWR_TEST_EXIT_MS");
-  if((stop && (u64)swr_test_frames()>=strtoull(stop,NULL,10)) || (stop_ms && test_clock_start && (plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){ LOG("test complete: frame=%d\n",g_frames); extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); _exit(0); }
+  if((stop && (u64)swr_test_frames()>=strtoull(stop,NULL,10)) || (stop_ms && test_clock_start && (plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){ LOG("test complete: frame=%d\n",g_frames); extern void save_backup_finish(void); save_backup_finish(); extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); _exit(0); }
 }
 
 /* Mouse free aim, as backend_win32.c: while the mouse button set to l (right by default) is held, the mouse moves a
@@ -646,7 +646,7 @@ void frontend_frame(void){
   if((g_maxframes>=0 && g_frames>=g_maxframes) || (g_seconds && el>=(u64)g_seconds*1000000000ull)){
     u64 h=gpu_gl_screenshot(g_shot[0]? g_shot : NULL);
     fprintf(stderr,"\nframes=%d hash=%016llx\n",g_frames,(unsigned long long)h);
-    extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); _exit(0); }
+    extern void save_backup_finish(void); save_backup_finish(); extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); _exit(0); }
 }
 
 int backend_glq_ok(void){ return 1; }   /* GL calls go through glq */

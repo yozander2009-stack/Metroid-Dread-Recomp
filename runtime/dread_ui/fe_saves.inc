@@ -1,6 +1,6 @@
 // Restoring a save backup (fe_sys.h), shared by fe_sys.cpp and fe_sys_linux.cpp. Those define before including it: walk, tree_link,
 // crc32, backup_saves, save_write (the bytes are on the disk when it returns), save_move (renames a folder),
-// save_real_dir (the folder behind a link) and backup_time (a file's or folder's last change, as now_stamp writes it).
+// save_real_dir (the folder behind a link), folders_in (the folders in one) and backup_time (a file's or folder's last change, as now_stamp writes it).
 struct SwrModule;
 extern "C" const SwrModule* g_mod;   // main.c, at global scope: set when the game's code is loaded (the Play screen is over)
 namespace fe {
@@ -76,6 +76,34 @@ std::vector<SaveBackup> backups_list() {
     std::vector<SaveBackup> out; for (auto& e : v) out.push_back(e.second); return out;
 }
 
+// a value in a .bmssv: its name, an 8-byte type, the value
+static size_t bm_value(const std::string& d, const char* key) {
+    size_t p = d.find(std::string(key, strlen(key) + 1)); return p == std::string::npos || p + strlen(key) + 1 + 8 + 4 > d.size() ? 0 : p + strlen(key) + 1 + 8;
+}
+SaveInfo backup_info(const SaveBackup& b) {
+    SaveInfo r; std::vector<SaveFile> v; r.ok = (dir_exists(b.path) ? backup_read_dir(b.path, v) : backup_read_zip(b.path, v)) && !v.empty(); if (!r.ok) return r;
+    std::vector<std::string> seeds;
+    for (auto& f : v) {
+        if (f.rel.compare(0, 11, "randovania/") == 0) { size_t e = f.rel.find('/', 11); if (e == std::string::npos) continue; std::string s = f.rel.substr(11, e - 11); for (const char* x : {".undo", ".interrupted-", ".unfinished-"}) s = s.substr(0, s.find(x));
+            bool have = false; for (auto& o : seeds) have = have || o == s; if (!have) seeds.push_back(s); continue; }
+        int k = -1; char end = 0; if (sscanf(f.rel.c_str(), "user/profile%d/common.bmss%c", &k, &end) != 2 || end != 'v' || k < 0 || k > 2) continue;
+        SaveSlot s; s.file = k + 1; s.seconds = 0; float t = 0; if (size_t p = bm_value(f.data, "TotalPlayTime")) memcpy(&t, &f.data[p], 4); if (t > 0 && t < 4e7f) s.seconds = (int)t;
+        if (size_t p = bm_value(f.data, "ScenarioID")) for (; p < f.data.size() && s.area.size() < 40 && f.data[p] > 32 && f.data[p] < 127; p++) s.area += f.data[p];
+        r.slots.push_back(s);
+    }
+    std::sort(r.slots.begin(), r.slots.end(), [](const SaveSlot& a, const SaveSlot& c) { return a.file < c.file; }); r.seeds = (int)seeds.size(); return r;
+}
+std::string backup_error() { return read_text(join(P.logs, "save-backup-error.txt")); }
+
+void restore_recover() {   // see restore_backup below: <saves>.before-<time> is the old folder, .restore-<time> the new one
+    std::string dst = P.saves; while (dst.size() > 3 && (dst.back() == '\\' || dst.back() == '/')) dst.pop_back();
+    dst = save_real_dir(dst); int n = 0; if (dir_exists(dst)) { dir_size(dst, &n); if (n) return; }
+    const size_t cut = dst.find_last_of("\\/"); const std::string name = dst.substr(cut + 1) + ".before-"; std::string old;
+    for (auto& r : folders_in(dst.substr(0, cut))) if (r.size() == name.size() + 15 && r.compare(0, name.size(), name) == 0 && r > old) old = r;
+    if (old.empty()) return; old = join(dst.substr(0, cut), old); int have = 0; dir_size(old, &have);
+    if (have && (!dir_exists(dst) || (tree_link(dst).empty() && remove_tree(dst)))) save_move(old, dst);
+}
+
 // The saves as they are now, with the files from before an interrupted save over them. r: its folder below the save folder.
 // 1 = done, 0 = a file can't be read, -1 = the save folder still has a save to undo or to check, which the game does at its next start
 static int merge_interrupted(std::string r, std::vector<SaveFile>& files) {
@@ -126,7 +154,7 @@ bool restore_backup(const std::string& path, std::string* err) {
         if (had && !save_move(old, dst)) return fail(trf("The restore stopped halfway. Your saves are in %s: rename that folder to \"%s\".", old.c_str(), dst.substr(dst.find_last_of("\\/") + 1).c_str()));
         remove_tree(fresh); return fail("The restored saves could not be put in place. Your saves were not changed.");
     }
-    if (had) recycle(old);   // its files are in the backup made above
+    if (had && !(recycle(old) && !dir_exists(old))) save_move(old, dst + ".replaced-" + stamp);   // its files are in the backup made above; under this name restore_recover leaves it alone
     return true;
 }
 

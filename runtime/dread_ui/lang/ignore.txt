@@ -293,3 +293,7 @@ closing the Play screen
 gpu 
 all graphics cards 
 last run drew with 
+Saves
+user/profile%d/common.bmss%c
+TotalPlayTime
+ScenarioID

@@ -95,6 +95,8 @@ typedef struct SaveGuard {
   char** ent; int nent, cap;   /* the files in the open log */
 } SaveGuard;
 static SaveGuard* g_sg[8]; static int g_nsg; static PMutex g_sgm; static PCond g_sgc; static int g_bk;   /* g_bk: 1 = the saves are read for the backup, changes wait */
+static int g_bk_due; static u64 g_bk_touch;   /* something in the save folder changed since the last backup, and when */
+static void bk_touch(void){ if(!g_bk_due) pc_signal(&g_sgc); g_bk_due=1; g_bk_touch=plat_ns(); }   /* g_sgm held */
 
 static void sg_log(SaveGuard* g, u32 n, char* p, size_t m){ snprintf(p,m,"%s/%08u.log",g->dir,n); }
 static void sg_file(SaveGuard* g, const char* rel, char* p, size_t m){ snprintf(p,m,"%s/%s",g->root,rel); }
@@ -131,7 +133,7 @@ static int sg_touch(SaveGuard* g, const char* host){
   if(!g || strlen(host)<=strlen(g->root)+1) return 0;
   const char* rel=host+strlen(g->root)+1; char p[1100]; int rc=0,e,whole; u8* d=NULL; u64 n=0;
   pm_lock(&g_sgm); while(g_bk) pc_wait(&g_sgc,&g_sgm,100000000);
-  g->idle=0; if(g->hold){ rc=FS_HOST; goto out; }   /* given up since sg_ready: no undo here, the game may have the file open */
+  g->idle=0; bk_touch(); if(g->hold){ rc=FS_HOST; goto out; }   /* given up since sg_ready: no undo here, the game may have the file open */
   for(int i=0;i<g->nent;i++) if(!strcmp(g->ent[i],rel)) goto out;
   e=sg_read(host,&d,&n); int isnew= e==ENOENT; if(e && !isnew){ if(!plat_is_dir(host)){ rc=fs_fail("read",host,e); g->hold=g->open; } goto out; }
   if(!g->open){ sg_log(g,g->n+1,p,sizeof p); errno=0; g->log=fopen(p,"wb+");
@@ -164,7 +166,7 @@ static int sg_ready(SaveGuard* g, int write){
   pm_unlock(&g_sgm); return e && write? fs_fail("saved safely",g->root,e) : 0; }
 /* around a write: sg_touch, and no automatic commit in the middle of it */
 static int sg_begin(SaveGuard* g, const char* host){ int r=sg_touch(g,host); if(g && !r){ pm_lock(&g_sgm); g->writing++; pm_unlock(&g_sgm); } return r; }
-static void sg_end(SaveGuard* g){ if(!g) return; pm_lock(&g_sgm); g->idle=0; g->writing--; pm_unlock(&g_sgm); }
+static void sg_end(SaveGuard* g){ if(!g) return; pm_lock(&g_sgm); g->idle=0; g->writing--; bk_touch(); pm_unlock(&g_sgm); }
 
 static int sg_commit_locked(SaveGuard* g){
   if(!g->open) return 0;
@@ -292,10 +294,12 @@ static void sg_work(SaveGuard* g){
     pm_lock(&g_sgm); int ok= g->lo>lo || sg_gone(p); if(ok && g->lo==lo) g->lo++; pm_unlock(&g_sgm);
     if(!ok) break; } }
 
-/* ---- automatic backups: the save folder as it is when the game starts, before anything is written. The launcher lists
-   and restores them (dread_ui/fe_saves.inc): <save-backups>/auto-<time>-<install>, the last 5 of this install */
-#define BK_KEEP 5
-#define BK_EVERY (6*3600)
+/* ---- automatic backups: the save folder as it is when the game starts, before anything is written; then after a save,
+   at most one in g_opt_savebackup_minutes; and when the game ends. Only when it differs from the last backup. The launcher
+   lists and restores them (dread_ui/fe_saves.inc): <save-backups>/auto-<time>-<install>, the last g_opt_savebackup_keep of
+   this install. All of it on the helper thread; the game's own writes only wait while the few files are read */
+int g_opt_savebackup=1, g_opt_savebackup_keep=10, g_opt_savebackup_minutes=30;   /* the .ini, live */
+#define BK_MAX 200   /* backups of one install that are looked at */
 typedef struct { char* rel; u8* d; u64 n; } BkFile;
 typedef struct { BkFile* f; int n; u64 sum, bytes; i64 newest; } BkTree;   /* newest: the last change of a file; sum: over names and contents */
 static int bk_skip(const char* n){ size_t l=strlen(n); return (l>5 && !strcmp(n+l-5,".undo")) || strstr(n,".interrupted-") || strstr(n,".unfinished-"); }   /* this file's own */
@@ -332,42 +336,78 @@ static int bk_list(const char* dir, const char* tag, char (*v)[32], int max){
     int k=n++; while(k && strcmp(v[k-1],s)>0){ strcpy(v[k],v[k-1]); k--; } strcpy(v[k],s); }
   plat_dir_close(&d); return n; }
 static void bk_done(void){ pm_lock(&g_sgm); g_bk=0; pc_broadcast(&g_sgc); pm_unlock(&g_sgm); }   /* the saves are read: the game may write */
-static void save_backup(BkTree* t){
-  char dir[1100], src[1024], part[1200], p[2300], tag[16], have[64][32]; if(!bk_dir(dir,sizeof dir)) return;
+/* the last failure, for the launcher (fe_saves.inc) and the in-game menu: one of these texts in a file next to the log; none = gone again */
+#define BK_T(s) s   /* shown to the player: marks it for lang_tool.py */
+static const char* g_bk_err; static char g_bk_last[24];
+static void bk_result(const char* err){
+  static int known; if(known && err==g_bk_err) return; known=1; g_bk_err=err;
+  char p[1100]; path_in(p,sizeof p,SP_LOGS,g_exedir,"save-backup-error.txt"); if(!err){ sg_gone(p); return; }
+  FILE* f=fopen(p,"wb"); if(f){ fwrite(err,1,strlen(err),f); fclose(f); } }
+const char* save_backup_status(const char** last){ *last=g_bk_last; return g_bk_err; }   /* last: the time of this run's newest one, or "" */
+static int save_backup(BkTree* t, const char* when){   /* -1 = failed */
+  static char have[BK_MAX][32]; char dir[1100], src[1024], part[1200], p[2300], tag[16]; if(!bk_dir(dir,sizeof dir)) return 0;
   snprintf(src,sizeof src,"%s",path_dir(SP_SAVES)); size_t l=strlen(src); while(l>1 && (src[l-1]=='/' || src[l-1]=='\\')) src[--l]=0;
   snprintf(tag,sizeof tag,"%06x",(unsigned)(sg_hash((const u8*)src,l)&0xFFFFFF));
   int e=bk_read(t,src,l,1); bk_done();
-  if(e && e!=ENOENT) LOG("saves: no automatic backup of %s: %s\n",src,e==EFBIG? "it is larger than 64 MB" : strerror(e));
-  if(e || !t->bytes) return;
-  BkTree c={0}; time_t now=time(NULL); int n=bk_list(dir,tag,have,64);
-  if(n){ struct tm b; memset(&b,0,sizeof b); sscanf(have[n-1]+5,"%4d%2d%2d-%2d%2d%2d",&b.tm_year,&b.tm_mon,&b.tm_mday,&b.tm_hour,&b.tm_min,&b.tm_sec); b.tm_year-=1900; b.tm_mon--; b.tm_isdst=-1;
-    double age=difftime(now,mktime(&b)); if(age>-BK_EVERY && age<BK_EVERY) return; }
-  if(n){ snprintf(p,sizeof p,"%s/%s",dir,have[n-1]); if(!bk_read(&c,p,strlen(p),0) && c.sum==t->sum && c.bytes==t->bytes) return; }   /* nothing new since the last one */
+  if(e && e!=ENOENT){ LOG("saves: no automatic backup of %s: %s\n",src,e==EFBIG? "it is larger than 64 MB" : strerror(e));
+    bk_result(e==EFBIG? BK_T("The save folder is too large to back up (over 64 MB).") : BK_T("A save file could not be read.")); return -1; }
+  if(e || !t->bytes) return 0;
+  BkTree c={0}; time_t now=time(NULL); int n=bk_list(dir,tag,have,BK_MAX);
+  static u64 sum, bytes; static char lastp[2300];   /* the last one of this run: by its name it need not be the newest (the clock) */
+  if(lastp[0]? sum==t->sum && bytes==t->bytes && plat_is_dir(lastp) : n && (snprintf(p,sizeof p,"%s/%s",dir,have[n-1]), !bk_read(&c,p,strlen(p),0)) && c.sum==t->sum && c.bytes==t->bytes){ bk_result(NULL); return 0; }   /* nothing new since the last one */
   /* made under another name, read back, then renamed: a backup in the list is complete */
-  char stamp[32]; struct tm* tm=localtime(&now); if(!tm || !strftime(stamp,sizeof stamp,"%Y%m%d-%H%M%S",tm)) return;
+  char stamp[32]; struct tm* tm=localtime(&now); if(!tm || !strftime(stamp,sizeof stamp,"%Y%m%d-%H%M%S",tm)) return 0;
   mkdirs(dir); snprintf(part,sizeof part,"%s/part-%s",dir,tag); rm_rf(part,0); e=0;
   for(int i=0;i<t->n && !e;i++){ snprintf(p,sizeof p,"%s%s",part,t->f[i].rel); sg_parent(p); e=sg_write(p,t->f[i].d,t->f[i].n); }
   memset(&c,0,sizeof c); if(!e) e=bk_read(&c,part,strlen(part),0); if(!e && (c.sum!=t->sum || c.bytes!=t->bytes)) e=EIO;
   snprintf(p,sizeof p,"%s/auto-%s-%s",dir,stamp,tag); errno=0;
   if(!e) for(int k=0;rename(part,p);k++){ if(k==20){ e=errno? errno : EIO; break; } plat_sleep_ns(100000000); }   /* a virus scanner can hold a new folder for a moment */
-  if(e){ LOG("saves: the automatic backup in %s failed (%s)\n",dir,strerror(e)); rm_rf(part,0); return; }
-  LOG("saves: automatic backup %s\n",p);
-  n=bk_list(dir,tag,have,64); char lim[32]=":"; time_t late=now+2*86400; tm=localtime(&late); int wrong= t->newest>c.newest+2*86400;   /* wrong: the clock is behind now, not before */
+  if(e){ LOG("saves: the automatic backup in %s failed (%s)\n",dir,strerror(e)); rm_rf(part,0);
+    bk_result(fs_full(e)? BK_T("The disk with the backups folder is full.") : BK_T("The backups folder could not be written.")); return -1; }
+  LOG("saves: automatic backup (%s) %s\n",when,p); bk_result(NULL);
+  sum=t->sum; bytes=t->bytes; snprintf(lastp,sizeof lastp,"%s",p); memcpy(g_bk_last,stamp,15);
+  const char* fresh=lastp+strlen(lastp)-27; int keep=g_opt_savebackup_keep; if(keep<1) keep=1; if(keep>BK_MAX-10) keep=BK_MAX-10;
+  n=bk_list(dir,tag,have,BK_MAX); char lim[32]=":"; time_t late=now+2*86400; tm=localtime(&late); int wrong= t->newest>c.newest+2*86400;   /* wrong: the clock is behind now, not before */
   if(!tm || !strftime(lim,sizeof lim,"%Y%m%d-%H%M%S",tm)) wrong=1;
-  for(int i=0;n-i>BK_KEEP;){ int k= !wrong && strncmp(have[n-1]+5,lim,15)>0? --n : i++; snprintf(p,sizeof p,"%s/%s",dir,have[k]); rm_rf(p,0); } }   /* those dated days ahead (the clock was wrong) go first */
+  int left=n; for(int i=0;left>keep && i<n;){ int k= !wrong && strncmp(have[n-1]+5,lim,15)>0? --n : i++; if(!strcmp(have[k],fresh)) continue;   /* those dated days ahead (the clock was wrong) go first; the one just made stays */
+    snprintf(p,sizeof p,"%s/%s",dir,have[k]); rm_rf(p,0); left--; }
+  return 0; }
+static u64 g_bk_ns; static int g_bk_end;   /* the last try; the end of the game: 1 asked for, 2 running, 3 over */
+static int bk_run(const char* when){   /* g_bk is set: reads, lets the game go on, then writes */
+  BkTree t={0}; int r= g_opt_savebackup? save_backup(&t,when) : 0; bk_done(); for(int i=0;i<t.n;i++){ free(t.f[i].rel); free(t.f[i].d); } free(t.f); g_bk_ns=plat_ns(); return r; }
+/* g_sgm held. ns until a backup is due, 0 = now, -1 = nothing to back up. Never in the middle of a save, nor while the files of one that broke off are still mixed (hold) */
+static i64 bk_wait(void){
+  if(!g_bk_due || !g_opt_savebackup) return -1;
+  for(int i=0;i<g_nsg;i++) if(g_sg[i]->open || g_sg[i]->writing || g_sg[i]->hold) return 500000000ll;
+  u64 now=plat_ns(), at=g_bk_touch+2000000000ull, m=(u64)(g_opt_savebackup_minutes>0? g_opt_savebackup_minutes : 1)*60000000000ull;   /* 2 s of quiet: a save is several files, and where no log can be kept nothing marks its end */
+  if(g_bk_end) at=g_bk_touch+300000000ull; else if(at<g_bk_ns+m) at=g_bk_ns+m;
+  i64 w= now>=at? 0 : (i64)(at-now); return w>20000000000ll? 20000000000ll : w; }   /* looks again now and then: the setting can change */
+/* the game ends: a last backup when something was saved since the one before. A few seconds at most (a backup that did not get
+   ready is left out: the next start makes it) */
+void save_backup_finish(void){
+  if(!g_nsg) return; pm_lock(&g_sgm);
+  if(!g_bk_end && g_bk_due && g_opt_savebackup){ u64 t0=plat_ns(); g_bk_end=1; pc_broadcast(&g_sgc);
+    while(g_bk_end!=3 && plat_ns()-t0<(g_bk_end==1? 2000000000ull : 8000000000ull)) pc_wait(&g_sgc,&g_sgm,50000000);
+    if(g_bk_end!=3) LOG("saves: no backup at the end of the game: %s\n",g_bk_end==1? "a save is not finished" : "it takes too long"); }
+  pm_unlock(&g_sgm); }
 
 static void sg_thread(void* a){ (void)a;
-  { BkTree t={0}; save_backup(&t); bk_done(); for(int i=0;i<t.n;i++){ free(t.f[i].rel); free(t.f[i].d); } free(t.f); }
+  pm_lock(&g_sgm); int hold=g_sg[0]->hold; pm_unlock(&g_sgm);   /* an interrupted save could not be undone yet: its files are of two saves */
+  if(hold) bk_done(); if(hold || bk_run("game start")){ pm_lock(&g_sgm); g_bk_due=1; pm_unlock(&g_sgm); }   /* tried again later */
   for(;;){ pm_lock(&g_sgm); int n=g_nsg; pm_unlock(&g_sgm);
     for(int i=0;i<n;i++) sg_work(g_sg[i]);
     pm_lock(&g_sgm); int busy=0; for(int i=0;i<g_nsg;i++) busy|= g_sg[i]->open || g_sg[i]->lo<=g_sg[i]->done;
-    int late=pc_wait(&g_sgc,&g_sgm,busy? 500000000ll : -1);
-    for(int i=0;late && i<g_nsg;i++) if(g_sg[i]->open && !g_sg[i]->writing && ++g_sg[i]->idle>=6 && !g_sg[i]->hold) sg_commit_locked(g_sg[i]);
+    i64 bw=bk_wait();
+    if(!bw){ int end=g_bk_end; g_bk=1; g_bk_due=0; if(end) g_bk_end=2; pm_unlock(&g_sgm); int bad=bk_run(end? "game end" : "saved") && !end; pm_lock(&g_sgm);
+      if(bad) g_bk_due=1; if(end){ g_bk_end=3; pc_broadcast(&g_sgc); } pm_unlock(&g_sgm); continue; }
+    if(g_bk_end==1){ busy=1; if(bw<0) g_bk_end=3; }
+    int late=pc_wait(&g_sgc,&g_sgm,g_bk_end==1? 50000000ll : busy && (bw<0 || bw>500000000ll)? 500000000ll : bw);
+    for(int i=0;late && busy && g_bk_end!=1 && i<g_nsg;i++) if(g_sg[i]->open && !g_sg[i]->writing && ++g_sg[i]->idle>=6 && !g_sg[i]->hold) sg_commit_locked(g_sg[i]);
     pm_unlock(&g_sgm); } }
 
 /* a save mount: undoes an interrupted save, once per start. NULL = no protection (no memory, too many mounts) */
 static SaveGuard* sg_open(const char* root){
-  SaveGuard* g=NULL; pm_lock(&g_sgm);
+  SaveGuard* g=NULL; pm_lock(&g_sgm); while(g_bk) pc_wait(&g_sgc,&g_sgm,100000000);
   for(int i=0;i<g_nsg && !g;i++) if(!strcmp(g_sg[i]->root,root)) g=g_sg[i];
   if(!g && g_nsg<8 && (g=calloc(1,sizeof *g))){ snprintf(g->root,sizeof g->root,"%s",root); snprintf(g->dir,sizeof g->dir,"%s.undo",root); mkdirs(g->dir);
     sg_recover(g,0); g_sg[g_nsg++]=g; if(g_nsg==1) g_bk=!plat_thread(sg_thread,NULL,256*1024); else pc_signal(&g_sgc); }

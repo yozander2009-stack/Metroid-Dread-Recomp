@@ -739,7 +739,8 @@ static void report_problem() {
 
 // SAVES: the backups (the player's and the game's automatic ones), newest first. RESTORE asks with two rows of its own under the
 // backup, so the controller, the keyboard and the mouse all answer it; the focus starts on CANCEL
-static std::vector<SaveBackup> g_bk; static bool g_bk_open, g_bk_bad; static std::string g_bk_ask, g_bk_msg; static int g_bk_focus;   // 1 the question, 2 back to the list's row
+static std::vector<SaveBackup> g_bk; static bool g_bk_open, g_bk_bad; static std::string g_bk_ask, g_bk_msg; static int g_bk_focus, g_bk_show;   // 1 the question, 2 back to the list's row; how many are shown
+static std::map<std::string, SaveInfo> g_bk_info;   // what is in them, read one per frame while the list is open
 static bool interrupted(const SaveBackup& b) { return b.name.find(".interrupted-") != std::string::npos; }   // the files from before one save, in the save folder itself
 static std::string backup_label(const SaveBackup& b) {
     size_t own = b.name.find("-saves-"); bool au = b.name.compare(0, 5, "auto-") == 0, in = interrupted(b); std::string n = b.name;
@@ -749,6 +750,16 @@ static std::string backup_label(const SaveBackup& b) {
                 (in || au ? std::string("  \xC2\xB7  ") + (in ? T("interrupted save") : backup_elsewhere(b.name) ? T("automatic, another installation") : T("automatic")) : "");
         size_t dir = in ? b.name.find_last_of("\\/") : std::string::npos; if (dir != std::string::npos) n += "  \xC2\xB7  " + b.name.substr(0, dir); }   // a Randovania seed's
     return n + "  \xC2\xB7  " + fmt("%.0f KB", b.bytes / 1024.0);
+}
+// "File 1: Dairon 1:08     File 3: Artaria 0:01     1 Randovania seed"
+extern "C" { int practice_area_count(void); const char* practice_area_id(int); const char* practice_area_name(int); }   // practice.c
+static std::string backup_text(const SaveInfo& i) {
+    std::string r;
+    for (auto& s : i.slots) { std::string a = s.area; for (int q = 0; q < practice_area_count(); q++) if (a == practice_area_id(q)) a = practice_area_name(q);
+        std::string l = fmt(T("File %d: %s %d:%02d"), s.file, a.c_str(), s.seconds / 3600, s.seconds / 60 % 60); size_t two = a.empty() ? l.find("  ") : std::string::npos; if (two != std::string::npos) l.erase(two, 1);   // a game just started has no area yet
+        r += l + "     "; }
+    if (i.seeds == 1) r += T("1 Randovania seed"); else if (i.seeds > 1) r += fmt(T("%d Randovania seeds"), i.seeds);
+    return r.empty() ? std::string(T("No game in progress in it.")) : r;
 }
 static bool restore_now(const SaveBackup& b) {
     std::string e; g_bk_bad = !restore_backup(b.path, &e);
@@ -760,15 +771,19 @@ static void restore_rows() {
     const bool tog = row_button("##rsl", "Restore a backup", g_bk_open ? "CLOSE" : "CHOOSE");
     if (back) ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
     if (tog) {
-        g_bk_open = !g_bk_open; g_bk_ask.clear(); g_bk_msg.clear();
-        if (g_bk_open) { g_bk = backups_list(); if (g_bk.empty()) { g_bk_open = false; flash("No backups yet."); } }
+        g_bk_open = !g_bk_open; g_bk_ask.clear(); g_bk_msg.clear(); g_bk_show = 20;
+        if (g_bk_open) { g_bk = backups_list(); if (g_bk.empty()) { g_bk_open = false; flash("No backups yet."); } else g_bk_focus = 3; }
     }
     if (!g_bk_msg.empty()) { if (g_bk_bad) warn_text(g_bk_msg.c_str()); else help_text(g_bk_msg.c_str()); }
     if (!g_bk_open) return;
-    int answer = 0; SaveBackup pick;   // acted on after the list is drawn: a restore changes it
-    for (int i = 0; i < (int)g_bk.size(); i++) {
-        const bool ask = g_bk[i].path == g_bk_ask;
+    int answer = 0; bool read = false; SaveBackup pick;   // acted on after the list is drawn: a restore changes it
+    for (int i = 0; i < (int)g_bk.size() && i < g_bk_show; i++) {
+        const bool ask = g_bk[i].path == g_bk_ask, first = g_bk_focus == 3 && !tog; if (first) { g_focus_first = true; g_bk_focus = 0; }   // opened in the last frame: to the newest one, so the list is on the screen (in the same frame the press would count for it too)
         if (row_button(fmt("##rs%d", i).c_str(), backup_label(g_bk[i]).c_str(), "RESTORE")) { g_bk_ask = g_bk[i].path; g_bk_focus = 1; g_bk_msg.clear(); }
+        auto it = g_bk_info.find(g_bk[i].path);
+        if (it == g_bk_info.end() && !read && !interrupted(g_bk[i])) { read = true; it = g_bk_info.emplace(g_bk[i].path, backup_info(g_bk[i])).first; }
+        if (it != g_bk_info.end()) { if (it->second.ok) help_text(backup_text(it->second).c_str()); else warn_text("Damaged, or not made by this game."); }
+        if (first) ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
         if (!ask) continue;
         const bool in = interrupted(g_bk[i]);
         warn_text(in ? "Put the files from before this save back? They replace the ones there now, everything else stays. The current saves are backed up first." : "Replace every save slot with this backup? The current saves are backed up first.");
@@ -777,6 +792,7 @@ static void restore_rows() {
         if (row_button("##rsyes", in ? "Put these files back" : "Replace them with this backup", "RESTORE", true)) { answer = 2; pick = g_bk[i]; }
         if (to) ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
     }
+    if ((int)g_bk.size() > g_bk_show && row_button("##rsmore", fmt(T("%d older ones"), (int)g_bk.size() - g_bk_show).c_str(), "SHOW")) g_bk_show += 20;
     if (answer) { g_bk_ask.clear(); g_bk_focus = 2; if (answer == 2) { restore_now(pick); g_bk = backups_list(); } }
 }
 
@@ -790,6 +806,8 @@ static void page_play() {
     ImGui::TextUnformatted(!ready ? T(g.summary.c_str()) : T(rb ? "NEW GAME FIXES: PLAY BUILDS THEM IN FIRST (A FEW MINUTES)" : "READY")); ImGui::PopStyleColor();
     if (g_ini.unreadable) warn_text("The settings file is there but could not be read (another program may have it open). The defaults are shown, and nothing "
                                     "is saved over it: changes made now are lost. Close that program, then start the game again.");
+    static std::string bad; static int bad_frame = -1000; if (g_frame_no - bad_frame > 120) { bad_frame = g_frame_no; bad = backup_error(); }
+    if (!bad.empty() && getb("save_backups")) warn_text(fmt(T("The last automatic backup failed: %s"), T(bad.c_str())).c_str());
     ImGui::Dummy({1, S(8)});
     if (big_button("##play", "PLAY", {S(420), S(86)})) play_or_rebuild();
     ImGui::Dummy({1, S(14)});
@@ -828,6 +846,8 @@ static void page_play() {
     section("SAVES");
     bool have = dir_exists(P.saves);
     row_text("Save data", have ? "Every slot is backed up together. Close the game first." : "No saves yet.");
+    draw_opt("save_backups");
+    if (getb("save_backups")) { draw_opt("save_backup_keep"); draw_opt("save_backup_minutes"); }
     if (row_button("##bk", "Back up saves now", "BACK UP")) { std::string z, e; if (backup_saves(&z, &e)) { flash(fmt(T("Saves backed up: %s"), z.c_str())); g_bk = backups_list(); } else flash(fmt(T("Backup failed: %s"), T(e.c_str()))); }
     { static bool read; if (!read) { read = true; g_bk = backups_list(); } }
     for (auto& b : g_bk) if (interrupted(b)) { help_text(fmt(T("A save was interrupted: %s. The files from before it were kept. If a slot is not as you left it, choose Restore a backup."), backup_label(b).c_str()).c_str()); break; }
@@ -2329,6 +2349,8 @@ static void test_tick() {
         if (f) { fprintf(f, "report msg=%s url=%s\n", g_flash.c_str(), g_report_url.c_str()); fclose(f); }
         g_quit = true;
     }
+    if (const char* v = getenv("SWR_FE_BACKUPS")) if (g_frame_no == 5 && g_page != PG_SETUP) {   // the list open; =2: with the question for the newest one (screenshots, the ID sweep)
+        go(PG_PLAY); g_bk = backups_list(); g_bk_open = true; g_bk_show = 20; if (atoi(v) == 2 && !g_bk.empty()) { g_bk_ask = g_bk[0].path; g_bk_focus = 1; } else g_bk_focus = 3; }
     if (getenv("SWR_FE_RESTORE") && g_frame_no == 30) {   // restores that backup (=newest: the list's first) as the button does, writes the list and the result, quits
         std::string w = getenv("SWR_FE_RESTORE"); std::vector<SaveBackup> v = backups_list(); SaveBackup b; b.path = b.name = w; if (w == "newest" && !v.empty()) b = v[0];
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr; bool ok = restore_now(b);
@@ -2551,6 +2573,7 @@ static void fe_step(const char* what) {
 
 extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const char* exename) {
     P.init(exedir, exename);
+    restore_recover();
     fe_step(nullptr);
     struct AtEnd { ~AtEnd() { fe_step("checking the installation"); } } at_end;
     update_resume();   // an update stopped half way is finished first; a new EXE then takes over (fe_run restarts)
@@ -2822,6 +2845,7 @@ extern "C" int fe_amd_report(const char* exedir) {
 
 extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const char* exename) {
     P.init(exedir, exename);
+    restore_recover();
     IniFile ini; ini.load(P.ini);
     bool play = g_amd_test != 0, launcher = false;   // AMD test mode: straight into the game
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--play")) play = true; if (!strcmp(argv[i], "--launcher")) launcher = true; }

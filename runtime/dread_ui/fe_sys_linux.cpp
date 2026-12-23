@@ -709,6 +709,11 @@ static bool save_write(const std::string& p, const std::string& s) {
 }
 static bool save_move(const std::string& from, const std::string& to) { return rename(from.c_str(), to.c_str()) == 0; }
 static std::string save_real_dir(const std::string& p) { return real(p); }
+static std::vector<std::string> folders_in(const std::string& p) {
+    std::vector<std::string> v; DIR* d = opendir(p.c_str()); if (!d) return v; struct stat st;
+    while (dirent* e = readdir(d)) if (!lstat(join(p, e->d_name).c_str(), &st) && S_ISDIR(st.st_mode)) v.push_back(e->d_name);
+    closedir(d); return v;
+}
 static std::string backup_time(const std::string& p) {
     struct stat st; tm l; char b[32]; if (stat(p.c_str(), &st) || !localtime_r(&st.st_mtime, &l)) return "";
     strftime(b, sizeof b, "%Y%m%d-%H%M%S", &l); return b;

@@ -18,7 +18,7 @@ UI = os.path.dirname(HERE)
 SOURCES = [os.path.join(UI, f) for f in ('ui.cpp', 'fe.cpp', 'ov.cpp', 'fe_mods.cpp', 'fe_store.cpp', 'fe_randovania.inc', 'osk.cpp',
                                          'fe_saves.inc', 'fe_import.inc', 'fe_steam.cpp', 'fe_update.cpp', 'fe_update_linux.cpp',
                                          'fe_sys.cpp', 'fe_sys_linux.cpp')] + [os.path.join(UI, '..', 'cheats.c')]
-MARKED = [os.path.join(UI, '..', *f.split('/')) for f in ('photo.c', 'gpu_gl.c', 'snxvk_glue.c', 'plugin/plugin.c')]
+MARKED = [os.path.join(UI, '..', *f.split('/')) for f in ('photo.c', 'gpu_gl.c', 'snxvk_glue.c', 'plugin/plugin.c', 'save_guard.inc')]
 # language files: code -> (C identifier, ui::UiLang name). Order = the UiLang enum after LANG_EN
 LANGS = [('ja', 'ja'), ('fr', 'fr'), ('de', 'de'), ('it', 'it'), ('es', 'es'), ('es_419', 'es_419'), ('zh_hans', 'zh_hans'),
          ('ko', 'ko'), ('nl', 'nl'), ('pt_br', 'pt_br'), ('ru', 'ru'), ('zh_hant', 'zh_hant')]
@@ -94,7 +94,7 @@ SKIP_CALL = re.compile(r'(getenv|_wgetenv|fprintf|logf_|printf|snprintf|g_ini\.g
                        r'GetProcAddress|LoadLibrary\w*|_putenv|SetEnvironmentVariableA|ShellExecuteW|open_in_explorer|open_in_notepad|'
                        r'perror|fputs|puts|setenv|unsetenv|wide|is_display_key|find)\s*\(\s*$')
 
-MARK = re.compile(r'(?<![\w.])(?:tr\(\s*|ov_notice\((?:[^";]*[?:]\s*)?|sizeof g_flash,\s*)$')   # MARKED: what stands before a shown text
+MARK = re.compile(r'(?<![\w.])(?:tr\(\s*|BK_T\(\s*|ov_notice\((?:[^";]*[?:]\s*)?|sizeof g_flash,\s*)$')   # MARKED: what stands before a shown text
 
 
 def literals(path):

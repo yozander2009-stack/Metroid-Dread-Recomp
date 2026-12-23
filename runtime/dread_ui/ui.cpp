@@ -1142,6 +1142,9 @@ static std::vector<Opt> build_options() {
     C("photo_button", "Input", "Controls", "Photo mode button", LIVE_YES, "l3_r3", {{"none", "None"}, {"home", "Home / Guide / PS"}, {"minus_plus", "- and + together"}, {"l3_r3", "L3 + R3 together"}},
       "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win.");
     B("skip_launcher", "Launcher", "Advanced", "Start the game directly (skip the Play screen)", LIVE_RESTART, "0", "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again.");
+    B("save_backups", "Saves", "Play", "Back up saves automatically", LIVE_YES, "1", "When the game starts, after a save while you play, and when it ends; only if the saves changed.");
+    I("save_backup_keep", "Saves", "Play", "Automatic backups to keep", LIVE_YES, "10", 3, 50, 1, "Older automatic ones are deleted. Backups you made yourself never are.");
+    I("save_backup_minutes", "Saves", "Play", "Minutes between backups while you play", LIVE_YES, "30", 5, 60, 5, "");
     B("continue", "Launcher", "Advanced", "Start in the newest save", LIVE_RESTART, "0", "The game starts in the file you saved last, without the title or a menu.");
     return o;
 }

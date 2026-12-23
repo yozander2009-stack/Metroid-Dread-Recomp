@@ -719,6 +719,9 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"fast_forward")) g_opt_ff=atoi(v);
     else if(animspeed_ini(k,v)){}   /* animspeed.c: fast_map_stations, fast_generators, fast_lava_drain, fast_transit, animation_speed */
     else if(!strcmp(k,"damage_taken")){ extern void cheats_damage_ini(const char*); cheats_damage_ini(v); }   /* cheats.c */
+    else if(!strcmp(k,"save_backups")){ extern int g_opt_savebackup; g_opt_savebackup=atoi(v)!=0; }   /* save_guard.inc, live */
+    else if(!strcmp(k,"save_backup_keep")){ extern int g_opt_savebackup_keep; int n=atoi(v); g_opt_savebackup_keep= n<1? 1 : n>150? 150 : n; }
+    else if(!strcmp(k,"save_backup_minutes")){ extern int g_opt_savebackup_minutes; int n=atoi(v); g_opt_savebackup_minutes= n<1? 1 : n>1440? 1440 : n; }
     else if(!strcmp(k,"continue")) g_opt_continue=atoi(v)!=0;   /* continue_setup, read at start */
     else if(!strcmp(k,"fast_forward_speed")){ g_opt_ff_speed=atoi(v); if(g_opt_ff_speed<2) g_opt_ff_speed=2; if(g_opt_ff_speed>8) g_opt_ff_speed=8; }
     else if(!strcmp(k,"fast_forward_hold")) g_opt_ff_hold=atoi(v)!=0;
@@ -916,6 +919,11 @@ static const IniOpt INI_LAUNCHER[]={
   {"setup_base","","The game folder used by the last setup (for Check game files and rebuild)"},
   {"setup_update","","The separate update folder used by the last setup, if any"},
   {NULL,NULL,NULL}};
+static const IniOpt INI_SAVES[]={   /* save_guard.inc */
+  {"save_backups","1","1 = back the saves up by themselves: when the game starts, after a save during play and when it ends, and\n;   only if they changed. Restore them on the Play screen (Saves). 0 = off"},
+  {"save_backup_keep","10","How many automatic backups to keep; older ones are deleted (backups you made yourself never are)"},
+  {"save_backup_minutes","30","During play: at least this many minutes between two automatic backups"},
+  {NULL,NULL,NULL}};
 static const IniOpt INI_REC[]={
   {"smooth_recording","1","1 = F7 recordings are always smooth: the game runs in slow motion while recording\n;   if the PC can't keep up, but the exported video plays at normal speed with no stutter"},
   {"recording_fps","60","FPS of the exported video (constant)"},
@@ -926,9 +934,9 @@ static const IniOpt INI_DBG[]={
   {"profile","0","1 = write profile.txt every 10 seconds (CPU profiler)"},
   {NULL,NULL,NULL}};
 #ifndef SWR_RELEASE
-static const IniSec INI_SECS[]={{"Display",INI_DISPLAY},{"Graphics",INI_GRAPHICS},{"Performance",INI_PERF},{"Frame generation",INI_FG},{"Input",INI_INPUT},{"Audio",INI_AUDIO},{"Cheats",INI_CHEATS},{"Launcher",INI_LAUNCHER},{"Recording",INI_REC},{"Debug",INI_DBG},{NULL,NULL}};
+static const IniSec INI_SECS[]={{"Display",INI_DISPLAY},{"Graphics",INI_GRAPHICS},{"Performance",INI_PERF},{"Frame generation",INI_FG},{"Input",INI_INPUT},{"Audio",INI_AUDIO},{"Cheats",INI_CHEATS},{"Launcher",INI_LAUNCHER},{"Saves",INI_SAVES},{"Recording",INI_REC},{"Debug",INI_DBG},{NULL,NULL}};
 #else
-static const IniSec INI_SECS[]={{"Display",INI_DISPLAY},{"Graphics",INI_GRAPHICS},{"Performance",INI_PERF},{"Input",INI_INPUT},{"Audio",INI_AUDIO},{"Cheats",INI_CHEATS},{"Launcher",INI_LAUNCHER},{"Recording",INI_REC},{"Debug",INI_DBG},{NULL,NULL}};
+static const IniSec INI_SECS[]={{"Display",INI_DISPLAY},{"Graphics",INI_GRAPHICS},{"Performance",INI_PERF},{"Input",INI_INPUT},{"Audio",INI_AUDIO},{"Cheats",INI_CHEATS},{"Launcher",INI_LAUNCHER},{"Saves",INI_SAVES},{"Recording",INI_REC},{"Debug",INI_DBG},{NULL,NULL}};
 #endif
 static char g_ini_path[1400]; static u64 g_ini_mtime;
 
@@ -1838,6 +1846,7 @@ int swr_main(int argc, char** argv){
   settings_save_now();   /* ini_poll writes once a second: a change just before quitting */
   { extern void plugins_exit(void); plugins_exit(); }   /* plugin/plugin.c: on_exit callbacks */
   { extern void rumble_stop_all(void); rumble_stop_all(); }   /* the pad keeps its last rumble otherwise (#93) */
+  { extern void save_backup_finish(void); save_backup_finish(); }   /* save_guard.inc: a last save backup if the saves changed */
   save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } { extern void snxvk_exit(void); snxvk_exit(); } LOG("Exit.\n"); log_flush(); fflush(NULL);
   amd_test_report();
   { extern void game_restart_on_exit(void); game_restart_on_exit(); }   /* the in-game menu's Randovania RESTART */

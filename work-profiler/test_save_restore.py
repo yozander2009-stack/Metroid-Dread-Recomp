@@ -76,6 +76,9 @@ int main(int argc, char** argv) {
     if (c == "backup") ok = backup_saves(&o, &e);
     else if (c == "restore") ok = restore_backup(arg, &e);
     else if (c == "list") { for (auto& b : backups_list()) printf("%s %lld %d\n", b.name.c_str(), b.bytes, b.path == join(backups_dir(), b.name)); return 0; }
+    else if (c == "recover") { restore_recover(); return 0; }
+    else if (c == "info") { SaveBackup b; b.path = arg; SaveInfo i = backup_info(b); printf("%d seeds=%d", i.ok, i.seeds); for (auto& s : i.slots) printf(" %d:%s:%d", s.file, s.area.c_str(), s.seconds); printf("\n"); return 0; }
+    else if (c == "error") { P.logs = root; printf("%s\n", backup_error().c_str()); return 0; }
     else if (c == "elsewhere") { printf("%d\n", backup_elsewhere(argv[2])); return 0; }
     else if (c == "migrate") { OldInstall i; i.exe = "x"; i.saves = arg; MigrateResult m = migrate(i, false, true, false, false); ok = m.ok; e = m.text; }
     else if (c == "locale") { printf("%s\n", system_locale().c_str()); return 0; }
@@ -157,6 +160,8 @@ with tempfile.TemporaryDirectory() as t:
     refused('the save folder is locked', rel(z1), 'in use', T_FAIL=f'1-{n}')
     refused('the second rename fails: undone', rel(z1), 'not be put in place', T_FAIL=f'2-{n + 1}')
     r = run('restore', rel(z1), T_FAIL='2-99'); left = leftovers()
+    held = [saves.parent / x for x in left if '.before-' in x]; check('and the next start puts them back', len(held) == 1 and not saves.exists() and run('recover') == '' and saves.is_dir() and not held[0].exists(), left)
+    if saves.is_dir() and held: run('recover'); check('nothing to put back: nothing happens', saves.is_dir()); saves.rename(held[0])   # as it was, for the checks below
     check('the undo fails too: the message says where the saves are', r.startswith('failed') and any(x in r and '.before-' in x and tree(saves.parent / x) == B for x in left), (r, left))
     reset(); run('backup'); z1 = next(bk.iterdir())
 
@@ -166,6 +171,13 @@ with tempfile.TemporaryDirectory() as t:
     check('list, newest first', [x[0] for x in l] == ['auto-20990101-000000-0a1b2c', z1.name, 'auto-20200101-000000.zip'] and all(x[2] == '1' for x in l) and int(l[0][1]) == 4010, l)
     check('restore an automatic copy (folder)', run('restore', rel(bk / 'auto-20990101-000000-0a1b2c')).startswith('ok') and tree(saves) == B)
     check('restore an automatic copy (zip)', run('restore', rel(bk / 'auto-20200101-000000.zip')).startswith('ok') and tree(saves) == A)
+
+    # what is in a backup, for the list
+    bm = b'xx' + b'TotalPlayTime\0' + b't' * 8 + struct.pack('<f', 4085.5) + b'ScenarioID\0' + b't' * 8 + b's020_magma\0rest'
+    fill(bk / 'auto-20980101-000000-0a1b2c', {'user/profile2/common.bmssv': bm, 'user/profile0/common.bmssv': b'short', 'randovania/ab/user/x': b'1', 'randovania/ab/user.undo/1.log': b'1', 'randovania/cd/user/x': b'1'})
+    r = run('info', rel(bk / 'auto-20980101-000000-0a1b2c')); check('area, play time and seeds of a backup', r == '1 seeds=2 1::0 3:s020_magma:4085', r)
+    (bk / 'cut.zip').write_bytes(z1.read_bytes()[:-40]); check('a damaged one is told apart', run('info', rel(bk / 'cut.zip')).startswith('0 ')); (bk / 'cut.zip').unlink(); shutil.rmtree(bk / 'auto-20980101-000000-0a1b2c')
+    (root / 'save-backup-error.txt').write_text('A save file could not be read.'); check('the last failure is shown', run('error') == 'A save file could not be read.'); (root / 'save-backup-error.txt').unlink()
 
     # a link in the save folder: what is behind it can't be backed up, so it is named and nothing is replaced
     def link(at, to):

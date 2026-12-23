@@ -25,7 +25,7 @@ harness = r'''
 /* ---- what kernel.c needs from the rest of the runtime */
 u8* g_mem; __thread void* tls_thread; __thread FILE* g_log_redirect; int g_verbose, g_frames, g_opt_media_turns, g_opt_fast_load; volatile int g_pace_fps;
 u64 g_code_lo, g_code_hi, g_heap_size, g_heap_max; const SwrModule* g_mod; GuestFn* g_disp; GuestFn swr_interp_entry; const RtAPI g_rtapi; char g_ipc_ring[32][80]; u32 g_ipc_ring_n;
-void backend_test_guest_start(void){} void launcher_on_exit(void){} void gpu_gl_rec_finish(void){} void log_flush(void){} void plat_prof_mark_main(void){} void plat_diag_guest(struct KThread* t){ (void)t; }
+void save_backup_finish(void){} void backend_test_guest_start(void){} void launcher_on_exit(void){} void gpu_gl_rec_finish(void){} void log_flush(void){} void plat_prof_mark_main(void){} void plat_diag_guest(struct KThread* t){ (void)t; }
 int swr_scenario_seen(void){ return 0; } u64 g_t0_ns(void){ return 0; } void swr_fpcr_apply(CPU* c){ (void)c; } void ipc_handle(KThread* t, u32 h, u64 m){ (void)t; (void)h; (void)m; }
 u32 session_new(SvcObj* o){ (void)o; return 0; } SvcObj* svc_open(const char* n){ (void)n; return NULL; } void plat_thread_exit(void){} int plat_thread(PThreadFn f, void* x, size_t s){ (void)f; (void)x; (void)s; return 0; }
 u64 mem_find_free(u64 a, u64 b, u64 c, u64 d){ (void)a; (void)b; (void)c; (void)d; return 0; } u64 mem_heap_set(u64 s){ (void)s; return 0; }

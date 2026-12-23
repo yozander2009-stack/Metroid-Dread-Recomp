@@ -884,7 +884,7 @@ void frontend_frame(void){
     /* SWR_TEST_FREEZE_FRAME=N: freeze the game there (#129 freeze), so desktop grabs of runs with other settings show the same frame */
     { static int fz; const char*f=getenv("SWR_TEST_FREEZE_FRAME"); if(f&&!fz&&(u64)g_frames>=strtoull(f,NULL,10)){ extern void swr_freeze_toggle(const char*); fz=1; swr_freeze_toggle("test"); } }
     const char*stop=getenv("SWR_TEST_EXIT_FRAME"),*stop_ms=getenv("SWR_TEST_EXIT_MS");
-    if((stop&&(u64)swr_test_frames()>=strtoull(stop,NULL,10)) || (stop_ms&&test_clock_start&&(plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){LOG("test complete: frame=%d\n",g_frames);extern void save_hints(void);save_hints();if(getenv("SWR_VK_RECIPES_RECORD")){extern void snxvk_exit(void);snxvk_exit();}
+    if((stop&&(u64)swr_test_frames()>=strtoull(stop,NULL,10)) || (stop_ms&&test_clock_start&&(plat_ns()-test_clock_start)/1000000ull>=strtoull(stop_ms,NULL,10))){LOG("test complete: frame=%d\n",g_frames);extern void save_backup_finish(void);save_backup_finish();extern void save_hints(void);save_hints();if(getenv("SWR_VK_RECIPES_RECORD")){extern void snxvk_exit(void);snxvk_exit();}
       {extern void* g_code_mod;extern void* plat_dl_sym(void*,const char*);void(*gd)(void)=g_code_mod?(void(*)(void))plat_dl_sym(g_code_mod,"swr_gcov_dump"):NULL;if(gd){LOG("test: writing the PGO profile\n");gd();}}   /* PGO training builds only */
       {extern void gpu_gl_rec_finish(void);gpu_gl_rec_finish();}log_flush();fflush(NULL);TerminateProcess(GetCurrentProcess(),0);}   /* as a normal quit (main.c): with ExitProcess the graphics driver's DLL detach ran while the GL thread was still in a call, and Intel's OpenGL driver crashed there */
   }
@@ -893,7 +893,7 @@ void frontend_frame(void){
     snprintf(p,sizeof p,"%scaptures/screenshot_%04d%02d%02d_%02d%02d%02d",path_cwd(SP_LOGS),t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond); gpu_gl_screenshot(p); }
   if(g_seconds && plat_ns()-g_start>=(u64)g_seconds*1000000000ull){
     u64 h=gpu_gl_screenshot(g_shot[0]? g_shot : NULL); fprintf(stderr,"\nframes=%d hash=%016llx\n",g_frames,(unsigned long long)h);
-    extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); TerminateProcess(GetCurrentProcess(),0); }   /* see the test exit above */
+    extern void save_backup_finish(void); save_backup_finish(); extern void save_hints(void); save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } log_flush(); fflush(NULL); TerminateProcess(GetCurrentProcess(),0); }   /* see the test exit above */
 }
 
 int backend_glq_ok(void){ return 1; }   /* GL calls go through glq */

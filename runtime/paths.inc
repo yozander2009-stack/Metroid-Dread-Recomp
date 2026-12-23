@@ -39,6 +39,7 @@ int path_mkdir(int k, const char* rel){ char p[1300]; snprintf(p,sizeof p,"%s%s"
 /* the Play screen keeps these when it clears the SWR_* switches before the game starts (fe.cpp apply_env) */
 int path_env_kept(const char* name){
   for(int k=0;k<SP_N;k++){ size_t l=strlen(SP_ENV[k]); if(!strncmp(name,SP_ENV[k],l) && (!name[l] || name[l]=='=')) return 1; }
+  if(!strncmp(name,"SWR_SAVE_BACKUPS=",17) || !strcmp(name,"SWR_SAVE_BACKUPS")) return 1;   /* save_guard.inc: tests keep out of the player's backups */
   return !strncmp(name,"SWR_USER_DIR",12) && (!name[12] || name[12]=='='); }
 
 static int path_sep(char c){

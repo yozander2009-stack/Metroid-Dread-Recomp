@@ -31,6 +31,7 @@ harness = r'''
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "dread_ui/ui.h"
@@ -41,11 +42,13 @@ static std::vector<std::string> g_done; static bool g_refuse; static int g_n = 3
 namespace fe {
 bool backup_elsewhere(const std::string& n) { return n.find("-ffffff") != std::string::npos; }
 std::vector<SaveBackup> backups_list() { std::vector<SaveBackup> v; for (int i = 0; i < g_n; i++) { SaveBackup b; b.name = i == 1 ? "auto-20261221-10111" + std::to_string(i) : "Metroid-Dread-saves-20261221-10101" + std::to_string(i) + ".zip"; b.path = "p" + std::to_string(i); b.bytes = 40960; v.push_back(b); } return v; }
+SaveInfo backup_info(const SaveBackup& b) { SaveInfo r; r.ok = b.path != "p2"; return r; }   // the third one is damaged
 bool restore_backup(const std::string& p, std::string* e) { if (g_refuse) { *e = "The game is running."; return false; } g_done.push_back(p); return true; }
 }
 using namespace fe;
 extern "C" void prompts_parse_map(const char*, int* m) { for (int i = 0; i < 16; i++) m[i] = i; }   // prompts.c, not used here
 extern "C" int prompts_position(int b, const int*, int) { return b; }
+extern "C" int practice_area_count(void) { return 0; } extern "C" const char* practice_area_id(int) { return ""; } extern "C" const char* practice_area_name(int) { return ""; }   // practice.c
 ''' + rows + r'''
 static Nav g_nav; static struct { std::string name; } g_pad; enum { PG_SETUP, PG_PLAY }; static int g_page = PG_PLAY; static double g_flash_t = -100; static std::vector<int> g_ask;
 static PromptStyle fe_style(const std::string&) { return PROMPT_XBOX; }
@@ -96,8 +99,9 @@ int main() {
     auto idle = [&] { frame(page); };
     g_focus_first = true; idle(); idle(); check(on("##bk"), "the first row has the focus");
     frame(page, false, 1); check(on("##rsl"), "down: Restore a backup");
-    frame(page, true); idle(); check(g_bk_open && g_bk.size() == 3, "confirm opens the list");
-    frame(page, false, 1); frame(page, false, 1); check(on("##rs1"), "down to the second backup");
+    frame(page, true); idle(); check(g_bk_open && g_bk.size() == 3, "confirm opens the list, no more"); check(g_bk_ask.empty(), "the press that opens the list asks nothing"); idle(); check(on("##rs0"), "opening the list goes to the newest backup");
+    idle(); idle(); check(g_bk_info.size() == 3 && g_bk_info["p0"].ok && !g_bk_info["p2"].ok, "each backup is read, one per frame");
+    frame(page, false, 1); check(on("##rs1"), "down to the second backup");
     frame(page, true); check(g_done.empty() && g_bk_ask == "p1", "RESTORE asks first");
     idle(); check(on("##rsno"), "the question starts on CANCEL");
     frame(page, true); idle(); idle(); check(g_done.empty() && g_bk_ask.empty() && on("##rsl"), "CANCEL restores nothing, the focus is back");

@@ -101,7 +101,15 @@ downloaded from GameBanana when you choose them.
 - Linux / Steam Deck: `~/.local/share/MetroidDreadRecomp/Metroid Dread_data/save` (or `Metroid Dread_data/save` in the
   folder the game was moved to: Play screen, Folders)
 
-Close the game and copy the whole folder to back up.
+The game backs them up by itself when it starts, after a save while you play and when it ends, if they changed (Play
+screen, **SAVES**; the last 10 are kept). To back up by hand, press **BACK UP** there, or close the game and copy the
+whole folder.
+
+**How do I go back to an older save?**
+Play screen, **SAVES > Restore a backup**. Each backup shows its date and the area and play time of each save file. It
+replaces all three save files and the saves of every Randovania seed together; the saves you have now are backed up
+first, so you can go back the same way. The backups are in `%APPDATA%\MetroidDreadRecomp\save-backups` (Windows) or
+`~/.local/share/MetroidDreadRecomp/save-backups` (Linux), outside the game's folder.
 
 **Mods and texture packs?**
 **Mods & Texture Packs** on the Play screen imports a zip or a folder (Atmosphere / LayeredFS layout), and sets order

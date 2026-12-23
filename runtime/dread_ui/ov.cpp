@@ -36,6 +36,7 @@ void osk_frame_begin(); void osk_nav(bool up, bool down, bool left, bool right, 
 bool osk_key(ImGuiKey key); bool osk_char(unsigned c); void osk_mouse(float x, float y, int button, int down);
 void osk_draw(float W, float H, const std::function<void(ImVec2)>& prompts);
 
+extern "C" { const char* save_backup_status(const char** last); }   // save_guard.inc
 extern "C" { int cheats_count(void); const char* cheats_name(int); int cheats_is_on(int); int cheats_is_master(int); int cheats_is_builtin(int); int cheats_kind(int); void cheats_set(int, int); }   // runtime cheats.c
 extern "C" { extern volatile int g_freeze_req; void swr_freeze_toggle(const char* by); }   // main.c: freeze game (#129)
 extern "C" { int photo_active(void); int photo_bar(void); const char* photo_flash(void); void photo_toggle(const char* by); int photo_hud_shown(void); float photo_fov(void); int photo_scale(void); extern const char* (*g_ui_tr)(const char*); }   // photo.c
@@ -700,7 +701,12 @@ void tab_content(int t) {
                                                    : fmt(T("Put amiibo dumps (.bin) in %s"), amiibo_dir()).c_str()); }
             section("STARTUP"); opt_row("continue"); opt_row("skip_launcher");   // #83: on a Steam Deck there is no Shift to get back to the Play screen
             help_text(val("skip_launcher") == "1" ? "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
-                                                  : "The next start opens the Play screen (updates, rebuilds, all settings)."); break;
+                                                  : "The next start opens the Play screen (updates, rebuilds, all settings).");
+            section("SAVE BACKUPS"); opt_row("save_backups");
+            if (val("save_backups") == "1") { const char* last; const char* bad = save_backup_status(&last);
+                if (bad) warn_text(fmt(T("The last automatic backup failed: %s"), T(bad)).c_str());
+                else if (last[0]) help_text(fmt(T("Last backup: %.2s:%.2s."), last + 9, last + 11).c_str());
+                help_text("Restore a backup on the Play screen, under Saves."); } break;
     case 3: section("SOUND"); opt_row("volume"); opt_row("audio_channels"); opt_row("audio_surround_downmix");
             section("MIX"); opt_row("music_volume"); opt_row("fanfare_volume"); opt_row("ambience_volume"); opt_row("effects_volume"); break;
     case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut"); opt_row("freeze_button"); opt_row("photo_button");

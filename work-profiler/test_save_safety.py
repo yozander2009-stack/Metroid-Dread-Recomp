@@ -51,12 +51,14 @@ harness = r'''
 #endif
 static u8 mem[8<<20]; u8* g_mem=mem;
 char g_datadir[1024]; int g_verbose=1; static char saves[1024];
-const char* path_dir(int k){ (void)k; return saves; }
+static char logs_[1024]; const char* path_dir(int k){ return k==SP_LOGS? logs_ : saves; }
+char g_exedir[1024]; char* path_in(char* o, size_t n, int k, const char* l, const char* f, ...){ (void)k; (void)l; snprintf(o,n,"%s%s",logs_,f); return o; }
+static int speed=1;   /* the clock of the backups runs so many times faster */
 void logf_(int l, const char* f, ...){ (void)l; va_list v; va_start(v,f); vprintf(f,v); va_end(v); fflush(stdout); }
 #ifdef _WIN32
 void pm_init(PMutex* m){ InitializeSRWLock(&m->l); } void pm_lock(PMutex* m){ AcquireSRWLockExclusive(&m->l); } void pm_unlock(PMutex* m){ ReleaseSRWLockExclusive(&m->l); }
 void pc_init(PCond* c){ InitializeConditionVariable(&c->c); } void pc_signal(PCond* c){ WakeConditionVariable(&c->c); } void pc_broadcast(PCond* c){ WakeAllConditionVariable(&c->c); }
-int pc_wait(PCond* c, PMutex* m, i64 ns){ return !SleepConditionVariableSRW(&c->c,&m->l,ns<0? INFINITE : (DWORD)(ns/1000000),0); }
+int pc_wait(PCond* c, PMutex* m, i64 ns){ return !SleepConditionVariableSRW(&c->c,&m->l,ns<0? INFINITE : (DWORD)(ns/1000000/speed),0); }
 void plat_sleep_ns(i64 ns){ Sleep((DWORD)(ns/1000000)); }
 static DWORD WINAPI th(void* f){ ((PThreadFn)f)(NULL); return 0; }
 static void start(PThreadFn f){ CloseHandle(CreateThread(NULL,0,th,(void*)f,0,NULL)); }
@@ -64,14 +66,20 @@ static void die(int c){ TerminateProcess(GetCurrentProcess(),c); }
 #else
 void pm_init(PMutex* m){ pthread_mutex_init(&m->l,NULL); } void pm_lock(PMutex* m){ pthread_mutex_lock(&m->l); } void pm_unlock(PMutex* m){ pthread_mutex_unlock(&m->l); }
 void pc_init(PCond* c){ pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a,CLOCK_MONOTONIC); pthread_cond_init(&c->c,&a); } void pc_signal(PCond* c){ pthread_cond_signal(&c->c); } void pc_broadcast(PCond* c){ pthread_cond_broadcast(&c->c); }
-int pc_wait(PCond* c, PMutex* m, i64 ns){ if(ns<0) return pthread_cond_wait(&c->c,&m->l); struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); t.tv_nsec+=ns%1000000000; t.tv_sec+=ns/1000000000+t.tv_nsec/1000000000; t.tv_nsec%=1000000000; return pthread_cond_timedwait(&c->c,&m->l,&t)==ETIMEDOUT; }
+int pc_wait(PCond* c, PMutex* m, i64 ns){ if(ns<0) return pthread_cond_wait(&c->c,&m->l); ns/=speed; struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); t.tv_nsec+=ns%1000000000; t.tv_sec+=ns/1000000000+t.tv_nsec/1000000000; t.tv_nsec%=1000000000; return pthread_cond_timedwait(&c->c,&m->l,&t)==ETIMEDOUT; }
 void plat_sleep_ns(i64 ns){ usleep(ns/1000); }
 static void* th(void* f){ ((PThreadFn)f)(NULL); return NULL; }
 static void start(PThreadFn f){ pthread_t t; pthread_create(&t,NULL,th,(void*)f); pthread_detach(t); }
 static void die(int c){ _exit(c); }
 #endif
 static int helper; int plat_thread(PThreadFn f, void* a, size_t s){ (void)a; (void)s; if(helper) start(f); return 0; }
-u64 plat_ns(void){ return 0; }
+u64 plat_ns(void){
+#ifdef _WIN32
+  LARGE_INTEGER c,f; QueryPerformanceCounter(&c); QueryPerformanceFrequency(&f); return (u64)((double)c.QuadPart/f.QuadPart*1e9*speed);
+#else
+  struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return ((u64)t.tv_sec*1000000000ull+t.tv_nsec)*speed;
+#endif
+}
 SvcObj* svcobj_new(const char* n, int (*d)(SvcObj*,IpcCtx*), size_t z){ SvcObj* o=calloc(1,sizeof *o); o->name=n; o->dispatch=d; o->data=calloc(1,z+1); return o; }
 int stub_ok(SvcObj* o, IpcCtx* c){ (void)o; (void)c; return 0; }
 static SvcObj* made; void out_obj(IpcCtx* c, SvcObj* o){ (void)c; made=o; }
@@ -167,19 +175,20 @@ static int load(void){ static const char* N[3]={"pkprfl","common","samus"}; int 
   if(!call(mount,8,f,NULL,&m,1)){ SvcObj* o=made; bn=100; call(o,0,NULL,NULL,z,3); o->destroy(o); k=*(u8*)gbuf()-'a'; } if(i && k!=g) return -1; g=k; } return g; }
 static int num(const char* e){ const char* v=getenv(e); return v? atoi(v) : 0; }
 int main(int argc, char** argv){   /* folder, then: s<gen> save and commit, u<gen> save without a commit, w<ms> wait, h the helper's work, d delete, D delete a slot that is not there, r rename, l load (prints the generation);
-   p<gen> save slot 1, x<gen> save userdata, F<n> the n-th operation from here fails with a full disk, N<n> the n-th opening for a change fails, T time since the start */
+   p<gen> save slot 1, x<gen> save userdata, e the game ends (save_backup_finish), B prints the backup status, F<n> the n-th operation from here fails with a full disk, N<n> the n-th opening for a change fails, T time since the start */
   snprintf(saves,sizeof saves,"%s/",argv[1]); char root[1100]; snprintf(root,sizeof root,"%suser",saves);
   die_at=num("DIE"); full_at=num("FULL"); full_n=num("FULLN"); helper=num("HELPER"); int at=num("AT"), rc=0;
   unread=getenv("UNREAD"); if(getenv("UNREADN")) unreadn=num("UNREADN"); bkslow=num("BKSLOW"); slow=num("SLOW"); trace=num("TRACE"); lockren=num("LOCKREN"); busy=num("BUSY");
 #ifdef _WIN32
   posix=num("POSIX");
 #endif
-  long t0=now_ms();
+  long t0=now_ms(); snprintf(logs_,sizeof logs_,"%s/../",argv[1]); if(getenv("LOGS")) snprintf(logs_,sizeof logs_,"%s/",getenv("LOGS"));
+  if(getenv("SPEED")) speed=num("SPEED"); if(getenv("KEEP")) g_opt_savebackup_keep=num("KEEP"); if(getenv("MINUTES")) g_opt_savebackup_minutes=num("MINUTES"); if(getenv("OFF")) g_opt_savebackup=0;
   sg_init(); if(!at) armed=1;
   mount=hostfs_new(root); { FsData* d=mount->data; d->sg=sg_open(d->root); } if(!helper) g_bk=0;
   for(int i=2;i<argc;i++){ armed= at==i-1 || (armed && !at); int v=atoi(argv[i]+1), r=0; u64 z=0; SaveGuard* g=((FsData*)mount->data)->sg;
     switch(argv[i][0]){ case 'p': prof="/profile1"; r=save(v,1); prof="/profile0"; break; case 'x': r=save_file("/userdata.bmssv",v,500,1); break;
-      case 'F': full_at=ops+v; full_n=1; break; case 'N': norw=v; break; case 'T': printf("ms=%ld\n",now_ms()-t0); break; case 's': r=save(v,1); break; case 'u': r=save(v,0); break; case 'h': sg_work(g); break; case 'd': r=call(mount,4,"/profile0",NULL,&z,1); break;
+      case 'F': full_at=ops+v; full_n=1; break; case 'N': norw=v; break; case 'e': save_backup_finish(); break; case 'B': { const char* l; const char* x=save_backup_status(&l); printf("status=%s|%s\n",x? x : "",l); break; } case 'T': printf("ms=%ld\n",now_ms()-t0); break; case 's': r=save(v,1); break; case 'u': r=save(v,0); break; case 'h': sg_work(g); break; case 'd': r=call(mount,4,"/profile0",NULL,&z,1); break;
       case 'r': r=call(mount,6,"/profile0","/profile1",&z,1); break; case 'l': printf("load=%d\n",load()); break;
       case 'D': r=call(mount,4,"/profile2",NULL,&z,1); break; case 'c': r=call(mount,10,NULL,NULL,&z,0); break; case 'w': plat_sleep_ns(v*1000000ll); break; }
     printf("%s=%d\n",argv[i],r); if(r) rc=r; }
@@ -234,7 +243,7 @@ with tempfile.TemporaryDirectory() as td:
     td = Path(td)
     (td / 't.c').write_text(harness, encoding='latin-1', newline='\n')
     exe = td / ('t.exe' if WIN else 't')
-    env0 = dict(os.environ, SWR_SAVE_BACKUPS='0')
+    env0 = dict(os.environ, SWR_SAVE_BACKUPS='0', LOGS=str(td))
     cc = shutil.which(a.cc) or a.cc
     env0['PATH'] = os.path.dirname(cc) + os.pathsep + env0['PATH']
     subprocess.check_call([cc, '-O1', '-w', '-D_GNU_SOURCE', '-I' + str(ROOT / 'runtime'), str(td / 't.c'), '-o', str(exe)] + ([] if WIN else ['-lpthread']), env=env0)
@@ -456,7 +465,7 @@ with tempfile.TemporaryDirectory() as td:
     r = run(d, 's2', 'w500', HELPER=1, SWR_SAVE_BACKUPS=b); v = bk()
     expect('a backup of the saves as they were before the first write', len(v) == 1 and v[0].startswith('auto-') and gen(d) == 2 and files(b / v[0]) == files(base), v)
     for x in aside(d) + undone(d) + [d / 'user.undo/x']: shutil.rmtree(x) if x.is_dir() else x.unlink()
-    run(d, 's3', 'w500', HELPER=1, SWR_SAVE_BACKUPS=b); expect('not twice in a few hours', bk() == v)
+    run(d, 'w500', HELPER=1, SWR_SAVE_BACKUPS=b, OFF=1); expect('none when they are turned off', bk() == v)
     def tag_of(d): p = td / 'bkt'; shutil.rmtree(p, ignore_errors=True); run(d, 'w900', HELPER=1, SWR_SAVE_BACKUPS=p); return next(p.iterdir()).name[21:]
     def old(name, h): t = time.strftime('%Y%m%d-%H%M%S', time.localtime(time.time() - h * 3600)); m = 'auto-' + t + name[20:]; (b / name).rename(b / m); return m
     m = old(v[0], 7); run(d, 'w300', HELPER=1, SWR_SAVE_BACKUPS=b); v = bk(); expect('a new one hours later, when the saves changed', len(v) == 2 and files(b / v[1]) == files(d), v)
@@ -464,17 +473,17 @@ with tempfile.TemporaryDirectory() as td:
     tag = m[21:]
     for h in (100, 90, 80, 70): shutil.copytree(b / m, b / ('auto-' + time.strftime('%Y%m%d-%H%M%S', time.localtime(time.time() - h * 3600)) + '-' + tag))
     (b / 'auto-20200101-000000-abcdef').mkdir(); (b / 'auto-20200101-000000-abcdef/x').write_text('another install'); (b / 'Metroid-Dread-saves-20200101-000000.zip').write_text('by hand')
-    run(d, 's4', 'w300', HELPER=1); run(d, 'w300', HELPER=1, SWR_SAVE_BACKUPS=b); v = [x for x in bk() if x.endswith(tag)]
+    run(d, 's4', 'w300', HELPER=1); run(d, 'w300', HELPER=1, SWR_SAVE_BACKUPS=b, KEEP=5); v = [x for x in bk() if x.endswith(tag)]
     expect('the last five are kept', len(v) == 5 and files(b / v[-1]) == files(d), bk())
     for y in (1, 2, 3, 4, 5): shutil.copytree(b / v[0], b / ('auto-20990%d01-120000-%s' % (y, tag)))
-    time.sleep(1.1); run(d, 's5', 'h'); run(d, 'w1500', HELPER=1, SWR_SAVE_BACKUPS=b); v = [x for x in bk() if x.endswith(tag)]   # the clock was years ahead for a while: the new backup stays
+    time.sleep(1.1); run(d, 's5', 'h'); run(d, 'w1500', HELPER=1, SWR_SAVE_BACKUPS=b, KEEP=5); v = [x for x in bk() if x.endswith(tag)]   # the clock was years ahead for a while: the new backup stays
     expect('backups dated in the future go first', len(v) == 5 and files(b / v[-1]) == files(d), v)
     # the clock is some hours behind now, or years (an empty clock battery): the good backups stay
     for what, back in (('3 hours', 3 * 3600), ('10 years', 3650 * 86400)):
         t = time.time() + back; b4 = td / ('bk4%d' % back); d = fresh(); stamp(d, t)
         names = ['auto-%s-%s' % (time.strftime('%Y%m%d-%H%M%S', time.localtime(t - i * 90000)), tag_of(d)) for i in range(5)]
         for x in names: shutil.copytree(b / v[-1], b4 / x)
-        run(d, 'w1500', HELPER=1, SWR_SAVE_BACKUPS=b4); expect('the clock is %s behind: the newest backups stay' % what, set(names[:4]) <= {p.name for p in b4.iterdir()} and len(list(b4.iterdir())) == 5, sorted(p.name for p in b4.iterdir()))
+        run(d, 'w1500', HELPER=1, SWR_SAVE_BACKUPS=b4, KEEP=5); expect('the clock is %s behind: the newest backups stay, and the one just made' % what, set(names[:4]) <= {p.name for p in b4.iterdir()} and len(list(b4.iterdir())) == 5 and any(files(p) == files(d) for p in b4.iterdir()), sorted(p.name for p in b4.iterdir()))
     expect('other backups are left alone', 'auto-20200101-000000-abcdef' in bk() and 'Metroid-Dread-saves-20200101-000000.zip' in bk() and not [x for x in bk() if x.startswith('part-')], bk())
     b3 = td / 'bk3'; d = fresh(); r = run(d, 's2', 'T', 'w3500', HELPER=1, SWR_SAVE_BACKUPS=b3, BKSLOW=900); v = sorted(b3.iterdir())
     expect('a slow backup folder does not hold the game up', int(r.stdout.split('ms=')[1].split()[0]) < 900 and len(v) == 1 and files(v[0]) == files(base), r.stdout)
@@ -482,6 +491,24 @@ with tempfile.TemporaryDirectory() as td:
     for x in ('SWR_TEST_SCRIPT', 'SWR_TEST_SCRIPT_MS', 'SWR_TEST_EXIT_FRAME', 'SWR_TEST_EXIT_MS', 'SWR_TEST_LAUNCHER', 'SWR_FE_TEST', 'SWR_NO_FATAL_BOX'):
         run(base, 'w200', **home, **{x: '1'}); expect('a test run (%s) writes no backup' % x, not real.exists()); shutil.rmtree(real, ignore_errors=True)
     run(base, 'w300', **home); expect('a player\'s run does', real.is_dir() and len(list(real.iterdir())) == 1)
+    # during play and at the end of the game
+    def held(p): return [gen(x) for x in sorted(p.iterdir())] if p.is_dir() else []
+    err = td / 'save-backup-error.txt'
+    b5 = td / 'bk5'; d = fresh(); r = run(d, 'w300', 's2', 'w200', 'e', 'T', HELPER=1, SWR_SAVE_BACKUPS=b5); expect('one at the start, one at the end', held(b5) == [1, 2] or held(b5) == [1], held(b5))
+    b5 = td / 'bk5b'; d = fresh(); r = run(d, 'w1200', 's2', 'w1200', 'e', 'T', 'B', HELPER=1, SWR_SAVE_BACKUPS=b5); expect('one at the start, one at the end with what was saved', held(b5) == [1, 2] and 'status=|2' in r.stdout, (held(b5), r.stdout))
+    ms = int(r.stdout.split('ms=')[1].split()[0]); expect('the end does not wait long', ms < 4000, ms)
+    r = run(d, 'w600', 'T', 'e', 'T', HELPER=1, SWR_SAVE_BACKUPS=b5); t = [int(x.split()[0]) for x in r.stdout.split('ms=')[1:]]; expect('nothing saved: no backup, no wait', held(b5) == [1, 2] and t[1] - t[0] < 50, (held(b5), t))
+    r = run(d, 'u3', 'T', 'e', 'T', HELPER=1, SWR_SAVE_BACKUPS=b5); expect('a save that is still open at the end is left out', held(b5) == [1, 2] and 'not finished' in r.stdout, (held(b5), r.stdout))
+    b6 = td / 'bk6'; d = fresh(); r = run(d, 'w1200', 's2', 'w400', 's3', 'w400', 's4', 'w2500', HELPER=1, SWR_SAVE_BACKUPS=b6, SPEED=60, MINUTES=2); expect('during play: one for each interval, with the newest save', held(b6)[0] == 1 and held(b6)[-1] == 4 and len(held(b6)) in (3, 4), (held(b6), r.stdout))
+    b7 = td / 'bk7'; d = fresh(); r = run(d, 'w1200', *sum((['s%d' % (2 + i % 8), 'w2100'] for i in range(6)), []), HELPER=1, SWR_SAVE_BACKUPS=b7, SPEED=60, MINUTES=1, KEEP=3); expect('only the last three are kept', held(b7) == [5, 6, 7], held(b7))
+    b8 = td / 'bk8'; d = fresh(); r = run(d, 'w1200', 's2', 'w2500', HELPER=1, SWR_SAVE_BACKUPS=b8, SPEED=60, MINUTES=60); expect('not before the interval is over', held(b8) == [1], held(b8))
+    # a backup that fails: the game goes on, the reason is kept for the launcher, and it goes away with the next good one
+    b9 = td / 'bk9'; b9.write_text('a file where the folder should be'); d = fresh(); r = run(d, 'w900', 's2', 'e', 'B', HELPER=1, SWR_SAVE_BACKUPS=b9); expect('the backups folder can not be made: the save works, the reason is kept', r.returncode == 0 and gen(d) == 2 and 'status=The backups folder could not be written.' in r.stdout and err.read_text() == 'The backups folder could not be written.', r.stdout)
+    b9.unlink(); run(d, 'w900', HELPER=1, SWR_SAVE_BACKUPS=b9); expect('gone after a good one', held(b9) == [2] and not err.exists(), held(b9))
+    d = fresh(); b10 = td / 'bk10'; r = run(d, 'w900', 'B', HELPER=1, SWR_SAVE_BACKUPS=b10, FULL=1, FULLN=99999); expect('disk full: no half backup, the reason is kept', held(b10) == [] and 'is full' in r.stdout and 'is full' in err.read_text() if err.exists() else 'is full' in r.stdout, r.stdout)
+    r = run(d, 'w900', 'B', HELPER=1, SWR_SAVE_BACKUPS=b10, UNREAD='samus'); expect('a save another program holds: said', 'could not be read' in r.stdout and held(b10) == [], r.stdout); err.unlink(missing_ok=True)
+    d = fresh(); b11 = td / 'bk11'; run(d, 's2', DIE=14); r = run(d, 'w900', 'e', HELPER=1, SWR_SAVE_BACKUPS=b11, UNREAD='samus'); x = held(b11); expect('an interrupted save that can not be undone yet is not backed up', x == [], (x, r.stdout)); run(d, 'w900', HELPER=1, SWR_SAVE_BACKUPS=b11); expect('it is once it was undone', held(b11) == [gen(d)] and gen(d) in (1, 2), held(b11))
+    d = fresh(); b12 = td / 'bk12'; shutil.rmtree(d / 'user.undo', ignore_errors=True); (d / 'user.undo').write_text('no folder'); r = run(d, 'w1200', 's2', 'w2500', 'B', HELPER=1, SWR_SAVE_BACKUPS=b12, SPEED=60, MINUTES=1); expect('where no log can be kept a save is backed up too', held(b12) == [1, 2], (held(b12), r.stdout)); err.unlink(missing_ok=True)
     d = td / 'none'; d.mkdir(); b2 = td / 'bk2'; run(d, 'w300', HELPER=1, SWR_SAVE_BACKUPS=b2); expect('no saves, no backup', not b2.exists())
 print('%d checks, %d failed' % (cases, fails))
 raise SystemExit(1 if fails else 0)
