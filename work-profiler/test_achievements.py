@@ -59,6 +59,9 @@ int live(void){
   FILE*f=fopen("new.txt","wb"); fprintf(f,"p\tGAME\tSaveDataID\ts\tnew-file-1\np\tSETTINGS\tDifficulty\ti\t1\ng\tGAME\tCompletion\ti\t0\ng\tGAME\tTotalPlayTime\tf\t100\ng\tPLAYER_INVENTORY\tITEM_VARIA_SUIT\tf\t0\ng\ts010_cave\tNumTanksPickedUp\ti\t0\ng\ts010_cave\tNumTanksPickedUpMax\ti\t29\n"); fclose(f);
   f=fopen("done.txt","wb"); fprintf(f,"p\tGAME\tSaveDataID\ts\tdone-file-1\np\tSETTINGS\tDifficulty\ti\t1\np\tSETTINGS\tGameCompleted\tb\t1\ng\tGAME\tCompletion\ti\t100\ng\tGAME\tTotalPlayTime\tf\t30000\ng\tPLAYER_INVENTORY\tITEM_VARIA_SUIT\tf\t1\n"); fclose(f);
   reset(); load("done.txt"); L("load",""); L("area","s010_cave"); frames(300); ck("a finished save: past progress, no pop-up each",has("clear") && has("power_varia") && g_nt==1 && g_toast[0].idx==-1); toasts();
+  /* the opening: the game gives Samus the Varia Suit for a cutscene and takes it back */
+  reset(); load("new.txt"); L("newgame",""); L("area","s010_cave"); { u64 p=al(8), m=al(0x100), pl=al(0x500); w8(MAINB+0x1CBA0F0,p); w8(p,m); w8(m+88,pl); frames(20); w4(pl+1200,2); put('g',"PLAYER_INVENTORY","ITEM_VARIA_SUIT",'f',"1"); frames(2000); ck("an ability only for a cutscene",got()==0);
+    put('g',"PLAYER_INVENTORY","ITEM_VARIA_SUIT",'f',"0"); w4(pl+1200,0); frames(300); ck("nor after it",got()==0); }
   reset(); load("new.txt"); L("newgame",""); L("area","s010_cave"); frames(300); toasts(); ck("new game: nothing",got()==0);
   put('g',"PLAYER_INVENTORY","ITEM_VARIA_SUIT",'f',"1"); frames(NA+2); toasts(); ck("ability",got()==1 && has("power_varia"));
   put('g',"s010_cave","NumTanksPickedUp",'i',"28"); frames(NA+2); AchView av; ach_get(def_find("items_artaria"),&av); ck("progress 28/29",av.cur==28 && av.goal==29 && got()==1);

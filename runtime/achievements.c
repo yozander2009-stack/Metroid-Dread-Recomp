@@ -214,12 +214,16 @@ static const struct { const char* part; const char* name; } FLAWLESS[]={ {"scorp
   {"phase2_chozowarriorxelite","elite"}, {"phase2_chozowarriorx","warrior"},   /* two phases, two spawn points: the second is the end */
   {"commanderx",NULL}, {"chozocommander","ravenbeak"} };   /* the X version is only the last moment after the fight */
 static int has_ci(const char* h, const char* n){ for(;*h;h++){ const char* a=h; const char* b=n; while(*a && *b && (*a|32)==(*b|32)){ a++; b++; } if(!*b) return 1; } return 0; }
+static int g_tr;    /* SWR_TRACE_ACH */
+static u64 g_busy;   /* the last moment that wasn't normal play: no area, a load, a cutscene */
 static void ach_event(const char* kind, const char* name){
+  if(!strcmp(kind,"load") || !strcmp(kind,"newgame") || !strcmp(kind,"area")) g_busy=plat_ns();
   if(!strcmp(kind,"load")){ g_quiet=1; g_next=0; g_pass_n=0; memset(g_not,0,sizeof g_not); g_save[0]=0; g_energy=-1; g_hurt=0; return; }
   if(!strcmp(kind,"newgame")){ memset(g_not,0,sizeof g_not); g_quiet=0; g_next=0; g_save[0]=0; g_energy=-1; g_hurt=0; return; }
   if(!strcmp(kind,"area")){ snprintf(g_area,sizeof g_area,"%s",name); g_energy=-1; g_hurt=0; if(!is_story(name)) g_rush=1; return; }
   if(!strcmp(kind,"room")){ g_energy=-1; g_hurt=0; return; }
   if(!strcmp(kind,"death")){ g_energy=-1; g_hurt=0; return; }   /* the next try, also in the same room */
+  if(g_tr && !strcmp(kind,"boss")) LOG("achtrace: boss %s, energy %.1f hurt %d block %d\n",name,g_energy,g_hurt,g_block);
   if(!strcmp(kind,"boss") && g_opt_ach && !g_block){
     if(has_ci(name,"chozocommanderx") && is_story(g_area)) unlock(def_find("boss_ravenbeak"),0,g_save);
     if(!g_hurt && g_energy>0) for(size_t i=0;i<sizeof FLAWLESS/sizeof *FLAWLESS;i++) if(has_ci(name,FLAWLESS[i].part)){
@@ -245,6 +249,9 @@ static void one(int i, int early){
     if(nw){ LOG("achievements: %s not earned (%s)\n",DEF[i].id,g_block==AB_PRACTICE? "practice tools" : "cheats"); save_soon(); } return; }
   if(early) g_early_n++;
   unlock(i,early,save); }
+/* a cutscene plays (the player main.c cutscene_skippable_now reads: 2 playing, 6 skipping). The game changes what Samus has
+   for some: in the opening she wears the Varia Suit */
+static int in_cutscene(void){ u64 p=gp(gp(MAINB+0x1CBA0F0)), pl= gptr(p)? gp(p+88) : 0; if(!gptr(pl)) return 0; u32 s=gu(pl+1200); return s==2 || s==6; }
 static void ach_trace(void);
 void ach_frame(void){   /* main.c vi_show_buffer */
   KThread* t=kthread_cur(); if(!t || !t->is_main) return;   /* the loading thread presents too */
@@ -254,10 +261,10 @@ void ach_frame(void){   /* main.c vi_show_buffer */
     if(g_ng && swr_in_scenario()){ char id[40]; if(save_id(id,sizeof id)){ g_ng=0; ach_load(); pm_lock(&g_lk); int nw=mark_add("*",id); pm_unlock(&g_lk); if(nw) save_soon(); } }
     return; }
   if(!was){ was=1;   /* the start, or switched on during play: speedrun.c doesn't repeat where the player is */
-    if(!st){ st=1; ach_load(); if(!game_event_listen(ach_event)) LOG("achievements: no room for another game-event listener\n"); }
+    if(!st){ st=1; g_tr=getenv("SWR_TRACE_ACH")!=NULL; ach_load(); if(!game_event_listen(ach_event)) LOG("achievements: no room for another game-event listener\n"); }
     ach_event("load",""); const struct chk_game_state* s=chk_game_state(); if(s && s->area && s->area[0]) ach_event("area",s->area);
     g_hurt=swr_in_scenario(); }
-  { static int tr=-1; if(tr<0) tr=getenv("SWR_TRACE_ACH")!=NULL; if(tr) ach_trace(); }
+  if(g_tr) ach_trace();
   /* what stops earning, for the rest of this start of the game */
   { extern const char* rando_running(void);
     int ng= g_save[0] && marked("*",g_save);
@@ -267,17 +274,19 @@ void ach_frame(void){   /* main.c vi_show_buffer */
     if(!g_rush){ for(int i=0;i<NA;i++) if(DEF[i].cond[0]=='u') one(i,1); }   /* from an earlier start of the game */
     else for(int i=g_frames%NA, k=0;k<4;k++) if(DEF[(i+k)%NA].cond[0]=='u') one((i+k)%NA,0); }
   int in=swr_in_scenario();
-  if(in){ float e=samus_energy(g); if(e>=0){ if(g_energy>=0 && e<g_energy-0.01f) g_hurt=1; g_energy=e; } }
+  if(in){ float e=samus_energy(g); if(e>=0){ if(g_energy>=0 && e<g_energy-0.01f){ if(g_tr) LOG("achtrace: energy %.1f -> %.1f at frame %d, cutscene %d, %.2f s after one\n",g_energy,e,g_frames,in_cutscene(),(plat_ns()-g_busy)/1e9); g_hurt=1; } g_energy=e; } }
+  u64 now=plat_ns(); if(!in || in_cutscene()) g_busy=now;
   if(!is_story(g_area)) return;
   if(!in){   /* the end of the game: the file is marked finished on the way out to the title */
     if(!g_save[0] || g_quiet || (g_frames&15)) return;
     char id[40]; if(!save_id(id,sizeof id) || strcmp(id,g_save)) return; }
   else if(!g_save[0]){ if(!save_id(g_save,sizeof g_save)){ static int said; if(!said && g_quiet==0 && g_frames>3000){ said=1; LOG("achievements: this save file has no id\n"); } snprintf(g_save,sizeof g_save,"noid"); }
     if(g_ng){ g_ng=0; pm_lock(&g_lk); int nw=mark_add("*",g_save); pm_unlock(&g_lk); if(nw) save_soon(); } return; }
+  if(in && now-g_busy<3000000000ull) return;   /* normal play for 3 seconds: after a load, a cutscene */
   /* one achievement per frame */
   for(int k=0;k<NA;k++){ int i=g_next; g_next=(g_next+1)%NA; char c=DEF[i].cond[0];
     if(g_next==0) g_pass_n++;
-    if((c=='g' || c=='p') && !g_got[i].when){ one(i,g_quiet); break; }
+    if((c=='g' || c=='p') && !g_got[i].when && (in || !strstr(DEF[i].cond,"PLAYER_INVENTORY"))){ one(i,g_quiet); break; }
     if(g_next==0) break; }
   if(g_quiet && g_pass_n>=2){ g_quiet=0;   /* two passes: the first may have started before the save was all in */
     if(g_early_n){ LOG("achievements: %d earned earlier in this save file\n",g_early_n); int n=g_early_n; g_early_n=0; if(g_opt_ach_popups){ pm_lock(&g_lk); if(g_nt<NT){ g_toast[g_nt].idx=-1; g_toast[g_nt++].n=n; } pm_unlock(&g_lk); } } } }
@@ -300,7 +309,7 @@ static void ach_trace(void){
     if(f>=0 && g_frames>=f){ f=-1; pm_lock(&g_lk); g_toast[0].idx=8; g_toast[0].n=1; g_toast[1].idx=-1; g_toast[1].n=12; g_nt=2; pm_unlock(&g_lk); LOG("achievements: test pop-up at frame %d\n",g_frames); } }
   if(now-last<10000000000ull) return; last=now;
   char id[40]; save_id(id,sizeof id); float c,g; u64 o=game_obj();
-  LOG("achtrace: frame %d area %s in %d save %s (%s) quiet %d block %d energy %.1f hurt %d\n",g_frames,g_area,swr_in_scenario(),g_save,id,g_quiet,g_block,o? samus_energy(o) : -1.0f,g_hurt);
+  LOG("achtrace: frame %d area %s in %d save %s (%s) quiet %d block %d energy %.1f hurt %d cutscene %d\n",g_frames,g_area,swr_in_scenario(),g_save,id,g_quiet,g_block,o? samus_energy(o) : -1.0f,g_hurt,in_cutscene());
   for(const char* s="gpu";*s;s++){ u64 b=store(*s); char l[900]; int n=0; l[0]=0;
     if(b){ u64 ids=gp(b+0x10); u32 k=gu(b+0x18); for(u32 i=0;gptr(ids) && i<k && i<40 && n<800;i++){ u64 e=gp(ids+8*i), x=gptr(e)? gp(e+0x10) : 0; if(x) n+=snprintf(l+n,sizeof l-(size_t)n," %.40s",(const char*)GP(x)); } }
     LOG("achtrace: %c %llx:%s\n",*s,(unsigned long long)b,l); }
