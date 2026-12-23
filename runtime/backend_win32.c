@@ -66,20 +66,60 @@ void win_fatal_box(const char* msg){ extern int g_amd_test; if(g_amd_test || get
 #endif
 }
 
-/* 1 when the game's graphics card is an AMD Radeon (PCI vendor 1002; the GPU, not the CPU): the main display is on an
-   AMD card and no NVIDIA card is in the PC (a Ryzen CPU's built-in Radeon next to a GeForce, as in hybrid laptops, is
-   not counted: the GeForce plays). AMD's OpenGL driver crashes for many players (atio6axx.dll; #12 #39 #49 #68), so
-   main.c starts Native Vulkan there unless the player chose otherwise (amd_opengl=1). Under Wine/Proton the driver is
-   Mesa: not counted. SWR_FAKE_AMD=0|1 (tests) */
-int backend_gpu_amd(void){ static int r=-1; if(r>=0) return r; r=0;
+/* Laptops with two graphics chips: ask NVIDIA's driver to run this program on the GeForce. Without it OpenGL runs on the
+   processor's own graphics, which drives the screen: slower, and on a Radeon in AMD's OpenGL driver, which crashes (#155:
+   Radeon 780M + RTX 4050). The driver looks for this name among the EXE's exports; PCs with one card are not affected.
+   AMD's counterpart (AmdPowerXpressRequestHighPerformance) is left out on purpose: it would move OpenGL from working
+   Intel graphics to a Radeon and AMD's OpenGL driver. Native Vulkan picks the faster card itself */
+__declspec(dllexport) unsigned long NvOptimusEnablement=1;
+
+/* PC with cards of two makers: which one OpenGL gets is up to Windows and the drivers, so make a context on a window of
+   its own and ask. On its own thread, so nothing of the caller's (current context, windows) changes */
+static void set_pixel_format(HDC dc); static void dpi_aware(void);
+static char g_probe_vendor[64], g_probe_name[128];
+static DWORD WINAPI gl_probe_thread(LPVOID arg){ (void)arg;
+  WNDCLASSA wc; memset(&wc,0,sizeof wc); wc.style=CS_OWNDC; wc.lpfnWndProc=DefWindowProcA; wc.hInstance=GetModuleHandle(NULL); wc.lpszClassName="MetroidDreadGLProbe";
+  RegisterClassA(&wc);
+  HWND w=CreateWindowA(wc.lpszClassName,"",WS_POPUP,0,0,16,16,NULL,NULL,wc.hInstance,NULL); if(!w) return 0;
+  HDC dc=GetDC(w); set_pixel_format(dc); HGLRC c=wglCreateContext(dc);
+  if(c && wglMakeCurrent(dc,c)){
+    typedef const unsigned char* (WINAPI *GGS)(unsigned); HMODULE gl=GetModuleHandleA("opengl32.dll"); GGS ggs= gl? (GGS)(void*)GetProcAddress(gl,"glGetString") : NULL;
+    const char* v= ggs? (const char*)ggs(0x1F00) : NULL; const char* n= ggs? (const char*)ggs(0x1F01) : NULL;   /* GL_VENDOR, GL_RENDERER */
+    snprintf(g_probe_name,sizeof g_probe_name,"%s",n? n : "?"); snprintf(g_probe_vendor,sizeof g_probe_vendor,"%s",v? v : "");
+    wglMakeCurrent(NULL,NULL); }
+  if(c) wglDeleteContext(c);
+  ReleaseDC(w,dc); DestroyWindow(w); return 0; }
+static const char* gl_probe_vendor(void){   /* "" = could not tell */
+  dpi_aware();   /* before the process's first window */
+  HANDLE h=CreateThread(NULL,0,gl_probe_thread,NULL,0,NULL); if(!h) return "";
+  DWORD r=WaitForSingleObject(h,10000); CloseHandle(h); return r==WAIT_OBJECT_0? g_probe_vendor : ""; }
+
+/* 1 when OpenGL would run on an AMD Radeon. AMD's OpenGL driver crashes for many players (atio6axx.dll; #12 #39 #49 #68
+   #155), so main.c starts Native Vulkan there unless the player chose otherwise (amd_opengl=1). Under Wine/Proton the
+   driver is Mesa: not counted. OpenGL runs on the card that drives the main display, except in laptops whose driver
+   moves it: so NVIDIA display = no, only AMD cards = yes, and with an AMD card next to another make the driver is asked.
+   (Until 0.7.0 a GeForce anywhere in the PC counted as "the GeForce plays"; #155's laptop ran OpenGL on the Radeon.)
+   SWR_FAKE_AMD=0|1 (tests); SWR_FAKE_GPUS=1002,10de (tests): the makers' PCI ids, the main display's first */
+enum { GPU_NV=1, GPU_AMD=2, GPU_INTEL=4 };
+static int gpu_make(const char* id){ return strstr(id,"10DE")||strstr(id,"10de")? GPU_NV : strstr(id,"1002")? GPU_AMD : strstr(id,"8086")? GPU_INTEL : 0; }
+static int gpu_amd_rule(int prim, int all, const char* (*vendor)(void)){
+  if(prim==GPU_NV || !(all&GPU_AMD)) return 0;
+  if(!(all&(GPU_NV|GPU_INTEL))) return prim==GPU_AMD;
+  const char* v=vendor(); if(!v[0]) return prim==GPU_AMD;
+  return strstr(v,"ATI")!=NULL || strstr(v,"AMD")!=NULL || strstr(v,"Advanced Micro")!=NULL; }
+int backend_gpu_amd(void){ static int r=-1; if(r>=0) return r;
   const char* f=getenv("SWR_FAKE_AMD"); if(f) return r=atoi(f)!=0;
-  HMODULE nt=GetModuleHandleA("ntdll.dll"); if(nt && GetProcAddress(nt,"wine_get_version")) return r;
-  int prim_amd=0, nvidia=0;
-  for(DWORD i=0;;i++){ DISPLAY_DEVICEA d; memset(&d,0,sizeof d); d.cb=sizeof d; if(!EnumDisplayDevicesA(NULL,i,&d,0)) break;
+  HMODULE nt=GetModuleHandleA("ntdll.dll"); if(nt && GetProcAddress(nt,"wine_get_version")) return r=0;
+  int prim=0, all=0;
+  if((f=getenv("SWR_FAKE_GPUS"))!=NULL){ char b[64]; snprintf(b,sizeof b,"%s",f); for(char* t=strtok(b,", ");t;t=strtok(NULL,", ")){ int m=gpu_make(t); if(!all) prim=m; all|=m; } }
+  else for(DWORD i=0;;i++){ DISPLAY_DEVICEA d; memset(&d,0,sizeof d); d.cb=sizeof d; if(!EnumDisplayDevicesA(NULL,i,&d,0)) break;
     if(d.StateFlags & DISPLAY_DEVICE_MIRRORING_DRIVER) continue;
-    if(strstr(d.DeviceID,"VEN_10DE")) nvidia=1;
-    if((d.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) && strstr(d.DeviceID,"VEN_1002")) prim_amd=1; }
-  return r= prim_amd && !nvidia; }
+    const char* v=strstr(d.DeviceID,"VEN_"); char id[9]="";   /* PCI\VEN_10DE&DEV_... */
+    if(v) memcpy(id,v,8); int m=gpu_make(id); all|=m;
+    if(d.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) prim=m; }
+  r=gpu_amd_rule(prim,all,gl_probe_vendor);
+  if(g_probe_vendor[0]) LOG("renderer: graphics cards of two makers: OpenGL runs on %s (%s)\n",g_probe_name,g_probe_vendor);
+  return r; }
 
 /* ---------------------------------------------------------------- XInput, loaded dynamically */
 typedef struct { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumbLX, sThumbLY, sThumbRX, sThumbRY; } XGP;

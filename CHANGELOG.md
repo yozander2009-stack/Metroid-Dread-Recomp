@@ -201,6 +201,11 @@ Requests from [#129]. Installs rebuild their game code once.
 - **AMD OpenGL driver crash, two possible workarounds** ([#12], [#39], [#49], [#55], [#71], [#152]): on AMD's Windows OpenGL
   driver the finished picture is now copied before it goes to the window, and shader loops have a lower limit. Not
   confirmed yet on the cards that crash (RX 7000 / RX 9000, Radeon 700M / 800M), so AMD cards still start on Native Vulkan.
+- **Laptops with a GeForce and AMD graphics** ([#155]): the game could run OpenGL on the processor's Radeon instead of the
+  GeForce and crash in AMD's OpenGL driver a few minutes in. It now asks for the GeForce, and if OpenGL
+  still lands on the Radeon it starts on Native Vulkan, which picks the GeForce. Laptops with Intel graphics and a
+  GeForce use the GeForce for OpenGL too. Not confirmed yet on such a laptop. Problem reports now name every graphics card
+  and the one the game really used.
 - **Crash logs say more**: a crash on Windows now logs the calls that led to it, the overlays and other programs' files
   loaded into the game, which program or driver started the thread that crashed, and how long the last frames took to
   show. If AMD's OpenGL driver crashed, the message says so and points to Native Vulkan. The log of the last run that
@@ -613,6 +618,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#151]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/151
 [#152]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/152
 [#153]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/153
+[#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
 [#148]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/148
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
 [#147]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/147

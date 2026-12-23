@@ -44,6 +44,11 @@ AMD's OpenGL driver crashes for some players (`atio6axx.dll` in the log; [#12], 
 which AMD cards start on by default since 0.5.10. If Native Vulkan crashes too, use **REPORT** on the Play screen and
 attach the zip to [#12].
 
+**My laptop has a GeForce, but the log names a Radeon or Intel graphics.**
+In 0.7.0 and earlier OpenGL ran on the graphics chip that drives the screen, which on many laptops isn't the GeForce
+([#155]). Pick **Native Vulkan** (Play screen, Graphics > Renderer): it uses the faster card. The next version asks for the
+GeForce by itself.
+
 **Can it run above 60 FPS?**
 Yes: 60, 90, 120, 144, 240 or unlimited, with cutscenes and loading screens at your limit. The game uses real frame
 times, so gameplay speed doesn't change; slow motion and quick-time events are right at any limit since 0.7.0.
@@ -171,6 +176,7 @@ kept as `Metroid Dread.previous.log`, and the last run that crashed as `Metroid 
 
 [#12]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/12
 [#19]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/19
+[#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
 [#39]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/39
 [#46]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/46
 [#49]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/49

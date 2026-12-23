@@ -350,6 +350,23 @@ static void apply_rec(const Rec& r) {
     set("anisotropy", r.af); set("sharpening", r.sharp); set("sleep_waits", "1"); set("texture_threads", "0"); set("prebuild_shaders", "1"); set("loading_60fps", "1");
     set("auto_set", "1");
 }
+// for problem reports: every graphics card (laptops have two) and the one the last run's log says the game drew with. The
+// form and the report named only the best card, while #155's game ran on the other one
+static std::string all_gpus() { return g_hw.gpus.empty() ? g_hw.gpu : g_hw.gpus; }
+static std::string ran_on() {
+    for (const char* ext : {".log", ".previous.log"}) {   // the log of this start may hold the Play screen only
+        std::string log = read_text(join(P.logs, P.exename + ext)), what;
+        for (const char* key : {"] vulkan: ", "] OpenGL: "}) {   // Native Vulkan that could not start goes on with OpenGL: the later line counts
+            for (size_t p = log.find(key); p != std::string::npos; p = log.find(key, p + 1)) {
+                std::string l = log.substr(p + 2, log.find_first_of("\r\n", p) - p - 2);
+                if (l.find(key[2] == 'v' ? ", driver " : " / ") != std::string::npos) { what = l; break; }
+            }
+        }
+        if (!what.empty()) return what;
+    }
+    return "?";
+}
+static std::string gpu_info(const char* nl) { return "gpu " + g_hw.gpu + nl + (g_hw.gpus.find(" + ") != std::string::npos ? "all graphics cards " + g_hw.gpus + nl : std::string()) + "last run drew with " + ran_on() + nl; }
 static std::string hw_line(bool tr = true) {   // tr = false: English, for problem reports
     if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; }
     auto t = [&](const char* s) { return tr ? T(s) : s; };
@@ -710,12 +727,12 @@ static void report_problem() {
     if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; }
     if (g_ini_dirty) { g_ini.save(); g_ini_dirty = false; }
     std::string ver = installed_version(), cpu = cpu_name(), rn = get("renderer");
-    std::string info = fmt("version %s\r\nrenderer %s\r\ngpu %s\r\ncpu %s\r\n%s\r\n", ver.c_str(), rn.c_str(), g_hw.gpu.c_str(), cpu.c_str(), hw_line(false).c_str());
+    std::string info = fmt("version %s\r\nrenderer %s\r\n%scpu %s\r\n%s\r\n", ver.c_str(), rn.c_str(), gpu_info("\r\n").c_str(), cpu.c_str(), hw_line(false).c_str());
     std::string zip, err;
     if (!make_report(info, &zip, &err)) { flash(err); return; }
     if (!g_test) open_in_explorer(reports_dir());
     std::string url = "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/new?template=bug_report.yml&version=" + url_enc(ver) +
-                      "&gpu=" + url_enc(g_hw.gpu) + "&cpu=" + url_enc(cpu) + (g_hw.ram_gb ? "&ram=" + url_enc(fmt("%d GB", g_hw.ram_gb)) : std::string());
+                      "&gpu=" + url_enc(all_gpus()) + "&cpu=" + url_enc(cpu) + (g_hw.ram_gb ? "&ram=" + url_enc(fmt("%d GB", g_hw.ram_gb)) : std::string());
     if (g_test) g_report_url = url; else open_in_explorer(url);
     flash(fmt(T("Logs packed: %s. Drag it into the bug report."), zip.c_str()));
 }
@@ -2506,7 +2523,7 @@ extern "C" int fe_crash_report(const char* exedir, const char* exename) {
     P.init(exedir, exename);
     g_hw = detect_hardware(); g_hw_done = true;
     IniFile ini; ini.load(P.ini); lang_set(ini.get("ui_language").c_str(), ini.get("language").c_str());   // its messages, not the report
-    std::string sys = fmt("version %s\nrenderer %s\ngpu %s\ncpu %s\n%s\n", installed_version().c_str(), ini.get("renderer", "opengl").c_str(), g_hw.gpu.c_str(), cpu_name().c_str(), hw_line(false).c_str());
+    std::string sys = fmt("version %s\nrenderer %s\n%scpu %s\n%s\n", installed_version().c_str(), ini.get("renderer", "opengl").c_str(), gpu_info("\n").c_str(), cpu_name().c_str(), hw_line(false).c_str());
     std::string zip, url, summary, err;
     bool ok = crash_report_issue(sys, &zip, &url, &summary, &err);
     if (getenv("SWR_FE_TEST") || getenv("SWR_CRASH_REPORT_QUIET")) {   // tests: the result into SWR_FE_RESULT, no windows

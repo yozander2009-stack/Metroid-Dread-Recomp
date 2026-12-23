@@ -719,7 +719,8 @@ Hardware detect_hardware() {
     if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&f))) {
         IDXGIAdapter1* a; for (UINT i = 0; f->EnumAdapters1(i, &a) != DXGI_ERROR_NOT_FOUND; i++) {
             DXGI_ADAPTER_DESC1 d; a->GetDesc1(&d); a->Release(); if (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
-            consider_gpu(h, best, utf8(d.Description), (int)(d.DedicatedVideoMemory >> 20));
+            std::string n = utf8(d.Description); consider_gpu(h, best, n, (int)(d.DedicatedVideoMemory >> 20));
+            if ((" + " + h.gpus + " + ").find(" + " + n + " + ") == std::string::npos) h.gpus += (h.gpus.empty() ? "" : " + ") + n;
         }
         f->Release();
     }
