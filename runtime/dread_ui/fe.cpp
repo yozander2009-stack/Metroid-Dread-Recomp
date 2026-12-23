@@ -2367,8 +2367,18 @@ extern "C" int fe_crash_report(const char* exedir, const char* exename) {
     return 0;
 }
 
+// a start step that took over a second goes to the log: one laptop's first start spent 51 s before the Play screen with
+// nothing in the log to tell where
+static void fe_step(const char* what) {
+    static DWORD t0; DWORD now = GetTickCount();
+    if (what && now - t0 > 1000) logf_(1, "front end: %s took %lu ms\n", what, (unsigned long)(now - t0));
+    t0 = now;
+}
+
 extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const char* exename) {
     P.init(exedir, exename);
+    fe_step(nullptr);
+    struct AtEnd { ~AtEnd() { fe_step("checking the installation"); } } at_end;
     update_resume();   // an update stopped half way is finished first; a new EXE then takes over (fe_run restarts)
     if (update_state().restart) return 1;
     IniFile ini; ini.load(P.ini);
@@ -2410,8 +2420,9 @@ extern "C" int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l
 
 extern "C" int fe_run(void* hwnd) {
     g_hwnd = (HWND)hwnd; g_test = getenv("SWR_FE_TEST") != nullptr;
+    fe_step("the window");
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    fe_prepare();
+    fe_prepare(); fe_step("reading the settings");
     if (update_state().resumed && update_state().restart) { update_restart(); return 1; }   // a finished update's new EXE
     // a 16:10 window on the primary screen, centred; fullscreen if the game will be
     RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
@@ -2421,14 +2432,15 @@ extern "C" int fe_run(void* hwnd) {
     SetWindowTextW(g_hwnd, L"Metroid Dread");
     // fullscreen before the first show: it used to appear as a window and jump to fullscreen a moment later
     if (g_ini.get("fullscreen", "1") == "1") backend_fe_fullscreen(1);
-    ShowWindow(g_hwnd, SW_SHOW); UpdateWindow(g_hwnd);
+    ShowWindow(g_hwnd, SW_SHOW); UpdateWindow(g_hwnd); fe_step("showing the window");
     if (!d3d_init()) { MessageBoxW(g_hwnd, L"Direct3D 11 is not available: the Play screen can't open. The game will start directly.", L"Metroid Dread", MB_OK | MB_ICONWARNING); apply_env(g_ini); return 0; }
+    fe_step("starting Direct3D 11");
     IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGuiIO& io = ImGui::GetIO(); io.ConfigDebugHighlightIdConflicts = false;   /* no programmer popups for players */
     io.IniFilename = nullptr; io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad; io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
-    load_fonts(io); apply_style(1.0f);
+    load_fonts(io); apply_style(1.0f); fe_step("loading the fonts");
     ImGui_ImplWin32_Init(g_hwnd); ImGui_ImplDX11_Init(g_dev, g_ctx);
-    pads_init();
+    pads_init(); fe_step("loading the controller library");
     if (g_ini.get("check_updates", "1") != "0" && (!g_test || getenv("SWR_UPDATE_URL"))) update_check_async();
     while (!g_quit && !g_play) {
         MSG msg; while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
@@ -2448,16 +2460,17 @@ extern "C" int fe_run(void* hwnd) {
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
         test_shot(); g_frame_no++; test_tick(); launcher_tick();
         g_sc->Present(1, 0);
+        if (g_frame_no == 1) fe_step("the first picture");
         if (g_ini_dirty) { g_ini.save(); g_ini_dirty = false; }
     }
     if (g_ini_dirty) g_ini.save();
-    pads_shutdown();
+    fe_step(nullptr); pads_shutdown(); fe_step("waiting for the controller search");
     tex_free_all();
     ImGui_ImplDX11_Shutdown(); ImGui_ImplWin32_Shutdown(); ImGui::DestroyContext();
     d3d_shutdown();
     if (g_do_restart) update_restart();   // an update replaced the EXE: the new one takes over
     if (g_quit) return 1;
-    apply_env(g_ini);
+    apply_env(g_ini); fe_step("closing the Play screen");
     InvalidateRect(g_hwnd, nullptr, FALSE);
     return 0;
 }

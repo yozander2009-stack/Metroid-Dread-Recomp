@@ -1032,10 +1032,14 @@ static GLuint binary_load(const char*path,int separable){
   return p;
 }
 /* Disk writes are owned by the writer thread, including program binaries. */
+static int g_gl_intel;   /* Intel's OpenGL driver for Windows */
 static void binary_save(GLuint p,u64 key,int separable){
-  if(g_pcache<=0)return;GLint length=0;glGetProgramiv(p,GL_PROGRAM_BINARY_LENGTH,&length);if(length<=0)return;
-  u8*bytes=malloc((size_t)length+8);if(!bytes)return;GLenum format=0;GLsizei got=0;
-  p_glGetProgramBinary(p,length,&got,&format,bytes+8);
+  if(g_pcache<=0)return;GLint length=0;GLenum format=0;GLsizei got=0;u8*bytes=NULL;
+  /* Intel's driver builds the whole binary to tell its length (over 1 ms, then again for the data): straight into 2 MB there */
+  if(g_gl_intel && (bytes=malloc((2u<<20)+8))){ p_glGetProgramBinary(p,2<<20,&got,&format,bytes+8); if(got<=0){ while(glGetError()!=GL_NO_ERROR){} free(bytes); bytes=NULL; } }
+  if(!bytes){ glGetProgramiv(p,GL_PROGRAM_BINARY_LENGTH,&length);if(length<=0)return;
+    bytes=malloc((size_t)length+8);if(!bytes)return;
+    p_glGetProgramBinary(p,length,&got,&format,bytes+8); }
   if(got>0){u32 fm=format,n=(u32)got;memcpy(bytes,&fm,4);memcpy(bytes+4,&n,4);char path[400];
     snprintf(path,sizeof path,"%sshader_cache/%s_%s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,separable?"s":"",(unsigned long long)key);
     aw_write(path,bytes,(size_t)got+8,0);}
@@ -2105,6 +2109,27 @@ static void e_tf(void* p){   /* on the GL thread, where the driver hands out the
 static void dmv_tf(int begin){   /* begin/end transform feedback: not in the queue's table, a custom entry on the GL thread */
   if(!glq_active()){ e_tf(&begin); return; }
   int* q=(int*)glq_alloc(sizeof(int),0,e_tf); *q=begin; glq_commit(); }
+/* ---- driver time per draw (test: SWR_TRACE_DRAWCOST=1): time on the GL thread from the program bind to the draw and of
+   the draw itself. Logged for the first draw of every shader pair + state and for every draw over 2 ms, with what was new
+   (v / f = first draw with that vertex / pixel shader, p = with the pair, s = with the pair in that state) */
+static int g_dc_on=-1;
+typedef struct { u64 vs, fs; u32 st[12]; int frame; u8 fl; } DcTag;
+static DcTag g_dc_t; static u64 g_dc_t0, g_dc_t1;   /* GL thread */
+static void e_dc0(void* p){ (void)p; g_dc_t0=plat_ns(); }
+static void e_dc1(void* p){ g_dc_t=*(DcTag*)p; g_dc_t1=plat_ns(); }
+static void e_dc2(void* p){ (void)p; u64 t=plat_ns(); double b=(g_dc_t1-g_dc_t0)/1e6, d=(t-g_dc_t1)/1e6; DcTag* q=&g_dc_t; if(!q->fl && b<2 && d<2) return;
+  LOG("drawcost: f%d bind %.2f draw %.2f ms new %s%s%s%s vs %016llx fs %016llx rt %x %x %x %x %x n%u z %x blend %x %x topo %x attr %08x tex %08x\n",q->frame,b,d,q->fl&1?"v":"-",q->fl&2?"f":"-",q->fl&4?"p":"-",q->fl&8?"s":"-",
+    (unsigned long long)q->vs,(unsigned long long)q->fs,q->st[0],q->st[1],q->st[2],q->st[3],q->st[4],q->st[5],q->st[6],q->st[7],q->st[8],q->st[9],q->st[10],q->st[11]); }
+static int dc_seen(u64 k){ static u64 t[1<<16]; k|=1; u32 i=(u32)(k^(k>>29))&0xFFFF; for(int n=0;n<65535 && t[i];n++){ if(t[i]==k) return 1; i=(i+1)&0xFFFF; } t[i]=k; return 0; }
+static void dc_post(int w, const DcTag* t){ void (*e)(void*)= w==0? e_dc0 : w==1? e_dc1 : e_dc2; DcTag d; if(t) d=*t; else memset(&d,0,sizeof d);
+  if(!glq_active()){ e(&d); return; } DcTag* q=(DcTag*)glq_alloc(sizeof(DcTag),0,e); *q=d; glq_commit(); }
+static void dc_draw(u32* r, Sh* vs, Sh* fs, u32 topology){ extern int g_frames; DcTag t; memset(&t,0,sizeof t); t.vs=vs->hash; t.fs=fs->hash; t.frame=g_frames;
+  for(int i=0;i<g_nrt && i<5;i++) t.st[i]= g_rt[i]? g_rt[i]->f.ifmt : 0; t.st[5]=(u32)g_nrt; t.st[6]= g_zt? g_zt->f.ifmt : 0;
+  for(int i=0;i<8;i++) t.st[7]|=(r[0x4D8+i]&1)<<i; t.st[8]= t.st[7]? (u32)fast_hash((u8*)&r[r[0x4B9]? 0x780 : 0x4CF],32,0) : 0; t.st[9]=topology;
+  { u32 a[17]; for(int i=0;i<16;i++) a[i]= vs->si.in_mask&(1u<<i)? r[0x458+i]&0xFFE00000u : 0; a[16]=0; t.st[10]=(u32)fast_hash((u8*)a,sizeof a,0); }
+  t.st[11]=(r[0x4B3]&1)|(r[0x4BA]&1)<<1|(r[0x4E0]&1)<<2|(r[0x646]&1)<<3|(r[0x680]&0xFFFF)<<8;
+  u64 pk=t.vs*0x9E3779B97F4A7C15ull^t.fs*3; if(!dc_seen(t.vs*5+1)) t.fl|=1; if(!dc_seen(t.fs*7+3)) t.fl|=2; if(!dc_seen(pk)) t.fl|=4; if(!dc_seen(pk^fast_hash((u8*)t.st,sizeof t.st,0)*11)) t.fl|=8;
+  dc_post(1,&t); }
 /* ---- GPU time per pass (test: SWR_GL_GPU_PROF=1). A GL timestamp at every render-target change and at our own passes,
    read back 3 frames later on the GL thread; the time between two stamps goes to the pass that started at the first.
    Every 300 frames: the passes that take the most GPU time per frame. Off: nothing is queued */
@@ -3337,6 +3362,8 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
       return; } }
   if(!g_nrt && !g_zt){ st_nort++; trace_note("DRAW SKIPPED: no target\n"); return; }
   st_drawn++;
+  if(g_dc_on<0) g_dc_on=getenv("SWR_TRACE_DRAWCOST")!=NULL;
+  if(g_dc_on) dc_post(0,NULL);
   if(g_sep>0){ if(!g_pipe_on){ glUseProgram(0); p_bpp(g_pipe); g_pipe_on=1; }
     if(g_pipe_vs!=vpp){ p_ups(g_pipe,0x00000001 /* VERTEX_SHADER_BIT */,vpp); g_pipe_vs=vpp; }
     if(g_pipe_fs!=atp){ p_ups(g_pipe,0x00000002 /* FRAGMENT_SHADER_BIT */,atp); g_pipe_fs=atp; } }
@@ -3490,6 +3517,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
   g_tm[TM_BUF]+=plat_ns()-tb0_; tb0_=plat_ns();
   if(g_vbt_on>0) vbt_report();
   GLenum mode=topo(topology);
+  if(g_dc_on) dc_draw(r,vs,fs,topology);
   if(topology==7 || topology==8 || topology==9){ mode=GL_TRIANGLE_FAN; if(topology==7) mode=GL_TRIANGLES; if(topology==8) mode=GL_TRIANGLE_STRIP; }   /* quad strip = tri strip */
   if(indexed){
     u32 fmt=r[0x5F6]; u32 isz= fmt==0? 1 : fmt==1? 2 : 4; u64 ia=((u64)r[0x5F2]<<32)|r[0x5F3];
@@ -3520,6 +3548,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
         glEnable(GL_RASTERIZER_DISCARD); glDrawArraysInstancedBaseInstance(mode,first,count,instances,base_instance);
         glDisable(GL_RASTERIZER_DISCARD); dlg_capture_end(); } }
   }
+  if(g_dc_on) dc_post(2,NULL);
   g_tm[TM_DRAW]+=plat_ns()-tb0_; if(g_ps.on>0){ g_ps.draws++; g_ps.vs=vs->hash; g_ps.fs=fs->hash; }
   tr_draw(ch,vs,fs,code+r[0x801+1*0x10],(r[0x800+5*0x10]&1)? code+r[0x801+5*0x10] : 0,indexed,topology,count,instances);
 }
@@ -4474,11 +4503,70 @@ static void prebuild_shaders(void){
   pb_screen(NULL,0); g_pb_shown=0;   /* black until the game's first frame */
   LOG("shaders: pre-build: %u files, %u programs: %u compiled now (%.1f s), %u had a binary, %u failed; %.1f s in all\n",
       filesdone,progs,built,compile_ns/1e9,had,failed,(plat_ns()-t0)/1e9); }
+static GLuint g_rs_ubo;   /* 1/scale for the shaders: rs_update */
+/* ============================================================ first draws ahead (Intel's Windows driver)
+   Intel's OpenGL driver compiles a shader pair for real at its first draw (20-70 ms each), seven of Dread's pixel shaders
+   once more at their second draw, and none of that is kept in the program binaries: every session had 180-660 ms frames
+   where a new scene starts (Iris Xe, MEASURED). So every pair in the shipped pipeline list (vertex + pixel shader, target
+   formats, blending) is drawn twice into a 16x16 target while the game boots, when this thread has nothing else to do;
+   what is left at the first picture is done right there. Other drivers: off. SWR_WARM_DRAW=0/1 = never / always (tests) */
+typedef struct { u64 vs, fs; u32 nc, col[8], dep; struct { u32 en,sc,dc,cop,sa,da,aop,mask; } bl[8]; GLuint pv, pf; } WdRec;
+static struct { WdRec* w; u32 n, pos, slow, left; u64 ns; } g_wd;
+static WdRec* wd_read(const char* path, u32* n){ *n=0; FILE* f=fopen(path,"rb"); if(!f) return NULL; u32 hd[4]; WdRec* w=NULL;   /* the list's layout: snxvk pipeline.c, "SWR: pipeline recipes" */
+  if(fread(hd,16,1,f)==1 && hd[0]==0x524B5653 && hd[1]==0x31434552 && hd[2]==1160 && hd[3]<100000 && (w=calloc(hd[3]+1,sizeof *w))){ u8 b[1368];
+    for(u32 i=0;i<hd[3] && fread(b,1368,1,f)==1;i++){ WdRec* q=&w[*n]; u32 pres; memcpy(&q->vs,b,8); memcpy(&q->fs,b+160,8); memcpy(&pres,b+200,4);
+      const u8* k=b+208+40+24+512+264; memcpy(&q->nc,k,4); memcpy(q->col,k+4,32); memcpy(&q->dep,k+36,4); memcpy(q->bl,k+44,256);
+      if((pres&~17u) || !(pres&1) || q->nc>8) continue; if(!(pres&16)) q->fs=0; (*n)++; } }
+  fclose(f); return w; }
+static GLenum wd_fmt(u32 v){ switch(v){ case 122: return GL_R11F_G11F_B10F; case 37: return GL_RGBA8; case 100: return GL_R32F; case 97: return GL_RGBA16F; case 129: return GL_DEPTH24_STENCIL8; case 124: return GL_DEPTH_COMPONENT16; } return 0; }
+static GLenum wd_bf(u32 v){ static const GLenum t[]={GL_ZERO,GL_ONE,GL_SRC_COLOR,GL_ONE_MINUS_SRC_COLOR,GL_DST_COLOR,GL_ONE_MINUS_DST_COLOR,GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_DST_ALPHA,GL_ONE_MINUS_DST_ALPHA,GL_CONSTANT_COLOR,GL_ONE_MINUS_CONSTANT_COLOR,GL_CONSTANT_ALPHA,GL_ONE_MINUS_CONSTANT_ALPHA,GL_SRC_ALPHA_SATURATE}; return v<15? t[v] : GL_ONE; }
+static GLenum wd_be(u32 v){ static const GLenum t[]={GL_FUNC_ADD,GL_FUNC_SUBTRACT,GL_FUNC_REVERSE_SUBTRACT,GL_MIN,GL_MAX}; return v<5? t[v] : GL_FUNC_ADD; }
+static GLuint wd_prog(u64 h, int stage){ Sh s; memset(&s,0,sizeof s); s.stage=stage; s.hash=h; char nul[64];   /* the program warm_load or the pre-build has ready; 0 = none */
+  if(!h){ snprintf(nul,sizeof nul,"#version %d core\nvoid main(){}\n",g_glsl_version); s.hash=0x4E554C4C46530001ull; s.src=nul; }
+  else { u64 tk=translated_key(h,stage,0,&s.si); Translated* c=translated_get(tk); if(!c) return 0; s.si=c->si; s.src=malloc(strlen(c->src)+1); strcpy(s.src,c->src); if(stage==ST_VS) s.src=dlg_vs_xfb(s.src); }
+  u64 key=sh_key(&s); if(h) free(s.src);
+  for(WarmStage* w=warm_stages[(u32)(key^(key>>32))&511];w;w=w->next) if(w->key==key) return w->program;
+  char path[400]; snprintf(path,sizeof path,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);   /* warm_load's start budget ran out before it (slow disk) */
+  GLuint p= g_pcache>0? binary_load(path,1) : 0; if(p) warm_stage_put(key,p,glGetUniformLocation(p,stage==ST_VS?"swr_vp":"swr_at"));
+  return p; }
+static void warm_draws_init(void){
+  int on=g_gl_intel;
+  { const char* e=getenv("SWR_WARM_DRAW"); if(e) on=atoi(e)!=0; }
+  if(!on || g_gles || g_sep!=1) return;
+  extern char g_exedir[1024]; char path[1200]; snprintf(path,sizeof path,"%svulkan_native/pipeline_recipes_shipped.bin",g_exedir);
+  u32 n, k=0; u64 t0=plat_ns(); WdRec* w=wd_read(path,&n); if(!w){ LOG("shaders: draws ahead: no list at %s\n",path); return; }
+  for(u32 i=0;i<n;i++){ w[i].pv=wd_prog(w[i].vs,ST_VS); w[i].pf=wd_prog(w[i].fs,ST_FS); if(w[i].pv && w[i].pf) w[k++]=w[i]; }
+  LOG("shaders: %u of %u shader pairs are drawn twice ahead while the game boots (%.0f ms to look up)\n",k,n,(plat_ns()-t0)/1e6);
+  if(k){ g_wd.w=w; g_wd.n=k; } else free(w); }
+/* draws until the list is done, or (idle) until there is work in the queue */
+static void warm_draws(int idle){ u64 t0=plat_ns(); u32 n=g_wd.n; WdRec* w=g_wd.w; if(!idle) g_wd.left=2*n-g_wd.pos;
+  GLuint fbo; glGenFramebuffers(1,&fbo); glBindFramebuffer(GL_FRAMEBUFFER,fbo); GLuint ct[8]={0}, dt=0; u32 cf[8]={0}, df=0;
+  static GLuint vao; GLuint ub, ib; glGenBuffers(1,&ub); glBindBuffer(GL_UNIFORM_BUFFER,ub); { void* z=calloc(1,65536); glBufferData(GL_UNIFORM_BUFFER,65536,z,GL_STATIC_DRAW); free(z); }
+  if(!vao) glGenVertexArrays(1,&vao); glBindVertexArray(vao); glGenBuffers(1,&ib); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ib); { u32 z[3]={0,1,2}; glBufferData(GL_ELEMENT_ARRAY_BUFFER,12,z,GL_STATIC_DRAW); }
+  for(int i=0;i<36;i++) glBindBufferBase(GL_UNIFORM_BUFFER,i,ub); for(int i=0;i<16;i++) glBindBufferBase(GL_SHADER_STORAGE_BUFFER,i,ub);
+  glViewport(0,0,16,16); glDisable(GL_SCISSOR_TEST); glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST); glDisable(GL_DEPTH_TEST);
+  glUseProgram(0); p_bpp(g_pipe);
+  for(;g_wd.pos<2*n;g_wd.pos++){ WdRec* q=&w[g_wd.pos%n]; if(idle && __atomic_load_n(&qh,__ATOMIC_ACQUIRE)!=qt) break;
+    GLenum db[8]; for(u32 c=0;c<8;c++){ u32 v= c<q->nc? q->col[c] : 0; GLenum gf=wd_fmt(v); db[c]= gf? GL_COLOR_ATTACHMENT0+c : GL_NONE;
+      if(cf[c]!=gf){ cf[c]=gf; if(ct[c]) glDeleteTextures(1,&ct[c]); ct[c]=0; if(gf){ glGenTextures(1,&ct[c]); glBindTexture(GL_TEXTURE_2D,ct[c]); glTexStorage2D(GL_TEXTURE_2D,1,gf,16,16); } glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0+c,GL_TEXTURE_2D,ct[c],0); } }
+    { GLenum gf=wd_fmt(q->dep); if(df!=gf){ df=gf; glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_TEXTURE_2D,0,0); if(dt) glDeleteTextures(1,&dt); dt=0; if(gf){ glGenTextures(1,&dt); glBindTexture(GL_TEXTURE_2D,dt); glTexStorage2D(GL_TEXTURE_2D,1,gf,16,16);
+        glFramebufferTexture2D(GL_FRAMEBUFFER,gf==GL_DEPTH24_STENCIL8? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,dt,0); } } if(gf){ glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); } else glDisable(GL_DEPTH_TEST); }
+    glDrawBuffers(q->nc? (GLsizei)q->nc : 1,db);
+    for(u32 c=0;c<8;c++){ u32 m= c<q->nc? q->bl[c].mask : 15; glColorMaski(c,m&1,(m>>1)&1,(m>>2)&1,(m>>3)&1); if(c<q->nc && q->bl[c].en){ glEnablei(GL_BLEND,c); glBlendFuncSeparatei(c,wd_bf(q->bl[c].sc),wd_bf(q->bl[c].dc),wd_bf(q->bl[c].sa),wd_bf(q->bl[c].da)); glBlendEquationSeparatei(c,wd_be(q->bl[c].cop),wd_be(q->bl[c].aop)); } else glDisablei(GL_BLEND,c); }
+    p_ups(g_pipe,1,q->pv); p_ups(g_pipe,2,q->pf);
+    glFinish(); u64 a=plat_ns(); glDrawElementsInstancedBaseVertexBaseInstance(GL_TRIANGLES,3,GL_UNSIGNED_INT,(void*)0,1,0,0); glFinish(); if(plat_ns()-a>3000000ull) g_wd.slow++; }
+  while(glGetError()!=GL_NO_ERROR){}
+  for(u32 c=0;c<8;c++){ glColorMaski(c,1,1,1,1); glDisablei(GL_BLEND,c); } glDisable(GL_DEPTH_TEST);
+  g_pipe_on=0; g_pipe_vs=g_pipe_fs=0; glBindFramebuffer(GL_FRAMEBUFFER,0); glDeleteFramebuffers(1,&fbo); for(int c=0;c<8;c++) if(ct[c]) glDeleteTextures(1,&ct[c]); if(dt) glDeleteTextures(1,&dt);
+  for(int i=0;i<36;i++) glBindBufferBase(GL_UNIFORM_BUFFER,i,0); for(int i=0;i<16;i++) glBindBufferBase(GL_SHADER_STORAGE_BUFFER,i,0); glBindVertexArray(0); glDeleteBuffers(1,&ub); glDeleteBuffers(1,&ib);
+  if(g_rs_ubo){ extern int g_rs_binding; glBindBufferBase(GL_UNIFORM_BUFFER,(GLuint)g_rs_binding,g_rs_ubo); }
+  g_fb_sig_ok=0; memset(g_ub_bound,0,sizeof g_ub_bound); state_dirty(); mb_reset(); glBindFramebuffer(GL_FRAMEBUFFER,g_fbo);
+  g_wd.ns+=plat_ns()-t0;
+  if(g_wd.pos>=2*n){ LOG("shaders: %u pairs drawn ahead in %.1f s, %u draws over 3 ms; the last %u draws (%.1f s) held up the first picture\n",n,g_wd.ns/1e9,g_wd.slow,g_wd.left,idle? 0.0 : (plat_ns()-t0)/1e9); free(w); memset(&g_wd,0,sizeof g_wd); } }
 static FILE* g_rf; static u64 g_rf_t0;
 static u64 g_fr_t0, g_fr_max; static int g_fr_slow; static u64 g_fr_shnew;
 /* ---- dynamic res: move every RT to the new scale with a GPU copy */
 /* UBO with 1/scale for gl_FragCoord math (shaders do uv = pos * 1/native size) */
-static GLuint g_rs_ubo;
 
 static void rs_update(void){ extern int g_rs_binding;
   if(!g_rs_ubo){ GLint mx=84; glGetIntegerv(GL_MAX_UNIFORM_BUFFER_BINDINGS,&mx); if(mx<2) return; g_rs_binding=mx-1; glGenBuffers(1,&g_rs_ubo); glBindBuffer(GL_UNIFORM_BUFFER,g_rs_ubo); glBufferData(GL_UNIFORM_BUFFER,16,NULL,GL_DYNAMIC_DRAW); }
@@ -4590,6 +4678,9 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
       if(getenv("SWR_FORCE_DECODE")){ g_has_s3tc=g_has_rgtc=g_has_bptc=0; }
       LOG("GLES: native ASTC=%d, BC1-3=%d, BC4-5=%d, BC6-7=%d (the rest are decoded on the CPU)\n",g_has_astc,g_has_s3tc,g_has_rgtc,g_has_bptc); } }
   LOG("OpenGL: %s / %s / %s\n",(const char*)glGetString(GL_VENDOR),(const char*)glGetString(GL_RENDERER),(const char*)glGetString(GL_VERSION));
+#ifdef _WIN32
+  { const char* v=(const char*)glGetString(GL_VENDOR); g_gl_intel= v && strstr(v,"Intel"); }
+#endif
   g_gl_igpu=gl_igpu((const char*)glGetString(GL_VENDOR),(const char*)glGetString(GL_RENDERER));
   { const char* e=getenv("SWR_LOW_GPU"); if(e) g_gl_igpu=atoi(e)!=0; }   /* tests: 1 = treat the GPU as integrated, 0 = as discrete */
   if(g_gl_igpu) LOG("OpenGL: integrated GPU: ambient occlusion at half resolution\n");
@@ -4638,6 +4729,7 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
   LOG("gpu: texture multi-bind %s, persistent constant ring %s\n",p_bt? "yes" : "no",g_ur_ptr? "yes" : "no");
   warm_load();
   prebuild_shaders();
+  warm_draws_init();
   FILE*work_trace=NULL;const char*work_path=getenv("SWR_TRACE_GPU_WORK");
   if(work_path&&work_path[0]){work_trace=fopen(work_path,"w");if(work_trace)fprintf(work_trace,"kind,frame,queued_ns,dequeued_ns,finished_ns,queue_ms,execute_ms,cpu_ms\n");}
   unsigned work_trace_rows=0;
@@ -4704,6 +4796,7 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
     if(g_rec_toggle && g_rec_on){ g_rec_toggle=0; rec_stop(); }   /* let F7 stop even when nothing is being presented */
 #endif
     if(cs_inflight()){ cs_complete(0); if(cs_inflight() && to_>1000000) to_=1000000; }
+    if(g_wd.n){ if(g_frame) warm_draws(0); else if(qh==qt) warm_draws(1); }
     Work w; if(!q_pop(&w,to_)){ lsfg_pump(); continue; }
     u64 t_busy0=plat_ns(),work_cpu=work_trace?plat_thread_cpu_ns():0;u32 work_frame=g_frame;
     switch(w.kind){

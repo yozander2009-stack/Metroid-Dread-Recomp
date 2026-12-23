@@ -312,6 +312,14 @@ static void gl_thread(void* arg){ plat_diag_role("GL-driver"); (void)arg; trace_
       { void* cx= hd->ex==q_sync_ex? (void*)(*(QSync**)hd->data)->ex : (void*)hd->ex; g_crumb[g_crumb_n++&15]=cx; g_crumb_cur=cx; }
       if(g_test_crash && ++g_test_n==g_test_crash) *(volatile int*)(size_t)0x1001b=0;   /* SWR_TEST_GL_CRASH=N: tests the crash report */
       hd->ex(hd->data); g_crumb_cur=NULL;
+      if(trace_driver){   /* a frame with over 40 ms in the driver: its calls by total time */
+        static struct { void* x; u64 ns, mx; u32 n; } ag[128]; static u32 na; u64 el=plat_ns()-operation_start; u32 i=0; for(;i<na && ag[i].x!=executed;i++);
+        if(i==na && na<128){ ag[na].x=executed; ag[na].ns=ag[na].mx=0; ag[na++].n=0; } if(i<na){ ag[i].ns+=el; ag[i].n++; if(el>ag[i].mx) ag[i].mx=el; }
+        if(executed==(void*)e_swap){ u64 tot=0; for(i=0;i<na;i++) if(ag[i].x!=executed) tot+=ag[i].ns;
+          if(tot>40000000ull){ char z[1200]; int l=0; for(int k=0;k<8;k++){ u32 b=0; for(i=1;i<na;i++) if(ag[i].ns>ag[b].ns) b=i; if(ag[b].ns<500000) break;
+              char nb[64]; const char* nm=crumb_name(ag[b].x,nb,64); l+=snprintf(z+l,sizeof z-l," %s %.1f/%u (max %.1f)",nm,ag[b].ns/1e6,ag[b].n,ag[b].mx/1e6); ag[b].ns=0; }
+            LOG("glq frame: %.0f ms:%s\n",tot/1e6,z); }
+          na=0; } }
       if(trace_driver){u64 elapsed=plat_ns()-operation_start;static u32 logged;if(elapsed>10000000ull&&executed!=(void*)e_swap&&logged++<256){const char*name=hd->ex==e_swap?"SwapBuffers":"queue/custom";for(const GlqEnt*entry=g_glq_tab;entry->name;entry++)if(entry->execute==executed){name=entry->name;break;}LOG("glq driver: %s %.2f ms, queued bytes=%llu begin_ns=%llu end_ns=%llu\n",name,elapsed/1e6,(unsigned long long)(__atomic_load_n(&g_qh,__ATOMIC_ACQUIRE)-t),(unsigned long long)operation_start,(unsigned long long)(operation_start+elapsed));if(image_upload)LOG("glq upload detail: level=%d %dx%d format=%x %s=%x\n",upload_info[1],upload_info[4],upload_info[5],upload_info[6],executed==trace_compressed_2d?"bytes":"type",upload_info[7]);}}
       if(hd->big) free(hd->data);
       t+=sz; __atomic_store_n(&g_qt,t,__ATOMIC_RELEASE);

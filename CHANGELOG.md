@@ -162,6 +162,11 @@ Requests from [#129]. Installs rebuild their game code once.
   loaded into the game, which program or driver started the thread that crashed, and how long the last frames took to
   show. If AMD's OpenGL driver crashed, the message says so and points to Native Vulkan. The log of the last run that
   crashed is kept as `Metroid Dread.crash.log` even after more starts, and **REPORT** adds it to the zip.
+- **Shorter stalls on Intel integrated graphics** (OpenGL on Windows): Intel's driver compiles each shader pair at its
+  first draws, which held up play for 0.2-0.3 s when a new scene started. Those pairs are now drawn once out of sight
+  while the game boots. On an Iris Xe laptop the longest frame in play went from 0.2-0.3 s to 0.1-0.2 s (up to 0.25 s
+  on the very first start), the four shorter ones are gone, and the title screen comes 1-2 s later. Other graphics
+  cards are unchanged.
 
 ## 0.7.0 (2026-12-13)
 
