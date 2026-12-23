@@ -104,6 +104,10 @@ Requests from [#129]. Installs rebuild their game code once.
   the game: with it on, the game gets Steam's own controller, which has no gyro.
   The turn directions have not been checked with a real controller yet: if the aim moves the wrong way, use the
   invert options.
+- **Restore a save backup** (Play screen, SAVES): lists the backups and puts one back, after a backup of the current
+  saves.
+- **First start in your language**: without a settings file, setup, the menus and the game start in the system's
+  language where they have it, and the setup screen has a language row.
 
 ### Fixes
 - **Suit colours** (Mods > SUIT COLOURS, off by default): recolour the Power, Varia, Gravity and Metroid suits with
@@ -194,6 +198,41 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Shorter hitch when a video starts**: the small videos (hologram screens, ability demos, Game Over, loading screens)
   and the menus' files are read once in the background after the game starts, so the first time one plays the game no
   longer waits for the disk in that frame.
+- **Saves are written safely**: a full disk or a power cut during a save no longer damages the save that was there, and
+  the game keeps automatic copies of earlier saves.
+- **Settings are written safely**: a full disk or locked file no longer wipes them, a change made just before quitting is
+  kept, and settings no longer get lost once the file holds more than 128.
+- **OpenGL shader cache after an update**: updated installs translated all shaders again at every start, and the cache
+  grew each time. Files of older versions are now removed.
+- **A broken mod no longer stops the game code from being rebuilt**: a mod's unreadable `mod.json` is skipped or named in
+  a clear message, and a rebuild works again once the mod is removed.
+- **Setup never deletes your own RomFS files**, also when the base game's folder is the install's own data folder and an
+  update folder is added.
+- **Free-space check**: a rebuild asks for the space it needs (1 GB, not 3), and copies are checked with their real size.
+- **Sound slowly falling behind the picture on Windows** in long sessions, and short cuts on some sound devices.
+- **Sound comes back** after the only sound device is unplugged and plugged in again, or appears after the start.
+- **Player 1 controller** is respected on Linux and the Steam Deck, and for Xbox controllers on Windows.
+- **Controls are read every 4 ms at 60 FPS too**, so buttons react a little sooner. Windows no longer keeps searching for
+  Xbox controllers that aren't there, which cost processor time.
+- **DualSense rumble over USB** works again after the controller is unplugged and plugged back in.
+- **Folder and mod names with any characters on Windows**: the game now finds its files in a folder with, for example,
+  Japanese characters, and mods with accents in their name are applied.
+- **AMD on Native Vulkan** ([#68]): the setting that is changed automatically after a graphics crash at start is changed
+  back when it doesn't help or the driver is updated; it gives some cards a black picture.
+- **Fast forward, slow motion and Freeze game** could, rarely, stop the game clock for good when pressed at the wrong
+  moment.
+- **Randovania connection**: web pages and other programs that try the port are refused, and can no longer run
+  anything in the game or cut off the tracker.
+- **Particle effects**: a very large burst above 60 FPS can no longer run past the game's effect list and crash.
+- **F11 and Alt+Enter are remembered**, and the menu shows the right state.
+- **Save backups** report a file they could not read instead of storing it empty.
+- **F7 (video) and F8 on Native Vulkan** no longer do nothing without a word.
+- **TAA, ambient occlusion and DLAA** come back after graphics memory ran out once (for example in a 4x photo); they
+  stayed off until a restart. DLAA on OpenGL no longer keeps the memory of earlier resolutions.
+- **`performance.txt`** is written in the background, so a slow disk can't cause a stutter, and Native Vulkan writes it
+  too.
+- **Frame rate and Picture shape** texts fit their box in every language.
+- **Photo mode** shows its controls on Native Vulkan even when the menu wasn't opened before.
 
 ## 0.7.0 (2026-12-13)
 
@@ -446,6 +485,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#31]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/31
 [#32]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/32
 [#33]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/33
+[#46]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/46
 [#34]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/34
 [#35]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/35
 [#36]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/36
@@ -478,6 +518,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#78]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/78
 [#79]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/79
 [#80]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/80
+[#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81
 [#83]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/83
 [#85]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/85
 [#88]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/88
@@ -528,6 +569,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#139]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/139
 [#141]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/141
 [#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
+[#143]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/143
 [#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
 [#146]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/146
 [#150]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/150
