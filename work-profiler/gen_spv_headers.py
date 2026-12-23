@@ -4,7 +4,7 @@ hdr_pic_spv.h (the same pass with the picture step), flash.comp -> flash_spv.h (
 (DLSS motion vectors), shrink.frag -> shrink_spv.h (the frame shrunk to the window; its vertex shader is hdr_out's).
 glslang: GLSLANG=path, or on PATH, or third_party/glslang/bin.
 Usage: gen_spv_headers.py [--check]   (--check: compile and compare with the headers, write nothing)"""
-import os, shutil, struct, subprocess, sys, tempfile
+import os, re, shutil, struct, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VK = os.path.join(ROOT, 'runtime', 'snxvk', 'src_new', 'nx', 'gpu', 'vk')
 SH = os.path.join(VK, 'shaders')
@@ -23,10 +23,12 @@ HEADERS = [('hdr_spv.h', 'hdr_out', 'g_hdr_out',
            ('taa_spv.h', 'taa', 'g_taa',
             '/* generated from shaders/taa.frag by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */')] + [
            ('%s_spv.h' % b, b, 'g_' + b, '/* generated from shaders/%s.%s by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */' % (b, e))
-           for b, e in (('ao_pre', 'comp'), ('ao_main', 'comp'), ('ao_den', 'comp'), ('ao_apply', 'frag'), ('room_fade', 'frag'), ('cam_mv', 'comp'), ('flash', 'comp'), ('rtao_cvt', 'comp'), ('rtao_trace', 'comp'), ('rtao_up', 'comp'))]
-STAGES = {'shrink': ('frag',), 'up': ('frag',), 'taa': ('frag',), 'ao_pre': ('comp',), 'ao_main': ('comp',), 'ao_den': ('comp',), 'ao_apply': ('frag',), 'room_fade': ('frag',), 'cam_mv': ('comp',), 'flash': ('comp',), 'rtao_cvt': ('comp',), 'rtao_trace': ('comp',), 'rtao_up': ('comp',)}   # the others have a vertex and a fragment shader
+           for b, e in (('ao_pre', 'comp'), ('ao_main', 'comp'), ('ao_den', 'comp'), ('ao_apply', 'frag'), ('room_fade', 'frag'), ('cam_mv', 'comp'), ('flash', 'comp'), ('rtao_cvt', 'comp'), ('rtao_trace', 'comp'), ('rtao_up', 'comp'), ('fsr1_easu', 'frag'), ('fsr1_rcas', 'frag'), ('fsr1_fxaa', 'frag'))] + [
+           ('fsr1_%s16_spv.h' % b, 'fsr1_' + b, 'g_fsr1_%s16' % b, '/* generated from shaders/fsr1_%s.frag with FSR_FP16 defined by glslang 16.6.0 (glslang -V -DFSR_FP16); see work-profiler/gen_spv_headers.py */' % b)
+           for b in ('easu', 'rcas')]
+STAGES = {'shrink': ('frag',), 'up': ('frag',), 'taa': ('frag',), 'ao_pre': ('comp',), 'ao_main': ('comp',), 'ao_den': ('comp',), 'ao_apply': ('frag',), 'room_fade': ('frag',), 'cam_mv': ('comp',), 'flash': ('comp',), 'rtao_cvt': ('comp',), 'rtao_trace': ('comp',), 'rtao_up': ('comp',), 'fsr1_easu': ('frag',), 'fsr1_rcas': ('frag',), 'fsr1_fxaa': ('frag',)}   # the others have a vertex and a fragment shader
 TARGET = {'rtao_trace': 'vulkan1.2'}   # ray queries need SPIR-V 1.4
-VARIANTS = {'hdr_pic_spv.h': (('frag',), ('SWR_PICTURE',))}   # header: (stages, defines), for a second build of a shader
+VARIANTS = {'hdr_pic_spv.h': (('frag',), ('SWR_PICTURE',)), 'fsr1_easu16_spv.h': (('frag',), ('FSR_FP16',)), 'fsr1_rcas16_spv.h': (('frag',), ('FSR_FP16',))}   # header: (stages, defines), for a second build of a shader
 
 
 def words(src, defines=()):
@@ -49,8 +51,83 @@ def parse(path):   # the word arrays of an existing header, by name
     return arrays
 
 
+def fsr_glsl():   # runtime/fsr/fsr1.glsl as the C string the OpenGL renderer compiles (the Vulkan shaders include the file)
+    src = re.sub(r'/\*.*?\*/', '', open(os.path.join(ROOT, 'runtime', 'fsr', 'fsr1.glsl')).read(), flags=re.S)
+    return ('/* generated from fsr1.glsl (AMD FSR 1, MIT: LICENSE-FSR1.txt); see work-profiler/gen_spv_headers.py */\n#define FSR1_GLSL \\\n'
+            + ' \\\n'.join('  "%s\\n"' % l.rstrip() for l in src.splitlines() if l.strip()) + '\n')
+
+
+FFX = os.path.join(ROOT, 'runtime', 'fsr', 'ffx-sdk-1.1.4')   # AMD FidelityFX SDK v1.1.4's FSR 3 upscaler shaders, unchanged files (MIT)
+FFX_PASSES = ['prepare_inputs', 'luma_pyramid', 'shading_change_pyramid', 'shading_change', 'prepare_reactivity', 'luma_instability',
+              'accumulate', 'accumulate_sharpen', 'rcas']
+FFX_DEFS = ['FFX_GPU=1', 'FFX_GLSL=1', 'FFX_SPD_NO_WAVE_OPERATIONS=1', 'FFX_FSR3UPSCALER_OPTION_UPSAMPLE_SAMPLERS_USE_DATA_HALF=0',
+            'FFX_FSR3UPSCALER_OPTION_ACCUMULATE_SAMPLERS_USE_DATA_HALF=0', 'FFX_FSR3UPSCALER_OPTION_REPROJECT_SAMPLERS_USE_DATA_HALF=1',
+            'FFX_FSR3UPSCALER_OPTION_POSTPROCESSLOCKSTATUS_SAMPLERS_USE_DATA_HALF=0', 'FFX_FSR3UPSCALER_OPTION_UPSAMPLE_USE_LANCZOS_TYPE=2',
+            'FFX_FSR3UPSCALER_OPTION_REPROJECT_USE_LANCZOS_TYPE=0', 'FFX_FSR3UPSCALER_OPTION_HDR_COLOR_INPUT=1',
+            'FFX_FSR3UPSCALER_OPTION_LOW_RESOLUTION_MOTION_VECTORS=1', 'FFX_FSR3UPSCALER_OPTION_JITTERED_MOTION_VECTORS=0',
+            'FFX_FSR3UPSCALER_OPTION_INVERTED_DEPTH=0']
+# made in the copy the compiler reads: the samplers' bindings behind the resources', and the luma history's format as
+# AMD's own code creates the image (its shader says rgba8, which is undefined on a GPU that goes by it)
+FFX_EDITS = [('binding = 1000', 'binding = 20'), ('binding = 1001', 'binding = 21'),
+             ('FSR3UPSCALER_BIND_UAV_LUMA_HISTORY, rgba8', 'FSR3UPSCALER_BIND_UAV_LUMA_HISTORY, rgba16f')]
+
+
+def fsr3_header():
+    """vk/fsr3_spv.h: every pass of the FSR 3 upscaler, in 32-bit math, and what
+    each binds: names from the #defines in the pass (fsr3.c turns them into its images)."""
+    out = ['/* generated from runtime/fsr/ffx-sdk-1.1.4 (AMD FidelityFX SDK v1.1.4, MIT) by glslang 16.6.0; see work-profiler/gen_spv_headers.py */']
+    names, table = [], []
+    with tempfile.TemporaryDirectory() as t:
+        inc = os.path.join(t, 'ffx')
+        shutil.copytree(FFX, inc)
+        cb = os.path.join(inc, 'fsr3upscaler', 'ffx_fsr3upscaler_callbacks_glsl.h')
+        s = open(cb, encoding='utf-8').read()
+        for a, b in FFX_EDITS:
+            assert a in s, a
+            s = s.replace(a, b)
+        open(cb, 'w', encoding='utf-8').write(s)
+        for p in FFX_PASSES:
+            f = os.path.join(inc, 'passes', 'ffx_fsr3upscaler_%s_pass.glsl' % p.replace('_sharpen', ''))
+            binds = []
+            for m in re.finditer(r'#define FSR3UPSCALER_BIND_(\w+)\s+(\d+)', open(f, encoding='utf-8').read()):
+                if m.group(1) == 'SRV_INPUT_MOTION_VECTORS' and p.startswith('accumulate'): continue   # full-size motion vectors only
+                binds.append((m.group(1), int(m.group(2))))
+            for n, _ in binds:
+                if n not in names: names.append(n)
+            o = os.path.join(t, 'o.spv')
+            r = subprocess.run([GLSLANG, '-V', '--target-env', 'vulkan1.3', '-S', 'comp', '-g0', '-I' + inc, '-I' + os.path.join(inc, 'fsr3upscaler')] +
+                               ['-D' + d for d in FFX_DEFS + ['FFX_HALF=0', 'FFX_FSR3UPSCALER_OPTION_APPLY_SHARPENING=%d' % (p == 'accumulate_sharpen')]] +
+                               ['-o', o, f], capture_output=True, text=True)
+            if r.returncode: raise SystemExit(r.stdout + r.stderr)
+            d = open(o, 'rb').read()
+            w = struct.unpack('<%dI' % (len(d) // 4), d)
+            sym = 'g_fsr3_%s' % p
+            out.append('static const unsigned int %s[%d] = {' % (sym, len(w)))
+            out += ['    ' + ','.join('0x%x' % x for x in w[i:i + 16]) + ',' for i in range(0, len(w), 16)] + ['};']
+            table.append((p, sym, len(w), binds))
+    out.append('enum { ' + ', '.join('F3_' + n for n in names) + ', F3_NAMES };')
+    out.append('static const struct { const unsigned int* code; unsigned int words; int n; struct { unsigned char what, at; } b[16]; } g_fsr3_pass[%d] = {' % len(FFX_PASSES))
+    for p, sym, n, binds in table:
+        out.append('    {%s, %d, %d, {%s}},' % (sym, n, len(binds), ', '.join('{F3_%s, %d}' % x for x in binds)))
+    out.append('};')
+    out.append('enum { ' + ', '.join('F3P_' + p.upper() for p in FFX_PASSES) + ', F3P_COUNT };')
+    return '\n'.join(out) + '\n'
+
+
 check = '--check' in sys.argv
 ok = True
+f3 = os.path.join(VK, 'fsr3_spv.h')
+if check:
+    same = open(f3).read() == fsr3_header(); ok &= same
+    print('%-14s %s' % ('fsr3_spv.h', 'identical' if same else 'DIFFERENT'))
+else:
+    open(f3, 'w', newline='\n').write(fsr3_header()); print('fsr3_spv.h written')
+fh = os.path.join(ROOT, 'runtime', 'fsr', 'fsr1_glsl.h')
+if check:
+    same = open(fh).read() == fsr_glsl(); ok &= same
+    print('%-14s %s' % ('fsr1_glsl.h', 'identical' if same else 'DIFFERENT'))
+else:
+    open(fh, 'w', newline='\n').write(fsr_glsl())
 for header, base, sym, comment in HEADERS:
     stages, defines = VARIANTS.get(header, (STAGES.get(base, ('vert', 'frag')), ()))
     made = {sym + '_' + st: words(os.path.join(SH, '%s.%s' % (base, st)), defines) for st in stages}

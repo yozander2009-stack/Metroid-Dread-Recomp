@@ -126,6 +126,7 @@ void revert_display() { for (auto& p : g_rev.old) if (val(p.first.c_str()) != p.
 const char* live_tag(const Opt& o) {
     bool native = g_q.renderer == "vulkan_native";
     if (o.live == LIVE_RESTART || (o.live == LIVE_GL && native)) return "NEXT START";
+    if (!strcmp(o.key, "upscaler") && native && val("upscaler") == "fsr3") { auto it = g_start.find("upscaler"); if (it != g_start.end() && it->second != "fsr3") return "NEXT START"; }   // FSR 3 records motion from the start
     return nullptr;
 }
 
@@ -633,7 +634,7 @@ void tab_content(int t) {
     switch (t) {
     // one place per topic, related settings next to each other (the Play screen's pages use the same groups)
     case 0: section("SCREEN"); opt_row("fullscreen"); opt_row("docked"); opt_row("aspect"); if (val("aspect") != "16:9" && !val("aspect").empty()) { opt_row("room_blackout"); opt_row("videos_16x9"); }
-            section("RESOLUTION"); opt_row("resolution"); res_preset_row(); opt_row("dynamic_resolution"); if (val("dynamic_resolution") == "1") opt_row("dynamic_resolution_min");
+            section("RESOLUTION"); opt_row("resolution"); res_preset_row(); opt_row("upscaler"); if (val("upscaler") != "off") opt_row("upscale_quality"); opt_row("dynamic_resolution"); if (val("dynamic_resolution") == "1") opt_row("dynamic_resolution_min");
             opt_row("game_dynamic_resolution");
             section("LANGUAGE"); opt_row("language"); opt_row("ui_language"); break;
     case 1: section("RENDERER"); { std::string was = val("renderer"); opt_row("renderer");

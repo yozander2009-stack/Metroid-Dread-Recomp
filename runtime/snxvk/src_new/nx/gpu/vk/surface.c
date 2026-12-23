@@ -168,9 +168,14 @@ u32 vk_sc(u32 v) {
    (render.c read_targets), for viewports, scissors and FragCoord (SNX_RS.y) */
 float g_vk_ds = 1.0f;
 int g_vk_shadow_res = 1, g_vk_bloom_hq = 0;
+float g_vk_lo = 1.0f, g_vk_tex_scale = 1.0f; /* FSR (fsr.c) */
 float vk_rt_scale(u32 w, u32 h) {
     float sc = g_vk_scale;
     if (sc > 1.0f && w <= 480 && h <= 270) return 1.0f; /* bloom_quality=1 upsamples their reads instead (texture.c) */
+    if (g_vk_lo < 1.0f && w == h && w >= 512) { /* shadow maps go down with the 3D picture, not below their scale at resolution 1 */
+        float m = sc < 1.0f ? sc : 1.0f;
+        sc = sc * g_vk_lo > m ? sc * g_vk_lo : m;
+    }
     if (w == h && w >= 512 && g_vk_shadow_res > 1) {
         float m = sc * (float)g_vk_shadow_res;
         if ((float)w * m > 8192.0f) m = 8192.0f / (float)w;
@@ -189,7 +194,8 @@ static Surf* surf_create(u64 gva, u32 w, u32 h, VkFmt f, u32 fkey, u32 bl, u32 b
     s->gva = gva;
     s->w = w;
     s->h = h;
-    { float k = is_rt ? vk_rt_scale(w, h) : 1.0f; u32 a = (u32)((float)w * k + 0.5f), b = (u32)((float)h * k + 0.5f);
+    s->lo = is_rt && g_vk_lo < 1.0f && vk_fsr_was_lo(gva, w, h, fkey);
+    { float k = s->lo ? g_vk_scale * g_vk_lo : is_rt ? vk_rt_scale(w, h) : 1.0f; u32 a = (u32)((float)w * k + 0.5f), b = (u32)((float)h * k + 0.5f);
       s->sw = is_rt ? (a ? a : 1) : w;
       s->sh = is_rt ? (b ? b : 1) : h; }
     s->layers = layers;
@@ -1288,9 +1294,39 @@ int vk_rt_drawn_in(u64 lo, u64 hi, Surf** out, int max) {
 
 void vk_dlss_surf_gone(const Surf* s); /* SWR: dlss.c's lasting descriptor sets name targets' views */
 
+/* SWR FSR 3 (vk_rt_lo): a target's other image, with everything of the Surf that belongs to one image */
+struct RtTwin {
+    VkImage img;
+    VmaAllocation mem;
+    VkImageView att, att_linear;
+    VkImageLayout layout;
+    VkPipelineStageFlags2 stage;
+    VkAccessFlags2 access;
+    u32 sw, sh;
+    SurfView sv[6];
+    int nsv;
+    Surf* crop;
+    u64 bytes; /* of its image; s->bytes counts both */
+};
+static void twin_free(Surf* s) {
+    struct RtTwin* t = s->twin;
+    if (!t) return;
+    s->twin = NULL;
+    Surf x = {.crop = t->crop};
+    vk_surf_crops_free(&x);
+    for (int i = 0; i < t->nsv; i++) vk_defer_image(VK_NULL_HANDLE, VK_NULL_HANDLE, t->sv[i].v, VK_NULL_HANDLE);
+    Surf gone = {.img = t->img, .att = t->att};
+    vk_dlss_surf_gone(&gone);
+    vk_defer_image(t->img, t->mem, t->att, t->att_linear);
+    vk_defer_bytes(t->bytes);
+    if (s->lru) g_held[lru_kind(s)].bytes -= t->bytes;
+    s->bytes -= t->bytes;
+    free(t);
+}
 /* a surface's image and views go when the frame being recorded is done (descriptors in it may name them) */
 static void surf_free(Surf* s) {
     g_vk_surf_epoch++;
+    twin_free(s);
     if (s->lru) {
         g_held[lru_kind(s)].n--;
         g_held[lru_kind(s)].bytes -= s->bytes;
@@ -1631,7 +1667,7 @@ typedef struct {
     u64 bytes;
 } RtNew;
 static int rescale_size(const Surf* s, u32* a, u32* b) {
-    float k = vk_rt_scale(s->w, s->h);
+    float k = s->lo ? g_vk_scale * g_vk_lo : vk_rt_scale(s->w, s->h);
     *a = (u32)((float)s->w * k + 0.5f);
     *b = (u32)((float)s->h * k + 0.5f);
     if (!*a) *a = 1;
@@ -1660,10 +1696,149 @@ static void rescale_info(const Surf* s, u32 a, u32 b, VkImageCreateInfo* ii, VkV
     vkGetDeviceImageMemoryRequirements(g_vk.dev, &q, &req);
     *bytes = req.memoryRequirements.size;
 }
-int vk_rt_rescale(float ns) {
-    if (ns == g_vk_scale) return 1;
-    float was = g_vk_scale;
+/* one target takes its new image */
+static void rt_take_image(RtNew* e, u32* cleared) {
+    Surf* s = e->s;
+    twin_free(s);
+    Surf t = {0}; /* the new image, for its barriers */
+    t.img = e->img;
+    t.f = s->f;
+    t.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkCommandBuffer cb = vk_cmd();
+    if (s->layout != VK_IMAGE_LAYOUT_UNDEFINED && !s->f.depth &&
+        blit_ok(s->f.vk, VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT)) {
+        vk_surf_use(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                    VK_ACCESS_2_TRANSFER_READ_BIT);
+        vk_surf_use(cb, &t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        for (u32 l = 0; l < s->layers; l++)
+            scale_blit(cb, s->img, s->sw, s->sh, l, t.img, e->a, e->b, l, s->f.is_int);
+    } else if (s->layout != VK_IMAGE_LAYOUT_UNDEFINED)
+        (*cleared)++;
+    u64 old = s->bytes + vk_surf_crops_free(s);
+    for (int v = 0; v < s->nsv; v++) vk_defer_image(VK_NULL_HANDLE, VK_NULL_HANDLE, s->sv[v].v, VK_NULL_HANDLE);
+    s->nsv = 0;
+    vk_dlss_surf_gone(s);
+    vk_defer_image(s->img, s->mem, s->att, s->att_linear);
+    vk_defer_bytes(old);
+    if (s->lru) g_held[lru_kind(s)].bytes += e->bytes - s->bytes;
+    s->bytes = e->bytes;
+    s->img = t.img;
+    s->mem = e->mem;
+    s->sw = e->a;
+    s->sh = e->b;
+    s->att_linear = VK_NULL_HANDLE;
+    VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+                                .image = s->img,
+                                .viewType = s->type,
+                                .format = s->f.vk,
+                                .subresourceRange = {vk_aspect(&s->f), 0, 1, 0, s->layers}};
+    VK_OK(vkCreateImageView(g_vk.dev, &vi, NULL, &s->att));
+    s->layout = t.layout;
+    s->stage = t.stage;
+    s->access = t.access;
+    memset(s->copied, 0, sizeof s->copied);
+}
+/* SWR FSR: these targets become the 3D picture's: drawn at the resolution scale times g_vk_lo from now on (their pixels
+   scaled over; a depth target starts undefined) */
+int vk_rt_make_lo(Surf** l, u32 n) {
+    RtNew e[9];
+    u32 k = 0, cleared = 0;
+    if (n > 9) return 0;
+    for (u32 i = 0; i < n; i++) {
+        VkImageCreateInfo ii;
+        VkViewFormats vf;
+        VkResult res;
+        u32 a, b;
+        l[i]->lo = 1;
+        if (!rescale_size(l[i], &a, &b)) continue;
+        e[k] = (RtNew){.s = l[i], .a = a, .b = b};
+        rescale_info(l[i], a, b, &ii, &vf, &e[k].bytes);
+        if (!vk_image_create_r(&ii, &e[k].img, &e[k].mem, &res)) {
+            while (k--) vk_image_destroy(e[k].img, e[k].mem);
+            for (i = 0; i < n; i++) l[i]->lo = 0;
+            return 0;
+        }
+        k++;
+    }
+    vk_render_end();
+    vk_render_forget_state();
+    for (u32 i = 0; i < k; i++) rt_take_image(&e[i], &cleared);
+    g_vk_surf_epoch++;
+    return 1;
+}
+int vk_rt_lo(Surf* s, int lo, int keep) {
+    if (s->lo == lo) return 1;
+    struct RtTwin* t = s->twin;
+    if (!t) {
+        VkImageCreateInfo ii;
+        VkViewFormats vf;
+        VkResult res;
+        u32 a, b;
+        s->lo = lo;
+        rescale_size(s, &a, &b);
+        s->lo = !lo;
+        t = calloc(1, sizeof *t);
+        if (!t) return 0;
+        rescale_info(s, a, b, &ii, &vf, &t->bytes);
+        if (!vk_image_create_r(&ii, &t->img, &t->mem, &res)) {
+            free(t);
+            return 0;
+        }
+        t->sw = a;
+        t->sh = b;
+        t->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+                                    .image = t->img,
+                                    .viewType = s->type,
+                                    .format = s->f.vk,
+                                    .subresourceRange = {vk_aspect(&s->f), 0, 1, 0, s->layers}};
+        VK_OK(vkCreateImageView(g_vk.dev, &vi, NULL, &t->att));
+        s->twin = t;
+        s->bytes += t->bytes;
+        if (s->lru) g_held[lru_kind(s)].bytes += t->bytes;
+    }
+    vk_render_end();
+    vk_render_forget_state();
+    struct RtTwin o = {.img = s->img, .mem = s->mem, .att = s->att, .att_linear = s->att_linear, .layout = s->layout, .stage = s->stage,
+                       .access = s->access, .sw = s->sw, .sh = s->sh, .nsv = s->nsv, .crop = s->crop, .bytes = s->bytes - t->bytes};
+    memcpy(o.sv, s->sv, sizeof o.sv);
+    s->img = t->img;
+    s->mem = t->mem;
+    s->att = t->att;
+    s->att_linear = t->att_linear;
+    s->layout = t->layout;
+    s->stage = t->stage;
+    s->access = t->access;
+    s->sw = t->sw;
+    s->sh = t->sh;
+    s->nsv = t->nsv;
+    s->crop = t->crop;
+    memcpy(s->sv, t->sv, sizeof s->sv);
+    *t = o;
+    s->lo = lo;
+    memset(s->copied, 0, sizeof s->copied);
+    g_vk_surf_epoch++;
+    if (keep && !s->f.depth && t->layout != VK_IMAGE_LAYOUT_UNDEFINED &&
+        blit_ok(s->f.vk, VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT)) {
+        VkCommandBuffer cb = vk_cmd();
+        Surf x = {.img = t->img, .f = s->f, .layout = t->layout, .stage = t->stage, .access = t->access};
+        vk_surf_use(cb, &x, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        vk_surf_use(cb, s, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        for (u32 l = 0; l < s->layers; l++) scale_blit(cb, t->img, t->sw, t->sh, l, s->img, s->sw, s->sh, l, s->f.is_int);
+        t->layout = x.layout;
+        t->stage = x.stage;
+        t->access = x.access;
+    }
+    return 1;
+}
+int vk_rt_rescale(float ns, float nlo) {
+    if (ns == g_vk_scale && nlo == g_vk_lo) return 1;
+    for (u32 k = 0; k < SURFH; k++) /* a target's second image belongs to the old sizes */
+        for (Surf* s = g_surfh[k]; s; s = s->next) twin_free(s);
+    float was = g_vk_scale, was_lo = g_vk_lo;
     g_vk_scale = ns; /* vk_rt_scale gives the new sizes */
+    g_vk_lo = nlo;
     u64 need = 0;
     u32 n = 0, cap = 0, moved = 0, cleared = 0;
     for (u32 k = 0; k < SURFH; k++)
@@ -1705,54 +1880,14 @@ int vk_rt_rescale(float ns) {
         for (u32 i = 0; i < n; i++) vk_image_destroy(list[i].img, list[i].mem);
         free(list);
         g_vk_scale = was;
+        g_vk_lo = was_lo;
         LOG("vulkan: not enough video memory for resolution x%.2f (%.0f MB more): it stays x%.2f\n", ns,
             need / 1048576.0, was);
         return 0;
     }
     vk_render_end();
     vk_render_forget_state();
-    for (u32 i = 0; i < n; i++) {
-        Surf* s = list[i].s;
-        Surf t = {0}; /* the new image, for its barriers */
-        t.img = list[i].img;
-        t.f = s->f;
-        t.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-        VkCommandBuffer cb = vk_cmd();
-        if (s->layout != VK_IMAGE_LAYOUT_UNDEFINED && !s->f.depth &&
-            blit_ok(s->f.vk, VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT)) {
-            vk_surf_use(cb, s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-                        VK_ACCESS_2_TRANSFER_READ_BIT);
-            vk_surf_use(cb, &t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-                        VK_ACCESS_2_TRANSFER_WRITE_BIT);
-            for (u32 l = 0; l < s->layers; l++)
-                scale_blit(cb, s->img, s->sw, s->sh, l, t.img, list[i].a, list[i].b, l, s->f.is_int);
-        } else if (s->layout != VK_IMAGE_LAYOUT_UNDEFINED)
-            cleared++;
-        u64 old = s->bytes + vk_surf_crops_free(s);
-        for (int v = 0; v < s->nsv; v++) vk_defer_image(VK_NULL_HANDLE, VK_NULL_HANDLE, s->sv[v].v, VK_NULL_HANDLE);
-        s->nsv = 0;
-        vk_dlss_surf_gone(s);
-        vk_defer_image(s->img, s->mem, s->att, s->att_linear);
-        vk_defer_bytes(old);
-        if (s->lru) g_held[lru_kind(s)].bytes += list[i].bytes - s->bytes;
-        s->bytes = list[i].bytes;
-        s->img = t.img;
-        s->mem = list[i].mem;
-        s->sw = list[i].a;
-        s->sh = list[i].b;
-        s->att_linear = VK_NULL_HANDLE;
-        VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-                                    .image = s->img,
-                                    .viewType = s->type,
-                                    .format = s->f.vk,
-                                    .subresourceRange = {vk_aspect(&s->f), 0, 1, 0, s->layers}};
-        VK_OK(vkCreateImageView(g_vk.dev, &vi, NULL, &s->att));
-        s->layout = t.layout;
-        s->stage = t.stage;
-        s->access = t.access;
-        memset(s->copied, 0, sizeof s->copied);
-        moved++;
-    }
+    for (u32 i = 0; i < n; i++, moved++) rt_take_image(&list[i], &cleared);
     free(list);
     /* bloom_quality=1: a glow target stays at the game's size, but its smoothed copy (vk_rt_upsampled) has the size of
        the target that reads it, which just changed: made again at the next read */
@@ -1770,6 +1905,10 @@ int vk_rt_rescale(float ns) {
             }
     g_vk_surf_epoch++;
     LOG("vulkan: resolution x%.2f -> x%.2f: %u render targets resized (%u started empty)\n", was, ns, moved, cleared);
+    if (nlo != was_lo) {
+        if (nlo < 1.0f) LOG("vulkan: FSR: the 3D picture is drawn at x%.2f and upscaled to x%.2f\n", ns * nlo, ns);
+        else LOG("vulkan: FSR off\n");
+    }
     return 1;
 }
 

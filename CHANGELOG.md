@@ -80,6 +80,13 @@ Requests from [#129]. Installs rebuild their game code once.
   Vulkan. Only the game's 3D picture is expanded: the HUD, menus, text, title screen and videos stay at paper white,
   and blacks stay black. Paper white follows Windows' "SDR content brightness" by default; HDR paper white and HDR
   peak brightness can be changed in the menu while playing. Without "Use HDR" in Windows the picture stays SDR.
+- **AMD FSR upscaling** (Graphics > Upscaling, off by default): the 3D picture is drawn smaller and enlarged to the internal
+  resolution; the HUD, text and menus keep their full size. FSR 1 works with OpenGL and Native Vulkan, on Windows and
+  Linux: a boss fight at 2x on an Intel Iris Xe laptop went from 12.5 to 9.6 ms a frame (Quality), or 7.5 ms (Performance).
+  Leave it off when the game holds your frame rate: the full-size picture always looks better, and at 1x that laptop and
+  the Steam Deck hold 60 without it. AUTO-SET never turns it on. FSR 3 (Native Vulkan, needs a restart) builds the
+  picture from several frames and has smoother edges, but costs far more: for desktop graphics cards. It can also run at
+  full size as anti-aliasing (Upscaling quality > Native).
 - **Ray-traced ambient occlusion** (Graphics, off by default, needs a restart): Native Vulkan on Windows, on cards with
   ray tracing. Softer, wider shading in corners than the normal ambient occlusion.
 - **Speedrun timer and LiveSplit** (Gameplay > SPEEDRUN, off by default): a timer in the top-left corner with real

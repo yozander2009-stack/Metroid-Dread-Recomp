@@ -900,6 +900,7 @@ static void page_display() {
     }
     if (get("aspect") != "16:9" && !get("aspect").empty()) { draw_opt("room_blackout"); draw_opt("videos_16x9"); }
     section("RESOLUTION"); resolution_rows(false);
+    draw_opt("upscaler"); if (get("upscaler") != "off") draw_opt("upscale_quality");
     draw_opt("dynamic_resolution"); if (getb("dynamic_resolution")) draw_opt("dynamic_resolution_min");
     draw_opt("game_dynamic_resolution");
     section("LANGUAGE"); draw_opt("language"); draw_opt("ui_language");
@@ -2005,6 +2006,7 @@ static void page_about() {
         {"SDL3 (Sam Lantinga and contributors)", "Controller support (zlib licence)."},
         {"libusb (Johannes Erdfelt, Daniel Drake, Peter Stuge and contributors)", "Switch 2 controllers over USB, through SDL3 (LGPL 2.1; source next to the game in licenses)."},
         {"zlib (Jean-loup Gailly, Mark Adler)", "Fast game-data decompression (zlib licence)."},
+        {"AMD FidelityFX Super Resolution", "FSR 1 and the FSR 3 upscaler (MIT)."},
         {"libvpx (WebM project)", "VP9 video playback (BSD)."},
         {"volk (Arseny Kapoulkine)", "Loads the Vulkan driver for the Native Vulkan renderer (MIT)."},
         {"Vulkan Memory Allocator (AMD)", "Graphics memory for the Native Vulkan renderer (MIT)."},

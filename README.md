@@ -50,8 +50,8 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 - Frame rates of 30, 40, 60, 90, 120, 144, 240 or unlimited, with cutscenes and loading screens at your frame rate
 - Resolution scaling, 16:10, 21:9 and 32:9 with a wider view (Hor+) instead of a stretched one
 - Two renderers: OpenGL and Native Vulkan
-- TAA, FXAA, NVIDIA DLAA (RTX, downloaded from NVIDIA when you ask for it), sharpening, anisotropic filtering up to
-  16x, XeGTAO ambient occlusion, higher shadow resolution, HDR (experimental)
+- TAA, FXAA, NVIDIA DLAA (RTX, downloaded from NVIDIA when you ask for it), AMD FSR 1 and FSR 3 upscaling, sharpening,
+  anisotropic filtering up to 16x, XeGTAO ambient occlusion, higher shadow resolution, HDR (experimental)
 - Any controller through SDL3 (Switch 2 over USB too), controller buttons per action, keyboard remapping, mouse aim, rumble and HD rumble (Switch Pro / Joy-Con, DualSense)
 - Button prompts that follow your controller and remapped buttons; Xbox / PlayStation icon packs
 - Skip any cutscene, built-in cheats and Atmosphere cheat files, virtual amiibo, [Randovania 2.1.0 seeds](docs/RANDOVANIA.md)
@@ -153,7 +153,7 @@ See [Building on Windows](docs/BUILD-windows.md) and [Building on Linux](docs/li
 ## Credits and licenses
 
 Built on **SwitchRecomp** by MZ Labs (Apache-2.0) with the **ScarletNX** Vulkan renderer (GPL-3.0), Dear ImGui (MIT),
-Intel XeGTAO (MIT), a Ryujinx reverb port (MIT), libvpx (BSD), SDL3, libusb (LGPL) and zlib. Brazilian Portuguese
+Intel XeGTAO (MIT), AMD FidelityFX FSR (MIT), a Ryujinx reverb port (MIT), libvpx (BSD), SDL3, libusb (LGPL) and zlib. Brazilian Portuguese
 translation by JumpmanClub Brasil; button-icon packs by Krydar, Nova77 and xSeRosiSx. Full list:
 [Credits](docs/third-party.md).
 

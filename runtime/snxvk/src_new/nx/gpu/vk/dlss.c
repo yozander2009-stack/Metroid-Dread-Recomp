@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include "nx/gpu/vk/fsr3.h"
 /* Every command here goes through the recording thread's ring (record.c rec_Cmd*: the same arguments, recorded in
    order with the frame, or made directly when the thread is off), so TAA, ambient occlusion, the motion vectors and
    ReShade's depth copy no longer need the thread off: with it off Native Vulkan lost ~40% of its frame rate at 240.
@@ -180,7 +181,7 @@ void vk_dlss_device_exts(VkPhysicalDevice pd, const char** ext, u32* next, u32 m
     extern int g_opt_taa;
     int ngx = vk_dlss_wanted() && core_load() && NGX_OK(g_ngx.req_ext(&ni, &ie, &nd, &de));
     if (!ngx) nd = 0;
-    if (!ngx && !g_opt_taa && !rt_capture()) return; /* TAA needs only the motion vectors' transform feedback */
+    if (!ngx && !g_opt_taa && !vk_fsr3_wanted() && !rt_capture()) return; /* TAA needs only the motion vectors' transform feedback */
     u32 n = 0;
     vkEnumerateDeviceExtensionProperties(pd, NULL, &n, NULL);
     VkExtensionProperties* have = calloc(n ? n : 1, sizeof *have);
@@ -261,7 +262,7 @@ void vk_dlss_instance_exts(const char** ext, u32* next, u32 max) { (void)ext; (v
 void vk_dlss_device_exts(VkPhysicalDevice pd, const char** ext, u32* next, u32 max);
 void vk_dlss_device_exts(VkPhysicalDevice pd, const char** ext, u32* next, u32 max) {
     extern int g_opt_taa;
-    if (!g_opt_taa && !rt_capture()) return;
+    if (!g_opt_taa && !vk_fsr3_wanted() && !rt_capture()) return;
     u32 n = 0;
     vkEnumerateDeviceExtensionProperties(pd, NULL, &n, NULL);
     VkExtensionProperties* have = calloc(n ? n : 1, sizeof *have);
@@ -348,9 +349,18 @@ extern int g_opt_taa;
 extern int reshade_vk_on(void);
 extern void reshade_set_view(unsigned long long view);
 static int g_taa_failed;
-static int dl_dlss(void) { return g_ngx.available && snxvk_dlss_mode > 0 && !g_dl.failed; }
-static int dl_taa(void) { return g_opt_taa && !g_taa_failed && !dl_dlss(); }
-static int dl_aa(void) { return dl_dlss() || dl_taa(); }           /* jitter and motion vectors */
+/* FSR 3 (upscaler=fsr3, fsr3.c): instead of DLAA and TAA. Chosen at start, as it changes the vertex shaders (vk_dlss_xfb_wanted);
+   picked while the game runs, FSR 1 stands in until the next start (fsr.c) */
+extern int g_opt_upscaler;
+static int g_f3_on = -1, g_f3_failed, g_f3_done;
+int vk_fsr3_wanted(void) {
+    if (g_f3_on < 0) g_f3_on = g_opt_upscaler == 2;
+    return g_f3_on && g_opt_upscaler == 2 && !g_f3_failed;
+}
+int vk_fsr3_done(void) { return g_f3_done; }
+static int dl_dlss(void) { return g_ngx.available && snxvk_dlss_mode > 0 && !g_dl.failed && !vk_fsr3_wanted(); }
+static int dl_taa(void) { return g_opt_taa && !g_taa_failed && !dl_dlss() && !vk_fsr3_wanted(); }
+static int dl_aa(void) { return dl_dlss() || dl_taa() || vk_fsr3_wanted(); }           /* jitter and motion vectors */
 /* ReShade's depth copy is recorded directly into the frame: only with the recording thread off (snxvk_glue.c turns it
    off when ReShade's Vulkan layer is installed) */
 static int dl_reshade(void) { return !vk_rec_threaded() && reshade_vk_on(); }
@@ -409,6 +419,7 @@ void vk_dlss_pass(Surf** rt, u32 n) {
 /* renderer.c, each game present */
 void vk_dlss_frame(void);
 void vk_dlss_frame(void) {
+    g_f3_done = 0;
     if (!dl_active()) return;
     if (g_dl.small_seen && g_dl.frame_best) {
         g_dl.missing = 0;
@@ -607,7 +618,8 @@ static struct {
    position on shot frames, so every shot made the textures jump (MEASURED 2026-11-19 on OpenGL, the same pairing).
    DLAA keeps the per-draw motion. SWR_TAA_DRAWMV=1 (tests): TAA with the per-draw motion too */
 static int taa_draw_mv(void) { static int v = -1; if (v < 0) v = getenv("SWR_TAA_DRAWMV") ? atoi(getenv("SWR_TAA_DRAWMV")) : 0; return v; }
-static int per_draw_mv(void) { return snxvk_dlss_mode > 0 || (g_opt_taa && taa_draw_mv()); }
+static int fsr3_draw_mv(void) { static int v = -1; if (v < 0) v = getenv("SWR_FSR3_DRAWMV") ? atoi(getenv("SWR_FSR3_DRAWMV")) : 1; return v; }
+static int per_draw_mv(void) { return vk_fsr3_wanted() ? fsr3_draw_mv() : snxvk_dlss_mode > 0 || (g_opt_taa && taa_draw_mv()); }
 int vk_dlss_xfb_wanted(void);
 int vk_dlss_xfb_wanted(void) { return g_mv.on && (per_draw_mv() || rt_capture()); }
 
@@ -1026,12 +1038,12 @@ static void mv_frame(int evaluated) {
     g_mv.nrec[g_mv.cur] = 0;
     g_mv.used[g_mv.cur] = 0;
     g_mv.camok[g_mv.cur] = 0;
-    u32 i = (g_mv.jframe++ % 8) + 1;
+    u32 i = (g_mv.jframe++ % (vk_fsr3_wanted() ? vk_fsr3_phases(1.0f / g_vk_lo) : 8)) + 1;
     { /* TAA's jitter: half at 1x, less above, none from 2x up (the extra pixels already smooth the edges; the jitter is
          what makes still edges shimmer). DLSS keeps the full one. As OpenGL (gpu_gl.c taa_jamp). SWR_DLSS_JAMP=a (test) */
         static float amp = -2;
         if (amp < -1.5f) amp = getenv("SWR_DLSS_JAMP") ? (float)atof(getenv("SWR_DLSS_JAMP")) : -1.0f;
-        float a = amp >= 0.0f ? amp : dl_dlss() ? 1.0f : g_vk_scale >= 2.0f ? 0.0f : g_vk_scale <= 1.0f ? 0.5f : 0.5f * (2.0f - g_vk_scale);
+        float a = amp >= 0.0f ? amp : dl_dlss() || vk_fsr3_wanted() ? 1.0f : g_vk_scale * g_vk_lo >= 2.0f ? 0.0f : g_vk_scale * g_vk_lo <= 1.0f ? 0.5f : 0.5f * (2.0f - g_vk_scale * g_vk_lo);
         g_mv.jamp = a;
         g_mv.jx = (halton(i, 2) - 0.5f) * a;
         g_mv.jy = (halton(i, 3) - 0.5f) * a;
@@ -2389,10 +2401,80 @@ static void evaluate_rf(Surf* t, u32 w, u32 h) { /* w, h: the picture (the targe
     vk_render_forget_state();
 }
 
+/* FSR 3 on the scene target: the scene, its depth and the frame's motion vectors at the render size; the result goes into the
+   target's full-size image, which it has from here to the next frame (vk_rt_lo) */
+static void fsr3_fail(const char* what) {
+    g_f3_failed = 1;
+    LOG("vulkan: FSR 3: %s: off (the picture is upscaled with FSR 1)\n", what);
+}
+static void evaluate_fsr3(Surf* t, Surf* z) {
+    extern float swr_fsr_sharp(void); /* gpu_gl.c */
+    u32 w = t->sw, h = t->sh, ow = t->lo ? (u32)((float)t->w * g_vk_scale + 0.5f) : w, oh = t->lo ? (u32)((float)t->h * g_vk_scale + 0.5f) : h;
+    if (!g_mv.on && per_draw_mv()) return fsr3_fail("no motion vectors (transform feedback)");
+    if (!ensure_images(w, h)) return fsr3_fail("no memory for the motion vectors");
+    if (!vk_fsr3_prepare(w, h, ow, oh, t->f.vk)) return fsr3_fail("this graphics card can't run it");
+    VkImageView zv = depth_view(z);
+    if (!zv) return fsr3_fail("no depth view");
+    cam_prepare(z); /* before the command buffer: it may vk_finish */
+    VkCommandBuffer cb = vk_cmd();
+    int have_mv = mv_for_fragment(cb, z, w, h);
+    vk_barrier(cb, g_dl.mv, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
+               VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL);
+    vk_surf_use(cb, t, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+    vk_surf_use(cb, z, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+    Fsr3In in = {.color = t->att, .depth = zv, .mv = g_dl.mv_view, .p00 = 2.4142f, .p11 = 4.2919f, .znear = 100.0f, .zfar = 100100.0f,
+                 .sharp = swr_fsr_sharp(), .reset = g_dl.reset};
+    if (g_mv.jit_used) {
+        static float sgn = -9; /* SWR_FSR3_JSIGN=-1 (tests): the other sign, to check this one by how sharp still pictures are */
+        if (sgn < -8) sgn = getenv("SWR_FSR3_JSIGN") ? (float)atof(getenv("SWR_FSR3_JSIGN")) : 1.0f;
+        in.jitter[0] = g_mv.jx * sgn;
+        in.jitter[1] = g_mv.jy * sgn;
+    }
+    if (g_mv.camok[g_mv.cur]) { /* the frame's own camera */
+        const float* m = g_mv.cam[g_mv.cur];
+        float n = g_mv.camclip[g_mv.cur] ? m[11] / m[10] : m[11] / (m[10] - 1.0f), f = m[10] < -1.0000001f ? m[11] / (m[10] + 1.0f) : 0.0f;
+        if (n > 0.0f && f > n) {
+            in.p00 = m[0];
+            in.p11 = m[5];
+            in.znear = n;
+            in.zfar = f;
+        }
+    }
+    VkFormat of;
+    VkImage out = vk_fsr3_run(cb, &in, &of);
+    if (!out) return fsr3_fail("its passes can't be recorded");
+    g_dl.reset = 0;
+    if (t->lo && !vk_rt_lo(t, 0, 0)) return fsr3_fail("no memory for the full-size scene");
+    cb = vk_cmd();
+    vk_barrier(cb, out, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
+               VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL);
+    vk_surf_use(cb, t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    if (of == t->f.vk && t->sw == ow && t->sh == oh) {
+        VkImageCopy cp = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .extent = {ow, oh, 1}};
+        vkCmdCopyImage(cb, out, VK_IMAGE_LAYOUT_GENERAL, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &cp);
+    } else {
+        VkImageBlit b = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{0, 0, 0}, {(i32)ow, (i32)oh, 1}},
+                         .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffsets = {{0, 0, 0}, {(i32)t->sw, (i32)t->sh, 1}}};
+        vkCmdBlitImage(cb, out, VK_IMAGE_LAYOUT_GENERAL, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST);
+    }
+    t->wgen++;
+    vk_rt_drawn(t);
+    vk_render_forget_state();
+    g_f3_done = 1;
+    static int mv_frames;
+    mv_frames += have_mv != 0;
+    if (++g_dl.evals == 1 || g_dl.evals % 600 == 0)
+        LOG("vulkan: FSR 3: %d frames (scene %llx %ux%u to %ux%u, sharpening %.2f); motion vectors in %d of them, %u draws captured, camera %.3f %.3f near %.0f far %.0f, "
+            "jitter over %u frames, %d target switches, %d held\n",
+            g_dl.evals, (unsigned long long)t->gva, w, h, ow, oh, in.sharp, mv_frames, g_mv.nrec[g_mv.cur], in.p00, in.p11, in.znear, in.zfar,
+            vk_fsr3_phases(1.0f / g_vk_lo), g_dl.switches, g_mv.misses);
+}
 static void evaluate(Surf* t, Surf* z, u32 vis_w, u32 vis_h) {
     vk_render_end();
     if (dl_reshade()) reshade_depth(z, vis_w, vis_h); /* the picture's part: ReShade stretches it over the picture */
     if (dl_ao() && !g_aamb.done) evaluate_ao(t, z); /* before TAA: its noise is resolved over frames */
+    if (vk_fsr3_wanted()) evaluate_fsr3(t, z);
+    else
 #ifndef SWR_NO_NGX
     if (dl_dlss()) evaluate_dlss(t, z);
     else
@@ -2436,5 +2518,5 @@ int vk_dlss_before_read(Surf* t) {
     Surf* z = g_dl.chosen_z ? vk_rt_find(g_dl.chosen_z) : NULL;
     if (!z || !z->f.depth || r->sw != z->sw || r->sh != z->sh) return crop && r->wgen != wgen;
     evaluate(r, z, crop ? t->sw : r->sw, crop ? t->sh : r->sh);
-    return crop && r->wgen != wgen;
+    return g_f3_done || (crop && r->wgen != wgen); /* FSR 3: the target has another image now */
 }

@@ -111,6 +111,8 @@ static int vkr_start(void) {
     if (g_vk_anisotropy > 1 && !g_vk.feat.samplerAnisotropy)
         LOG("vulkan: this GPU has no anisotropic filtering, so anisotropy=%d does nothing\n", g_vk_anisotropy);
     if (g_vk_scale != 1.0f) LOG("vulkan: render targets at %.2fx\n", g_vk_scale);
+    g_vk_lo = vk_fsr_lo(); /* SWR: FSR (fsr.c) */
+    if (g_vk_lo < 1.0f) LOG("vulkan: FSR: the 3D picture is drawn at x%.2f and upscaled to x%.2f\n", g_vk_scale * g_vk_lo, g_vk_scale);
     vk_cmd_init();
     vk_pipeline_init();
     vk_own_init(); /* GPU engines' results stay on the GPU where guest memory can be trapped (memory/own.c) */
@@ -773,6 +775,7 @@ static void vkr_present_buffer(u64 cpu_addr, u32 w, u32 h, u32 pitch, u32 layout
             y1 = h < src->h ? h : src->h;
         }
     }
+    vk_fsr_present(src); /* SWR */
     if (src) { /* in its pixels: targets are scaled */
         g_last = src;
         g_last_transform = transform;
@@ -789,9 +792,11 @@ static void vkr_present_buffer(u64 cpu_addr, u32 w, u32 h, u32 pitch, u32 layout
         extern float swr_res_cap(float s, int max_dim, int vram_mb, const char* who);
         static float failed; /* a scale that found no memory: not tried again until another is asked for */
         float want = swr_res_cap(g_opt_resf, g_vk_cap_dim, g_vk_cap_mb, "vulkan");
-        if ((want > g_vk_scale + 0.005f || want < g_vk_scale - 0.005f) && want != failed) {
+        float lo = vk_fsr_lo(); /* FSR's setting too */
+        if (want <= g_vk_scale + 0.005f && want >= g_vk_scale - 0.005f) want = g_vk_scale;
+        if ((want != g_vk_scale || lo != g_vk_lo) && want != failed) {
             u32 ow = g_last ? g_last->sw : 1, oh = g_last ? g_last->sh : 1;
-            if (!vk_rt_rescale(want))
+            if (!vk_rt_rescale(want, lo))
                 failed = want;
             else if (g_last && (g_last->sw != ow || g_last->sh != oh)) { /* the frame vkr_refresh shows, in its new pixels */
                 g_last_x = (u32)((u64)g_last_x * g_last->sw / ow);

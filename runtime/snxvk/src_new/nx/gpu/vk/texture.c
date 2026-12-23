@@ -746,6 +746,7 @@ static Surf* rt_crop(Surf* rt, u32 w, u32 h, const VkFmt* as) {
         c->fkey = rt->fkey;
         c->type = rt->type;
         c->is_rt = 1; /* sampled like one; not in the table, so never found as one */
+        c->lo = rt->lo;
         c->layout = VK_IMAGE_LAYOUT_UNDEFINED;
         VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
                                 .imageType = VK_IMAGE_TYPE_2D,

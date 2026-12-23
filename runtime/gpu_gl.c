@@ -11,6 +11,7 @@
 #include "glfn.h"
 #include "shader.h"
 #include "aspect_window.h"
+#include "fsr/fsr1_glsl.h"
 #ifdef _WIN32
 #include <io.h>   /* _chsize */
 #include <windows.h>
@@ -77,14 +78,25 @@ static u32 SC(u32 v){ u32 r=(u32)(v*g_scale+0.5f); return r? r : 1; }
    2048x2048, depth-only passes; SWR_TRACE_RT=1 lists them). Square targets from 512 up get the resolution scale times
    that factor, at most 8192 px. By size, so a depth target and a color target of the same size stay matched */
 extern int g_opt_shadow_res, g_opt_bloom_hq;
-static float rt_sf_s(u32 w, u32 h, float sc){ static int old=-1; if(old<0) old=getenv("SWR_SCALE_SMALL_RT")!=NULL;
+/* FSR ([Graphics] upscaler, further down): the render targets of the 3D picture are drawn at the resolution scale times
+   g_lo; 1 = off. Shadow maps go down with it, but not below their scale at resolution 1 */
+int g_opt_upscaler;                /* 0 off, 1 FSR 1, 2 FSR 3 (Native Vulkan; FSR 1 here) */
+float g_opt_upscale=1.5f;          /* output size / render size: 1.3, 1.5, 1.7, 2; 1 = native, FSR 3 only (anti-aliasing) */
+static float g_lo=1.0f;
+static float rt_sf_l(u32 w, u32 h, float sc, float lo){ static int old=-1; if(old<0) old=getenv("SWR_SCALE_SMALL_RT")!=NULL;
   if(!old && sc>1.0f && w<=480 && h<=270) return 1.0f;
+  if(lo<1.0f && w==h && w>=512){ float m= sc<1.0f? sc : 1.0f; sc= sc*lo>m? sc*lo : m; }
   if(w==h && w>=512 && g_opt_shadow_res>1){ float m=sc*(float)g_opt_shadow_res; if(w*m>8192.0f) m=8192.0f/(float)w; return m>sc? m : sc; }
   return sc; }
-static float rt_sf(u32 w, u32 h){ return rt_sf_s(w,h,g_scale); }
+static float rt_sf(u32 w, u32 h){ return rt_sf_l(w,h,g_scale,g_lo); }
 static u32 SF(u32 v, u32 w, u32 h){ u32 r=(u32)(v*rt_sf(w,h)+0.5f); return r? r : 1; }
-#define RW(t) SF((t)->w,(t)->w,(t)->h)
-#define RH(t) SF((t)->h,(t)->w,(t)->h)
+/* the same for a render target (Tex): one of the 3D picture's (lo) is at the render size */
+#define TSF_(t,sc,l) ((t)->lo? (sc)*(l) : rt_sf_l((t)->w,(t)->h,sc,l))
+#define TSF(t) TSF_(t,g_scale,g_lo)
+#define SFT(v,t) sf_px(v,TSF(t))
+static u32 sf_px(u32 v, float f){ u32 r=(u32)(v*f+0.5f); return r? r : 1; }
+#define RW(t) SFT((t)->w,t)
+#define RH(t) SFT((t)->h,t)
 static float g_ds=1.0f;   /* the scale of what is being drawn into */
 static u32 g_last_cw, g_last_ch;   /* last color target size, used to spot shadow passes */
 static float fabsf_(float x){ return x<0? -x : x; }
@@ -255,7 +267,7 @@ static GlFmt rt_format(u32 f){
 typedef struct Tex {
   u64 gva; u32 w, h, d, levels, target; u32 fkey; GlFmt f;
   u32 bl, bh, bd, pitch; u64 size;
-  GLuint id; u64 hash; int is_rt, gpu_written; u32 frame_checked, last_used; GLint swz[4]; u64 tr_last; u32 stable, next_check; u64 video_gen; GLuint view; GLenum view_target; GLint vswz[4]; u32 wgen, crop_gen; struct Tex* crop; struct Tex* lay; struct Tex* vol; int skipclr, zero3d, shtrace; GLuint up; u32 up_w, up_h, up_wgen; u64 alias; u64 shash; u32 tfull;
+  GLuint id; u64 hash; int is_rt, gpu_written; u32 frame_checked, last_used; GLint swz[4]; u64 tr_last; u32 stable, next_check; u64 video_gen; GLuint view; GLenum view_target; GLint vswz[4]; u32 wgen, crop_gen; struct Tex* crop; struct Tex* lay; struct Tex* vol; int skipclr, zero3d, shtrace, lo; GLuint up; u32 up_w, up_h, up_wgen; u64 alias; u64 shash; u32 tfull;
   GLuint pre; u32 pre_wgen, pre_w, pre_h; int pre_lv;   /* box-averaged copy for downsampling reads at a high resolution scale */
   GLuint pre1; u32 pre1_wgen; float pre1_scale;   /* the same at the guest size, for scales that are not a power of 2 */
   struct Tex* next;
@@ -484,17 +496,17 @@ static void tex_gl_free(Tex* t){
   GLuint n[5]={t->id,t->view,t->pre,t->pre1,t->up};
   for(int i=0;i<5;i++) if(n[i]) glDeleteTextures(1,&n[i]);
   free(t); }
-
+static u32 crop_px(const Tex* rt, u32 v, u32 w, u32 h){ return rt->lo? SFT(v,rt) : SF(v,w,h); }
 static Tex* rt_crop(Tex* rt, u32 w, u32 h){
   static int off=-1; if(!p_cis || env_on(&off,"SWR_NO_RTCROP")) return rt;
   Tex* c=rt->crop;
-  if(c && (c->w!=w || c->h!=h)){ tex_gl_free(c); c=rt->crop=NULL; }
-  if(!c){ g_tmap_gen++; c=calloc(1,sizeof *c); c->gva=rt->gva; c->w=w; c->h=h; c->d=1; c->levels=1; c->target=GL_TEXTURE_2D; c->f=rt->f; c->fkey=rt->fkey; c->is_rt=1; c->bl=rt->bl; c->bh=rt->bh;
+  if(c && (c->w!=w || c->h!=h || c->lo!=rt->lo)){ tex_gl_free(c); c=rt->crop=NULL; }
+  if(!c){ g_tmap_gen++; c=calloc(1,sizeof *c); c->gva=rt->gva; c->w=w; c->h=h; c->d=1; c->levels=1; c->target=GL_TEXTURE_2D; c->f=rt->f; c->fkey=rt->fkey; c->is_rt=1; c->lo=rt->lo; c->bl=rt->bl; c->bh=rt->bh;
     c->swz[0]=GL_RED; c->swz[1]=GL_GREEN; c->swz[2]=GL_BLUE; c->swz[3]=GL_ALPHA;
-    glGenTextures(1,&c->id); glBindTexture(GL_TEXTURE_2D,c->id); glTexStorage2D(GL_TEXTURE_2D,1,rt->f.ifmt,SF(w,w,h),SF(h,w,h));
+    glGenTextures(1,&c->id); glBindTexture(GL_TEXTURE_2D,c->id); glTexStorage2D(GL_TEXTURE_2D,1,rt->f.ifmt,crop_px(rt,w,w,h),crop_px(rt,h,w,h));
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL,0); c->crop_gen=~0u; rt->crop=c;
     static int said; if(said<10){ said++; LOG("gpu: %ux%u texture reads the %ux%u render target (%llx): only that region is used\n",w,h,rt->w,rt->h,(unsigned long long)rt->gva); } }
-  if(c->crop_gen!=rt->wgen){ p_cis(rt->id,GL_TEXTURE_2D,0,0,0,0,c->id,GL_TEXTURE_2D,0,0,0,0,(GLsizei)SF(w,w,h),(GLsizei)SF(h,w,h),1); c->crop_gen=rt->wgen; st_rt_crop++;
+  if(c->crop_gen!=rt->wgen){ p_cis(rt->id,GL_TEXTURE_2D,0,0,0,0,c->id,GL_TEXTURE_2D,0,0,0,0,(GLsizei)crop_px(rt,w,w,h),(GLsizei)crop_px(rt,h,w,h),1); c->crop_gen=rt->wgen; st_rt_crop++;
     c->wgen=rt->wgen; }   /* new contents: the averaged copy made from it (rt_prefiltered) is remade, else the glow stays the first one's (GitHub issue #150) */
   c->last_used=g_frame; return c; }
 /* copies into mip levels of textures we assemble from RTs. Drivers disagree here (RX 7600: levels > 0
@@ -588,7 +600,7 @@ static Tex* layered_from_rts(Tex* rt0, u64 gva, u32 w, u32 h, u32 d, u32 levels,
   Tex* c=rt0->lay;
   if(c && (c->w!=w || c->h!=h || c->d!=d || c->levels!=levels || c->target!=target || c->fkey!=rt0->fkey)){
     tex_gl_free(c); c=rt0->lay=NULL; g_fb_sig_ok=0; g_tmap_gen++; }
-  u32 W0=SF(w,w,h), H0=SF(h,w,h);
+  u32 W0= rt0->lo? SFT(w,rt0) : SF(w,w,h), H0= rt0->lo? SFT(h,rt0) : SF(h,w,h);
   if(!c){ g_tmap_gen++; c=calloc(1,sizeof *c); c->gva=gva; c->w=w; c->h=h; c->d=d; c->levels=levels; c->target=target; c->f=rt0->f; c->fkey=rt0->fkey; c->is_rt=1; c->bl=1; c->bh=bh;
     c->swz[0]=GL_RED; c->swz[1]=GL_GREEN; c->swz[2]=GL_BLUE; c->swz[3]=GL_ALPHA;
     glGenTextures(1,&c->id); glBindTexture(target,c->id);
@@ -1350,6 +1362,7 @@ static Tex* rt_vol(Tex* t, u32 dep, int is3d){
     t->vol=v; st_rt_vol++;
     static int said; if(said<8){ said++; LOG("gpu: %s render target %ux%ux%u at %llx (fmt %x)\n",is3d? "3D" : "array",t->w,t->h,dep,(unsigned long long)t->gva,t->fkey&0xFFFF); } }
   return v; }
+static void fsr_targets(const u32* r, GLuint* sig, const int* lay);
 /* current g_fbo attachments; skip reattaching if unchanged, every change makes the driver revalidate */
 static GLuint g_fb_sig[10]; static int g_fb_lay[8]; static int g_fb_sig_ok; static u64 st_fb_skip; static int g_clear_layer=-1;
 static void gp_mark_rt(void); static void gp_mark(const char* what);   /* GPU time per pass (SWR_GL_GPU_PROF=1) */
@@ -1379,6 +1392,7 @@ static void bind_framebuffer(GpuChannel* ch){
   g_zt=NULL;
   if(r[0x54E]){ u64 za=((u64)r[0x3F8]<<32)|r[0x3F9]; u32 zw=r[0x48A], zh=r[0x48B];
     if(za && zw && zh) g_zt=rt_texture(za,zw,zh,r[0x3FA],r[0x3FB],1); }
+  if(g_lo!=1.0f) fsr_targets(r,sig,lay);
   if(anylay && g_zt){ g_zt=NULL; static int said; if(!said){ said=1; LOG("gpu: layered draw with depth: drawn without depth\n"); } }
   if(g_zt) g_zt->wgen++;
   GLenum att= g_zt? (g_zt->f.fmt==GL_DEPTH_STENCIL? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT) : GL_DEPTH_STENCIL_ATTACHMENT;
@@ -1434,7 +1448,7 @@ void gpu_gl_rt_flush(u64 gva){
   Tex* t=tex_find_rt(gva); if(!rt_flushable(t) || (g_gles && !rt_plain(t))) return;
   { static int nlog; if(nlog<40 && !rt_plain(t)){ nlog++; LOG("rt %llx %ux%u (fkey %x) copied to memory for a DMA/2D copy\n",(unsigned long long)gva,t->w,t->h,t->fkey); } }
   u32 w=t->w, h=t->h, bp=t->f.bpp; u8* px=malloc((size_t)w*h*bp); if(!px) return;
-  GLuint tmp= g_scale!=1.0f? rt_unscaled_copy(t,1) : 0;
+  GLuint tmp= g_scale!=1.0f || t->lo? rt_unscaled_copy(t,1) : 0;
   glBindFramebuffer(GL_READ_FRAMEBUFFER,g_rfbo); glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tmp? tmp : t->id,0); glReadBuffer(GL_COLOR_ATTACHMENT0);
   glPixelStorei(GL_PACK_ALIGNMENT,1); glPixelStorei(GL_PACK_ROW_LENGTH,0);
   if(rt_plain(t)) glReadPixels(0,0,(GLsizei)w,(GLsizei)h,GL_RGBA,GL_UNSIGNED_BYTE,px);
@@ -1452,7 +1466,7 @@ void gpu_gl_rt_reload(u64 gva){
   if(!rt_plain(t)) return;
   u32 w=t->w, h=t->h; u64 sz= t->bl? bl_level_size(w,h,1,&t->f,t->bh,0,0,NULL) : (u64)w*h*4; u8* src=gmem_ptr(gva,sz); if(!src) return;
   u8* lin=malloc((size_t)w*h*4); if(t->bl) deswizzle(lin,w*4,src,w*4,h,t->bh); else memcpy(lin,src,(size_t)w*h*4);
-  GLuint tmp= g_scale!=1.0f? rt_unscaled_copy(t,0) : 0;
+  GLuint tmp= g_scale!=1.0f || t->lo? rt_unscaled_copy(t,0) : 0;
   glBindTexture(GL_TEXTURE_2D,tmp? tmp : t->id); glPixelStorei(GL_UNPACK_ALIGNMENT,1); glPixelStorei(GL_UNPACK_ROW_LENGTH,0); glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,lin);
   if(tmp){ rt_scaled_put(t,tmp); glDeleteTextures(1,&tmp); }
   free(lin); t->hash=rt_sig(gva); t->wgen++; trace_note("  (memory -> rt %llx)\n",(unsigned long long)gva); }
@@ -1470,7 +1484,7 @@ int r3d_blit_gl(Surf2Dg* s, Surf2Dg* d, int dx, int dy, int dw, int dh, double s
   glBindFramebuffer(GL_READ_FRAMEBUFFER,g_rfbo); glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,st->id,0); glReadBuffer(GL_COLOR_ATTACHMENT0);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER,g_dfbo); glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,dt->id,0); { GLenum b=GL_COLOR_ATTACHMENT0; glDrawBuffers(1,&b); }
   glDisable(GL_SCISSOR_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glColorMaski(0,1,1,1,1);
-  float S=rt_sf(st->w,st->h), D=rt_sf(dt->w,dt->h); int scaled= sdx!=1.0 || sdy!=1.0 || S!=D;
+  float S=TSF(st), D=TSF(dt); int scaled= sdx!=1.0 || sdy!=1.0 || S!=D;
   glBlitFramebuffer((GLint)(sx*S),(GLint)(sy*S),(GLint)((sx+sdx*dw)*S),(GLint)((sy+sdy*dh)*S),(GLint)(dx*D),(GLint)(dy*D),(GLint)((dx+dw)*D),(GLint)((dy+dh)*D),GL_COLOR_BUFFER_BIT,(scaled && !st->f.is_int)? GL_LINEAR : GL_NEAREST);
   glBindFramebuffer(GL_FRAMEBUFFER,g_fbo); dt->last_used=g_frame; dt->wgen++;
   return 1; }
@@ -1689,7 +1703,7 @@ void gpu_gl_skip_prompt(void){
   glDisable(GL_BLEND); glUseProgram(0); state_dirty(); }
 
 static void rs_update(void);
-static void ds_update(void){ float d= g_rt[0]? rt_sf(g_rt[0]->w,g_rt[0]->h) : g_zt? rt_sf(g_zt->w,g_zt->h) : g_scale;   /* depth-only: the depth target's scale (shadow maps) */ if(d!=g_ds){ g_ds=d; rs_update(); } }
+static void ds_update(void){ float d= g_rt[0]? TSF(g_rt[0]) : g_zt? TSF(g_zt) : g_scale;   /* depth-only: the depth target's scale (shadow maps) */ if(d!=g_ds){ g_ds=d; rs_update(); } }
 static void apply_state(GpuChannel* ch){
   ds_update();
   u32* r=ch->r3d;
@@ -2061,6 +2075,113 @@ static void hdg_draw(void){
     if((g_hd.flags&4) && rt0->f.ifmt==GL_R11F_G11F_B10F) g_hd.lit=1;   /* lighting: the G-buffer read into a float target */
     if((g_hd.flags&1) && hd_rgba8(rt0->f.ifmt) && rt0->target==GL_TEXTURE_2D){ g_hd.cap=rt0->gva; g_hd.cap_pending=1; g_hd.pre_ok=0; } }
   g_hd.flags=0; }
+/* ---- FSR ([Graphics] upscaler=fsr1, upscale_quality): the 3D picture drawn smaller and upscaled by AMD FSR 1
+   (runtime/fsr/fsr1.glsl) before the HUD is drawn over it, so the HUD, text, menus and videos keep the full size.
+   Dread draws its 3D picture into full-size targets (the G-buffer, the HDR targets, their depth: marked lo below, at
+   the resolution scale times g_lo), then composites it (bloom, tone mapping) into the presented 8-bit target in one
+   draw and draws the HUD on that. With FSR that one draw goes into a small copy of the presented target (g_fsr.tmp);
+   EASU enlarges it and RCAS sharpens it into the presented target itself. The picture is tone mapped and TAA has run by
+   then, as EASU wants it. FXAA (antialiasing=1), if on, runs on the small picture first, and the final pass then does
+   neither FXAA nor sharpening on it: RCAS takes the sharpening setting's place */
+static struct { int flags, failed; Tex tmp, zfull; Tex *redir, *zcut; u64 zfrom, zgen; GLuint did; int shown; u64 pres[4]; int npres; u32 pw, ph;
+  GLuint easu, rcas, up, aa, fbo, vao; GLint le, lr; u32 uw, uh, aw, ah; u64 n; } g_fsr;
+static int gp_on(void); static const char* TAA_VS; static GLuint g_down_prog; static GLint g_down_xf, g_down_px; extern int g_opt_aa, g_opt_sharp;   /* below */
+static const char* FSR_EASU_FS="#version 430 core\nlayout(binding=0) uniform sampler2D t; uniform vec4 v; out vec4 o;\n" FSR1_GLSL
+  "void main(){ o=vec4(fsr_easu(t,floor(gl_FragCoord.xy),v.xy,1.0/vec2(textureSize(t,0))),1.0); }\n";
+static const char* FSR_RCAS_FS="#version 430 core\nlayout(binding=0) uniform sampler2D t; uniform vec4 v; out vec4 o;\n" FSR1_GLSL
+  "void main(){ o=vec4(fsr_rcas(t,gl_FragCoord.xy,1.0/vec2(textureSize(t,0)),v.x),1.0); }\n";
+/* render size / output size for the settings now; 1 = no upscaling */
+float swr_fsr_lo(void){ return g_opt_upscaler && g_opt_upscale>1.01f? 1.0f/g_opt_upscale : 1.0f; }
+/* RCAS's strength (exp2(-stops), 0 = none) for the sharpening setting */
+float swr_fsr_sharp(void){ static float e=-2.0f; if(e<-1.5f){ const char* q=getenv("SWR_FSR_SHARP"); e= q? (float)atof(q) : -1.0f; }
+  if(e>=0.0f) return e; int k=g_opt_sharp; return k<=0? 0.35f : k>=100? 1.0f : 0.35f+0.65f*(float)k/100.0f; }
+static float fsr_lo(void){ if(g_gles || !p_cis || g_fsr.failed) return 1.0f; return swr_fsr_lo(); }
+static void fsr_present_note(const Tex* t){   /* the presented targets: never drawn small */
+  g_fsr.pw=t->w; g_fsr.ph=t->h; for(int i=0;i<g_fsr.npres;i++) if(g_fsr.pres[i]==t->gva) return;
+  g_fsr.pres[g_fsr.npres<4? g_fsr.npres++ : 3]=t->gva; }
+static int fsr_shown(const Tex* t){ for(int i=0;i<g_fsr.npres;i++) if(g_fsr.pres[i]==t->gva) return 1; return 0; }
+static void rt_resize(Tex* t, float osf, float nsf); static void rt_resize_end(void);
+/* a depth-tested draw over the finished picture (Dread has some, func less, writing: solid things drawn on the presented
+   target after a depth clear): its depth at the output's size, taken from the scene's (z) when that changed since */
+static Tex* fsr_depth(Tex* z){
+  Tex* t=&g_fsr.zfull; float k=g_scale; u32 w=sf_px(z->w,k), h=sf_px(z->h,k);
+  if(!t->id || t->pre_w!=w || t->pre_h!=h || t->f.ifmt!=z->f.ifmt){
+    if(t->id) glDeleteTextures(1,&t->id);
+    memset(t,0,sizeof *t); t->w=z->w; t->h=z->h; t->d=t->levels=1; t->target=GL_TEXTURE_2D; t->f=z->f; t->fkey=z->fkey; t->is_rt=1; t->pre_w=w; t->pre_h=h;
+    glGenTextures(1,&t->id); mb_reset(); glBindTexture(GL_TEXTURE_2D,t->id); glTexStorage2D(GL_TEXTURE_2D,1,z->f.ifmt,(GLsizei)w,(GLsizei)h); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL,0);
+    g_fsr.zfrom=0; g_fb_sig_ok=0; LOG("FSR: a depth-tested draw over the finished picture: depth %ux%u of its own\n",w,h); }
+  if(g_fsr.zfrom!=z->gva || g_fsr.zgen!=z->wgen){ g_fsr.zfrom=z->gva; g_fsr.zgen=z->wgen;
+    int ds= z->f.fmt==GL_DEPTH_STENCIL; GLenum att= ds? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT, none=GL_NONE, c0=GL_COLOR_ATTACHMENT0;
+    glDisable(GL_SCISSOR_TEST); glDepthMask(GL_TRUE); glStencilMaskSeparate(GL_FRONT_AND_BACK,0xFF);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,g_rfbo); glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0); glFramebufferTexture2D(GL_READ_FRAMEBUFFER,att,GL_TEXTURE_2D,z->id,0); glReadBuffer(GL_NONE);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER,g_dfbo); glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0); glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,att,GL_TEXTURE_2D,t->id,0); glDrawBuffers(1,&none);
+    glBlitFramebuffer(0,0,(GLint)sf_px(z->w,TSF(z)),(GLint)sf_px(z->h,TSF(z)),0,0,(GLint)w,(GLint)h,GL_DEPTH_BUFFER_BIT|(ds? GL_STENCIL_BUFFER_BIT : 0),GL_NEAREST);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER,att,GL_TEXTURE_2D,0,0); glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,att,GL_TEXTURE_2D,0,0);
+    glReadBuffer(GL_COLOR_ATTACHMENT0); glDrawBuffers(1,&c0); glBindFramebuffer(GL_FRAMEBUFFER,g_fbo); state_dirty(); }
+  t->gva=z->gva; return t; }
+/* bind_framebuffer, FSR on: the targets of a scene pass (a full-size HDR target among them, or the G-buffer's set) and
+   its depth go to the render size, once; a depth of another size than the colour target is left out (most of Dread's draws
+   on the presented target keep the scene's depth bound with the test off) or replaced; and the redirected composite's target */
+static void fsr_targets(const u32* r, GLuint* sig, const int* lay){
+  g_fsr.zcut=NULL;
+  if(g_fsr.redir && g_rt[0]==g_fsr.redir){ g_rt[0]=&g_fsr.tmp; sig[0]=g_fsr.tmp.id; g_zt=NULL; return; }
+  Tex* c=g_rt[0]; if(!c || !g_fsr.npres) return;
+  int scene=0; if(c->w==g_fsr.pw && c->h==g_fsr.ph){ scene= g_nrt>=4; for(int i=0;i<g_nrt;i++) if(g_rt[i] && g_rt[i]->f.ifmt==GL_R11F_G11F_B10F) scene=1; }
+  if(scene){ int ch=0;
+    for(int i=0;i<=g_nrt;i++){ Tex* t= i<g_nrt? g_rt[i] : g_zt;
+      if(!t || t->lo || t->w!=c->w || t->h!=c->h || t->target!=GL_TEXTURE_2D || t->vol || (i<g_nrt && lay[i]!=-2) || fsr_shown(t)) continue;
+      float o=TSF(t); rt_resize(t,o,g_scale*g_lo); t->lo=1; ch=1; }
+    if(ch){ rt_resize_end(); for(int i=0;i<g_nrt;i++) if(lay[i]==-2) sig[i]= g_rt[i]? g_rt[i]->id : 0; } }
+  if(g_zt && TSF(g_zt)!=TSF(c)){
+    Tex* z=g_zt; g_fsr.zcut=z; g_zt=NULL;   /* a clear does it apart: r3d_clear_gl */
+    if((r[0x4B3]&1) && g_clear_layer<0 && !c->lo && c->w==z->w && c->h==z->h && z->target==GL_TEXTURE_2D) g_zt=fsr_depth(z); } }
+static void fsr_tex(GLuint id, GLenum fmt, u32 w, u32 h){
+  glBindTexture(GL_TEXTURE_2D,id); glTexStorage2D(GL_TEXTURE_2D,1,fmt,(GLsizei)w,(GLsizei)h); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL,0);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D,0x8A48,0x8A4A); }   /* TEXTURE_SRGB_DECODE = SKIP_DECODE */
+/* r3d_draw_gl, the draw's textures bound: 1 = this draw composites the 3D picture into the presented target, and goes
+   into g_fsr.tmp instead (bind_framebuffer) */
+static int fsr_composite(const u32* r){
+  Tex* p= g_nrt==1? g_rt[0] : NULL;
+  if(g_lo==1.0f || !(g_fsr.flags&1) || !p || p->lo || !hd_rgba8(p->f.ifmt) || p->target!=GL_TEXTURE_2D || p->w!=g_fsr.pw || p->h!=g_fsr.ph || !fsr_shown(p)) return 0;
+  if((r[0x4D8]&1) || (r[0x4B3]&1)) return 0;   /* blended or depth-tested: not the composite */
+  if(g_dl_vp[0]>1.0f || g_dl_vp[1]>1.0f || g_dl_vp[2]<(float)RW(p)*0.98f || g_dl_vp[3]<(float)RH(p)*0.98f) return 0;   /* the whole picture only */
+  if(!g_fsr.easu){
+    char err[1024]; err[0]=0; GLuint a=compile(GL_VERTEX_SHADER,TAA_VS,err,sizeof err), b= a? compile(GL_FRAGMENT_SHADER,FSR_EASU_FS,err,sizeof err) : 0; g_fsr.easu= a&&b? link2(a,b,0) : 0;
+    a=compile(GL_VERTEX_SHADER,TAA_VS,err,sizeof err); b= a? compile(GL_FRAGMENT_SHADER,FSR_RCAS_FS,err,sizeof err) : 0; g_fsr.rcas= a&&b? link2(a,b,0) : 0;
+    if(!g_fsr.easu || !g_fsr.rcas){ g_fsr.failed=1; LOG("FSR: its shaders do not compile on this driver, off: %s\n",err); return 0; }   /* the next frame goes back to full size (frame_stats) */
+    g_fsr.le=glGetUniformLocation(g_fsr.easu,"v"); g_fsr.lr=glGetUniformLocation(g_fsr.rcas,"v"); glGenFramebuffers(1,&g_fsr.fbo); glGenVertexArrays(1,&g_fsr.vao); }
+  Tex* t=&g_fsr.tmp; float k=g_scale*g_lo; u32 w=sf_px(p->w,k), h=sf_px(p->h,k);
+  mb_reset();   /* our binds go to the scratch unit: the draw's textures stay bound */
+  if(!t->id || t->pre_w!=w || t->pre_h!=h || t->f.ifmt!=p->f.ifmt){
+    if(t->id) glDeleteTextures(1,&t->id);
+    memset(t,0,sizeof *t); t->w=p->w; t->h=p->h; t->d=t->levels=1; t->target=GL_TEXTURE_2D; t->f=p->f; t->fkey=p->fkey; t->is_rt=1; t->lo=1; t->pre_w=w; t->pre_h=h;
+    glGenTextures(1,&t->id); fsr_tex(t->id,p->f.ifmt,w,h); g_fb_sig_ok=0; }
+  t->gva=p->gva; g_fsr.redir=p; return 1; }
+static void fsr_quad(GLuint src, GLuint dst, u32 w, u32 h){
+  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,dst,0); { GLenum b=GL_COLOR_ATTACHMENT0; glDrawBuffers(1,&b); }
+  glViewportIndexedf(0,0,0,(float)w,(float)h); glBindTexture(GL_TEXTURE_2D,src); }
+/* right after the composite: (FXAA,) EASU, RCAS into the presented target */
+static void fsr_upscale(void){
+  Tex* p=g_fsr.redir; g_fsr.redir=NULL; u32 w=RW(p), h=RH(p), sw=g_fsr.tmp.pre_w, sh=g_fsr.tmp.pre_h; float k=(float)p->w*g_scale*g_lo/(float)w, ky=(float)p->h*g_scale*g_lo/(float)h;
+  if(gp_on()) gp_mark("ours: FSR 1");
+  glUseProgram(0); g_pipe_on=0; glBindFramebuffer(GL_FRAMEBUFFER,g_fsr.fbo); glBindVertexArray(g_fsr.vao);
+  glDisable(GL_SCISSOR_TEST); glDisablei(GL_BLEND,0); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE); glDisable(GL_DEPTH_TEST);
+  glDisable(GL_FRAMEBUFFER_SRGB); glDisable(GL_POLYGON_OFFSET_FILL); glColorMaski(0,1,1,1,1);
+  glActiveTexture(GL_TEXTURE0); glBindSampler(0,0);
+  GLuint src=g_fsr.tmp.id;
+  if(g_opt_aa && g_down_prog){   /* the final pass's FXAA, at 1:1 */
+    if(!g_fsr.aa || g_fsr.aw!=sw || g_fsr.ah!=sh){ if(g_fsr.aa) glDeleteTextures(1,&g_fsr.aa); glGenTextures(1,&g_fsr.aa); fsr_tex(g_fsr.aa,GL_RGBA8,sw,sh); g_fsr.aw=sw; g_fsr.ah=sh; }
+    fsr_quad(src,g_fsr.aa,sw,sh); glUseProgram(g_down_prog); { float x[4]={0,0,1,1}, q[4]={1.0f/(float)sw,1.0f/(float)sh,1.0f,0.0f}; glUniform4fv(g_down_xf,1,x); glUniform4fv(g_down_px,1,q); }
+    glDrawArrays(GL_TRIANGLE_STRIP,0,4); src=g_fsr.aa; }
+  float sharp=swr_fsr_sharp(); GLuint dst=p->id;
+  if(sharp>0.0f){ if(!g_fsr.up || g_fsr.uw!=w || g_fsr.uh!=h){ if(g_fsr.up) glDeleteTextures(1,&g_fsr.up); glGenTextures(1,&g_fsr.up); fsr_tex(g_fsr.up,GL_RGBA8,w,h); g_fsr.uw=w; g_fsr.uh=h; } dst=g_fsr.up; }
+  fsr_quad(src,dst,w,h); glUseProgram(g_fsr.easu); { float v[4]={k,ky,0,0}; glUniform4fv(g_fsr.le,1,v); } glDrawArrays(GL_TRIANGLES,0,3);
+  if(sharp>0.0f){ fsr_quad(g_fsr.up,p->id,w,h); glUseProgram(g_fsr.rcas); { float v[4]={sharp,0,0,0}; glUniform4fv(g_fsr.lr,1,v); } glDrawArrays(GL_TRIANGLES,0,3); }
+  glUseProgram(0); glBindFramebuffer(GL_FRAMEBUFFER,g_fbo); g_rt[0]=p; p->wgen++; g_tmap_gen++; g_fb_sig_ok=0; g_fsr.did=p->id;
+  if(++g_fsr.n==1) LOG("FSR 1 (OpenGL): the 3D picture %ux%u upscaled to %ux%u%s, sharpening %.2f\n",sw,sh,w,h,g_opt_aa? " after FXAA" : "",sharp);
+  state_dirty(); mb_reset(); if(gp_on()) gp_mark_rt(); }
 /* ---- Mirror mode ([Graphics] mirror=1, svc_hid.c g_opt_mirror): the world drawn mirrored left-right, the HUD and text as
    they are. Dread composites its finished 3D picture (bloom, tone mapping, the game's own effects: everything after the
    scene point TAA/DLAA use) into the presented 8-bit target in one draw, then draws its HUD layer, the HUD and menus over
@@ -2913,7 +3034,7 @@ static int dlg_eval(void){
    half jitter with 1/40 for still pixels 0.040 / 3.08. DLAA keeps the full jitter. SWR_TAA_JAMP=x (tests) */
 static float taa_jamp(void){ if(dlg_dlss()) return 1.f;
   static float e=-2.f; if(e<-1.5f){ const char* s=getenv("SWR_TAA_JAMP"); e= s? (float)atof(s) : -1.f; }
-  return e>=0.f? e : g_scale>=2.f? 0.f : g_scale<=1.f? 0.5f : 0.5f*(2.f-g_scale); }
+  float s=g_scale*g_lo; return e>=0.f? e : s>=2.f? 0.f : s<=1.f? 0.5f : 0.5f*(2.f-s); }
 
 /* each present */
 static void dlg_frame(void){
@@ -2955,11 +3076,12 @@ static GLuint rt_prefiltered(Tex* t){   /* GPU profile: its copies and blits as 
   if(!gp_on()) return rt_prefiltered_(t);
   gp_mark("ours: light filter (prefilter)"); GLuint r=rt_prefiltered_(t); gp_mark_rt(); return r; }
 static GLuint rt_prefiltered_(Tex* t){
-  int lv=0; for(float k=2.0f; k<=g_scale+0.01f; k*=2.0f) lv++;
-  int frac= g_scale>(float)(1<<lv)*1.01f;
+  float sc= t->lo? g_scale*g_lo : g_scale;
+  int lv=0; for(float k=2.0f; k<=sc+0.01f; k*=2.0f) lv++;
+  int frac= sc>(float)(1<<lv)*1.01f;
   if(!lv && !frac) return 0;
   u32 W=RW(t), H=RH(t);
-  if(!lv){ if(!t->pre1 || t->pre1_wgen!=t->wgen || t->pre1_scale!=g_scale) goto to_guest_size; return t->pre1; }
+  if(!lv){ if(!t->pre1 || t->pre1_wgen!=t->wgen || t->pre1_scale!=sc) goto to_guest_size; return t->pre1; }
   if(!t->pre || t->pre_lv!=lv || t->pre_w!=W || t->pre_h!=H){
     if(t->pre) glDeleteTextures(1,&t->pre);
     glGenTextures(1,&t->pre); glBindTexture(GL_TEXTURE_2D,t->pre); glTexStorage2D(GL_TEXTURE_2D,lv+1,t->f.ifmt,W,H);
@@ -2971,7 +3093,7 @@ static GLuint rt_prefiltered_(Tex* t){
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_BASE_LEVEL,lv);   /* every read lands on the averaged level */
     t->pre_wgen=t->wgen; st_prefilter++; }
   if(!frac) return t->pre;
-  if(t->pre1 && t->pre1_wgen==t->wgen && t->pre1_scale==g_scale) return t->pre1;
+  if(t->pre1 && t->pre1_wgen==t->wgen && t->pre1_scale==sc) return t->pre1;
 to_guest_size:
   if(!t->pre1){ glGenTextures(1,&t->pre1); glBindTexture(GL_TEXTURE_2D,t->pre1); glTexStorage2D(GL_TEXTURE_2D,1,t->f.ifmt,t->w,t->h); }
   glBindFramebuffer(GL_READ_FRAMEBUFFER,g_rfbo); glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,lv? t->pre : t->id,lv); glReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -2979,17 +3101,17 @@ to_guest_size:
   glDisable(GL_SCISSOR_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glColorMaski(0,1,1,1,1);
   { GLint sw=(GLint)(W>>lv), sh=(GLint)(H>>lv); glBlitFramebuffer(0,0,sw? sw:1,sh? sh:1,0,0,(GLint)t->w,(GLint)t->h,GL_COLOR_BUFFER_BIT,GL_LINEAR); }
   glBindFramebuffer(GL_FRAMEBUFFER,g_fbo);
-  t->pre1_wgen=t->wgen; t->pre1_scale=g_scale; g_pf_blit=1; st_prefilter++;
+  t->pre1_wgen=t->wgen; t->pre1_scale=sc; g_pf_blit=1; st_prefilter++;
   return t->pre1; }
 static int downsample_read(const Tex* t, const ShTex* st){
   static int off=-1; if(off<0) off=getenv("SWR_NO_RT_PREFILTER")!=NULL;
-  if(off || g_scale<1.01f || !t || !t->is_rt || t->target!=GL_TEXTURE_2D || t->f.depth || t->f.is_int || st->fetch_only || st->type!=1 || st->array || st->shadow) return 0;
+  if(off || !t || (t->lo? g_scale*g_lo : g_scale)<1.01f || !t->is_rt || t->target!=GL_TEXTURE_2D || t->f.depth || t->f.is_int || st->fetch_only || st->type!=1 || st->array || st->shadow) return 0;
   const Tex* o=g_rt[0]; if(!o || o==t) return 0;
   if(t->w>=2*o->w && t->h>=2*o->h) return 1;   /* shrinking it (the scene into the glow chain) */
   /* a small buffer (the glow chain: 320x180 in Dread) blurred in place or spread over the screen: its taps are a
      guest texel apart, which at 4x skipped 3 texels in 4 and left a grid every 20 pixels (MEASURED: light4-fix
      profile). Glow is soft by nature, so the averaged copy loses nothing */
-  return rt_sf(t->w,t->h)==g_scale && t->w<=480 && t->h<=270; }   /* only with SWR_SCALE_SMALL_RT=1: otherwise such a target is at its own size */
+  return !t->lo && rt_sf(t->w,t->h)==g_scale && t->w<=480 && t->h<=270; }   /* only with SWR_SCALE_SMALL_RT=1: otherwise such a target is at its own size */
 
 /* Bloom and lens flares, High ([Graphics] bloom_quality=1): the glow chain stays at the game's own size (its blur, so
    its softness, is the game's), and where a glow target is spread over a bigger target (the scene at the resolution
@@ -3063,7 +3185,7 @@ static void bind_textures(GpuChannel* ch, int stage, Sh* s){
     /* the shader's sampler type wins */
     GLenum want= st->type==2? GL_TEXTURE_3D : st->type==3? (st->array? GL_TEXTURE_CUBE_MAP_ARRAY : GL_TEXTURE_CUBE_MAP) : st->array? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
     tids[i]=0;
-    if(t && t->target==want && !(want==GL_TEXTURE_3D && t->zero3d && !t->is_rt)){ if(t->is_rt){ dlg_read(t); hdg_read(t); mir_read(t); } GLuint use=t->id;
+    if(t && t->target==want && !(want==GL_TEXTURE_3D && t->zero3d && !t->is_rt)){ if(t->is_rt){ dlg_read(t); hdg_read(t); mir_read(t); if(t->lo) g_fsr.flags|=1; } GLuint use=t->id;
       if(want==GL_TEXTURE_2D && downsample_read(t,st)){ GLuint pf=rt_prefiltered(t); if(pf) use=pf; }
       else if(want==GL_TEXTURE_2D && bloom_off_read(t,st)){ GLuint z=null_tex(GL_TEXTURE_2D); if(z) use=z; }
       else if(want==GL_TEXTURE_2D){ u32 uw, uh; if(upsample_read(t,st,&uw,&uh)){ GLuint u=rt_upsampled(t,uw,uh); if(u) use=u; } }
@@ -3464,6 +3586,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
     { static int said; if(said<5){ said++; LOG("gpu: program not linked vs=%016llx fs=%016llx active stages:%s%s%s%s%s%s\n",(unsigned long long)vs->hash,(unsigned long long)fs->hash,
         (r[0x800]&1)?" VertexA":"",(r[0x810]&1)?" VertexB":"",(r[0x820]&1)?" TessCtrl":"",(r[0x830]&1)?" TessEval":"",(r[0x840]&1)?" Geometry":"",(r[0x850]&1)?" Fragment":""); } } trace_note("DRAW SKIPPED: link failed vs=%016llx fs=%016llx\n",(unsigned long long)vs->hash,(unsigned long long)fs->hash); return; } }
   g_draw_layered=vs->si.writes_layer;
+  g_fsr.flags=0; g_fsr.redir=NULL;
   TM(TM_STATE,bind_framebuffer(ch));
   if(g_nrt && g_rt[0]){ g_last_cw=g_rt[0]->w; g_last_ch=g_rt[0]->h; }
   { extern int g_opt_shadows; /* shadows=0: skip depth-only passes at a different size (shadow maps) */
@@ -3556,6 +3679,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
     if(g_sep>0){ glUseProgram(0); p_bpp(g_pipe); g_pipe_on=1; p_ups(g_pipe,0x00000001,vpp); g_pipe_vs=vpp; p_ups(g_pipe,0x00000002,atp); g_pipe_fs=atp; }
     else glUseProgram(p->p);
     dlg_jitter(r); apply_state(ch); mb_reset(); TM(TM_TEX,(bind_textures(ch,0,vs), bind_textures(ch,4,fs))); }
+  if(fsr_composite(r)){ bind_framebuffer(ch); state_dirty(); apply_state(ch); }   /* the composite goes into the small copy of the presented target */
   if(g_diag_draws>0 && g_rt[0] && g_rt[0]->w>=640){ g_diag_draws--; capture_draw(ch,indexed,first,count);
     float vt[6]; memcpy(vt,&r[0x280],24);
     LOG("draw %llu: vs %016llx fs %016llx rt0 %ux%u fmt=%x zt=%s count=%u inst=%u topo=%u\n",(unsigned long long)g_draws,(unsigned long long)vs->hash,(unsigned long long)fs->hash,
@@ -3666,6 +3790,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
         glDisable(GL_RASTERIZER_DISCARD); dlg_capture_end(); } }
   }
   if(g_dc_on) dc_post(2,NULL);
+  if(g_fsr.redir) fsr_upscale();
   g_tm[TM_DRAW]+=plat_ns()-tb0_; if(g_ps.on>0){ g_ps.draws++; g_ps.vs=vs->hash; g_ps.fs=fs->hash; }
   tr_draw(ch,vs,fs,code+r[0x801+1*0x10],(r[0x800+5*0x10]&1)? code+r[0x801+5*0x10] : 0,indexed,topology,count,instances);
 }
@@ -3702,6 +3827,14 @@ void r3d_clear_gl(GpuChannel* ch, u32 v){ state_dirty(); g_tmap_gen++;
   if((v&3) && g_zt){ float dz; memcpy(&dz,&r[0x364],4); glDepthMask(GL_TRUE); glStencilMaskSeparate(GL_FRONT_AND_BACK,0xFF);
     if((v&3)==3 && g_zt->f.fmt==GL_DEPTH_STENCIL) glClearBufferfi(GL_DEPTH_STENCIL,0,dz,(GLint)r[0x368]);
     else if(v&1) glClearBufferfv(GL_DEPTH,0,&dz); else { GLint s=(GLint)r[0x368]; glClearBufferiv(GL_STENCIL,0,&s); } }
+  if((v&3) && g_lo!=1.0f && !g_zt && g_fsr.zcut){   /* FSR: the depth has another size than the colour target: its own framebuffer */
+    Tex* z=g_fsr.zcut; int ds= z->f.fmt==GL_DEPTH_STENCIL; GLenum none=GL_NONE, att= ds? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT; float dz, k=TSF(z); memcpy(&dz,&r[0x364],4);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER,g_dfbo); glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0); glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,att,GL_TEXTURE_2D,z->id,0); glDrawBuffers(1,&none);
+    if(r[0x43E]&0x10 && (r[0x380]&1)){ u32 xs=r[0x381], ys=r[0x382]; glScissorIndexed(0,(GLint)((xs&0xFFFF)*k),(GLint)((ys&0xFFFF)*k),(GLsizei)(((xs>>16)-(xs&0xFFFF))*k+0.5f),(GLsizei)(((ys>>16)-(ys&0xFFFF))*k+0.5f)); }
+    glDepthMask(GL_TRUE); glStencilMaskSeparate(GL_FRONT_AND_BACK,0xFF); z->wgen++;
+    if((v&3)==3 && ds) glClearBufferfi(GL_DEPTH_STENCIL,0,dz,(GLint)r[0x368]);
+    else if(v&1) glClearBufferfv(GL_DEPTH,0,&dz); else if(ds){ GLint s=(GLint)r[0x368]; glClearBufferiv(GL_STENCIL,0,&s); }
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,att,GL_TEXTURE_2D,0,0); { GLenum c0=GL_COLOR_ATTACHMENT0; glDrawBuffers(1,&c0); } glBindFramebuffer(GL_FRAMEBUFFER,g_fbo); }
 }
 
 /* ============================================================ present */
@@ -4169,7 +4302,7 @@ static void screen_quad(GLuint tex, const float* xf, int tw, int th){ gp_mark("o
   glUseProgram(g_down_prog? g_down_prog : g_blit_prog); g_pipe_on=0; glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,tex); glBindSampler(0,0);
   if(!own){ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
     static const GLint idm[4]={GL_RED,GL_GREEN,GL_BLUE,GL_ALPHA}; glTexParameteriv(GL_TEXTURE_2D,GL_TEXTURE_SWIZZLE_RGBA,idm); }
-  if(g_down_prog){ const GLint* loc=hdr_gl(xf); if(!loc) loc=pic_gl(xf); glUniform4fv(loc[0],1,xf); float pxv[4]={ fabsf_(xf[2])/(float)(dw>0? dw : 1), fabsf_(xf[3])/(float)(dh>0? dh : 1), g_opt_aa? 1.0f : 0.0f, swr_sharp()>0? (float)swr_sharp()/100.0f : 0.0f }; glUniform4fv(loc[1],1,pxv); }
+  if(g_down_prog){ const GLint* loc=hdr_gl(xf); if(!loc) loc=pic_gl(xf); glUniform4fv(loc[0],1,xf); float pxv[4]={ fabsf_(xf[2])/(float)(dw>0? dw : 1), fabsf_(xf[3])/(float)(dh>0? dh : 1), g_opt_aa && !g_fsr.shown? 1.0f : 0.0f, swr_sharp()>0 && !g_fsr.shown? (float)swr_sharp()/100.0f : 0.0f }; glUniform4fv(loc[1],1,pxv); }
   else { static GLint xl=-2; static GLuint xp; if(xl==-2 || xp!=g_blit_prog){ xl=glGetUniformLocation(g_blit_prog,"xf"); xp=g_blit_prog; } glUniform4fv(xl,1,xf); }
   glBindVertexArray(g_scratch_vao); glDrawArrays(GL_TRIANGLE_STRIP,0,4); gp_mark("present (swap and waits)");
   { /* test only: SWR_TEST_BACKBUFFER=frame,frame,...:prefix writes the window's back buffer (what goes on screen,
@@ -4320,6 +4453,7 @@ static void lighting_auto_capture(GLuint tex,int tw,int th){
 }
 static void blit_to_screen(GLuint tex, int flip, int tw, int th){ state_dirty();
   mir_present(tex);   /* mirror mode: the composite was the last draw */
+  g_fsr.shown= g_fsr.did==tex; g_fsr.did=0;
   lighting_auto_capture(tex,tw,th);
   /* game-requested crop (e.g. 1280x720 inside a 1920x1080 buffer) */
   float u0=0, v0=0, u1=1, v1=1; { i32 l=g_vi_crop[0], t=g_vi_crop[1], r=g_vi_crop[2], b=g_vi_crop[3];
@@ -4372,7 +4506,7 @@ static int present_addr(u64 cpu_addr, int w, int h){
   Tex* best=NULL;
   for(int k=0;k<TEXH;k++) for(Tex* t=texh[k];t;t=t->next) if(t->is_rt && gmmu_translate(t->gva)==cpu_addr){ if(!best || (t->w==(u32)w && t->h==(u32)h) || t->last_used>best->last_used) best=t; }
   trace_note("PRESENT %llx %dx%d -> %s %llx\n",(unsigned long long)cpu_addr,w,h,best?"rt":"(none, CPU)",(unsigned long long)(best?best->gva:0));
-  if(best){ best->last_used=g_frame; g_blit_rt=1; g_present_rt=best; blit_to_screen(best->id,1,(int)best->w,(int)best->h); g_present_rt=NULL; g_blit_rt=0; g_last_is_rt=1; st_pres_rt++; return 1; }
+  if(best){ best->last_used=g_frame; fsr_present_note(best); g_blit_rt=1; g_present_rt=best; blit_to_screen(best->id,1,(int)best->w,(int)best->h); g_present_rt=NULL; g_blit_rt=0; g_last_is_rt=1; st_pres_rt++; return 1; }
   st_pres_cpu++;
   static int said; if(said<3){ said++;
     LOG("gpu: the image to present (%llx %dx%d) is not a known render target. Render targets:\n",(unsigned long long)cpu_addr,w,h);
@@ -4743,13 +4877,9 @@ static float gl_res_cap(float s){
     if(vram<=0){ kb[0]=0; glGetIntegerv(0x87FC /* TEXTURE_FREE_MEMORY_ATI: free, not total */,kb); vram=kb[0]/1024; }
     while(glGetError()!=GL_NO_ERROR){} }
   return swr_res_cap(s,m,vram,"opengl"); }
-static void rt_rescale(float ns){
-  float old=g_scale; if(ns==old) return;
+/* one render target to another scale (osf -> nsf), with its picture */
+static void rt_resize(Tex* t, float osf, float nsf){
   glDisable(GL_SCISSOR_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glColorMaski(0,1,1,1,1); glDepthMask(GL_TRUE); glStencilMaskSeparate(GL_FRONT_AND_BACK,0xFF);
-  int n=0;
-  /* parked aliases (gva ~0, alias set) come back through rt_texture without a size check: resize them too */
-  for(int k=0;k<TEXH;k++) for(Tex* t=texh[k];t;t=t->next){ if(!t->is_rt || (t->gva==~0ull && !t->alias)) continue;
-    float osf=rt_sf_s(t->w,t->h,old), nsf=rt_sf_s(t->w,t->h,ns); if(osf==nsf) continue;   /* stays at its size (small targets at the guest size) */
     u32 ow=(u32)(t->w*osf+0.5f), oh=(u32)(t->h*osf+0.5f), nw=(u32)(t->w*nsf+0.5f), nh=(u32)(t->h*nsf+0.5f); if(!ow) ow=1; if(!oh) oh=1; if(!nw) nw=1; if(!nh) nh=1;
     GLuint nt=0; glGenTextures(1,&nt); glBindTexture(GL_TEXTURE_2D,nt); glTexStorage2D(GL_TEXTURE_2D,1,t->f.ifmt,nw,nh);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL,0); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
@@ -4768,13 +4898,22 @@ static void rt_rescale(float ns){
     if(t->crop){ tex_gl_free(t->crop); t->crop=NULL; }
     /* assembled cubemaps/arrays/mip chains have scaled storage too: rebuild them at the new size */
     if(t->lay){ tex_gl_free(t->lay); t->lay=NULL; }
-    if(t->view){ glDeleteTextures(1,&t->view); t->view=0; }
-    n++; }
-  { GLenum c0=GL_COLOR_ATTACHMENT0; glBindFramebuffer(GL_READ_FRAMEBUFFER,g_rfbo); glReadBuffer(GL_COLOR_ATTACHMENT0); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,g_dfbo); glDrawBuffers(1,&c0); }
+    if(t->view){ glDeleteTextures(1,&t->view); t->view=0; } }
+static void rt_resize_end(void){ GLenum c0=GL_COLOR_ATTACHMENT0; glBindFramebuffer(GL_READ_FRAMEBUFFER,g_rfbo); glReadBuffer(GL_COLOR_ATTACHMENT0); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,g_dfbo); glDrawBuffers(1,&c0);
+  g_fb_sig_ok=0; g_tmap_gen++; mb_reset(); state_dirty(); glBindFramebuffer(GL_FRAMEBUFFER,g_fbo); }
+static void rt_rescale2(float ns, float nlo){
+  float old=g_scale, olo=g_lo; if(ns==old && nlo==olo) return;
+  int n=0;
+  /* parked aliases (gva ~0, alias set) come back through rt_texture without a size check: resize them too */
+  for(int k=0;k<TEXH;k++) for(Tex* t=texh[k];t;t=t->next){ if(!t->is_rt || (t->gva==~0ull && !t->alias)) continue;
+    float osf=TSF_(t,old,olo), nsf=TSF_(t,ns,nlo); if(osf==nsf) continue;   /* stays at its size (small targets at the guest size) */
+    rt_resize(t,osf,nsf); n++; }
   while(glGetError()!=GL_NO_ERROR){}
-  g_scale=ns; g_ds=ns; rs_update(); g_fb_sig_ok=0; g_tmap_gen++; mb_reset(); state_dirty(); glBindFramebuffer(GL_FRAMEBUFFER,g_fbo);
-  LOG("gpu: internal resolution %.0f%% -> %.0f%% (%d render targets)\n",old*100,ns*100,n);
-  if(g_rf) rf_put("   internal resolution %.0f%% -> %.0f%%\n",old*100,ns*100); }
+  g_scale=ns; g_lo=nlo; g_ds=ns; rs_update(); rt_resize_end();
+  if(ns!=old) LOG("gpu: internal resolution %.0f%% -> %.0f%% (%d render targets)\n",old*100,ns*100,n);
+  if(nlo!=olo){ if(nlo<1.0f) LOG("gpu: FSR 1: the 3D picture is drawn at %.0f%% and upscaled to %.0f%%\n",ns*nlo*100,ns*100); else LOG("gpu: FSR off\n"); }
+  if(g_rf) rf_put("   internal resolution %.0f%% -> %.0f%%\n",old*olo*100,ns*nlo*100); }
+static void rt_rescale(float ns){ rt_rescale2(ns,g_lo); }
 static u64 rd_t0, rd_f0, rd_busy0, rd_cpu0, rd_swap; static int rd_hold, rd_up; static u64 rd_lastdown;
 
 static void res_dyn_step(void){
@@ -4808,7 +4947,7 @@ static void frame_stats(void){
   rd_swap+=g_tm[TM_SWAP];
   for(int k=0;k<TM_N;k++){ g_tmp[k]+=g_tm[k]; g_tm[k]=0; } g_fr_shnew=st_sh_new;
   { /* resolution edited in the ini while running: apply now */
-    extern int g_opt_resdyn; extern float g_opt_resf; float want=gl_res_cap(g_opt_resf); if(!g_opt_resdyn && !g_gles && p_cis && (g_scale>want+0.01f || g_scale<want-0.01f)) rt_rescale(want); }
+    extern int g_opt_resdyn; extern float g_opt_resf; float want=gl_res_cap(g_opt_resf); float lo=fsr_lo(); if(g_opt_resdyn || (g_scale<=want+0.01f && g_scale>=want-0.01f)) want=g_scale; if(!g_gles && p_cis && (want!=g_scale || lo!=g_lo)) rt_rescale2(want,lo); }
   res_dyn_step(); }
 
 static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1; if(getenv("SWR_PROFILE_RING_HOST")){ extern void plat_prof_mark_gpu(void); plat_prof_mark_gpu(); }   /* ring samples this thread too */
@@ -4864,7 +5003,8 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
   if(!g_gles){ GLuint a=compile(GL_VERTEX_SHADER,BLIT_VS,NULL,0), b=compile(GL_FRAGMENT_SHADER,DOWN_FS,NULL,0); g_down_prog=link2(a,b,0);
     if(g_down_prog){ g_down_xf=glGetUniformLocation(g_down_prog,"xf"); g_down_px=glGetUniformLocation(g_down_prog,"px"); } }
   if(!g_gles){ glEnable(GL_FRAMEBUFFER_SRGB); glDisable(GL_FRAMEBUFFER_SRGB); glEnable(0x8642); }   /* GL_PROGRAM_POINT_SIZE, gl_PointSize comes from the shader */
-  { extern float g_opt_resf; g_scale=gl_res_cap(g_opt_resf); g_ds=g_scale; if(g_scale!=1.0f) LOG("internal resolution x%.2f\n",g_scale); }
+  { extern float g_opt_resf; g_scale=gl_res_cap(g_opt_resf); g_ds=g_scale; if(g_scale!=1.0f) LOG("internal resolution x%.2f\n",g_scale);
+    g_lo=fsr_lo(); if(g_lo<1.0f) LOG("FSR 1: the 3D picture is drawn at x%.2f and upscaled to x%.2f\n",g_scale*g_lo,g_scale); }
   rs_update();
   worker_start();
   sep_init();

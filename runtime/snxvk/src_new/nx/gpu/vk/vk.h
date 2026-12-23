@@ -454,6 +454,8 @@ typedef struct Surf {
     u64 layer_size;        /* bytes from one layer to the next in guest memory */
     u64 rt_size;           /* a render target's guest bytes, all layers (its shape is fixed when it is made) */
     int is_rt;
+    int lo; /* SWR: a render target of the 3D picture, drawn at the resolution scale times g_vk_lo (fsr.c) */
+    struct RtTwin* twin; /* SWR: its other image, for a target that is small before FSR 3 ran and full-size after it (vk_rt_lo) */
     int storage_capable;  /* image was created with VK_IMAGE_USAGE_STORAGE_BIT */
     int volume;           /* render target layers use 3D block-linear memory rather than array strides */
     int no_cube;          /* SWR: made without VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT where it would have had it (texture.c) */
@@ -518,7 +520,21 @@ extern float g_vk_scale;
 extern float g_vk_ds;                    /* SWR: the scale of the target being drawn (surface.c) */
 extern int g_vk_shadow_res, g_vk_bloom_hq;  /* SWR: [Graphics] shadow_resolution, bloom_quality */
 float vk_rt_scale(u32 w, u32 h);          /* SWR: a render target's scale by its size */
-int vk_rt_rescale(float ns); /* SWR: the resolution scale changed while running (surface.c); 0 = no memory, unchanged */
+extern float g_vk_lo;                    /* SWR: FSR, the 3D picture's render size / the output's; 1 = off (fsr.c) */
+extern float g_vk_tex_scale;             /* SWR: the scale of the scaled targets the draw being set up fetches from */
+int vk_rt_lo(Surf* s, int lo, int keep); /* SWR: s takes its small (lo) or full-size image; keep: with its pixels. 0 = no memory */
+int vk_rt_make_lo(Surf** s, u32 n);      /* SWR: these targets to the 3D picture's scale (surface.c), 0 = no memory */
+int vk_fsr3_wanted(void);                /* SWR fsr3.c / dlss.c: FSR 3 is chosen and runs on this device */
+int vk_fsr3_done(void);                  /* it ran on this frame's scene */
+int vk_fsr_was_lo(u64 gva, u32 w, u32 h, u32 fkey);
+int vk_fsr_targets(Surf** rt, Surf** zt, u32 n, const u32* r); /* fsr.c, called by render.c */
+int vk_fsr_composite(Surf** rt, u32 n, const u32* r, int reads_lo);
+int vk_fsr_own(const Surf* s);
+Surf* vk_fsr_upscale(void);
+void vk_fsr_present(Surf* src);
+int vk_fsr_shown(void);
+float vk_fsr_lo(void);
+int vk_rt_rescale(float ns, float nlo); /* SWR: the resolution scale (or FSR's, g_vk_lo) changed while running (surface.c); 0 = no memory, unchanged */
 float vk_surf_scale(const Surf* s);       /* SWR: an image's scale, sw / w */
 u32 vk_sc(u32 v);      /* a size or coordinate scaled, at least 1 */
 float vk_scf(float v); /* the same for viewport values */

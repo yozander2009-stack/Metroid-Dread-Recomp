@@ -671,6 +671,8 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"hdr_peak")){ g_opt_hdr_peak=atoi(v); if(g_opt_hdr_peak<0) g_opt_hdr_peak=0; if(g_opt_hdr_peak>10000) g_opt_hdr_peak=10000; }
     else if(!strcmp(k,"prebuild_shaders")){ extern int g_opt_prebuild; g_opt_prebuild=atoi(v); }   /* gpu_gl.c prebuild_shaders */
     else if(!strcmp(k,"taa")) g_opt_taa=atoi(v)!=0;
+    else if(!strcmp(k,"upscaler")){ extern int g_opt_upscaler; g_opt_upscaler= !strcmp(v,"fsr1")? 1 : !strcmp(v,"fsr3")? 2 : 0; }   /* gpu_gl.c, snxvk fsr.c */
+    else if(!strcmp(k,"upscale_quality")){ extern float g_opt_upscale; g_opt_upscale= !strcmp(v,"native")? 1.0f : !strcmp(v,"ultra")? 1.3f : !strcmp(v,"balanced")? 1.7f : !strcmp(v,"performance")? 2.0f : 1.5f; }
     else if(!strcmp(k,"ambient_occlusion")){ g_opt_ao=atoi(v); if(g_opt_ao<0) g_opt_ao=0; if(g_opt_ao>100) g_opt_ao=100; }
     else if(!strcmp(k,"ray_traced_ao")){ g_opt_rtao=atoi(v); if(g_opt_rtao<0) g_opt_rtao=0; if(g_opt_rtao>100) g_opt_rtao=100;
 #ifndef _WIN32
@@ -792,6 +794,8 @@ static const IniOpt INI_GRAPHICS[]={
   {"discord_app_id","","Discord application ID that names the game in Discord (digits); empty = the built-in one"},
   {"discord_image","logo","Picture in Discord: an art asset key of that application, or an https URL; empty = none"},
   {"antialiasing","0","1 = smooth jagged edges (FXAA on the final picture; OpenGL and native Vulkan). Not needed at\n;   resolution above 1 (the downscale already averages) or with DLAA"},
+  {"upscaler","off","off (looks best), fsr1 or fsr3: AMD FidelityFX Super Resolution. The 3D picture is drawn smaller (upscale_quality) and\n;   upscaled to the resolution setting; the HUD, text and menus keep the full size. Faster where the graphics chip\n;   is the limit, for example above 1x on a laptop. fsr1: OpenGL and native Vulkan, works on one picture. fsr3 (native Vulkan, after a restart;\n;   OpenGL uses fsr1): builds on the previous frames too, smoother edges, costs far more. sharpening sets FSR's own"},
+  {"upscale_quality","quality","How much smaller upscaler draws the 3D picture, per side: ultra (1.3x), quality (1.5x), balanced (1.7x),\n;   performance (2x), or native (fsr3 only: full size, anti-aliasing instead of taa)"},
   {"taa","0","1 = temporal anti-aliasing (OpenGL and native Vulkan): smooths edges and shimmer with the previous frames; restart to apply.\n;   Not used while DLAA runs"},
   {"ambient_occlusion","0","0 = off, 1..100 = ambient occlusion strength (Intel XeGTAO; darkens creases and contact areas;\n;   OpenGL and native Vulkan)"},
   {"ray_traced_ao","0","0 = off, 1..100 = ray-traced ambient occlusion strength (native Vulkan on Windows, graphics cards with\n;   ray queries: RTX, Radeon RX 6000 and newer; replaces ambient_occlusion while it runs; restart to apply)"},

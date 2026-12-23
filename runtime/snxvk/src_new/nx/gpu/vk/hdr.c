@@ -164,7 +164,7 @@ int vk_hdr_dump_usage(void); /* device.c: the swapchain can be copied from while
 int vk_hdr_dump_usage(void) { return dump_on(); }
 int vk_present_pass_wanted(void) {
     float p[4];
-    return g_vk_sc_hdr || dump_on() || g_opt_aa || swr_sharp() > 0 || g_opt_show_fps || g_opt_input_display || g_opt_sr || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p) ||
+    return g_vk_sc_hdr || dump_on() || ((g_opt_aa || swr_sharp() > 0) && !vk_fsr_shown()) || g_opt_show_fps || g_opt_input_display || g_opt_sr || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p) ||
            g_prep_on || g_prep_alpha > 0;
 }
 
@@ -899,7 +899,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
         float pic[4]; /* SWR: the picture step (gpu_gl.c swr_pic), all 0 = skipped */
         float ui[4], ui_on, amount; /* SWR HDR: presented-image coordinates, compare on, expansion amount */
         float apl;                  /* SWR HDR: 1 = the measure ran this frame (fades expansion out on bright pictures) */
-    } pc = {(float)g_hdr_paper, (float)g_hdr_peak, (float)g_vk_sc_hdr, g_opt_aa ? 1.0f : 0.0f, g_vk.sc_srgb ? 1.0f : 0.0f,
+    } pc = {(float)g_hdr_paper, (float)g_hdr_peak, (float)g_vk_sc_hdr, g_opt_aa && !vk_fsr_shown() ? 1.0f : 0.0f, g_vk.sc_srgb ? 1.0f : 0.0f,
             hdr_knee()};
     /* our menu is in the SDR image: nothing expanded while it is open; nothing either in a frame without a 3D picture */
     pc.amount = !ov_is_open() && (g_cmp || g_scene_all || ui_mode() == 3) ? 1.0f : 0.0f;
@@ -911,7 +911,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
             pc.ui_on = 1.0f;
         } else pc.amount = 0.0f;
     }
-    pc.sharp = swr_sharp() > 0 ? (float)swr_sharp() / 100.0f : 0.0f;
+    pc.sharp = swr_sharp() > 0 && !vk_fsr_shown() ? (float)swr_sharp() / 100.0f : 0.0f;
     if (picon) memcpy(pc.pic, pic, sizeof pic);
     if (!damp) pc.pic[3] = 0.0f;
     pc.apl = flash ? 1.0f : 0.0f;

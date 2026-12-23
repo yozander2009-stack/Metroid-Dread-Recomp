@@ -24,7 +24,7 @@ msgstr "Chinois (traditionnel)"
 msgid "Confirm"
 msgstr "Valider"
 
-#: ui.cpp:227 fe.cpp:2132 fe_sys.cpp:337
+#: ui.cpp:227 fe.cpp:2134 fe_sys.cpp:337
 msgid "Back"
 msgstr "Retour"
 
@@ -92,7 +92,7 @@ msgstr "Retour / -"
 msgid "D-pad left"
 msgstr "Croix gauche"
 
-#: ui.cpp:231 fe.cpp:1115
+#: ui.cpp:231 fe.cpp:1116
 msgid "D-pad up"
 msgstr "Croix haut"
 
@@ -100,7 +100,7 @@ msgstr "Croix haut"
 msgid "D-pad right"
 msgstr "Croix droite"
 
-#: ui.cpp:231 fe.cpp:1115
+#: ui.cpp:231 fe.cpp:1116
 msgid "D-pad down"
 msgstr "Croix bas"
 
@@ -144,7 +144,7 @@ msgstr "Mode TV"
 msgid "Docked: the game renders 1600×900. Handheld: 1280×720."
 msgstr "Mode TV : le jeu s'affiche en 1600×900. Mode portable : 1280×720."
 
-#: ui.cpp:927 fe.cpp:1384 ov.cpp:790
+#: ui.cpp:927 fe.cpp:1385 ov.cpp:791
 msgid "Fullscreen"
 msgstr "Plein écran"
 
@@ -229,1050 +229,1094 @@ msgid "Native Vulkan: ScarletNX's Vulkan renderer draws everything; smoothest at
 msgstr "Vulkan natif : le moteur de rendu Vulkan de ScarletNX dessine tout ; le plus fluide à fréquence d'images élevée. OpenGL : le meilleur choix pour les cartes graphiques anciennes (Vulkan natif compile ses shaders la première fois qu'il les rencontre). Sortie Vulkan : OpenGL dessine, Vulkan affiche."
 
 #: ui.cpp:958
-msgid "Anti-aliasing (FXAA)"
-msgstr "Anticrénelage (FXAA)"
+msgid "Upscaling (AMD FSR)"
+msgstr "Mise à l'échelle (AMD FSR)"
 
-#: ui.cpp:958
-msgid "Smooths jagged edges on the final picture. Not needed above 1× resolution."
-msgstr "Adoucit les contours crénelés de l'image finale. Inutile au-delà d'une résolution 1×."
-
-#: ui.cpp:959
-msgid "Temporal anti-aliasing (TAA)"
-msgstr "Anticrénelage temporel (TAA)"
-
-#: ui.cpp:959
-msgid "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA runs."
-msgstr "Adoucit les contours et le scintillement à l'aide des images précédentes. OpenGL et Vulkan natif. Inutilisé quand le DLAA est actif."
-
-#: ui.cpp:960
-msgid "Ambient occlusion (XeGTAO)"
-msgstr "Occlusion ambiante (XeGTAO)"
-
-#: ui.cpp:960 ui.cpp:963 ui.cpp:967
+#: ui.cpp:958 ui.cpp:966 ui.cpp:969
 msgid "Off"
 msgstr "Désactivé"
 
-#: ui.cpp:960 ui.cpp:963 ui.cpp:967
+#: ui.cpp:958
+msgid "FSR 1"
+msgstr "FSR 1"
+
+#: ui.cpp:958
+msgid "FSR 3"
+msgstr "FSR 3"
+
+#: ui.cpp:959
+msgid "Off looks best. Draws the 3D picture smaller and enlarges it to the internal resolution. Faster where the graphics chip is the limit, for example above 1× on a laptop or a handheld. The HUD and menus keep their full size. FSR 3 needs Native Vulkan and a restart: smoother edges than FSR 1, but it costs too much for most laptops and handhelds."
+msgstr "Désactivé donne la meilleure image. Dessine l'image 3D plus petite et l'agrandit à la résolution interne. Plus rapide lorsque la puce graphique est la limite, par exemple au-dessus de 1× sur un PC portable ou une console portable. Le HUD et les menus gardent leur taille complète. FSR 3 demande Vulkan natif et un redémarrage : des bords plus lisses que FSR 1, mais un coût trop élevé pour la plupart des PC portables et consoles portables."
+
+#: ui.cpp:962
+msgid "Upscaling quality"
+msgstr "Qualité de la mise à l'échelle"
+
+#: ui.cpp:962
+msgid "Native (FSR 3 only)"
+msgstr "Native (FSR 3 uniquement)"
+
+#: ui.cpp:962
+msgid "Ultra quality (1.3×)"
+msgstr "Ultra qualité (1,3×)"
+
+#: ui.cpp:962
+msgid "Quality (1.5×)"
+msgstr "Qualité (1,5×)"
+
+#: ui.cpp:962
+msgid "Balanced (1.7×)"
+msgstr "Équilibré (1,7×)"
+
+#: ui.cpp:962
+msgid "Performance (2×)"
+msgstr "Performance (2×)"
+
+#: ui.cpp:963
+msgid "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 only smooths the edges."
+msgstr "De combien l'image 3D est dessinée plus petite, par côté. Native : taille complète, FSR 3 ne fait que lisser les bords."
+
+#: ui.cpp:964
+msgid "Anti-aliasing (FXAA)"
+msgstr "Anticrénelage (FXAA)"
+
+#: ui.cpp:964
+msgid "Smooths jagged edges on the final picture. Not needed above 1× resolution."
+msgstr "Adoucit les contours crénelés de l'image finale. Inutile au-delà d'une résolution 1×."
+
+#: ui.cpp:965
+msgid "Temporal anti-aliasing (TAA)"
+msgstr "Anticrénelage temporel (TAA)"
+
+#: ui.cpp:965
+msgid "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA runs."
+msgstr "Adoucit les contours et le scintillement à l'aide des images précédentes. OpenGL et Vulkan natif. Inutilisé quand le DLAA est actif."
+
+#: ui.cpp:966
+msgid "Ambient occlusion (XeGTAO)"
+msgstr "Occlusion ambiante (XeGTAO)"
+
+#: ui.cpp:966 ui.cpp:969 ui.cpp:973
 msgid "Low"
 msgstr "Faible"
 
-#: ui.cpp:960 ui.cpp:963 ui.cpp:967
+#: ui.cpp:966 ui.cpp:969 ui.cpp:973
 msgid "Medium"
 msgstr "Moyenne"
 
-#: ui.cpp:960 ui.cpp:963 ui.cpp:967
+#: ui.cpp:966 ui.cpp:969 ui.cpp:973
 msgid "High"
 msgstr "Élevée"
 
-#: ui.cpp:961
+#: ui.cpp:967
 msgid "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL and Native Vulkan."
 msgstr "Intel XeGTAO : des ombres douces dans les coins, les recoins et aux points de contact. OpenGL et Vulkan natif."
 
-#: ui.cpp:963
+#: ui.cpp:969
 msgid "Ray-traced ambient occlusion"
 msgstr "Occlusion ambiante par ray tracing"
 
-#: ui.cpp:964
+#: ui.cpp:970
 msgid "Native Vulkan on graphics cards with ray tracing (RTX, Radeon RX 6000 and newer). Traces rays against the frame's own geometry for the corner and contact shadows instead of reading the depth image. Replaces the ambient occlusion above while on."
 msgstr "Vulkan natif avec une carte graphique compatible ray tracing (RTX, Radeon RX 6000 et plus récentes). Des rayons sont lancés dans la géométrie de l'image pour calculer les ombres des recoins et des points de contact, au lieu de les déduire de l'image de profondeur. Remplace l'occlusion ambiante ci-dessus tant que cette option est activée."
 
-#: ui.cpp:967
+#: ui.cpp:973
 msgid "Sharpening"
 msgstr "Netteté"
 
-#: ui.cpp:967
+#: ui.cpp:973
 msgid "Maximum"
 msgstr "Maximum"
 
-#: ui.cpp:968
+#: ui.cpp:974
 msgid "Sharpens the final picture. Helps when the game looks soft, most at 1× resolution."
 msgstr "Accentue la netteté de l'image finale. Utile quand le jeu paraît flou, surtout en résolution 1×."
 
-#: ui.cpp:969
+#: ui.cpp:975
 msgid "Colour filter"
 msgstr "Filtre de couleurs"
 
-#: ui.cpp:969
+#: ui.cpp:975
 msgid "Protanopia (red-blind)"
 msgstr "Protanopie (rouge)"
 
-#: ui.cpp:969
+#: ui.cpp:975
 msgid "Deuteranopia (green-blind)"
 msgstr "Deutéranopie (vert)"
 
-#: ui.cpp:969
+#: ui.cpp:975
 msgid "Tritanopia (blue-blind)"
 msgstr "Tritanopie (bleu)"
 
-#: ui.cpp:970
+#: ui.cpp:976
 msgid "Shifts the colours your eyes confuse toward ones they tell apart. The game's picture only: menus stay as they are."
 msgstr "Décale les couleurs que vos yeux confondent vers des couleurs qu'ils distinguent. Image du jeu uniquement : les menus restent inchangés."
 
-#: ui.cpp:971 fe.cpp:1795
+#: ui.cpp:977 fe.cpp:1796
 msgid "Brightness"
 msgstr "Luminosité"
 
-#: ui.cpp:971
+#: ui.cpp:977
 msgid "100 is the game as drawn. Higher lifts dark areas; black and white stay as they are."
 msgstr "100 correspond au jeu tel qu'il est dessiné. Au-dessus, les zones sombres s'éclaircissent ; le noir et le blanc restent inchangés."
 
-#: ui.cpp:972
+#: ui.cpp:978
 msgid "Contrast"
 msgstr "Contraste"
 
-#: ui.cpp:972
+#: ui.cpp:978
 msgid "100 is the game as drawn. Black and white stay as they are."
 msgstr "100 correspond au jeu tel qu'il est dessiné. Le noir et le blanc restent inchangés."
 
-#: ui.cpp:973
+#: ui.cpp:979
 msgid "Flash damping"
 msgstr "Atténuation des flashs"
 
-#: ui.cpp:973
+#: ui.cpp:979
 msgid "Limits full-screen flashes and sudden bright scenes: the picture brightens gradually. Small lights and shots stay as they are."
 msgstr "Limite les flashs en plein écran et les scènes qui s'illuminent brusquement : l'image s'éclaircit progressivement. Les petites lumières et les tirs restent inchangés."
 
-#: ui.cpp:974
+#: ui.cpp:980
 msgid "Screen shake"
 msgstr "Tremblement de l'écran"
 
-#: ui.cpp:974
+#: ui.cpp:980
 msgid "On"
 msgstr "Activé"
 
-#: ui.cpp:974
+#: ui.cpp:980
 msgid "Reduced"
 msgstr "Réduit"
 
-#: ui.cpp:975
+#: ui.cpp:981
 msgid "How much the view shakes from explosions, boss slams and hits. Reduced: about a third. Only the camera shakes less: Samus, enemies and timing are the same."
 msgstr "À quel point la vue tremble lors des explosions, des coups de boss et des impacts. Réduit : environ un tiers. Seule la caméra tremble moins : Samus, les ennemis et le timing ne changent pas."
 
-#: ui.cpp:976
+#: ui.cpp:982
 msgid "Anisotropic filtering"
 msgstr "Filtrage anisotrope"
 
-#: ui.cpp:976
+#: ui.cpp:982
 msgid "Game default"
 msgstr "Par défaut du jeu"
 
-#: ui.cpp:977
+#: ui.cpp:983
 msgid "Sharper floors and walls at an angle."
 msgstr "Des sols et des murs plus nets quand ils sont vus en biais."
 
-#: ui.cpp:978
+#: ui.cpp:984
 msgid "Shadows"
 msgstr "Ombres"
 
-#: ui.cpp:979
+#: ui.cpp:985
 msgid "Shadow resolution"
 msgstr "Résolution des ombres"
 
-#: ui.cpp:979 ui.cpp:981
+#: ui.cpp:985 ui.cpp:987
 msgid "Game"
 msgstr "Jeu"
 
-#: ui.cpp:980
+#: ui.cpp:986
 msgid "Sharper shadow edges. On top of the resolution scale; 4× needs a strong graphics card."
 msgstr "Des contours d'ombres plus nets. S'ajoute à l'échelle de résolution ; le 4× demande une carte graphique puissante."
 
-#: ui.cpp:981
+#: ui.cpp:987
 msgid "Bloom and lens flares"
 msgstr "Flou lumineux et reflets d'objectif"
 
-#: ui.cpp:981
+#: ui.cpp:987
 msgid "Smooth"
 msgstr "Lisse"
 
-#: ui.cpp:982
+#: ui.cpp:988
 msgid "Smooth keeps the game's soft glow but spreads it over the screen with a cubic filter: no blocky steps at 2× resolution and above. Off removes the glow."
 msgstr "« Lisse » conserve la lueur douce du jeu, mais l'étale sur l'écran avec un filtre cubique : plus d'effet d'escalier à partir d'une résolution 2×. « Désactivé » supprime la lueur."
 
-#: ui.cpp:983
+#: ui.cpp:989
 msgid "Dynamic resolution"
 msgstr "Résolution dynamique"
 
-#: ui.cpp:983
+#: ui.cpp:989
 msgid "OpenGL only. Lowers the resolution only when the game falls below about 28 FPS because of the graphics card, and raises it again later."
 msgstr "OpenGL uniquement. Baisse la résolution seulement quand le jeu passe sous 28 FPS environ à cause de la carte graphique, puis la remonte ensuite."
 
-#: ui.cpp:984
+#: ui.cpp:990
 msgid "Lowest dynamic resolution"
 msgstr "Résolution dynamique minimale"
 
-#: ui.cpp:985
+#: ui.cpp:991
 msgid "Game's own dynamic resolution"
 msgstr "Résolution dynamique du jeu"
 
-#: ui.cpp:985
+#: ui.cpp:991
 msgid "Let the game lower its own resolution like on the console."
 msgstr "Laisse le jeu baisser lui-même sa résolution, comme sur la console."
 
-#: ui.cpp:986
+#: ui.cpp:992
 msgid "HDR output (experimental)"
 msgstr "Sortie HDR (expérimentale)"
 
-#: ui.cpp:986
+#: ui.cpp:992
 msgid "Every renderer. Turn on \"Use HDR\" in Windows display settings; without it the picture stays SDR."
 msgstr "Tous les moteurs de rendu. Activez « Utiliser le HDR » dans les paramètres d'affichage de Windows ; sinon l'image reste en SDR."
 
-#: ui.cpp:987
+#: ui.cpp:993
 msgid "HDR paper white (nits)"
 msgstr "Blanc de référence HDR (nits)"
 
-#: ui.cpp:987
+#: ui.cpp:993
 msgid "Match Windows"
 msgstr "Comme Windows"
 
-#: ui.cpp:988
+#: ui.cpp:994
 msgid "How bright white HUD, menus, videos and normal scenes are. Match Windows uses the \"SDR content brightness\" slider in Windows display settings."
 msgstr "Luminosité du blanc de l'interface, des menus, des vidéos et des scènes normales. « Comme Windows » reprend le curseur « Luminosité du contenu SDR » des paramètres d'affichage de Windows."
 
-#: ui.cpp:989
+#: ui.cpp:995
 msgid "HDR peak brightness (nits)"
 msgstr "Luminosité maximale HDR (nits)"
 
-#: ui.cpp:989
+#: ui.cpp:995
 msgid "The display's own"
 msgstr "Celle de l'écran"
 
-#: ui.cpp:990
+#: ui.cpp:996
 msgid "How bright the brightest lights get. Lower it if highlights look clipped or harsh."
 msgstr "Luminosité des lumières les plus vives. Baissez-la si les hautes lumières semblent écrêtées ou agressives."
 
-#: ui.cpp:991
+#: ui.cpp:997
 msgid "NVIDIA DLAA"
 msgstr "NVIDIA DLAA"
 
-#: ui.cpp:991
+#: ui.cpp:997
 msgid "OpenGL or Native Vulkan, RTX cards. The Play screen's Graphics page downloads NVIDIA's DLSS."
 msgstr "OpenGL ou Vulkan natif, cartes RTX. La page Graphismes de l'écran de lancement télécharge le DLSS de NVIDIA."
 
-#: ui.cpp:993
+#: ui.cpp:999
 msgid "Frame rate"
 msgstr "Fréquence d'images"
 
-#: ui.cpp:993
+#: ui.cpp:999
 msgid "30 FPS (saves battery)"
 msgstr "30 FPS (économise la batterie)"
 
-#: ui.cpp:993
+#: ui.cpp:999
 msgid "40 FPS (saves battery)"
 msgstr "40 FPS (économise la batterie)"
 
-#: ui.cpp:993
+#: ui.cpp:999
 msgid "60 FPS (console)"
 msgstr "60 FPS (console)"
 
-#: ui.cpp:993 fe.cpp:824
+#: ui.cpp:999 fe.cpp:824
 msgid "Unlimited"
 msgstr "Illimitée"
 
-#: ui.cpp:994
+#: ui.cpp:1000
 msgid "Dread's engine uses real elapsed time, so the game keeps its speed at any cap your PC holds steadily. Slow-motion moments follow the cap (with 30 or 40 they run at 60). 30 and 40 save battery on handhelds; 40 looks even only on a screen running at 40 or 120 Hz."
 msgstr "Le moteur de Dread utilise le temps réellement écoulé : le jeu garde donc sa vitesse quelle que soit la limite, tant que votre PC la tient de façon stable. Les ralentis suivent la limite (avec 30 ou 40, ils tournent à 60). 30 et 40 économisent la batterie sur les consoles portables ; 40 n'est régulier que sur un écran fonctionnant à 40 ou 120 Hz."
 
-#: ui.cpp:996
+#: ui.cpp:1002
 msgid "Force VSync"
 msgstr "Forcer la synchronisation verticale"
 
-#: ui.cpp:996
+#: ui.cpp:1002
 msgid "Can lower FPS a lot on slow PCs."
 msgstr "Peut beaucoup réduire les FPS sur les PC lents."
 
-#: ui.cpp:997
+#: ui.cpp:1003
 msgid "FPS counter"
 msgstr "Compteur de FPS"
 
-#: ui.cpp:997
+#: ui.cpp:1003
 msgid "FPS only"
 msgstr "FPS seulement"
 
-#: ui.cpp:997
+#: ui.cpp:1003
 msgid "Simple"
 msgstr "Simple"
 
-#: ui.cpp:997
+#: ui.cpp:1003
 msgid "Full"
 msgstr "Complet"
 
-#: ui.cpp:998
+#: ui.cpp:1004
 msgid "Top-left corner, counted from the frames that reach the screen. FPS only: the frames per second. Simple: a box with the frame rate, the frame time and the 1 percent low. Full: also the average, highest and lowest frame rate of the last 5 seconds, graphs of the frame rate and the frame time (green on time, yellow late, red more than twice the time), and how busy the game's main thread and the render thread are, in percent of one CPU core."
 msgstr "En haut à gauche, compté à partir des images qui atteignent l'écran. FPS seulement : les images par seconde. Simple : un cadre avec la fréquence d'images, le temps d'image et le 1 pour cent le plus bas. Complet : en plus la moyenne, le maximum et le minimum des 5 dernières secondes, des graphiques de la fréquence d'images et du temps d'image (vert à l'heure, jaune en retard, rouge plus du double du temps) et l'occupation du thread principal du jeu et du thread de rendu, en pourcentage d'un cœur de processeur."
 
-#: ui.cpp:1002
+#: ui.cpp:1008
 msgid "Photo mode shortcut"
 msgstr "Raccourci du mode photo"
 
-#: ui.cpp:1003
+#: ui.cpp:1009
 msgid "F9 (or the photo mode button, Controls) holds the game still, frees the camera and hides the HUD. A takes a screenshot (screenshots folder), Y shows the HUD, X puts the camera back, B leaves. D-pad up / down changes the field of view, left / right the screenshot size. The in-game menu's START button works without it."
 msgstr "F9 (ou le bouton du mode photo, dans Commandes) fige le jeu, libère la caméra et masque l'ATH. A prend une capture d'écran (dossier screenshots), Y affiche l'ATH, X remet la caméra en place, B quitte. Croix haut / bas change le champ de vision, gauche / droite la taille de la capture. Le bouton DÉMARRER du menu en jeu fonctionne sans cette option."
 
-#: ui.cpp:1006
+#: ui.cpp:1012
 msgid "Photo mode screenshot size"
 msgstr "Taille des captures du mode photo"
 
-#: ui.cpp:1006
+#: ui.cpp:1012
 msgid "1x (the render resolution)"
 msgstr "1x (la résolution de rendu)"
 
-#: ui.cpp:1007
+#: ui.cpp:1013
 msgid "Photo mode saves screenshots this many times larger than the render resolution: the game is drawn again at that size for the shot. Your graphics card may hold less; the \"Saved\" message says the real size. Also D-pad left / right in photo mode."
 msgstr "Le mode photo enregistre des captures autant de fois plus grandes que la résolution de rendu : le jeu est redessiné à cette taille pour la capture. Votre carte graphique peut être limitée à moins ; le message « Enregistrée » indique la taille réelle. Se règle aussi avec la croix gauche / droite en mode photo."
 
-#: ui.cpp:1009
+#: ui.cpp:1015
 msgid "HUD"
 msgstr "ATH"
 
-#: ui.cpp:1009
+#: ui.cpp:1015
 msgid "Off hides energy, ammo and the minimap while playing. Menus, the map and dialogs still show."
 msgstr "Désactivé masque l'énergie, les munitions et la mini-carte en jeu. Les menus, la carte et les dialogues restent affichés."
 
-#: ui.cpp:1011
+#: ui.cpp:1017
 msgid "Boss health bars"
 msgstr "Barres de vie des boss"
 
-#: ui.cpp:1011
+#: ui.cpp:1017
 msgid "A green bar at the top of the screen with the health of the boss or mini-boss you are fighting. The game's own debug display, left in by its developers."
 msgstr "Une barre verte en haut de l'écran avec la vie du boss ou du mini-boss que vous combattez. L'affichage de débogage du jeu lui-même, laissé par ses développeurs."
 
-#: ui.cpp:1012
+#: ui.cpp:1018
 msgid "Enemy health"
 msgstr "Vie des ennemis"
 
-#: ui.cpp:1012
+#: ui.cpp:1018
 msgid "Each enemy's health as numbers next to it, like 3400.00/3800.00. The game's own debug display: the numbers can stay on screen behind the pause menu."
 msgstr "La vie de chaque ennemi en chiffres à côté de lui, par exemple 3400.00/3800.00. L'affichage de débogage du jeu lui-même : les chiffres peuvent rester visibles derrière le menu de pause."
 
-#: ui.cpp:1013
+#: ui.cpp:1019
 msgid "Damage dealt"
 msgstr "Dégâts infligés"
 
-#: ui.cpp:1013
+#: ui.cpp:1019
 msgid "Red numbers on an enemy for each hit Samus lands. The game's own debug display."
 msgstr "Des chiffres rouges sur un ennemi pour chaque coup porté par Samus. L'affichage de débogage du jeu lui-même."
 
-#: ui.cpp:1014 ui.cpp:1065
+#: ui.cpp:1020 ui.cpp:1071
 msgid "Damage taken"
 msgstr "Dégâts subis"
 
-#: ui.cpp:1014
+#: ui.cpp:1020
 msgid "Magenta numbers above Samus for each hit she takes. The game's own debug display."
 msgstr "Des chiffres magenta au-dessus de Samus pour chaque coup qu'elle reçoit. L'affichage de débogage du jeu lui-même."
 
-#: ui.cpp:1015
+#: ui.cpp:1021
 msgid "Mirror mode"
 msgstr "Mode miroir"
 
-#: ui.cpp:1016
+#: ui.cpp:1022
 msgid "The world and the minimap are drawn mirrored left-right, and left and right are swapped on the sticks, the D-pad, mouse and gyro aim while you play. The HUD, text, menus and the map screen stay as they are, and so do their controls."
 msgstr "Le monde et la mini-carte sont affichés en miroir gauche-droite, et la gauche et la droite sont inversées sur les sticks, la croix directionnelle et la visée à la souris et au gyroscope pendant le jeu. Le HUD, les textes, les menus et l'écran de la carte restent tels quels, de même que leurs commandes."
 
-#: ui.cpp:1018
+#: ui.cpp:1024
 msgid "Speedrun timer"
 msgstr "Chronomètre de speedrun"
 
-#: ui.cpp:1018
+#: ui.cpp:1024
 msgid "Real time"
 msgstr "Temps réel"
 
-#: ui.cpp:1018
+#: ui.cpp:1024
 msgid "Without loads"
 msgstr "Sans chargements"
 
-#: ui.cpp:1018
+#: ui.cpp:1024
 msgid "Both"
 msgstr "Les deux"
 
-#: ui.cpp:1019
+#: ui.cpp:1025
 msgid "A run timer in the top-left corner. Without loads stops while the game loads: loading screens, elevators and black screens longer than 0.1 s. It starts with a new game and stops at Raven Beak X's defeat."
 msgstr "Un chronomètre de partie dans le coin supérieur gauche. « Sans chargements » s'arrête pendant les chargements : écrans de chargement, ascenseurs et écrans noirs de plus de 0,1 s. Il démarre avec une nouvelle partie et s'arrête à la défaite de Raven Beak X."
 
-#: ui.cpp:1021
+#: ui.cpp:1027
 msgid "Timer starts"
 msgstr "Démarrage du chrono"
 
-#: ui.cpp:1021
+#: ui.cpp:1027
 msgid "New game"
 msgstr "Nouvelle partie"
 
-#: ui.cpp:1021
+#: ui.cpp:1027
 msgid "Any save loaded (practice)"
 msgstr "Chargement d'une sauvegarde (entraînement)"
 
-#: ui.cpp:1022
+#: ui.cpp:1028
 msgid "Any save loaded: the timer starts again each time a save or a checkpoint is loaded, also after a death, and at each Boss Rush fight."
 msgstr "Chargement d'une sauvegarde : le chrono repart à chaque chargement d'une sauvegarde ou d'un point de contrôle, y compris après une mort, et à chaque combat du Boss Rush."
 
-#: ui.cpp:1023
+#: ui.cpp:1029
 msgid "Automatic splits"
 msgstr "Splits automatiques"
 
-#: ui.cpp:1023
+#: ui.cpp:1029
 msgid "Bosses"
 msgstr "Boss"
 
-#: ui.cpp:1023
+#: ui.cpp:1029
 msgid "Bosses and items"
 msgstr "Boss et objets"
 
-#: ui.cpp:1023
+#: ui.cpp:1029
 msgid "Bosses, items and areas"
 msgstr "Boss, objets et zones"
 
-#: ui.cpp:1023
+#: ui.cpp:1029
 msgid "Every room"
 msgstr "Chaque salle"
 
-#: ui.cpp:1024
+#: ui.cpp:1030
 msgid "Bosses include mini-bosses and E.M.M.I.s. Every room adds a split at each room change, on top of the others."
 msgstr "Les boss incluent les mini-boss et les E.M.M.I. « Chaque salle » ajoute un split à chaque changement de salle, en plus des autres."
 
-#: ui.cpp:1025
+#: ui.cpp:1031
 msgid "Input display"
 msgstr "Affichage des commandes"
 
-#: ui.cpp:1025
+#: ui.cpp:1031
 msgid "Bottom left"
 msgstr "En bas à gauche"
 
-#: ui.cpp:1025
+#: ui.cpp:1031
 msgid "Bottom right"
 msgstr "En bas à droite"
 
-#: ui.cpp:1026
+#: ui.cpp:1032
 msgid "A small controller on screen that lights up the buttons and shows the sticks as the game sees them, for streams and runs."
 msgstr "Une petite manette à l'écran qui allume les boutons et montre les sticks tels que le jeu les voit, pour les streams et les speedruns."
 
-#: ui.cpp:1027
+#: ui.cpp:1033
 msgid "Send splits to LiveSplit"
 msgstr "Envoyer les splits à LiveSplit"
 
-#: ui.cpp:1028
+#: ui.cpp:1034
 msgid "Sends the start, each split and the time without loads to LiveSplit. In LiveSplit: right-click, Control, Start TCP Server (port 16834)."
 msgstr "Envoie le départ, chaque split et le temps sans chargements à LiveSplit. Dans LiveSplit : clic droit, Control, Start TCP Server (port 16834)."
 
-#: ui.cpp:1029
+#: ui.cpp:1035
 msgid "Show the game in Discord"
 msgstr "Afficher le jeu sur Discord"
 
-#: ui.cpp:1030
+#: ui.cpp:1036
 msgid "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off."
 msgstr "Votre statut Discord affiche la zone, le boss que vous combattez et le temps de jeu. L'application Discord doit être ouverte sur cet ordinateur. Rien n'est envoyé tant que cette option est désactivée."
 
-#: ui.cpp:1031
+#: ui.cpp:1037
 msgid "Practice tools"
 msgstr "Outils d'entraînement"
 
-#: ui.cpp:1032
+#: ui.cpp:1038
 msgid "Adds a PRACTICE tab to the in-game menu (F1): go to any area's start, save station or checkpoint, refight bosses (the game's Boss Rush fights), switch upgrades on and off, reveal the map, see Samus's position and save. Everything uses the game's own loads and saves. Warps can skip scripted story events: practise on a copy of your save."
 msgstr "Ajoute un onglet ENTRAÎNEMENT au menu en jeu (F1) : aller au début de n'importe quelle zone, à une unité de sauvegarde ou à un point de contrôle, refaire les combats de boss (ceux du Boss Rush du jeu), activer ou désactiver les améliorations, révéler la carte, voir la position de Samus et sauvegarder. Tout passe par les chargements et sauvegardes du jeu lui-même. Ces déplacements peuvent sauter des événements scénarisés : entraînez-vous sur une copie de votre sauvegarde."
 
-#: ui.cpp:1035
+#: ui.cpp:1041
 msgid "New Game+ (every upgrade)"
 msgstr "Nouvelle partie+ (toutes les améliorations)"
 
-#: ui.cpp:1036
+#: ui.cpp:1042
 msgid "With practice tools on: a new file starts with every upgrade, full energy tanks, missiles and power bombs. Files you already have stay as they are."
 msgstr "Avec les outils d'entraînement activés : une nouvelle partie commence avec toutes les améliorations et les réserves d'énergie, de missiles et de bombes de puissance au maximum. Les parties que vous avez déjà ne changent pas."
 
-#: ui.cpp:1037
+#: ui.cpp:1043
 msgid "Elevators and loading screens at the frame-rate limit"
 msgstr "Ascenseurs et écrans de chargement à la limite de fréquence d'images"
 
-#: ui.cpp:1037
+#: ui.cpp:1043
 msgid "The game draws them at 30."
 msgstr "Le jeu les dessine à 30."
 
-#: ui.cpp:1039
+#: ui.cpp:1045
 msgid "Skip any cutscene"
 msgstr "Passer n'importe quelle cinématique"
 
-#: ui.cpp:1039
+#: ui.cpp:1045
 msgid "Hold -"
 msgstr "Maintenir -"
 
-#: ui.cpp:1039
+#: ui.cpp:1045
 msgid "By themselves"
 msgstr "Automatiquement"
 
-#: ui.cpp:1040
+#: ui.cpp:1046
 msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the story pages of a new game, or a conversation with ADAM at a Navigation Station (what it gives you is kept). The game's own + then - works too. A prompt shows in the top-left corner while you can. By themselves: all of these skip without a button."
 msgstr "Maintenir - : maintenez - pour passer une cinématique, même la première fois, les pages d'histoire d'une nouvelle partie ou une conversation avec ADAM dans une station de navigation (ce qu'elle vous donne est conservé). Le + puis - du jeu fonctionne aussi. Une indication s'affiche en haut à gauche tant que c'est possible. Automatiquement : tout cela est passé sans bouton."
 
-#: ui.cpp:1044
+#: ui.cpp:1050
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "Cinématiques à la limite de fréquence d'images (theboy181)"
 
-#: ui.cpp:1044
+#: ui.cpp:1050
 msgid "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS."
 msgstr "Portage du patch 60fps de theboy181 : les cinématiques affichent une nouvelle image à chaque frame. Désactivé : les 30 FPS d'origine du jeu."
 
-#: ui.cpp:1045
+#: ui.cpp:1051
 msgid "Fast loading"
 msgstr "Chargement rapide"
 
-#: ui.cpp:1045
+#: ui.cpp:1051
 msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
 msgstr "Raccourcit les pauses fixes de 60 ms du jeu pendant les chargements (premier chargement environ 1 s plus rapide)."
 
-#: ui.cpp:1046
+#: ui.cpp:1052
 msgid "Fast-forward toggle (Tab or L3+R3)"
 msgstr "Avance rapide (Tab ou L3+R3)"
 
-#: ui.cpp:1046
+#: ui.cpp:1052
 msgid "For elevator and train rides. Don't leave it on during play."
 msgstr "Pour les trajets en ascenseur et en train. Ne la laissez pas activée pendant que vous jouez."
 
-#: ui.cpp:1047
+#: ui.cpp:1053
 msgid "Fast-forward speed"
 msgstr "Vitesse de l'avance rapide"
 
-#: ui.cpp:1048
+#: ui.cpp:1054
 msgid "Fast-forward only while held"
 msgstr "Avance rapide seulement en maintenant"
 
-#: ui.cpp:1049
+#: ui.cpp:1055
 msgid "On: fast forward runs while Tab (or L3+R3) is held and stops when you let go. Off: each press switches it on or off."
 msgstr "Activé : l'avance rapide fonctionne tant que Tab (ou L3+R3) est maintenu et s'arrête quand vous relâchez. Désactivé : chaque appui l'active ou la désactive."
 
-#: ui.cpp:1050
+#: ui.cpp:1056
 msgid "Game speed (slow motion)"
 msgstr "Vitesse du jeu (ralenti)"
 
-#: ui.cpp:1051
+#: ui.cpp:1057
 msgid "100% (normal)"
 msgstr "100 % (normale)"
 
-#: ui.cpp:1052
+#: ui.cpp:1058
 msgid "The whole game runs slower, for hard fights and jumps. The sound keeps its pitch."
 msgstr "Tout le jeu tourne plus lentement, pour les combats et les sauts difficiles. Le son garde sa hauteur."
 
-#: ui.cpp:1054
+#: ui.cpp:1060
 msgid "Faster map stations"
 msgstr "Terminaux de cartes plus rapides"
 
-#: ui.cpp:1055
+#: ui.cpp:1061
 msgid "Map stations play their download animation faster. The map you get is the same."
 msgstr "Les terminaux de cartes jouent plus vite leur animation de téléchargement. La carte obtenue est la même."
 
-#: ui.cpp:1056
+#: ui.cpp:1062
 msgid "Faster blackout generators"
 msgstr "Générateurs plus rapides (pannes de courant)"
 
-#: ui.cpp:1057
+#: ui.cpp:1063
 msgid "Generators that end a blackout play their animation faster."
 msgstr "Les générateurs qui mettent fin à une panne de courant jouent leur animation plus vite."
 
-#: ui.cpp:1058
+#: ui.cpp:1064
 msgid "Faster thermal devices and lava drains"
 msgstr "Dispositifs thermiques et évacuation de la lave plus rapides"
 
-#: ui.cpp:1059
+#: ui.cpp:1065
 msgid "Thermal devices play their animation faster, and the lava they drain goes down faster."
 msgstr "Les dispositifs thermiques jouent leur animation plus vite, et la lave qu'ils évacuent descend plus vite."
 
-#: ui.cpp:1060
+#: ui.cpp:1066
 msgid "Faster elevator and train rides"
 msgstr "Trajets en ascenseur et en train plus rapides"
 
-#: ui.cpp:1061
+#: ui.cpp:1067
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "Les trajets en ascenseur, en train et en téléportail durent moins longtemps. L'horloge du jeu tourne plus vite, uniquement pendant le trajet."
 
-#: ui.cpp:1062
+#: ui.cpp:1068
 msgid "Speed of these animations"
 msgstr "Vitesse de ces animations"
 
-#: ui.cpp:1063
+#: ui.cpp:1069
 msgid "2 times"
 msgstr "2×"
 
-#: ui.cpp:1063
+#: ui.cpp:1069
 msgid "3 times"
 msgstr "3×"
 
-#: ui.cpp:1063
+#: ui.cpp:1069
 msgid "4 times"
 msgstr "4×"
 
-#: ui.cpp:1065
+#: ui.cpp:1071
 msgid "Half"
 msgstr "Moitié"
 
-#: ui.cpp:1065 ui.cpp:1133
+#: ui.cpp:1071 ui.cpp:1139
 msgid "Normal"
 msgstr "Normal"
 
-#: ui.cpp:1065
+#: ui.cpp:1071
 msgid "Double"
 msgstr "Double"
 
-#: ui.cpp:1065
+#: ui.cpp:1071
 msgid "Quadruple"
 msgstr "Quadruple"
 
-#: ui.cpp:1066
+#: ui.cpp:1072
 msgid "How much energy Samus loses when she is hit."
 msgstr "La quantité d'énergie que Samus perd quand elle est touchée."
 
-#: ui.cpp:1068
+#: ui.cpp:1074
 msgid "Master volume"
 msgstr "Volume principal"
 
-#: ui.cpp:1069
+#: ui.cpp:1075
 msgid "Music"
 msgstr "Musique"
 
-#: ui.cpp:1069
+#: ui.cpp:1075
 msgid "Area, boss and title music and cutscene scores. Off: no music; sound effects, ambience and voices keep their level."
 msgstr "Musiques des zones, des boss, de l'écran titre et des cinématiques. Désactivé : pas de musique ; les effets sonores, l'ambiance et les voix gardent leur volume."
 
-#: ui.cpp:1070
+#: ui.cpp:1076
 msgid "Fanfares"
 msgstr "Fanfares"
 
-#: ui.cpp:1070
+#: ui.cpp:1076
 msgid "The short jingles when you find an item or an upgrade."
 msgstr "Les courts jingles quand vous trouvez un objet ou une amélioration."
 
-#: ui.cpp:1071
+#: ui.cpp:1077
 msgid "Ambience"
 msgstr "Ambiance"
 
-#: ui.cpp:1071
+#: ui.cpp:1077
 msgid "Room sounds: wind, machines, water, creatures in the background."
 msgstr "Sons des salles : vent, machines, eau, créatures en arrière-plan."
 
-#: ui.cpp:1072
+#: ui.cpp:1078
 msgid "Effects and voices"
 msgstr "Effets et voix"
 
-#: ui.cpp:1072
+#: ui.cpp:1078
 msgid "Everything else: Samus, weapons, enemies, voices and menu sounds."
 msgstr "Tout le reste : Samus, armes, ennemis, voix et sons des menus."
 
-#: ui.cpp:1073
+#: ui.cpp:1079
 msgid "Mix all six surround channels into stereo"
 msgstr "Mixer les six canaux surround en stéréo"
 
-#: ui.cpp:1075
+#: ui.cpp:1081
 msgid "Mouse free aim"
 msgstr "Visée libre à la souris"
 
-#: ui.cpp:1076
+#: ui.cpp:1082
 msgid "Hold the right mouse button and move the mouse to aim in any direction. Left click shoots, middle click arms missiles."
 msgstr "Maintenez le bouton droit de la souris et déplacez la souris pour viser dans n'importe quelle direction. Le clic gauche tire, le clic central prépare les missiles."
 
-#: ui.cpp:1077
+#: ui.cpp:1083
 msgid "Aim button toggles (touchpads)"
 msgstr "Le bouton de visée bascule (pavés tactiles)"
 
-#: ui.cpp:1078
+#: ui.cpp:1084
 msgid "A right click turns free aim on, the next one off, so a touchpad aims with one finger and taps to shoot."
 msgstr "Un clic droit active la visée libre, le suivant la désactive : sur un pavé tactile, on vise avec un doigt et on tire en tapotant."
 
-#: ui.cpp:1079
+#: ui.cpp:1085
 msgid "Mouse aim sensitivity"
 msgstr "Sensibilité de la visée à la souris"
 
-#: ui.cpp:1079
+#: ui.cpp:1085
 msgid "Percent: higher turns the aim with less mouse movement."
 msgstr "En pourcentage : plus la valeur est élevée, moins il faut bouger la souris pour tourner la visée."
 
-#: ui.cpp:1080
+#: ui.cpp:1086
 msgid "Gyro aim"
 msgstr "Visée gyroscopique"
 
-#: ui.cpp:1081
+#: ui.cpp:1087
 msgid "Hold free aim (L) and turn and tilt the controller to aim, like the mouse does: DualSense, DualShock 4, Switch Pro, Joy-Con, Switch 2 controllers and the Steam Deck."
 msgstr "Maintenez la visée libre (L) et tournez et inclinez la manette pour viser, comme avec la souris : DualSense, DualShock 4, Switch Pro, Joy-Con, manettes Switch 2 et Steam Deck."
 
-#: ui.cpp:1082
+#: ui.cpp:1088
 msgid "Gyro aim sensitivity"
 msgstr "Sensibilité de la visée gyroscopique"
 
-#: ui.cpp:1082
+#: ui.cpp:1088
 msgid "Percent: higher aims further with less turning (at 100, full aim takes 20 degrees of turning)."
 msgstr "Pourcentage : plus haut vise plus loin en tournant moins (à 100, la visée complète demande 20 degrés de rotation)."
 
-#: ui.cpp:1083
+#: ui.cpp:1089
 msgid "Invert gyro left and right"
 msgstr "Inverser le gyroscope gauche-droite"
 
-#: ui.cpp:1084
+#: ui.cpp:1090
 msgid "Invert gyro up and down"
 msgstr "Inverser le gyroscope haut-bas"
 
-#: ui.cpp:1085 fe_store.cpp:37
+#: ui.cpp:1091 fe_store.cpp:37
 msgid "Button icons"
 msgstr "Icônes des boutons"
 
-#: ui.cpp:1086 ui.cpp:1099 ui.cpp:1129
+#: ui.cpp:1092 ui.cpp:1105 ui.cpp:1135
 msgid "Automatic"
 msgstr "Automatique"
 
-#: ui.cpp:1086
+#: ui.cpp:1092
 msgid "Switch (original)"
 msgstr "Switch (d'origine)"
 
-#: ui.cpp:1087
+#: ui.cpp:1093
 msgid "Automatic: from the controller connected when the game starts. Xbox controllers and the Steam Deck get Xbox icons, DualShock 4 PS4 icons, DualSense PS5 icons, Switch controllers the originals. In Chinese, Japanese, Korean, Russian and the Portuguese translation the packs don't reach the text, so the same icons are drawn as with Draw the button icons live."
 msgstr "Automatique : selon la manette connectée au lancement du jeu. Les manettes Xbox et le Steam Deck reçoivent les icônes Xbox, la DualShock 4 les icônes PS4, la DualSense les icônes PS5, les manettes Switch les icônes d'origine. En chinois, japonais, coréen, russe et avec la traduction portugaise, les packs n'atteignent pas le texte : les mêmes icônes sont alors dessinées qu'avec « Dessiner les icônes en direct »."
 
-#: ui.cpp:1088
+#: ui.cpp:1094
 msgid "Draw the button icons live"
 msgstr "Dessiner les icônes en direct"
 
-#: ui.cpp:1089
+#: ui.cpp:1095
 msgid "The runtime redraws the game's own button icons as you play, with no icon pack: Automatic follows the controller in use and switches when you change controllers, and every prompt shows the button that now does the action (Game buttons, Confirm / back in menus). Unknown controllers get Xbox icons."
 msgstr "Le programme redessine les icônes de boutons du jeu pendant que vous jouez, sans pack d'icônes : « Automatique » suit la manette utilisée et change quand vous changez de manette, et chaque indication montre le bouton qui effectue l'action à ce moment-là (boutons du jeu, valider / retour dans les menus). Les manettes inconnues reçoivent les icônes Xbox."
 
-#: ui.cpp:1090
+#: ui.cpp:1096
 msgid "Show keyboard keys in prompts"
 msgstr "Touches du clavier dans les indications"
 
-#: ui.cpp:1091
+#: ui.cpp:1097
 msgid "While you play with the keyboard or mouse, the game's button prompts show the keys you set (Keyboard) instead of controller buttons. Pressing a controller button brings its icons back."
 msgstr "Quand vous jouez au clavier ou à la souris, les indications de boutons du jeu montrent les touches choisies (Clavier) au lieu des boutons de la manette. Appuyer sur un bouton de la manette rétablit ses icônes."
 
-#: ui.cpp:1092
+#: ui.cpp:1098
 msgid "Speakers"
 msgstr "Haut-parleurs"
 
-#: ui.cpp:1092
+#: ui.cpp:1098
 msgid "Stereo"
 msgstr "Stéréo"
 
-#: ui.cpp:1092
+#: ui.cpp:1098
 msgid "Mono"
 msgstr "Mono"
 
-#: ui.cpp:1092
+#: ui.cpp:1098
 msgid "5.1 surround"
 msgstr "Surround 5.1"
 
-#: ui.cpp:1093
+#: ui.cpp:1099
 msgid "Mono: both sides play the whole mix, for one ear or one speaker. 5.1: the game's own surround mix (front, centre, subwoofer, rear) goes to your 5.1 speakers or receiver. On stereo speakers Windows mixes it down."
 msgstr "Mono : les deux côtés jouent tout le mixage, pour une seule oreille ou un seul haut-parleur. 5.1 : le mixage surround du jeu (avant, centre, caisson de basses, arrière) part vers vos enceintes 5.1 ou votre ampli. Sur des haut-parleurs stéréo, Windows le réduit en stéréo."
 
-#: ui.cpp:1094
+#: ui.cpp:1100
 msgid "Confirm / back in menus"
 msgstr "Valider / retour dans les menus"
 
-#: ui.cpp:1094
+#: ui.cpp:1100
 msgid "As in the game"
 msgstr "Comme dans le jeu"
 
-#: ui.cpp:1094
+#: ui.cpp:1100
 msgid "Swapped (A = bottom)"
 msgstr "Inversés (A = bas)"
 
-#: ui.cpp:1095
+#: ui.cpp:1101
 msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
 msgstr "Inversés : dans les menus du jeu (pause, carte, options, dialogues, écran titre) et dans les conversations, comme celles avec ADAM, A et B échangent leurs places : le bouton du bas valide, comme sur Xbox et PlayStation. Les boutons de jeu ne changent pas."
 
-#: ui.cpp:1096
+#: ui.cpp:1102
 msgid "Remapped buttons in menus too"
 msgstr "Boutons modifiés aussi dans les menus"
 
-#: ui.cpp:1097
+#: ui.cpp:1103
 msgid "Off: in the game's menus (pause, map, dialogs, title) the right and bottom buttons stay Confirm and Back, whatever the gameplay buttons are set to (Confirm / back in menus decides which is which). On: menus use your remapped buttons too."
 msgstr "Désactivé : dans les menus du jeu (pause, carte, dialogues, écran titre), les boutons de droite et du bas restent Valider et Retour, quels que soient les boutons de jeu choisis (« Valider / retour dans les menus » décide lequel fait quoi). Activé : les menus utilisent aussi vos boutons modifiés."
 
-#: ui.cpp:1099
+#: ui.cpp:1105
 msgid "Controller support"
 msgstr "Prise en charge des manettes"
 
-#: ui.cpp:1100
+#: ui.cpp:1106
 msgid "Automatic: SDL3 (Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) when SDL3.dll is next to the game, else XInput."
 msgstr "Automatique : SDL3 (Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox) si SDL3.dll se trouve à côté du jeu, sinon XInput."
 
-#: ui.cpp:1101
+#: ui.cpp:1107
 msgid "Player 1 controller"
 msgstr "Manette du joueur 1"
 
-#: ui.cpp:1101
+#: ui.cpp:1107
 msgid "0 = any connected controller."
 msgstr "0 = n'importe quelle manette connectée."
 
-#: ui.cpp:1102
+#: ui.cpp:1108
 msgid "Stick dead zone"
 msgstr "Zone morte des sticks"
 
-#: ui.cpp:1103
+#: ui.cpp:1109
 msgid "Stick sensitivity"
 msgstr "Sensibilité des sticks"
 
-#: ui.cpp:1103
+#: ui.cpp:1109
 msgid "Percent. Above 100 the sticks reach full tilt sooner; below 100 they move more finely."
 msgstr "En pourcentage. Au-dessus de 100, les sticks atteignent plus vite l'inclinaison maximale ; en dessous de 100, ils bougent plus finement."
 
-#: ui.cpp:1104
+#: ui.cpp:1110
 msgid "Right stick dead zone"
 msgstr "Zone morte du stick droit"
 
-#: ui.cpp:1104
+#: ui.cpp:1110
 msgid "Same as left stick: Stick dead zone sets both sticks. Any other value: the right stick's own, and Stick dead zone sets the left stick only."
 msgstr "Comme le stick gauche : « Zone morte des sticks » règle les deux sticks. Toute autre valeur : le stick droit a la sienne, et « Zone morte des sticks » ne règle que le stick gauche."
 
-#: ui.cpp:1105 ui.cpp:1107
+#: ui.cpp:1111 ui.cpp:1113
 msgid "Same as left stick"
 msgstr "Comme le stick gauche"
 
-#: ui.cpp:1106
+#: ui.cpp:1112
 msgid "Right stick sensitivity"
 msgstr "Sensibilité du stick droit"
 
-#: ui.cpp:1106
+#: ui.cpp:1112
 msgid "Same as left stick: Stick sensitivity sets both sticks. Any other value: the right stick's own, and Stick sensitivity sets the left stick only."
 msgstr "Comme le stick gauche : « Sensibilité des sticks » règle les deux sticks. Toute autre valeur : le stick droit a la sienne, et « Sensibilité des sticks » ne règle que le stick gauche."
 
-#: ui.cpp:1108
+#: ui.cpp:1114
 msgid "Ignore stick snap-back"
 msgstr "Ignorer le rebond du stick"
 
-#: ui.cpp:1108
+#: ui.cpp:1114
 msgid "When you let go of the left stick it can spring past the centre for a moment, which turns Samus around. On: that bounce is ignored for 60 ms after a release."
 msgstr "Quand vous lâchez le stick gauche, il peut dépasser le centre un instant, ce qui fait se retourner Samus. Activé : ce rebond est ignoré pendant 60 ms après le relâchement."
 
-#: ui.cpp:1109
+#: ui.cpp:1115
 msgid "Move with the D-pad"
 msgstr "Se déplacer avec la croix"
 
-#: ui.cpp:1109
+#: ui.cpp:1115
 msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
 msgstr "Activé : la croix déplace aussi Samus (déplacement précis sur 8 directions ; le stick gauche fonctionne toujours), et les fonctions propres à la croix passent sur le stick droit."
 
-#: ui.cpp:1111 ui.cpp:1138 ui.cpp:1142
+#: ui.cpp:1117 ui.cpp:1144 ui.cpp:1148
 msgid "None"
 msgstr "Aucun"
 
-#: ui.cpp:1113
+#: ui.cpp:1119
 msgid "A back button (Switch 2 GR / GL, Xbox Elite and DualSense Edge paddles, Steam Deck R4 / L4 / R5 / L5) presses the button chosen here. None: it does nothing."
 msgstr "Un bouton arrière (GR / GL de la Switch 2, palettes de la manette Xbox Elite et de la DualSense Edge, R4 / L4 / R5 / L5 du Steam Deck) appuie sur le bouton choisi ici. Aucun : il ne fait rien."
 
-#: ui.cpp:1114 fe.cpp:1279
+#: ui.cpp:1120 fe.cpp:1280
 msgid "Right back button"
 msgstr "Bouton arrière droit"
 
-#: ui.cpp:1115 fe.cpp:1279
+#: ui.cpp:1121 fe.cpp:1280
 msgid "Left back button"
 msgstr "Bouton arrière gauche"
 
-#: ui.cpp:1116 fe.cpp:1279
+#: ui.cpp:1122 fe.cpp:1280
 msgid "Second right back button"
 msgstr "Second bouton arrière droit"
 
-#: ui.cpp:1117 fe.cpp:1279
+#: ui.cpp:1123 fe.cpp:1280
 msgid "Second left back button"
 msgstr "Second bouton arrière gauche"
 
-#: ui.cpp:1119
+#: ui.cpp:1125
 msgid "Rumble strength"
 msgstr "Intensité des vibrations"
 
-#: ui.cpp:1119
+#: ui.cpp:1125
 msgid "0 = off. Up to 200% boosts soft effects."
 msgstr "0 = désactivé. Jusqu'à 200 % renforce les effets légers."
 
-#: ui.cpp:1120
+#: ui.cpp:1126
 msgid "HD rumble"
 msgstr "Vibration HD"
 
-#: ui.cpp:1120
+#: ui.cpp:1126
 msgid "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch."
 msgstr "La manette Switch Pro, les Joy-Con et la DualSense reproduisent les vibrations du jeu, à gauche et à droite, comme sur la Switch."
 
-#: ui.cpp:1121
+#: ui.cpp:1127
 msgid "Auto-repeat speed"
 msgstr "Vitesse de répétition"
 
-#: ui.cpp:1121
+#: ui.cpp:1127
 msgid "Presses per second while an auto-repeat button is held."
 msgstr "Appuis par seconde tant qu'un bouton à répétition est maintenu."
 
-#: ui.cpp:1122
+#: ui.cpp:1128
 msgid "Steam Deck trackpad rumble"
 msgstr "Vibration des pavés tactiles du Steam Deck"
 
-#: ui.cpp:1122
+#: ui.cpp:1128
 msgid "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble."
 msgstr "Sur un Steam Deck, les pavés tactiles reproduisent aussi les fréquences de vibration du jeu, en plus de la vibration habituelle des poignées."
 
-#: ui.cpp:1124
+#: ui.cpp:1130
 msgid "Wait for new shaders"
 msgstr "Attendre les nouveaux shaders"
 
-#: ui.cpp:1124
+#: ui.cpp:1130
 msgid "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in."
 msgstr "Activé : aucun objet manquant, un bref à-coup la première fois qu'un effet apparaît. Désactivé : pas d'à-coup, mais des objets peuvent apparaître en retard."
 
-#: ui.cpp:1125
+#: ui.cpp:1131
 msgid "Build all shaders before playing"
 msgstr "Compiler tous les shaders avant de jouer"
 
-#: ui.cpp:1126
+#: ui.cpp:1132
 msgid "OpenGL: the first start after an update or driver change takes up to about 30 s. Native Vulkan: the game's shaders are prepared in the background while the title screen plays, so the first session stutters much less."
 msgstr "OpenGL : le premier démarrage après une mise à jour ou un changement de pilote prend jusqu'à 30 s environ. Vulkan natif : les shaders du jeu sont préparés en arrière-plan pendant l'écran titre, la première session saccade donc beaucoup moins."
 
-#: ui.cpp:1127
+#: ui.cpp:1133
 msgid "Compile shaders at low priority"
 msgstr "Compiler les shaders en basse priorité"
 
-#: ui.cpp:1128
+#: ui.cpp:1134
 msgid "Sleep instead of spinning while waiting for the driver"
 msgstr "Mettre en veille au lieu de boucler en attendant le pilote"
 
-#: ui.cpp:1128
+#: ui.cpp:1134
 msgid "Frees CPU time on 2-4 core PCs."
 msgstr "Libère du temps processeur sur les PC à 2-4 cœurs."
 
-#: ui.cpp:1129
+#: ui.cpp:1135
 msgid "Texture unpacking threads"
 msgstr "Threads de décompression des textures"
 
-#: ui.cpp:1130
+#: ui.cpp:1136
 msgid "Memory the game sees"
 msgstr "Mémoire visible par le jeu"
 
-#: ui.cpp:1130
+#: ui.cpp:1136
 msgid "Larger values only help heavily modded games."
 msgstr "Les valeurs plus élevées n'aident que les jeux très moddés."
 
-#: ui.cpp:1131
+#: ui.cpp:1137
 msgid "Smooth F7 recordings"
 msgstr "Enregistrements F7 fluides"
 
-#: ui.cpp:1131
+#: ui.cpp:1137
 msgid "Slow motion while recording if the PC can't keep up; the video plays at normal speed."
 msgstr "Ralenti pendant l'enregistrement si le PC ne suit pas ; la vidéo est lue à vitesse normale."
 
-#: ui.cpp:1132
+#: ui.cpp:1138
 msgid "Recording FPS"
 msgstr "FPS de l'enregistrement"
 
-#: ui.cpp:1133
+#: ui.cpp:1139
 msgid "Log detail"
 msgstr "Niveau de détail du journal"
 
-#: ui.cpp:1133
+#: ui.cpp:1139
 msgid "Everything (slow)"
 msgstr "Tout (lent)"
 
-#: ui.cpp:1134
+#: ui.cpp:1140
 msgid "Automatic diagnostic dumps"
 msgstr "Rapports de diagnostic automatiques"
 
-#: ui.cpp:1135
+#: ui.cpp:1141
 msgid "CPU profiler (profile.txt every 10 s)"
 msgstr "Profileur processeur (profile.txt toutes les 10 s)"
 
-#: ui.cpp:1136
+#: ui.cpp:1142
 msgid "In-game menu button"
 msgstr "Bouton du menu en jeu"
 
-#: ui.cpp:1136 ui.cpp:1138 ui.cpp:1142
+#: ui.cpp:1142 ui.cpp:1144 ui.cpp:1148
 msgid "Home / Guide / PS"
 msgstr "Home / Guide / PS"
 
-#: ui.cpp:1136 ui.cpp:1138 ui.cpp:1142
+#: ui.cpp:1142 ui.cpp:1144 ui.cpp:1148
 msgid "- and + together"
 msgstr "- et + ensemble"
 
-#: ui.cpp:1136
+#: ui.cpp:1142
 msgid "L3 + R3 held 1 s"
 msgstr "L3 + R3 maintenus 1 s"
 
-#: ui.cpp:1137
+#: ui.cpp:1143
 msgid "F1 and Esc on the keyboard always open the menu."
 msgstr "F1 et Échap sur le clavier ouvrent toujours le menu."
 
-#: ui.cpp:1138
+#: ui.cpp:1144
 msgid "Freeze game button"
 msgstr "Bouton figer le jeu"
 
-#: ui.cpp:1138 ui.cpp:1142
+#: ui.cpp:1144 ui.cpp:1148
 msgid "L3 + R3 together"
 msgstr "L3 + R3 ensemble"
 
-#: ui.cpp:1139
+#: ui.cpp:1145
 msgid "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins."
 msgstr "Arrête le jeu sur place, sans menu pause (le son s'arrête aussi) ; le même bouton le relance. Au clavier : Pause (Clavier et souris). Si c'est le bouton du menu en jeu, le menu l'emporte."
 
-#: ui.cpp:1140
+#: ui.cpp:1146
 msgid "Freeze when the window is in the background"
 msgstr "Figer quand la fenêtre est en arrière-plan"
 
-#: ui.cpp:1140
+#: ui.cpp:1146
 msgid "On: the game and its sound stop where they are while you are in another window (Alt+Tab, another app in front); they run again when the game is back in front."
 msgstr "Activé : le jeu et son son s'arrêtent sur place tant que vous êtes dans une autre fenêtre (Alt+Tab, une autre application au premier plan) ; ils reprennent quand le jeu revient au premier plan."
 
-#: ui.cpp:1141
+#: ui.cpp:1147
 msgid "Freeze when the controller disconnects"
 msgstr "Figer quand la manette se déconnecte"
 
-#: ui.cpp:1141
+#: ui.cpp:1147
 msgid "On: the game and its sound stop when player 1's controller is switched off, runs out of battery or is unplugged. They run again when a controller is back, or on any key, click or button."
 msgstr "Activé : le jeu et son son s'arrêtent quand la manette du joueur 1 est éteinte, n'a plus de batterie ou est débranchée. Ils reprennent quand une manette revient, ou à n'importe quelle touche, clic ou bouton."
 
-#: ui.cpp:1142
+#: ui.cpp:1148
 msgid "Photo mode button"
 msgstr "Bouton du mode photo"
 
-#: ui.cpp:1143
+#: ui.cpp:1149
 msgid "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win."
 msgstr "Lance et quitte le mode photo quand le raccourci du mode photo (Jeu) est activé. Au clavier : F9 (Clavier et souris). Si c'est le bouton du menu en jeu ou celui pour figer, ceux-ci l'emportent."
 
-#: ui.cpp:1144
+#: ui.cpp:1150
 msgid "Start the game directly (skip the Play screen)"
 msgstr "Lancer directement le jeu (sans l'écran de lancement)"
 
-#: ui.cpp:1144
+#: ui.cpp:1150
 msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
 msgstr "Maintenez Maj au démarrage, ou désactivez l'option dans le menu en jeu (Jeu > Démarrage), pour revoir l'écran de lancement."
 
-#: ui.cpp:1145 ui.cpp:1146 ui.cpp:1147
+#: ui.cpp:1151 ui.cpp:1152 ui.cpp:1153
 msgid "Play"
 msgstr "Jouer"
 
-#: ui.cpp:1145
+#: ui.cpp:1151
 msgid "Back up saves automatically"
 msgstr "Copier les sauvegardes automatiquement"
 
-#: ui.cpp:1145
+#: ui.cpp:1151
 msgid "When the game starts, after a save while you play, and when it ends; only if the saves changed."
 msgstr "Au lancement du jeu, après une sauvegarde en cours de partie et à la fermeture ; seulement si les sauvegardes ont changé."
 
-#: ui.cpp:1146
+#: ui.cpp:1152
 msgid "Automatic backups to keep"
 msgstr "Copies automatiques à garder"
 
-#: ui.cpp:1146
+#: ui.cpp:1152
 msgid "Older automatic ones are deleted. Backups you made yourself never are."
 msgstr "Les plus anciennes copies automatiques sont supprimées. Celles que vous avez faites, jamais."
 
-#: ui.cpp:1147
+#: ui.cpp:1153
 msgid "Minutes between backups while you play"
 msgstr "Minutes entre deux copies en jeu"
 
-#: ui.cpp:1148
+#: ui.cpp:1154
 msgid "Start in the newest save"
 msgstr "Commencer dans la dernière sauvegarde"
 
-#: ui.cpp:1148
+#: ui.cpp:1154
 msgid "The game starts in the file you saved last, without the title or a menu."
 msgstr "Le jeu démarre dans le fichier sauvegardé en dernier, sans écran titre ni menu."
 
-#: ui.cpp:1156
+#: ui.cpp:1162
 msgid "fan translation"
 msgstr "traduction de fans"
 
-#: ui.cpp:1185
+#: ui.cpp:1191
 msgid "Custom (%s)"
 msgstr "Personnalisé (%s)"
 
-#: fe.cpp:76 fe.cpp:1986
+#: fe.cpp:76 fe.cpp:1987
 msgid "SETUP"
 msgstr "INSTALLATION"
 
@@ -1284,19 +1328,19 @@ msgstr "JOUER"
 msgid "DISPLAY"
 msgstr "AFFICHAGE"
 
-#: fe.cpp:76 fe.cpp:926 ov.cpp:111
+#: fe.cpp:76 fe.cpp:927 ov.cpp:111
 msgid "GRAPHICS"
 msgstr "GRAPHISMES"
 
-#: fe.cpp:76 fe.cpp:970 ov.cpp:111
+#: fe.cpp:76 fe.cpp:971 ov.cpp:111
 msgid "GAMEPLAY"
 msgstr "JEU"
 
-#: fe.cpp:76 fe.cpp:1107 ov.cpp:111
+#: fe.cpp:76 fe.cpp:1108 ov.cpp:111
 msgid "AUDIO"
 msgstr "AUDIO"
 
-#: fe.cpp:76 fe.cpp:1234 fe.cpp:1245
+#: fe.cpp:76 fe.cpp:1235 fe.cpp:1246
 msgid "CONTROLS"
 msgstr "COMMANDES"
 
@@ -1304,15 +1348,15 @@ msgstr "COMMANDES"
 msgid "MODS"
 msgstr "MODS"
 
-#: fe.cpp:76 fe.cpp:1072 ov.cpp:111
+#: fe.cpp:76 fe.cpp:1073 ov.cpp:111
 msgid "CHEATS"
 msgstr "CODES DE TRICHE"
 
-#: fe.cpp:76 fe.cpp:1946
+#: fe.cpp:76 fe.cpp:1947
 msgid "ADVANCED"
 msgstr "AVANCÉ"
 
-#: fe.cpp:76 fe.cpp:1990
+#: fe.cpp:76 fe.cpp:1991
 msgid "CREDITS"
 msgstr "CRÉDITS"
 
@@ -1324,11 +1368,11 @@ msgstr "Un autre mod est en cours d'installation : réessayez quand il sera term
 msgid "LIVE"
 msgstr "DIRECT"
 
-#: fe.cpp:285 fe.cpp:894 ov.cpp:635
+#: fe.cpp:285 fe.cpp:894 ov.cpp:636
 msgid "SCREEN"
 msgstr "ÉCRAN"
 
-#: fe.cpp:287 fe.cpp:1782 ov.cpp:158
+#: fe.cpp:287 fe.cpp:1783 ov.cpp:159
 msgid "Preset"
 msgstr "Préréglage"
 
@@ -1336,7 +1380,7 @@ msgstr "Préréglage"
 msgid "Presets set the picture height (4K = 2160 lines). SCREEN = your screen's height, %s. Above your screen it is averaged down (smoother edges, no shimmer)."
 msgstr "Les préréglages fixent la hauteur de l'image (4K = 2160 lignes). ÉCRAN = la hauteur de votre écran, %s. Au-delà de votre écran, l'image est moyennée en la réduisant (contours plus lisses, sans scintillement)."
 
-#: fe.cpp:293 fe.cpp:1236 fe.cpp:1247
+#: fe.cpp:293 fe.cpp:1237 fe.cpp:1248
 msgid "CONTROLLER"
 msgstr "MANETTE"
 
@@ -1420,7 +1464,7 @@ msgstr "PREMIÈRE INSTALLATION"
 msgid "This turns your own copy of Metroid Dread (version 2.1.0) into a native PC game. Nothing from Nintendo is included: you provide the game files, and they are compiled on this PC with the bundled %s. It takes a few minutes and needs about 7 GB of free space here."
 msgstr "Cette installation transforme votre propre copie de Metroid Dread (version 2.1.0) en jeu PC natif. Rien de Nintendo n'est inclus : vous fournissez les fichiers du jeu, qui sont compilés sur ce PC avec %s, fourni. Cela prend quelques minutes et nécessite environ 7 Go d'espace libre ici."
 
-#: fe.cpp:453 fe.cpp:905 ov.cpp:638
+#: fe.cpp:453 fe.cpp:906 ov.cpp:639
 msgid "LANGUAGE"
 msgstr "LANGUE"
 
@@ -1432,7 +1476,7 @@ msgstr "Pour ces menus et, si Metroid Dread propose cette langue, pour le jeu."
 msgid "YOUR GAME FILES"
 msgstr "VOS FICHIERS DU JEU"
 
-#: fe.cpp:459 fe.cpp:771 fe.cpp:915
+#: fe.cpp:459 fe.cpp:771 fe.cpp:916
 msgid "CHOOSE"
 msgstr "CHOISIR"
 
@@ -1484,7 +1528,7 @@ msgstr "Peu de place sur ce disque ? Choisissez un dossier sur un autre disque :
 msgid "BRING OVER FROM YOUR EXISTING INSTALLATION"
 msgstr "REPRENDRE DE VOTRE INSTALLATION EXISTANTE"
 
-#: fe.cpp:479 fe.cpp:1248
+#: fe.cpp:479 fe.cpp:1249
 msgid "Found"
 msgstr "Trouvé"
 
@@ -1564,7 +1608,7 @@ msgstr "%s   ·   %d:%02d écoulées%s"
 msgid "Try again (continues where it stopped)"
 msgstr "Réessayer (reprend là où elle s'est arrêtée)"
 
-#: fe.cpp:541 fe.cpp:545 fe.cpp:1550
+#: fe.cpp:541 fe.cpp:545 fe.cpp:1551
 msgid "RETRY"
 msgstr "RÉESSAYER"
 
@@ -1572,7 +1616,7 @@ msgstr "RÉESSAYER"
 msgid "Keep the game where it is"
 msgstr "Laisser le jeu où il est"
 
-#: fe.cpp:542 fe.cpp:547 fe.cpp:1433
+#: fe.cpp:542 fe.cpp:547 fe.cpp:1434
 msgid "BACK"
 msgstr "RETOUR"
 
@@ -1592,7 +1636,7 @@ msgstr "OUVRIR"
 msgid "The game code was rebuilt for this version"
 msgstr "Le code du jeu a été reconstruit pour cette version"
 
-#: fe.cpp:557 fe.cpp:707 ov.cpp:599
+#: fe.cpp:557 fe.cpp:707 ov.cpp:600
 msgid "RESTART"
 msgstr "REDÉMARRER"
 
@@ -1644,7 +1688,7 @@ msgstr "RÉPARER"
 msgid "Get the faster game compiler (Clang, %lld MB): the game code is then rebuilt with it, ~6%% faster in heavy scenes"
 msgstr "Obtenir le compilateur plus rapide (Clang, %lld Mo) : le code du jeu est ensuite reconstruit avec lui, environ 6%% plus rapide dans les scènes chargées"
 
-#: fe.cpp:695 fe.cpp:952 fe.cpp:1291
+#: fe.cpp:695 fe.cpp:953 fe.cpp:1292
 msgid "GET"
 msgstr "OBTENIR"
 
@@ -1652,7 +1696,7 @@ msgstr "OBTENIR"
 msgid "Version %s is available (you have %s)"
 msgstr "La version %s est disponible (vous avez %s)"
 
-#: fe.cpp:698 fe.cpp:1401 fe.cpp:1449
+#: fe.cpp:698 fe.cpp:1402 fe.cpp:1450
 msgid "UPDATE"
 msgstr "METTRE À JOUR"
 
@@ -1684,7 +1728,7 @@ msgstr "La version %s est installée. Le code du jeu doit être reconstruit (que
 msgid "Checking..."
 msgstr "Vérification..."
 
-#: fe.cpp:715 fe.cpp:716 fe.cpp:1463
+#: fe.cpp:715 fe.cpp:716 fe.cpp:1464
 msgid "Version"
 msgstr "Version"
 
@@ -1804,15 +1848,15 @@ msgstr "PRÊT"
 msgid "The settings file is there but could not be read (another program may have it open). The defaults are shown, and nothing is saved over it: changes made now are lost. Close that program, then start the game again."
 msgstr "Le fichier de paramètres existe mais n'a pas pu être lu (un autre programme l'a peut-être ouvert). Les valeurs par défaut sont affichées et rien n'est écrit par-dessus : les changements faits maintenant seront perdus. Fermez ce programme, puis relancez le jeu."
 
-#: fe.cpp:810 ov.cpp:707
+#: fe.cpp:810 ov.cpp:708
 msgid "The last automatic backup failed: %s"
 msgstr "La dernière copie automatique a échoué : %s"
 
-#: fe.cpp:826 fe.cpp:927 ov.cpp:639
+#: fe.cpp:826 fe.cpp:928 ov.cpp:640
 msgid "RENDERER"
 msgstr "MOTEUR DE RENDU"
 
-#: fe.cpp:826 fe.cpp:902 ov.cpp:636
+#: fe.cpp:826 fe.cpp:902 ov.cpp:637
 msgid "RESOLUTION"
 msgstr "RÉSOLUTION"
 
@@ -1828,7 +1872,7 @@ msgstr "MODIFIER  ▸"
 msgid "BEST SETTINGS FOR THIS PC"
 msgstr "MEILLEURS PARAMÈTRES POUR CE PC"
 
-#: fe.cpp:840 fe.cpp:1950
+#: fe.cpp:840 fe.cpp:1951
 msgid "Detected"
 msgstr "Détecté"
 
@@ -1896,7 +1940,7 @@ msgstr "Ouvrir le dossier des sauvegardes"
 msgid "Add Metroid Dread to Steam as a non-Steam game"
 msgstr "Ajouter Metroid Dread à Steam comme jeu non-Steam"
 
-#: fe.cpp:858 fe.cpp:1093 fe.cpp:1890
+#: fe.cpp:858 fe.cpp:1094 fe.cpp:1891
 msgid "ADD"
 msgstr "AJOUTER"
 
@@ -1916,7 +1960,7 @@ msgstr "MISES À JOUR"
 msgid "Check for a new version now"
 msgstr "Rechercher une nouvelle version maintenant"
 
-#: fe.cpp:867 fe.cpp:1452
+#: fe.cpp:867 fe.cpp:1453
 msgid "CHECK"
 msgstr "VÉRIFIER"
 
@@ -1944,7 +1988,7 @@ msgstr "PROBLÈMES"
 msgid "Report a problem: pack the logs and open the bug report page"
 msgstr "Signaler un problème : regrouper les journaux et ouvrir la page de rapport de bug"
 
-#: fe.cpp:874 fe.cpp:1476
+#: fe.cpp:874 fe.cpp:1477
 msgid "REPORT"
 msgstr "SIGNALER"
 
@@ -1992,1875 +2036,1883 @@ msgstr "Écran, résolution et langue."
 msgid "Docked mode switched on: the picture shape only applies there"
 msgstr "Mode TV activé : le format d'image ne s'applique que dans ce mode"
 
-#: fe.cpp:907 fe.cpp:908
+#: fe.cpp:908 fe.cpp:909
 msgid "Portuguese text"
 msgstr "Texte portugais"
 
-#: fe.cpp:907
+#: fe.cpp:908
 msgid "Installed: the JumpmanClub Brasil fan translation"
 msgstr "Installée : la traduction de fans de JumpmanClub Brasil"
 
-#: fe.cpp:908
+#: fe.cpp:909
 msgid "Not installed yet: the game shows English until you add it"
 msgstr "Pas encore installée : le jeu reste en anglais tant que vous ne l'ajoutez pas"
 
-#: fe.cpp:909
+#: fe.cpp:910
 msgid "Download the translation from JumpmanClub Brasil's website"
 msgstr "Télécharger la traduction sur le site de JumpmanClub Brasil"
 
-#: fe.cpp:915
+#: fe.cpp:916
 msgid "Add the downloaded .zip"
 msgstr "Ajouter le .zip téléchargé"
 
-#: fe.cpp:915
+#: fe.cpp:916
 msgid "Choose the translation (.zip)"
 msgstr "Choisissez la traduction (.zip)"
 
-#: fe.cpp:915 fe.cpp:1846 fe.cpp:1892
+#: fe.cpp:916 fe.cpp:1847 fe.cpp:1893
 msgid "Zip archive"
 msgstr "Archive zip"
 
-#: fe.cpp:917
+#: fe.cpp:918
 msgid "Add the extracted folder"
 msgstr "Ajouter le dossier extrait"
 
-#: fe.cpp:917
+#: fe.cpp:918
 msgid "Choose the extracted translation folder"
 msgstr "Choisissez le dossier extrait de la traduction"
 
-#: fe.cpp:919
+#: fe.cpp:920
 msgid "Metroid Dread has no Portuguese of its own: this is the fan translation by JumpmanClub Brasil (MrVtR, CaninosVermelhos, Davi Prado, hhgo cb, EsaanAlencar). It applies at the next game start. With it on, button symbols inside text stay Switch-style: the translation and the icon packs change the same font texture."
 msgstr "Metroid Dread n'a pas de portugais : il s'agit de la traduction de fans de JumpmanClub Brasil (MrVtR, CaninosVermelhos, Davi Prado, hhgo cb, EsaanAlencar). Elle s'applique au prochain lancement du jeu. Quand elle est active, les symboles de boutons dans le texte restent au style Switch : la traduction et les packs d'icônes modifient la même texture de police."
 
-#: fe.cpp:926
+#: fe.cpp:927
 msgid "Renderer and image quality. The resolution is on the Display page."
 msgstr "Moteur de rendu et qualité d'image. La résolution se trouve sur la page Affichage."
 
-#: fe.cpp:931
+#: fe.cpp:932
 msgid "AMD graphics card: OpenGL (and Vulkan output, which draws with OpenGL) crashes in AMD's driver on many PCs. Native Vulkan is recommended."
 msgstr "Carte graphique AMD : OpenGL (et la sortie Vulkan, qui dessine avec OpenGL) plante dans le pilote AMD sur de nombreux PC. Vulkan natif est recommandé."
 
-#: fe.cpp:935
+#: fe.cpp:936
 msgid "EXPERIMENTAL"
 msgstr "EXPÉRIMENTAL"
 
-#: fe.cpp:938 ov.cpp:646
+#: fe.cpp:939 ov.cpp:647
 msgid "ANTI-ALIASING AND SHARPNESS"
 msgstr "ANTICRÉNELAGE ET NETTETÉ"
 
-#: fe.cpp:946 fe.cpp:949 fe.cpp:952
+#: fe.cpp:947 fe.cpp:950 fe.cpp:953
 msgid "NVIDIA DLAA anti-aliasing"
 msgstr "Anticrénelage NVIDIA DLAA"
 
-#: fe.cpp:947
+#: fe.cpp:948
 msgid "Cleaner edges than TAA, from NVIDIA's DLSS (RTX cards). Applies at the next start."
 msgstr "Des contours plus nets qu'avec le TAA, grâce au DLSS de NVIDIA (cartes RTX). S'applique au prochain lancement."
 
-#: fe.cpp:949
+#: fe.cpp:950
 msgid "DOWNLOADING..."
 msgstr "TÉLÉCHARGEMENT..."
 
-#: fe.cpp:950
+#: fe.cpp:951
 msgid "Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done."
 msgstr "Récupération du DLSS de NVIDIA (59 Mo) depuis NVIDIA. Il s'active à la fin du téléchargement."
 
-#: fe.cpp:953
+#: fe.cpp:954
 msgid "NVIDIA's licence for DLSS"
 msgstr "Licence NVIDIA du DLSS"
 
-#: fe.cpp:953
+#: fe.cpp:954
 msgid "READ"
 msgstr "LIRE"
 
-#: fe.cpp:954
+#: fe.cpp:955
 msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
 msgstr "Des contours plus nets qu'avec le TAA sur les cartes RTX. Le DLSS appartient à NVIDIA et ne fait pas partie de ce jeu : OBTENIR le télécharge depuis NVIDIA (59 Mo) et active le DLAA. En appuyant sur OBTENIR, vous acceptez la licence NVIDIA qui s'y applique (LIRE)."
 
-#: fe.cpp:960 ov.cpp:647
+#: fe.cpp:961 ov.cpp:648
 msgid "LIGHTING AND SHADOWS"
 msgstr "ÉCLAIRAGE ET OMBRES"
 
-#: fe.cpp:965 ov.cpp:652
+#: fe.cpp:966 ov.cpp:653
 msgid "TEXTURES"
 msgstr "TEXTURES"
 
-#: fe.cpp:966 ov.cpp:653
+#: fe.cpp:967 ov.cpp:654
 msgid "ACCESSIBILITY"
 msgstr "ACCESSIBILITÉ"
 
-#: fe.cpp:970
+#: fe.cpp:971
 msgid "Frame rate, cinematics and loading."
 msgstr "Fréquence d'images, cinématiques et chargements."
 
-#: fe.cpp:971 ov.cpp:654
+#: fe.cpp:972 ov.cpp:655
 msgid "FRAME RATE"
 msgstr "FRÉQUENCE D'IMAGES"
 
-#: fe.cpp:972
+#: fe.cpp:973
 msgid "PHOTO MODE AND HUD"
 msgstr "MODE PHOTO ET ATH"
 
-#: fe.cpp:973 ov.cpp:675
+#: fe.cpp:974 ov.cpp:676
 msgid "HEALTH AND DAMAGE"
 msgstr "VIE ET DÉGÂTS"
 
-#: fe.cpp:974 ov.cpp:677
+#: fe.cpp:975 ov.cpp:678
 msgid "MIRROR MODE"
 msgstr "MODE MIROIR"
 
-#: fe.cpp:975 ov.cpp:663
+#: fe.cpp:976 ov.cpp:664
 msgid "SPEEDRUN"
 msgstr "SPEEDRUN"
 
-#: fe.cpp:977 ov.cpp:665
+#: fe.cpp:978 ov.cpp:666
 msgid "DISCORD"
 msgstr "DISCORD"
 
-#: fe.cpp:978 ov.cpp:111 ov.cpp:666
+#: fe.cpp:979 ov.cpp:111 ov.cpp:667
 msgid "PRACTICE"
 msgstr "ENTRAÎNEMENT"
 
-#: fe.cpp:979 ov.cpp:655
+#: fe.cpp:980 ov.cpp:656
 msgid "CUTSCENES AND LOADING"
 msgstr "CINÉMATIQUES ET CHARGEMENTS"
 
-#: fe.cpp:986 ov.cpp:661
+#: fe.cpp:987 ov.cpp:662
 msgid "FASTER ANIMATIONS"
 msgstr "ANIMATIONS PLUS RAPIDES"
 
-#: fe.cpp:1045
+#: fe.cpp:1046
 msgid "Pick a cheat .txt file"
 msgstr "Choisissez un fichier de codes .txt"
 
-#: fe.cpp:1046
+#: fe.cpp:1047
 msgid "That name is used by the game: rename the file first"
 msgstr "Ce nom est utilisé par le jeu : renommez d'abord le fichier"
 
-#: fe.cpp:1047
+#: fe.cpp:1048
 msgid "These cheats are for another version of the game (yours is %s, version 2.1.0)"
 msgstr "Ces codes sont destinés à une autre version du jeu (la vôtre est %s, version 2.1.0)"
 
-#: fe.cpp:1049
+#: fe.cpp:1050
 msgid "%s has no cheats in it ([name] lines with codes)"
 msgstr "%s ne contient aucun code (lignes [nom] suivies de codes)"
 
-#: fe.cpp:1055
+#: fe.cpp:1056
 msgid "Could not copy %s"
 msgstr "Impossible de copier %s"
 
-#: fe.cpp:1065
+#: fe.cpp:1066
 msgid "No cheat .txt files in that folder"
 msgstr "Aucun fichier de codes .txt dans ce dossier"
 
-#: fe.cpp:1072
+#: fe.cpp:1073
 msgid "The built-in cheats are made for this PC version. Atmosphere cheat files (.txt) for version 2.1.0 work when they change values (energy, missiles, items); ones that patch the game's code do nothing here, unless the patch is one of the built-in cheats. Changes apply when the game starts, and the in-game menu (F1) switches them while you play."
 msgstr "Les codes intégrés sont conçus pour cette version PC. Les fichiers de codes Atmosphere (.txt) pour la version 2.1.0 fonctionnent quand ils modifient des valeurs (énergie, missiles, objets) ; ceux qui modifient le code du jeu n'ont aucun effet ici, sauf si la modification correspond à l'un des codes intégrés. Les changements s'appliquent au lancement du jeu, et le menu en jeu (F1) les active ou désactive pendant la partie."
 
-#: fe.cpp:1077 ov.cpp:725
+#: fe.cpp:1078 ov.cpp:726
 msgid "DAMAGE"
 msgstr "DÉGÂTS"
 
-#: fe.cpp:1078 ov.cpp:728
+#: fe.cpp:1079 ov.cpp:729
 msgid "BUILT-IN"
 msgstr "INTÉGRÉS"
 
-#: fe.cpp:1084
+#: fe.cpp:1085
 msgid "FROM CHEAT FILES"
 msgstr "DEPUIS DES FICHIERS DE CODES"
 
-#: fe.cpp:1085
+#: fe.cpp:1086
 msgid "Cheat files"
 msgstr "Fichiers de codes"
 
-#: fe.cpp:1085
+#: fe.cpp:1086
 msgid "None yet: add a file or folder below."
 msgstr "Aucun pour l'instant : ajoutez un fichier ou un dossier ci-dessous."
 
-#: fe.cpp:1088 ov.cpp:730
+#: fe.cpp:1089 ov.cpp:731
 msgid "PATCHES GAME CODE: NO EFFECT"
 msgstr "MODIFIE LE CODE DU JEU : SANS EFFET"
 
-#: fe.cpp:1088
+#: fe.cpp:1089
 msgid "AS A BUILT-IN CHEAT"
 msgstr "COMME UN CODE INTÉGRÉ"
 
-#: fe.cpp:1089
+#: fe.cpp:1090
 msgid "Master code: patches game code, no effect"
 msgstr "Code maître : modifie le code du jeu, sans effet"
 
-#: fe.cpp:1089
+#: fe.cpp:1090
 msgid "Always on (master code)"
 msgstr "Toujours actif (code maître)"
 
-#: fe.cpp:1092
+#: fe.cpp:1093
 msgid "Cheats saved"
 msgstr "Codes enregistrés"
 
-#: fe.cpp:1095
+#: fe.cpp:1096
 msgid "Add a cheat file (.txt)"
 msgstr "Ajouter un fichier de codes (.txt)"
 
-#: fe.cpp:1096
+#: fe.cpp:1097
 msgid "Choose a cheat file"
 msgstr "Choisissez un fichier de codes"
 
-#: fe.cpp:1097
+#: fe.cpp:1098
 msgid "Cheat file added"
 msgstr "Fichier de codes ajouté"
 
-#: fe.cpp:1097
+#: fe.cpp:1098
 msgid "That cheat file is already there"
 msgstr "Ce fichier de codes est déjà présent"
 
-#: fe.cpp:1098
+#: fe.cpp:1099
 msgid "Add a folder of cheat files"
 msgstr "Ajouter un dossier de fichiers de codes"
 
-#: fe.cpp:1099
+#: fe.cpp:1100
 msgid "Choose a folder with cheat files (.txt)"
 msgstr "Choisissez un dossier contenant des fichiers de codes (.txt)"
 
-#: fe.cpp:1100
+#: fe.cpp:1101
 msgid "1 cheat file added"
 msgstr "1 fichier de codes ajouté"
 
-#: fe.cpp:1100
+#: fe.cpp:1101
 msgid "%d cheat files added"
 msgstr "%d fichiers de codes ajoutés"
 
-#: fe.cpp:1100
+#: fe.cpp:1101
 msgid "Those cheat files are already there"
 msgstr "Ces fichiers de codes sont déjà présents"
 
-#: fe.cpp:1101
+#: fe.cpp:1102
 msgid "Open the cheats folder"
 msgstr "Ouvrir le dossier des codes"
 
-#: fe.cpp:1102
+#: fe.cpp:1103
 msgid "Cheat files are Atmosphere's format: a [name] line, then its codes. Files named after another version's build id are skipped (this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."
 msgstr "Les fichiers de codes sont au format Atmosphere : une ligne [nom], puis ses codes. Les fichiers nommés d'après l'identifiant de build d'une autre version sont ignorés (celui de cette version : %s). Un dossier est parcouru à la recherche de fichiers .txt, y compris les dossiers de codes d'Atmosphere et de Yuzu."
 
-#: fe.cpp:1108 ov.cpp:710
+#: fe.cpp:1109 ov.cpp:711
 msgid "SOUND"
 msgstr "SON"
 
-#: fe.cpp:1109 ov.cpp:711
+#: fe.cpp:1110 ov.cpp:712
 msgid "MIX"
 msgstr "MIXAGE"
 
-#: fe.cpp:1113
+#: fe.cpp:1114
 msgid "A (Flash Shift)"
 msgstr "A (Déplacement phasique)"
 
-#: fe.cpp:1113
+#: fe.cpp:1114
 msgid "B (Jump)"
 msgstr "B (Sauter)"
 
-#: fe.cpp:1113
+#: fe.cpp:1114
 msgid "X (Melee Counter)"
 msgstr "X (Frappe de riposte)"
 
-#: fe.cpp:1113
+#: fe.cpp:1114
 msgid "Y (Shoot)"
 msgstr "Y (Tirer)"
 
-#: fe.cpp:1113
+#: fe.cpp:1114
 msgid "L3 (Speed Booster)"
 msgstr "L3 (Accélérateur)"
 
-#: fe.cpp:1114
+#: fe.cpp:1115
 msgid "R3 (Phantom Cloak)"
 msgstr "R3 (Camouflage spectral)"
 
-#: fe.cpp:1114
+#: fe.cpp:1115
 msgid "L (Free Aim)"
 msgstr "L (Visée libre)"
 
-#: fe.cpp:1114
+#: fe.cpp:1115
 msgid "R (Missile Mode)"
 msgstr "R (Mode missile)"
 
-#: fe.cpp:1114
+#: fe.cpp:1115
 msgid "ZL (Slide / Morph Ball)"
 msgstr "ZL (Glissade / Boule morphing)"
 
-#: fe.cpp:1114
+#: fe.cpp:1115
 msgid "ZR (Grapple Beam)"
 msgstr "ZR (Rayon grappin)"
 
-#: fe.cpp:1114
+#: fe.cpp:1115
 msgid "+ (Map)"
 msgstr "+ (Carte)"
 
-#: fe.cpp:1114
+#: fe.cpp:1115
 msgid "- (Options)"
 msgstr "- (Options)"
 
-#: fe.cpp:1115
+#: fe.cpp:1116
 msgid "D-pad left (bigger minimap)"
 msgstr "Croix gauche (agrandir la mini-carte)"
 
-#: fe.cpp:1115
+#: fe.cpp:1116
 msgid "D-pad right (Pulse Radar)"
 msgstr "Croix droite (Radar à impulsion)"
 
-#: fe.cpp:1121
+#: fe.cpp:1122
 msgid "Move left"
 msgstr "Aller à gauche"
 
-#: fe.cpp:1121
+#: fe.cpp:1122
 msgid "Move up"
 msgstr "Aller en haut"
 
-#: fe.cpp:1121
+#: fe.cpp:1122
 msgid "Move right"
 msgstr "Aller à droite"
 
-#: fe.cpp:1121
+#: fe.cpp:1122
 msgid "Move down"
 msgstr "Aller en bas"
 
-#: fe.cpp:1122
+#: fe.cpp:1123
 msgid "Right stick left"
 msgstr "Stick droit à gauche"
 
-#: fe.cpp:1122
+#: fe.cpp:1123
 msgid "Right stick up"
 msgstr "Stick droit en haut"
 
-#: fe.cpp:1122
+#: fe.cpp:1123
 msgid "Right stick right"
 msgstr "Stick droit à droite"
 
-#: fe.cpp:1122
+#: fe.cpp:1123
 msgid "Right stick down"
 msgstr "Stick droit en bas"
 
-#: fe.cpp:1141
+#: fe.cpp:1142
 msgid "Circle"
 msgstr "Rond"
 
-#: fe.cpp:1141
+#: fe.cpp:1142
 msgid "Cross"
 msgstr "Croix"
 
-#: fe.cpp:1141
+#: fe.cpp:1142
 msgid "Triangle"
 msgstr "Triangle"
 
-#: fe.cpp:1141
+#: fe.cpp:1142
 msgid "Square"
 msgstr "Carré"
 
-#: fe.cpp:1141
+#: fe.cpp:1142
 msgid "Options"
 msgstr "Options"
 
-#: fe.cpp:1141
+#: fe.cpp:1142
 msgid "Create"
 msgstr "Create"
 
-#: fe.cpp:1150 fe.cpp:2172 fe.cpp:2594
+#: fe.cpp:1151 fe.cpp:2174 fe.cpp:2596
 msgid "Not changed"
 msgstr "Inchangé"
 
-#: fe.cpp:1155
+#: fe.cpp:1156
 msgid "%s = %s (%s moved to %s)"
 msgstr "%s = %s (%s déplacé sur %s)"
 
-#: fe.cpp:1156
+#: fe.cpp:1157
 msgid "%s = %s (%s has no button now)"
 msgstr "%s = %s (%s n'a plus de bouton)"
 
-#: fe.cpp:1178 fe.cpp:1385
+#: fe.cpp:1179 fe.cpp:1386
 msgid "Left mouse button"
 msgstr "Bouton gauche de la souris"
 
-#: fe.cpp:1178
+#: fe.cpp:1179
 msgid "Right mouse button"
 msgstr "Bouton droit de la souris"
 
-#: fe.cpp:1178 fe.cpp:1385
+#: fe.cpp:1179 fe.cpp:1386
 msgid "Middle mouse button"
 msgstr "Bouton central de la souris"
 
-#: fe.cpp:1179
+#: fe.cpp:1180
 msgid "Mouse button 4 (back)"
 msgstr "Bouton 4 de la souris (précédent)"
 
-#: fe.cpp:1179
+#: fe.cpp:1180
 msgid "Mouse button 5 (forward)"
 msgstr "Bouton 5 de la souris (suivant)"
 
-#: fe.cpp:1185 fe.cpp:2150 fe.cpp:2234
+#: fe.cpp:1186 fe.cpp:2152 fe.cpp:2236
 msgid "Space"
 msgstr "Espace"
 
-#: fe.cpp:1185
+#: fe.cpp:1186
 msgid "Enter"
 msgstr "Entrée"
 
-#: fe.cpp:1185
+#: fe.cpp:1186
 msgid "Backspace"
 msgstr "Retour arrière"
 
-#: fe.cpp:1186
+#: fe.cpp:1187
 msgid "Left arrow"
 msgstr "Flèche gauche"
 
-#: fe.cpp:1186
+#: fe.cpp:1187
 msgid "Right arrow"
 msgstr "Flèche droite"
 
-#: fe.cpp:1186
+#: fe.cpp:1187
 msgid "Up arrow"
 msgstr "Flèche haut"
 
-#: fe.cpp:1186
+#: fe.cpp:1187
 msgid "Down arrow"
 msgstr "Flèche bas"
 
-#: fe.cpp:1187 fe.cpp:2150 fe.cpp:2234
+#: fe.cpp:1188 fe.cpp:2152 fe.cpp:2236
 msgid "Shift"
 msgstr "Maj"
 
-#: fe.cpp:1191
+#: fe.cpp:1192
 msgid "Key %d"
 msgstr "Touche %d"
 
-#: fe.cpp:1206
+#: fe.cpp:1207
 msgid "Freeze game needs a key, not a mouse button"
 msgstr "Figer le jeu demande une touche, pas un bouton de souris"
 
-#: fe.cpp:1207
+#: fe.cpp:1208
 msgid "Photo mode needs a key, not a mouse button"
 msgstr "Le mode photo demande une touche, pas un bouton de souris"
 
-#: fe.cpp:1211 fe.cpp:1217 fe.cpp:1369
+#: fe.cpp:1212 fe.cpp:1218 fe.cpp:1370
 msgid "Freeze game"
 msgstr "Figer le jeu"
 
-#: fe.cpp:1212 fe.cpp:1217 fe.cpp:1374
+#: fe.cpp:1213 fe.cpp:1218 fe.cpp:1375
 msgid "Photo mode"
 msgstr "Mode photo"
 
-#: fe.cpp:1219
+#: fe.cpp:1220
 msgid "%s = %s (taken from %s)"
 msgstr "%s = %s (retirée de %s)"
 
-#: fe.cpp:1234
+#: fe.cpp:1235
 msgid "Pair Bluetooth controllers in Windows Settings first. With SDL3 the game supports Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and Xbox controllers over USB or Bluetooth. Switch 2 controllers work over USB."
 msgstr "Associez d'abord les manettes Bluetooth dans les Paramètres de Windows. Avec SDL3, le jeu prend en charge les manettes Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo et Xbox en USB ou Bluetooth. Les manettes Switch 2 fonctionnent en USB."
 
-#: fe.cpp:1239
+#: fe.cpp:1240
 msgid "Installed next to the game"
 msgstr "Installé à côté du jeu"
 
-#: fe.cpp:1239
+#: fe.cpp:1240
 msgid "Not installed: only Xbox (XInput) controllers work"
 msgstr "Non installé : seules les manettes Xbox (XInput) fonctionnent"
 
-#: fe.cpp:1240
+#: fe.cpp:1241
 msgid "Use another SDL3.dll"
 msgstr "Utiliser un autre SDL3.dll"
 
-#: fe.cpp:1241
+#: fe.cpp:1242
 msgid "Choose SDL3.dll"
 msgstr "Choisissez SDL3.dll"
 
-#: fe.cpp:1242
+#: fe.cpp:1243
 msgid "SDL3.dll installed: restart the launcher to use it"
 msgstr "SDL3.dll installé : redémarrez le lanceur pour l'utiliser"
 
-#: fe.cpp:1242
+#: fe.cpp:1243
 msgid "Copy failed"
 msgstr "Échec de la copie"
 
-#: fe.cpp:1245
+#: fe.cpp:1246
 msgid "Pair Bluetooth controllers in your desktop's settings first. With SDL3 the game supports Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox and Steam Deck controls over USB or Bluetooth. Switch 2 controllers work over USB."
 msgstr "Associez d'abord les manettes Bluetooth dans les paramètres de votre bureau. Avec SDL3, le jeu prend en charge les manettes Switch 2, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo, Xbox et les commandes du Steam Deck en USB ou Bluetooth. Les manettes Switch 2 fonctionnent en USB."
 
-#: fe.cpp:1248
+#: fe.cpp:1249
 msgid "Not found: install SDL3 (libSDL3.so.0) for controllers"
 msgstr "Introuvable : installez SDL3 (libSDL3.so.0) pour les manettes"
 
-#: fe.cpp:1250
+#: fe.cpp:1251
 msgid "Plugged in, but USB access is blocked: the log names the udev rule that allows it"
 msgstr "Branchée, mais l'accès USB est bloqué : le journal indique la règle udev qui l'autorise"
 
-#: fe.cpp:1252
+#: fe.cpp:1253
 msgid "PLAYER 1"
 msgstr "JOUEUR 1"
 
-#: fe.cpp:1255
+#: fe.cpp:1256
 msgid "Any connected controller"
 msgstr "N'importe quelle manette connectée"
 
-#: fe.cpp:1255 fe.cpp:1258
+#: fe.cpp:1256 fe.cpp:1259
 msgid "SELECTED"
 msgstr "CHOISIE"
 
-#: fe.cpp:1255 fe.cpp:1258
+#: fe.cpp:1256 fe.cpp:1259
 msgid "USE"
 msgstr "UTILISER"
 
-#: fe.cpp:1260
+#: fe.cpp:1261
 msgid "Connected"
 msgstr "Connectée"
 
-#: fe.cpp:1260
+#: fe.cpp:1261
 msgid "No controller found. Connect or pair one."
 msgstr "Aucune manette trouvée. Connectez-en ou associez-en une."
 
-#: fe.cpp:1262
+#: fe.cpp:1263
 msgid "LIVE TEST"
 msgstr "TEST EN DIRECT"
 
-#: fe.cpp:1269
+#: fe.cpp:1270
 msgid "R stick"
 msgstr "Stick droit"
 
-#: fe.cpp:1269
+#: fe.cpp:1270
 msgid "L stick"
 msgstr "Stick gauche"
 
-#: fe.cpp:1277
+#: fe.cpp:1278
 msgid "HOME / GUIDE pressed"
 msgstr "HOME / GUIDE appuyé"
 
-#: fe.cpp:1283
+#: fe.cpp:1284
 msgid "BUTTON ICONS"
 msgstr "ICÔNES DES BOUTONS"
 
-#: fe.cpp:1290
+#: fe.cpp:1291
 msgid "%s icons"
 msgstr "Icônes %s"
 
-#: fe.cpp:1290
+#: fe.cpp:1291
 msgid "Installed  (by %s)"
 msgstr "Installées  (par %s)"
 
-#: fe.cpp:1291
+#: fe.cpp:1292
 msgid "%s icons: not installed  (by %s, from GameBanana)"
 msgstr "Icônes %s : non installées  (par %s, sur GameBanana)"
 
-#: fe.cpp:1293
+#: fe.cpp:1294
 msgid "Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start."
 msgstr "Les packs d'icônes sont des mods de la communauté de gamebanana.com, téléchargés uniquement quand vous appuyez sur OBTENIR. S'appliquent au prochain lancement du jeu."
 
-#: fe.cpp:1294 ov.cpp:713
+#: fe.cpp:1295 ov.cpp:714
 msgid "STICKS"
 msgstr "STICKS"
 
-#: fe.cpp:1296 ov.cpp:714
+#: fe.cpp:1297 ov.cpp:715
 msgid "GYRO AIM"
 msgstr "VISÉE GYROSCOPIQUE"
 
-#: fe.cpp:1298
+#: fe.cpp:1299
 msgid "This controller has a gyro."
 msgstr "Cette manette a un gyroscope."
 
-#: fe.cpp:1299
+#: fe.cpp:1300
 msgid "No gyro found on the connected controller. Steam Deck: with Steam Input on, the game gets Steam's own controller, which has no gyro; turn Steam Input off for this game to aim with the Deck's gyro."
 msgstr "Aucun gyroscope trouvé sur la manette connectée. Steam Deck : avec Steam Input activé, le jeu reçoit la manette de Steam, qui n'a pas de gyroscope ; désactivez Steam Input pour ce jeu pour viser avec le gyroscope du Deck."
 
-#: fe.cpp:1300 ov.cpp:715
+#: fe.cpp:1301 ov.cpp:716
 msgid "BACK BUTTONS"
 msgstr "BOUTONS ARRIÈRE"
 
-#: fe.cpp:1302
+#: fe.cpp:1303
 msgid "This controller has back buttons: hold one to see it in the live test above."
 msgstr "Cette manette a des boutons arrière : maintenez-en un pour le voir dans le test en direct ci-dessus."
 
-#: fe.cpp:1303
+#: fe.cpp:1304
 msgid "For controllers with back buttons: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 msgstr "Pour les manettes à boutons arrière : manette Switch 2 Pro (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5)."
 
-#: fe.cpp:1304 ov.cpp:716
+#: fe.cpp:1305 ov.cpp:717
 msgid "RUMBLE"
 msgstr "VIBRATIONS"
 
-#: fe.cpp:1307 fe.cpp:1309
+#: fe.cpp:1308 fe.cpp:1310
 msgid "Test rumble"
 msgstr "Tester les vibrations"
 
-#: fe.cpp:1307 fe.cpp:1309
+#: fe.cpp:1308 fe.cpp:1310
 msgid "PULSE"
 msgstr "VIBRER"
 
-#: fe.cpp:1311 ov.cpp:717
+#: fe.cpp:1312 ov.cpp:718
 msgid "HOLD TO TOGGLE"
 msgstr "MAINTIEN PAR BASCULE"
 
-#: fe.cpp:1313
+#: fe.cpp:1314
 msgid "On: one press holds the button down, the next lets it go. Opening a menu (the game's pause menu, map or a dialog, or the in-game menu) lets go of it."
 msgstr "Activé : un appui maintient le bouton enfoncé, le suivant le relâche. Ouvrir un menu (le menu pause du jeu, la carte ou un dialogue, ou le menu en jeu) le relâche."
 
-#: fe.cpp:1314 ov.cpp:719
+#: fe.cpp:1315 ov.cpp:720
 msgid "AUTO-REPEAT"
 msgstr "RÉPÉTITION AUTOMATIQUE"
 
-#: fe.cpp:1317
+#: fe.cpp:1318
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open (the game's pause menu, map or a dialog, or the in-game menu)."
 msgstr "Activé : tant qu'il est maintenu, le bouton est appuyé encore et encore, pour les indications qui demandent des appuis rapides. Elle s'arrête quand un menu est ouvert (le menu pause du jeu, la carte ou un dialogue, ou le menu en jeu)."
 
-#: fe.cpp:1318
+#: fe.cpp:1319
 msgid "GAME BUTTONS"
 msgstr "BOUTONS DU JEU"
 
-#: fe.cpp:1319
+#: fe.cpp:1320
 msgid "Press SET, then the controller button that should do that action. A button does one thing: the action it did moves to the button the changed action leaves. Esc cancels. Applies in the game right away; the keyboard and the sticks are unchanged."
 msgstr "Appuyez sur ATTRIBUER, puis sur le bouton de la manette qui doit faire cette action. Un bouton ne fait qu'une chose : l'action qu'il faisait passe sur le bouton que l'action modifiée libère. Échap annule. S'applique tout de suite en jeu ; le clavier et les sticks ne changent pas."
 
-#: fe.cpp:1327 fe.cpp:1363
+#: fe.cpp:1328 fe.cpp:1364
 msgid " or "
 msgstr " ou"
 
-#: fe.cpp:1328
+#: fe.cpp:1329
 msgid "press a controller button..."
 msgstr "appuyez sur un bouton de la manette..."
 
-#: fe.cpp:1329
+#: fe.cpp:1330
 msgid "no button"
 msgstr "aucun bouton"
 
-#: fe.cpp:1330 fe.cpp:1364 fe.cpp:1369
+#: fe.cpp:1331 fe.cpp:1365 fe.cpp:1370
 msgid "SET"
 msgstr "ATTRIBUER"
 
-#: fe.cpp:1335
+#: fe.cpp:1336
 msgid "Default buttons"
 msgstr "Boutons par défaut"
 
-#: fe.cpp:1335 fe.cpp:1356 fe.cpp:1377
+#: fe.cpp:1336 fe.cpp:1357 fe.cpp:1378
 msgid "RESET"
 msgstr "RÉINITIALISER"
 
-#: fe.cpp:1335
+#: fe.cpp:1336
 msgid "Controller buttons reset to the defaults"
 msgstr "Boutons de la manette réinitialisés"
 
-#: fe.cpp:1336
+#: fe.cpp:1337
 msgid "Match Xbox face letters (A bottom, B right)"
 msgstr "Lettres Xbox (A en bas, B à droite)"
 
-#: fe.cpp:1336 fe.cpp:1953
+#: fe.cpp:1337 fe.cpp:1954
 msgid "APPLY"
 msgstr "APPLIQUER"
 
-#: fe.cpp:1340
+#: fe.cpp:1341
 msgid "With buttons changed here the game's button icons show your buttons (the same drawing as Draw the button icons live)."
 msgstr "Si des boutons sont modifiés ici, les icônes de boutons du jeu montrent vos boutons (le même dessin qu'avec « Dessiner les icônes en direct »)."
 
-#: fe.cpp:1341
+#: fe.cpp:1342
 msgid "MENUS"
 msgstr "MENUS"
 
-#: fe.cpp:1344
+#: fe.cpp:1345
 msgid "Navigate menus with a controller"
 msgstr "Naviguer dans les menus avec une manette"
 
-#: fe.cpp:1346
+#: fe.cpp:1347
 msgid "Menus use the game's buttons"
 msgstr "Les menus utilisent les boutons du jeu"
 
-#: fe.cpp:1347
+#: fe.cpp:1348
 msgid "Confirm and Back are the buttons that confirm and go back in the game's menus (Game buttons and Confirm / back in menus above), and the prompts show the game's button icons (Button icons)."
 msgstr "Valider et Retour sont les boutons qui valident et reviennent en arrière dans les menus du jeu (Boutons du jeu et Valider / retour dans les menus ci-dessus), et les indications montrent les icônes de boutons du jeu (Icônes des boutons)."
 
-#: fe.cpp:1348
+#: fe.cpp:1349
 msgid "Positions"
 msgstr "Positions"
 
-#: fe.cpp:1349
+#: fe.cpp:1350
 msgid "Button prompts"
 msgstr "Indications de boutons"
 
-#: fe.cpp:1355
+#: fe.cpp:1356
 msgid "Two actions share a button: pick a different one (not saved until each action has its own)"
 msgstr "Deux actions partagent un bouton : choisissez-en un autre (rien n'est enregistré tant que chaque action n'a pas le sien)"
 
-#: fe.cpp:1356
+#: fe.cpp:1357
 msgid "Reset menu buttons"
 msgstr "Réinitialiser les boutons des menus"
 
-#: fe.cpp:1356
+#: fe.cpp:1357
 msgid "Menu buttons reset"
 msgstr "Boutons des menus réinitialisés"
 
-#: fe.cpp:1357
+#: fe.cpp:1358
 msgid "Locked out? Hold + and - together for 3 seconds on any screen, or use the keyboard (arrows, Enter, Esc) or the mouse."
 msgstr "Bloqué ? Maintenez + et - ensemble 3 secondes sur n'importe quel écran, ou utilisez le clavier (flèches, Entrée, Échap) ou la souris."
 
-#: fe.cpp:1358
+#: fe.cpp:1359
 msgid "KEYBOARD AND MOUSE"
 msgstr "CLAVIER ET SOURIS"
 
-#: fe.cpp:1359
+#: fe.cpp:1360
 msgid "Press SET, then a key or a mouse button. A key does one thing: giving it to another action takes it from the old one. Esc cancels. Esc, Tab and the F keys keep their jobs. A mouse button set here does that instead of its free-aim job below."
 msgstr "Appuyez sur ATTRIBUER, puis sur une touche ou un bouton de la souris. Une touche ne fait qu'une chose : l'attribuer à une autre action la retire de l'ancienne. Échap annule. Échap, Tab et les touches F gardent leur rôle. Un bouton de la souris attribué ici fait cette action au lieu de son rôle de visée libre ci-dessous."
 
-#: fe.cpp:1363
+#: fe.cpp:1364
 msgid "press a key or mouse button..."
 msgstr "appuyez sur une touche ou un bouton de la souris..."
 
-#: fe.cpp:1368 fe.cpp:1373
+#: fe.cpp:1369 fe.cpp:1374
 msgid "press a key..."
 msgstr "appuyez sur une touche..."
 
-#: fe.cpp:1368 fe.cpp:1373
+#: fe.cpp:1369 fe.cpp:1374
 msgid "no key"
 msgstr "aucune touche"
 
-#: fe.cpp:1371
+#: fe.cpp:1372
 msgid "Freeze game without a key"
 msgstr "Figer le jeu sans touche"
 
-#: fe.cpp:1371 fe.cpp:1376
+#: fe.cpp:1372 fe.cpp:1377
 msgid "CLEAR"
 msgstr "EFFACER"
 
-#: fe.cpp:1376
+#: fe.cpp:1377
 msgid "Photo mode without a key"
 msgstr "Mode photo sans touche"
 
-#: fe.cpp:1377
+#: fe.cpp:1378
 msgid "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)"
 msgstr "Touches par défaut (WASD, X/Espace, Z, C, V, Maj, F, flèches)"
 
-#: fe.cpp:1377
+#: fe.cpp:1378
 msgid "Keyboard reset to the default keys"
 msgstr "Clavier réinitialisé aux touches par défaut"
 
-#: fe.cpp:1380
+#: fe.cpp:1381
 msgid "F1 or Esc"
 msgstr "F1 ou Échap"
 
-#: fe.cpp:1380
+#: fe.cpp:1381
 msgid "Quit"
 msgstr "Quitter"
 
-#: fe.cpp:1380
+#: fe.cpp:1381
 msgid "QUIT in the menu"
 msgstr "QUITTER LE JEU dans le menu"
 
-#: fe.cpp:1380 fe.cpp:1606 ov.cpp:554
+#: fe.cpp:1381 fe.cpp:1607 ov.cpp:555
 msgid "Screenshot"
 msgstr "Capture d'écran"
 
-#: fe.cpp:1380 ov.cpp:786
+#: fe.cpp:1381 ov.cpp:787
 msgid "F3 (F8: full resolution PNG)"
 msgstr "F3 (F8 : PNG en pleine résolution)"
 
-#: fe.cpp:1382 ov.cpp:788
+#: fe.cpp:1383 ov.cpp:789
 msgid "Record video"
 msgstr "Enregistrer une vidéo"
 
-#: fe.cpp:1382 ov.cpp:788
+#: fe.cpp:1383 ov.cpp:789
 msgid "F7 (OpenGL only)"
 msgstr "F7 (OpenGL uniquement)"
 
-#: fe.cpp:1384 ov.cpp:790
+#: fe.cpp:1385 ov.cpp:791
 msgid "F11 or Alt+Enter"
 msgstr "F11 ou Alt+Entrée"
 
-#: fe.cpp:1384
+#: fe.cpp:1385
 msgid "Fast forward"
 msgstr "Avance rapide"
 
-#: fe.cpp:1384 ov.cpp:791
+#: fe.cpp:1385 ov.cpp:792
 msgid "60 FPS and your own frame rate"
 msgstr "60 FPS et votre propre limite"
 
-#: fe.cpp:1384 ov.cpp:791
+#: fe.cpp:1385 ov.cpp:792
 msgid "F4 (not saved)"
 msgstr "F4 (non enregistré)"
 
-#: fe.cpp:1385
+#: fe.cpp:1386
 msgid "Free aim (L)"
 msgstr "Visée libre (L)"
 
-#: fe.cpp:1385
+#: fe.cpp:1386
 msgid "Hold right mouse button, move the mouse"
 msgstr "Maintenir le bouton droit de la souris, déplacer la souris"
 
-#: fe.cpp:1385
+#: fe.cpp:1386
 msgid "Shoot (Y)"
 msgstr "Tirer (Y)"
 
-#: fe.cpp:1385
+#: fe.cpp:1386
 msgid "Missiles (R)"
 msgstr "Missiles (R)"
 
-#: fe.cpp:1401
+#: fe.cpp:1402
 msgid "%s: %s available (%s; installed %s)"
 msgstr "%s : %s disponible (%s ; installée : %s)"
 
-#: fe.cpp:1402
+#: fe.cpp:1403
 msgid "Updating %s..."
 msgstr "Mise à jour de %s..."
 
-#: fe.cpp:1404
+#: fe.cpp:1405
 msgid "Installing %s..."
 msgstr "Installation de %s..."
 
-#: fe.cpp:1405
+#: fe.cpp:1406
 msgid "Updated to %s"
 msgstr "Mise à jour vers %s effectuée"
 
-#: fe.cpp:1408
+#: fe.cpp:1409
 msgid "Checking GitHub..."
 msgstr "Vérification sur GitHub..."
 
-#: fe.cpp:1409
+#: fe.cpp:1410
 msgid "%s is the newest (%s)"
 msgstr "%s est la plus récente (%s)"
 
-#: fe.cpp:1432
+#: fe.cpp:1433
 msgid "Back (B / Esc) returns to the mod list."
 msgstr "Retour (B / Échap) revient à la liste des mods."
 
-#: fe.cpp:1433 fe.cpp:1600
+#: fe.cpp:1434 fe.cpp:1601
 msgid "Back to the mod list"
 msgstr "Retour à la liste des mods"
 
-#: fe.cpp:1435
+#: fe.cpp:1436
 msgid "OPTIONS"
 msgstr "OPTIONS"
 
-#: fe.cpp:1442
+#: fe.cpp:1443
 msgid "(empty)"
 msgstr "(vide)"
 
-#: fe.cpp:1442
+#: fe.cpp:1443
 msgid "EDIT"
 msgstr "MODIFIER"
 
-#: fe.cpp:1446
+#: fe.cpp:1447
 msgid "Options apply the next time the game starts."
 msgstr "Les options s'appliquent au prochain lancement du jeu."
 
-#: fe.cpp:1452
+#: fe.cpp:1453
 msgid "Check for a new version"
 msgstr "Rechercher une nouvelle version"
 
-#: fe.cpp:1453
+#: fe.cpp:1454
 msgid "WHAT'S NEW"
 msgstr "NOUVEAUTÉS"
 
-#: fe.cpp:1456
+#: fe.cpp:1457
 msgid "What's New from GitHub"
 msgstr "Nouveautés sur GitHub"
 
-#: fe.cpp:1456
+#: fe.cpp:1457
 msgid "LOAD"
 msgstr "CHARGER"
 
-#: fe.cpp:1457
+#: fe.cpp:1458
 msgid "Changelog"
 msgstr "Historique des modifications"
 
-#: fe.cpp:1457 fe.cpp:1620
+#: fe.cpp:1458 fe.cpp:1621
 msgid "Loading..."
 msgstr "Chargement..."
 
-#: fe.cpp:1459
+#: fe.cpp:1460
 msgid "The full changelog on GitHub"
 msgstr "L'historique complet sur GitHub"
 
-#: fe.cpp:1461 fe.cpp:1608 ov.cpp:796
+#: fe.cpp:1462 fe.cpp:1609 ov.cpp:797
 msgid "ABOUT"
 msgstr "À PROPOS"
 
-#: fe.cpp:1462 fe_store.cpp:291
+#: fe.cpp:1463 fe_store.cpp:291
 msgid "Mod"
 msgstr "Mod"
 
-#: fe.cpp:1464
+#: fe.cpp:1465
 msgid "Created by"
 msgstr "Créé par"
 
-#: fe.cpp:1465
+#: fe.cpp:1466
 msgid "License"
 msgstr "Licence"
 
-#: fe.cpp:1465
+#: fe.cpp:1466
 msgid "Not stated"
 msgstr "Non précisée"
 
-#: fe.cpp:1466
+#: fe.cpp:1467
 msgid "Folder"
 msgstr "Dossier"
 
-#: fe.cpp:1469
+#: fe.cpp:1470
 msgid "The license's full text"
 msgstr "Le texte complet de la licence"
 
-#: fe.cpp:1471
+#: fe.cpp:1472
 msgid "Open the mod's folder"
 msgstr "Ouvrir le dossier du mod"
 
-#: fe.cpp:1472
+#: fe.cpp:1473
 msgid "FOUND A BUG?"
 msgstr "UN BUG ?"
 
-#: fe.cpp:1473
+#: fe.cpp:1474
 msgid "Packs this mod's logs with the game's into a zip you can send to its author."
 msgstr "Regroupe les journaux de ce mod avec ceux du jeu dans un zip à envoyer à son auteur."
 
-#: fe.cpp:1474
+#: fe.cpp:1475
 msgid "Packs this mod's logs with the game's into a zip, shows it, and opens a new issue on the mod's GitHub page: describe what happened, then drag the zip into it."
 msgstr "Regroupe les journaux de ce mod avec ceux du jeu dans un zip, l'affiche et ouvre un nouveau ticket sur la page GitHub du mod : décrivez ce qui s'est passé, puis faites-y glisser le zip."
 
-#: fe.cpp:1476
+#: fe.cpp:1477
 msgid "Report a bug in this mod"
 msgstr "Signaler un bug dans ce mod"
 
-#: fe.cpp:1482
+#: fe.cpp:1483
 msgid "Logs packed: %s"
 msgstr "Journaux regroupés : %s"
 
-#: fe.cpp:1482
+#: fe.cpp:1483
 msgid "Logs packed: %s. Drag it into the GitHub issue."
 msgstr "Journaux regroupés : %s. Faites glisser l'archive dans le ticket GitHub."
 
-#: fe.cpp:1510
+#: fe.cpp:1511
 msgid "Not passed by GameBanana's virus scan: not installed"
 msgstr "Non validé par l'analyse antivirus de GameBanana : pas installé"
 
-#: fe.cpp:1512
+#: fe.cpp:1513
 msgid "Save files: never installed (they would replace your own saves)"
 msgstr "Fichiers de sauvegarde : jamais installés (ils remplaceraient vos sauvegardes)"
 
-#: fe.cpp:1513
+#: fe.cpp:1514
 msgid "A program for your PC, not a mod: see the mod's page"
 msgstr "Un programme pour votre PC, pas un mod : voir la page du mod"
 
-#: fe.cpp:1514
+#: fe.cpp:1515
 msgid "Randovania files: open them in Randovania"
 msgstr "Fichiers Randovania : ouvrez-les dans Randovania"
 
-#: fe.cpp:1515
+#: fe.cpp:1516
 msgid "A ReShade add-on: see the mod's page"
 msgstr "Un module ReShade : voir la page du mod"
 
-#: fe.cpp:1516
+#: fe.cpp:1517
 msgid "An archive inside the archive: install it by hand (Mods > Add)"
 msgstr "Une archive dans l'archive : installez-la à la main (Mods > Ajouter)"
 
-#: fe.cpp:1517
+#: fe.cpp:1518
 msgid "Not laid out as a mod (no RomFS): see the mod's page"
 msgstr "Pas organisé comme un mod (pas de RomFS) : voir la page du mod"
 
-#: fe.cpp:1523
+#: fe.cpp:1524
 msgid "Search"
 msgstr "Rechercher"
 
-#: fe.cpp:1531
+#: fe.cpp:1532
 msgid "Name, author or type"
 msgstr "Nom, auteur ou type"
 
-#: fe.cpp:1545 fe.cpp:1827
+#: fe.cpp:1546 fe.cpp:1828
 msgid "GET MODS"
 msgstr "OBTENIR DES MODS"
 
-#: fe.cpp:1545
+#: fe.cpp:1546
 msgid "Mods made by the Metroid Dread community, from gamebanana.com. Each mod belongs to its author: their name and the mod's GameBanana page are on every entry."
 msgstr "Des mods créés par la communauté de Metroid Dread, depuis gamebanana.com. Chaque mod appartient à son auteur : son nom et la page GameBanana du mod figurent sur chaque entrée."
 
-#: fe.cpp:1546 fe.cpp:1770
+#: fe.cpp:1547 fe.cpp:1771
 msgid "Back to your mods"
 msgstr "Retour à vos mods"
 
-#: fe.cpp:1547
+#: fe.cpp:1548
 msgid "Loading the mod list..."
 msgstr "Chargement de la liste des mods..."
 
-#: fe.cpp:1549
+#: fe.cpp:1550
 msgid "The mod list could not be loaded: %s"
 msgstr "Impossible de charger la liste des mods : %s"
 
-#: fe.cpp:1550 fe.cpp:1622
+#: fe.cpp:1551 fe.cpp:1623
 msgid "Try again"
 msgstr "Réessayer"
 
-#: fe.cpp:1555
+#: fe.cpp:1556
 msgid "All types"
 msgstr "Tous les types"
 
-#: fe.cpp:1556 fe.cpp:1615 fe_store.cpp:467
+#: fe.cpp:1557 fe.cpp:1616 fe_store.cpp:467
 msgid "Installed"
 msgstr "Installés"
 
-#: fe.cpp:1557
+#: fe.cpp:1558
 msgid "Show"
 msgstr "Afficher"
 
-#: fe.cpp:1558
+#: fe.cpp:1559
 msgid "Sort by"
 msgstr "Trier par"
 
-#: fe.cpp:1558
+#: fe.cpp:1559
 msgid "Recently updated"
 msgstr "Mis à jour récemment"
 
-#: fe.cpp:1558
+#: fe.cpp:1559
 msgid "Most downloaded"
 msgstr "Les plus téléchargés"
 
-#: fe.cpp:1558
+#: fe.cpp:1559
 msgid "Most liked"
 msgstr "Les plus aimés"
 
-#: fe.cpp:1558
+#: fe.cpp:1559
 msgid "Name"
 msgstr "Nom"
 
-#: fe.cpp:1576
+#: fe.cpp:1577
 msgid "%d MODS"
 msgstr "%d MODS"
 
-#: fe.cpp:1577 fe.cpp:1863 fe.cpp:1891
+#: fe.cpp:1578 fe.cpp:1864 fe.cpp:1892
 msgid "Mods"
 msgstr "Mods"
 
-#: fe.cpp:1577
+#: fe.cpp:1578
 msgid "GameBanana lists no mods for Metroid Dread."
 msgstr "GameBanana ne liste aucun mod pour Metroid Dread."
 
-#: fe.cpp:1577
+#: fe.cpp:1578
 msgid "No mod matches."
 msgstr "Aucun mod ne correspond."
 
-#: fe.cpp:1583
+#: fe.cpp:1584
 msgid "by %s  ·  %s  ·  %s"
 msgstr "par %s  ·  %s  ·  %s"
 
-#: fe.cpp:1584
+#: fe.cpp:1585
 msgid "%lld downloads"
 msgstr "%lld téléchargements"
 
-#: fe.cpp:1584
+#: fe.cpp:1585
 msgid "updated %s"
 msgstr "mis à jour le %s"
 
-#: fe.cpp:1586 fe.cpp:1862
+#: fe.cpp:1587 fe.cpp:1863
 msgid "INSTALLED"
 msgstr "INSTALLÉS"
 
-#: fe.cpp:1589
+#: fe.cpp:1590
 msgid "Reading what %d more files hold (for their types)..."
 msgstr "Lecture du contenu de %d fichiers de plus (pour leur type)..."
 
-#: fe.cpp:1590
+#: fe.cpp:1591
 msgid "Mods, pictures and texts come from gamebanana.com and belong to their authors. INSTALL downloads the file from GameBanana and installs it only if its size and MD5 checksum are GameBanana's and GameBanana's virus scan passed it. Save files and programs are never installed. Nothing is downloaded until you open this list."
 msgstr "Les mods, images et textes viennent de gamebanana.com et appartiennent à leurs auteurs. INSTALLER télécharge le fichier depuis GameBanana et ne l'installe que si sa taille et sa somme MD5 sont celles de GameBanana et que l'analyse antivirus de GameBanana l'a validé. Les sauvegardes et les programmes ne sont jamais installés. Rien n'est téléchargé avant l'ouverture de cette liste."
 
-#: fe.cpp:1599
+#: fe.cpp:1600
 msgid "by %s, on gamebanana.com"
 msgstr "par %s, sur gamebanana.com"
 
-#: fe.cpp:1609
+#: fe.cpp:1610
 msgid "Author"
 msgstr "Auteur"
 
-#: fe.cpp:1610
+#: fe.cpp:1611
 msgid "Credits"
 msgstr "Crédits"
 
-#: fe.cpp:1611
+#: fe.cpp:1612
 msgid "Mod type"
 msgstr "Type de mod"
 
-#: fe.cpp:1613
+#: fe.cpp:1614
 msgid "Downloads"
 msgstr "Téléchargements"
 
-#: fe.cpp:1614
+#: fe.cpp:1615
 msgid "Updated"
 msgstr "Mis à jour"
 
-#: fe.cpp:1615
+#: fe.cpp:1616
 msgid "in Mods as \"%s\""
 msgstr "dans Mods sous « %s »"
 
-#: fe.cpp:1616
+#: fe.cpp:1617
 msgid "The mod's page on GameBanana"
 msgstr "La page du mod sur GameBanana"
 
-#: fe.cpp:1617
+#: fe.cpp:1618
 msgid "%s on GameBanana"
 msgstr "%s sur GameBanana"
 
-#: fe.cpp:1618 fe.cpp:1978
+#: fe.cpp:1619 fe.cpp:1979
 msgid "FILES"
 msgstr "FICHIERS"
 
-#: fe.cpp:1620 fe.cpp:1621
+#: fe.cpp:1621 fe.cpp:1622
 msgid "Files"
 msgstr "Fichiers"
 
-#: fe.cpp:1621
+#: fe.cpp:1622
 msgid "Could not load this mod's details: %s"
 msgstr "Impossible de charger les détails de ce mod : %s"
 
-#: fe.cpp:1627
+#: fe.cpp:1628
 msgid "Could not read what it holds"
 msgstr "Impossible de lire son contenu"
 
-#: fe.cpp:1627
+#: fe.cpp:1628
 msgid "Reading what it holds..."
 msgstr "Lecture du contenu..."
 
-#: fe.cpp:1631
+#: fe.cpp:1632
 msgid "(the main one)"
 msgstr "(la principale)"
 
-#: fe.cpp:1633
+#: fe.cpp:1634
 msgid "Version to install"
 msgstr "Version à installer"
 
-#: fe.cpp:1635
+#: fe.cpp:1636
 msgid "REINSTALL"
 msgstr "RÉINSTALLER"
 
-#: fe.cpp:1635
+#: fe.cpp:1636
 msgid "INSTALL"
 msgstr "INSTALLER"
 
-#: fe.cpp:1637
+#: fe.cpp:1638
 msgid "Another mod is being installed: wait for it to finish"
 msgstr "Un autre mod est en cours d'installation : attendez qu'il se termine"
 
-#: fe.cpp:1643
+#: fe.cpp:1644
 msgid "A code mod (mod.json): if it holds program code you are asked first, with its program files named."
 msgstr "Un mod de code (mod.json) : s'il contient du code de programme, la question vous est posée d'abord, en nommant ses fichiers de programme."
 
-#: fe.cpp:1644
+#: fe.cpp:1645
 msgid "This file holds several versions: pick one. Each version you install becomes its own mod."
 msgstr "Ce fichier contient plusieurs versions : choisissez-en une. Chaque version installée devient un mod à part."
 
-#: fe.cpp:1647
+#: fe.cpp:1648
 msgid "DESCRIPTION"
 msgstr "DESCRIPTION"
 
-#: fe.cpp:1649
+#: fe.cpp:1650
 msgid "LICENCE"
 msgstr "LICENCE"
 
-#: fe.cpp:1658
+#: fe.cpp:1659
 msgid "Seed \"%s\" is installed and turned on. Press PLAY and start a new file: the seed has its own save files."
 msgstr "La seed « %s » est installée et activée. Appuie sur JOUER et commence une nouvelle partie : la seed a ses propres sauvegardes."
 
-#: fe.cpp:1685
+#: fe.cpp:1686
 msgid "Crimson"
 msgstr "Cramoisi"
 
-#: fe.cpp:1685
+#: fe.cpp:1686
 msgid "Midnight"
 msgstr "Minuit"
 
-#: fe.cpp:1685
+#: fe.cpp:1686
 msgid "Emerald"
 msgstr "Émeraude"
 
-#: fe.cpp:1686
+#: fe.cpp:1687
 msgid "Arctic"
 msgstr "Arctique"
 
-#: fe.cpp:1686
+#: fe.cpp:1687
 msgid "Gold"
 msgstr "Or"
 
-#: fe.cpp:1686
+#: fe.cpp:1687
 msgid "Shadow"
 msgstr "Ombre"
 
-#: fe.cpp:1687
+#: fe.cpp:1688
 msgid "Rose"
 msgstr "Rose"
 
-#: fe.cpp:1687
+#: fe.cpp:1688
 msgid "Violet"
 msgstr "Violet"
 
-#: fe.cpp:1735
+#: fe.cpp:1736
 msgid "Morph Ball"
 msgstr "Boule morphing"
 
-#: fe.cpp:1735
+#: fe.cpp:1736
 msgid "Helmet"
 msgstr "Casque"
 
-#: fe.cpp:1736
+#: fe.cpp:1737
 msgid "Cutscene helmet"
 msgstr "Casque des cinématiques"
 
-#: fe.cpp:1737
+#: fe.cpp:1738
 msgid "Hands"
 msgstr "Mains"
 
-#: fe.cpp:1737
+#: fe.cpp:1738
 msgid "Arm cannon"
 msgstr "Canon"
 
-#: fe.cpp:1737
+#: fe.cpp:1738
 msgid "Body"
 msgstr "Corps"
 
-#: fe.cpp:1739 fe.cpp:1765
+#: fe.cpp:1740 fe.cpp:1766
 msgid "Preview"
 msgstr "Aperçu"
 
-#: fe.cpp:1765
+#: fe.cpp:1766
 msgid "Making the preview..."
 msgstr "Création de l'aperçu..."
 
-#: fe.cpp:1765
+#: fe.cpp:1766
 msgid "The game's files are not installed yet"
 msgstr "Les fichiers du jeu ne sont pas encore installés"
 
-#: fe.cpp:1766
+#: fe.cpp:1767
 msgid "Left: the game's texture. Right: with these colours. This is the texture as it is laid out on the model; in the game it is on Samus. Lights and glowing parts stay as the game draws them."
 msgstr "À gauche : la texture du jeu. À droite : avec ces couleurs. C'est la texture telle qu'elle est dépliée pour le modèle ; dans le jeu, elle est sur Samus. Les lumières et les parties lumineuses restent telles que le jeu les affiche."
 
-#: fe.cpp:1769 fe.cpp:1858
+#: fe.cpp:1770 fe.cpp:1859
 msgid "SUIT COLOURS"
 msgstr "COULEURS DES COMBINAISONS"
 
-#: fe.cpp:1769
+#: fe.cpp:1770
 msgid "Recolour Samus's suits. Made from your own game files when the game starts: nothing is downloaded. Changes apply on the next game start."
 msgstr "Changez les couleurs des combinaisons de Samus. Elles sont créées à partir de vos propres fichiers du jeu au démarrage du jeu : rien n'est téléchargé. Les changements s'appliquent au prochain lancement du jeu."
 
-#: fe.cpp:1773
+#: fe.cpp:1774
 msgid "Suit"
 msgstr "Combinaison"
 
-#: fe.cpp:1777
+#: fe.cpp:1778
 msgid "The mod %s replaces this suit's textures: its own colours are used, not these. Turn it off under MODS to use these."
 msgstr "Le mod %s remplace les textures de cette combinaison : ses propres couleurs sont utilisées, pas celles-ci. Désactivez-le dans MODS pour utiliser celles-ci."
 
-#: fe.cpp:1778
+#: fe.cpp:1779
 msgid "GAME"
 msgstr "JEU"
 
-#: fe.cpp:1789
+#: fe.cpp:1790
 msgid "MAIN COLOUR"
 msgstr "COULEUR PRINCIPALE"
 
-#: fe.cpp:1789
+#: fe.cpp:1790
 msgid "TRIM COLOUR"
 msgstr "COULEUR DES FINITIONS"
 
-#: fe.cpp:1789
+#: fe.cpp:1790
 msgid "ACCENT COLOUR"
 msgstr "COULEUR D'ACCENT"
 
-#: fe.cpp:1791
+#: fe.cpp:1792
 msgid "Colour"
 msgstr "Couleur"
 
-#: fe.cpp:1791
+#: fe.cpp:1792
 msgid "The game's (#%s)"
 msgstr "Celle du jeu (#%s)"
 
-#: fe.cpp:1793
+#: fe.cpp:1794
 msgid "Hue"
 msgstr "Teinte"
 
-#: fe.cpp:1794
+#: fe.cpp:1795
 msgid "Saturation"
 msgstr "Saturation"
 
-#: fe.cpp:1797
+#: fe.cpp:1798
 msgid "Use the game's colour for this part"
 msgstr "Utiliser la couleur du jeu pour cette partie"
 
-#: fe.cpp:1802
+#: fe.cpp:1803
 msgid "Power Suit"
 msgstr "Combinaison de puissance"
 
-#: fe.cpp:1802
+#: fe.cpp:1803
 msgid "Varia Suit"
 msgstr "Combinaison Varia"
 
-#: fe.cpp:1802
+#: fe.cpp:1803
 msgid "Gravity Suit"
 msgstr "Combinaison de gravité"
 
-#: fe.cpp:1804
+#: fe.cpp:1805
 msgid "CUTSCENES"
 msgstr "CINÉMATIQUES"
 
-#: fe.cpp:1805
+#: fe.cpp:1806
 msgid "Close-up helmet follows"
 msgstr "Couleurs du casque (gros plans)"
 
-#: fe.cpp:1810
+#: fe.cpp:1811
 msgid "Cutscene close-ups show one helmet for all three suits. It keeps the game's colours now: the suit it follows has none."
 msgstr "Les gros plans des cinématiques montrent un seul casque pour les trois combinaisons. Il garde pour l'instant les couleurs du jeu : la combinaison qu'il suit n'en a pas d'autres."
 
-#: fe.cpp:1811
+#: fe.cpp:1812
 msgid "Cutscene close-ups show one helmet for all three suits. It now uses the %s's colours."
 msgstr "Les gros plans des cinématiques montrent un seul casque pour les trois combinaisons. Il utilise maintenant les couleurs de la %s."
 
-#: fe.cpp:1813
+#: fe.cpp:1814
 msgid "PREVIEW"
 msgstr "APERÇU"
 
-#: fe.cpp:1815
+#: fe.cpp:1816
 msgid "Each suit's paint is split into parts by colour; greys, the dark undersuit and the lights keep the game's colours. Mod-store suit skins keep working: a mod that replaces a suit texture wins over these colours."
 msgstr "La peinture de chaque combinaison est divisée en parties selon la couleur ; les gris, la sous-combinaison sombre et les lumières gardent les couleurs du jeu. Les skins de combinaison venant de mods fonctionnent toujours : un mod qui remplace une texture de combinaison l'emporte sur ces couleurs."
 
-#: fe.cpp:1824
+#: fe.cpp:1825
 msgid "MODS & TEXTURE PACKS"
 msgstr "MODS ET PACKS DE TEXTURES"
 
-#: fe.cpp:1824
+#: fe.cpp:1825
 msgid "Mods replace game files (RomFS): texture packs, models, text, sounds. Mods lower in the list win when two change the same file. Changes apply on the next game start."
 msgstr "Les mods remplacent des fichiers du jeu (RomFS) : packs de textures, modèles, textes, sons. Quand deux mods modifient le même fichier, celui placé plus bas dans la liste l'emporte. Les changements s'appliquent au prochain lancement du jeu."
 
-#: fe.cpp:1828
+#: fe.cpp:1829
 msgid "Browse Metroid Dread mods on GameBanana"
 msgstr "Parcourir les mods de Metroid Dread sur GameBanana"
 
-#: fe.cpp:1828
+#: fe.cpp:1829
 msgid "BROWSE"
 msgstr "PARCOURIR"
 
-#: fe.cpp:1829
+#: fe.cpp:1830
 msgid "Search the community's mods on gamebanana.com, read about them and install them here. The list loads from the internet when you open it."
 msgstr "Cherchez les mods de la communauté sur gamebanana.com, lisez leur description et installez-les ici. La liste est chargée depuis Internet quand vous l'ouvrez."
 
-#: fe.cpp:1838 ov.cpp:683
+#: fe.cpp:1839 ov.cpp:684
 msgid "Seed"
 msgstr "Seed"
 
-#: fe.cpp:1839
+#: fe.cpp:1840
 msgid "One seed at a time, applied when the game starts; the in-game menu (Gameplay) can switch and restart. Each seed keeps its own save files, apart from the normal game's. Off = the normal game."
 msgstr "Une seed à la fois, appliquée au lancement du jeu ; le menu en jeu (Jeu) peut changer et redémarrer. Chaque seed a ses propres sauvegardes, séparées de celles du jeu normal. Désactivé = le jeu normal."
 
-#: fe.cpp:1842
+#: fe.cpp:1843
 msgid "Add a seed: the folder you exported it to"
 msgstr "Ajouter une seed : le dossier où tu l’as exportée"
 
-#: fe.cpp:1843
+#: fe.cpp:1844
 msgid "Choose the folder Randovania exported the seed to"
 msgstr "Choisis le dossier où Randovania a exporté la seed"
 
-#: fe.cpp:1845
+#: fe.cpp:1846
 msgid "Add a seed from a .zip of that folder"
 msgstr "Ajouter une seed depuis un .zip de ce dossier"
 
-#: fe.cpp:1846
+#: fe.cpp:1847
 msgid "Choose a Randovania seed (.zip)"
 msgstr "Choisis une seed Randovania (.zip)"
 
-#: fe.cpp:1850
+#: fe.cpp:1851
 msgid "Randovania's Input Path: your RomFS folder"
 msgstr "Input Path de Randovania : ton dossier RomFS"
 
-#: fe.cpp:1850
+#: fe.cpp:1851
 msgid "COPY"
 msgstr "COPIER"
 
-#: fe.cpp:1851
+#: fe.cpp:1852
 msgid "RomFS path copied: paste it into Randovania's Input Path"
 msgstr "Chemin du RomFS copié : colle-le dans l’Input Path de Randovania"
 
-#: fe.cpp:1852
+#: fe.cpp:1853
 msgid "Make a seed in Randovania (Metroid Dread), then Export Game: Input Path = %s, target Ryujinx or Atmosphere, the Custom Path tab, and a new, empty folder. Add that folder here. Randovania only reads your RomFS."
 msgstr "Crée une seed dans Randovania (Metroid Dread), puis Export Game : Input Path = %s, cible Ryujinx ou Atmosphere, l’onglet Custom Path et un nouveau dossier vide. Ajoute ce dossier ici. Randovania ne fait que lire ton RomFS."
 
-#: fe.cpp:1854
+#: fe.cpp:1855
 msgid "Auto-tracker and multiworld: in Randovania open the game connection, choose Dread, then Ryujinx. The game opens the connection by itself while a seed exported with it plays; the in-game menu (Gameplay) shows whether Randovania is connected."
 msgstr "Suivi automatique et multiworld : dans Randovania, ouvrez la connexion au jeu, choisissez Dread, puis Ryujinx. Le jeu ouvre la connexion tout seul pendant qu'une seed exportée avec elle tourne ; le menu en jeu (Jeu) indique si Randovania est connecté."
 
-#: fe.cpp:1856
+#: fe.cpp:1857
 msgid "Step-by-step guide and troubleshooting"
 msgstr "Guide pas à pas et dépannage"
 
-#: fe.cpp:1860
+#: fe.cpp:1861
 msgid "Recolour Samus's suits (Power, Varia, Gravity, Metroid)"
 msgstr "Couleurs des combinaisons de Samus (puissance, Varia, gravité, métroïde)"
 
-#: fe.cpp:1860
+#: fe.cpp:1861
 msgid "CHANGED"
 msgstr "MODIFIÉ"
 
-#: fe.cpp:1861
+#: fe.cpp:1862
 msgid "Changed: %s"
 msgstr "Couleurs modifiées : %s"
 
-#: fe.cpp:1863
+#: fe.cpp:1864
 msgid "None installed yet."
 msgstr "Aucun mod installé pour l'instant."
 
-#: fe.cpp:1868
+#: fe.cpp:1869
 msgid "Button icons: chosen under Controls"
 msgstr "Icônes des boutons : à choisir dans Commandes"
 
-#: fe.cpp:1869
+#: fe.cpp:1870
 msgid "Portuguese text: applies with Display > Language > Portuguese"
 msgstr "Texte portugais : s'applique avec Affichage > Langue > Portugais"
 
-#: fe.cpp:1872
+#: fe.cpp:1873
 msgid "%s   (Randovania seed)"
 msgstr "%s   (seed Randovania)"
 
-#: fe.cpp:1873
+#: fe.cpp:1874
 msgid "%s   (%d files, %.1f MB)"
 msgstr "%s   (%d fichiers, %.1f Mo)"
 
-#: fe.cpp:1880
+#: fe.cpp:1881
 msgid "SELECTED: %s"
 msgstr "SÉLECTION : %s"
 
-#: fe.cpp:1881
+#: fe.cpp:1882
 msgid "Options, updates, what's new, about, report a bug"
 msgstr "Options, mises à jour, nouveautés, à propos, signaler un bug"
 
-#: fe.cpp:1883
+#: fe.cpp:1884
 msgid "Move up (lower priority)"
 msgstr "Monter (priorité plus faible)"
 
-#: fe.cpp:1883
+#: fe.cpp:1884
 msgid "UP"
 msgstr "MONTER"
 
-#: fe.cpp:1884
+#: fe.cpp:1885
 msgid "Move down (higher priority)"
 msgstr "Descendre (priorité plus élevée)"
 
-#: fe.cpp:1884
+#: fe.cpp:1885
 msgid "DOWN"
 msgstr "DESCENDRE"
 
-#: fe.cpp:1885
+#: fe.cpp:1886
 msgid "Remove (to the Recycle Bin)"
 msgstr "Supprimer (vers la corbeille)"
 
-#: fe.cpp:1885
+#: fe.cpp:1886
 msgid "REMOVE"
 msgstr "SUPPRIMER"
 
-#: fe.cpp:1886
+#: fe.cpp:1887
 msgid "Mod moved to the Recycle Bin"
 msgstr "Mod placé dans la corbeille"
 
-#: fe.cpp:1886
+#: fe.cpp:1887
 msgid "The mod could not be removed: close the game and any program that has its folder open, then try again."
 msgstr "Le mod n'a pas pu être supprimé : fermez le jeu et tout programme qui a son dossier ouvert, puis réessayez."
 
-#: fe.cpp:1891 fe.cpp:1904
+#: fe.cpp:1892 fe.cpp:1905
 msgid "Importing..."
 msgstr "Importation..."
 
-#: fe.cpp:1892
+#: fe.cpp:1893
 msgid "Add a .zip"
 msgstr "Ajouter un .zip"
 
-#: fe.cpp:1892
+#: fe.cpp:1893
 msgid "Choose a mod or texture pack (.zip)"
 msgstr "Choisissez un mod ou un pack de textures (.zip)"
 
-#: fe.cpp:1894
+#: fe.cpp:1895
 msgid "Add a folder"
 msgstr "Ajouter un dossier"
 
-#: fe.cpp:1894
+#: fe.cpp:1895
 msgid "Choose a mod folder (with romfs or mod.json inside)"
 msgstr "Choisissez un dossier de mod (avec romfs ou mod.json à l'intérieur)"
 
-#: fe.cpp:1897
+#: fe.cpp:1898
 msgid "Open the mods folder"
 msgstr "Ouvrir le dossier des mods"
 
-#: fe.cpp:1898
+#: fe.cpp:1899
 msgid "A mod is a folder with a 'romfs' inside, laid out like the game's own RomFS, or a code mod with a mod.json (its plugin and files go in whole; importing a newer version updates it). Atmosphere-style zips (atmosphere/contents/010093801237C000/romfs) are recognised."
 msgstr "Un mod est un dossier qui contient un « romfs », organisé comme la RomFS du jeu, ou un mod de code avec un mod.json (son plugin et ses fichiers sont installés en entier ; importer une version plus récente le met à jour). Les zips au format Atmosphere (atmosphere/contents/010093801237C000/romfs) sont reconnus."
 
-#: fe.cpp:1904
+#: fe.cpp:1905
 msgid "Importing... This window closes when the mod is in."
 msgstr "Importation... Cette fenêtre se fermera quand le mod sera ajouté."
 
-#: fe.cpp:1904 fe_store.cpp:421
+#: fe.cpp:1905 fe_store.cpp:421
 msgid "Downloading..."
 msgstr "Téléchargement..."
 
-#: fe.cpp:1909
+#: fe.cpp:1910
 msgid "Portuguese translation installed"
 msgstr "Traduction portugaise installée"
 
-#: fe.cpp:1910
+#: fe.cpp:1911
 msgid "%s icons installed"
 msgstr "Icônes %s installées"
 
-#: fe.cpp:1911
+#: fe.cpp:1912
 msgid "Mod installed"
 msgstr "Mod installé"
 
-#: fe.cpp:1926
+#: fe.cpp:1927
 msgid "Couldn't open that file"
 msgstr "Impossible d'ouvrir ce fichier"
 
-#: fe.cpp:1930
+#: fe.cpp:1931
 msgid "That isn't a yuzu-style pipeline cache (vulkan.bin)"
 msgstr "Ce n'est pas un cache de pipelines au format yuzu (vulkan.bin)"
 
-#: fe.cpp:1931
+#: fe.cpp:1932
 msgid "That cache is format %u: only format 5 (yuzu, 2021-2022) can be read so far"
 msgstr "Ce cache est au format %u : seul le format 5 (yuzu, 2021-2022) peut être lu pour l'instant"
 
-#: fe.cpp:1935
+#: fe.cpp:1936
 msgid "Couldn't write to the vulkan_native folder"
 msgstr "Impossible d'écrire dans le dossier vulkan_native"
 
-#: fe.cpp:1941
+#: fe.cpp:1942
 msgid "Cache imported: Native Vulkan builds its pipelines at the next start"
 msgstr "Cache importé : Vulkan natif construit ses pipelines au prochain lancement"
 
-#: fe.cpp:1941
+#: fe.cpp:1942
 msgid "Couldn't copy the cache"
 msgstr "Impossible de copier le cache"
 
-#: fe.cpp:1946
+#: fe.cpp:1947
 msgid "Shaders, CPU, memory, diagnostics and recommendations."
 msgstr "Shaders, processeur, mémoire, diagnostics et recommandations."
 
-#: fe.cpp:1947
+#: fe.cpp:1948
 msgid "RECOMMENDED FOR THIS PC"
 msgstr "RECOMMANDÉ POUR CE PC"
 
-#: fe.cpp:1951
+#: fe.cpp:1952
 msgid " Also: docked, shaders saved as you play, 60 FPS loading screens."
 msgstr " En plus : mode TV, shaders enregistrés au fil du jeu, écrans de chargement à 60 FPS."
 
-#: fe.cpp:1952
+#: fe.cpp:1953
 msgid " Also: docked, shaders built before playing, 60 FPS loading screens."
 msgstr " En plus : mode TV, shaders compilés avant de jouer, écrans de chargement à 60 FPS."
 
-#: fe.cpp:1953
+#: fe.cpp:1954
 msgid "Apply the recommended settings"
 msgstr "Appliquer les paramètres recommandés"
 
-#: fe.cpp:1953
+#: fe.cpp:1954
 msgid "Recommended settings applied"
 msgstr "Paramètres recommandés appliqués"
 
-#: fe.cpp:1956
+#: fe.cpp:1957
 msgid "SHADERS"
 msgstr "SHADERS"
 
-#: fe.cpp:1957
+#: fe.cpp:1958
 msgid "Native Vulkan comes with the game's pipelines listed, and builds them in the background at start. You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only the list is used, the shaders always come from your game files."
 msgstr "Vulkan natif est fourni avec la liste des pipelines du jeu et les construit en arrière-plan au démarrage. Vous pouvez ajouter votre propre cache de pipelines de yuzu (le vulkan.bin de Metroid Dread dans son dossier de shaders) : seule la liste est utilisée, les shaders viennent toujours de vos fichiers du jeu."
 
-#: fe.cpp:1960
+#: fe.cpp:1961
 msgid "Import a yuzu pipeline cache (vulkan.bin)"
 msgstr "Importer un cache de pipelines yuzu (vulkan.bin)"
 
-#: fe.cpp:1961
+#: fe.cpp:1962
 msgid "Choose a yuzu pipeline cache (vulkan.bin)"
 msgstr "Choisissez un cache de pipelines yuzu (vulkan.bin)"
 
-#: fe.cpp:1961
+#: fe.cpp:1962
 msgid "Pipeline cache"
 msgstr "Cache de pipelines"
 
-#: fe.cpp:1965
+#: fe.cpp:1966
 msgid "MEMORY"
 msgstr "MÉMOIRE"
 
-#: fe.cpp:1967
+#: fe.cpp:1968
 msgid "RECORDING (F7)"
 msgstr "ENREGISTREMENT (F7)"
 
-#: fe.cpp:1969
+#: fe.cpp:1970
 msgid "DIAGNOSTICS"
 msgstr "DIAGNOSTICS"
 
-#: fe.cpp:1970
+#: fe.cpp:1971
 msgid "START-UP"
 msgstr "DÉMARRAGE"
 
-#: fe.cpp:1972
+#: fe.cpp:1973
 msgid "Start the game directly (skip this screen)"
 msgstr "Lancer directement le jeu (sans cet écran)"
 
-#: fe.cpp:1974
+#: fe.cpp:1975
 msgid "Hold Shift while starting the game, or press PLAY SCREEN in the in-game menu, to see this screen again."
 msgstr "Maintenez Maj en lançant le jeu, ou appuyez sur ÉCRAN DE LANCEMENT dans le menu en jeu, pour revoir cet écran."
 
-#: fe.cpp:1976
+#: fe.cpp:1977
 msgid "Start the game with --launcher, or press PLAY SCREEN in the in-game menu, to see this screen again."
 msgstr "Lancez le jeu avec --launcher, ou appuyez sur ÉCRAN DE LANCEMENT dans le menu en jeu, pour revoir cet écran."
 
-#: fe.cpp:1980
+#: fe.cpp:1981
 msgid "Open the settings file in Notepad"
 msgstr "Ouvrir le fichier de paramètres dans le Bloc-notes"
 
-#: fe.cpp:1982
+#: fe.cpp:1983
 msgid "Open the settings file in a text editor"
 msgstr "Ouvrir le fichier de paramètres dans un éditeur de texte"
 
-#: fe.cpp:1985
+#: fe.cpp:1986
 msgid "Open the setup log"
 msgstr "Ouvrir le journal d'installation"
 
-#: fe.cpp:1986
+#: fe.cpp:1987
 msgid "Check game files and rebuild"
 msgstr "Vérifier les fichiers du jeu et reconstruire"
 
-#: fe.cpp:1990
+#: fe.cpp:1991
 msgid "Metroid Dread recompiled for PC. Metroid Dread is © Nintendo; this program contains none of its files and needs your own copy."
 msgstr "Metroid Dread recompilé pour PC. Metroid Dread est © Nintendo ; ce programme ne contient aucun de ses fichiers et nécessite votre propre copie."
 
-#: fe.cpp:1992
+#: fe.cpp:1993
 msgid "Project lead: this Metroid Dread PC version, its testing and its direction."
 msgstr "Chef de projet : cette version PC de Metroid Dread, ses tests et son orientation."
 
-#: fe.cpp:1993
+#: fe.cpp:1994
 msgid "AI pair programmer: runtime fixes and performance work, this front end and in-game menu, setup, the Linux build, testing and documentation."
 msgstr "Programmeur IA en binôme : corrections et performances du moteur d'exécution, cette interface et le menu en jeu, l'installation, la version Linux, les tests et la documentation."
 
-#: fe.cpp:1994
+#: fe.cpp:1995
 msgid "The static recompiler and runtime this build is made from (Apache-2.0). \"SwitchRecomp by MZ Labs\" credit and NOTICE kept."
 msgstr "Le recompilateur statique et le moteur d'exécution dont est issue cette version (Apache-2.0). La mention « SwitchRecomp by MZ Labs » et le NOTICE sont conservés."
 
-#: fe.cpp:1995
+#: fe.cpp:1996
 msgid "Native Vulkan renderer: GPU front end, Maxwell to SPIR-V shader translation (GPL-3.0)."
 msgstr "Moteur de rendu Vulkan natif : interface GPU, traduction des shaders Maxwell vers SPIR-V (GPL-3.0)."
 
-#: fe.cpp:1996
+#: fe.cpp:1997
 msgid "Button-icon mods: Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), downloaded from gamebanana.com when you choose them."
 msgstr "Mods d'icônes de boutons : Switch to XBOX Layout (Krydar), Switch to PS4 Layout (Nova77), Switch to PS5 Layout (xSeRosiSx), téléchargés depuis gamebanana.com quand vous les choisissez."
 
-#: fe.cpp:1997
+#: fe.cpp:1998
 msgid "The PlayStation button art in those icon mods."
 msgstr "Les dessins des boutons PlayStation de ces mods d'icônes."
 
-#: fe.cpp:1998
+#: fe.cpp:1999
 msgid "The program icon: Metroid icon created by Smashicons, flaticon.com/free-icons/metroid (Flaticon licence)."
 msgstr "L'icône du programme : icône Metroid créée par Smashicons, flaticon.com/free-icons/metroid (licence Flaticon)."
 
-#: fe.cpp:1999
+#: fe.cpp:2000
 msgid "Brazilian Portuguese fan translation (jumpmanclubbrasil.com.br), which you add under Display > Language: MrVtR (Vitor Ribeiro), translator, romhacker and proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader."
 msgstr "Traduction de fans en portugais du Brésil (jumpmanclubbrasil.com.br), à ajouter dans Affichage > Langue : MrVtR (Vitor Ribeiro), traduction, romhacking et relecture ; CaninosVermelhos (Philipe Rodrigues), Davi Prado et hhgo cb, traduction ; EsaanAlencar, relecture."
 
-#: fe.cpp:2000
+#: fe.cpp:2001
 msgid "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."
 msgstr "Les définitions de patch de l'exécutable 2.1.0 nécessaires aux seeds Randovania, recompilées pour cette version (GPL-3.0 ; github.com/randovania/open-dread-rando)."
 
-#: fe.cpp:2001
+#: fe.cpp:2002
 msgid "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."
 msgstr "Cinématiques à 60 FPS, ultra-large 21:9 et autres patchs pour Dread (github.com/theboy181/switch-ptchtxt-mods) ; 21:9 commandé par Nikorasu081."
 
-#: fe.cpp:2002
+#: fe.cpp:2003
 msgid "This interface (MIT)."
 msgstr "Cette interface (MIT)."
 
-#: fe.cpp:2003
+#: fe.cpp:2004
 msgid "Controller support (zlib licence)."
 msgstr "Prise en charge des manettes (licence zlib)."
 
-#: fe.cpp:2004
+#: fe.cpp:2005
 msgid "Switch 2 controllers over USB, through SDL3 (LGPL 2.1; source next to the game in licenses)."
 msgstr "Manettes Switch 2 en USB, via SDL3 (LGPL 2.1 ; source à côté du jeu dans licenses)."
 
-#: fe.cpp:2005
+#: fe.cpp:2006
 msgid "Fast game-data decompression (zlib licence)."
 msgstr "Décompression rapide des données du jeu (licence zlib)."
 
-#: fe.cpp:2006
+#: fe.cpp:2007
+msgid "AMD FidelityFX Super Resolution"
+msgstr "AMD FidelityFX Super Resolution"
+
+#: fe.cpp:2007
+msgid "FSR 1 and the FSR 3 upscaler (MIT)."
+msgstr "FSR 1 et l'upscaler FSR 3 (MIT)."
+
+#: fe.cpp:2008
 msgid "VP9 video playback (BSD)."
 msgstr "Lecture des vidéos VP9 (BSD)."
 
-#: fe.cpp:2007
+#: fe.cpp:2009
 msgid "Loads the Vulkan driver for the Native Vulkan renderer (MIT)."
 msgstr "Chargement du pilote Vulkan pour le moteur de rendu Vulkan natif (MIT)."
 
-#: fe.cpp:2008
+#: fe.cpp:2010
 msgid "Graphics memory for the Native Vulkan renderer (MIT)."
 msgstr "Gestion de la mémoire graphique pour le moteur de rendu Vulkan natif (MIT)."
 
-#: fe.cpp:2009
+#: fe.cpp:2011
 msgid "Fast hashing in the Native Vulkan renderer (BSD)."
 msgstr "Hachage rapide dans le moteur de rendu Vulkan natif (BSD)."
 
-#: fe.cpp:2010
+#: fe.cpp:2012
 msgid "Half-precision numbers in the texture decoder (MIT)."
 msgstr "Nombres en demi-précision dans le décodeur de textures (MIT)."
 
-#: fe.cpp:2011
+#: fe.cpp:2013
 msgid "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."
 msgstr "Le compilateur fourni que l'installation utilise en premier (Apache-2.0 avec exception LLVM)."
 
-#: fe.cpp:2012
+#: fe.cpp:2014
 msgid "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."
 msgstr "Le GCC fourni sur lequel l'installation se rabat, et le Python qui exécute l'installation (GPL / LGPL avec exception d'exécution, ZPL, PSF)."
 
-#: fe.cpp:2013
+#: fe.cpp:2015
 msgid "Public documentation of the Switch audio renderer and services, used as reference."
 msgstr "La documentation publique du moteur audio et des services de la Switch, utilisée comme référence."
 
-#: fe.cpp:2016
+#: fe.cpp:2018
 msgid "LICENCES"
 msgstr "LICENCES"
 
-#: fe.cpp:2016
+#: fe.cpp:2018
 msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
 msgstr "Les textes complets des licences se trouvent dans le dossier licenses à côté du jeu. Le moteur d'exécution est sous GPL-3.0 quand il est compilé avec le moteur de rendu Vulkan natif ; son code source est publié avec la version."
 
-#: fe.cpp:2017
+#: fe.cpp:2019
 msgid "Open the licenses folder"
 msgstr "Ouvrir le dossier licenses"
 
-#: fe.cpp:2034
+#: fe.cpp:2036
 msgid "A MOD WITH PROGRAM CODE"
 msgstr "UN MOD AVEC DU CODE DE PROGRAMME"
 
-#: fe.cpp:2034
+#: fe.cpp:2036
 msgid "The program code of \"%s\" has changed since you allowed it. It runs inside the game, with the same access to this PC as the game itself:"
 msgstr "Le code de programme de « %s » a changé depuis que vous l'avez autorisé. Il s'exécute dans le jeu, avec le même accès à ce PC que le jeu :"
 
-#: fe.cpp:2035 fe_mods.cpp:424
+#: fe.cpp:2037 fe_mods.cpp:424
 msgid "\"%s\" contains program code that runs inside the game, with the same access to this PC as the game itself:"
 msgstr "« %s » contient du code de programme exécuté dans le jeu, avec le même accès à ce PC que le jeu :"
 
-#: fe.cpp:2037 fe_mods.cpp:426
+#: fe.cpp:2039 fe_mods.cpp:426
 msgid "and %d more"
 msgstr "et %d de plus"
 
-#: fe.cpp:2040
+#: fe.cpp:2042
 msgid "The game can't check it for malware. Allow it only if you trust where it came from."
 msgstr "Le jeu ne peut pas vérifier s'il contient un logiciel malveillant. Autorisez-le seulement si vous faites confiance à sa source."
 
-#: fe.cpp:2044
+#: fe.cpp:2046
 msgid "Don't run it: the mod is turned off"
 msgstr "Ne pas l'exécuter : le mod est désactivé"
 
-#: fe.cpp:2044
+#: fe.cpp:2046
 msgid "DON'T ALLOW"
 msgstr "NE PAS AUTORISER"
 
-#: fe.cpp:2045
+#: fe.cpp:2047
 msgid "Run this mod's program code"
 msgstr "Exécuter le code de programme de ce mod"
 
-#: fe.cpp:2045
+#: fe.cpp:2047
 msgid "ALLOW"
 msgstr "AUTORISER"
 
-#: fe.cpp:2046
+#: fe.cpp:2048
 msgid "Once allowed, you are asked again only if its program files change. A mod that was turned off can be turned on again under MODS."
 msgstr "Une fois le code autorisé, la question n'est posée à nouveau que si ses fichiers de programme changent. Un mod désactivé peut être réactivé dans MODS."
 
-#: fe.cpp:2074
+#: fe.cpp:2076
 msgid "Game version 2.1.0"
 msgstr "Version du jeu 2.1.0"
 
-#: fe.cpp:2089
+#: fe.cpp:2091
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "Installé sous « %s » (Mods > Installés) ; il s'applique au prochain lancement du jeu"
 
-#: fe.cpp:2132 ov.cpp:844
+#: fe.cpp:2134 ov.cpp:845
 msgid "Select"
 msgstr "Choisir"
 
-#: fe.cpp:2132
+#: fe.cpp:2134
 msgid "Change"
 msgstr "Modifier"
 
-#: fe.cpp:2134
+#: fe.cpp:2136
 msgid "Page"
 msgstr "Page"
 
-#: fe.cpp:2136 ov.cpp:846
+#: fe.cpp:2138 ov.cpp:847
 msgid "Scroll"
 msgstr "Défiler"
 
-#: fe.cpp:2139
+#: fe.cpp:2141
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "Flèches : se déplacer   Entrée : choisir   Gauche / droite : modifier   Échap : retour   F11 : plein écran"
 
-#: fe.cpp:2150 fe.cpp:2234 ov.cpp:1075
+#: fe.cpp:2152 fe.cpp:2236 ov.cpp:1076
 msgid "Type"
 msgstr "Saisir"
 
-#: fe.cpp:2150 fe.cpp:2234 ov.cpp:1075
+#: fe.cpp:2152 fe.cpp:2236 ov.cpp:1076
 msgid "Delete"
 msgstr "Effacer"
 
-#: fe.cpp:2150 fe.cpp:2234 ov.cpp:1075
+#: fe.cpp:2152 fe.cpp:2236 ov.cpp:1076
 msgid "Cursor"
 msgstr "Curseur"
 
-#: fe.cpp:2150 fe.cpp:2234 ov.cpp:1078
+#: fe.cpp:2152 fe.cpp:2236 ov.cpp:1079
 msgid "Symbols"
 msgstr "Symboles"
 
-#: fe.cpp:2150 fe.cpp:2234 ov.cpp:1079
+#: fe.cpp:2152 fe.cpp:2236 ov.cpp:1080
 msgid "Done"
 msgstr "Terminé"
 
-#: fe.cpp:2150 fe.cpp:2234 ov.cpp:554
+#: fe.cpp:2152 fe.cpp:2236 ov.cpp:555
 msgid "Leave"
 msgstr "Quitter"
 
-#: fe.cpp:2152 ov.cpp:1074
+#: fe.cpp:2154 ov.cpp:1075
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "Tapez au clavier.   Gauche / droite : curseur   Entrée : terminé   Échap : fermer   Souris : cliquez sur une touche"
 
-#: fe.cpp:2177
+#: fe.cpp:2179
 msgid "Menu buttons reset to the defaults"
 msgstr "Boutons des menus réinitialisés"
 
-#: fe.cpp:2230
+#: fe.cpp:2232
 msgid "Port"
 msgstr "Port"
 
-#: fe.cpp:2230
+#: fe.cpp:2232
 msgid "Server address (ip:port)"
 msgstr "Adresse du serveur (ip:port)"
 
-#: fe.cpp:2230
+#: fe.cpp:2232
 msgid "Player name"
 msgstr "Nom du joueur"
 
-#: fe.cpp:2554
+#: fe.cpp:2556
 msgid "The crash report could not be saved: %s"
 msgstr "Impossible d'enregistrer le rapport de plantage : %s"
 
-#: fe.cpp:2554 fe.cpp:2560
+#: fe.cpp:2556 fe.cpp:2562
 msgid "Metroid Dread - crash report"
 msgstr "Metroid Dread - rapport de plantage"
 
-#: fe.cpp:2558
+#: fe.cpp:2560
 msgid "Thank you for reporting it."
 msgstr "Merci pour votre signalement."
 
-#: fe.cpp:2558
+#: fe.cpp:2560
 msgid "The logs are saved here:"
 msgstr "Les journaux sont enregistrés ici :"
 
-#: fe.cpp:2559
+#: fe.cpp:2561
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr "Un nouveau ticket GitHub est ouvert dans votre navigateur (connectez-vous à GitHub si on vous le demande). Décrivez ce que vous faisiez, faites-y glisser le zip, puis envoyez-le."
 
-#: fe.cpp:2595 fe.cpp:2746
+#: fe.cpp:2597 fe.cpp:2748
 msgid "%s is reserved: pick another key"
 msgstr "%s est réservée : choisissez une autre touche"
 
-#: fe.cpp:2607
+#: fe.cpp:2609
 msgid "Setup is still running. Stop it? (You can continue it later.)"
 msgstr "L'installation est encore en cours. L'arrêter ? (Vous pourrez la reprendre plus tard.)"
 
-#: fe.cpp:2631
+#: fe.cpp:2633
 msgid "Direct3D 11 is not available: the Play screen can't open. The game will start directly."
 msgstr "Direct3D 11 n'est pas disponible : l'écran de lancement ne peut pas s'ouvrir. Le jeu va démarrer directement."
 
-#: fe.cpp:2745
+#: fe.cpp:2747
 msgid "This key can't be used: pick another key"
 msgstr "Cette touche ne peut pas être utilisée : choisissez-en une autre"
 
@@ -3868,539 +3920,539 @@ msgstr "Cette touche ne peut pas être utilisée : choisissez-en une autre"
 msgid "HELP"
 msgstr "AIDE"
 
-#: ov.cpp:128 ov.cpp:683
+#: ov.cpp:128 ov.cpp:129 ov.cpp:684
 msgid "NEXT START"
 msgstr "AU PROCHAIN LANCEMENT"
 
-#: ov.cpp:267
+#: ov.cpp:268
 msgid "Message"
 msgstr "Message"
 
-#: ov.cpp:553
+#: ov.cpp:554
 msgid "FOV"
 msgstr "FOV"
 
-#: ov.cpp:553
+#: ov.cpp:554
 msgid "Size"
 msgstr "Taille"
 
-#: ov.cpp:554
+#: ov.cpp:555
 msgid "Hide HUD"
 msgstr "Masquer l'ATH"
 
-#: ov.cpp:554
+#: ov.cpp:555
 msgid "Show HUD"
 msgstr "Afficher l'ATH"
 
-#: ov.cpp:554
+#: ov.cpp:555
 msgid "Reset camera"
 msgstr "Remettre la caméra"
 
-#: ov.cpp:556
+#: ov.cpp:557
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr "Stick gauche : déplacer   Stick droit : tourner   ZR / ZL : avancer / reculer"
 
-#: ov.cpp:600
+#: ov.cpp:601
 msgid "Changes marked NEXT START are waiting"
 msgstr "Des changements AU PROCHAIN LANCEMENT attendent"
 
-#: ov.cpp:600
+#: ov.cpp:601
 msgid "SURE?"
 msgstr "SÛR ?"
 
-#: ov.cpp:602
+#: ov.cpp:603
 msgid "The game closes and starts again with the changes. Press RESTART again."
 msgstr "Le jeu se ferme et redémarre avec les changements. Appuie encore sur REDÉMARRER."
 
-#: ov.cpp:603
+#: ov.cpp:604
 msgid "Progress since your last save is lost."
 msgstr "La progression depuis la dernière sauvegarde est perdue."
 
-#: ov.cpp:608
+#: ov.cpp:609
 msgid " (after the fight)"
 msgstr " (après le combat)"
 
-#: ov.cpp:609 ov.cpp:609
+#: ov.cpp:610 ov.cpp:610
 msgid "Save station %d"
 msgstr "Unité de sauvegarde %d"
 
-#: ov.cpp:610
+#: ov.cpp:611
 msgid "%s (after the fight)"
 msgstr "%s (après le combat)"
 
-#: ov.cpp:611 ov.cpp:611
+#: ov.cpp:612 ov.cpp:612
 msgid "Area start"
 msgstr "Début de la zone"
 
-#: ov.cpp:614
+#: ov.cpp:615
 msgid "Samus is not in the game yet"
 msgstr "Samus n'est pas encore en jeu"
 
-#: ov.cpp:614
+#: ov.cpp:615
 msgid "Not in a Boss Rush room"
 msgstr "Impossible dans une salle du Boss Rush"
 
-#: ov.cpp:614
+#: ov.cpp:615
 msgid "Every upgrade on"
 msgstr "Toutes les améliorations activées"
 
-#: ov.cpp:614
+#: ov.cpp:615
 msgid "Map revealed"
 msgstr "Carte révélée"
 
-#: ov.cpp:614
+#: ov.cpp:615
 msgid "Back to the last save"
 msgstr "Retour à la dernière sauvegarde"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Back to the last checkpoint"
 msgstr "Retour au dernier point de contrôle"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "No difficulty settings"
 msgstr "Aucun réglage de difficulté"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Metroid Suit on"
 msgstr "Combinaison métroïde activée"
 
-#: ov.cpp:615
+#: ov.cpp:616
 msgid "Metroid Suit off"
 msgstr "Combinaison métroïde désactivée"
 
-#: ov.cpp:616
+#: ov.cpp:617
 msgid "Not on the Game Over screen: choose CONTINUE first"
 msgstr "Pas sur l'écran Game Over : choisissez d'abord CONTINUER"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "Did not work: %s"
 msgstr "Échec : %s"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "Going to %s"
 msgstr "En route vers %s"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "Fight: %s"
 msgstr "Combat : %s"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "Saved: you start at %s"
 msgstr "Sauvegardé : vous reprendrez à %s"
 
-#: ov.cpp:617
+#: ov.cpp:618
 msgid "Unlocked: %s"
 msgstr "Débloqué : %s"
 
-#: ov.cpp:623
+#: ov.cpp:624
 msgid " on"
 msgstr " activé"
 
-#: ov.cpp:623
+#: ov.cpp:624
 msgid "%s: on"
 msgstr "%s : activé"
 
-#: ov.cpp:624
+#: ov.cpp:625
 msgid " off"
 msgstr " désactivé"
 
-#: ov.cpp:624
+#: ov.cpp:625
 msgid "%s: off"
 msgstr "%s : désactivé"
 
-#: ov.cpp:641
+#: ov.cpp:642
 msgid "AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."
 msgstr "Carte graphique AMD : OpenGL (et la sortie Vulkan) plante dans le pilote AMD sur de nombreux PC. Vulkan natif est recommandé."
 
-#: ov.cpp:667 ov.cpp:668
+#: ov.cpp:668 ov.cpp:669
 msgid "FREEZE"
 msgstr "FIGER"
 
-#: ov.cpp:668
+#: ov.cpp:669
 msgid "The game is frozen"
 msgstr "Le jeu est figé"
 
-#: ov.cpp:668
+#: ov.cpp:669
 msgid "Freeze the game where it is"
 msgstr "Figer le jeu sur place"
 
-#: ov.cpp:668
+#: ov.cpp:669
 msgid "RESUME"
 msgstr "REPRENDRE"
 
-#: ov.cpp:669
+#: ov.cpp:670
 msgid "The game and its sound stop until you press it again. Also the Pause key (another key: Play screen, Controls) and the Freeze game button (Controls)."
 msgstr "Le jeu et son son s'arrêtent jusqu'à un nouvel appui. Aussi la touche Pause (autre touche : écran de lancement, Commandes) et le bouton Figer le jeu (Commandes)."
 
-#: ov.cpp:671
+#: ov.cpp:672
 msgid "PHOTO MODE"
 msgstr "MODE PHOTO"
 
-#: ov.cpp:672
+#: ov.cpp:673
 msgid "Hold the game still and move the camera"
 msgstr "Figer le jeu et déplacer la caméra"
 
-#: ov.cpp:672
+#: ov.cpp:673
 msgid "START"
 msgstr "DÉMARRER"
 
-#: ov.cpp:673
+#: ov.cpp:674
 msgid "A: screenshot (screenshots folder)   Y: HUD   X: camera back   B: leave. Left stick moves the camera, right stick turns it, ZR / ZL fly forward / back. D-pad up / down: field of view, left / right: screenshot size."
 msgstr "A : capture d'écran (dossier screenshots)   Y : ATH   X : remettre la caméra   B : quitter. Le stick gauche déplace la caméra, le stick droit la tourne, ZR / ZL la font avancer / reculer. Croix haut / bas : champ de vision, gauche / droite : taille de la capture."
 
-#: ov.cpp:685
+#: ov.cpp:686
 msgid "Restart the game now to use it"
 msgstr "Redémarrer le jeu maintenant pour l'utiliser"
 
-#: ov.cpp:686
+#: ov.cpp:687
 msgid "Progress since the last save is lost. Each seed plays on its own save files."
 msgstr "La progression depuis la dernière sauvegarde sera perdue. Chaque seed a ses propres sauvegardes."
 
-#: ov.cpp:687
+#: ov.cpp:688
 msgid "Playing without a Randovania seed (normal save files)."
 msgstr "Partie sans seed Randovania (sauvegardes normales)."
 
-#: ov.cpp:687
+#: ov.cpp:688
 msgid "Playing seed %s on its own save files."
 msgstr "Partie avec la seed %s, sur ses propres sauvegardes."
 
-#: ov.cpp:689 ov.cpp:690 ov.cpp:692
+#: ov.cpp:690 ov.cpp:691 ov.cpp:693
 msgid "Game connection"
 msgstr "Connexion au jeu"
 
-#: ov.cpp:689
+#: ov.cpp:690
 msgid "Connected to Randovania"
 msgstr "Connecté à Randovania"
 
-#: ov.cpp:690
+#: ov.cpp:691
 msgid "Waiting for Randovania"
 msgstr "En attente de Randovania"
 
-#: ov.cpp:691
+#: ov.cpp:692
 msgid "In Randovania open the game connection, choose Dread, then Ryujinx. It connects by itself, also after a restart."
 msgstr "Dans Randovania, ouvrez la connexion au jeu, choisissez Dread, puis Ryujinx. Elle se connecte toute seule, même après un redémarrage."
 
-#: ov.cpp:692
+#: ov.cpp:693
 msgid "Port 6969 is in use"
 msgstr "Le port 6969 est occupé"
 
-#: ov.cpp:693
+#: ov.cpp:694
 msgid "Another program has Randovania's port: close Ryujinx or a second copy of this game. The game keeps trying."
 msgstr "Un autre programme occupe le port de Randovania : fermez Ryujinx ou une deuxième copie de ce jeu. Le jeu continue d'essayer."
 
-#: ov.cpp:694
+#: ov.cpp:695
 msgid "Not used by this seed"
 msgstr "Non utilisé par cette seed"
 
-#: ov.cpp:695
+#: ov.cpp:696
 msgid "For the auto-tracker or multiworld, export the seed from Randovania with its game connection (remote Lua) on."
 msgstr "Pour le suivi automatique ou le multiworld, exportez la seed depuis Randovania avec sa connexion au jeu (Lua à distance) activée."
 
-#: ov.cpp:698
+#: ov.cpp:699
 msgid "SCAN"
 msgstr "SCANNER"
 
-#: ov.cpp:700
+#: ov.cpp:701
 msgid "SCAN puts the figure on the reader; the game reads it when it asks for an amiibo."
 msgstr "SCANNER pose la figurine sur le lecteur ; le jeu la lit quand il demande un amiibo."
 
-#: ov.cpp:701
+#: ov.cpp:702
 msgid "Put amiibo dumps (.bin) in %s"
 msgstr "Placez les dumps d'amiibo (.bin) dans %s"
 
-#: ov.cpp:702
+#: ov.cpp:703
 msgid "STARTUP"
 msgstr "DÉMARRAGE"
 
-#: ov.cpp:703
+#: ov.cpp:704
 msgid "The next start goes straight to the game. Turn this off to see the Play screen (updates, rebuilds, all settings) again."
 msgstr "Le prochain lancement ouvre directement le jeu. Désactivez cette option pour revoir l'écran de lancement (mises à jour, reconstructions, tous les paramètres)."
 
-#: ov.cpp:704
+#: ov.cpp:705
 msgid "The next start opens the Play screen (updates, rebuilds, all settings)."
 msgstr "Le prochain lancement ouvre l'écran de lancement (mises à jour, reconstructions, tous les paramètres)."
 
-#: ov.cpp:705
+#: ov.cpp:706
 msgid "SAVE BACKUPS"
 msgstr "COPIES DES SAUVEGARDES"
 
-#: ov.cpp:708
+#: ov.cpp:709
 msgid "Last backup: %.2s:%.2s."
 msgstr "Dernière copie : %.2s:%.2s."
 
-#: ov.cpp:709
+#: ov.cpp:710
 msgid "Restore a backup on the Play screen, under Saves."
 msgstr "Une copie se restaure sur l'écran de lancement, sous Sauvegardes."
 
-#: ov.cpp:718
+#: ov.cpp:719
 msgid "On: one press holds the button down, the next lets it go. Opening a menu lets go of it."
 msgstr "Activé : un appui maintient le bouton enfoncé, le suivant le relâche. Ouvrir un menu le relâche."
 
-#: ov.cpp:720
+#: ov.cpp:721
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "Activé : tant qu'il est maintenu, le bouton est appuyé encore et encore, pour les indications qui demandent des appuis rapides. Elle s'arrête quand un menu est ouvert."
 
-#: ov.cpp:722
+#: ov.cpp:723
 msgid "MOUSE"
 msgstr "SOURIS"
 
-#: ov.cpp:723
+#: ov.cpp:724
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."
 msgstr "Les boutons de la manette, les touches du clavier, les boutons de la souris et la navigation dans les menus se règlent sur la page Commandes de l'écran de lancement."
 
-#: ov.cpp:728
+#: ov.cpp:729
 msgid "CHEAT FILES"
 msgstr "FICHIERS DE CODES"
 
-#: ov.cpp:732
+#: ov.cpp:733
 msgid "No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page."
 msgstr "Aucun code pour l'instant. Ajoutez des fichiers de codes (.txt d'Atmosphere ou de Yuzu) sur la page Codes de triche de l'écran de lancement."
 
-#: ov.cpp:733
+#: ov.cpp:734
 msgid "Cheats apply at once. Cheat files are added on the Play screen's Cheats page."
 msgstr "Les codes s'appliquent immédiatement. Les fichiers de codes s'ajoutent sur la page Codes de triche de l'écran de lancement."
 
-#: ov.cpp:738
+#: ov.cpp:739
 msgid "The practice tools start with the next game start: restart the game."
 msgstr "Les outils d'entraînement s'activent au prochain lancement du jeu : redémarrez le jeu."
 
-#: ov.cpp:739
+#: ov.cpp:740
 msgid "Turn on Practice tools (GAMEPLAY tab, PRACTICE), then restart the game."
 msgstr "Activez les outils d'entraînement (onglet JEU, ENTRAÎNEMENT), puis redémarrez le jeu."
 
-#: ov.cpp:744
+#: ov.cpp:745
 msgid "SAMUS"
 msgstr "SAMUS"
 
-#: ov.cpp:745
+#: ov.cpp:746
 msgid "Waiting for the game (title screen or a load)..."
 msgstr "En attente du jeu (écran titre ou chargement)..."
 
-#: ov.cpp:748 ov.cpp:755
+#: ov.cpp:749 ov.cpp:756
 msgid "Area"
 msgstr "Zone"
 
-#: ov.cpp:748
+#: ov.cpp:749
 msgid "Position"
 msgstr "Position"
 
-#: ov.cpp:748
+#: ov.cpp:749
 msgid "Energy"
 msgstr "Énergie"
 
-#: ov.cpp:749
+#: ov.cpp:750
 msgid "Missiles"
 msgstr "Missiles"
 
-#: ov.cpp:749
+#: ov.cpp:750
 msgid "Restart point"
 msgstr "Point de reprise"
 
-#: ov.cpp:750
+#: ov.cpp:751
 msgid "Last action"
 msgstr "Dernière action"
 
-#: ov.cpp:751
+#: ov.cpp:752
 msgid "Game Over: choose CONTINUE first. The practice tools work again once Samus is back."
 msgstr "Game Over : choisissez d'abord CONTINUER. Les outils d'entraînement fonctionnent à nouveau dès que Samus est de retour."
 
-#: ov.cpp:753
+#: ov.cpp:754
 msgid "GO TO"
 msgstr "ALLER À"
 
-#: ov.cpp:758
+#: ov.cpp:759
 msgid "Place"
 msgstr "Lieu"
 
-#: ov.cpp:759
+#: ov.cpp:760
 msgid "Load the area there"
 msgstr "Charger la zone à cet endroit"
 
-#: ov.cpp:759
+#: ov.cpp:760
 msgid "GO"
 msgstr "ALLER"
 
-#: ov.cpp:760
+#: ov.cpp:761
 msgid "The game's own area load, at its own checkpoints and save stations. Warps can skip scripted story events: practise on a copy of your save."
 msgstr "Le chargement de zone du jeu lui-même, à ses propres points de contrôle et unités de sauvegarde. Ces déplacements peuvent sauter des événements scénarisés : entraînez-vous sur une copie de votre sauvegarde."
 
-#: ov.cpp:761
+#: ov.cpp:762
 msgid "BOSS FIGHT"
 msgstr "COMBAT DE BOSS"
 
-#: ov.cpp:763
+#: ov.cpp:764
 msgid "Boss"
 msgstr "Boss"
 
-#: ov.cpp:764
+#: ov.cpp:765
 msgid "Fight it again (the game's Boss Rush fight)"
 msgstr "Refaire le combat (celui du Boss Rush du jeu)"
 
-#: ov.cpp:764
+#: ov.cpp:765
 msgid "FIGHT"
 msgstr "COMBATTRE"
 
-#: ov.cpp:765
+#: ov.cpp:766
 msgid "BACK TO LAST SAVE below returns to your game afterwards."
 msgstr "DERNIÈRE SAUVEGARDE, plus bas, vous ramène ensuite à votre partie."
 
-#: ov.cpp:767
+#: ov.cpp:768
 msgid "Load the last save again"
 msgstr "Recharger la dernière sauvegarde"
 
-#: ov.cpp:767
+#: ov.cpp:768
 msgid "BACK TO LAST SAVE"
 msgstr "DERNIÈRE SAUVEGARDE"
 
-#: ov.cpp:768
+#: ov.cpp:769
 msgid "Load the last checkpoint again"
 msgstr "Recharger le dernier point de contrôle"
 
-#: ov.cpp:768
+#: ov.cpp:769
 msgid "BACK TO CHECKPOINT"
 msgstr "DERNIER POINT DE CONTRÔLE"
 
-#: ov.cpp:769
+#: ov.cpp:770
 msgid "UPGRADES"
 msgstr "AMÉLIORATIONS"
 
-#: ov.cpp:770
+#: ov.cpp:771
 msgid "Every upgrade, full energy and ammo"
 msgstr "Toutes les améliorations, énergie et munitions au maximum"
 
-#: ov.cpp:770
+#: ov.cpp:771
 msgid "GET ALL"
 msgstr "TOUT OBTENIR"
 
-#: ov.cpp:774
+#: ov.cpp:775
 msgid "MAP"
 msgstr "CARTE"
 
-#: ov.cpp:775
+#: ov.cpp:776
 msgid "Reveal the whole map"
 msgstr "Révéler toute la carte"
 
-#: ov.cpp:775
+#: ov.cpp:776
 msgid "REVEAL"
 msgstr "RÉVÉLER"
 
-#: ov.cpp:776 ov.cpp:777
+#: ov.cpp:777 ov.cpp:778
 msgid "SAVE"
 msgstr "SAUVEGARDER"
 
-#: ov.cpp:777
+#: ov.cpp:778
 msgid "Save now (you start again at the restart point above)"
 msgstr "Sauvegarder (vous reprendrez au point ci-dessus)"
 
-#: ov.cpp:778
+#: ov.cpp:779
 msgid "The game's own save into the file you play. Not in Boss Rush fights."
 msgstr "La sauvegarde du jeu lui-même, dans la partie en cours. Pas pendant les combats du Boss Rush."
 
-#: ov.cpp:780
+#: ov.cpp:781
 msgid "NEW GAME+"
 msgstr "NOUVELLE PARTIE+"
 
-#: ov.cpp:782
+#: ov.cpp:783
 msgid "Unlock Hard and Dread mode without finishing the game"
 msgstr "Débloquer les modes Difficile et Terreur sans finir le jeu"
 
-#: ov.cpp:782
+#: ov.cpp:783
 msgid "UNLOCK"
 msgstr "DÉBLOQUER"
 
-#: ov.cpp:785
+#: ov.cpp:786
 msgid "KEYS"
 msgstr "TOUCHES"
 
-#: ov.cpp:786
+#: ov.cpp:787
 msgid "F1 or Esc (quit: QUIT below)"
 msgstr "F1 ou Échap (quitter : QUITTER LE JEU ci-dessous)"
 
-#: ov.cpp:792
+#: ov.cpp:793
 msgid "Fast forward (if on)"
 msgstr "Avance rapide (si activée)"
 
-#: ov.cpp:792
+#: ov.cpp:793
 msgid "Tab, or L3 + R3"
 msgstr "Tab, ou L3 + R3"
 
-#: ov.cpp:792
+#: ov.cpp:793
 msgid "Pause (another key: Play screen, Controls)"
 msgstr "Pause (autre touche : écran de lancement, Commandes)"
 
-#: ov.cpp:792
+#: ov.cpp:793
 msgid "Move / aim"
 msgstr "Déplacement / visée"
 
-#: ov.cpp:794 fe_sys.cpp:652 fe_sys.cpp:682
+#: ov.cpp:795 fe_sys.cpp:652 fe_sys.cpp:682
 msgid "Controller"
 msgstr "Manette"
 
-#: ov.cpp:794
+#: ov.cpp:795
 msgid "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"
 msgstr "Haut/bas : lignes, gauche/droite : valeurs, ZL/ZR : page, L/R : onglets, + : retour au jeu"
 
-#: ov.cpp:796
+#: ov.cpp:797
 msgid "Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL3. Full credits on the Play screen."
 msgstr "Metroid Dread recompilé pour PC. SwitchRecomp by MZ Labs ; Vulkan natif par ScarletNX ; cinématiques à 60 FPS par theboy181 ; Dear ImGui ; SDL3. Tous les crédits sont sur l'écran de lancement."
 
-#: ov.cpp:812 ov.cpp:813
+#: ov.cpp:813 ov.cpp:814
 msgid "MENU"
 msgstr "MENU"
 
-#: ov.cpp:832
+#: ov.cpp:833
 msgid "RETURN TO GAME"
 msgstr "RETOUR AU JEU"
 
-#: ov.cpp:835
+#: ov.cpp:836
 msgid "PLAY SCREEN: SURE?"
 msgstr "ÉCRAN DE LANCEMENT : SÛR ?"
 
-#: ov.cpp:835
+#: ov.cpp:836
 msgid "PLAY SCREEN"
 msgstr "ÉCRAN DE LANCEMENT"
 
-#: ov.cpp:838
+#: ov.cpp:839
 msgid "The game closes and opens the Play screen (mods, controls, all settings). Progress since your last save is lost."
 msgstr "Le jeu se ferme et ouvre l'écran de lancement (mods, commandes, tous les réglages). La progression depuis la dernière sauvegarde est perdue."
 
-#: ov.cpp:840
+#: ov.cpp:841
 msgid "QUIT: SURE?"
 msgstr "QUITTER : SÛR ?"
 
-#: ov.cpp:840
+#: ov.cpp:841
 msgid "QUIT GAME"
 msgstr "QUITTER LE JEU"
 
-#: ov.cpp:844
+#: ov.cpp:845
 msgid "Return to game"
 msgstr "Retour au jeu"
 
-#: ov.cpp:844
+#: ov.cpp:845
 msgid "Page / tab"
 msgstr "Page / onglet"
 
-#: ov.cpp:861
+#: ov.cpp:862
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Tab sections, Esc returns to the game"
 msgstr "Flèches, Entrée, gauche/droite, PgPréc/PgSuiv : onglets, Tab : sections, Échap : retour au jeu"
 
-#: ov.cpp:861
+#: ov.cpp:862
 msgid "Arrows, Enter, Left/Right, PgUp/PgDn tabs, Esc returns to the game"
 msgstr "Flèches, Entrée, gauche/droite, PgPréc/PgSuiv : onglets, Échap : retour au jeu"
 
-#: ov.cpp:885
+#: ov.cpp:886
 msgid "Keep these display settings?"
 msgstr "Garder ces paramètres d'affichage ?"
 
-#: ov.cpp:886
+#: ov.cpp:887
 msgid "They change back in %d s unless you keep them."
 msgstr "Ils reviennent en arrière dans %d s si vous ne les gardez pas."
 
-#: ov.cpp:888
+#: ov.cpp:889
 msgid "KEEP"
 msgstr "GARDER"
 
-#: ov.cpp:890
+#: ov.cpp:891
 msgid "REVERT"
 msgstr "ANNULER"
 
@@ -5284,7 +5336,7 @@ msgstr "Capture d'écran en %dx..."
 msgid "Photo mode works while playing, not in a menu"
 msgstr "Le mode photo fonctionne en jeu, pas dans un menu"
 
-#: gpu_gl.c:3742
+#: gpu_gl.c:3863
 msgid "Screenshot not taken: the picture is larger than 8192 pixels (lower the resolution)"
 msgstr "Pas de capture d'écran : l'image dépasse 8192 pixels (baissez la résolution)"
 

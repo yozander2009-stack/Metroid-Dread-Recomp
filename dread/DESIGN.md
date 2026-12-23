@@ -97,6 +97,7 @@ Game INI keys written by the Python launcher (all must be in the new UI):
 | prebuild_shaders | Advanced | restart |
 | hdr, hdr_paper_white | Graphics | restart |
 | antialiasing | Graphics | yes |
+| upscaler, upscale_quality | Graphics | yes (fsr3: restart) |
 | anisotropy | Graphics | restart |
 | fps_limit | Gameplay | yes |
 | forced_vsync | Gameplay | yes |

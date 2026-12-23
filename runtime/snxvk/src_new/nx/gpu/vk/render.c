@@ -456,6 +456,22 @@ void vk_render_clear(GpuChannel* ch, u32 v) {
     Surf* zt;
     u32 n;
     read_targets(ch, rt, &zt, &n);      /* may record uploads: before anything is opened */
+    if (g_vk_lo < 1.0f) { /* SWR FSR (fsr.c): the clear goes to the image the draws use, and a color target and a depth of
+                             two sizes are cleared one by one */
+        for (int k = 0; k < 3 && vk_fsr_targets(rt, &zt, n, NULL); k++) read_targets(ch, rt, &zt, &n);
+        if (n && rt[0] && zt && (rt[0]->sw != zt->sw || rt[0]->sh != zt->sh) && rt[0]->w == zt->w && rt[0]->h == zt->h) {
+            if ((v & 3) && mask) {
+                vk_render_clear(ch, v & ~3u);
+                v &= ~0x3Cu;
+                mask = 0;
+            }
+            if (v & 3) {
+                n = 0;
+                g_vk_ds = vk_surf_scale(zt);
+            } else
+                zt = NULL;
+        }
+    }
     for (u32 i = 0; mask && i < n; i++) /* the slot the clear takes is resolved below: every bound one is listed */
         if (trace_target(rt[i]))
             LOG_LIMIT(64,
@@ -1153,22 +1169,22 @@ static int frame_consts(VkBuffer* buf, u64* off) {
 /* SwitchRecomp: SNX_RS for the target being drawn (its .y follows g_vk_ds, the target's own scale); one per distinct
    scale a frame, the frame_consts one when it is the resolution scale */
 static int rs_consts(VkBuffer* buf, u64* off) {
-    if (g_vk_ds == g_vk_scale) return frame_consts(buf, off);
+    if (g_vk_ds == g_vk_scale && g_vk_tex_scale == g_vk_scale) return frame_consts(buf, off);
     static u64 frame = ~0ull;
-    static float ds[8];
+    static float ds[8], ts[8]; /* ts: FSR, the scale of the targets fetched from */
     static VkBuffer bb[8];
     static u64 oo[8];
     static int n;
     if (frame != vk_submit_number()) { n = 0; frame = vk_submit_number(); }
     for (int i = 0; i < n; i++)
-        if (ds[i] == g_vk_ds) { *buf = bb[i]; *off = oo[i]; return 1; }
+        if (ds[i] == g_vk_ds && ts[i] == g_vk_tex_scale) { *buf = bb[i]; *off = oo[i]; return 1; }
     VkBuffer b; u64 o;
     u8* p = vk_stage(16, vk_stage_align(), &b, &o);
     if (!p) return 0;
-    float rs[4] = {1 / g_vk_scale, 1 / g_vk_ds, g_vk_scale, 0};
+    float rs[4] = {1 / g_vk_tex_scale, 1 / g_vk_ds, g_vk_tex_scale, 0};
     memcpy(p, rs, 16);
     snx_le32_array(p, 4);
-    if (n < 8) { ds[n] = g_vk_ds; bb[n] = b; oo[n] = o; n++; }
+    if (n < 8) { ds[n] = g_vk_ds; ts[n] = g_vk_tex_scale; bb[n] = b; oo[n] = o; n++; }
     *buf = b; *off = o;
     return 1;
 }
@@ -2696,6 +2712,15 @@ retry:
     Surf* zt;
     u32 n;
     read_targets(ch, rt, &zt, &n);
+    int fsr_redir = 0; /* SWR FSR (fsr.c): the 3D picture's targets at their own scale, its composite into a small copy */
+    g_vk_tex_scale = g_vk_scale;
+    if (g_vk_lo < 1.0f) {
+        if (vk_fsr_targets(rt, &zt, n, r)) goto retry; /* targets resized: the textures over them are resolved again */
+        int lo = 0;
+        for (int i = 0; fs && i < (fs->si.ntex > SH_MAXTEX ? SH_MAXTEX : fs->si.ntex); i++) lo |= fres[i].have && fres[i].t && fres[i].t->lo;
+        if (lo) g_vk_tex_scale = g_vk_scale * g_vk_lo;
+        fsr_redir = vk_fsr_composite(rt, n, r, lo);
+    }
     for (u32 i = 0; i < n; i++)
         if (trace_target(rt[i]))
             LOG_LIMIT(64,
@@ -3501,8 +3526,12 @@ retry:
     feedback_done(fb, writes);
     if (fb) g_vk_fb_draws++;
     for (u32 i = 0; i < n; i++)
-        if (writes >> i & 1) target_written(g_rp.rt[i]);
-    if (zt && !zt_ro && (r[0x4BA] || (r[0x4E0] && ((r[0x4E7] & 0xFF) || (r[0x565] && (r[0x3D6] & 0xFF))))) &&
+        if ((writes >> i & 1) && !fsr_redir) target_written(g_rp.rt[i]);
+    if (fsr_redir) {
+        Surf* p = vk_fsr_upscale();
+        if (p) target_written(p);
+    }
+    if (zt && !zt_ro && !vk_fsr_own(zt) && (r[0x4BA] || (r[0x4E0] && ((r[0x4E7] & 0xFF) || (r[0x565] && (r[0x3D6] & 0xFF))))) &&
         zt_written(zt, ch->render_pred, zt_undefined))
         target_written(zt);
     g_vk_drawn++;

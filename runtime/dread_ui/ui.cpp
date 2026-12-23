@@ -955,6 +955,12 @@ static std::vector<Opt> build_options() {
       {"vulkan_native", "Native Vulkan"}},
       "Native Vulkan: ScarletNX's Vulkan renderer draws everything; smoothest at high frame rates. OpenGL: best on older graphics cards "
       "(Native Vulkan builds its shaders the first time it sees them). Vulkan output: OpenGL draws, Vulkan presents.");
+    C("upscaler", "Graphics", "Graphics", "Upscaling (AMD FSR)", LIVE_YES, "off", {{"off", "Off"}, {"fsr1", "FSR 1"}, {"fsr3", "FSR 3"}},
+      "Off looks best. Draws the 3D picture smaller and enlarges it to the internal resolution. Faster where the graphics chip is the limit, for example "
+      "above 1\xC3\x97 on a laptop or a handheld. The HUD and menus keep their full size. FSR 3 needs Native Vulkan and a restart: smoother edges "
+      "than FSR 1, but it costs too much for most laptops and handhelds.");
+    C("upscale_quality", "Graphics", "Graphics", "Upscaling quality", LIVE_YES, "quality", {{"native", "Native (FSR 3 only)"}, {"ultra", "Ultra quality (1.3\xC3\x97)"}, {"quality", "Quality (1.5\xC3\x97)"}, {"balanced", "Balanced (1.7\xC3\x97)"}, {"performance", "Performance (2\xC3\x97)"}},
+      "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 only smooths the edges.");
     B("antialiasing", "Graphics", "Graphics", "Anti-aliasing (FXAA)", LIVE_YES, "0", "Smooths jagged edges on the final picture. Not needed above 1\xC3\x97 resolution.");
     B("taa", "Graphics", "Graphics", "Temporal anti-aliasing (TAA)", LIVE_RESTART, "0", "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA runs.");
     C("ambient_occlusion", "Graphics", "Graphics", "Ambient occlusion (XeGTAO)", LIVE_YES, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
