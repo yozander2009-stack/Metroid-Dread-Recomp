@@ -199,8 +199,6 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Shorter hitch when a video starts**: the small videos (hologram screens, ability demos, Game Over, loading screens)
   and the menus' files are read once in the background after the game starts, so the first time one plays the game no
   longer waits for the disk in that frame.
-- **Saves are written safely**: a full disk or a power cut during a save no longer damages the save that was there, and
-  the game keeps automatic copies of earlier saves.
 - **Saves are written safely**: when the game closes, the disk is full or the power goes in the middle of a save, the last
   complete save is still there at the next start. Files something else has changed since are left alone, and the other
   version is kept. The game also keeps automatic copies of earlier saves.
