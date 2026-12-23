@@ -123,7 +123,8 @@ void ach_exit(void){ for(int i=0;i<200 && (g_writer || g_dirty);i++){ if(g_dirty
 /* The one place an unlock is announced; earlier = found in a loaded save. An adapter for another achievement service
    goes here: DEF[i].event is the name to send, `earlier` says it isn't happening now. */
 static void ach_announce(int i, int earlier){
-  LOG("achievements: %s \"%s\" (%s, %d points) at frame %d\n",earlier? "earlier progress:" : "earned:",DEF[i].title,DEF[i].id,DEF[i].points,g_frames);
+  char t[120]; snprintf(t,sizeof t,DEF[i].title,DEF[i].arg? DEF[i].arg : "");   /* the area's name where the title has a place for it */
+  LOG("achievements: %s \"%s\" (%s, %d points) at frame %d\n",earlier? "earlier progress:" : "earned:",t,DEF[i].id,DEF[i].points,g_frames);
   if(!earlier && g_opt_ach_popups){ pm_lock(&g_lk); if(g_nt<NT){ g_toast[g_nt].idx=i; g_toast[g_nt++].n=1; } pm_unlock(&g_lk); } }
 static void unlock(int i, int earlier, const char* save){
   if(i<0 || g_got[i].when) return;
