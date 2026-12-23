@@ -1,0 +1,88 @@
+/* The port's own achievements: ACH(id, category, points, hidden, event, title, description, name, condition)
+
+   id        never change or reuse one: it is what the progress file stores
+   category  EMMI BOSS POWER ITEM CLEAR SKILL (the picture next to it)
+   points    5, 10, 25 or 50
+   hidden    1: title and description stay hidden until it is earned (story spoilers)
+   event     the name another achievement service would know it by (achievements.c ach_announce)
+   name      put into the title's or description's %s ("" = none); place names are not translated
+   condition what the game itself records, read-only (achievements.c "Conditions"). "" = given by an event in the code
+
+   Conditions: terms joined with " & " (all of them); " or " between alternatives. One term is
+     <store>/<section>|<property> <type><op><number>
+   store g = the game's progress (what common.bmssv and samus.bmssv save), p = the save file's settings (pkprfl.bmssv),
+   u = the player's (userdata.bmssv); a value that isn't there yet is 0; type i int, f float, b yes/no; op >= <= =.
+   Item counts are the game's 123 in all: GAME|Completion (its percentage) is only worked out when it saves.
+   Titles and descriptions are translated in dread_ui/lang (lang_tool.py extract reads this file). */
+#define A_BOSS(area, group) "g/" area "|" group ":SPAWNGROUP:NumDeaths i>=1 & g/" area "|" group ":SPAWNGROUP:Enabled b=0"
+#define A_ITEM(item) "g/PLAYER_INVENTORY|ITEM_" item " f>=1"
+#define A_AREA(area, n) "g/" area "|NumTanksPickedUp i>=" #n   /* a fixed number: the game counts its own NumTanksPickedUpMax up from 0 while an area loads */
+#define A_EMMI(area) "g/MINIMAP|MINIMAP:EmmyDead[" area "] b=1"
+#define A_DONE "p/SETTINGS|GameCompleted b=1"
+
+ACH("emmi_first", EMMI, 5, 0, "emmi.first", "Old Model", "Destroy the damaged E.M.M.I. of %s.", "Artaria", "g/GAME_PROGRESS|NumEmmisDefeated i>=1")
+ACH("emmi_artaria", EMMI, 10, 0, "emmi.artaria", "Off the Wall", "Destroy the E.M.M.I. of %s.", "Artaria", A_EMMI("s010_cave"))
+ACH("emmi_cataris", EMMI, 10, 0, "emmi.cataris", "Too Hot to Handle", "Destroy the E.M.M.I. of %s.", "Cataris", A_EMMI("s020_magma"))
+ACH("emmi_dairon", EMMI, 10, 0, "emmi.dairon", "Lights Out", "Destroy the E.M.M.I. of %s.", "Dairon", A_EMMI("s030_baselab"))
+ACH("emmi_ghavoran", EMMI, 10, 0, "emmi.ghavoran", "Cold Case", "Destroy the E.M.M.I. of %s.", "Ghavoran", A_EMMI("s050_forest"))
+ACH("emmi_ferenia", EMMI, 10, 0, "emmi.ferenia", "Last Patrol", "Destroy the E.M.M.I. of %s.", "Ferenia", A_EMMI("s070_basesanc"))
+ACH("emmi_hanubia", EMMI, 25, 1, "emmi.hanubia", "Out of Order", "Destroy the E.M.M.I. of %s.", "Hanubia", A_EMMI("s080_shipyard"))
+
+ACH("boss_corpius", BOSS, 10, 0, "boss.corpius", "Tail End", "Defeat %s.", "Corpius", A_BOSS("s010_cave", "SG_Scorpius"))
+ACH("boss_kraid", BOSS, 10, 0, "boss.kraid", "Bellyache", "Defeat %s.", "Kraid", A_BOSS("s020_magma", "SG_Kraid"))
+ACH("boss_drogyga", BOSS, 10, 0, "boss.drogyga", "Pulling the Plug", "Defeat %s.", "Drogyga", A_BOSS("s040_aqua", "SG_Hydrogiga"))
+ACH("boss_soldier", BOSS, 10, 0, "boss.soldier", "Scrap Metal", "Defeat a Robot Chozo Soldier.", "", A_BOSS("s050_forest", "SG_ChozoRobotSoldier") " or " A_BOSS("s070_basesanc", "SG_ChozoRobotSoldier"))
+ACH("boss_escue", BOSS, 10, 1, "boss.escue", "Power Cut", "Defeat %s.", "Escue", A_BOSS("s070_basesanc", "SG_SuperQuetzoa"))
+ACH("boss_warrior", BOSS, 10, 1, "boss.warrior", "Behind the Shield", "Defeat a Chozo Soldier.", "",
+    A_BOSS("s010_cave", "SG_ChozoWarriorX") " or " A_BOSS("s050_forest", "SG_ChozoWarriorX") " or " A_BOSS("s060_quarantine", "SG_ChozoWarriorX") " or " A_BOSS("s080_shipyard", "SG_CWX"))
+ACH("boss_golzuna", BOSS, 25, 1, "boss.golzuna", "Cracked Shell", "Defeat %s.", "Golzuna", A_BOSS("s050_forest", "SG_SuperGoliath"))
+ACH("boss_z57", BOSS, 25, 1, "boss.z57", "Experiment Concluded", "Defeat %s.", "Experiment No. Z-57", A_BOSS("s020_magma", "SG_CooldownX"))
+ACH("boss_elite", BOSS, 25, 1, "boss.elite", "Elite Company", "Defeat the Elite Chozo Soldier.", "", A_BOSS("s080_shipyard", "SG_CWX_Elite"))
+ACH("boss_ravenbeak", BOSS, 25, 1, "boss.ravenbeak", "Clipped Wings", "Defeat %s.", "Raven Beak", A_DONE)
+
+ACH("power_cloak", POWER, 5, 0, "power.cloak", "Now You See Me", "Find the Phantom Cloak.", "", A_ITEM("OPTIC_CAMOUFLAGE"))
+ACH("power_magnet", POWER, 5, 0, "power.magnet", "Wallflower", "Find the Spider Magnet.", "", A_ITEM("MAGNET_GLOVE"))
+ACH("power_varia", POWER, 5, 0, "power.varia", "Dressed for Summer", "Find the Varia Suit.", "", A_ITEM("VARIA_SUIT"))
+ACH("power_morph", POWER, 5, 0, "power.morph", "Roll With It", "Find the Morph Ball.", "", A_ITEM("MORPH_BALL"))
+ACH("power_speed", POWER, 5, 0, "power.speed", "Running Start", "Find the Speed Booster.", "", A_ITEM("SPEED_BOOSTER"))
+ACH("power_flash", POWER, 5, 0, "power.flash", "Blink Twice", "Find the Flash Shift.", "", A_ITEM("GHOST_AURA"))
+ACH("power_gravity", POWER, 10, 0, "power.gravity", "Sea Legs", "Find the Gravity Suit.", "", A_ITEM("GRAVITY_SUIT"))
+ACH("power_space", POWER, 10, 0, "power.space", "No Ground Needed", "Find the Space Jump.", "", A_ITEM("SPACE_JUMP"))
+ACH("power_screw", POWER, 10, 0, "power.screw", "Spin Cycle", "Find the Screw Attack.", "", A_ITEM("SCREW_ATTACK"))
+ACH("power_bomb", POWER, 10, 0, "power.bomb", "Everybody Out", "Find the Power Bomb.", "", A_ITEM("WEAPON_POWER_BOMB"))
+ACH("power_all", POWER, 25, 0, "power.all", "Fully Loaded", "Have every beam, missile, bomb, suit and Aeion ability at once.", "",
+    A_ITEM("WEAPON_CHARGE_BEAM") " & " A_ITEM("WEAPON_WIDE_BEAM") " & " A_ITEM("WEAPON_PLASMA_BEAM") " & " A_ITEM("WEAPON_WAVE_BEAM") " & "
+    A_ITEM("WEAPON_DIFFUSION_BEAM") " & " A_ITEM("WEAPON_GRAPPLE_BEAM") " & " A_ITEM("WEAPON_SUPER_MISSILE") " & " A_ITEM("WEAPON_ICE_MISSILE") " & "
+    A_ITEM("MULTILOCKON") " & " A_ITEM("WEAPON_BOMB") " & " A_ITEM("WEAPON_LINE_BOMB") " & " A_ITEM("WEAPON_POWER_BOMB") " & " A_ITEM("MORPH_BALL") " & "
+    A_ITEM("VARIA_SUIT") " & " A_ITEM("GRAVITY_SUIT") " & " A_ITEM("OPTIC_CAMOUFLAGE") " & " A_ITEM("GHOST_AURA") " & " A_ITEM("SONAR") " & "
+    A_ITEM("MAGNET_GLOVE") " & " A_ITEM("SPEED_BOOSTER") " & " A_ITEM("DOUBLE_JUMP") " & " A_ITEM("SPACE_JUMP") " & " A_ITEM("SCREW_ATTACK"))
+
+ACH("items_artaria", ITEM, 25, 0, "items.artaria", "%s Picked Clean", "Collect every item in %s.", "Artaria", A_AREA("s010_cave", 29))
+ACH("items_cataris", ITEM, 25, 0, "items.cataris", "%s Picked Clean", "Collect every item in %s.", "Cataris", A_AREA("s020_magma", 21))
+ACH("items_dairon", ITEM, 25, 0, "items.dairon", "%s Picked Clean", "Collect every item in %s.", "Dairon", A_AREA("s030_baselab", 20))
+ACH("items_burenia", ITEM, 25, 0, "items.burenia", "%s Picked Clean", "Collect every item in %s.", "Burenia", A_AREA("s040_aqua", 17))
+ACH("items_ghavoran", ITEM, 25, 0, "items.ghavoran", "%s Picked Clean", "Collect every item in %s.", "Ghavoran", A_AREA("s050_forest", 15))
+ACH("items_elun", ITEM, 10, 0, "items.elun", "%s Picked Clean", "Collect every item in %s.", "Elun", A_AREA("s060_quarantine", 4))
+ACH("items_ferenia", ITEM, 25, 0, "items.ferenia", "%s Picked Clean", "Collect every item in %s.", "Ferenia", A_AREA("s070_basesanc", 14))
+ACH("items_hanubia", ITEM, 10, 0, "items.hanubia", "%s Picked Clean", "Collect every item in %s.", "Hanubia", A_AREA("s080_shipyard", 3))
+ACH("items_half", ITEM, 10, 0, "items.half", "Half Full", "Collect 50% of all items in one save file.", "", "g/GAME|NumTanksPickedUp i>=62")
+ACH("items_all", ITEM, 50, 0, "items.all", "Nothing Left Behind", "Collect 100% of all items in one save file.", "", "g/GAME|NumTanksPickedUp i>=123")
+
+ACH("clear", CLEAR, 25, 0, "clear.any", "Homeward Bound", "Finish the game.", "", A_DONE)
+ACH("clear_hard", CLEAR, 25, 0, "clear.hard", "The Hard Way Home", "Finish the game in Hard Mode or Dread Mode.", "", A_DONE " & p/SETTINGS|Difficulty i=1 or " A_DONE " & p/SETTINGS|Difficulty i=2")
+ACH("clear_dread", CLEAR, 50, 0, "clear.dread", "Nothing to Dread", "Finish the game in Dread Mode.", "", A_DONE " & p/SETTINGS|Difficulty i=2")
+ACH("clear_8h", CLEAR, 10, 0, "clear.time8", "Home by Dinner", "Finish the game with a play time under 8 hours.", "", A_DONE " & g/GAME|TotalPlayTime f>=1 & g/GAME|TotalPlayTime f<=28799")
+ACH("clear_4h", CLEAR, 25, 0, "clear.time4", "Express Route", "Finish the game with a play time under 4 hours.", "", A_DONE " & g/GAME|TotalPlayTime f>=1 & g/GAME|TotalPlayTime f<=14399")
+ACH("clear_3h", CLEAR, 50, 0, "clear.time3", "No Time for Scenery", "Finish the game with a play time under 3 hours.", "", A_DONE " & g/GAME|TotalPlayTime f>=1 & g/GAME|TotalPlayTime f<=10799")
+ACH("clear_light", CLEAR, 50, 0, "clear.light", "Light Luggage", "Finish the game with 20% of the items or fewer.", "", A_DONE " & g/GAME|TotalPlayTime f>=1 & g/GAME|NumTanksPickedUp i<=25")
+
+ACH("rush_boss", SKILL, 25, 0, "rush.boss", "One After Another", "Finish Boss Rush.", "", "u/MINIMAP|BossRushCompleted b=1")
+ACH("rush_dread", SKILL, 50, 0, "rush.dread", "No Second Chances", "Finish Dread Rush.", "", "u/MINIMAP|DreadRushCompleted b=1")
+ACH("flawless", SKILL, 25, 0, "skill.flawless", "Not a Scratch", "Defeat a boss without losing energy in its room.", "", "")
+ACH("flawless_3", SKILL, 50, 0, "skill.flawless3", "Three Times Lucky", "Defeat three different bosses without losing energy in their rooms.", "", "")
+
+#undef A_BOSS
+#undef A_ITEM
+#undef A_AREA
+#undef A_EMMI
+#undef A_DONE

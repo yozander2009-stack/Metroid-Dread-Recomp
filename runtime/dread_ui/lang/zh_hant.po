@@ -704,6 +704,422 @@ msgstr "在 Discord 中顯示遊戲"
 msgid "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off."
 msgstr "你的 Discord 狀態會顯示目前區域、正在對戰的 Boss 和遊玩時間。需要在這台電腦上執行 Discord 應用程式。關閉時不會傳送任何內容。"
 
+#: ui.cpp:896 ui.cpp:934
+msgid "%d points"
+msgstr "%d 點"
+
+#: ui.cpp:903
+msgid "Hidden"
+msgstr "隱藏"
+
+#: ui.cpp:903
+msgid "The story gives this one away: it shows once you have earned it."
+msgstr "此項涉及劇情：達成後才會顯示。"
+
+#: ui.cpp:911
+msgid "%d of %d earned, %d of %d points"
+msgstr "已達成 %d / %d，點數 %d / %d"
+
+#: ui.cpp:913
+msgid "Nothing is earned right now: a cheat was on. Turn cheats off and restart the game to earn achievements again."
+msgstr "目前無法達成：曾開啟作弊。關閉作弊並重新啟動遊戲後即可再次達成成就。"
+
+#: ui.cpp:914
+msgid "Nothing is earned right now: damage taken was at 50%. Set it to 100% or more and restart the game to earn achievements again."
+msgstr "目前無法達成：受到的傷害曾為 50%。設為 100% 或更高並重新啟動遊戲後即可再次達成成就。"
+
+#: ui.cpp:915
+msgid "Nothing is earned right now: the practice tools were used. Restart the game to earn achievements again."
+msgstr "目前無法達成：使用過練習工具。重新啟動遊戲後即可再次達成成就。"
+
+#: ui.cpp:916
+msgid "This save file was started with New Game+: it doesn't earn achievements."
+msgstr "此存檔以 New Game+ 開始：無法達成成就。"
+
+#: ui.cpp:917
+msgid "Randovania seeds don't earn achievements: they change where everything is."
+msgstr "Randovania 種子無法達成成就：其中所有物品的位置都變了。"
+
+#: ui.cpp:920
+msgid "BOSSES"
+msgstr "頭目"
+
+#: ui.cpp:920
+msgid "ABILITIES"
+msgstr "能力"
+
+#: ui.cpp:920
+msgid "ITEMS"
+msgstr "道具"
+
+#: ui.cpp:920
+msgid "FINISHING THE GAME"
+msgstr "通關"
+
+#: ui.cpp:920
+msgid "CHALLENGES"
+msgstr "挑戰"
+
+#: ui.cpp:922
+msgid "Loading a save adds what you have already done in it. Cheats (the free camera is fine), damage taken at 50%, the practice tools, New Game+ files and Randovania seeds don't earn achievements."
+msgstr "讀取存檔時會加入其中已完成的內容。作弊（自由鏡頭除外）、受到的傷害為 50%、練習工具、New Game+ 存檔和 Randovania 種子都無法達成成就。"
+
+#: ui.cpp:933
+msgid "ACHIEVEMENT"
+msgstr "成就"
+
+#: ui.cpp:933 fe.cpp:77 fe.cpp:1109
+msgid "ACHIEVEMENTS"
+msgstr "成就"
+
+#: ui.cpp:933
+msgid "Already earned in this save: %d"
+msgstr "此存檔中已達成：%d"
+
+#: ui.cpp:1115
+msgid "Achievements"
+msgstr "成就"
+
+#: ui.cpp:1116
+msgid "Keeps a list of what you have done in the game: bosses, abilities, items, finishing it. The list is this PC version's own and stays on this computer; the game's save files are only read."
+msgstr "記錄你在遊戲中完成的事：頭目、能力、道具、通關。這是本 PC 版自己的清單，只儲存在這台電腦上；遊戲的存檔只會被讀取。"
+
+#: ui.cpp:1117
+msgid "Achievement pop-ups"
+msgstr "成就提示"
+
+#: ui.cpp:1117
+msgid "A short message in the bottom right corner when you earn one. Off: they are still added to the list."
+msgstr "達成時在右下角顯示一則簡短訊息。關閉後仍會加入清單。"
+
+#: fe.cpp:1109
+msgid "This PC version's own list. It is kept on this computer, next to the game's data, and never in the game's save files."
+msgstr "本 PC 版自己的清單。儲存在這台電腦的遊戲資料旁邊，絕不會寫入遊戲的存檔。"
+
+#: fe.cpp:1111
+msgid "SETTINGS"
+msgstr "設定"
+
+#: achievements.def:23
+msgid "Destroy the damaged E.M.M.I. of %s."
+msgstr "摧毀%s的受損 E.M.M.I.。"
+
+#: achievements.def:24 achievements.def:25 achievements.def:26
+msgid "Destroy the E.M.M.I. of %s."
+msgstr "摧毀%s的 E.M.M.I.。"
+
+#: achievements.def:31 achievements.def:32 achievements.def:33
+msgid "Defeat %s."
+msgstr "擊敗%s。"
+
+#: achievements.def:34
+msgid "Defeat a Robot Chozo Soldier."
+msgstr "擊敗機器鳥人士兵。"
+
+#: achievements.def:36
+msgid "Defeat a Chozo Soldier."
+msgstr "擊敗鳥人士兵。"
+
+#: achievements.def:40
+msgid "Defeat the Elite Chozo Soldier."
+msgstr "擊敗菁英鳥人士兵。"
+
+#: achievements.def:43
+msgid "Find the Phantom Cloak."
+msgstr "找到幻影斗篷。"
+
+#: achievements.def:44
+msgid "Find the Spider Magnet."
+msgstr "找到蜘蛛磁鐵。"
+
+#: achievements.def:45
+msgid "Find the Varia Suit."
+msgstr "找到防護服。"
+
+#: achievements.def:46
+msgid "Find the Morph Ball."
+msgstr "找到變形球。"
+
+#: achievements.def:47
+msgid "Find the Speed Booster."
+msgstr "找到加速器。"
+
+#: achievements.def:48
+msgid "Find the Flash Shift."
+msgstr "找到閃光轉移。"
+
+#: achievements.def:49
+msgid "Find the Gravity Suit."
+msgstr "找到重力服。"
+
+#: achievements.def:50
+msgid "Find the Space Jump."
+msgstr "找到連跳。"
+
+#: achievements.def:51
+msgid "Find the Screw Attack."
+msgstr "找到團身旋擊。"
+
+#: achievements.def:52
+msgid "Find the Power Bomb."
+msgstr "找到重磅炸彈。"
+
+#: achievements.def:53
+msgid "Have every beam, missile, bomb, suit and Aeion ability at once."
+msgstr "同時擁有所有光束、飛彈、炸彈、強化服和永世能力。"
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "Collect every item in %s."
+msgstr "收集%s的所有道具。"
+
+#: achievements.def:68
+msgid "Collect 50% of all items in one save file."
+msgstr "在同一存檔中收集 50% 的道具。"
+
+#: achievements.def:69
+msgid "Collect 100% of all items in one save file."
+msgstr "在同一存檔中收集 100% 的道具。"
+
+#: achievements.def:71
+msgid "Finish the game."
+msgstr "通關遊戲。"
+
+#: achievements.def:72
+msgid "Finish the game in Hard Mode or Dread Mode."
+msgstr "以困難模式或生存恐懼模式通關。"
+
+#: achievements.def:73
+msgid "Finish the game in Dread Mode."
+msgstr "以生存恐懼模式通關。"
+
+#: achievements.def:74
+msgid "Finish the game with a play time under 8 hours."
+msgstr "以少於 8 小時的遊戲時間通關。"
+
+#: achievements.def:75
+msgid "Finish the game with a play time under 4 hours."
+msgstr "以少於 4 小時的遊戲時間通關。"
+
+#: achievements.def:76
+msgid "Finish the game with a play time under 3 hours."
+msgstr "以少於 3 小時的遊戲時間通關。"
+
+#: achievements.def:77
+msgid "Finish the game with 20% of the items or fewer."
+msgstr "以不超過 20% 的道具收集率通關。"
+
+#: achievements.def:79
+msgid "Finish Boss Rush."
+msgstr "完成BOSS進襲。"
+
+#: achievements.def:80
+msgid "Finish Dread Rush."
+msgstr "完成生存恐懼進襲。"
+
+#: achievements.def:81
+msgid "Defeat a boss without losing energy in its room."
+msgstr "在頭目的房間裡不損失能量並將其擊敗。"
+
+#: achievements.def:82
+msgid "Defeat three different bosses without losing energy in their rooms."
+msgstr "在各自的房間裡不損失能量，擊敗三個不同的頭目。"
+
+#: achievements.def:23
+msgid "Old Model"
+msgstr "老型號"
+
+#: achievements.def:24
+msgid "Off the Wall"
+msgstr "飛簷走壁"
+
+#: achievements.def:25
+msgid "Too Hot to Handle"
+msgstr "燙手山芋"
+
+#: achievements.def:26
+msgid "Lights Out"
+msgstr "熄燈"
+
+#: achievements.def:27
+msgid "Cold Case"
+msgstr "冷案"
+
+#: achievements.def:28
+msgid "Last Patrol"
+msgstr "最後的巡邏"
+
+#: achievements.def:29
+msgid "Out of Order"
+msgstr "停止運轉"
+
+#: achievements.def:31
+msgid "Tail End"
+msgstr "尾聲"
+
+#: achievements.def:32
+msgid "Bellyache"
+msgstr "肚子痛"
+
+#: achievements.def:33
+msgid "Pulling the Plug"
+msgstr "拔掉插頭"
+
+#: achievements.def:34
+msgid "Scrap Metal"
+msgstr "廢鐵"
+
+#: achievements.def:35
+msgid "Power Cut"
+msgstr "停電"
+
+#: achievements.def:36
+msgid "Behind the Shield"
+msgstr "盾牌之後"
+
+#: achievements.def:38
+msgid "Cracked Shell"
+msgstr "碎殼"
+
+#: achievements.def:39
+msgid "Experiment Concluded"
+msgstr "實驗結束"
+
+#: achievements.def:40
+msgid "Elite Company"
+msgstr "精英相伴"
+
+#: achievements.def:41
+msgid "Clipped Wings"
+msgstr "折翼"
+
+#: achievements.def:43
+msgid "Now You See Me"
+msgstr "忽隱忽現"
+
+#: achievements.def:44
+msgid "Wallflower"
+msgstr "貼牆而行"
+
+#: achievements.def:45
+msgid "Dressed for Summer"
+msgstr "夏日著裝"
+
+#: achievements.def:46
+msgid "Roll With It"
+msgstr "滾起來"
+
+#: achievements.def:47
+msgid "Running Start"
+msgstr "助跑"
+
+#: achievements.def:48
+msgid "Blink Twice"
+msgstr "眨兩次眼"
+
+#: achievements.def:49
+msgid "Sea Legs"
+msgstr "如魚得水"
+
+#: achievements.def:50
+msgid "No Ground Needed"
+msgstr "無需地面"
+
+#: achievements.def:51
+msgid "Spin Cycle"
+msgstr "脫水模式"
+
+#: achievements.def:52
+msgid "Everybody Out"
+msgstr "全員撤離"
+
+#: achievements.def:53
+msgid "Fully Loaded"
+msgstr "全副武裝"
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "%s Picked Clean"
+msgstr "%s搜刮一空"
+
+#: achievements.def:68
+msgid "Half Full"
+msgstr "半滿"
+
+#: achievements.def:69
+msgid "Nothing Left Behind"
+msgstr "一件不落"
+
+#: achievements.def:71
+msgid "Homeward Bound"
+msgstr "踏上歸途"
+
+#: achievements.def:72
+msgid "The Hard Way Home"
+msgstr "艱難歸途"
+
+#: achievements.def:73
+msgid "Nothing to Dread"
+msgstr "無所畏懼"
+
+#: achievements.def:74
+msgid "Home by Dinner"
+msgstr "晚飯前到家"
+
+#: achievements.def:75
+msgid "Express Route"
+msgstr "特快專線"
+
+#: achievements.def:76
+msgid "No Time for Scenery"
+msgstr "無暇看風景"
+
+#: achievements.def:77
+msgid "Light Luggage"
+msgstr "輕裝上陣"
+
+#: achievements.def:79
+msgid "One After Another"
+msgstr "一個接一個"
+
+#: achievements.def:80
+msgid "No Second Chances"
+msgstr "沒有第二次機會"
+
+#: achievements.def:81
+msgid "Not a Scratch"
+msgstr "毫髮無傷"
+
+#: achievements.def:82
+msgid "Three Times Lucky"
+msgstr "三次好運"
+
+#: achievements.def:31
+msgid "Corpius"
+msgstr "柯爾皮斯"
+
+#: achievements.def:32
+msgid "Kraid"
+msgstr "克雷德"
+
+#: achievements.def:33
+msgid "Drogyga"
+msgstr "多羅基加"
+
+#: achievements.def:35
+msgid "Escue"
+msgstr "艾司裘"
+
+#: achievements.def:38
+msgid "Golzuna"
+msgstr "哥茲納"
+
+#: achievements.def:39
+msgid "Experiment No. Z-57"
+msgstr "實驗體 Z-57號"
+
+#: achievements.def:41
+msgid "Raven Beak"
+msgstr "雷文畢克"
+
 #: ui.cpp:1037
 msgid "Practice tools"
 msgstr "練習工具"

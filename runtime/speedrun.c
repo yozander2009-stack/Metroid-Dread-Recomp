@@ -228,12 +228,12 @@ static u32 g_gev_seq;
 /* Other in-process consumers: game_event_listen(fn) keeps every script call coming and calls fn(kind, name) on the main
    thread for every game event, with the same kinds and names as the companion ring (newgame load area room item boss
    emmi death). chk_game_state() gives the current area, room and timer.
-   Up to 4 listeners; returns 0 when full. Discord Rich Presence is called by game_event itself, also while it is off. */
+   Up to 8 listeners; returns 0 when full. Discord Rich Presence is called by game_event itself, also while it is off. */
 typedef void (*GameEventFn)(const char* kind, const char* name);
-static GameEventFn g_listen[4]; static int g_nlisten;
+static GameEventFn g_listen[8]; static int g_nlisten;
 int game_event_listen(GameEventFn fn){
   for(int i=0;i<g_nlisten;i++) if(g_listen[i]==fn) return 1;
-  if(!fn || g_nlisten>=4) return 0;
+  if(!fn || g_nlisten>=8) return 0;
   g_listen[g_nlisten++]=fn; return 1; }
 static void game_event(const char* kind, const char* name){
   u32 i=g_gev_seq%GEV_N; g_gev_seq++;

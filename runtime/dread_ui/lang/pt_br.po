@@ -704,6 +704,422 @@ msgstr "Mostrar o jogo no Discord"
 msgid "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off."
 msgstr "Seu status no Discord mostra a área, o chefe que você está enfrentando e o tempo de jogo. O aplicativo do Discord precisa estar aberto neste computador. Nada é enviado enquanto isto estiver desligado."
 
+#: ui.cpp:896 ui.cpp:934
+msgid "%d points"
+msgstr "%d pontos"
+
+#: ui.cpp:903
+msgid "Hidden"
+msgstr "Oculta"
+
+#: ui.cpp:903
+msgid "The story gives this one away: it shows once you have earned it."
+msgstr "Esta revela parte da história: ela aparece quando você a conquista."
+
+#: ui.cpp:911
+msgid "%d of %d earned, %d of %d points"
+msgstr "%d de %d conquistadas, %d de %d pontos"
+
+#: ui.cpp:913
+msgid "Nothing is earned right now: a cheat was on. Turn cheats off and restart the game to earn achievements again."
+msgstr "Nada é conquistado agora: um cheat estava ligado. Desligue os cheats e reinicie o jogo para voltar a ganhar conquistas."
+
+#: ui.cpp:914
+msgid "Nothing is earned right now: damage taken was at 50%. Set it to 100% or more and restart the game to earn achievements again."
+msgstr "Nada é conquistado agora: o dano recebido estava em 50%. Coloque em 100% ou mais e reinicie o jogo para voltar a ganhar conquistas."
+
+#: ui.cpp:915
+msgid "Nothing is earned right now: the practice tools were used. Restart the game to earn achievements again."
+msgstr "Nada é conquistado agora: as ferramentas de prática foram usadas. Reinicie o jogo para voltar a ganhar conquistas."
+
+#: ui.cpp:916
+msgid "This save file was started with New Game+: it doesn't earn achievements."
+msgstr "Este save começou com New Game+: ele não dá conquistas."
+
+#: ui.cpp:917
+msgid "Randovania seeds don't earn achievements: they change where everything is."
+msgstr "Seeds do Randovania não dão conquistas: elas mudam o lugar de tudo."
+
+#: ui.cpp:920
+msgid "BOSSES"
+msgstr "CHEFES"
+
+#: ui.cpp:920
+msgid "ABILITIES"
+msgstr "HABILIDADES"
+
+#: ui.cpp:920
+msgid "ITEMS"
+msgstr "ITENS"
+
+#: ui.cpp:920
+msgid "FINISHING THE GAME"
+msgstr "TERMINAR O JOGO"
+
+#: ui.cpp:920
+msgid "CHALLENGES"
+msgstr "DESAFIOS"
+
+#: ui.cpp:922
+msgid "Loading a save adds what you have already done in it. Cheats (the free camera is fine), damage taken at 50%, the practice tools, New Game+ files and Randovania seeds don't earn achievements."
+msgstr "Carregar um save adiciona o que você já fez nele. Cheats (a câmera livre pode), dano recebido em 50%, as ferramentas de prática, saves de New Game+ e seeds do Randovania não dão conquistas."
+
+#: ui.cpp:933
+msgid "ACHIEVEMENT"
+msgstr "CONQUISTA"
+
+#: ui.cpp:933 fe.cpp:77 fe.cpp:1109
+msgid "ACHIEVEMENTS"
+msgstr "CONQUISTAS"
+
+#: ui.cpp:933
+msgid "Already earned in this save: %d"
+msgstr "Já conquistadas neste save: %d"
+
+#: ui.cpp:1115
+msgid "Achievements"
+msgstr "Conquistas"
+
+#: ui.cpp:1116
+msgid "Keeps a list of what you have done in the game: bosses, abilities, items, finishing it. The list is this PC version's own and stays on this computer; the game's save files are only read."
+msgstr "Mantém uma lista do que você fez no jogo: chefes, habilidades, itens, terminar o jogo. A lista é desta versão de PC e fica neste computador; os saves do jogo são apenas lidos."
+
+#: ui.cpp:1117
+msgid "Achievement pop-ups"
+msgstr "Avisos de conquistas"
+
+#: ui.cpp:1117
+msgid "A short message in the bottom right corner when you earn one. Off: they are still added to the list."
+msgstr "Uma mensagem curta no canto inferior direito quando você ganha uma. Desligado: elas ainda entram na lista."
+
+#: fe.cpp:1109
+msgid "This PC version's own list. It is kept on this computer, next to the game's data, and never in the game's save files."
+msgstr "A lista própria desta versão de PC. Ela fica neste computador, ao lado dos dados do jogo, e nunca nos saves do jogo."
+
+#: fe.cpp:1111
+msgid "SETTINGS"
+msgstr "AJUSTES"
+
+#: achievements.def:23
+msgid "Destroy the damaged E.M.M.I. of %s."
+msgstr "Destrua o E.M.M.I. danificado de %s."
+
+#: achievements.def:24 achievements.def:25 achievements.def:26
+msgid "Destroy the E.M.M.I. of %s."
+msgstr "Destrua o E.M.M.I. de %s."
+
+#: achievements.def:31 achievements.def:32 achievements.def:33
+msgid "Defeat %s."
+msgstr "Derrote %s."
+
+#: achievements.def:34
+msgid "Defeat a Robot Chozo Soldier."
+msgstr "Derrote um Soldado Chozo Robô."
+
+#: achievements.def:36
+msgid "Defeat a Chozo Soldier."
+msgstr "Derrote um Soldado Chozo."
+
+#: achievements.def:40
+msgid "Defeat the Elite Chozo Soldier."
+msgstr "Derrote o Soldado Chozo de Elite."
+
+#: achievements.def:43
+msgid "Find the Phantom Cloak."
+msgstr "Encontre o Phantom Cloak."
+
+#: achievements.def:44
+msgid "Find the Spider Magnet."
+msgstr "Encontre o Spider Magnet."
+
+#: achievements.def:45
+msgid "Find the Varia Suit."
+msgstr "Encontre o Varia Suit."
+
+#: achievements.def:46
+msgid "Find the Morph Ball."
+msgstr "Encontre a Morph Ball."
+
+#: achievements.def:47
+msgid "Find the Speed Booster."
+msgstr "Encontre o Speed Booster."
+
+#: achievements.def:48
+msgid "Find the Flash Shift."
+msgstr "Encontre o Flash Shift."
+
+#: achievements.def:49
+msgid "Find the Gravity Suit."
+msgstr "Encontre o Gravity Suit."
+
+#: achievements.def:50
+msgid "Find the Space Jump."
+msgstr "Encontre o Space Jump."
+
+#: achievements.def:51
+msgid "Find the Screw Attack."
+msgstr "Encontre o Screw Attack."
+
+#: achievements.def:52
+msgid "Find the Power Bomb."
+msgstr "Encontre a Power Bomb."
+
+#: achievements.def:53
+msgid "Have every beam, missile, bomb, suit and Aeion ability at once."
+msgstr "Tenha ao mesmo tempo todos os raios, mísseis, bombas, trajes e habilidades Aeion."
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "Collect every item in %s."
+msgstr "Colete todos os itens de %s."
+
+#: achievements.def:68
+msgid "Collect 50% of all items in one save file."
+msgstr "Colete 50% dos itens em um único save."
+
+#: achievements.def:69
+msgid "Collect 100% of all items in one save file."
+msgstr "Colete 100% dos itens em um único save."
+
+#: achievements.def:71
+msgid "Finish the game."
+msgstr "Termine o jogo."
+
+#: achievements.def:72
+msgid "Finish the game in Hard Mode or Dread Mode."
+msgstr "Termine o jogo no modo Difícil ou no modo Dread."
+
+#: achievements.def:73
+msgid "Finish the game in Dread Mode."
+msgstr "Termine o jogo no modo Dread."
+
+#: achievements.def:74
+msgid "Finish the game with a play time under 8 hours."
+msgstr "Termine o jogo com menos de 8 horas de jogo."
+
+#: achievements.def:75
+msgid "Finish the game with a play time under 4 hours."
+msgstr "Termine o jogo com menos de 4 horas de jogo."
+
+#: achievements.def:76
+msgid "Finish the game with a play time under 3 hours."
+msgstr "Termine o jogo com menos de 3 horas de jogo."
+
+#: achievements.def:77
+msgid "Finish the game with 20% of the items or fewer."
+msgstr "Termine o jogo com 20% dos itens ou menos."
+
+#: achievements.def:79
+msgid "Finish Boss Rush."
+msgstr "Conclua o Boss Rush."
+
+#: achievements.def:80
+msgid "Finish Dread Rush."
+msgstr "Conclua o Dread Rush."
+
+#: achievements.def:81
+msgid "Defeat a boss without losing energy in its room."
+msgstr "Derrote um chefe sem perder energia na sala dele."
+
+#: achievements.def:82
+msgid "Defeat three different bosses without losing energy in their rooms."
+msgstr "Derrote três chefes diferentes sem perder energia nas salas deles."
+
+#: achievements.def:23
+msgid "Old Model"
+msgstr "Modelo antigo"
+
+#: achievements.def:24
+msgid "Off the Wall"
+msgstr "Subindo pelas paredes"
+
+#: achievements.def:25
+msgid "Too Hot to Handle"
+msgstr "Quente demais"
+
+#: achievements.def:26
+msgid "Lights Out"
+msgstr "Luzes apagadas"
+
+#: achievements.def:27
+msgid "Cold Case"
+msgstr "Caso frio"
+
+#: achievements.def:28
+msgid "Last Patrol"
+msgstr "Última patrulha"
+
+#: achievements.def:29
+msgid "Out of Order"
+msgstr "Fora de serviço"
+
+#: achievements.def:31
+msgid "Tail End"
+msgstr "Fim da cauda"
+
+#: achievements.def:32
+msgid "Bellyache"
+msgstr "Dor de barriga"
+
+#: achievements.def:33
+msgid "Pulling the Plug"
+msgstr "Fora da tomada"
+
+#: achievements.def:34
+msgid "Scrap Metal"
+msgstr "Sucata"
+
+#: achievements.def:35
+msgid "Power Cut"
+msgstr "Queda de energia"
+
+#: achievements.def:36
+msgid "Behind the Shield"
+msgstr "Atrás do escudo"
+
+#: achievements.def:38
+msgid "Cracked Shell"
+msgstr "Casca quebrada"
+
+#: achievements.def:39
+msgid "Experiment Concluded"
+msgstr "Experimento encerrado"
+
+#: achievements.def:40
+msgid "Elite Company"
+msgstr "Companhia de elite"
+
+#: achievements.def:41
+msgid "Clipped Wings"
+msgstr "Asas cortadas"
+
+#: achievements.def:43
+msgid "Now You See Me"
+msgstr "Agora você me vê"
+
+#: achievements.def:44
+msgid "Wallflower"
+msgstr "Grudada na parede"
+
+#: achievements.def:45
+msgid "Dressed for Summer"
+msgstr "Roupa de verão"
+
+#: achievements.def:46
+msgid "Roll With It"
+msgstr "Rolando"
+
+#: achievements.def:47
+msgid "Running Start"
+msgstr "Pegando embalo"
+
+#: achievements.def:48
+msgid "Blink Twice"
+msgstr "Num piscar de olhos"
+
+#: achievements.def:49
+msgid "Sea Legs"
+msgstr "Pés de marinheiro"
+
+#: achievements.def:50
+msgid "No Ground Needed"
+msgstr "Chão para quê?"
+
+#: achievements.def:51
+msgid "Spin Cycle"
+msgstr "Centrifugação"
+
+#: achievements.def:52
+msgid "Everybody Out"
+msgstr "Todo mundo para fora"
+
+#: achievements.def:53
+msgid "Fully Loaded"
+msgstr "Equipamento completo"
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "%s Picked Clean"
+msgstr "%s sem nada sobrando"
+
+#: achievements.def:68
+msgid "Half Full"
+msgstr "Metade cheio"
+
+#: achievements.def:69
+msgid "Nothing Left Behind"
+msgstr "Nada para trás"
+
+#: achievements.def:71
+msgid "Homeward Bound"
+msgstr "A caminho de casa"
+
+#: achievements.def:72
+msgid "The Hard Way Home"
+msgstr "O caminho difícil"
+
+#: achievements.def:73
+msgid "Nothing to Dread"
+msgstr "Nada a temer"
+
+#: achievements.def:74
+msgid "Home by Dinner"
+msgstr "Em casa para o jantar"
+
+#: achievements.def:75
+msgid "Express Route"
+msgstr "Rota expressa"
+
+#: achievements.def:76
+msgid "No Time for Scenery"
+msgstr "Sem tempo para a paisagem"
+
+#: achievements.def:77
+msgid "Light Luggage"
+msgstr "Bagagem leve"
+
+#: achievements.def:79
+msgid "One After Another"
+msgstr "Um atrás do outro"
+
+#: achievements.def:80
+msgid "No Second Chances"
+msgstr "Sem segunda chance"
+
+#: achievements.def:81
+msgid "Not a Scratch"
+msgstr "Nem um arranhão"
+
+#: achievements.def:82
+msgid "Three Times Lucky"
+msgstr "Três vezes com sorte"
+
+#: achievements.def:31
+msgid "Corpius"
+msgstr ""
+
+#: achievements.def:32
+msgid "Kraid"
+msgstr ""
+
+#: achievements.def:33
+msgid "Drogyga"
+msgstr ""
+
+#: achievements.def:35
+msgid "Escue"
+msgstr ""
+
+#: achievements.def:38
+msgid "Golzuna"
+msgstr ""
+
+#: achievements.def:39
+msgid "Experiment No. Z-57"
+msgstr ""
+
+#: achievements.def:41
+msgid "Raven Beak"
+msgstr ""
+
 #: ui.cpp:1037
 msgid "Practice tools"
 msgstr "Ferramentas de treino"

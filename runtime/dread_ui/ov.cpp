@@ -27,6 +27,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "imgui_impl_opengl3.h"
+#include "../achievements.h"
 #include "ui.h"
 #include "../plugin/swr_plugin.h"
 void osk_input_was_pad(bool pad);                       // osk.cpp: the menu's on-screen keyboard
@@ -69,7 +70,7 @@ void backend_request_quit(void);
 int backend_is_fullscreen(void);
 extern void (*g_backend_status)(const char*);
 extern int g_snxvk_on;
-extern int g_opt_ff;
+extern int g_opt_ff; extern int g_opt_input_display;
 extern int g_frames;
 void logf_(int lvl, const char* f, ...);
 }
@@ -108,8 +109,8 @@ struct Revert { bool active = false; double t0 = 0; std::vector<std::pair<std::s
 bool g_quit_confirm, g_ps_confirm, g_rst_confirm;   // QUIT GAME, PLAY SCREEN, RESTART: the second press acts
 std::map<std::string, std::string> g_start;       // the menu's copy of g_q.start
 
-const char* const TABS[] = {"DISPLAY", "GRAPHICS", "GAMEPLAY", "AUDIO", "CONTROLS", "CHEATS", "PRACTICE", "HELP"};
-const int NTABS = 8;
+const char* const TABS[] = {"DISPLAY", "GRAPHICS", "GAMEPLAY", "AUDIO", "CONTROLS", "CHEATS", "PRACTICE", "ACHIEVEMENTS", "HELP"};
+const int NTABS = 9;
 
 std::string val(const char* k) { auto it = g_vals.find(k); if (it != g_vals.end()) return it->second; const Opt* o = find_option(k); return o ? o->def : ""; }
 void change(const char* k, const std::string& v) {
@@ -163,7 +164,7 @@ void res_preset_row() {
 // ---------------------------------------------------------------- plugins (plugin/swr_plugin.h): menu tabs, HUD, notices
 // Plugin tabs sit between the built-in ones and HELP. A plugin draws with SwrUi: the rows below are the menu's own
 // widgets; the HUD primitives draw over the game (foreground list) while the menu is closed.
-const int NBUILTIN = NTABS - 1;   // DISPLAY .. PRACTICE; HELP stays last
+const int NBUILTIN = NTABS - 1;   // DISPLAY .. ACHIEVEMENTS; HELP stays last
 int ntabs() { return NTABS + plugin_tab_count(); }
 const char* tab_name(int i) { int np = plugin_tab_count(); return i < NBUILTIN ? TABS[i] : i < NBUILTIN + np ? plugin_tab_title(i - NBUILTIN) : TABS[NTABS - 1]; }
 
@@ -589,6 +590,22 @@ void draw_notices(float W, float H) {
     }
 }
 
+// achievements (achievements.c): one pop-up at a time in the bottom right corner (bottom left when the input display is on
+// the right). They wait while the menu or photo mode is open
+struct AchPop { int idx = 0, n = 0; double t0 = 0; bool on = false; }; static AchPop g_pop;
+static const double POP_SECS = 5;
+static bool ach_pop_active() { return g_opt_ach && g_opt_ach_popups && !photo_active() && (g_pop.on || ach_toast_waiting()); }
+static bool ach_pop_warm() { return g_opt_ach && g_opt_ach_popups && !g_ready; }   // fonts and textures at the first frame of the start, not when the first one is earned
+static void ach_pop_draw(float W, float H) {
+    double now = now_s();
+    if (g_pop.on && now - g_pop.t0 > POP_SECS) g_pop.on = false;
+    if (!g_pop.on) { if (!ach_toast_take(&g_pop.idx, &g_pop.n)) return; g_pop.on = true; g_pop.t0 = now; }
+    double age = now - g_pop.t0; float a = (float)std::min(1.0, std::min(age / 0.25, (POP_SECS - age) / 0.4)); if (a <= 0) return;
+    float k = 1 - a; ImVec2 sz(std::min(S(470), W - S(80)), S(88)); bool left = g_opt_input_display == 2;
+    float x = left ? S(40) - k * k * S(60) : W - S(40) - sz.x + k * k * S(60);
+    ach_popup(ImGui::GetForegroundDrawList(), {x, H - S(48) - sz.y}, sz, g_pop.idx, g_pop.n, a);
+}
+
 // #146: settings marked NEXT START that differ from what this copy started with; RESTART applies them now
 bool restart_needed() {
     for (auto& o : options()) { if (!live_tag(o) || !strcmp(o.key, "continue") || !strcmp(o.key, "skip_launcher")) continue;   // these two: only how the game starts
@@ -732,6 +749,8 @@ void tab_content(int t) {
                 if (row_bool(fmt("##ovch%d", i).c_str(), cheats_name(i), &on, tag)) cheats_set(i, on ? 1 : 0); } }
         if (!nb && !nf) help_text("No cheats yet. Add cheat files (Atmosphere or Yuzu .txt) on the Play screen's Cheats page.");
         else help_text("Cheats apply at once. Cheat files are added on the Play screen's Cheats page."); break; }
+    case 7: section("ACHIEVEMENTS"); opt_row("achievements");
+        if (val("achievements") != "0") { opt_row("achievement_popups"); ach_list(); } break;
     case 6: {   // practice.c: everything through the game's own Lua (loads, saves, inventory)
         enum { PA_WARP, PA_BOSS, PA_ITEM, PA_ALL_ITEMS, PA_MAP, PA_SAVE, PA_LOAD_SAVE, PA_LOAD_CHECKPOINT, PA_UNLOCK };
         int st = practice_state();
@@ -802,7 +821,7 @@ void draw_menu(float W, float H, double t) {
     float k = (float)std::min(1.0, (t - g_t_open) / 0.16);   // open animation
     ImDrawList* bg = ImGui::GetBackgroundDrawList();
     bg->AddRectFilled({0, 0}, {W, H}, IM_COL32(1, 3, 8, (int)(195 * k)));
-    float pw = std::min(S(1200), W - S(80)), ph = H - S(120), x0 = (W - pw) / 2, y0 = S(60) + (1 - k) * S(30);
+    float pw = std::min(S(1360), W - S(80)), ph = H - S(120), x0 = (W - pw) / 2, y0 = S(60) + (1 - k) * S(30);
     chamfer_rect(bg, {x0, y0}, {x0 + pw, y0 + ph}, S(18), IM_COL32(5, 10, 19, (int)(250 * k)), C_LINE, 1);
     bg->AddRectFilled({x0, y0}, {x0 + S(220), y0 + S(3)}, C_RED);
     ImGui::SetNextWindowPos({x0 + S(36), y0 + S(26)}); ImGui::SetNextWindowSize({pw - S(72), ph - S(40)});
@@ -813,12 +832,16 @@ void draw_menu(float W, float H, double t) {
     dl->AddText(ImGui::GetFont(), S(30), p, C_TEXT, T("MENU"));
     float tx = p.x + std::max(S(140), ImGui::GetFont()->CalcTextSizeA(S(30), FLT_MAX, 0, T("MENU")).x + S(30));
     g_W = W; g_H = H;
+    float tfs = S(19), tpad = S(14);   // the tabs get smaller when they (long translations, plugin tabs) don't fit in the panel
+    {   float tw = 0; for (int i = 0; i < ntabs(); i++) tw += ImGui::GetFont()->CalcTextSizeA(tfs, FLT_MAX, 0, T(tab_name(i))).x;
+        float room = p.x + ImGui::GetContentRegionAvail().x - tx - ntabs() * S(6), need = tw + ntabs() * tpad * 2;
+        if (need > room && room > 0) { tpad = std::max(S(6), std::min(tpad, (room - tw) / (ntabs() * 2))); need = tw + ntabs() * tpad * 2; if (need > room) { float q = std::max(0.6f, room / need); tfs *= q; tpad *= q; } } }
     for (int i = 0; i < ntabs(); i++) {
-        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(S(19), FLT_MAX, 0, T(tab_name(i))); ImVec2 a(tx, p.y + S(6)), b(tx + ts.x + S(28), p.y + S(40));
+        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(tfs, FLT_MAX, 0, T(tab_name(i))); ImVec2 a(tx, p.y + S(6)), b(tx + ts.x + tpad * 2, p.y + S(40));
         ImGui::SetCursorScreenPos(a); if (ui_button(fmt("##tab%d", i).c_str(), {b.x - a.x, b.y - a.y}, ImGuiButtonFlags_None)) { g_tab = i; g_tab_changed = true; }
         bool sel = g_tab == i;
         if (sel) chamfer_rect(dl, a, b, S(6), IM_COL32(226, 30, 44, 200), 0); else if (ImGui::IsItemHovered()) chamfer_rect(dl, a, b, S(6), IM_COL32(64, 214, 255, 30), 0);
-        dl->AddText(ImGui::GetFont(), S(19), {a.x + S(14), a.y + S(7)}, sel ? IM_COL32(255, 255, 255, 255) : C_DIM, T(tab_name(i)));
+        dl->AddText(ImGui::GetFont(), tfs, {a.x + tpad, a.y + (S(34) - tfs) / 2}, sel ? IM_COL32(255, 255, 255, 255) : C_DIM, T(tab_name(i)));
         tx = b.x + S(6);
     }
     ImGui::SetCursorScreenPos({p.x, p.y + S(60)});
@@ -1094,7 +1117,7 @@ static bool ov_begin(int w, int h, bool vk) {
     static bool was_open;
     // menu closed: a HUD-only frame when a plugin draws one or a notice shows (plugin/swr_plugin.h)
     bool pm = !open && (photo_bar() || photo_flash());   // photo mode's controls or its "Saved" message
-    bool hud = !open && (plugin_hud_count() > 0 || notices_active() || pm);
+    bool hud = !open && (plugin_hud_count() > 0 || notices_active() || pm || ach_pop_active() || ach_pop_warm());
     {   // the HUD took or gave back the keyboard: keys held across the change (the Enter that sent a chat line) would
         // stay down in ImGui and repeat into the next field
         static bool was_kb; bool kb = hud && plugin_hud_keyboard();
@@ -1150,6 +1173,7 @@ static bool ov_begin(int w, int h, bool vk) {
         SwrUi u = swr_ui((float)w, (float)h); plugin_hud_draw(&u);
         osk_draw((float)w, (float)h, osk_prompts);
         draw_notices((float)w, (float)h);
+        if (ach_pop_active()) ach_pop_draw((float)w, (float)h);
         if (pm) photo_draw((float)w, (float)h);
         ImGui::Render();
         return true;
@@ -1252,7 +1276,7 @@ void vk_textures(ImDrawData* dd) {
 
 /* the renderer's GPU thread, once per present: 1 = the menu is open and f says what to draw */
 extern "C" int ov_vk_frame(OvVkFrame* f) {
-    if (!g_q.open && !g_ready && !plugin_hud_count() && !notices_active() && !photo_bar() && !photo_flash()) return 0;
+    if (!g_q.open && !g_ready && !plugin_hud_count() && !notices_active() && !ach_pop_active() && !ach_pop_warm() && !photo_bar() && !photo_flash()) return 0;
     int w = 1, h = 1; backend_window_size(&w, &h);
     if (!ov_begin(w, h, true)) return 0;
     ImDrawData* dd = ImGui::GetDrawData();

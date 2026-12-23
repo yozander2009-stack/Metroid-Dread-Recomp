@@ -704,6 +704,422 @@ msgstr "Discordにゲームを表示"
 msgid "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off."
 msgstr "Discordのステータスに、現在のエリア、戦っているボス、プレイ時間が表示されます。このコンピューターでDiscordアプリが起動している必要があります。オフの間は何も送信されません。"
 
+#: ui.cpp:896 ui.cpp:934
+msgid "%d points"
+msgstr "%dポイント"
+
+#: ui.cpp:903
+msgid "Hidden"
+msgstr "シークレット"
+
+#: ui.cpp:903
+msgid "The story gives this one away: it shows once you have earned it."
+msgstr "物語のネタバレになるため、達成すると表示されます。"
+
+#: ui.cpp:911
+msgid "%d of %d earned, %d of %d points"
+msgstr "%d / %d 達成、%d / %d ポイント"
+
+#: ui.cpp:913
+msgid "Nothing is earned right now: a cheat was on. Turn cheats off and restart the game to earn achievements again."
+msgstr "現在は達成できません：チートがオンでした。チートをオフにしてゲームを再起動すると、また達成できます。"
+
+#: ui.cpp:914
+msgid "Nothing is earned right now: damage taken was at 50%. Set it to 100% or more and restart the game to earn achievements again."
+msgstr "現在は達成できません：受けるダメージが50%でした。100%以上にしてゲームを再起動すると、また達成できます。"
+
+#: ui.cpp:915
+msgid "Nothing is earned right now: the practice tools were used. Restart the game to earn achievements again."
+msgstr "現在は達成できません：練習ツールが使われました。ゲームを再起動すると、また達成できます。"
+
+#: ui.cpp:916
+msgid "This save file was started with New Game+: it doesn't earn achievements."
+msgstr "このセーブデータはNew Game+で始めたため、実績は達成できません。"
+
+#: ui.cpp:917
+msgid "Randovania seeds don't earn achievements: they change where everything is."
+msgstr "Randovaniaのシードでは実績を達成できません：すべての配置が変わるためです。"
+
+#: ui.cpp:920
+msgid "BOSSES"
+msgstr "ボス"
+
+#: ui.cpp:920
+msgid "ABILITIES"
+msgstr "アビリティ"
+
+#: ui.cpp:920
+msgid "ITEMS"
+msgstr "アイテム"
+
+#: ui.cpp:920
+msgid "FINISHING THE GAME"
+msgstr "ゲームクリア"
+
+#: ui.cpp:920
+msgid "CHALLENGES"
+msgstr "チャレンジ"
+
+#: ui.cpp:922
+msgid "Loading a save adds what you have already done in it. Cheats (the free camera is fine), damage taken at 50%, the practice tools, New Game+ files and Randovania seeds don't earn achievements."
+msgstr "セーブデータをロードすると、その中で達成済みのものが追加されます。チート（フリーカメラは可）、受けるダメージ50%、練習ツール、New Game+のデータ、Randovaniaのシードでは達成できません。"
+
+#: ui.cpp:933
+msgid "ACHIEVEMENT"
+msgstr "実績"
+
+#: ui.cpp:933 fe.cpp:77 fe.cpp:1109
+msgid "ACHIEVEMENTS"
+msgstr "実績"
+
+#: ui.cpp:933
+msgid "Already earned in this save: %d"
+msgstr "このセーブデータで達成済み：%d"
+
+#: ui.cpp:1115
+msgid "Achievements"
+msgstr "実績"
+
+#: ui.cpp:1116
+msgid "Keeps a list of what you have done in the game: bosses, abilities, items, finishing it. The list is this PC version's own and stays on this computer; the game's save files are only read."
+msgstr "ゲーム内で成し遂げたこと（ボス、アビリティ、アイテム、クリア）の一覧を記録します。このPC版独自の一覧で、このパソコンにだけ保存されます。ゲームのセーブデータは読み取るだけです。"
+
+#: ui.cpp:1117
+msgid "Achievement pop-ups"
+msgstr "実績の通知"
+
+#: ui.cpp:1117
+msgid "A short message in the bottom right corner when you earn one. Off: they are still added to the list."
+msgstr "達成すると右下に短いメッセージを表示します。オフでも一覧には追加されます。"
+
+#: fe.cpp:1109
+msgid "This PC version's own list. It is kept on this computer, next to the game's data, and never in the game's save files."
+msgstr "このPC版独自の一覧です。このパソコンのゲームデータの隣に保存され、ゲームのセーブデータには書き込まれません。"
+
+#: fe.cpp:1111
+msgid "SETTINGS"
+msgstr "設定"
+
+#: achievements.def:23
+msgid "Destroy the damaged E.M.M.I. of %s."
+msgstr "%sの損傷したE.M.M.I.を破壊する。"
+
+#: achievements.def:24 achievements.def:25 achievements.def:26
+msgid "Destroy the E.M.M.I. of %s."
+msgstr "%sのE.M.M.I.を破壊する。"
+
+#: achievements.def:31 achievements.def:32 achievements.def:33
+msgid "Defeat %s."
+msgstr "%sを倒す。"
+
+#: achievements.def:34
+msgid "Defeat a Robot Chozo Soldier."
+msgstr "ロボット鳥人兵士を倒す。"
+
+#: achievements.def:36
+msgid "Defeat a Chozo Soldier."
+msgstr "鳥人兵士を倒す。"
+
+#: achievements.def:40
+msgid "Defeat the Elite Chozo Soldier."
+msgstr "エリート鳥人兵士を倒す。"
+
+#: achievements.def:43
+msgid "Find the Phantom Cloak."
+msgstr "ファントムクロークを見つける。"
+
+#: achievements.def:44
+msgid "Find the Spider Magnet."
+msgstr "スパイダーマグネットを見つける。"
+
+#: achievements.def:45
+msgid "Find the Varia Suit."
+msgstr "バリアスーツを見つける。"
+
+#: achievements.def:46
+msgid "Find the Morph Ball."
+msgstr "モーフボールを見つける。"
+
+#: achievements.def:47
+msgid "Find the Speed Booster."
+msgstr "スピードブースターを見つける。"
+
+#: achievements.def:48
+msgid "Find the Flash Shift."
+msgstr "フラッシュシフトを見つける。"
+
+#: achievements.def:49
+msgid "Find the Gravity Suit."
+msgstr "グラビティスーツを見つける。"
+
+#: achievements.def:50
+msgid "Find the Space Jump."
+msgstr "スペースジャンプを見つける。"
+
+#: achievements.def:51
+msgid "Find the Screw Attack."
+msgstr "スクリューアタックを見つける。"
+
+#: achievements.def:52
+msgid "Find the Power Bomb."
+msgstr "パワーボムを見つける。"
+
+#: achievements.def:53
+msgid "Have every beam, missile, bomb, suit and Aeion ability at once."
+msgstr "すべてのビーム、ミサイル、ボム、スーツ、エイオンアビリティを同時に持つ。"
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "Collect every item in %s."
+msgstr "%sのアイテムをすべて集める。"
+
+#: achievements.def:68
+msgid "Collect 50% of all items in one save file."
+msgstr "1つのセーブデータで全アイテムの50%を集める。"
+
+#: achievements.def:69
+msgid "Collect 100% of all items in one save file."
+msgstr "1つのセーブデータで全アイテムの100%を集める。"
+
+#: achievements.def:71
+msgid "Finish the game."
+msgstr "ゲームをクリアする。"
+
+#: achievements.def:72
+msgid "Finish the game in Hard Mode or Dread Mode."
+msgstr "ハードモードかドレッドモードでクリアする。"
+
+#: achievements.def:73
+msgid "Finish the game in Dread Mode."
+msgstr "ドレッドモードでクリアする。"
+
+#: achievements.def:74
+msgid "Finish the game with a play time under 8 hours."
+msgstr "プレイ時間8時間未満でクリアする。"
+
+#: achievements.def:75
+msgid "Finish the game with a play time under 4 hours."
+msgstr "プレイ時間4時間未満でクリアする。"
+
+#: achievements.def:76
+msgid "Finish the game with a play time under 3 hours."
+msgstr "プレイ時間3時間未満でクリアする。"
+
+#: achievements.def:77
+msgid "Finish the game with 20% of the items or fewer."
+msgstr "アイテム収集率20%以下でクリアする。"
+
+#: achievements.def:79
+msgid "Finish Boss Rush."
+msgstr "ボスラッシュをクリアする。"
+
+#: achievements.def:80
+msgid "Finish Dread Rush."
+msgstr "ドレッドラッシュをクリアする。"
+
+#: achievements.def:81
+msgid "Defeat a boss without losing energy in its room."
+msgstr "ボスの部屋でエネルギーを失わずにボスを倒す。"
+
+#: achievements.def:82
+msgid "Defeat three different bosses without losing energy in their rooms."
+msgstr "部屋でエネルギーを失わずに、3種類のボスを倒す。"
+
+#: achievements.def:23
+msgid "Old Model"
+msgstr "旧型"
+
+#: achievements.def:24
+msgid "Off the Wall"
+msgstr "壁づたい"
+
+#: achievements.def:25
+msgid "Too Hot to Handle"
+msgstr "熱すぎる相手"
+
+#: achievements.def:26
+msgid "Lights Out"
+msgstr "消灯"
+
+#: achievements.def:27
+msgid "Cold Case"
+msgstr "冷たい事件"
+
+#: achievements.def:28
+msgid "Last Patrol"
+msgstr "最後の巡回"
+
+#: achievements.def:29
+msgid "Out of Order"
+msgstr "故障中"
+
+#: achievements.def:31
+msgid "Tail End"
+msgstr "しっぽの先"
+
+#: achievements.def:32
+msgid "Bellyache"
+msgstr "腹痛"
+
+#: achievements.def:33
+msgid "Pulling the Plug"
+msgstr "プラグを抜く"
+
+#: achievements.def:34
+msgid "Scrap Metal"
+msgstr "くず鉄"
+
+#: achievements.def:35
+msgid "Power Cut"
+msgstr "停電"
+
+#: achievements.def:36
+msgid "Behind the Shield"
+msgstr "盾の向こう"
+
+#: achievements.def:38
+msgid "Cracked Shell"
+msgstr "割れた殻"
+
+#: achievements.def:39
+msgid "Experiment Concluded"
+msgstr "実験終了"
+
+#: achievements.def:40
+msgid "Elite Company"
+msgstr "精鋭ぞろい"
+
+#: achievements.def:41
+msgid "Clipped Wings"
+msgstr "折れた翼"
+
+#: achievements.def:43
+msgid "Now You See Me"
+msgstr "見えたかな？"
+
+#: achievements.def:44
+msgid "Wallflower"
+msgstr "壁の花"
+
+#: achievements.def:45
+msgid "Dressed for Summer"
+msgstr "夏の装い"
+
+#: achievements.def:46
+msgid "Roll With It"
+msgstr "転がる勢い"
+
+#: achievements.def:47
+msgid "Running Start"
+msgstr "助走"
+
+#: achievements.def:48
+msgid "Blink Twice"
+msgstr "まばたき二回"
+
+#: achievements.def:49
+msgid "Sea Legs"
+msgstr "海の足"
+
+#: achievements.def:50
+msgid "No Ground Needed"
+msgstr "地面いらず"
+
+#: achievements.def:51
+msgid "Spin Cycle"
+msgstr "脱水モード"
+
+#: achievements.def:52
+msgid "Everybody Out"
+msgstr "全員退避"
+
+#: achievements.def:53
+msgid "Fully Loaded"
+msgstr "フル装備"
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "%s Picked Clean"
+msgstr "%s 完全回収"
+
+#: achievements.def:68
+msgid "Half Full"
+msgstr "半分も入った"
+
+#: achievements.def:69
+msgid "Nothing Left Behind"
+msgstr "取りこぼしなし"
+
+#: achievements.def:71
+msgid "Homeward Bound"
+msgstr "帰路"
+
+#: achievements.def:72
+msgid "The Hard Way Home"
+msgstr "険しい帰り道"
+
+#: achievements.def:73
+msgid "Nothing to Dread"
+msgstr "恐れるものなし"
+
+#: achievements.def:74
+msgid "Home by Dinner"
+msgstr "夕食までに帰宅"
+
+#: achievements.def:75
+msgid "Express Route"
+msgstr "特急便"
+
+#: achievements.def:76
+msgid "No Time for Scenery"
+msgstr "景色を見る暇なし"
+
+#: achievements.def:77
+msgid "Light Luggage"
+msgstr "身軽な旅"
+
+#: achievements.def:79
+msgid "One After Another"
+msgstr "次から次へ"
+
+#: achievements.def:80
+msgid "No Second Chances"
+msgstr "二度目はない"
+
+#: achievements.def:81
+msgid "Not a Scratch"
+msgstr "無傷"
+
+#: achievements.def:82
+msgid "Three Times Lucky"
+msgstr "三度目の幸運"
+
+#: achievements.def:31
+msgid "Corpius"
+msgstr "コルピウス"
+
+#: achievements.def:32
+msgid "Kraid"
+msgstr "クレイド"
+
+#: achievements.def:33
+msgid "Drogyga"
+msgstr "ドロギーガ"
+
+#: achievements.def:35
+msgid "Escue"
+msgstr "エスキュー"
+
+#: achievements.def:38
+msgid "Golzuna"
+msgstr "ゴッヅーナ"
+
+#: achievements.def:39
+msgid "Experiment No. Z-57"
+msgstr "実験体 Z-57号"
+
+#: achievements.def:41
+msgid "Raven Beak"
+msgstr "レイヴンビーク"
+
 #: ui.cpp:1037
 msgid "Practice tools"
 msgstr "練習ツール"

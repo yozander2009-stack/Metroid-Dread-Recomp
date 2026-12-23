@@ -1,4 +1,6 @@
 // Shared theme, widgets and settings table for the front end (fe.cpp) and the in-game menu (ov.cpp).
+#include "../achievements.h"
+#include <time.h>
 #include "ui.h"
 #include "imgui_internal.h"
 #ifdef _WIN32
@@ -858,6 +860,82 @@ void image_row(ImTextureID tex, int iw, int ih, float max_h) {
     dl->AddRect(b0, b1, C_LINE, 0, 0, 1);
 }
 
+// ---------------------------------------------------------------- achievements (../achievements.c, ../achievements.def)
+static std::string ach_text(const char* t, const char* arg) {   // the translation with the name in its %s
+    std::string s = T(t); size_t i = s.find("%s"); if (*arg && i != std::string::npos) s.replace(i, 2, T(arg)); return s; }
+// the picture for a kind of achievement: AC_* in achievements.c (E.M.M.I., boss, ability, items, finishing the game, challenge)
+static void ach_icon(ImDrawList* dl, ImVec2 c, float r, int cat, ImU32 col) {
+    float t = std::max(1.0f, r * 0.14f);
+    switch (cat) {
+    case 0: dl->AddCircle(c, r, col, 0, t); dl->AddCircleFilled(c, r * 0.42f, col); dl->AddLine({c.x - r * 1.45f, c.y}, {c.x - r, c.y}, col, t); dl->AddLine({c.x + r, c.y}, {c.x + r * 1.45f, c.y}, col, t); break;   // an eye
+    case 1: for (int i = 0; i < 4; i++) { float x = i & 1 ? 1.f : -1.f, y = i & 2 ? 1.f : -1.f; dl->AddLine({c.x + x * r, c.y + y * r * 0.3f}, {c.x + x * r, c.y + y * r}, col, t); dl->AddLine({c.x + x * r, c.y + y * r}, {c.x + x * r * 0.3f, c.y + y * r}, col, t); }
+            dl->AddQuadFilled({c.x, c.y - r * 0.5f}, {c.x + r * 0.5f, c.y}, {c.x, c.y + r * 0.5f}, {c.x - r * 0.5f, c.y}, col); break;   // a target
+    case 2: dl->AddTriangleFilled({c.x + r * 0.35f, c.y - r}, {c.x - r * 0.65f, c.y + r * 0.18f}, {c.x + r * 0.1f, c.y + r * 0.18f}, col);
+            dl->AddTriangleFilled({c.x - r * 0.35f, c.y + r}, {c.x + r * 0.65f, c.y - r * 0.18f}, {c.x - r * 0.1f, c.y - r * 0.18f}, col); break;   // a bolt
+    case 3: dl->AddNgon(c, r, col, 6, t); dl->AddNgonFilled(c, r * 0.5f, col, 6); break;   // a capsule
+    case 4: dl->AddLine({c.x - r * 0.6f, c.y - r}, {c.x - r * 0.6f, c.y + r}, col, t); dl->AddTriangleFilled({c.x - r * 0.5f, c.y - r}, {c.x + r * 0.9f, c.y - r * 0.4f}, {c.x - r * 0.5f, c.y + r * 0.2f}, col); break;   // a flag
+    default: for (int i = 0; i < 3; i++) { float y = c.y - r * 0.75f + i * r * 0.65f; dl->AddLine({c.x - r * 0.8f, y + r * 0.55f}, {c.x, y}, col, t); dl->AddLine({c.x, y}, {c.x + r * 0.8f, y + r * 0.55f}, col, t); } break;   // rank stripes
+    }
+}
+static void ach_fit(ImDrawList* dl, float fs, ImVec2 p, float w, ImU32 col, const char* s) {   // smaller when it doesn't fit, not cut off
+    float tw = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, s).x; if (tw > w && tw > 0) { float f2 = std::max(fs * 0.6f, fs * w / tw); p.y += (fs - f2) / 2; fs = f2; }
+    dl->AddText(ImGui::GetFont(), fs, p, col, s); }
+static void ach_row(int i, const AchView& v) {
+    float w = ImGui::GetContentRegionAvail().x, h = S(66); ImVec2 p = ImGui::GetCursorScreenPos();
+    ui_button(fmt("##ach%d", i).c_str(), {w, h}); take_focus_if_first(); nav_item(false);
+    bool f = ImGui::IsItemFocused(), hv = ImGui::IsItemHovered(), got = v.when != 0, hide = v.hidden && !got;
+    ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 q(p.x + w, p.y + h);
+    if (f || hv) dl->AddRectFilled(p, q, IM_COL32(64, 214, 255, f ? 30 : 14)); else dl->AddLine({p.x, q.y - 1}, {q.x, q.y - 1}, IM_COL32(52, 96, 128, 50), 1);
+    if (f) { dl->AddRectFilled(p, {p.x + S(4), q.y}, C_RED); dl->AddRect(p, q, C_CYAN_DIM, 0, 0, 1); }
+    ImVec2 a(p.x + S(16), p.y + S(9)), b(a.x + h - S(18), q.y - S(9));
+    chamfer_rect(dl, a, b, S(7), got ? IM_COL32(226, 30, 44, 200) : IM_COL32(14, 24, 40, 255), got ? C_RED_HI : C_LINE, 1);
+    ImVec2 c((a.x + b.x) / 2, (a.y + b.y) / 2);
+    if (hide) { ImVec2 ts = ImGui::CalcTextSize("?"); dl->AddText({c.x - ts.x / 2, c.y - ts.y / 2}, C_DIM, "?"); }
+    else ach_icon(dl, c, S(12), v.cat, got ? IM_COL32(255, 255, 255, 255) : C_DIM);
+    float fs1 = ImGui::GetFontSize(), fs2 = fs1 * 0.8f, right = q.x - S(16);
+    std::string pt = fmt(T("%d points"), v.points), st;
+    if (got) { time_t tt = (time_t)v.when; struct tm* m = localtime(&tt); if (m) { char d[24]; snprintf(d, sizeof d, "%04d-%02d-%02d", m->tm_year + 1900, m->tm_mon + 1, m->tm_mday); st = d; } }
+    else if (!hide && v.goal > 0) st = fmt("%.0f / %.0f", v.cur, v.goal);
+    float pw = ImGui::GetFont()->CalcTextSizeA(fs2, FLT_MAX, 0, pt.c_str()).x, sw = ImGui::GetFont()->CalcTextSizeA(fs2, FLT_MAX, 0, st.c_str()).x;
+    dl->AddText(ImGui::GetFont(), fs2, {right - pw, p.y + S(12)}, got ? C_CYAN : C_DIM, pt.c_str());
+    dl->AddText(ImGui::GetFont(), fs2, {right - sw, p.y + S(16) + fs2}, C_DIM, st.c_str());
+    float tx = b.x + S(18), tw = right - std::max(pw, sw) - S(18) - tx;
+    std::string t1 = hide ? std::string(T("Hidden")) : ach_text(v.title, v.arg), t2 = hide ? std::string(T("The story gives this one away: it shows once you have earned it.")) : ach_text(v.desc, v.arg);
+    ach_fit(dl, fs1, {tx, p.y + S(9)}, tw, got ? IM_COL32(255, 255, 255, 255) : C_TEXT, t1.c_str());
+    ach_fit(dl, fs2, {tx, p.y + S(15) + fs1}, tw, C_DIM, t2.c_str());
+}
+void ach_list() {
+    int n = ach_count(), got = 0, pts = 0, all = 0; std::vector<AchView> v((size_t)n);
+    for (int i = 0; i < n; i++) { ach_get(i, &v[i]); all += v[i].points; if (v[i].when) { got++; pts += v[i].points; } }
+    ImVec2 p = ImGui::GetCursorScreenPos(); ImGui::SetCursorScreenPos({p.x, p.y + S(10)});
+    progress_bar(n ? (float)got / n : 0, {ImGui::GetContentRegionAvail().x, S(34)}, fmt(T("%d of %d earned, %d of %d points"), got, n, pts, all).c_str());
+    switch (ach_block()) {
+    case 1: warn_text("Nothing is earned right now: a cheat was on. Turn cheats off and restart the game to earn achievements again."); break;
+    case 2: warn_text("Nothing is earned right now: damage taken was at 50%. Set it to 100% or more and restart the game to earn achievements again."); break;
+    case 3: warn_text("Nothing is earned right now: the practice tools were used. Restart the game to earn achievements again."); break;
+    case 4: warn_text("This save file was started with New Game+: it doesn't earn achievements."); break;
+    case 5: warn_text("Randovania seeds don't earn achievements: they change where everything is."); break;
+    default: break;
+    }
+    static const char* const CAT[] = {"E.M.M.I.", "BOSSES", "ABILITIES", "ITEMS", "FINISHING THE GAME", "CHALLENGES"};
+    for (int c = 0, i = 0; c < 6; c++) { section(CAT[c]); for (; i < n && v[i].cat == c; i++) ach_row(i, v[i]); }
+    help_text("Loading a save adds what you have already done in it. Cheats (the free camera is fine), damage taken at 50%, the practice tools, "
+              "New Game+ files and Randovania seeds don't earn achievements.");
+}
+void ach_popup(ImDrawList* dl, ImVec2 a, ImVec2 size, int idx, int n, float al) {
+    auto A = [&](ImU32 c, float k = 1) { return (c & 0x00FFFFFF) | ((ImU32)(((c >> 24) & 255) * al * k) << 24); };
+    ImVec2 b(a.x + size.x, a.y + size.y); AchView v; bool one = idx >= 0 && ach_get(idx, &v);
+    chamfer_rect(dl, a, b, S(12), A(IM_COL32(5, 10, 19, 235)), A(C_CYAN, 0.8f), 1); dl->AddRectFilled(a, {a.x + S(5), b.y}, A(C_RED));
+    float ic = size.y - S(28); ImVec2 i0(a.x + S(20), a.y + S(14)), i1(i0.x + ic, i0.y + ic);
+    chamfer_rect(dl, i0, i1, S(8), A(IM_COL32(226, 30, 44, 220)), A(C_RED_HI), 1);
+    ach_icon(dl, {(i0.x + i1.x) / 2, (i0.y + i1.y) / 2}, ic * 0.27f, one ? v.cat : 5, A(IM_COL32(255, 255, 255, 255)));
+    float tx = i1.x + S(16), tw = b.x - S(18) - tx, f1 = S(16), f2 = S(25);
+    std::string head = T(one ? "ACHIEVEMENT" : "ACHIEVEMENTS"), name = one ? ach_text(v.title, v.arg) : fmt(T("Already earned in this save: %d"), n);
+    if (one) head += std::string("   ") + fmt(T("%d points"), v.points);
+    float y = a.y + (size.y - f1 - f2 - S(5)) / 2;
+    ach_fit(dl, f1, {tx, y}, tw, A(C_CYAN), head.c_str()); ach_fit(dl, f2, {tx, y + f1 + S(5)}, tw, A(IM_COL32(255, 255, 255, 255)), name.c_str());
+}
+
 void row_text(const char* label, const char* value, ImU32 col) {
     label = T(label); value = T(value);
     float w = ImGui::GetContentRegionAvail().x, h = S(40); ImVec2 p = ImGui::GetCursorScreenPos();
@@ -1034,6 +1112,9 @@ static std::vector<Opt> build_options() {
       "Sends the start, each split and the time without loads to LiveSplit. In LiveSplit: right-click, Control, Start TCP Server (port 16834).");
     B("discord_presence", "Graphics", "Gameplay", "Show the game in Discord", LIVE_YES, "0",
       "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off.");
+    B("achievements", "Graphics", "Gameplay", "Achievements", LIVE_YES, "1",
+      "Keeps a list of what you have done in the game: bosses, abilities, items, finishing it. The list is this PC version's own and stays on this computer; the game's save files are only read.");
+    B("achievement_popups", "Graphics", "Gameplay", "Achievement pop-ups", LIVE_YES, "1", "A short message in the bottom right corner when you earn one. Off: they are still added to the list.");
     B("practice_tools", "Graphics", "Gameplay", "Practice tools", LIVE_RESTART, "0",
       "Adds a PRACTICE tab to the in-game menu (F1): go to any area's start, save station or checkpoint, refight bosses (the game's Boss Rush fights), "
       "switch upgrades on and off, reveal the map, see Samus's position and save. Everything uses the game's own loads and saves. "

@@ -32,6 +32,7 @@
 #else
 #include "imgui_impl_opengl3.h"
 #endif
+#include "../achievements.h"
 #include "ui.h"
 #include "fe.h"
 #include "fe_sys.h"
@@ -72,8 +73,8 @@ static bool g_focused = true; static double g_rumble_off;   // window focus; whe
 #endif
 static bool g_quit, g_play, g_resize;
 static IniFile g_ini; static bool g_ini_dirty;
-enum Page { PG_SETUP, PG_PLAY, PG_DISPLAY, PG_GRAPHICS, PG_GAMEPLAY, PG_AUDIO, PG_CONTROLS, PG_MODS, PG_CHEATS, PG_ADVANCED, PG_ABOUT, PG_COUNT };
-static const char* const PAGE_NAMES[PG_COUNT] = {"SETUP", "PLAY", "DISPLAY", "GRAPHICS", "GAMEPLAY", "AUDIO", "CONTROLS", "MODS", "CHEATS", "ADVANCED", "CREDITS"};
+enum Page { PG_SETUP, PG_PLAY, PG_DISPLAY, PG_GRAPHICS, PG_GAMEPLAY, PG_AUDIO, PG_CONTROLS, PG_MODS, PG_CHEATS, PG_ACH, PG_ADVANCED, PG_ABOUT, PG_COUNT };
+static const char* const PAGE_NAMES[PG_COUNT] = {"SETUP", "PLAY", "DISPLAY", "GRAPHICS", "GAMEPLAY", "AUDIO", "CONTROLS", "MODS", "CHEATS", "ACHIEVEMENTS", "ADVANCED", "CREDITS"};
 static Page g_page = PG_PLAY; static bool g_page_changed = true;
 static Nav g_nav; static PadState g_pad; static PromptStyle g_prompts = PROMPT_AUTO;
 static int g_rs_ry;   // the right stick's up/down this frame (0 in the background)
@@ -1104,6 +1105,13 @@ static void page_cheats() {
                   "(this one is %s). A folder is searched for .txt files, Atmosphere's and Yuzu's cheat folders included."), game_build_id().c_str()).c_str());
 }
 
+static void page_achievements() {
+    page_title("ACHIEVEMENTS", "This PC version's own list. It is kept on this computer, next to the game's data, and never in the game's save files.");
+    ach_load();
+    section("SETTINGS"); draw_opt("achievements"); if (getb("achievements")) draw_opt("achievement_popups");
+    if (getb("achievements")) ach_list();
+}
+
 static void page_audio() {
     page_title("AUDIO", "");
     section("SOUND"); draw_opt("volume"); draw_opt("audio_channels"); draw_opt("audio_surround_downmix");
@@ -2116,7 +2124,7 @@ static void frame() {
         switch (g_page) {
         case PG_PLAY: page_play(); break; case PG_DISPLAY: page_display(); break; case PG_GRAPHICS: page_graphics(); break;
         case PG_GAMEPLAY: page_gameplay(); break; case PG_AUDIO: page_audio(); break; case PG_CONTROLS: page_controls(); break;
-        case PG_MODS: page_mods(); break; case PG_CHEATS: page_cheats(); break; case PG_ADVANCED: page_advanced(); break;
+        case PG_MODS: page_mods(); break; case PG_CHEATS: page_cheats(); break; case PG_ACH: page_achievements(); break; case PG_ADVANCED: page_advanced(); break;
         case PG_ABOUT: page_about(); break; default: break;
         }
         ImGui::EndChild();

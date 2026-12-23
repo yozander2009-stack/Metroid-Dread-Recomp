@@ -251,6 +251,8 @@ int cheats_is_on(int i){ return i>=0 && i<g_nch && g_ch[i].on; }
 int cheats_is_master(int i){ return i>=0 && i<g_nch && g_ch[i].master; }
 int cheats_is_builtin(int i){ return i>=0 && i<g_nch && g_ch[i].builtin; }
 int cheats_kind(int i){ return i>=0 && i<g_nch? g_ch[i].kind : 0; }   /* classify(): 2 = patches game code, does nothing */
+/* for achievements.c: 1 = a cheat that helps is on (not the free camera, nor one that does nothing here), 2 = less damage taken */
+int cheats_assist(void){ for(int i=0;i<g_nch;i++) if(g_ch[i].on && !g_ch[i].master && g_ch[i].kind!=2 && strcmp(g_ch[i].name,"Free camera")) return 1; return g_damage_pct<100? 2 : 0; }
 void cheats_set(int i, int on){ if(i<0 || i>=g_nch || g_ch[i].master) return; g_ch[i].on=on!=0; write_enabled();
   LOG("cheats: %s%s %s (menu)\n",g_ch[i].builtin? BUILTIN_KEY : "",g_ch[i].name,on? "on" : "off"); }
 

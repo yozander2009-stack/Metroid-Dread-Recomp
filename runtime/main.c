@@ -251,7 +251,8 @@ static void rt_note_hint(u64 pc){
     LOGV("interpreter: entering %llx (not recompiled)\n",(unsigned long long)pc); }
   pm_unlock(&g_hint_lock); }
 
-void save_hints(void){
+void save_hints(void){   /* every normal exit */
+  { extern void ach_exit(void); ach_exit(); }
   if(!g_hints_dirty) return; FILE* f=fopen(g_hints_path,"w"); if(!f) return;
   pm_lock(&g_hint_lock); for(int i=0;i<g_nhints;i++) fprintf(f,"%llx\n",(unsigned long long)g_hints[i]); g_hints_dirty=0; pm_unlock(&g_hint_lock); fclose(f); }
 
@@ -689,6 +690,8 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"livesplit")){ extern int g_opt_livesplit; g_opt_livesplit=atoi(v)!=0; }
     else if(!strcmp(k,"livesplit_port")){ extern int g_opt_ls_port; int p=atoi(v); g_opt_ls_port= p>0 && p<65536? p : 16834; }
     else if(!strcmp(k,"practice_tools")){ extern int g_opt_practice; g_opt_practice=atoi(v)!=0; }   /* practice.c, at start */
+    else if(!strcmp(k,"achievements")){ extern int g_opt_ach; g_opt_ach=atoi(v)!=0; }   /* achievements.c, live */
+    else if(!strcmp(k,"achievement_popups")){ extern int g_opt_ach_popups; g_opt_ach_popups=atoi(v)!=0; }
     else if(!strcmp(k,"new_game_plus")){ extern int g_opt_ngplus; g_opt_ngplus=atoi(v)!=0; }   /* practice.c, live */
     else if(!strcmp(k,"discord_presence")){ extern int g_opt_discord; g_opt_discord=atoi(v)!=0; }   /* discord.c, live */
     else if(!strcmp(k,"discord_app_id")){ extern char g_opt_discord_app[32]; size_t n=strlen(v), ok=n>0 && n<32;   /* digits only */
@@ -789,6 +792,8 @@ static const IniOpt INI_GRAPHICS[]={
   {"livesplit","0","1 = send the run to LiveSplit (start, splits, game time without loads) through LiveSplit's TCP server\n;   (in LiveSplit: right-click > Control > Start TCP Server)"},
   {"livesplit_port","16834","Port of LiveSplit's TCP server (LiveSplit's default is 16834)"},
   {"practice_tools","0","1 = the in-game menu's PRACTICE tab: warps, Boss Rush fights, upgrades, map, a save and a readout (restart to apply)"},
+  {"achievements","1","Achievements of this port (Play screen and in-game menu): 1 = on, 0 = off. Kept in <name>_data/achievements.txt, never in\n;   the game's saves. Cheats, damage taken 50%, practice tools, New Game+ files and Randovania seeds don't earn any"},
+  {"achievement_popups","1","A short message in the corner when an achievement is earned: 1 = on, 0 = off"},
   {"new_game_plus","0","1 = with practice_tools, a new file starts with every upgrade"},
   {"discord_presence","0","1 = Discord shows the area, the boss being fought and the time played (Discord app running on this PC)"},
   {"discord_app_id","","Discord application ID that names the game in Discord (digits); empty = the built-in one"},
@@ -1296,7 +1301,7 @@ void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layou
     static u64 last_g; u64 g=guest_ns(), next=last_g+per, t0=plat_ns();
     if(last_g && g<next && next-g<per*2){ while(g<next && plat_ns()-t0<1000000000ull){ plat_sleep_ns(500000); g=guest_ns(); } }
     g=guest_ns(); last_g= (last_g && g-last_g<2*per)? next : g; g_last_present=plat_ns();
-    { extern void companion_frame(void), speedrun_frame(void), discord_frame(void); speedrun_frame(); companion_frame(); discord_frame(); }   /* speedrun.c: timer, splits, game events; companion.c: chk_frame (sees this frame's events); discord.c; main thread only */
+    { extern void companion_frame(void), speedrun_frame(void), discord_frame(void), ach_frame(void); speedrun_frame(); companion_frame(); discord_frame(); ach_frame(); }   /* speedrun.c: timer, splits, game events; companion.c: chk_frame (sees this frame's events); discord.c; main thread only */
     return; }
   {extern int gpu_gl_present_pacing(void);extern void gpu_gl_frame_consumed(void);
     { extern int snxvk_pacing(void); if(snxvk_pacing()){ g_last_present=plat_ns(); goto limiter_finished; } }   /* native Vulkan paces before its present */
@@ -1318,7 +1323,7 @@ void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layou
     now=plat_ns();if(limiter_trace&&trace_sleep)trace_actual=now-trace_begin;
     g_last_present= (g_last_present && now-g_last_present<2*per)? next : now; }
 limiter_finished:
-  { extern void companion_frame(void), speedrun_frame(void), discord_frame(void); speedrun_frame(); companion_frame(); discord_frame(); }   /* speedrun.c: timer, splits, game events; companion.c: chk_frame (sees this frame's events); discord.c; main thread only */
+  { extern void companion_frame(void), speedrun_frame(void), discord_frame(void), ach_frame(void); speedrun_frame(); companion_frame(); discord_frame(); ach_frame(); }   /* speedrun.c: timer, splits, game events; companion.c: chk_frame (sees this frame's events); discord.c; main thread only */
   if(limiter_trace){extern u64 kernel_current_thread_id(void);u64 end=plat_ns();
     fprintf(limiter_trace,"%d,%llu,%llu,%llu,%llu,%llu,%.6f,%.6f,%llu\n",g_frames,(unsigned long long)kernel_current_thread_id(),(unsigned long long)trace_enter,(unsigned long long)trace_enqueued,(unsigned long long)trace_begin,(unsigned long long)end,trace_sleep/1e6,trace_actual/1e6,(unsigned long long)trace_deadline);
     if((++trace_rows&255)==0)fflush(limiter_trace);

@@ -149,6 +149,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | 🔧 | Enemy and boss health bars, damage numbers |
 | 🔧 | Practice tools, New Game+, Metroid Suit at any time |
 | 🔧 | Speedrun timer and LiveSplit splits |
+| 🔧 | Achievements, kept on the computer |
 | 🔧 | Discord status |
 | 🔧 | Randovania auto-tracker and multiworld |
 

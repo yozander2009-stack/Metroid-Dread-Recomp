@@ -138,6 +138,9 @@ void row_status(const char* label, const char* value, ImU32 dot);   // row_text 
 // title and two lines of detail, a badge on the right (badge_col 0: cyan). Not translated: the caller's texts as given.
 // True when chosen (click, confirm)
 bool row_tile(const char* id, ImTextureID tex, float aspect, const char* title, const char* line1, const char* line2, const char* badge, ImU32 badge_col);
+// achievements (achievements.c), the same in both menus: the list with what is earned, and a pop-up's box at its top left
+void ach_list();
+void ach_popup(ImDrawList* dl, ImVec2 a, ImVec2 size, int idx, int n, float alpha);   // idx -1: n were found in a loaded save
 void image_row(ImTextureID tex, int w, int h, float max_h);   // a picture, centred, at most max_h tall (not a focus stop)
 void help_text(const char* s);
 void warn_text(const char* s);   // help_text in red

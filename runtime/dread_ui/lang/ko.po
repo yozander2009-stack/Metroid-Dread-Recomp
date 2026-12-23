@@ -704,6 +704,422 @@ msgstr "Discord에 게임 표시"
 msgid "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off."
 msgstr "Discord 상태에 현재 지역, 싸우고 있는 보스, 플레이 시간이 표시됩니다. 이 컴퓨터에서 Discord 앱이 실행 중이어야 합니다. 꺼져 있는 동안에는 아무것도 보내지 않습니다."
 
+#: ui.cpp:896 ui.cpp:934
+msgid "%d points"
+msgstr "%d점"
+
+#: ui.cpp:903
+msgid "Hidden"
+msgstr "숨김"
+
+#: ui.cpp:903
+msgid "The story gives this one away: it shows once you have earned it."
+msgstr "이야기의 내용이 드러나므로 달성하면 표시됩니다."
+
+#: ui.cpp:911
+msgid "%d of %d earned, %d of %d points"
+msgstr "%d / %d 달성, %d / %d점"
+
+#: ui.cpp:913
+msgid "Nothing is earned right now: a cheat was on. Turn cheats off and restart the game to earn achievements again."
+msgstr "지금은 달성할 수 없습니다: 치트가 켜져 있었습니다. 치트를 끄고 게임을 다시 시작하면 다시 달성할 수 있습니다."
+
+#: ui.cpp:914
+msgid "Nothing is earned right now: damage taken was at 50%. Set it to 100% or more and restart the game to earn achievements again."
+msgstr "지금은 달성할 수 없습니다: 받는 대미지가 50%였습니다. 100% 이상으로 바꾸고 게임을 다시 시작하면 다시 달성할 수 있습니다."
+
+#: ui.cpp:915
+msgid "Nothing is earned right now: the practice tools were used. Restart the game to earn achievements again."
+msgstr "지금은 달성할 수 없습니다: 연습 도구를 사용했습니다. 게임을 다시 시작하면 다시 달성할 수 있습니다."
+
+#: ui.cpp:916
+msgid "This save file was started with New Game+: it doesn't earn achievements."
+msgstr "이 저장 데이터는 New Game+로 시작해서 업적을 달성할 수 없습니다."
+
+#: ui.cpp:917
+msgid "Randovania seeds don't earn achievements: they change where everything is."
+msgstr "Randovania 시드에서는 업적을 달성할 수 없습니다: 모든 것의 위치가 바뀌기 때문입니다."
+
+#: ui.cpp:920
+msgid "BOSSES"
+msgstr "보스"
+
+#: ui.cpp:920
+msgid "ABILITIES"
+msgstr "능력"
+
+#: ui.cpp:920
+msgid "ITEMS"
+msgstr "아이템"
+
+#: ui.cpp:920
+msgid "FINISHING THE GAME"
+msgstr "게임 클리어"
+
+#: ui.cpp:920
+msgid "CHALLENGES"
+msgstr "도전"
+
+#: ui.cpp:922
+msgid "Loading a save adds what you have already done in it. Cheats (the free camera is fine), damage taken at 50%, the practice tools, New Game+ files and Randovania seeds don't earn achievements."
+msgstr "저장 데이터를 불러오면 그 안에서 이미 이룬 것이 추가됩니다. 치트(자유 카메라는 괜찮음), 받는 대미지 50%, 연습 도구, New Game+ 데이터, Randovania 시드에서는 업적을 달성할 수 없습니다."
+
+#: ui.cpp:933
+msgid "ACHIEVEMENT"
+msgstr "업적"
+
+#: ui.cpp:933 fe.cpp:77 fe.cpp:1109
+msgid "ACHIEVEMENTS"
+msgstr "업적"
+
+#: ui.cpp:933
+msgid "Already earned in this save: %d"
+msgstr "이 저장 데이터에서 이미 달성: %d"
+
+#: ui.cpp:1115
+msgid "Achievements"
+msgstr "업적"
+
+#: ui.cpp:1116
+msgid "Keeps a list of what you have done in the game: bosses, abilities, items, finishing it. The list is this PC version's own and stays on this computer; the game's save files are only read."
+msgstr "게임에서 이룬 일(보스, 능력, 아이템, 클리어)의 목록을 기록합니다. 이 PC 버전만의 목록이며 이 컴퓨터에만 저장됩니다. 게임의 저장 데이터는 읽기만 합니다."
+
+#: ui.cpp:1117
+msgid "Achievement pop-ups"
+msgstr "업적 알림"
+
+#: ui.cpp:1117
+msgid "A short message in the bottom right corner when you earn one. Off: they are still added to the list."
+msgstr "업적을 달성하면 오른쪽 아래에 짧은 메시지를 표시합니다. 꺼도 목록에는 추가됩니다."
+
+#: fe.cpp:1109
+msgid "This PC version's own list. It is kept on this computer, next to the game's data, and never in the game's save files."
+msgstr "이 PC 버전만의 목록입니다. 이 컴퓨터의 게임 데이터 옆에 저장되며 게임의 저장 데이터에는 기록하지 않습니다."
+
+#: fe.cpp:1111
+msgid "SETTINGS"
+msgstr "설정"
+
+#: achievements.def:23
+msgid "Destroy the damaged E.M.M.I. of %s."
+msgstr "%s의 손상된 E.M.M.I.를 파괴한다."
+
+#: achievements.def:24 achievements.def:25 achievements.def:26
+msgid "Destroy the E.M.M.I. of %s."
+msgstr "%s의 E.M.M.I.를 파괴한다."
+
+#: achievements.def:31 achievements.def:32 achievements.def:33
+msgid "Defeat %s."
+msgstr "%s 격파."
+
+#: achievements.def:34
+msgid "Defeat a Robot Chozo Soldier."
+msgstr "로봇 조인족 병사를 쓰러뜨린다."
+
+#: achievements.def:36
+msgid "Defeat a Chozo Soldier."
+msgstr "조인족 병사를 쓰러뜨린다."
+
+#: achievements.def:40
+msgid "Defeat the Elite Chozo Soldier."
+msgstr "엘리트 조인족 병사를 쓰러뜨린다."
+
+#: achievements.def:43
+msgid "Find the Phantom Cloak."
+msgstr "팬텀 클로크를 찾는다."
+
+#: achievements.def:44
+msgid "Find the Spider Magnet."
+msgstr "스파이더 마그넷을 찾는다."
+
+#: achievements.def:45
+msgid "Find the Varia Suit."
+msgstr "배리어 슈트를 찾는다."
+
+#: achievements.def:46
+msgid "Find the Morph Ball."
+msgstr "모프볼을 찾는다."
+
+#: achievements.def:47
+msgid "Find the Speed Booster."
+msgstr "스피드 부스터를 찾는다."
+
+#: achievements.def:48
+msgid "Find the Flash Shift."
+msgstr "플래시 시프트를 찾는다."
+
+#: achievements.def:49
+msgid "Find the Gravity Suit."
+msgstr "그래비티 슈트를 찾는다."
+
+#: achievements.def:50
+msgid "Find the Space Jump."
+msgstr "스페이스 점프를 찾는다."
+
+#: achievements.def:51
+msgid "Find the Screw Attack."
+msgstr "스크류 어택을 찾는다."
+
+#: achievements.def:52
+msgid "Find the Power Bomb."
+msgstr "파워 봄을 찾는다."
+
+#: achievements.def:53
+msgid "Have every beam, missile, bomb, suit and Aeion ability at once."
+msgstr "모든 빔, 미사일, 봄, 슈트, 에이온 능력을 동시에 갖춘다."
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "Collect every item in %s."
+msgstr "%s의 모든 아이템을 모은다."
+
+#: achievements.def:68
+msgid "Collect 50% of all items in one save file."
+msgstr "한 저장 데이터에서 전체 아이템의 50%를 모은다."
+
+#: achievements.def:69
+msgid "Collect 100% of all items in one save file."
+msgstr "한 저장 데이터에서 전체 아이템의 100%를 모은다."
+
+#: achievements.def:71
+msgid "Finish the game."
+msgstr "게임을 클리어한다."
+
+#: achievements.def:72
+msgid "Finish the game in Hard Mode or Dread Mode."
+msgstr "하드 모드 또는 드레드 모드로 클리어한다."
+
+#: achievements.def:73
+msgid "Finish the game in Dread Mode."
+msgstr "드레드 모드로 클리어한다."
+
+#: achievements.def:74
+msgid "Finish the game with a play time under 8 hours."
+msgstr "플레이 시간 8시간 미만으로 클리어한다."
+
+#: achievements.def:75
+msgid "Finish the game with a play time under 4 hours."
+msgstr "플레이 시간 4시간 미만으로 클리어한다."
+
+#: achievements.def:76
+msgid "Finish the game with a play time under 3 hours."
+msgstr "플레이 시간 3시간 미만으로 클리어한다."
+
+#: achievements.def:77
+msgid "Finish the game with 20% of the items or fewer."
+msgstr "아이템 20% 이하로 클리어한다."
+
+#: achievements.def:79
+msgid "Finish Boss Rush."
+msgstr "보스 러시를 클리어한다."
+
+#: achievements.def:80
+msgid "Finish Dread Rush."
+msgstr "드레드 러시를 클리어한다."
+
+#: achievements.def:81
+msgid "Defeat a boss without losing energy in its room."
+msgstr "보스의 방에서 에너지를 잃지 않고 보스를 쓰러뜨린다."
+
+#: achievements.def:82
+msgid "Defeat three different bosses without losing energy in their rooms."
+msgstr "방에서 에너지를 잃지 않고 서로 다른 보스 셋을 쓰러뜨린다."
+
+#: achievements.def:23
+msgid "Old Model"
+msgstr "구형 모델"
+
+#: achievements.def:24
+msgid "Off the Wall"
+msgstr "벽을 타고"
+
+#: achievements.def:25
+msgid "Too Hot to Handle"
+msgstr "너무 뜨거운 상대"
+
+#: achievements.def:26
+msgid "Lights Out"
+msgstr "소등"
+
+#: achievements.def:27
+msgid "Cold Case"
+msgstr "차가운 사건"
+
+#: achievements.def:28
+msgid "Last Patrol"
+msgstr "마지막 순찰"
+
+#: achievements.def:29
+msgid "Out of Order"
+msgstr "고장"
+
+#: achievements.def:31
+msgid "Tail End"
+msgstr "꼬리 끝"
+
+#: achievements.def:32
+msgid "Bellyache"
+msgstr "배탈"
+
+#: achievements.def:33
+msgid "Pulling the Plug"
+msgstr "플러그 뽑기"
+
+#: achievements.def:34
+msgid "Scrap Metal"
+msgstr "고철"
+
+#: achievements.def:35
+msgid "Power Cut"
+msgstr "정전"
+
+#: achievements.def:36
+msgid "Behind the Shield"
+msgstr "방패 너머"
+
+#: achievements.def:38
+msgid "Cracked Shell"
+msgstr "깨진 껍데기"
+
+#: achievements.def:39
+msgid "Experiment Concluded"
+msgstr "실험 종료"
+
+#: achievements.def:40
+msgid "Elite Company"
+msgstr "정예 부대"
+
+#: achievements.def:41
+msgid "Clipped Wings"
+msgstr "꺾인 날개"
+
+#: achievements.def:43
+msgid "Now You See Me"
+msgstr "보였다 안 보였다"
+
+#: achievements.def:44
+msgid "Wallflower"
+msgstr "벽에 붙어서"
+
+#: achievements.def:45
+msgid "Dressed for Summer"
+msgstr "여름 옷차림"
+
+#: achievements.def:46
+msgid "Roll With It"
+msgstr "데굴데굴"
+
+#: achievements.def:47
+msgid "Running Start"
+msgstr "도움닫기"
+
+#: achievements.def:48
+msgid "Blink Twice"
+msgstr "눈 깜짝할 사이"
+
+#: achievements.def:49
+msgid "Sea Legs"
+msgstr "바다 체질"
+
+#: achievements.def:50
+msgid "No Ground Needed"
+msgstr "땅은 필요 없어"
+
+#: achievements.def:51
+msgid "Spin Cycle"
+msgstr "탈수 모드"
+
+#: achievements.def:52
+msgid "Everybody Out"
+msgstr "모두 대피"
+
+#: achievements.def:53
+msgid "Fully Loaded"
+msgstr "완전 무장"
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "%s Picked Clean"
+msgstr "%s 싹쓸이"
+
+#: achievements.def:68
+msgid "Half Full"
+msgstr "절반이나"
+
+#: achievements.def:69
+msgid "Nothing Left Behind"
+msgstr "남김없이"
+
+#: achievements.def:71
+msgid "Homeward Bound"
+msgstr "집으로"
+
+#: achievements.def:72
+msgid "The Hard Way Home"
+msgstr "험난한 귀갓길"
+
+#: achievements.def:73
+msgid "Nothing to Dread"
+msgstr "두려울 것 없음"
+
+#: achievements.def:74
+msgid "Home by Dinner"
+msgstr "저녁 전에 귀가"
+
+#: achievements.def:75
+msgid "Express Route"
+msgstr "급행 노선"
+
+#: achievements.def:76
+msgid "No Time for Scenery"
+msgstr "경치 볼 틈 없음"
+
+#: achievements.def:77
+msgid "Light Luggage"
+msgstr "가벼운 짐"
+
+#: achievements.def:79
+msgid "One After Another"
+msgstr "하나씩 차례로"
+
+#: achievements.def:80
+msgid "No Second Chances"
+msgstr "두 번은 없다"
+
+#: achievements.def:81
+msgid "Not a Scratch"
+msgstr "상처 하나 없이"
+
+#: achievements.def:82
+msgid "Three Times Lucky"
+msgstr "세 번의 행운"
+
+#: achievements.def:31
+msgid "Corpius"
+msgstr "코르피우스"
+
+#: achievements.def:32
+msgid "Kraid"
+msgstr "크레이드"
+
+#: achievements.def:33
+msgid "Drogyga"
+msgstr "드로기가"
+
+#: achievements.def:35
+msgid "Escue"
+msgstr "에스큐"
+
+#: achievements.def:38
+msgid "Golzuna"
+msgstr "골즈나"
+
+#: achievements.def:39
+msgid "Experiment No. Z-57"
+msgstr "실험체 Z-57호"
+
+#: achievements.def:41
+msgid "Raven Beak"
+msgstr "레이븐 비크"
+
 #: ui.cpp:1037
 msgid "Practice tools"
 msgstr "연습 도구"

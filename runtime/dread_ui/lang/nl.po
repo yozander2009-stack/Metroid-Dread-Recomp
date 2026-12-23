@@ -704,6 +704,422 @@ msgstr "Spel tonen in Discord"
 msgid "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off."
 msgstr "Je Discord-status toont het gebied, de baas waartegen je vecht en de speeltijd. De Discord-app moet op deze computer draaien. Zolang dit uit staat, wordt er niets verzonden."
 
+#: ui.cpp:896 ui.cpp:934
+msgid "%d points"
+msgstr "%d punten"
+
+#: ui.cpp:903
+msgid "Hidden"
+msgstr "Verborgen"
+
+#: ui.cpp:903
+msgid "The story gives this one away: it shows once you have earned it."
+msgstr "Deze verklapt iets van het verhaal: hij verschijnt zodra je hem hebt."
+
+#: ui.cpp:911
+msgid "%d of %d earned, %d of %d points"
+msgstr "%d van %d behaald, %d van %d punten"
+
+#: ui.cpp:913
+msgid "Nothing is earned right now: a cheat was on. Turn cheats off and restart the game to earn achievements again."
+msgstr "Er valt nu niets te behalen: er stond een cheat aan. Zet cheats uit en start het spel opnieuw om weer prestaties te behalen."
+
+#: ui.cpp:914
+msgid "Nothing is earned right now: damage taken was at 50%. Set it to 100% or more and restart the game to earn achievements again."
+msgstr "Er valt nu niets te behalen: ontvangen schade stond op 50%. Zet die op 100% of hoger en start het spel opnieuw om weer prestaties te behalen."
+
+#: ui.cpp:915
+msgid "Nothing is earned right now: the practice tools were used. Restart the game to earn achievements again."
+msgstr "Er valt nu niets te behalen: de oefenhulpmiddelen zijn gebruikt. Start het spel opnieuw om weer prestaties te behalen."
+
+#: ui.cpp:916
+msgid "This save file was started with New Game+: it doesn't earn achievements."
+msgstr "Dit opslagbestand is begonnen met New Game+: het levert geen prestaties op."
+
+#: ui.cpp:917
+msgid "Randovania seeds don't earn achievements: they change where everything is."
+msgstr "Randovania-seeds leveren geen prestaties op: ze veranderen waar alles ligt."
+
+#: ui.cpp:920
+msgid "BOSSES"
+msgstr "EINDBAZEN"
+
+#: ui.cpp:920
+msgid "ABILITIES"
+msgstr "VAARDIGHEDEN"
+
+#: ui.cpp:920
+msgid "ITEMS"
+msgstr "VOORWERPEN"
+
+#: ui.cpp:920
+msgid "FINISHING THE GAME"
+msgstr "HET SPEL UITSPELEN"
+
+#: ui.cpp:920
+msgid "CHALLENGES"
+msgstr "UITDAGINGEN"
+
+#: ui.cpp:922
+msgid "Loading a save adds what you have already done in it. Cheats (the free camera is fine), damage taken at 50%, the practice tools, New Game+ files and Randovania seeds don't earn achievements."
+msgstr "Bij het laden van een opslagbestand telt mee wat je daarin al hebt gedaan. Cheats (de vrije camera mag), ontvangen schade op 50%, de oefenhulpmiddelen, New Game+-bestanden en Randovania-seeds leveren geen prestaties op."
+
+#: ui.cpp:933
+msgid "ACHIEVEMENT"
+msgstr "PRESTATIE"
+
+#: ui.cpp:933 fe.cpp:77 fe.cpp:1109
+msgid "ACHIEVEMENTS"
+msgstr "PRESTATIES"
+
+#: ui.cpp:933
+msgid "Already earned in this save: %d"
+msgstr "Al behaald in dit opslagbestand: %d"
+
+#: ui.cpp:1115
+msgid "Achievements"
+msgstr "Prestaties"
+
+#: ui.cpp:1116
+msgid "Keeps a list of what you have done in the game: bosses, abilities, items, finishing it. The list is this PC version's own and stays on this computer; the game's save files are only read."
+msgstr "Houdt een lijst bij van wat je in het spel hebt gedaan: eindbazen, vaardigheden, voorwerpen, het uitspelen. De lijst hoort bij deze pc-versie en blijft op deze computer; de opslagbestanden van het spel worden alleen gelezen."
+
+#: ui.cpp:1117
+msgid "Achievement pop-ups"
+msgstr "Meldingen van prestaties"
+
+#: ui.cpp:1117
+msgid "A short message in the bottom right corner when you earn one. Off: they are still added to the list."
+msgstr "Een korte melding rechtsonder wanneer je er een behaalt. Uit: ze komen nog steeds in de lijst."
+
+#: fe.cpp:1109
+msgid "This PC version's own list. It is kept on this computer, next to the game's data, and never in the game's save files."
+msgstr "De eigen lijst van deze pc-versie. Hij staat op deze computer, naast de spelgegevens, en nooit in de opslagbestanden van het spel."
+
+#: fe.cpp:1111
+msgid "SETTINGS"
+msgstr "INSTELLINGEN"
+
+#: achievements.def:23
+msgid "Destroy the damaged E.M.M.I. of %s."
+msgstr "Vernietig de beschadigde E.M.M.I. van %s."
+
+#: achievements.def:24 achievements.def:25 achievements.def:26
+msgid "Destroy the E.M.M.I. of %s."
+msgstr "Vernietig de E.M.M.I. van %s."
+
+#: achievements.def:31 achievements.def:32 achievements.def:33
+msgid "Defeat %s."
+msgstr "Versla %s."
+
+#: achievements.def:34
+msgid "Defeat a Robot Chozo Soldier."
+msgstr "Versla een Chozo-robotsoldaat."
+
+#: achievements.def:36
+msgid "Defeat a Chozo Soldier."
+msgstr "Versla een Chozo-soldaat."
+
+#: achievements.def:40
+msgid "Defeat the Elite Chozo Soldier."
+msgstr "Versla de Chozo-elitesoldaat."
+
+#: achievements.def:43
+msgid "Find the Phantom Cloak."
+msgstr "Vind de fantoommantel."
+
+#: achievements.def:44
+msgid "Find the Spider Magnet."
+msgstr "Vind de arachnomagneet."
+
+#: achievements.def:45
+msgid "Find the Varia Suit."
+msgstr "Vind het Varia-pak."
+
+#: achievements.def:46
+msgid "Find the Morph Ball."
+msgstr "Vind de morfbal."
+
+#: achievements.def:47
+msgid "Find the Speed Booster."
+msgstr "Vind de snelheidsboost."
+
+#: achievements.def:48
+msgid "Find the Flash Shift."
+msgstr "Vind de instaflits."
+
+#: achievements.def:49
+msgid "Find the Gravity Suit."
+msgstr "Vind het zwaartekrachtpak."
+
+#: achievements.def:50
+msgid "Find the Space Jump."
+msgstr "Vind de ruimtesprong."
+
+#: achievements.def:51
+msgid "Find the Screw Attack."
+msgstr "Vind de schroefaanval."
+
+#: achievements.def:52
+msgid "Find the Power Bomb."
+msgstr "Vind de krachtbom."
+
+#: achievements.def:53
+msgid "Have every beam, missile, bomb, suit and Aeion ability at once."
+msgstr "Heb alle stralen, raketten, bommen, pakken en Aeion-vaardigheden tegelijk."
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "Collect every item in %s."
+msgstr "Verzamel alle voorwerpen in %s."
+
+#: achievements.def:68
+msgid "Collect 50% of all items in one save file."
+msgstr "Verzamel 50% van alle voorwerpen in één opslagbestand."
+
+#: achievements.def:69
+msgid "Collect 100% of all items in one save file."
+msgstr "Verzamel 100% van alle voorwerpen in één opslagbestand."
+
+#: achievements.def:71
+msgid "Finish the game."
+msgstr "Speel het spel uit."
+
+#: achievements.def:72
+msgid "Finish the game in Hard Mode or Dread Mode."
+msgstr "Speel het spel uit op Moeilijk of Dread."
+
+#: achievements.def:73
+msgid "Finish the game in Dread Mode."
+msgstr "Speel het spel uit op Dread."
+
+#: achievements.def:74
+msgid "Finish the game with a play time under 8 hours."
+msgstr "Speel het spel uit met een speeltijd onder 8 uur."
+
+#: achievements.def:75
+msgid "Finish the game with a play time under 4 hours."
+msgstr "Speel het spel uit met een speeltijd onder 4 uur."
+
+#: achievements.def:76
+msgid "Finish the game with a play time under 3 hours."
+msgstr "Speel het spel uit met een speeltijd onder 3 uur."
+
+#: achievements.def:77
+msgid "Finish the game with 20% of the items or fewer."
+msgstr "Speel het spel uit met hoogstens 20% van de voorwerpen."
+
+#: achievements.def:79
+msgid "Finish Boss Rush."
+msgstr "Voltooi het Eindbazenoffensief."
+
+#: achievements.def:80
+msgid "Finish Dread Rush."
+msgstr "Voltooi het Dread-offensief."
+
+#: achievements.def:81
+msgid "Defeat a boss without losing energy in its room."
+msgstr "Versla een eindbaas zonder energie te verliezen in zijn kamer."
+
+#: achievements.def:82
+msgid "Defeat three different bosses without losing energy in their rooms."
+msgstr "Versla drie verschillende eindbazen zonder energie te verliezen in hun kamers."
+
+#: achievements.def:23
+msgid "Old Model"
+msgstr "Oud model"
+
+#: achievements.def:24
+msgid "Off the Wall"
+msgstr "Tegen de muur op"
+
+#: achievements.def:25
+msgid "Too Hot to Handle"
+msgstr "Te heet om aan te pakken"
+
+#: achievements.def:26
+msgid "Lights Out"
+msgstr "Lichten uit"
+
+#: achievements.def:27
+msgid "Cold Case"
+msgstr "Koude zaak"
+
+#: achievements.def:28
+msgid "Last Patrol"
+msgstr "Laatste ronde"
+
+#: achievements.def:29
+msgid "Out of Order"
+msgstr "Buiten werking"
+
+#: achievements.def:31
+msgid "Tail End"
+msgstr "Het staartje"
+
+#: achievements.def:32
+msgid "Bellyache"
+msgstr "Buikpijn"
+
+#: achievements.def:33
+msgid "Pulling the Plug"
+msgstr "Stekker eruit"
+
+#: achievements.def:34
+msgid "Scrap Metal"
+msgstr "Oud ijzer"
+
+#: achievements.def:35
+msgid "Power Cut"
+msgstr "Stroomuitval"
+
+#: achievements.def:36
+msgid "Behind the Shield"
+msgstr "Achter het schild"
+
+#: achievements.def:38
+msgid "Cracked Shell"
+msgstr "Gebarsten schaal"
+
+#: achievements.def:39
+msgid "Experiment Concluded"
+msgstr "Experiment afgerond"
+
+#: achievements.def:40
+msgid "Elite Company"
+msgstr "Elitegezelschap"
+
+#: achievements.def:41
+msgid "Clipped Wings"
+msgstr "Gekortwiekt"
+
+#: achievements.def:43
+msgid "Now You See Me"
+msgstr "Nu zie je me"
+
+#: achievements.def:44
+msgid "Wallflower"
+msgstr "Muurbloempje"
+
+#: achievements.def:45
+msgid "Dressed for Summer"
+msgstr "Zomers gekleed"
+
+#: achievements.def:46
+msgid "Roll With It"
+msgstr "Laat maar rollen"
+
+#: achievements.def:47
+msgid "Running Start"
+msgstr "Aanloopje"
+
+#: achievements.def:48
+msgid "Blink Twice"
+msgstr "Twee keer knipperen"
+
+#: achievements.def:49
+msgid "Sea Legs"
+msgstr "Zeebenen"
+
+#: achievements.def:50
+msgid "No Ground Needed"
+msgstr "Grond is overbodig"
+
+#: achievements.def:51
+msgid "Spin Cycle"
+msgstr "Centrifuge"
+
+#: achievements.def:52
+msgid "Everybody Out"
+msgstr "Iedereen eruit"
+
+#: achievements.def:53
+msgid "Fully Loaded"
+msgstr "Volledig uitgerust"
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "%s Picked Clean"
+msgstr "%s leeggehaald"
+
+#: achievements.def:68
+msgid "Half Full"
+msgstr "Halfvol"
+
+#: achievements.def:69
+msgid "Nothing Left Behind"
+msgstr "Niets laten liggen"
+
+#: achievements.def:71
+msgid "Homeward Bound"
+msgstr "Op weg naar huis"
+
+#: achievements.def:72
+msgid "The Hard Way Home"
+msgstr "De moeilijke weg naar huis"
+
+#: achievements.def:73
+msgid "Nothing to Dread"
+msgstr "Niets te vrezen"
+
+#: achievements.def:74
+msgid "Home by Dinner"
+msgstr "Thuis voor het eten"
+
+#: achievements.def:75
+msgid "Express Route"
+msgstr "Sneltrein"
+
+#: achievements.def:76
+msgid "No Time for Scenery"
+msgstr "Geen tijd voor het uitzicht"
+
+#: achievements.def:77
+msgid "Light Luggage"
+msgstr "Lichte bagage"
+
+#: achievements.def:79
+msgid "One After Another"
+msgstr "De een na de ander"
+
+#: achievements.def:80
+msgid "No Second Chances"
+msgstr "Geen tweede kans"
+
+#: achievements.def:81
+msgid "Not a Scratch"
+msgstr "Geen schrammetje"
+
+#: achievements.def:82
+msgid "Three Times Lucky"
+msgstr "Driemaal is scheepsrecht"
+
+#: achievements.def:31
+msgid "Corpius"
+msgstr "Corpius"
+
+#: achievements.def:32
+msgid "Kraid"
+msgstr "Kraid"
+
+#: achievements.def:33
+msgid "Drogyga"
+msgstr "Drogyga"
+
+#: achievements.def:35
+msgid "Escue"
+msgstr "Escue"
+
+#: achievements.def:38
+msgid "Golzuna"
+msgstr "Golzuna"
+
+#: achievements.def:39
+msgid "Experiment No. Z-57"
+msgstr "Experiment Z-57"
+
+#: achievements.def:41
+msgid "Raven Beak"
+msgstr "Ravenbek"
+
 #: ui.cpp:1037
 msgid "Practice tools"
 msgstr "Trainingshulpmiddelen"

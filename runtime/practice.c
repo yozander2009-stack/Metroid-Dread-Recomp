@@ -184,6 +184,7 @@ int practice_do(int what, int a, int b){
     snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "return SwrPractice.Suit(%d)",b? 1 : 0); break;
   case 99: { const char* s=getenv("SWR_TEST_PRACTICE_CODE"); if(!s) return 0; snprintf(L,sizeof L,"%s",s); break; }   /* tests only */
   default: return 0; }
+  if(what!=PA_UNLOCK && what!=PA_LOAD_SAVE && what!=PA_LOAD_CHECKPOINT && what!=99){ extern void ach_practice_used(void); ach_practice_used(); }   /* achievements.c: none until a restart */
   return queue(L,0); }
 
 /* the menu asks for the readout while the PRACTICE tab is open */

@@ -91,6 +91,12 @@ Requests from [#129]. Installs rebuild their game code once.
   full size as anti-aliasing (Upscaling quality > Native).
 - **Ray-traced ambient occlusion** (Graphics, off by default, needs a restart): Native Vulkan on Windows, on cards with
   ray tracing. Softer, wider shading in corners than the normal ambient occlusion.
+- **Achievements** (on by default; the ACHIEVEMENTS page of the Play screen and tab of the in-game menu): 49 of them, for
+  bosses, E.M.M.I., abilities, items, finishing the game and a few challenges, with a small message when one is earned.
+  What an existing save already shows as done is added when it is loaded. The list is this port's own: it stays on the
+  computer and the game's save files are only read. Cheats, damage taken at 50%, the practice tools, New Game+ files and
+  Randovania seeds don't earn any. The messages, or the whole feature, can be turned off. See
+  [docs/achievements.md](docs/achievements.md).
 - **Speedrun timer and LiveSplit** (Gameplay > SPEEDRUN, off by default): a timer in the top-left corner with real
   time, time without loads, or both, on OpenGL and Native Vulkan. It starts with a new game (or, for practice, at each
   save load and Boss Rush fight) and ends at Raven Beak X. Automatic splits at bosses, items, areas or every room, sent

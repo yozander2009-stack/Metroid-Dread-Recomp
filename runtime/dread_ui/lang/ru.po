@@ -704,6 +704,422 @@ msgstr "Показывать игру в Discord"
 msgid "Your Discord status shows the area, the boss you are fighting and the time played. Needs the Discord app running on this computer. Nothing is sent while this is off."
 msgstr "В статусе Discord будут видны текущая область, босс, с которым вы сражаетесь, и время игры. На этом компьютере должно быть запущено приложение Discord. Пока параметр выключен, ничего не отправляется."
 
+#: ui.cpp:896 ui.cpp:934
+msgid "%d points"
+msgstr "Очки: %d"
+
+#: ui.cpp:903
+msgid "Hidden"
+msgstr "Скрыто"
+
+#: ui.cpp:903
+msgid "The story gives this one away: it shows once you have earned it."
+msgstr "Здесь раскрывается сюжет: достижение появится, когда вы его получите."
+
+#: ui.cpp:911
+msgid "%d of %d earned, %d of %d points"
+msgstr "Получено %d из %d, очки: %d из %d"
+
+#: ui.cpp:913
+msgid "Nothing is earned right now: a cheat was on. Turn cheats off and restart the game to earn achievements again."
+msgstr "Сейчас ничего не засчитывается: был включён чит. Выключите читы и перезапустите игру, чтобы снова получать достижения."
+
+#: ui.cpp:914
+msgid "Nothing is earned right now: damage taken was at 50%. Set it to 100% or more and restart the game to earn achievements again."
+msgstr "Сейчас ничего не засчитывается: получаемый урон был 50%. Установите 100% или больше и перезапустите игру, чтобы снова получать достижения."
+
+#: ui.cpp:915
+msgid "Nothing is earned right now: the practice tools were used. Restart the game to earn achievements again."
+msgstr "Сейчас ничего не засчитывается: использовались инструменты тренировки. Перезапустите игру, чтобы снова получать достижения."
+
+#: ui.cpp:916
+msgid "This save file was started with New Game+: it doesn't earn achievements."
+msgstr "Это сохранение начато с New Game+: достижения в нём не засчитываются."
+
+#: ui.cpp:917
+msgid "Randovania seeds don't earn achievements: they change where everything is."
+msgstr "Сиды Randovania не дают достижений: в них всё лежит в других местах."
+
+#: ui.cpp:920
+msgid "BOSSES"
+msgstr "БОССЫ"
+
+#: ui.cpp:920
+msgid "ABILITIES"
+msgstr "СПОСОБНОСТИ"
+
+#: ui.cpp:920
+msgid "ITEMS"
+msgstr "ПРЕДМЕТЫ"
+
+#: ui.cpp:920
+msgid "FINISHING THE GAME"
+msgstr "ПРОХОЖДЕНИЕ"
+
+#: ui.cpp:920
+msgid "CHALLENGES"
+msgstr "ИСПЫТАНИЯ"
+
+#: ui.cpp:922
+msgid "Loading a save adds what you have already done in it. Cheats (the free camera is fine), damage taken at 50%, the practice tools, New Game+ files and Randovania seeds don't earn achievements."
+msgstr "При загрузке сохранения засчитывается всё, что в нём уже сделано. Читы (кроме свободной камеры), получаемый урон 50%, инструменты тренировки, сохранения New Game+ и сиды Randovania не дают достижений."
+
+#: ui.cpp:933
+msgid "ACHIEVEMENT"
+msgstr "ДОСТИЖЕНИЕ"
+
+#: ui.cpp:933 fe.cpp:77 fe.cpp:1109
+msgid "ACHIEVEMENTS"
+msgstr "ДОСТИЖЕНИЯ"
+
+#: ui.cpp:933
+msgid "Already earned in this save: %d"
+msgstr "Уже получено в этом сохранении: %d"
+
+#: ui.cpp:1115
+msgid "Achievements"
+msgstr "Достижения"
+
+#: ui.cpp:1116
+msgid "Keeps a list of what you have done in the game: bosses, abilities, items, finishing it. The list is this PC version's own and stays on this computer; the game's save files are only read."
+msgstr "Ведёт список того, что вы сделали в игре: боссы, способности, предметы, прохождение. Список принадлежит этой версии для ПК и хранится на этом компьютере; сохранения игры только читаются."
+
+#: ui.cpp:1117
+msgid "Achievement pop-ups"
+msgstr "Уведомления о достижениях"
+
+#: ui.cpp:1117
+msgid "A short message in the bottom right corner when you earn one. Off: they are still added to the list."
+msgstr "Короткое сообщение в правом нижнем углу при получении. Выкл.: достижения всё равно попадают в список."
+
+#: fe.cpp:1109
+msgid "This PC version's own list. It is kept on this computer, next to the game's data, and never in the game's save files."
+msgstr "Собственный список этой версии для ПК. Он хранится на этом компьютере рядом с данными игры и никогда не попадает в её сохранения."
+
+#: fe.cpp:1111
+msgid "SETTINGS"
+msgstr "НАСТРОЙКИ"
+
+#: achievements.def:23
+msgid "Destroy the damaged E.M.M.I. of %s."
+msgstr "Уничтожьте повреждённого Э.М.М.И. (%s)."
+
+#: achievements.def:24 achievements.def:25 achievements.def:26
+msgid "Destroy the E.M.M.I. of %s."
+msgstr "Уничтожьте Э.М.М.И. (%s)."
+
+#: achievements.def:31 achievements.def:32 achievements.def:33
+msgid "Defeat %s."
+msgstr "Победите босса: %s."
+
+#: achievements.def:34
+msgid "Defeat a Robot Chozo Soldier."
+msgstr "Победите робосолдата чозо."
+
+#: achievements.def:36
+msgid "Defeat a Chozo Soldier."
+msgstr "Победите солдата чозо."
+
+#: achievements.def:40
+msgid "Defeat the Elite Chozo Soldier."
+msgstr "Победите элитного солдата чозо."
+
+#: achievements.def:43
+msgid "Find the Phantom Cloak."
+msgstr "Найдите оптомимикрию."
+
+#: achievements.def:44
+msgid "Find the Spider Magnet."
+msgstr "Найдите паучий магнит."
+
+#: achievements.def:45
+msgid "Find the Varia Suit."
+msgstr "Найдите Вариа-костюм."
+
+#: achievements.def:46
+msgid "Find the Morph Ball."
+msgstr "Найдите морфосферу."
+
+#: achievements.def:47
+msgid "Find the Speed Booster."
+msgstr "Найдите ускоритель."
+
+#: achievements.def:48
+msgid "Find the Flash Shift."
+msgstr "Найдите момент-смещение."
+
+#: achievements.def:49
+msgid "Find the Gravity Suit."
+msgstr "Найдите гравикостюм."
+
+#: achievements.def:50
+msgid "Find the Space Jump."
+msgstr "Найдите пространственный прыжок."
+
+#: achievements.def:51
+msgid "Find the Screw Attack."
+msgstr "Найдите шаровую атаку."
+
+#: achievements.def:52
+msgid "Find the Power Bomb."
+msgstr "Найдите силовую бомбу."
+
+#: achievements.def:53
+msgid "Have every beam, missile, bomb, suit and Aeion ability at once."
+msgstr "Соберите одновременно все лучи, ракеты, бомбы, костюмы и способности эйона."
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "Collect every item in %s."
+msgstr "Соберите все предметы в зоне %s."
+
+#: achievements.def:68
+msgid "Collect 50% of all items in one save file."
+msgstr "Соберите 50% всех предметов в одном сохранении."
+
+#: achievements.def:69
+msgid "Collect 100% of all items in one save file."
+msgstr "Соберите 100% всех предметов в одном сохранении."
+
+#: achievements.def:71
+msgid "Finish the game."
+msgstr "Пройдите игру."
+
+#: achievements.def:72
+msgid "Finish the game in Hard Mode or Dread Mode."
+msgstr "Пройдите игру в сложном режиме или в режиме «Кошмар»."
+
+#: achievements.def:73
+msgid "Finish the game in Dread Mode."
+msgstr "Пройдите игру в режиме «Кошмар»."
+
+#: achievements.def:74
+msgid "Finish the game with a play time under 8 hours."
+msgstr "Пройдите игру менее чем за 8 часов."
+
+#: achievements.def:75
+msgid "Finish the game with a play time under 4 hours."
+msgstr "Пройдите игру менее чем за 4 часа."
+
+#: achievements.def:76
+msgid "Finish the game with a play time under 3 hours."
+msgstr "Пройдите игру менее чем за 3 часа."
+
+#: achievements.def:77
+msgid "Finish the game with 20% of the items or fewer."
+msgstr "Пройдите игру, собрав не более 20% предметов."
+
+#: achievements.def:79
+msgid "Finish Boss Rush."
+msgstr "Пройдите босс-марафон."
+
+#: achievements.def:80
+msgid "Finish Dread Rush."
+msgstr "Пройдите кошмарный марафон."
+
+#: achievements.def:81
+msgid "Defeat a boss without losing energy in its room."
+msgstr "Победите босса, не потеряв энергии в его комнате."
+
+#: achievements.def:82
+msgid "Defeat three different bosses without losing energy in their rooms."
+msgstr "Победите трёх разных боссов, не потеряв энергии в их комнатах."
+
+#: achievements.def:23
+msgid "Old Model"
+msgstr "Старая модель"
+
+#: achievements.def:24
+msgid "Off the Wall"
+msgstr "На стенку лезть"
+
+#: achievements.def:25
+msgid "Too Hot to Handle"
+msgstr "Горячая штучка"
+
+#: achievements.def:26
+msgid "Lights Out"
+msgstr "Свет погас"
+
+#: achievements.def:27
+msgid "Cold Case"
+msgstr "Холодное дело"
+
+#: achievements.def:28
+msgid "Last Patrol"
+msgstr "Последний обход"
+
+#: achievements.def:29
+msgid "Out of Order"
+msgstr "Не работает"
+
+#: achievements.def:31
+msgid "Tail End"
+msgstr "Хвост отвалился"
+
+#: achievements.def:32
+msgid "Bellyache"
+msgstr "Боль в животе"
+
+#: achievements.def:33
+msgid "Pulling the Plug"
+msgstr "Выдернуть вилку"
+
+#: achievements.def:34
+msgid "Scrap Metal"
+msgstr "Металлолом"
+
+#: achievements.def:35
+msgid "Power Cut"
+msgstr "Отключение света"
+
+#: achievements.def:36
+msgid "Behind the Shield"
+msgstr "За щитом"
+
+#: achievements.def:38
+msgid "Cracked Shell"
+msgstr "Треснувший панцирь"
+
+#: achievements.def:39
+msgid "Experiment Concluded"
+msgstr "Опыт завершён"
+
+#: achievements.def:40
+msgid "Elite Company"
+msgstr "Элитное общество"
+
+#: achievements.def:41
+msgid "Clipped Wings"
+msgstr "Подрезанные крылья"
+
+#: achievements.def:43
+msgid "Now You See Me"
+msgstr "Была и нет"
+
+#: achievements.def:44
+msgid "Wallflower"
+msgstr "По стеночке"
+
+#: achievements.def:45
+msgid "Dressed for Summer"
+msgstr "Одета по-летнему"
+
+#: achievements.def:46
+msgid "Roll With It"
+msgstr "Катись всё шаром"
+
+#: achievements.def:47
+msgid "Running Start"
+msgstr "С разбега"
+
+#: achievements.def:48
+msgid "Blink Twice"
+msgstr "Моргнуть дважды"
+
+#: achievements.def:49
+msgid "Sea Legs"
+msgstr "Морская походка"
+
+#: achievements.def:50
+msgid "No Ground Needed"
+msgstr "Земля не нужна"
+
+#: achievements.def:51
+msgid "Spin Cycle"
+msgstr "Режим отжима"
+
+#: achievements.def:52
+msgid "Everybody Out"
+msgstr "Все на выход"
+
+#: achievements.def:53
+msgid "Fully Loaded"
+msgstr "Полный комплект"
+
+#: achievements.def:60 achievements.def:61 achievements.def:62
+msgid "%s Picked Clean"
+msgstr "%s: всё собрано"
+
+#: achievements.def:68
+msgid "Half Full"
+msgstr "Наполовину полон"
+
+#: achievements.def:69
+msgid "Nothing Left Behind"
+msgstr "Ничего не забыто"
+
+#: achievements.def:71
+msgid "Homeward Bound"
+msgstr "Дорога домой"
+
+#: achievements.def:72
+msgid "The Hard Way Home"
+msgstr "Трудная дорога домой"
+
+#: achievements.def:73
+msgid "Nothing to Dread"
+msgstr "Кошмар не страшен"
+
+#: achievements.def:74
+msgid "Home by Dinner"
+msgstr "Дома к ужину"
+
+#: achievements.def:75
+msgid "Express Route"
+msgstr "Экспресс"
+
+#: achievements.def:76
+msgid "No Time for Scenery"
+msgstr "Не до пейзажей"
+
+#: achievements.def:77
+msgid "Light Luggage"
+msgstr "Налегке"
+
+#: achievements.def:79
+msgid "One After Another"
+msgstr "Один за другим"
+
+#: achievements.def:80
+msgid "No Second Chances"
+msgstr "Без второго шанса"
+
+#: achievements.def:81
+msgid "Not a Scratch"
+msgstr "Ни царапины"
+
+#: achievements.def:82
+msgid "Three Times Lucky"
+msgstr "Бог любит троицу"
+
+#: achievements.def:31
+msgid "Corpius"
+msgstr "Корпиус"
+
+#: achievements.def:32
+msgid "Kraid"
+msgstr "Крейд"
+
+#: achievements.def:33
+msgid "Drogyga"
+msgstr "Дрогига"
+
+#: achievements.def:35
+msgid "Escue"
+msgstr "Эскью"
+
+#: achievements.def:38
+msgid "Golzuna"
+msgstr "Голзуна"
+
+#: achievements.def:39
+msgid "Experiment No. Z-57"
+msgstr "Эксперимент Z-57"
+
+#: achievements.def:41
+msgid "Raven Beak"
+msgstr "Вранов Клюв"
+
 #: ui.cpp:1037
 msgid "Practice tools"
 msgstr "Инструменты тренировки"

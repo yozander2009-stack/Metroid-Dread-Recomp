@@ -5,7 +5,8 @@
   lang_tool.py build     lang/*.po -> ../lang_tables.inc (compiled into ui.cpp); checks % placeholders
   lang_tool.py status    how much of each language is translated
 
-The texts are found in SOURCES: the front end's and menu's files and the runtime's cheats.c (built-in cheat names);
+The texts are found in SOURCES: the front end's and menu's files and the runtime's cheats.c (built-in cheat names),
+and the achievements in ../achievements.def;
 ignore.txt lists literals that are not shown to players (ini keys, sections, values). In the runtime files of MARKED
 only a text given to a notice or tr() counts: their other literals are log lines. ui::T() looks a text up by the FNV-1a hash of
 its English UTF-8 bytes, so the English text in the source is the key: changing it needs a new translation.
@@ -172,7 +173,19 @@ def catalog():
             if s in ignore or not (is_ui_text(s) or shown): continue
             if s not in refs: ids.append(s); refs[s] = []
             refs[s].append('%s:%d' % (os.path.basename(p), line))
+    for s, line in achievement_texts():
+        if s not in refs: ids.append(s); refs[s] = []
+        refs[s].append('achievements.def:%d' % line)
     return ids, refs
+
+
+def achievement_texts():
+    """titles and descriptions of ../achievements.def: ACH("id", KIND, points, hidden, "event", "title", "description", ..."""
+    src = open(os.path.join(UI, '..', 'achievements.def'), encoding='utf-8').read()
+    for m in re.finditer(r'^ACH\("[^"]*", (\w+), \d+, \d, "[^"]*", "([^"]*)", "([^"]*)", "([^"]*)"', src, re.M):
+        yield m.group(2), src.count('\n', 0, m.start()) + 1
+        yield m.group(3), src.count('\n', 0, m.start()) + 1
+        if m.group(1) == 'BOSS' and m.group(4): yield m.group(4), src.count('\n', 0, m.start()) + 1   # bosses have names of their own in each language; areas don't
 
 
 def specs(s):
