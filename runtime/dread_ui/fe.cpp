@@ -1745,7 +1745,8 @@ static void page_suit_colours() {
     for (int k = 0; k < nz; k++) {
         char def[8]; suit_zone_default(s, k, def);
         bool game = z[k] == "-"; std::string cur = game ? std::string(def) : z[k];
-        section(fmt(T("%s COLOUR"), suit_zone_name(s, k)).c_str());   // MAIN / TRIM / ACCENT
+        static const char* const ZONE[] = {"MAIN COLOUR", "TRIM COLOUR", "ACCENT COLOUR"};   // suitcolor.c: every suit's zones in this order
+        section(ZONE[k < 3 ? k : 2]);
         row_status("Colour", game ? fmt(T("The game's (#%s)"), def).c_str() : fmt("#%s", cur.c_str()).c_str(), hex_col(cur));
         float h, sa, v; hex_hsv(cur, &h, &sa, &v); float H = roundf(h), Sa = roundf(sa * 100), V = roundf(v * 100);
         bool c1 = row_slider(fmt("##suith%d", k).c_str(), "Hue", &H, 0, 359, 1, fmt("%.0f\xC2\xB0", H).c_str());

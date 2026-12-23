@@ -602,6 +602,26 @@ void restart_row() {
     warn_text("Progress since your last save is lost.");
 }
 
+// practice.c's texts are English (the replies come from the game's Lua): the known ones in the menu's language
+std::string practice_place(const std::string& s) {
+    int n; static const char AFTER[] = " (after the fight)"; const size_t a = sizeof AFTER - 1;
+    if (sscanf(s.c_str(), "Save station %d", &n) == 1) return fmt(T("Save station %d"), n);
+    if (s.size() > a && !s.compare(s.size() - a, a, AFTER)) return fmt(T("%s (after the fight)"), s.substr(0, s.size() - a).c_str());
+    return s == "Area start" ? T("Area start") : s;
+}
+std::string practice_reply(const std::string& s) {
+    static const char* const WHOLE[] = {"Samus is not in the game yet", "Not in a Boss Rush room", "Every upgrade on", "Map revealed", "Back to the last save",
+                                        "Back to the last checkpoint", "No difficulty settings", "Metroid Suit on", "Metroid Suit off"};
+    static const char* const START[] = {"Did not work: %s", "Going to %s", "Fight: %s", "Saved: you start at %s", "Unlocked: %s"};
+    for (auto w : WHOLE) if (s == w) return T(w);
+    for (auto p : START) { size_t n = strlen(p) - 2; if (s.compare(0, n, p, n)) continue;
+        std::string r = s.substr(n); size_t c = r.find(", ");
+        if (p == START[1] && c != std::string::npos) r = r.substr(0, c + 2) + practice_place(r.substr(c + 2));
+        return fmt(T(p), r.c_str()); }
+    if (s.size() > 3 && !s.compare(s.size() - 3, 3, " on")) return fmt(T("%s: on"), T(s.substr(0, s.size() - 3).c_str()));
+    if (s.size() > 4 && !s.compare(s.size() - 4, 4, " off")) return fmt(T("%s: off"), T(s.substr(0, s.size() - 4).c_str()));
+    return s;
+}
 void tab_content(int t) {
     {   int np = plugin_tab_count();
         if (t >= NBUILTIN && t < NBUILTIN + np) { plugin_tab(t, t - NBUILTIN); return; }
@@ -720,13 +740,13 @@ void tab_content(int t) {
             for (int a = 0; a < practice_area_count(); a++) if (area == practice_area_id(a)) area = practice_area_name(a) + std::string(" (") + f[0] + ")";
             row_text("Area", area.c_str()); row_text("Position", (f[1] + ", " + f[2]).c_str()); row_text("Energy", (f[3] + " / " + f[4]).c_str());
             row_text("Missiles", (f[5] + " / " + f[6]).c_str()); row_text("Restart point", f[7].c_str()); }
-        if (ss[0]) row_text("Last action", ss);
+        if (ss[0]) row_text("Last action", practice_reply(ss).c_str());
         if (practice_dead()) { warn_text("Game Over: choose CONTINUE first. The practice tools work again once Samus is back."); dis_begin(); }
         static int area = 0, dest = 0, boss = 0;
         section("GO TO");
         { std::vector<std::string> an, dn; for (int a = 0; a < practice_area_count(); a++) an.push_back(practice_area_name(a));
           if (row_choice("##prarea", "Area", &area, an)) dest = 0;
-          for (int i = 0; i < practice_warp_count(area); i++) dn.push_back(practice_warp_label(area, i));
+          for (int i = 0; i < practice_warp_count(area); i++) dn.push_back(practice_place(practice_warp_label(area, i)));
           if (dest >= (int)dn.size()) dest = 0;
           row_choice("##prdest", "Place", &dest, dn);
           if (row_button("##prgo", "Load the area there", "GO", true)) practice_do(PA_WARP, area, dest); }

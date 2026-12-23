@@ -115,6 +115,7 @@ def is_ui_text(s):
     if s.startswith('##') or s.startswith('SWR_') or '##' in s: return False
     if re.search('[\x00-\x1f\ufffd]', s) or re.search(r'\w=%|^(cheats|watch|menu|front end):', s): return False   # logs, test output, file signatures
     if re.fullmatch(r'[a-z0-9_.:+\-/ ]+', s) and ' ' not in s: return False   # keys and values
+    if re.fullmatch(r'(?:[0-9A-Fa-f]{6}|0123456789\w*|#?(?:%0?\d*[sdX])+)', s): return False   # colour codes
     if re.search(r'https?://|\.(ttf|ttc|otf|dll|so|exe|txt|ini|json|zip|bin|log|ppm|py)\b|[\\/]\w+[\\/]', s) and ' ' not in s: return False
     if re.fullmatch(r'%[-0-9.]*[a-z]+.*', s) and not re.search(r'[A-Za-z]{3}', re.sub(r'%[-0-9.]*[a-z]+', '', s)): return False
     if ' ' not in s and (re.fullmatch(r'_\w+', s) or s.startswith('/') or re.search(r'[&=\[\]]', s)): return False   # GameBanana's JSON keys, URL parts, HTML entities
