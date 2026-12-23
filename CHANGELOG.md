@@ -111,6 +111,9 @@ Requests from [#129]. Installs rebuild their game code once.
   the two Chozo soldiers in Burenia), while a button is pressed: the game saw two connected controllers with the same
   input and kept opening the system's controller screen, which pauses every video. On a loading screen that could hit a
   video that was just being closed ("Unsupported instruction 00000000 at 0"). The game now sees one controller.
+- **Rare crash on a loading screen** (seen after about 15 reloads in a row): the loading screen could make its own graphics
+  buffers at the moment the game gave back those of the old room, and both changed the same list. That now goes one at a
+  time. The game code is rebuilt once after the update.
 - **Glow staying on screen after leaving a room** ([#150]): with the Window picture shape and an internal resolution above
   1x, the bloom and lens flare of the first bright room (for example a save room) could stay on screen in every room
   after it. The glow now always comes from the current picture. Both renderers.

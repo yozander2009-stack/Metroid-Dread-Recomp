@@ -107,7 +107,7 @@
   },
   "code_011.c": {
    "pristine": "289e28642249d66884704e0e3d2710519b2af54578ecbbfc5a4447605dd8cf6a",
-   "result": "f43e49c164e40240757a991ec5f9dff26de377ba0494d455b265a238f5d85794",
+   "result": "b5d38477d57e6fbfe78f779a3e57b9322c92428b151f4c077b6d0f7b8ddae3ba",
    "hunks": [
     [
      1339,
@@ -171,6 +171,40 @@
      ]
     ],
     [
+     2520,
+     2521,
+     [
+      "/* The game's pools of textures, shader programs, buffers and vertex bindings (an array and a count, stepped with a plain ++ / --) have no",
+      "   lock: on a Switch the main thread and the loading-screen thread share a core. Here they run at the same time (main frees a room's",
+      "   buffers while the loading screen makes its own), so taking and giving back goes one thread at a time. */",
+      "#ifdef _WIN32",
+      "extern __declspec(dllimport) int __stdcall SwitchToThread(void);",
+      "#define SWR_PL_YIELD() SwitchToThread()",
+      "#else",
+      "extern int sched_yield(void);",
+      "#define SWR_PL_YIELD() sched_yield()",
+      "#endif",
+      "static CPU* swr_pl_own=0; static int swr_pl_n=0;",
+      "static void swr_pl_in(CPU* c){",
+      " if(__atomic_load_n(&swr_pl_own,__ATOMIC_RELAXED)==c){ swr_pl_n++; return; }",
+      " for(;;){ CPU* z=0; if(__atomic_compare_exchange_n(&swr_pl_own,&z,c,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED)) break; SWR_PL_YIELD(); }",
+      " swr_pl_n=1; }",
+      "static void swr_pl_out(CPU* c){ (void)c; if(--swr_pl_n==0) __atomic_store_n(&swr_pl_own,(CPU*)0,__ATOMIC_RELEASE); }",
+      "static void P_8159020(CPU* RESTRICT c, u64 e);",
+      "void F_8159020(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8159020(c,e); swr_pl_out(c); }",
+      "static void P_8159020(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     2651,
+     2652,
+     [
+      "static void P_81591A0(CPU* RESTRICT c, u64 e);",
+      "void F_81591A0(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_81591A0(c,e); swr_pl_out(c); }",
+      "static void P_81591A0(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
      9581,
      9581,
      [
@@ -187,6 +221,130 @@
      9593,
      [
       " if(c->z || swr_cut60()) goto L_815E47C;   /* SWR: 60 FPS cutscenes keep the interval */"
+     ]
+    ],
+    [
+     14113,
+     14114,
+     [
+      "static void P_8161690(CPU* RESTRICT c, u64 e);",
+      "void F_8161690(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8161690(c,e); swr_pl_out(c); }",
+      "static void P_8161690(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     14183,
+     14184,
+     [
+      "static void P_8161770(CPU* RESTRICT c, u64 e);",
+      "void F_8161770(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8161770(c,e); swr_pl_out(c); }",
+      "static void P_8161770(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     14390,
+     14391,
+     [
+      "static void P_81619B0(CPU* RESTRICT c, u64 e);",
+      "void F_81619B0(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_81619B0(c,e); swr_pl_out(c); }",
+      "static void P_81619B0(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     15558,
+     15559,
+     [
+      "static void P_8162760(CPU* RESTRICT c, u64 e);",
+      "void F_8162760(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8162760(c,e); swr_pl_out(c); }",
+      "static void P_8162760(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     18402,
+     18403,
+     [
+      "static void P_8164880(CPU* RESTRICT c, u64 e);",
+      "void F_8164880(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8164880(c,e); swr_pl_out(c); }",
+      "static void P_8164880(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     18799,
+     18800,
+     [
+      "static void P_8164D50(CPU* RESTRICT c, u64 e);",
+      "void F_8164D50(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8164D50(c,e); swr_pl_out(c); }",
+      "static void P_8164D50(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     19035,
+     19036,
+     [
+      "static void P_8164FF0(CPU* RESTRICT c, u64 e);",
+      "void F_8164FF0(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8164FF0(c,e); swr_pl_out(c); }",
+      "static void P_8164FF0(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     19257,
+     19258,
+     [
+      "static void P_8165260(CPU* RESTRICT c, u64 e);",
+      "void F_8165260(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8165260(c,e); swr_pl_out(c); }",
+      "static void P_8165260(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     19540,
+     19541,
+     [
+      "static void P_8165590(CPU* RESTRICT c, u64 e);",
+      "void F_8165590(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8165590(c,e); swr_pl_out(c); }",
+      "static void P_8165590(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     20356,
+     20357,
+     [
+      "static void P_8165F60(CPU* RESTRICT c, u64 e);",
+      "void F_8165F60(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8165F60(c,e); swr_pl_out(c); }",
+      "static void P_8165F60(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     21263,
+     21264,
+     [
+      "static void P_8166960(CPU* RESTRICT c, u64 e);",
+      "void F_8166960(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8166960(c,e); swr_pl_out(c); }",
+      "static void P_8166960(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     21446,
+     21447,
+     [
+      "static void P_8166B90(CPU* RESTRICT c, u64 e);",
+      "void F_8166B90(CPU* RESTRICT c, u64 e){ swr_pl_in(c); P_8166B90(c,e); swr_pl_out(c); }",
+      "static void P_8166B90(CPU* RESTRICT c, u64 e){"
+     ]
+    ],
+    [
+     21728,
+     21729,
+     [
+      "L_8166ED0:",
+      " swr_pl_in(c);"
+     ]
+    ],
+    [
+     21743,
+     21744,
+     [
+      " WR32((c->x[9]),c->x[10]);",
+      " swr_pl_out(c);"
      ]
     ],
     [
