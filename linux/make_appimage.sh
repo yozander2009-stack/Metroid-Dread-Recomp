@@ -4,22 +4,24 @@
 # (Bootlin), Clang (the official LLVM build, using the GCC's C library and linker) and Python
 # (python-build-standalone), so the player needs none of them. No game files inside.
 # The game is installed in ~/.local/share/MetroidDreadRecomp (METROID_DREAD_HOME moves it), see appimage/AppRun.
-# Downloads are checked against the SHA-256 below and kept in linux/appimage/cache.
+# Downloads are checked against the SHA-256 below (appimagetool: env.sh) and kept in linux/appimage/cache.
 # Output: linux/dist/Metroid_Dread-x86_64.AppImage, and linux/dist/update-linux.txt for the in-game updater
 # (dread_ui/fe_update_linux.cpp). VERSION=x.y.z names the release (default: 0.0.0-dev); publish both files as release
-# assets of tag vVERSION (TAG=... otherwise).
+# assets of tag vVERSION (TAG=... otherwise). With a public key in dread_ui/fe_sign.h, update-linux.txt.sig too
+# (docs/UPDATER.md, Signed updates).
+# Build it on Ubuntu 22.04 (or in a container of it): the programs need the glibc of the system they are built on, and
+# check_deps.sh stops here when that is newer than docs/linux.md says.
 set -e -o pipefail
 source "$(dirname "$(readlink -f "$0")")/env.sh"
 need curl "curl"; need "$PY" "python3"
 need desktop-file-validate "desktop-file-utils (appimagetool makes no AppImage without it, and says nothing)"
 need file "file (appimagetool needs it)"
-C="$W/linux/appimage/cache"; A="$W/linux/appimage/AppDir"; R="$A/usr/share/metroid-dread/recompiler"
+C="$CACHE"; A="$W/linux/appimage/AppDir"; R="$A/usr/share/metroid-dread/recompiler"
 OUT="$W/linux/dist/Metroid_Dread-x86_64.AppImage"
 GCC_URL=https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/x86-64--glibc--stable-2025.08-1.tar.xz   # GCC 14.3.0, glibc 2.41
 GCC_SHA=760acd5c3159448b618e237b61935335baada74fe0cdc0d7611826cb49b41c8c
 PY_URL=https://github.com/astral-sh/python-build-standalone/releases/download/20261009/cpython-3.12.15%2B20261009-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
 PY_SHA=ffa8f85f1b56e88b687f08d743d817015524b86a9365fd921243132b80f1a36d
-TOOL_URL=https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
 LLVM_URL=https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/LLVM-23.1.4-Linux-X64.tar.xz   # 1.9 GB, kept in the cache
 LLVM_SHA=25d814fda50d5fb0084b42be09605d8b1595d49d5e2e03a3345d7e112ff6f9f3
 # SDL3 (controllers, sound) with libusb (Switch 2 controllers over USB, GitHub #64), built here: the systems' SDL is
@@ -29,20 +31,12 @@ SDL_SHA=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
 USB_URL=https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2
 USB_SHA=fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
 
-fetch() {   # fetch FILE URL [SHA256]
-  local f="$C/$1"
-  if [ -n "$3" ] && [ -f "$f" ] && ! echo "$3  $f" | sha256sum -c --quiet - 2>/dev/null; then rm -f "$f"; fi
-  [ -f "$f" ] || { echo "downloading $1"; curl -fL --retry 3 -o "$f.part" "$2" && mv "$f.part" "$f"; }
-  [ -z "$3" ] || echo "$3  $f" | sha256sum -c --quiet - || { echo "error: $1 does not match its SHA-256" >&2; exit 1; }
-}
-mkdir -p "$C"
 fetch gcc.tar.xz "$GCC_URL" "$GCC_SHA"
 fetch python.tar.gz "$PY_URL" "$PY_SHA"
-fetch appimagetool "$TOOL_URL"
+fetch_appimagetool
 fetch llvm.tar.xz "$LLVM_URL" "$LLVM_SHA"
 fetch SDL3-3.4.22.tar.gz "$SDL_URL" "$SDL_SHA"
 fetch libusb-1.0.30.tar.bz2 "$USB_URL" "$USB_SHA"
-chmod +x "$C/appimagetool"
 
 # the runtime as released on Windows (SWR_RELEASE: no frame generation, no DLSS notes), with the front end
 # renderer=vulkan_native: ScarletNX's renderer (GPL-3.0, its source is in runtime/snxvk), built without DLSS
@@ -73,6 +67,7 @@ fi
 rm -rf "$A"; mkdir -p "$A/usr/bin" "$A/usr/lib" "$R/dread" "$R/runtime" "$R/linux" "$A/usr/share/metroid-dread/licenses"
 cp "$RUNTIME" "$A/usr/bin/metroid-dread"
 cp -L "$SL/lib/libSDL3.so.0" "$SL/lib/libusb-1.0.so.0" "$A/usr/lib/"   # AppRun copies them to the game's lib/
+bash "$W/linux/check_deps.sh" "$A/usr/bin/metroid-dread" "$A/usr/lib/libSDL3.so.0" "$A/usr/lib/libusb-1.0.so.0"
 cp "$W/dread/pipeline_recipes_shipped.bin" "$W/dread/pipeline_recipes_layouts.bin" "$A/usr/share/metroid-dread/"   # Native Vulkan's pipeline list (AppRun)
 # the recompiler, laid out as dread_setup.py expects it (as in the Windows release's recompiler folder)
 cp "$W"/{switchrecomp,codegen,a64,nxloader,metroid_perf}.py "$W/dread/dread_setup.py" "$R/"
@@ -159,3 +154,9 @@ ls -la "$OUT"
 { cat "$A/usr/share/metroid-dread/update.txt"
   printf 'package %s %s %s\n' "$(basename "$OUT")" "$(sha256sum "$OUT" | cut -c1-64)" "$(stat -c %s "$OUT")"; } > "$(dirname "$OUT")/update-linux.txt"
 cat "$(dirname "$OUT")/update-linux.txt"
+# signed when the project has a key (dread_ui/fe_sign.h): here if the private key is on this machine, else by hand
+UL="$(dirname "$OUT")/update-linux.txt"; rm -f "$UL.sig"
+if ! grep -qF 'UPDATE_KEYS[2][65] = {"", ""};' "$W/runtime/dread_ui/fe_sign.h"; then
+  if [ -n "$SWR_UPDATE_KEY" ] || [ -f "$HOME/.metroid-dread-recomp/update.key" ]; then "$PY" "$W/dread/sign_update.py" sign "$UL"
+  else echo "NOT SIGNED: installed copies refuse this update until 'dread/sign_update.py sign update-linux.txt' has run where the private key is, and its .sig is published too" >&2; fi
+fi

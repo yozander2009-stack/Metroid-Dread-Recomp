@@ -16,6 +16,20 @@ need() {   # need CMD PACKAGE-HINT: stop with a clear message when a tool is mis
   command -v "$1" > /dev/null 2>&1 || { echo "error: '$1' not found. Install it first (bash linux/install_deps.sh): $2" >&2; exit 1; }
 }
 
+CACHE="$W/linux/appimage/cache"   # the AppImage scripts' downloads
+fetch() {   # fetch FILE URL [SHA256]
+  local f="$CACHE/$1"
+  mkdir -p "$CACHE"
+  if [ -n "$3" ] && [ -f "$f" ] && ! echo "$3  $f" | sha256sum -c --quiet - 2>/dev/null; then rm -f "$f"; fi
+  [ -f "$f" ] || { echo "downloading $1"; curl -fL --retry 3 -o "$f.part" "$2" && mv "$f.part" "$f"; }
+  [ -z "$3" ] || echo "$3  $f" | sha256sum -c --quiet - || { echo "error: $1 does not match its SHA-256" >&2; exit 1; }
+}
+fetch_appimagetool() {   # both AppImages are packed with the same, checked version
+  fetch appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage \
+    ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+  chmod +x "$CACHE/appimagetool"
+}
+
 # copy_licenses DIR: the licence texts of everything built into the Linux runtime (dread/make_release.py LICENSES is the
 # Windows list); the packages add those of what they ship beside it
 copy_licenses() {

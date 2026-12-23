@@ -2,14 +2,13 @@
 # The Linux AMD test build (issue #12): a small AppImage with only the runtime (front end, Native Vulkan) and a launcher
 # (appimage_amdtest/AppRun) that runs it next to the game the Metroid Dread AppImage installed. The program's name puts
 # it in AMD test mode (main.c): straight into the game, one test per start (k_amd_tests), a report at exit.
-# Output: linux/dist/Metroid-Dread-AMD-test-x86_64.AppImage. appimagetool comes from linux/appimage/cache (as
-# make_appimage.sh fetches it).
+# Output: linux/dist/Metroid-Dread-AMD-test-x86_64.AppImage. appimagetool: env.sh, as for make_appimage.sh.
 set -e -o pipefail
 source "$(dirname "$(readlink -f "$0")")/env.sh"
-need "$PY" "python3"; need desktop-file-validate "desktop-file-utils"; need file "file"
+need "$PY" "python3"; need desktop-file-validate "desktop-file-utils"; need file "file"; need curl "curl"
 need "$(command -v glslang || command -v glslangValidator || echo glslang)" "glslang-tools"
-C="$W/linux/appimage/cache"; A="$W/linux/appimage/AppDir-amdtest"; OUT="$W/linux/dist/Metroid-Dread-AMD-test-x86_64.AppImage"
-[ -x "$C/appimagetool" ] || { mkdir -p "$C"; curl -fL --retry 3 -o "$C/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage; chmod +x "$C/appimagetool"; }
+C="$CACHE"; A="$W/linux/appimage/AppDir-amdtest"; OUT="$W/linux/dist/Metroid-Dread-AMD-test-x86_64.AppImage"
+fetch_appimagetool
 "$PY" "$W/work-profiler/build_snxvk2.py" | tail -1
 SWR_RELEASE=1 bash "$W/linux/setup_and_build_runtime.sh" > /dev/null
 grep -qa "FIRST-TIME SETUP" "$RUNTIME" || { echo "error: the runtime was built without the front end" >&2; exit 1; }

@@ -12,7 +12,7 @@ program, the recompiler, a compiler (Clang, with GCC as a fallback) and Python. 
   go with it, and the AppImage starts the game from there (the folder is remembered in
   `~/.config/MetroidDreadRecomp/game-folder`). The drive must let programs run from it (ext4, btrfs, NTFS or exFAT, not
   mounted `noexec`; not FAT32). `METROID_DREAD_HOME` still overrides it.
-- Needs glibc 2.38 or newer (SteamOS 3.5+), and an OpenGL 4.3 driver. The AppImage brings SDL3 (controllers, sound).
+- Needs glibc 2.35 or newer (SteamOS 3.5+, Ubuntu 22.04+), and an OpenGL 4.3 driver. The AppImage brings SDL3 (controllers, sound).
 - Native Vulkan needs Linux 6.7 or later; OpenGL is used otherwise.
 - The AppImage updates itself from the Play screen.
 - **Steam Deck:** set it up in Desktop Mode, then **Add to Steam** on the Play screen to play from Game Mode.
@@ -39,7 +39,9 @@ tests on a copy of the game folder (`SWR_SOFTGL=1` for Mesa's software OpenGL).
 ### AppImage
 
 `VERSION=x.y.z bash linux/make_appimage.sh` builds `linux/dist/Metroid_Dread-x86_64.AppImage` and
-`linux/dist/update-linux.txt` (publish both with a release). It bundles a relocatable GCC 14.3
+`linux/dist/update-linux.txt` (publish both with a release; with a signing key also `update-linux.txt.sig`, see
+[UPDATER.md](UPDATER.md#signed-updates)). Build it on Ubuntu 22.04 or in a container of it: a program needs the glibc it was
+built with, and `linux/check_deps.sh` stops the build when that is newer than 2.35. It bundles a relocatable GCC 14.3
 ([Bootlin](https://toolchains.bootlin.com)), Clang / LLVM and Python 3.12
 ([python-build-standalone](https://github.com/astral-sh/python-build-standalone)). Downloads are checked against their
 SHA-256 and cached in `linux/appimage/cache/`.

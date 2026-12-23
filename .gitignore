@@ -8,7 +8,6 @@ games/
 *.o
 *.a
 !runtime/vp9/win/libvpx.a
-!runtime/oh264/win/*.a
 runtime/imgui/
 redist/
 cleanbuild_test/
@@ -26,6 +25,7 @@ linux/dist/MetroidDread-Linux/
 linux/dist/*.tar.gz
 linux/dist/*.AppImage
 linux/dist/update-linux.txt
+linux/dist/update-linux.txt.sig
 linux/appimage/cache/
 linux/appimage/AppDir/
 
@@ -41,6 +41,7 @@ linux/appimage/AppDir/
 *.nca
 *.nso
 *.keys
+*.key
 exefs/
 romfs/
 ExeFS/
