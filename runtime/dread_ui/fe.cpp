@@ -181,9 +181,7 @@ static bool draw_opt(const char* key, const char* tag = nullptr) {
     switch (o->type) {
     case OPT_BOOL: { bool v = cur == "1"; if (row_bool(id.c_str(), o->label, &v, tag)) { set(key, v ? "1" : "0"); ch = true; } break; }
     case OPT_CHOICE: {
-        std::vector<std::string> items; int idx = 0;
-        for (int i = 0; i < (int)o->choices.size(); i++) { items.push_back(choice_label(*o, i)); if (cur == o->choices[i].value) idx = i; }
-        if (row_choice(id.c_str(), o->label, &idx, items, tag)) { set(key, o->choices[idx].value); ch = true; } break; }
+        std::string v; if (row_opt_choice(id.c_str(), *o, cur, tag, &v)) { set(key, v); ch = true; } break; }   // a hand-set value stays: "Custom (165)"
     case OPT_FLOAT: case OPT_INT: {
         bool empty = o->empty_label && cur.empty();
         float v = empty ? o->lo : (float)atof(cur.c_str()); std::string t = o->type == OPT_INT ? fmt("%d", (int)lroundf(v)) : fmt("%.2f", v);
@@ -281,7 +279,7 @@ static void resolution_rows(bool live_tag) {
     std::vector<ResPreset> pre = res_presets(docked, asp.c_str()); float nat = native_scale();
     std::vector<std::string> items; for (auto& p : pre) items.push_back(p.name); items.push_back("SCREEN");
     int idx = res_preset_index(pre, v); if (idx < 0 && fabsf(v - nat) < 0.001f) idx = (int)pre.size();
-    int pick = row_chips("##respre", "Preset", items, idx);
+    int pick = row_chips("##respre", "Preset", items, idx, nullptr, res_preset_before(pre, v));
     if (pick >= 0) set("resolution", fmt("%g", pick < (int)pre.size() ? pre[pick].scale : nat));
     help_text(fmt(T("Presets set the picture height (4K = 2160 lines). SCREEN = your screen's height, %s. Above your screen it is averaged down (smoother edges, no shimmer)."), res_text(native_scale(), docked, asp.c_str()).c_str()).c_str());
 }
@@ -299,10 +297,10 @@ struct Rec { float res = 1; std::string fps, af, asp, sharp, renderer, summary, 
 static Rec recommend() {
     if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; }
     Rec r; float ratio = (float)g_hw.w / std::max(1, g_hw.h);
-    r.asp = ratio >= 2.2f ? "21:9" : fabsf(ratio - 1.6f) < 0.02f ? "16:10" : "16:9";
+    r.asp = ratio >= 3.0f ? "32:9" : ratio >= 2.2f ? "21:9" : fabsf(ratio - 1.6f) < 0.02f ? "16:10" : "16:9";
     float base = game_base_h(true, r.asp.c_str()), native = roundf(g_hw.h / base * 20) / 20;
     r.res = g_hw.tier == "high" ? (g_hw.h >= 2000 ? native : std::max(native, 2.0f)) : g_hw.tier == "mid" ? std::min(native, 1.5f) : 1.0f;
-    r.fps = g_hw.hz >= 230 && g_hw.tier == "high" && g_hw.cores >= 8 ? "240" : g_hw.hz >= 140 && g_hw.tier != "low" ? "144" : g_hw.hz >= 115 && g_hw.tier != "low" ? "120" : g_hw.hz >= 88 && g_hw.hz < 115 && g_hw.tier != "low" ? "90" : "1";
+    r.fps = g_hw.hz >= 230 && g_hw.tier == "high" && g_hw.cores >= 8 ? "240" : g_hw.hz >= 164 && g_hw.tier == "high" && g_hw.cores >= 8 ? "165" : g_hw.hz >= 140 && g_hw.tier != "low" ? "144" : g_hw.hz >= 115 && g_hw.tier != "low" ? "120" : g_hw.hz >= 88 && g_hw.hz < 115 && g_hw.tier != "low" ? "90" : "1";
     r.af = g_hw.tier != "low" ? "16" : "4";
     r.sharp = base * r.res < g_hw.h - 1 ? "25" : "0";   // the picture is stretched to the screen: a light sharpen
     // renderer: above 60 FPS on a discrete NVIDIA / AMD card native Vulkan is clearly smoother (2026-10-23, RTX 5070, 240 cap:
@@ -408,7 +406,7 @@ static bool language_from_locale(std::string s, UiLang* l, int* game) {
 }
 
 // ---------------------------------------------------------------- setup screens
-static std::string g_base, g_update;
+static std::string g_base, g_update; static bool g_verify;   // g_verify: opened by "Check game files and rebuild"
 // the compiler setup will use: the bundled Clang when it is there (setup falls back to GCC if it doesn't start), else GCC
 static const char* bundled_compiler() {
 #ifdef _WIN32
@@ -465,13 +463,13 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
         ImGui::Dummy({1, S(16)});
         ImGui::BeginDisabled(g_base.empty());
         if (big_button("##go", "START SETUP", {S(360), S(68)})) {
-            g_job = SetupJob(); g_job.base = g_base; g_job.update = g_update; g_job.t0 = ImGui::GetTime();
+            g_job = SetupJob(); g_job.base = g_base; g_job.update = g_update; g_job.verify = g_verify; g_job.t0 = ImGui::GetTime();
             if (setup_start(g_job)) g_ss = SS_RUNNING; else g_ss = SS_FAILED;
         }
         ImGui::EndDisabled();
     } else if (g_ss == SS_RUNNING || g_ss == SS_FAILED || g_ss == SS_DONE) {
         setup_lock();
-        float pct = g_job.pct; std::string stage = g_job.stage, msg = g_job.message, err = g_job.error; bool running = g_job.running, done = g_job.done, failed = g_job.failed;
+        float pct = g_job.pct; std::string stage = g_job.stage, msg = g_job.message, err = T(g_job.error); bool running = g_job.running, done = g_job.done, failed = g_job.failed;
         std::vector<std::string> tail(g_job.log.end() - std::min<size_t>(g_job.log.size(), 400), g_job.log.end());
         setup_unlock();
 #ifndef _WIN32
@@ -483,7 +481,7 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
         }
 #endif
         if (done && !running && g_ss == SS_RUNNING) {
-            g_ss = SS_DONE; g_focus_first = true;
+            g_ss = SS_DONE; g_focus_first = true; g_verify = false;
 #ifdef _WIN32
             update_rebuilt();   // else the REBUILD banner stayed and PLAY rebuilt once more (Linux: fe_update_linux.cpp)
 #endif
@@ -761,7 +759,9 @@ static void page_play() {
     GameCheck g = check_installed();
     bool ready = g.code_ok && g.data_ok, rb = ready && code_needs_rebuild();
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(ready && !rb ? C_OK : C_WARN));
-    ImGui::TextUnformatted(!ready ? g.summary.c_str() : T(rb ? "NEW GAME FIXES: PLAY BUILDS THEM IN FIRST (A FEW MINUTES)" : "READY")); ImGui::PopStyleColor();
+    ImGui::TextUnformatted(!ready ? T(g.summary.c_str()) : T(rb ? "NEW GAME FIXES: PLAY BUILDS THEM IN FIRST (A FEW MINUTES)" : "READY")); ImGui::PopStyleColor();
+    if (g_ini.unreadable) warn_text("The settings file is there but could not be read (another program may have it open). The defaults are shown, and nothing "
+                                    "is saved over it: changes made now are lost. Close that program, then start the game again.");
     ImGui::Dummy({1, S(8)});
     if (big_button("##play", "PLAY", {S(420), S(86)})) play_or_rebuild();
     ImGui::Dummy({1, S(14)});
@@ -785,7 +785,7 @@ static void page_play() {
         chamfer_rect(dl, q, {q.x + tw, q.y + th}, S(10), f || h ? C_PANEL_HI : C_PANEL, f ? C_CYAN : C_LINE, f ? S(2) : 1);
         dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.75f, {q.x + S(16), q.y + S(14)}, C_DIM, T(tiles[i].title));
         dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.15f, {q.x + S(16), q.y + S(44)}, C_TEXT, tiles[i].value.c_str());
-        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.7f, {q.x + S(16), q.y + th - S(26)}, f ? C_RED : C_CYAN_DIM, T("CHANGE  \xE2\x96\xB8"));
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.7f, {q.x + S(16), q.y + th - S(26)}, f ? C_CYAN : C_DIM, T("CHANGE  \xE2\x96\xB8"));
         if (c || (f && g_row.confirm)) go(tiles[i].page);
     }
     section("BEST SETTINGS FOR THIS PC");
@@ -800,7 +800,7 @@ static void page_play() {
     section("SAVES");
     bool have = dir_exists(P.saves);
     row_text("Save data", have ? "Every slot is backed up together. Close the game first." : "No saves yet.");
-    if (row_button("##bk", "Back up saves now", "BACK UP")) { std::string z, e; if (backup_saves(&z, &e)) { flash(fmt(T("Saves backed up: %s"), z.c_str())); g_bk = backups_list(); } else flash(fmt(T("Backup failed: %s"), e.c_str())); }
+    if (row_button("##bk", "Back up saves now", "BACK UP")) { std::string z, e; if (backup_saves(&z, &e)) { flash(fmt(T("Saves backed up: %s"), z.c_str())); g_bk = backups_list(); } else flash(fmt(T("Backup failed: %s"), T(e.c_str()))); }
     restore_rows();
     if (row_button("##ob", "Open backups folder", "OPEN")) { make_dirs(backups_dir()); open_in_explorer(backups_dir()); }
     if (row_button("##os", "Open saves folder", "OPEN")) { if (have) open_in_explorer(P.saves); else flash("No saves yet."); }
@@ -1238,10 +1238,7 @@ static void page_controls() {
         const IconPack& k = ICON_PACKS[i];
         bool have = icon_pack_installed(i);
         if (have) row_text(fmt(T("%s icons"), k.label).c_str(), fmt(T("Installed  (by %s)"), k.author).c_str(), C_OK);
-        else if (row_button(fmt("##ip%d", i).c_str(), fmt(T("%s icons: not installed  (by %s, from GameBanana)"), k.label, k.author).c_str(), "GET")) {
-            flash("Downloading..."); std::string err;
-            if (icon_pack_get(i, &err)) flash(fmt(T("%s icons installed"), k.label)); else flash(err);
-        }
+        else if (row_button(fmt("##ip%d", i).c_str(), fmt(T("%s icons: not installed  (by %s, from GameBanana)"), k.label, k.author).c_str(), "GET")) import_go(IM_ICONS, "", i);
     }
     help_text("Icon packs are community mods from gamebanana.com, downloaded only when you press GET. Applies at the next game start.");
     section("STICKS");
@@ -1300,9 +1297,9 @@ static void page_controls() {
     if (gl) help_text("Confirm and Back are the buttons that confirm and go back in the game's menus (Game buttons and Confirm / back in menus above), and the prompts show the game's button icons (Button icons).");
     else { std::vector<std::string> st = {"Automatic", "Xbox", "PlayStation", "Nintendo", "Positions"}; int idx = (int)prompt_style_from(get("launcher_prompts").c_str());
       if (row_choice("##ps", "Button prompts", &idx, st)) { set("launcher_prompts", prompt_style_key((PromptStyle)idx)); g_prompts = (PromptStyle)idx; } }
-    std::vector<std::string> pos(POSITION_NAMES, POSITION_NAMES + 12); if (gl) pos.push_back("None");
+    std::vector<std::string> pos(POSITION_NAMES, POSITION_NAMES + 12), pos0 = pos; pos0.push_back("None");   // Confirm and Back always have a button
     int b[NAV_COUNT]; memcpy(b, g_nav.bind, sizeof b); bool ch = false;
-    for (int i = gl ? NAV_PREV : 0; i < NAV_COUNT; i++) { int idx = b[i] < 0 ? (gl ? 12 : NAV_DEFAULT[i]) : b[i]; if (row_choice(fmt("##nb%d", i).c_str(), NAV_NAMES[i], &idx, pos)) { b[i] = idx == 12 ? -1 : idx; ch = true; } }
+    for (int i = gl ? NAV_PREV : 0; i < NAV_COUNT; i++) { int idx = b[i] >= 0 ? b[i] : i >= NAV_PREV ? 12 : NAV_DEFAULT[i]; if (row_choice(fmt("##nb%d", i).c_str(), NAV_NAMES[i], &idx, i >= NAV_PREV ? pos0 : pos)) { b[i] = idx == 12 ? -1 : idx; ch = true; } }
     if (gl) nav_game_layout(b, get("menu_buttons") == "swap", menu_pad_map().c_str());
     if (ch) { Nav t; memcpy(t.bind, b, sizeof b); if (t.valid()) { memcpy(g_nav.bind, b, sizeof b); set("launcher_bindings", bindings_to_string(b)); }
               else { memcpy(g_nav.bind, b, sizeof b); flash("Two actions share a button: pick a different one (not saved until each action has its own)"); } }
@@ -1330,11 +1327,11 @@ static void page_controls() {
       if (row_button("##kbr", "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)", "RESET")) { set("keyboard_map", ""); g_kb_capture = -1; flash("Keyboard reset to the default keys"); } }
     draw_opt("mouse_aim"); if (getb("mouse_aim")) { draw_opt("mouse_aim_toggle"); draw_opt("mouse_sensitivity"); }
 
-    const char* kb[][2] = {{"Menu", "F1"}, {"Screenshot", "F3 (F8 full resolution)"},
+    const char* kb[][2] = {{"Menu", "F1 or Esc"}, {"Quit", "QUIT in the menu"}, {"Screenshot", "F3 (F8: full resolution PNG)"},
 #ifdef _WIN32   // the F7 recorder is Media Foundation
-                           {"Record video", "F7"},
+                           {"Record video", "F7 (OpenGL only)"},
 #endif
-                           {"Fullscreen", "F11 or Alt+Enter"}, {"Fast forward", "Tab"}, {"Quit", "Esc"},
+                           {"Fullscreen", "F11 or Alt+Enter"}, {"Fast forward", "Tab"}, {"60 FPS and your own frame rate", "F4 (not saved)"},
                            {"Free aim (L)", "Hold right mouse button, move the mouse"}, {"Shoot (Y)", "Left mouse button"}, {"Missiles (R)", "Middle mouse button"}};
     for (auto& r : kb) row_text(r[0], r[1]);
 }
@@ -1937,7 +1934,7 @@ static void page_advanced() {
 #endif
         { if (g_ini_dirty) { g_ini.save(); g_ini_dirty = false; } open_in_notepad(P.ini); }
     if (row_button("##slog", "Open the setup log", "OPEN")) open_in_notepad(join(P.logs, "setup.log"));
-    if (row_button("##resetup", "Check game files and rebuild", "SETUP")) { g_base = get("setup_base"); g_update = get("setup_update"); g_ss = SS_WELCOME; go(PG_SETUP); }
+    if (row_button("##resetup", "Check game files and rebuild", "SETUP")) { g_base = get("setup_base"); g_update = get("setup_update"); g_verify = true; g_ss = SS_WELCOME; go(PG_SETUP); }
 }
 
 static void page_about() {
@@ -1958,7 +1955,10 @@ static void page_about() {
         {"libusb (Johannes Erdfelt, Daniel Drake, Peter Stuge and contributors)", "Switch 2 controllers over USB, through SDL3 (LGPL 2.1; source next to the game in licenses)."},
         {"zlib (Jean-loup Gailly, Mark Adler)", "Fast game-data decompression (zlib licence)."},
         {"libvpx (WebM project)", "VP9 video playback (BSD)."},
-        {"OpenH264 (Cisco)", "H.264 video decoding (BSD)."},
+        {"volk (Arseny Kapoulkine)", "Loads the Vulkan driver for the Native Vulkan renderer (MIT)."},
+        {"Vulkan Memory Allocator (AMD)", "Graphics memory for the Native Vulkan renderer (MIT)."},
+        {"xxHash (Yann Collet)", "Fast hashing in the Native Vulkan renderer (BSD)."},
+        {"FP16 (Marat Dukhan, Facebook)", "Half-precision numbers in the texture decoder (MIT)."},
         {"Clang / LLVM (llvm-mingw on Windows)", "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."},
         {"GCC, binutils, MinGW-w64, Python", "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."},
         {"Ryujinx and yuzu projects", "Public documentation of the Switch audio renderer and services, used as reference."},
@@ -2041,8 +2041,12 @@ static void frame() {
     ImGui::SetNextWindowPos({0, H - S(70)}); ImGui::SetNextWindowSize({W, S(70)});
     ImGui::Begin("##foot", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
     ImDrawList* dl = ImGui::GetWindowDrawList(); dl->AddRectFilled({0, H - S(70)}, {W, H}, IM_COL32(2, 4, 9, 230)); dl->AddLine({0, H - S(70)}, {W, H - S(70)}, C_LINE);
+    // a message goes right of the key hints; one that has no room there takes their place for its 6 seconds. hints_w: as last drawn
+    const bool msg = !g_flash.empty() && ImGui::GetTime() - g_flash_t < 6; static float hints_w;
+    ImVec2 ts = msg ? ImGui::CalcTextSize(g_flash.c_str()) : ImVec2(0, 0);
+    const bool hints = !msg || ts.x <= W - S(30) * 3 - hints_w;
     float x = S(30);
-    if (g_nav.any_pad && g_nav.enabled) {
+    if (hints && g_nav.any_pad && g_nav.enabled) {
         PromptStyle st = fe_style(g_pad.name);
         std::vector<std::pair<int, const char*>> it = {{g_nav.bind[NAV_CONFIRM], "Select"}, {g_nav.bind[NAV_BACK], "Back"}, {12, "Change"}};
         if (g_page != PG_SETUP) {
@@ -2050,10 +2054,14 @@ static void frame() {
             bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_nav.bind[i] == 8) zl = false; if (g_nav.bind[i] == 9) zr = false; }
             if (zl && zr) { it.push_back({8, ""}); it.push_back({9, "Scroll"}); }
             it.push_back({g_nav.bind[NAV_PLAY], "Play"}); }
-        x += prompt_bar(it, st, {x, H - S(48)});
-    } else dl->AddText({x, H - S(46)}, C_DIM, T("Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"));
-    if (!g_flash.empty() && ImGui::GetTime() - g_flash_t < 6) {
-        ImVec2 ts = ImGui::CalcTextSize(g_flash.c_str()); dl->AddText({W - ts.x - S(30), H - S(46)}, C_CYAN, g_flash.c_str());
+        hints_w = prompt_bar(it, st, {x, H - S(48)});
+    } else if (hints) { const char* k = T("Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen");
+        dl->AddText({x, H - S(46)}, C_DIM, k); hints_w = ImGui::CalcTextSize(k).x; }
+    if (msg) {   // wider than the window (a long path, a translation): smaller, then on two lines
+        const float room = W - S(60), k = ts.x > room ? std::max(0.7f, room / ts.x) : 1.0f; float fs = ImGui::GetFontSize() * k;
+        if (ts.x * k <= room) dl->AddText(ImGui::GetFont(), fs, {W - S(30) - ts.x * k, H - S(46) + ts.y * (1 - k) / 2}, C_CYAN, g_flash.c_str());
+        else { float h = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, room, g_flash.c_str()).y; if (h > S(66)) { fs *= S(66) / h; h = S(66); }
+            dl->AddText(ImGui::GetFont(), fs, {S(30), H - S(35) - h / 2}, C_CYAN, g_flash.c_str(), nullptr, room); }
     }
     ImGui::End();
     static const bool osk_tested = g_test && getenv("SWR_FE_OSK_TEST");   // osk_test draws its own
@@ -2380,7 +2388,7 @@ static void test_tick() {
 // the settings, the page to open and the menu buttons, before the window shows (fe_run on both systems)
 static void fe_prepare() {
     // no settings file yet: start in the system's language. An existing file keeps what it says
-    if (!g_ini.load(P.ini)) { UiLang l; int gl; if (language_from_locale(system_locale(), &l, &gl)) language_pick(l, gl); }
+    if (!g_ini.load(P.ini) || g_ini.unreadable) { UiLang l; int gl; if (language_from_locale(system_locale(), &l, &gl)) language_pick(l, gl); }
     if (g_ini.path.empty()) g_ini.path = P.ini;
     g_old = find_old_installs();
     if (g_test && getenv("SWR_FE_NO_OLD")) g_old.clear();   // tests: a PC with no earlier installation

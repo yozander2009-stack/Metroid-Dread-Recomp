@@ -92,6 +92,11 @@ struct Opt {
 const std::vector<Opt>& options();
 std::string choice_label(const Opt& o, int i);   // a choice as shown: translated; languages by their own names
 const Opt* find_option(const char* key);
+// a choice row for an OPT_CHOICE. A value none of its choices has (fps_limit=165 written in the .ini) shows as
+// "Custom (165)" in its place between them and stays until the player changes it. True when changed: *out = the new value
+bool row_opt_choice(const char* id, const Opt& o, const std::string& cur, const char* tag, std::string* out);
+// its parts: the labels, the shown one's index, and (custom) the hand-set value's place among them or -1
+int opt_choice_items(const Opt& o, const std::string& cur, std::vector<std::string>* items, int* custom);
 
 // ---------------------------------------------------------------- row widgets (console-style option rows)
 // Every row is one focusable item: up/down moves, left/right (or a click) changes the value.
@@ -122,7 +127,8 @@ bool row_slider(const char* id, const char* label, float* v, float lo, float hi,
 bool row_button(const char* id, const char* label, const char* value = nullptr, bool primary = false);
 void row_text(const char* label, const char* value, ImU32 col = 0);
 // a row of small buttons (presets); returns the index picked this frame or -1. active = the one drawn as selected (-1 none)
-int row_chips(const char* id, const char* label, const std::vector<std::string>& items, int active, const char* tag = nullptr);
+// active -1 (a value set by hand): before = the item just above it, so left / right go to the ones next to it
+int row_chips(const char* id, const char* label, const std::vector<std::string>& items, int active, const char* tag = nullptr, int before = -1);
 // a list of game buttons (svc_hid.c: a b x y l r zl zr lstick rstick, comma-separated): one on/off row per button;
 // true when a row changed the list
 bool row_button_list(const char* id, std::string& list);
@@ -151,5 +157,6 @@ std::string res_text(float scale, bool docked, const char* aspect);   // "2.00×
 struct ResPreset { const char* name; float scale; };   // "1080p" -> 1.2 at docked 16:9 (game height 900)
 std::vector<ResPreset> res_presets(bool docked, const char* aspect);   // 720p..8K that fit 0.25x-9.6x
 int res_preset_index(const std::vector<ResPreset>& v, float scale);    // -1 = custom
+int res_preset_before(const std::vector<ResPreset>& v, float scale);   // the first preset above it (row_chips' before)
 
 } // namespace ui

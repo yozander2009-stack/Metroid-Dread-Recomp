@@ -296,10 +296,10 @@ std::string bindings_to_string(const int b[NAV_COUNT]) {
 bool bindings_from_string(const char* s, int b[NAV_COUNT]) {
     int v[NAV_COUNT]; const char* p = s;
     for (int i = 0; i < NAV_COUNT; i++) {
-        char* e; long x = strtol(p, &e, 10); if (e == p || x < 0 || x > 11) return false; v[i] = (int)x;
+        char* e; long x = strtol(p, &e, 10); if (e == p || x < (i < NAV_PREV ? 0 : -1) || x > 11) return false; v[i] = (int)x;   // -1 = None, as Nav::valid
         p = e; if (i < NAV_COUNT - 1) { if (*p != ',') return false; p++; }
     }
-    for (int i = 0; i < NAV_COUNT; i++) for (int j = 0; j < i; j++) if (v[i] == v[j]) return false;
+    for (int i = 0; i < NAV_COUNT; i++) for (int j = 0; j < i; j++) if (v[i] >= 0 && v[i] == v[j]) return false;
     memcpy(b, v, sizeof v); return true;
 }
 
@@ -683,22 +683,28 @@ bool row_choice(const char* id, const char* label, int* idx, const std::vector<s
     return ch;
 }
 
+// n steps up (or down) from v: one between two steps (set by hand) goes to the nearest step on that side first
+static float slider_step(float v, float lo, float hi, float step, int n) {
+    float k = (v - lo) / step, r = roundf(k);
+    if (fabsf(k - r) > 0.01f) r = n < 0 ? ceilf(k) : floorf(k);
+    float x = std::max(lo, std::min(hi, lo + (r + n) * step));
+    return n < 0 ? std::min(v, x) : std::max(v, x);
+}
 bool row_slider(const char* id, const char* label, float* v, float lo, float hi, float step, const char* text, const char* tag) {
     ImRect r; bool f, c; row_begin(id, label, tag, r, f, c, S(56));
     bool ch = false; float old = *v;
-    if (f && g_row.pad_left) *v -= step * g_row.accel;
-    if (f && g_row.pad_right) *v += step * g_row.accel;
+    if (f && g_row.pad_left) *v = slider_step(*v, lo, hi, step, -(int)g_row.accel);
+    if (f && g_row.pad_right) *v = slider_step(*v, lo, hi, step, (int)g_row.accel);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float h = r.GetHeight(), bw = S(380), bh = S(30);
     ImVec2 a(r.Max.x - S(16) - bw, r.Min.y + (h - bh) / 2), b(a.x + bw, a.y + bh);
     if (ImGui::IsItemActive() && ImGui::IsMouseDown(0)) {
         float mx = ImGui::GetIO().MousePos.x;
-        if (mx >= a.x - S(10)) { float t = (mx - a.x) / bw; t = t < 0 ? 0 : t > 1 ? 1 : t; *v = lo + t * (hi - lo); *v = roundf(*v / step) * step; }
+        if (mx >= a.x - S(10)) { float t = (mx - a.x) / bw; t = t < 0 ? 0 : t > 1 ? 1 : t; *v = lo + t * (hi - lo); *v = std::max(lo, std::min(hi, roundf(*v / step) * step)); }
     }
-    if (*v < lo) *v = lo; if (*v > hi) *v = hi;
-    if (*v != old) ch = true;
+    if (*v != old) ch = true;   // a value outside lo..hi (set by hand) stays until the player moves it
     text = T(text);
-    float t = (*v - lo) / (hi - lo);
+    float t = std::max(0.0f, std::min(1.0f, (*v - lo) / (hi - lo)));
     chamfer_rect(dl, a, b, S(6), IM_COL32(12, 22, 38, 255), f ? C_CYAN : C_LINE, 1);
     ImVec2 fb(a.x + (b.x - a.x) * t, b.y);
     dl->PushClipRect(a, fb, true); chamfer_rect(dl, a, b, S(6), f ? IM_COL32(226, 30, 44, 190) : IM_COL32(226, 30, 44, 120), 0); dl->PopClipRect();
@@ -719,12 +725,13 @@ bool row_button(const char* id, const char* label, const char* value, bool prima
     return c || (f && g_row.confirm);
 }
 
-int row_chips(const char* id, const char* label, const std::vector<std::string>& items, int active, const char* tag) {
+int row_chips(const char* id, const char* label, const std::vector<std::string>& items, int active, const char* tag, int before) {
     ImRect r; bool f, c; row_begin(id, label, tag, r, f, c); label = T(label); tag = T(tag);
     int n = (int)items.size(); if (n == 0) return -1;
     int pick = -1;
-    if (f && g_row.pad_left) pick = active < 0 ? n - 1 : (active - 1 + n) % n;
-    if (f && (g_row.pad_right || g_row.confirm)) pick = active < 0 ? 0 : (active + 1) % n;
+    if (before < 0) before = 0;
+    if (f && g_row.pad_left) pick = ((active < 0 ? before : active) - 1 + n) % n;
+    if (f && (g_row.pad_right || g_row.confirm)) pick = (active < 0 ? before : active + 1) % n;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float gap = S(6), x1 = r.Max.x - S(16), x0 = r.Min.x + S(30) + ImGui::CalcTextSize(label).x + (tag && *tag ? S(90) : 0);
     float cw = std::min(S(82), (x1 - x0 - gap * (n - 1)) / n); if (cw < S(40)) cw = S(40);
@@ -795,6 +802,7 @@ int res_preset_index(const std::vector<ResPreset>& v, float scale) {
     for (int i = 0; i < (int)v.size(); i++) if (fabsf(v[i].scale - scale) < 0.001f) return i;
     return -1;
 }
+int res_preset_before(const std::vector<ResPreset>& v, float scale) { int i = 0; while (i < (int)v.size() && v[i].scale < scale) i++; return i; }
 
 // an image cut to fill the box a..b (its middle part when the shapes differ)
 static void image_cover(ImDrawList* dl, ImTextureID tex, float aspect, ImVec2 a, ImVec2 b) {
@@ -958,12 +966,12 @@ static std::vector<Opt> build_options() {
       "How much the view shakes from explosions, boss slams and hits. Reduced: about a third. Only the camera shakes less: Samus, enemies and timing are the same.");
     C("anisotropy", "Graphics", "Graphics", "Anisotropic filtering", LIVE_RESTART, "0", {{"0", "Game default"}, {"2", "2\xC3\x97"}, {"4", "4\xC3\x97"}, {"8", "8\xC3\x97"}, {"16", "16\xC3\x97"}},
       "Sharper floors and walls at an angle.");
-    B("shadows", "Graphics", "Graphics", "Shadows", LIVE_YES, "1", "");
+    B("shadows", "Graphics", "Graphics", "Shadows", LIVE_GL, "1", "");
     C("shadow_resolution", "Graphics", "Graphics", "Shadow resolution", LIVE_RESTART, "1", {{"1", "Game"}, {"2", "2×"}, {"4", "4×"}},
       "Sharper shadow edges. On top of the resolution scale; 4× needs a strong graphics card.");
     C("bloom_quality", "Graphics", "Graphics", "Bloom and lens flares", LIVE_RESTART, "0", {{"0", "Game"}, {"1", "Smooth"}, {"2", "Off"}},
       "Smooth keeps the game's soft glow but spreads it over the screen with a cubic filter: no blocky steps at 2× resolution and above. Off removes the glow.");
-    B("dynamic_resolution", "Graphics", "Graphics", "Dynamic resolution", LIVE_YES, "0", "Lowers the resolution when the graphics card can't keep up.");
+    B("dynamic_resolution", "Graphics", "Graphics", "Dynamic resolution", LIVE_YES, "0", "OpenGL only. Lowers the resolution only when the game falls below about 28 FPS because of the graphics card, and raises it again later.");
     F("dynamic_resolution_min", "Graphics", "Graphics", "Lowest dynamic resolution", LIVE_YES, "0.6", 0.25f, 1.0f, 0.05f, "");
     B("game_dynamic_resolution", "Graphics", "Graphics", "Game's own dynamic resolution", LIVE_YES, "0", "Let the game lower its own resolution like on the console.");
     B("hdr", "Graphics", "Graphics", "HDR output (experimental)", LIVE_RESTART, "0", "Every renderer. Turn on \"Use HDR\" in Windows display settings; without it the picture stays SDR.");
@@ -973,7 +981,7 @@ static std::vector<Opt> build_options() {
       "How bright the brightest lights get. Lower it if highlights look clipped or harsh.");
     B("dlss", "Graphics", "Graphics", "NVIDIA DLAA", LIVE_RESTART, "0", "OpenGL or Native Vulkan, RTX cards. The Play screen's Graphics page downloads NVIDIA's DLSS.", false);
     // Gameplay
-    C("fps_limit", "Performance", "Gameplay", "Frame rate", LIVE_YES, "1", {{"30", "30 FPS (saves battery)"}, {"40", "40 FPS (saves battery)"}, {"1", "60 FPS (console)"}, {"90", "90 FPS"}, {"120", "120 FPS"}, {"144", "144 FPS"}, {"240", "240 FPS"}, {"0", "Unlimited"}},
+    C("fps_limit", "Performance", "Gameplay", "Frame rate", LIVE_YES, "1", {{"30", "30 FPS (saves battery)"}, {"40", "40 FPS (saves battery)"}, {"1", "60 FPS (console)"}, {"90", "90 FPS"}, {"120", "120 FPS"}, {"144", "144 FPS"}, {"165", "165 FPS"}, {"240", "240 FPS"}, {"0", "Unlimited"}},
       "Dread's engine uses real elapsed time, so the game keeps its speed at any cap your PC holds steadily. Slow-motion moments follow the cap (with 30 or 40 they run at 60). "
       "30 and 40 save battery on handhelds; 40 looks even only on a screen running at 40 or 120 Hz.");
     B("forced_vsync", "Performance", "Gameplay", "Force VSync", LIVE_YES, "0", "Can lower FPS a lot on slow PCs.");
@@ -1108,7 +1116,7 @@ static std::vector<Opt> build_options() {
     B("prebuild_shaders", "Graphics", "Advanced", "Build all shaders before playing", LIVE_RESTART, "1",
       "OpenGL: the first start after an update or driver change takes up to about 30 s. Native Vulkan: the game's shaders are prepared in the background while the title screen plays, so the first session stutters much less.");
     B("low_priority_shader_compiler", "Performance", "Advanced", "Compile shaders at low priority", LIVE_RESTART, "1", "");
-    B("sleep_waits", "Performance", "Advanced", "Sleep instead of spinning while waiting for the driver", LIVE_YES, "1", "Frees CPU time on 2-4 core PCs.");
+    B("sleep_waits", "Performance", "Advanced", "Sleep instead of spinning while waiting for the driver", LIVE_RESTART, "1", "Frees CPU time on 2-4 core PCs.");
     C("texture_threads", "Performance", "Advanced", "Texture unpacking threads", LIVE_RESTART, "0", {{"0", "Automatic"}, {"1", "1"}, {"2", "2"}, {"4", "4"}, {"8", "8"}}, "");
     C("memory_gb", "Performance", "Advanced", "Memory the game sees", LIVE_RESTART, "0", {{"0", "Automatic"}, {"4", "4 GB"}, {"6", "6 GB"}, {"8", "8 GB"}}, "Larger values only help heavily modded games.");
     B("smooth_recording", "Recording", "Advanced", "Smooth F7 recordings", LIVE_YES, "1", "Slow motion while recording if the PC can't keep up; the video plays at normal speed.");
@@ -1117,14 +1125,14 @@ static std::vector<Opt> build_options() {
     B("diag", "Debug", "Advanced", "Automatic diagnostic dumps", LIVE_YES, "0", "");
     B("profile", "Debug", "Advanced", "CPU profiler (profile.txt every 10 s)", LIVE_RESTART, "0", "");
     C("menu_shortcut", "Launcher", "Controls", "In-game menu button", LIVE_YES, "home", {{"home", "Home / Guide / PS"}, {"minus_plus", "- and + together"}, {"l3_r3", "L3 + R3 held 1 s"}},
-      "F1 on the keyboard always opens the menu.");
+      "F1 and Esc on the keyboard always open the menu.");
     C("freeze_button", "Input", "Controls", "Freeze game button", LIVE_YES, "none", {{"none", "None"}, {"home", "Home / Guide / PS"}, {"minus_plus", "- and + together"}, {"l3_r3", "L3 + R3 together"}},
       "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins.");
     B("freeze_on_focus_loss", "Input", "Controls", "Freeze when the window is in the background", LIVE_YES, "0", "On: the game and its sound stop where they are while you are in another window (Alt+Tab, another app in front); they run again when the game is back in front.");
     B("freeze_on_pad_loss", "Input", "Controls", "Freeze when the controller disconnects", LIVE_YES, "0", "On: the game and its sound stop when player 1's controller is switched off, runs out of battery or is unplugged. They run again when a controller is back, or on any key, click or button.");
     C("photo_button", "Input", "Controls", "Photo mode button", LIVE_YES, "l3_r3", {{"none", "None"}, {"home", "Home / Guide / PS"}, {"minus_plus", "- and + together"}, {"l3_r3", "L3 + R3 together"}},
       "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win.");
-    B("skip_launcher", "Launcher", "Advanced", "Start the game directly (skip the Play screen)", LIVE_YES, "0", "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again.");
+    B("skip_launcher", "Launcher", "Advanced", "Start the game directly (skip the Play screen)", LIVE_RESTART, "0", "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again.");
     B("continue", "Launcher", "Advanced", "Start in the newest save", LIVE_RESTART, "0", "The game starts in the file you saved last, without the title or a menu.");
     return o;
 }
@@ -1141,5 +1149,34 @@ std::string choice_label(const Opt& o, int i) {
 }
 const std::vector<Opt>& options() { static std::vector<Opt> o = build_options(); return o; }
 const Opt* find_option(const char* key) { for (auto& o : options()) if (!strcmp(o.key, key)) return &o; return nullptr; }
+
+// a value as a number to compare the choices by (the frame rate's words: 1 = 60, 0 = unlimited); false: not a number
+static bool choice_num(const Opt& o, const char* s, double* x) {
+    char* e; *x = strtod(s, &e); if (e == s || *e) return false;
+    if (!strcmp(o.key, "fps_limit")) { if (*x == 1) *x = 60; else if (*x <= 0) *x = 1e9; }
+    return true;
+}
+int opt_choice_items(const Opt& o, const std::string& cur, std::vector<std::string>* items, int* custom) {
+    int n = (int)o.choices.size(), idx = -1; double x = 0, a, b; bool num = choice_num(o, cur.c_str(), &x);
+    items->clear(); for (int i = 0; i < n; i++) items->push_back(choice_label(o, i));
+    *custom = -1;
+    const char* want = cur.empty() ? o.def : cur.c_str();
+    for (int i = 0; i < n && idx < 0; i++) if (!strcmp(want, o.choices[i].value)) idx = i;
+    for (int i = 0; i < n && idx < 0; i++) if (num && choice_num(o, o.choices[i].value, &a) && a == x) idx = i;   // "60", "2.0"
+    if (idx < 0 && num && x < 0 && !*o.choices[0].value) idx = 0;   // back buttons: -1 = none, as empty
+    if (idx >= 0) return idx;
+    // between the two choices around it (rising or falling), else past the nearer end
+    int at = -1;
+    for (int i = 0; num && at < 0 && i + 1 < n; i++)
+        if (choice_num(o, o.choices[i].value, &a) && choice_num(o, o.choices[i + 1].value, &b) && ((a < x && x < b) || (b < x && x < a))) at = i + 1;
+    if (at < 0) at = num && choice_num(o, o.choices[n - 1].value, &b) && !(choice_num(o, o.choices[0].value, &a) && fabs(x - a) < fabs(x - b)) ? n : 0;
+    items->insert(items->begin() + at, fmt(T("Custom (%s)"), cur.c_str())); *custom = at;
+    return at;
+}
+bool row_opt_choice(const char* id, const Opt& o, const std::string& cur, const char* tag, std::string* out) {
+    std::vector<std::string> items; int own, idx = opt_choice_items(o, cur, &items, &own);
+    if (!row_choice(id, o.label, &idx, items, tag) || idx == own) return false;
+    *out = o.choices[own >= 0 && idx > own ? idx - 1 : idx].value; return true;
+}
 
 } // namespace ui

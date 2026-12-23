@@ -1,6 +1,7 @@
 # Copyright 2026 SwitchRecomp contributors. Apache-2.0; see LICENSE.txt.
 """The first start's language: fe.cpp language_from_locale and language_pick (the settings a new .ini gets from the
-system's language), and ui.cpp lang_from_game on top (the language the menus then show). No window or game files needed.
+system's language), and ui.cpp lang_from_game on top (the language the menus then show); an .ini that is there keeps its language, one that can't be read
+counts as none. No window or game files needed.
 Run: python -B work-profiler/test_first_language.py --cxx /path/to/g++
 """
 import argparse
@@ -20,6 +21,7 @@ def cut(path, start, end):
     return s[i:s.index(end, i)]
 
 fe = cut('runtime/dread_ui/fe.cpp', 'static void language_pick(', '\n// ------')
+first = cut('runtime/dread_ui/fe.cpp', '    if (!g_ini.load(P.ini)', '\n')
 enum = cut('runtime/dread_ui/ui.h', 'enum UiLang {', '\nconst char* T(')
 codes = cut('runtime/dread_ui/ui.cpp', 'static const char* const LANG_CODES', '\nstatic const char* const LANG_NATIVE')
 game = cut('runtime/dread_ui/ui.cpp', 'UiLang lang_from_game(int g) {', '\nUiLang lang_current()')
@@ -30,9 +32,13 @@ harness = r'''
 #include <string>
 ''' + enum + '\n' + codes + '\n' + game + r'''
 static std::string fmt(const char*, int v) { return std::to_string(v); }
-static struct { std::map<std::string, std::string> v; void set(const char* s, const char* k, const std::string& x) { v[std::string(s) + "/" + k] = x; } } g_ini;
+static struct { std::map<std::string, std::string> v; bool there = false, unreadable = false; bool load(int) { return there; } void set(const char* s, const char* k, const std::string& x) { v[std::string(s) + "/" + k] = x; } } g_ini;
 static bool g_ini_dirty;
+static struct { int ini; } P; static std::string system_locale() { return "de-DE"; }
 ''' + fe + r'''
+static bool first_start(bool there, bool unreadable) { g_ini.v.clear(); g_ini.there = there; g_ini.unreadable = unreadable;
+''' + first + r'''
+    return g_ini.v["Display/language"] == "3"; }
 int main() {
     struct { const char* loc; const char* game; const char* ui; UiLang shown; } C[] = {   // "" = nothing written: the defaults
         {"en-US", "1", "auto", LANG_EN}, {"en-GB", "12", "auto", LANG_EN}, {"en", "1", "auto", LANG_EN}, {"fr-FR", "2", "auto", LANG_FR},
@@ -53,6 +59,7 @@ int main() {
         g_ini.v.clear(); language_pick((UiLang)i, -1); std::string u = g_ini.v["Launcher/ui_language"];
         n++; if (u == "auto" ? lang_from_game(atoi(g_ini.v["Display/language"].c_str())) != i : u != LANG_CODES[i]) { fails++; printf("FAIL row %s\n", LANG_CODES[i]); }
     }
+    n += 4; if (!first_start(false, false) || first_start(true, false) || !first_start(true, true) || !first_start(false, true)) { fails++; printf("FAIL which .ini gets the system's language\n"); }
     printf("%d cases, %d failed\n", n, fails); return fails != 0;
 }
 '''

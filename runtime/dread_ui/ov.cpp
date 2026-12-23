@@ -91,6 +91,7 @@ struct Shared {
     std::map<std::string, std::string> start;     // the settings this copy of the game started with (first snapshot)
     int bind[NAV_COUNT] = {1, 0, 6, 7, 10}; bool nav_on = true; PromptStyle prompts = PROMPT_AUTO; bool game_layout = false;   // [Launcher] menu_game_layout
     bool pad_used = false; std::string renderer;
+    std::string ui_lang, game_lang;               // ui_language and language now (main thread): notices with the menu closed
 } g_q;
 struct Lock { Lock() { g_q.m.lock(); } ~Lock() { g_q.m.unlock(); } };
 
@@ -132,9 +133,7 @@ void opt_row(const char* key) {
     auto commit = [&](const std::string& v) { if (is_display_key(key)) change_display(key, v); else change(key, v); };
     switch (o->type) {
     case OPT_BOOL: { bool v = cur == "1"; if (row_bool(id.c_str(), o->label, &v, tag)) commit(v ? "1" : "0"); break; }
-    case OPT_CHOICE: { std::vector<std::string> items; int idx = 0;
-        for (int i = 0; i < (int)o->choices.size(); i++) { items.push_back(choice_label(*o, i)); if (cur == o->choices[i].value) idx = i; }
-        if (row_choice(id.c_str(), o->label, &idx, items, tag)) commit(o->choices[idx].value); break; }
+    case OPT_CHOICE: { std::string v; if (row_opt_choice(id.c_str(), *o, cur, tag, &v)) commit(v); break; }
     default: {
         bool empty = o->empty_label && cur.empty();
         float v = empty ? o->lo : (float)atof(cur.c_str());
@@ -154,7 +153,7 @@ void res_preset_row() {
     bool d = val("docked") == "1"; std::string a = val("aspect"); float v = (float)atof(val("resolution").c_str());
     std::vector<ResPreset> pre = res_presets(d, a.c_str()); std::vector<std::string> items; for (auto& p : pre) items.push_back(p.name);
     const Opt* o = find_option("resolution");
-    int pick = row_chips("##o_respre", "Preset", items, res_preset_index(pre, v), o ? live_tag(*o) : nullptr);
+    int pick = row_chips("##o_respre", "Preset", items, res_preset_index(pre, v), o ? live_tag(*o) : nullptr, res_preset_before(pre, v));
     if (pick >= 0) change_display("resolution", fmt("%g", pre[pick].scale));
 }
 
@@ -203,7 +202,9 @@ void s_section(const char* t) { section(t); }
 int s_row_bool(const char* id, const char* label, int* v, const char* tag) { bool b = *v != 0; bool r = row_bool(id, label, &b, tag); *v = b ? 1 : 0; return r; }
 int s_row_choice(const char* id, const char* label, int* idx, const char* const* items, int n, const char* tag) {
     std::vector<std::string> v; for (int i = 0; i < n; i++) v.push_back(items[i] ? items[i] : ""); return row_choice(id, label, idx, v, tag); }
-int s_row_slider(const char* id, const char* label, float* v, float lo, float hi, float step, const char* t, const char* tag) { return row_slider(id, label, v, lo, hi, step, t, tag); }
+int s_row_slider(const char* id, const char* label, float* v, float lo, float hi, float step, const char* t, const char* tag) {
+    float old = *v; *v = std::max(lo, std::min(hi, *v)); bool ch = *v != old;   // a plugin's value is kept inside its range
+    return row_slider(id, label, v, lo, hi, step, t, tag) || ch; }
 int s_row_button(const char* id, const char* label, const char* value, int primary) { return row_button(id, label, value, primary != 0); }
 void s_row_text(const char* l, const char* v) { row_text(l, v ? v : ""); }
 // a row like the others: the label on the left, a text field on the right half (mouse or keyboard; Enter returns 1)
@@ -562,6 +563,7 @@ static void photo_draw(float W, float H) {
         dl->AddText(f, fs * 0.85f, {x + (pw - ws) / 2, cy + fs * 0.75f}, C_DIM, sticks);
     }
     if (const char* m = photo_flash()) {
+        m = T(m);
         float w = f->CalcTextSizeA(fs, FLT_MAX, 0, m).x + S(40), x = (W - w) / 2, y0 = S(40);
         chamfer_rect(dl, {x, y0}, {x + w, y0 + fs + S(20)}, S(8), IM_COL32(5, 10, 19, 225), (C_CYAN & 0xFFFFFF) | (200u << 24), 1);
         dl->AddText(f, fs, {x + S(20), y0 + S(10)}, C_TEXT, m);
@@ -573,12 +575,13 @@ void draw_notices(float W, float H) {
     ImDrawList* dl = ImGui::GetForegroundDrawList(); float fs = S(24), y = H - S(150) - g_notice_lift; g_notice_lift = 0;   // above a hold prompt
     for (int i = (int)v.size() - 1; i >= 0; i--) {
         double age = now - v[i].t0; float a = (float)std::min(1.0, std::min(age / 0.2, (v[i].secs - age) / 0.5)); if (a < 0) a = 0;
-        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, v[i].text.c_str());
+        const char* s = T(v[i].text.c_str());   // the runtime's own notices (F7, F8) are in the language files; a plugin's text stays
+        ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, s);
         float pw = ts.x + S(56), ph = ts.y + S(22), x = (W - pw) / 2;
         ImVec2 A(x, y - ph + (1 - a) * S(12)), B(x + pw, y + (1 - a) * S(12));
         chamfer_rect(dl, A, B, S(10), IM_COL32(5, 10, 19, (int)(235 * a)), (C_CYAN & 0x00FFFFFF) | ((ImU32)(200 * a) << 24), 1);
         dl->AddRectFilled({A.x, A.y}, {A.x + S(4), B.y}, (C_RED & 0x00FFFFFF) | ((ImU32)(255 * a) << 24));
-        dl->AddText(ImGui::GetFont(), fs, {A.x + S(28), A.y + S(11)}, (C_TEXT & 0x00FFFFFF) | ((ImU32)(255 * a) << 24), v[i].text.c_str());
+        dl->AddText(ImGui::GetFont(), fs, {A.x + S(28), A.y + S(11)}, (C_TEXT & 0x00FFFFFF) | ((ImU32)(255 * a) << 24), s);
         y = A.y - S(10);
     }
 }
@@ -752,8 +755,13 @@ void tab_content(int t) {
         break; }
     default: {
         section("KEYS");
-        const char* kb[][2] = {{"Menu", "F1"}, {"Screenshot", "F3 (F8: full resolution PNG)"}, {"Record video", "F7"}, {"Fullscreen", "F11 or Alt+Enter"},
-                               {"Fast forward (if on)", "Tab, or L3 + R3"}, {"Freeze game", "Pause (another key: Play screen, Controls)"}, {"Menu / quit", "Esc (quit: QUIT below)"}, {"Move / aim", "W A S D / I J K L"}, {"A B X Y", "X  Z  C  V"},
+        const char* kb[][2] = {{"Menu", "F1 or Esc (quit: QUIT below)"}, {"Screenshot", "F3 (F8: full resolution PNG)"},
+#ifdef _WIN32   // recording is Windows only
+                               {"Record video", "F7 (OpenGL only)"},
+#endif
+                               {"Fullscreen", "F11 or Alt+Enter"},
+                               {"60 FPS and your own frame rate", "F4 (not saved)"},
+                               {"Fast forward (if on)", "Tab, or L3 + R3"}, {"Freeze game", "Pause (another key: Play screen, Controls)"}, {"Move / aim", "W A S D / I J K L"}, {"A B X Y", "X  Z  C  V"},
                                {"L R ZL ZR", "Q  E  1  3"}, {"L3 / R3", "Shift / F"}, {"+ / -", "Enter / Backspace"},
                                {"Controller", "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"}};
         for (auto& r : kb) row_text(r[0], r[1]);
@@ -948,7 +956,8 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     double now = now_s();
     { static bool started; if (!started) { started = true; snapshot_settings(); } }   // the settings this copy started with (g_q.start, #146)
     bool toggle = false;
-    { Lock k; if (g_q.want_toggle) { g_q.want_toggle = false; toggle = true; } }
+    { Lock k; if (g_q.want_toggle) { g_q.want_toggle = false; toggle = true; }
+      g_q.ui_lang = settings_get("ui_language", "auto"); g_q.game_lang = settings_get("language", "1"); }
     std::string sc = settings_get("menu_shortcut", "home");
     unsigned long long pressed = phys & ~g_prev_phys;
     if (sc == "home" && (pressed >> 30 & 1)) toggle = true;
@@ -973,7 +982,9 @@ extern "C" int ov_pad(unsigned long long phys, int lx, int ly) {
     if (open || osk_open()) {   // the menu, or the on-screen keyboard of a HUD field (chat), has the controller
         g_latch = true; g_open_seen = true;
         { Lock k; if (g_q.game_layout) nav_game_layout(g_q.bind, g_opt_menu_swap, g_opt_remap_in_menus ? g_opt_pad_map : ""); memcpy(g_nav.bind, g_q.bind, sizeof g_nav.bind); g_nav.enabled = g_q.nav_on; }   // confirm / back: the game's
-        if (g_nav.reset_hold(now, phys)) settings_queue("launcher_bindings", "1,0,6,7,10");
+        if (g_nav.reset_hold(now, phys)) {   // for this menu at once (the next call takes g_q's), and saved
+            { Lock k; memcpy(g_q.bind, g_nav.bind, sizeof g_q.bind); g_q.nav_on = true; }
+            settings_queue("launcher_bindings", "1,0,6,7,10"); settings_queue("launcher_nav", "1"); }
         g_nav.update(phys & ~(1ull << 30), lx, ly, now);
         Lock k;   // edges accumulate until the GL thread takes them
         g_q.up |= g_nav.up; g_q.down |= g_nav.down; g_q.left |= g_nav.left; g_q.right |= g_nav.right;
@@ -996,6 +1007,7 @@ extern "C" unsigned long long ov_hold_filter(unsigned long long b) {
     std::lock_guard<std::mutex> l(g_hm); double now = now_s(); hold_expire(now);
     bool menu = ov_is_open();
     g_hold_after &= menu ? 0 : b; b &= ~g_hold_after;
+    static double last; double dt = std::min(0.1, now - last); last = now;   // called from about 60 to 250 times a second
     HoldP* h = hold_active(); if (!h) return b;
     unsigned long long bit = 1ull << h->btn;
     bool down;
@@ -1004,7 +1016,7 @@ extern "C" unsigned long long ov_hold_filter(unsigned long long b) {
     b &= ~bit;
     if (h->need_release < 0) h->need_release = down;   // already held when it appeared (for the map, say): a new press counts
     if (h->need_release) { if (!down) h->need_release = 0; h->frac = 0; return b; }
-    if (!down) { h->held_since = 0; h->frac = std::max(0.0f, h->frac - 0.08f); return b; }   // let go early: the ring empties
+    if (!down) { h->held_since = 0; h->frac = std::max(0.0f, h->frac - (float)(4.8 * dt)); return b; }   // let go early: the ring empties in 0.2 s
     if (!h->held_since) h->held_since = now - h->frac * h->hold_s;
     h->frac = (float)((now - h->held_since) / h->hold_s);
     if (h->frac >= 1) { h->frac = 1; h->result = 1; if (!menu) g_hold_after |= bit; logf_(1, "hold prompt '%s': accepted\n", h->id.c_str()); }
@@ -1031,7 +1043,7 @@ static void test_window_shot() {
 
 // the on-screen keyboard's button hints (osk.cpp), from the player's menu bindings
 void osk_prompts(ImVec2 pos) {
-    if (!osk_pad_last()) { ImGui::GetForegroundDrawList()->AddText(pos, C_DIM, "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"); return; }
+    if (!osk_pad_last()) { ImGui::GetForegroundDrawList()->AddText(pos, C_DIM, T("Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key")); return; }
     std::vector<std::pair<int, const char*>> pr = {{g_q.bind[NAV_CONFIRM], "Type"}, {3, "Delete"}, {2, "Space"}, {g_q.bind[NAV_PREV], ""}, {g_q.bind[NAV_NEXT], "Cursor"}};
     bool zl = true, zr = true; for (int i = 0; i < NAV_COUNT; i++) { if (g_q.bind[i] == 8) zl = false; if (g_q.bind[i] == 9) zr = false; }
     if (zl) pr.push_back({8, "Shift"});
@@ -1042,9 +1054,9 @@ void osk_prompts(ImVec2 pos) {
 /* one menu frame up to ImGui::Render, for either renderer: false = closed (nothing to draw). vk: native Vulkan draws
    the result (ov_vk_frame below), else ImGui's OpenGL3 backend */
 static bool ov_begin(int w, int h, bool vk) {
-    bool open; std::vector<Ev> ev; bool up, down, left, right, act[NAV_COUNT]; int rep, page, face;
+    bool open; std::vector<Ev> ev; bool up, down, left, right, act[NAV_COUNT]; int rep, page, face; std::string ul, gl;
     {
-        Lock k; open = g_q.open; ev.swap(g_q.ev);
+        Lock k; open = g_q.open; ev.swap(g_q.ev); if (!open) { ul = g_q.ui_lang; gl = g_q.game_lang; }
         up = g_q.up; down = g_q.down; left = g_q.left; right = g_q.right; memcpy(act, g_q.act, sizeof act); rep = g_q.rep; page = g_q.page; face = g_q.face;
         g_q.up = g_q.down = g_q.left = g_q.right = false; memset(g_q.act, 0, sizeof g_q.act); g_q.page = 0; g_q.face = 0;
         if (open && !g_ready) {}   // first open below
@@ -1060,13 +1072,15 @@ static bool ov_begin(int w, int h, bool vk) {
         if (kb != was_kb && ImGui::GetCurrentContext()) ImGui::GetIO().ClearInputKeys();
         was_kb = kb;
     }
-    if (!open) { if (was_open) { was_open = false; g_vals.clear(); g_rev.active = false; g_quit_confirm = g_ps_confirm = g_rst_confirm = false; } if (!hud) return false; }
+    // closed (F1, Home, RETURN TO GAME, photo START): a display change nobody confirmed goes back, as with Esc
+    if (!open) { if (was_open) { was_open = false; if (g_rev.active) revert_display(); g_vals.clear(); g_quit_confirm = g_ps_confirm = g_rst_confirm = false; } if (!hud) return false; }
     if (open && !was_open) { was_open = true; g_t_open = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0; g_tab_changed = true; { Lock k; g_vals = g_q.vals; g_start = g_q.start; }
         { static const char* t = getenv("SWR_TEST_OV_TAB"); if (t && *t) g_tab = atoi(t) % ntabs(); }   // test only: open on that tab
         // #78: the key-up of the Esc that closed the menu last time never reached it (closed menus get no keys), so ImGui
         // still held Esc and its key repeat "pressed" it on the first frame: the menu closed again at once
         if (ImGui::GetCurrentContext()) ImGui::GetIO().ClearInputKeys(); }
-    lang_set(val("ui_language").c_str(), val("language").c_str());   // the Play screen's choice; Display > Language changes it at once
+    if (open) { ul = val("ui_language"); gl = val("language"); }   // closed: the menu's copy is gone
+    lang_set(ul.c_str(), gl.c_str());   // the Play screen's choice; Display > Language changes it at once
     if (!g_ready) {
         IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGuiIO& io = ImGui::GetIO(); io.ConfigDebugHighlightIdConflicts = false;   /* no programmer popups for players */
         io.IniFilename = nullptr; io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad; io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
