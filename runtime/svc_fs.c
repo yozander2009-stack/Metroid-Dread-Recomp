@@ -400,6 +400,7 @@ const char* romfs_host_of(const char* path, int* is_mod){
 void romfs_redirect(const char* path, const char* host, u64 size){
   int f=romfs_node(path); if(f<0) return;
   free(fn[f].host); fn[f].host=strdup(host); fn[f].size=size; }
+static void read_ahead(void* arg);
 static void romfs_build(const char* dir){
   add_dir("",0); dn[0].parent=0; g_romdir_len=strlen(dir);
   scan(dir,0);
@@ -437,7 +438,26 @@ static void romfs_build(const char* dir){
   LOG("RomFS: %d folders, %d files, %.1f MB\n",ndn,nfn,(double)rtotal/1048576.0);
   { int c=romfs_node("config.ini"); g_cfg_host= c>=0? fn[c].host : NULL; }
   romfs_check();
+  { const char* e=getenv("SWR_NO_READ_AHEAD"); if(!(e && *e=='1')) plat_thread(read_ahead,NULL,256*1024); }
 }
+
+/* The small files the game's main thread reads in the middle of play - the videos of the hologram screens, ability
+   demos, visor, Game Over and loading screens (up to 3 MB each) and the menus' scripts, about 80 MB in all - are read
+   once in the background after the game has started, so they are in the operating system's file cache when a video
+   starts or a menu opens. MEASURED: a file that wasn't there yet held the main thread for 12 ms in the frame that
+   starts the video. Nothing is kept here and the game reads its files as before. SWR_NO_READ_AHEAD=1 (tests) = off */
+static void read_ahead(void* arg){ (void)arg; plat_diag_role("read-ahead"); plat_thread_low_priority();
+  u64 last=0; int quiet=0;   /* not while the game loads: two seconds with less than 4 MB each half second */
+  while(quiet<4){ plat_sleep_ns(500000000); u64 n=__atomic_load_n(&g_fs_read_bytes,__ATOMIC_RELAXED); quiet= n && n-last<(4u<<20)? quiet+1 : 0; last=n; }
+  enum { STEP=256<<10 }; u8* b=malloc(STEP); if(!b) return;
+  u64 t0=plat_ns(), bytes=0; int files=0;
+  for(int i=0;i<nrfiles;i++){ const char* p=rfiles[i].path; size_t l=strlen(p);
+    if(!strstr(p,"/gui/scripts/") && !(rfiles[i].size<=(3u<<20) && l>5 && !strcmp(p+l-5,".webm") && strstr(p,"/system/video/"))) continue;
+    FILE* f=fopen(p,"rb"); if(!f) continue;
+    size_t n; while((n=fread(b,1,STEP,f))>0){ bytes+=n; plat_sleep_ns(1000000); }
+    fclose(f); files++; }
+  free(b);
+  LOG("RomFS: %d small videos and menu files read ahead (%.1f MB, %.1f s)\n",files,(double)bytes/1048576.0,(double)(plat_ns()-t0)/1e9); }
 
 void romfs_init(void){
   pm_init(&g_romlock);

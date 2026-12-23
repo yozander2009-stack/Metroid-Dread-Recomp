@@ -27,7 +27,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Locked 120 and 240 in the acid-enemy fight, the heaviest effect scene found so far |
 | ✅ | Locked 60 in the Steam Deck's boss fights (OpenGL, 1.85x) |
 | ✅ | Video playback: colour conversion 5-6x cheaper on the CPU |
-| ⬜ | Shorter hitches when a video starts or on the first entry into a room |
+| 🔧 | Shorter hitches when a video starts: small videos are read ahead. No repeatable hitch found on entering rooms; the long frames left at loads and reloads are the game's own pauses and loading code |
 | ⬜ | No first-time pipeline stutter on Native Vulkan, even on a fresh install: gone on NVIDIA in the tested scenes, one left on AMD's Windows driver |
 | ✅ | 60 FPS on 4-core CPUs at 1x |
 | ⬜ | Iris Xe-class integrated graphics at 1x: play holds 60 and the shader stalls in Intel's OpenGL driver are gone; one 0.1-0.2 s frame is left where a large scene loads its graphics |

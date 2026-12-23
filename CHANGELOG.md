@@ -167,6 +167,9 @@ Requests from [#129]. Installs rebuild their game code once.
   while the game boots. On an Iris Xe laptop the longest frame in play went from 0.2-0.3 s to 0.1-0.2 s (up to 0.25 s
   on the very first start), the four shorter ones are gone, and the title screen comes 1-2 s later. Other graphics
   cards are unchanged.
+- **Shorter hitch when a video starts**: the small videos (hologram screens, ability demos, Game Over, loading screens)
+  and the menus' files are read once in the background after the game starts, so the first time one plays the game no
+  longer waits for the disk in that frame.
 
 ## 0.7.0 (2026-12-13)
 
