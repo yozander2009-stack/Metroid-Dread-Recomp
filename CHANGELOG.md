@@ -80,6 +80,8 @@ Requests from [#129]. Installs rebuild their game code once.
   Vulkan. Only the game's 3D picture is expanded: the HUD, menus, text, title screen and videos stay at paper white,
   and blacks stay black. Paper white follows Windows' "SDR content brightness" by default; HDR paper white and HDR
   peak brightness can be changed in the menu while playing. Without "Use HDR" in Windows the picture stays SDR.
+  Photo mode's bar, on-screen notices, the speedrun timer, the performance overlay and the input display are at paper
+  white on Native Vulkan too.
 - **AMD FSR upscaling** (Graphics > Upscaling, off by default): the 3D picture is drawn smaller and enlarged to the internal
   resolution; the HUD, text and menus keep their full size. FSR 1 works with OpenGL and Native Vulkan, on Windows and
   Linux: a boss fight at 2x on an Intel Iris Xe laptop went from 12.5 to 9.6 ms a frame (Quality), or 7.5 ms (Performance).
