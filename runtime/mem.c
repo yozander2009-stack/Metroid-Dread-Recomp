@@ -51,14 +51,17 @@ int mem_map(u64 a, u64 s, u32 state, u32 perm){
 
 int mem_unmap(u64 a, u64 s){
   a&=~0xFFFull; s=(s+0xFFF)&~0xFFFull;
+  /* native Vulkan holds its own lock from here to snxvk_cpu_map_end. Taken before g_memlock: its thread asks mem_query
+     while drawing (mirror mode's swr_game_menu, shader reads), so the other way round the two could wait for each other */
+  { extern void snxvk_cpu_map_begin(u64,u64); snxvk_cpu_map_begin(a,s); }
   pm_lock(&g_memlock);
   split_at(a); split_at(a+s);
   for(int i=0;i<nblk;){ MemBlock* b=&blk[i]; if(b->addr>=a && b->addr+b->size<=a+s) del_at(i); else i++; }
-  { extern void snxvk_cpu_map_begin(u64,u64); snxvk_cpu_map_begin(a,s); }
   plat_vm_decommit(GP(a),s);
-  { extern void snxvk_cpu_map_end(u64,u64,int); snxvk_cpu_map_end(a,s,1); }   /* native Vulkan: the decommitted pages read as zero */
   { extern void (*g_ww_touch)(u64); if(g_ww_touch && s){ for(u64 o=0;o<s;o+=0x10000) g_ww_touch(a+o); g_ww_touch(a+s-1); } }   /* fresh pages read as zero */
-  pm_unlock(&g_memlock); return 0; }
+  pm_unlock(&g_memlock);
+  { extern void snxvk_cpu_map_end(u64,u64,int); snxvk_cpu_map_end(a,s,1); }   /* native Vulkan: the decommitted pages read as zero */
+  return 0; }
 
 int mem_set_state(u64 a, u64 s, u32 state, u32 perm){
   a&=~0xFFFull; s=(s+0xFFF)&~0xFFFull;
