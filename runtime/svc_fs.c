@@ -13,7 +13,13 @@
 
 /* ============================================================ RomFS virtual */
 typedef struct { char* path; u64 off, size; int logged, failed; } RFile;
-static size_t g_romdir_len;
+static char g_romdir[1100]; static size_t g_romdir_len;
+extern char g_exedir[];
+/* a file's name for the log: without the RomFS folder; files from elsewhere (mods, suit colours) without the game's folder */
+static const char* rom_rel(const char* p){ size_t e=strlen(g_exedir);
+  if(!strncmp(p,g_romdir,g_romdir_len)) return p+g_romdir_len;
+  if(e && !strncmp(p,g_exedir,e)) return p+e;
+  const char *a=strrchr(p,'/'), *b=strrchr(p,'\\'); if(!a || (b && b>a)) a=b; return a? a+1 : p; }
 static const char* g_cfg_host;   /* the config.ini the game reads (mods applied); rfiles' path is the same pointer (aidebug_cfg) */
 static RFile* rfiles; static int nrfiles, caprfiles;
 static u8* rmeta; static u64 rmeta_size;        /* header + tables sit at the start of the image */
@@ -402,7 +408,7 @@ void romfs_redirect(const char* path, const char* host, u64 size){
   free(fn[f].host); fn[f].host=strdup(host); fn[f].size=size; }
 static void read_ahead(void* arg);
 static void romfs_build(const char* dir){
-  add_dir("",0); dn[0].parent=0; g_romdir_len=strlen(dir);
+  add_dir("",0); dn[0].parent=0; snprintf(g_romdir,sizeof g_romdir,"%s",dir); g_romdir_len=strlen(g_romdir);
   scan(dir,0);
   romfs_apply_mods();
   { extern void suit_apply(void); suit_apply(); }   /* [Graphics] suit_*: recoloured suit textures, after the mods */
@@ -582,11 +588,11 @@ int romfs_read(u64 off, void* dst, u64 size){
       u64 nx= k+1<nrfiles? rfiles[k+1].off : rtotal; u64 n=nx>off? nx-off : size; if(n>size) n=size; if(!n) n=size; memset(d,0,n); d+=n; off+=n; size-=n; continue; }
     u64 n=f->off+f->size-off; if(n>size) n=size;
     { extern void vp9_note_file(const char* path); vp9_note_file(f->path); }   /* VP9 video: which .webm is the game reading */
-    if(!__atomic_exchange_n(&f->logged,1,__ATOMIC_RELAXED)){ LOGV("romfs: %s (%.1f KB)\n",f->path+g_romdir_len,(double)f->size/1024.0); }
+    if(!__atomic_exchange_n(&f->logged,1,__ATOMIC_RELAXED)){ LOGV("romfs: %s (%.1f KB)\n",rom_rel(f->path),(double)f->size/1024.0); }
     last_path=f->path;ROpen*file=rf_acquire(f->path);
     if(!file->f || plat_pread(file->f,d,n,off-f->off)<(int)n){memset(d,0,n);
       if(!__atomic_exchange_n(&f->failed,1,__ATOMIC_RELAXED))   /* the game gets zeros: say which file (#86) */
-        LOG("romfs: %s can't be %s: the game got zeros in its place\n",f->path+g_romdir_len,file->f? "read" : "opened");}
+        LOG("romfs: %s can't be %s: the game got zeros in its place\n",rom_rel(f->path),file->f? "read" : "opened");}
     rf_release(file);
     glyph_inf(f->path,off-f->off,d,n);   /* the infinity sign for the infinite-ammo HUD */
     aidebug_cfg(f,off-f->off,d,n);   /* the game's debug health and damage display */
@@ -595,7 +601,7 @@ int romfs_read(u64 off, void* dst, u64 size){
   }
   u64 elapsed=plat_ns()-begin;__atomic_add_fetch(&g_fs_read_ns,elapsed,__ATOMIC_RELAXED);
   __atomic_add_fetch(&g_fs_read_calls,1,__ATOMIC_RELAXED);__atomic_add_fetch(&g_fs_read_bytes,requested,__ATOMIC_RELAXED);
-  if(elapsed>10000000ull){KThread*thread=kthread_cur();LOG("io: romfs read %.2f ms, %llu bytes, thread %llu, %s\n",elapsed/1e6,(unsigned long long)requested,(unsigned long long)(thread?thread->id:0),last_path?last_path+g_romdir_len:"metadata");}
+  if(elapsed>10000000ull){KThread*thread=kthread_cur();LOG("io: romfs read %.2f ms, %llu bytes, thread %llu, %s\n",elapsed/1e6,(unsigned long long)requested,(unsigned long long)(thread?thread->id:0),last_path?rom_rel(last_path):"metadata");}
   return 0;
 }
 

@@ -111,7 +111,7 @@ const char* practice_item_name(int i){ return i>=0 && i<NITEMS? ITEMS[i][1] : ""
 #define PQ_N 16
 #define PQ_MAX 4096
 typedef struct { char* lua; int kind; } PCmd;   /* kind 0: an action (result shown), 1: the readout */
-static PMutex g_lk; static int g_lk_ok;
+static PMutex g_lk;   /* pm_init in practice_init */
 static PCmd g_q[PQ_N]; static int g_qn;
 static int g_cur=-1;                     /* kind of the command the game thread is running */
 static char g_status[256], g_readout[512];
@@ -119,7 +119,7 @@ static int g_readout_pending; static u64 g_readout_ns;
 static volatile u64 g_beat_ns;           /* the loop's last run (plat_ns) */
 static int g_ready;                      /* the chunk ran */
 static volatile int g_dead;              /* Samus is dead (Game Over screen), from the loop */
-static void lk(void){ if(!g_lk_ok){ g_lk_ok=1; pm_init(&g_lk); } pm_lock(&g_lk); }
+static void lk(void){ pm_lock(&g_lk); }
 static void ul(void){ pm_unlock(&g_lk); }
 
 int practice_state(void){   /* 0 off, 1 waiting for the game (title screen, loading), 2 ready */
@@ -307,6 +307,7 @@ static void on_event(const char* kind, const char* name){
 
 /* main.c, after the game code is loaded and before the game starts: practice_tools=1 */
 void practice_init(void){
+  pm_init(&g_lk);
   if(!g_opt_practice) return;
   static const GuestFn F[5]={h_poll,h_reply,h_beat,h_stale,h_flag};
   if(!rdv_lua_core("practice",practice_register)){ g_opt_practice=0; return; }
