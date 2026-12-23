@@ -42,7 +42,7 @@ elsewhere. Both are complete renderers; if one misbehaves on your PC, try the ot
 **The game crashes on my AMD Radeon card.**
 AMD's OpenGL driver crashes for some players (`atio6axx.dll` in the log; [#12], [#39], [#49]). Use **Native Vulkan**,
 which AMD cards start on by default since 0.5.10. If Native Vulkan crashes too, use **REPORT** on the Play screen and
-attach the zip to [#68].
+attach the zip to [#12].
 
 **Can it run above 60 FPS?**
 Yes: 60, 90, 120, 144, 240 or unlimited, with cutscenes and loading screens at your limit. The game uses real frame
@@ -149,7 +149,7 @@ no game files) and opens a prefilled issue. Drag the zip into the issue. For a c
 zipped copy of your `save` folder too.
 
 The log is `Metroid Dread.log` next to the game (Linux: in `~/.local/share/MetroidDreadRecomp`); the run before is
-kept as `Metroid Dread.previous.log`.
+kept as `Metroid Dread.previous.log`, and the last run that crashed as `Metroid Dread.crash.log`.
 
 ## Known issues
 

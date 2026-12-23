@@ -155,6 +155,13 @@ Requests from [#129]. Installs rebuild their game code once.
   wrongly. Found and fixed from the reports' logs; no such card was available to confirm it.
 - **Clearer message when a mod or cheat makes the game crash** ([#147]): it says what happened and lists the mods and
   cheats that were on.
+- **AMD OpenGL driver crash, two possible workarounds** ([#12], [#39], [#49], [#55], [#71], [#152]): on AMD's Windows OpenGL
+  driver the finished picture is now copied before it goes to the window, and shader loops have a lower limit. Not
+  confirmed yet on the cards that crash (RX 7000 / RX 9000, Radeon 700M / 800M), so AMD cards still start on Native Vulkan.
+- **Crash logs say more**: a crash on Windows now logs the calls that led to it, the overlays and other programs' files
+  loaded into the game, which program or driver started the thread that crashed, and how long the last frames took to
+  show. If AMD's OpenGL driver crashed, the message says so and points to Native Vulkan. The log of the last run that
+  crashed is kept as `Metroid Dread.crash.log` even after more starts, and **REPORT** adds it to the zip.
 
 ## 0.7.0 (2026-12-13)
 
@@ -415,10 +422,12 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#40]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/40
 [#45]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/45
 [#48]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/48
+[#49]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/49
 [#50]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/50
 [#52]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/52
 [#53]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/53
 [#54]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/54
+[#55]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/55
 [#56]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/56
 [#57]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/57
 [#59]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/59
@@ -428,6 +437,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#68]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/68
 [#69]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/69
 [#70]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/70
+[#71]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/71
 [#72]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/72
 [#73]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/73
 [#74]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/74
@@ -489,6 +499,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
 [#146]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/146
 [#150]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/150
+[#152]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/152
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
 [#46]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/46
 [#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81

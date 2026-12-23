@@ -46,8 +46,8 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Native Vulkan crash on Mesa RADV 26.3 ([#131]) and AMD picture faults ([#102], [#127]) |
 | ✅ | Linux build with GCC 14 and newer ([#133]) |
 | 🔧 | In-game menu crash on Linux systems without the menu's usual fonts, such as Bazzite and Fedora ([#138]) |
-| ⬜ | AMD OpenGL driver crash: Native Vulkan works around it ([#12], [#39], [#49], [#55], [#45], [#71]) |
-| ⬜ | Native Vulkan on some AMD cards ([#68], [#69], [#149]): most fixes released, more in testing |
+| ⬜ | AMD OpenGL driver crash on RX 7000 / RX 9000 and Radeon 700M / 800M: Native Vulkan works around it; two possible workarounds for OpenGL are in and wait for a test on such a card ([#12], [#39], [#49], [#55], [#71], [#152]) |
+| ⬜ | Native Vulkan on some AMD cards ([#45], [#68], [#69], [#149]): fixes released in 0.6.1 and 0.7.0; a crash on an RX 550X ([#149]) waits for its log |
 | 🔧 | Lines and dots on characters on older AMD cards ([#143], [#127]); not confirmed on such a card yet |
 | ✅ | Crash in the E.M.M.I. chase in Ghavoran ([#66]) |
 | ✅ | Memory growth at the Corpius boss ([#65]) |
@@ -252,3 +252,4 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#149]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/149
 [#150]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/150
 [#151]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/151
+[#152]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/152
