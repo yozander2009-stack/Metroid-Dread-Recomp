@@ -2707,8 +2707,10 @@ static void rc_record(void) {
     u32 n = 0, added = 0, cap;
     Recipe* r = rc_read(&n);
     vk_lock();
-    cap = n + (u32)g_pipes_new + 64;
-    Recipe* grown = realloc(r, (size_t)cap * sizeof *r);
+    cap = n; /* every pipeline there is: the ones the recipes made too, not only those of draws */
+    for (int b = 0; b < PIPEH; b++)
+        for (Pipe* p = g_pipeh[b]; p; p = p->next) cap++;
+    Recipe* grown = realloc(r, (size_t)(cap ? cap : 1) * sizeof *r);
     if (!grown) {
         vk_unlock();
         free(r);
