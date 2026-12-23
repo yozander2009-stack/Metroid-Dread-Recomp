@@ -2321,7 +2321,7 @@ extern "C" int fe_amd_report(const char* exedir) {
     Sleep(1500);   // the game's process finishes and closes its log
     P.init(exedir, "Metroid Dread");
     g_hw = detect_hardware(); g_hw_done = true;
-    const char* mode = getenv("SWR_AMD_TEST_MODE"); if (!mode) mode = "?";   // main.c: "test 1 of 6: ..."
+    const char* mode = getenv("SWR_AMD_TEST_MODE"); if (!mode) mode = "?";   // main.c: "test 1 of 8: ..."
     std::string info = fmt("version %s\r\nAMD test build, %s\r\ngpu %s\r\ncpu %s\r\n%s\r\n", installed_version().c_str(), mode,
                            g_hw.gpu.c_str(), cpu_name().c_str(), hw_line().c_str());
     std::string zip, err;
@@ -2337,7 +2337,7 @@ extern "C" int fe_amd_report(const char* exedir) {
     open_in_explorer("https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/12");
     std::wstring m = L"Thank you for testing!\n\nThis was " + wide(mode) + L".\n\nThe report is saved here:\n" + wide(zip) +
                      L"\n\nThe GitHub page for this problem is now open in your browser. Drag the zip file into a comment there.\n\n"
-                     L"Each start of the AMD test runs the next test. The first three help most.";
+                     L"Each start of the AMD test runs the next test. The first four help most.";
     MessageBoxW(nullptr, m.c_str(), L"Metroid Dread - AMD test", MB_OK | MB_ICONINFORMATION);
     return 0;
 }
@@ -2613,7 +2613,7 @@ extern "C" int fe_amd_report(const char* exedir) {
     usleep(1500000);   // the game's process finishes and closes its log
     P.init(exedir, "Metroid Dread");
     g_hw = detect_hardware(); g_hw_done = true;
-    const char* mode = getenv("SWR_AMD_TEST_MODE"); if (!mode) mode = "?";   // main.c: "test 1 of 6: ..."
+    const char* mode = getenv("SWR_AMD_TEST_MODE"); if (!mode) mode = "?";   // main.c: "test 1 of 8: ..."
     std::string info = fmt("version %s\nAMD test build (Linux), %s\ngpu %s\ncpu %s\n%s\n", installed_version().c_str(), mode,
                            g_hw.gpu.c_str(), cpu_name().c_str(), hw_line().c_str());
     std::string zip, err;
@@ -2628,7 +2628,7 @@ extern "C" int fe_amd_report(const char* exedir) {
     open_in_explorer("https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/12");
     std::string m = std::string("Thank you for testing!\n\nThis was ") + mode + ".\n\nThe report is saved here:\n" + zip +
                     "\n\nThe GitHub page for this problem is now open in your browser. Drag the zip file into a comment there.\n\n"
-                    "Each start of the AMD test runs the next test. The first three help most.";
+                    "Each start of the AMD test runs the next test. The first four help most.";
     plat_message(m.c_str(), 0, 1);
     return 0;
 }

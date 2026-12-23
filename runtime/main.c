@@ -487,7 +487,7 @@ static void watchdog_thread(void* a){ (void)a;
 static void watchdog_start(void){ if(!getenv("SWR_NO_WATCHDOG")) plat_thread(watchdog_thread,NULL,256*1024); }
 
 void crash_report(void* host_pc, void* fault, int sig){
-  KThread* t=kthread_cur();
+  KThread* t=kthread_cur(); int amd_gl=0;   /* in AMD's OpenGL driver */
   u64 ga=(u64)((u8*)fault-g_mem);
   logf_(0,"\n*** Crash (signal %d) at host pc=%p, access to %p (game address %llx) ***\n",sig,host_pc,fault,(unsigned long long)ga);
   { extern void rumble_stop_all(void); rumble_stop_all(); }   /* a crash during a rumble left the pad shaking (#93) */
@@ -496,7 +496,7 @@ void crash_report(void* host_pc, void* fault, int sig){
     { extern char __ImageBase; u64 b=(u64)(size_t)&__ImageBase, p=(u64)(size_t)host_pc; if(p>=b && p<b+0x10000000ull) logf_(0,"  in the runtime itself (exe offset +%llx), thread %s\n",(unsigned long long)(p-b), kthread_cur()? "of the game" : "of the runtime (GPU, audio or window)");
       /* elsewhere: which DLL (a graphics driver's, a system one, the game code's) */
       else { extern int plat_module_of(const void*, char*, int, u64*); char mn[260]; u64 mo=0;
-        if(plat_module_of(host_pc,mn,sizeof mn,&mo)) logf_(0,"  in %s (+%llx), a thread %s\n",mn,(unsigned long long)mo, kthread_cur()? "of the game" : "of the runtime (GPU, audio, video or window): a graphics driver's DLL here points at the driver");
+        if(plat_module_of(host_pc,mn,sizeof mn,&mo)) amd_gl= !_strnicmp(mn,"atio",4), logf_(0,"  in %s (+%llx), a thread %s\n",mn,(unsigned long long)mo, kthread_cur()? "of the game" : "of the runtime (GPU, audio, video or window): a graphics driver's DLL here points at the driver");
         else logf_(0,"  in no loaded module, a thread %s\n", kthread_cur()? "of the game" : "of the runtime"); } }
 #else
     { Dl_info di; if(dladdr(host_pc,&di) && di.dli_fname)   /* which shared object: a graphics driver's, a system one, the game code's */
@@ -517,7 +517,7 @@ void crash_report(void* host_pc, void* fault, int sig){
     if(best && (u64)(size_t)host_pc-best<0x100000) logf_(0,"  inside the recompiled code of game function %llx (+%llx on the host)\n",(unsigned long long)ga2,(unsigned long long)((u64)(size_t)host_pc-best)); }
   if(t){ logf_(0,"  thread %llu (%s)\n",(unsigned long long)t->id,t->name); kernel_dump_regs(&t->cpu); }
 #ifdef _WIN32
-  else { extern const char* plat_diag_role_get(void); const char* r=plat_diag_role_get(); logf_(0,"  runtime thread: %s\n", r? r : "unnamed"); }
+  else { extern const char* plat_diag_role_get(void); const char* r=plat_diag_role_get(); logf_(0,"  runtime thread: %s\n", r? r : "none: a thread the graphics driver, Windows or another program started"); }
 #endif
   { extern void glq_crash_note(void); glq_crash_note(); }
   { extern void snxvk_crash_note(void); snxvk_crash_note(); }
@@ -525,6 +525,7 @@ void crash_report(void* host_pc, void* fault, int sig){
 #ifdef _WIN32
   { extern void plat_crash_details(void); plat_crash_details(); }
 #endif
+  if(amd_gl) fatal("AMD's OpenGL driver crashed. The game also runs without it: on the Play screen, set Graphics > Renderer to Native Vulkan.");
   fatal("The game crashed (invalid memory access). See the .log.");
 }
 
@@ -1521,11 +1522,13 @@ void services_init(void){
 int g_amd_test;
 const char* g_amd_test_renderer = "vulkan_native";   /* this launch's renderer (k_amd_tests) */
 /* one test per launch, in this order, then from the start again (amd_test_next.txt has the next one's number). The first
-   three matter most: do the two OpenGL precautions (gpu_gl.c sh_loop_exit) help, does it still crash without them, and
-   does OpenGL with its less usual features off get through */
+   four matter most: do the two OpenGL precautions (gpu_gl.c sh_loop_exit) help, does it still crash without them, which
+   render pass is it (gpu_gl.c ps_pass), and is it the driver's own compile threads */
 static const struct { const char* renderer; const char* what; const char* env; } k_amd_tests[]={
   {"opengl","OpenGL with both precautions (loop exit and present copy)","SWR_GL_LOOP_EXIT=1 SWR_GL_PRESENT_COPY=1"},
   {"opengl","OpenGL as before, without the precautions","SWR_GL_LOOP_EXIT=0 SWR_GL_PRESENT_COPY=0"},
+  {"opengl","OpenGL one render pass at a time (slow), without the precautions","SWR_GL_LOOP_EXIT=0 SWR_GL_PRESENT_COPY=0 SWR_GL_PASS_SYNC=1"},
+  {"opengl","OpenGL without the driver's own compile threads, without the precautions","SWR_GL_LOOP_EXIT=0 SWR_GL_PRESENT_COPY=0 SWR_GL_COMPILER_THREADS=0"},
   {"opengl","OpenGL with both precautions and its less usual features off","SWR_GL_LOOP_EXIT=1 SWR_GL_PRESENT_COPY=1 SWR_NO_GLQ=1 SWR_NO_SEP=1 SWR_NO_UBO_RING=1 SWR_NO_MULTIBIND=1 SWR_NO_TEXVIEW=1 SWR_NO_RT_PREFILTER=1"},
   {"opengl","OpenGL with the present copy only","SWR_GL_LOOP_EXIT=0 SWR_GL_PRESENT_COPY=1"},
   {"opengl","OpenGL with the loop exit only","SWR_GL_LOOP_EXIT=1 SWR_GL_PRESENT_COPY=0"},

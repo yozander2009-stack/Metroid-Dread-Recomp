@@ -927,8 +927,9 @@ static char* sh_post(char* src, int stage){
       *o=0; free(src); src=out; } }
   return src; }
 
-/* AMD's Windows OpenGL driver (GL_VENDOR "ATI Technologies Inc.") crashes inside SwapBuffers in the first gameplay frames
-   on RDNA3 and newer cards (#12 #39 #45 #49 #55 #71; no such card here, so nothing below is a confirmed fix). Two
+/* AMD's Windows OpenGL driver (GL_VENDOR "ATI Technologies Inc.") crashes in the first gameplay frames on RDNA3 and newer
+   cards, on a thread of its own while ours is in SwapBuffers or, with renderer=vulkan, in the flush that hands the picture to
+   Vulkan (#12 #39 #49 #55 #71 #152; no such card here, so nothing below is a confirmed fix). Two
    precautions, each on by default with that driver only and with a switch of its own for testers:
    SWR_GL_LOOP_EXIT=0|1     fragment programs with a loop: helper lanes leave it after 64 rounds, every lane after 1024
                             (16384 otherwise), so a lane that never meets its exit can't keep the GPU busy
@@ -2143,14 +2144,29 @@ static void gp_push(int lab, int end){
   if(!glq_active()) return;
   GpEntry* q=(GpEntry*)glq_alloc(sizeof(GpEntry),0,e_gp); q->slot=g_gp.slot; q->pos=g_gp.pos++; q->lab=(u32)lab; q->end=end; glq_commit();
   if(end){ g_gp.slot=(g_gp.slot+1)&3; g_gp.pos=0; } }
-static void gp_mark(const char* what){ if(gp_on()) gp_push(gp_label(what),0); }
+/* ---- one pass at a time (AMD test build: SWR_GL_PASS_SYNC=1). AMD's driver works through our calls on threads of its own, so
+   a crash there shows up while we are somewhere later, usually in the present. glFinish after every pass makes the driver
+   catch up first: the crash log then names the pass whose work it was doing (gl_pass_crash_note). Slow; off: nothing is queued */
+static struct { int on; u32 draws; u64 vs, fs; char cur[48]; } g_ps;   /* GPU-submit thread */
+static char g_ps_log[4][160]; static volatile u32 g_ps_n; static volatile int g_ps_busy;   /* GL thread */
+static int ps_on(void){ if(!g_ps.on){ const char* e=getenv("SWR_GL_PASS_SYNC"); g_ps.on= e&&e[0]=='1'? 1 : -1; if(g_ps.on>0) LOG("gpu: every render pass is finished before the next one (SWR_GL_PASS_SYNC, slow)\n"); } return g_ps.on>0; }
+static void e_ps_pass(void* p){ snprintf(g_ps_log[g_ps_n&3],sizeof g_ps_log[0],"%s",(char*)p); g_ps_busy=1; glFinish(); g_ps_busy=0; g_ps_n++; }
+static void ps_pass(const char* next){
+  if(g_ps.cur[0]){ char s[160]; snprintf(s,sizeof s,"%s, %u draws, last programs vs %016llx fs %016llx",g_ps.cur,g_ps.draws,(unsigned long long)g_ps.vs,(unsigned long long)g_ps.fs);
+    if(glq_active()){ char* q=(char*)glq_alloc(sizeof s,0,e_ps_pass); memcpy(q,s,sizeof s); glq_commit(); } else e_ps_pass(s); }
+  snprintf(g_ps.cur,sizeof g_ps.cur,"%s",next); g_ps.draws=0; g_ps.vs=g_ps.fs=0; }
+void gl_pass_crash_note(void){ u32 n=g_ps_n; if(!n && !g_ps_busy) return;
+  if(g_ps_busy) logf_(0,"  OpenGL pass being finished: %s\n",g_ps_log[n&3]); else logf_(0,"  OpenGL passes: all finished so far\n");
+  for(u32 i=1;i<4 && i<=n;i++) logf_(0,"  OpenGL pass %u before: %s\n",i,g_ps_log[(n-i)&3]); }
+static void gp_mark(const char* what){ if(ps_on()) ps_pass(what); if(gp_on()) gp_push(gp_label(what),0); }
 static void gp_mark_rt(void){   /* a new render target: label by its size, format and address */
-  if(!gp_on()) return;
+  if(!gp_on() && !ps_on()) return;
   char s[48]; Tex* t= g_nrt? g_rt[0] : NULL;
   if(t) snprintf(s,sizeof s,"rt %ux%u f%x %s @%05llx",RW(t),RH(t),t->fkey&0xFFFF,g_zt? "+z" : "",(unsigned long long)(t->gva>>12)&0xFFFFF);
   else if(g_zt) snprintf(s,sizeof s,"depth only %ux%u @%05llx",RW(g_zt),RH(g_zt),(unsigned long long)(g_zt->gva>>12)&0xFFFFF);
   else snprintf(s,sizeof s,"no target");
-  gp_push(gp_label(s),0); }
+  if(ps_on()) ps_pass(s);
+  if(gp_on()) gp_push(gp_label(s),0); }
 static void gp_frame(void){ if(gp_on()) gp_push(gp_label("present / between frames"),1); }
 static float halton(u32 i, u32 b){ float f=1, r=0; for(;i;i/=b){ f/=(float)b; r+=f*(float)(i%b); } return r; }
 static int dlg_scene_draw(void){ return dlg_aa() &&!g_dmv.failed && g_dlg.chosen && !g_dlg.done && g_zt && g_zt->gva==g_dlg.chosen_z; }
@@ -3504,7 +3520,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
         glEnable(GL_RASTERIZER_DISCARD); glDrawArraysInstancedBaseInstance(mode,first,count,instances,base_instance);
         glDisable(GL_RASTERIZER_DISCARD); dlg_capture_end(); } }
   }
-  g_tm[TM_DRAW]+=plat_ns()-tb0_;
+  g_tm[TM_DRAW]+=plat_ns()-tb0_; if(g_ps.on>0){ g_ps.draws++; g_ps.vs=vs->hash; g_ps.fs=fs->hash; }
   tr_draw(ch,vs,fs,code+r[0x801+1*0x10],(r[0x800+5*0x10]&1)? code+r[0x801+5*0x10] : 0,indexed,topology,count,instances);
 }
 
@@ -4592,8 +4608,12 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
        any driver that lists it (tests) */
     if(!g_gles && g_has_astc && !getenv("SWR_ASTC_GPU")){ const char* v=(const char*)glGetString(GL_VENDOR); if(!v || !strstr(v,"Intel")) g_has_astc=0; }
     if(!g_gles) LOG("ASTC textures: %s\n",g_has_astc && !getenv("SWR_ASTC_CPU")? "decoded by the GPU (fast, with mipmaps)" : "decoded on the CPU");
-    if(getenv("SWR_SYNC_SHADERS")) g_par=0;
+    int has_par= g_par>0; if(getenv("SWR_SYNC_SHADERS")) g_par=0;
     if(g_par){ typedef void (APIENTRY*MSCT)(GLuint); MSCT f=(MSCT)backend_gl_proc("glMaxShaderCompilerThreadsKHR"); if(!f) f=(MSCT)backend_gl_proc("glMaxShaderCompilerThreadsARB"); if(f) f(0xFFFFFFFFu); }
+    { const char* e=getenv("SWR_GL_COMPILER_THREADS");   /* tests: how many threads of its own the driver may compile with (0 = none) */
+      if(e){ typedef void (APIENTRY*MSCT)(GLuint);
+        MSCT f=(MSCT)backend_gl_proc("glMaxShaderCompilerThreadsKHR"); if(!f) f=(MSCT)backend_gl_proc("glMaxShaderCompilerThreadsARB"); if(has_par && f) f((GLuint)atoi(e));
+        LOG("shaders: the driver's own compile threads: %s\n",has_par && f? e : "no such setting in this driver"); } }
     LOG("shaders: parallel compilation %s\n",g_par? "enabled (no stutter: anything still compiling is drawn as soon as it is ready)" : "not available in this driver"); }
   { GLint v[6]={0}; glGetIntegerv(0x8B4D,&v[0]); glGetIntegerv(0x8872,&v[1]); glGetIntegerv(0x8A2F,&v[2]); glGetIntegerv(0x8A2B,&v[3]); glGetIntegerv(0x8A2D,&v[4]); glGetIntegerv(0x826E,&v[5]);
     LOG("OpenGL limits: textures %d (per stage %d), UBO %d (VS %d, FS %d), uniform locations %d\n",v[0],v[1],v[2],v[3],v[4],v[5]); }

@@ -266,7 +266,7 @@ static const char* crumb_name(void* x, char* b, int n){ if(x==(void*)e_swap) ret
   snprintf(b,(size_t)n,"custom entry %p",x); return b;
 #endif
 }
-void glq_crash_note(void){ char b[64];
+void glq_crash_note(void){ char b[64]; { extern void gl_pass_crash_note(void); gl_pass_crash_note(); }
   if(g_swap_n || g_swap_t0){ char l[160]; int k=0; for(u64 i= g_swap_n>8? g_swap_n-8 : 0;i<g_swap_n;i++) k+=snprintf(l+k,sizeof l-(size_t)k," %.1f",g_swap_us[i&7]/1000.0);
     u64 t0=g_swap_t0; char r[60]; if(t0) snprintf(r,sizeof r,"SwapBuffers running for %.1f ms",(plat_ns()-t0)/1e6); else snprintf(r,sizeof r,"not in SwapBuffers");
     logf_(0,"  OpenGL present: %s, %llu presents before, the last ones took (ms):%s\n",r,(unsigned long long)g_swap_n,l); }

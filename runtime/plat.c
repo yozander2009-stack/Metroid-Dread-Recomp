@@ -340,6 +340,9 @@ static DWORD WINAPI crash_walk(LPVOID a){ CONTEXT c=*(CONTEXT*)a; g_crash_walk=G
   return 0; }
 void plat_crash_details(void){
   if(!g_crash_have) return; CONTEXT c=g_crash_ctx; g_crash_have=0;
+  { /* who started this thread: "in atio6axx.dll" = a thread of AMD's driver, so what our threads were doing is only a hint */
+    typedef LONG (WINAPI*QIT)(HANDLE,int,void*,ULONG,ULONG*); QIT q=(QIT)(void*)GetProcAddress(GetModuleHandleA("ntdll.dll"),"NtQueryInformationThread"); void* sa=NULL; char mn[260]; u64 off=0;
+    if(q && q(GetCurrentThread(),9 /* ThreadQuerySetWin32StartAddress */,&sa,sizeof sa,NULL)>=0 && plat_module_of(sa,mn,sizeof mn,&off)) logf_(0,"  the thread started in %s (+%llx)\n",mn,(unsigned long long)off); }
   logf_(0,"  access: %s\n",g_crash_kind==0? "read" : g_crash_kind==1? "write" : g_crash_kind==8? "execute" : "?");
   logf_(0,"  rax=%llx rbx=%llx rcx=%llx rdx=%llx rsi=%llx rdi=%llx rbp=%llx rsp=%llx\n",c.Rax,c.Rbx,c.Rcx,c.Rdx,c.Rsi,c.Rdi,c.Rbp,c.Rsp);
   logf_(0,"  r8=%llx r9=%llx r10=%llx r11=%llx r12=%llx r13=%llx r14=%llx r15=%llx\n",c.R8,c.R9,c.R10,c.R11,c.R12,c.R13,c.R14,c.R15);
