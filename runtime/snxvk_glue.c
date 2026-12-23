@@ -368,6 +368,30 @@ int backend_hdr_display(int* on, int* peak, int* sdr){
   int on2=0; if(hdr_displayconfig(want,&on2,sdr)){ if(!got) *on=on2; got=1; }
   return got; }
 #endif
+/* performance.txt for native Vulkan, as gpu_gl.c's for OpenGL (players' reports carry it). The present only counts; the text
+   is made on the frontend loop every 5 seconds and written on the log's thread (plat_awrite) */
+static volatile u64 g_vp_n, g_vp_max, g_vp_slow_n; static volatile u32 g_vp_slow[16];   /* presents; slowest frame of the interval; frames over 50 ms and the last 16 of them, ms */
+static void vp_count(u64 t){ static u64 last; u64 d= last? t-last : 0; last=t; g_vp_n++;
+  if(d>g_vp_max) g_vp_max=d;
+  if(d>50000000ull){ g_vp_slow[g_vp_slow_n&15]=(u32)(d/1000000); g_vp_slow_n++; } }
+static void vp_report(void){
+  static u64 t_start, l_now, l_n, l_slow, l_cpu, lc[6]; u64 now=plat_ns(); if(l_now && now-l_now<5000000000ull) return;
+  extern void snxv_swr_vk_counts(u64*), snxv_swr_vk_gpu_text(char*,size_t); extern int plat_thread_cpu_text(char* out, int cap, u64 now, int prime);   /* rt.h */
+  extern float snxvk_render_scale(void); extern int g_opt_fps;
+  static char b[16384]; int o=0; u64 c[6]; snxv_swr_vk_counts(c); u64 n=g_vp_n, slow=g_vp_slow_n, mx=g_vp_max, cpu=plat_process_cpu_ns(); g_vp_max=0;
+  char path[1200]; snprintf(path,sizeof path,"%sperformance.txt",path_cwd(SP_LOGS)); int first= !l_now;
+  if(first){ extern int plat_ncpu(void); char g[400]; snxv_swr_vk_gpu_text(g,sizeof g); t_start=now;
+    o=snprintf(b,sizeof b,"SwitchRecomp - performance (each line = last few seconds). CPU: %d logical processors. Renderer: Native Vulkan. GPU: %s\n"
+      " sec |  FPS | slowest frame ms | frames over 50 ms | process CPU (logical-core equivalents) | draws/frame | pipelines made (ms waited for) | shaders translated (ms) | ms in GPU waits\n",plat_ncpu(),g); }
+  else { double dt=(double)(now-l_now); u64 fr=n-l_n, sl=slow-l_slow;
+    o=snprintf(b,sizeof b,"%4llu | %4.1f | %5.0f | %3llu | %.3f core equivalents | %6llu | %4llu (%llu) | %4llu (%llu) | %llu\n      frame cap: active fps_limit=%d, resolution %.2fx, presents=%llu in %.3f seconds\n",
+      (unsigned long long)((now-t_start)/1000000000ull),fr*1e9/dt,mx/1e6,(unsigned long long)sl,(cpu-l_cpu)/dt,(unsigned long long)(fr? (c[4]-lc[4])/fr : 0),
+      (unsigned long long)(c[0]-lc[0]),(unsigned long long)(c[1]-lc[1]),(unsigned long long)(c[2]-lc[2]),(unsigned long long)(c[3]-lc[3]),(unsigned long long)(c[5]-lc[5]),
+      g_opt_fps,snxvk_render_scale(),(unsigned long long)fr,dt/1e9);
+    if(sl){ u64 k= sl>16? 16 : sl; o+=snprintf(b+o,sizeof b-o,"      slow frames (ms):"); for(u64 i=slow-k;i<slow;i++) o+=snprintf(b+o,sizeof b-o," %u",g_vp_slow[i&15]); o+=snprintf(b+o,sizeof b-o,"\n"); } }
+  o+=plat_thread_cpu_text(b+o,(int)sizeof b-o,now,first);
+  plat_awrite(path,b,(size_t)o,!first);
+  l_now=now; l_n=n; l_slow=slow; l_cpu=cpu; memcpy(lc,c,sizeof lc); }
 int snxvk_pacing(void){ extern int g_opt_fps; return g_snxvk_on && !getenv("SWR_SNXVK_NO_PACING") && (g_opt_fps==1 || (g_opt_fps>=30 && g_opt_fps<=240)); }   /* 30 and 40: battery caps (#39) */
 void snxvk_present(u64 a, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt){
   /* the game's crop from QueueBuffer (svc_vi.c): handheld Dread draws 1280x720 into a 1600x900 buffer. Passing none
@@ -379,7 +403,7 @@ void snxvk_present(u64 a, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt)
     extern u64 pace_period_ns(int); u64 per= pace_period_ns(pf);   /* 30: cinematics (main.c pace_update); 60: the screen's exact rate */
     u64 next=deadline+per; if(deadline) wait_deadline(next);
     u64 now=plat_ns(); t_w=now; deadline= deadline && (i64)(now-next)<(i64)(per/2)? next : now; }
-  { static u64 last_in; u64 t0=plat_ns(); SNXR_PRESENT(a,w,h,pitch,layout,bhl,fmt,crop,0); u64 t1=plat_ns();
+  { static u64 last_in; u64 t0=plat_ns(); SNXR_PRESENT(a,w,h,pitch,layout,bhl,fmt,crop,0); u64 t1=plat_ns(); vp_count(t1);
     { static FILE* pf; static int pc; static u64 pn, pl;   /* SWR_TRACE_PRESENTS: as glq.c's, the time between present calls */
       if(!pc){ pc=1; const char* e=getenv("SWR_TRACE_PRESENTS"); if(e && *e){ pf=fopen(e,"w"); if(pf) fprintf(pf,"swap_index,interval_ms,guest_present_count,completed_ns\n"); } }
       if(pf){ extern int g_frames; fprintf(pf,"%llu,%.3f,%d,%llu\n",(unsigned long long)pn++,pl? (t1-pl)/1e6 : 0.0,g_frames,(unsigned long long)t1); pl=t1; if(pn%600==0) fflush(pf); } }
@@ -393,6 +417,7 @@ u64 snxvk_screenshot(const char* path){ return g_snxvk_on? SNXR_SCREENSHOT(path)
 float snxvk_render_scale(void){ extern float snxv_g_vk_scale; return snxv_g_vk_scale; }   /* surface.c g_vk_scale */
 void snxvk_tick(int tick){   /* frontend loop, 60 Hz */
   if(!g_snxvk_on) return;
+  vp_report();
   if(tick%300==0) SNXR_SAVE(0); }   /* it writes after a quiet stretch */
 void snxvk_exit(void){ if(g_snxvk_on) SNXR_SAVE(1); }
 /* aspect=window wrote the game's base render size after the renderer started (loader.c): its resolution cap again */

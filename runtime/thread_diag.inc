@@ -15,11 +15,21 @@ static __thread TDThread* td_self;static int td_trace_enabled;
 static u64 td_cpu(HANDLE h){FILETIME c,e,k,u;if(!GetThreadTimes(h,&c,&e,&k,&u))return 0;
  return ((((u64)k.dwHighDateTime<<32)|k.dwLowDateTime)+(((u64)u.dwHighDateTime<<32)|u.dwLowDateTime))*100;}
 static TDThread* td_find(DWORD tid){for(int i=0;i<td_count&&i<TD_MAX;i++)if(td_threads[i].ready&&td_threads[i].tid==tid)return &td_threads[i];return NULL;}
+/* ended threads give back their slot and handle (drivers and the game start new ones all the time). The table is read under
+   td_lock; a wait trace keeps them, their last waits may not be written yet. td_gone: CPU they used since the last report */
+static u64 td_gone;
+static int td_ended(TDThread*r){DWORD code;return GetExitCodeThread(r->handle,&code)&&code!=STILL_ACTIVE;}
+static void td_free(TDThread*r){u64 cpu=td_cpu(r->handle);if(cpu>r->last_cpu)td_gone+=cpu-r->last_cpu;CloseHandle(r->handle);memset(r,0,sizeof *r);}
+static void td_sweep(void){if(td_trace_enabled)return;AcquireSRWLockExclusive(&td_lock);
+ for(int i=0;i<td_count;i++)if(td_threads[i].ready&&td_ended(&td_threads[i]))td_free(&td_threads[i]);
+ ReleaseSRWLockExclusive(&td_lock);}
 static TDThread* td_add(DWORD tid){
  AcquireSRWLockExclusive(&td_lock);TDThread*r=td_find(tid);
- if(!r&&td_count<TD_MAX){HANDLE h=OpenThread(THREAD_QUERY_INFORMATION|THREAD_GET_CONTEXT|THREAD_SUSPEND_RESUME,FALSE,tid);
+ if(r&&!td_trace_enabled&&td_ended(r)){td_free(r);r=NULL;}   /* Windows uses a thread's number again */
+ int slot=0;if(!r)while(slot<td_count&&td_threads[slot].ready)slot++;
+ if(!r&&slot<TD_MAX){HANDLE h=OpenThread(THREAD_QUERY_INFORMATION|THREAD_GET_CONTEXT|THREAD_SUSPEND_RESUME,FALSE,tid);
    if(!h)h=OpenThread(THREAD_QUERY_LIMITED_INFORMATION,FALSE,tid);
-   if(h){r=&td_threads[td_count++];r->tid=tid;r->handle=h;strcpy(r->role,"native");__atomic_store_n(&r->ready,1,__ATOMIC_RELEASE);}}
+   if(h){r=&td_threads[slot];if(slot==td_count)td_count++;r->tid=tid;r->handle=h;strcpy(r->role,"native");__atomic_store_n(&r->ready,1,__ATOMIC_RELEASE);}}
  ReleaseSRWLockExclusive(&td_lock);return r;
 }
 static void td_enumerate(void){HANDLE s=CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD,0);if(s==INVALID_HANDLE_VALUE)return;
@@ -48,20 +58,25 @@ static const char* td_wait_name(int kind){return kind==1?"mutex":kind==2?"condit
    frame rate. Now a low-priority helper does it; the report only reads the table. */
 static volatile LONG td_enum_started;
 static unsigned __stdcall td_enumerator(void*unused){(void)unused;SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_LOWEST);
- for(;;){td_enumerate();Sleep(5000);}return 0;}
-void plat_thread_cpu_report(FILE*f,u64 now,int prime){
+ for(;;){td_enumerate();td_sweep();Sleep(5000);}return 0;}
+#define TD_PUT(...) do{if(n<cap){int k=snprintf(out+n,(size_t)(cap-n),__VA_ARGS__);if(k>0)n=k<cap-n?n+k:cap-1;}}while(0)
+int plat_thread_cpu_text(char*out,int cap,u64 now,int prime){int n=0;
  static u64 previous,process_previous;
  if(!InterlockedExchange(&td_enum_started,1)){uintptr_t h=_beginthreadex(NULL,0,td_enumerator,NULL,0,NULL);if(h)CloseHandle((HANDLE)h);}u64 process=plat_process_cpu_ns(),dt=previous?now-previous:0;
  u64 total=process-process_previous,sum=0;
- if(!prime&&previous&&dt&&f)fprintf(f,"      threads CPU: core%%=100*thread CPU/wall (100%%=one logical core); share%%=thread/process CPU: ");
+ if(!prime&&previous&&dt)TD_PUT("      threads CPU: core%%=100*thread CPU/wall (100%%=one logical core); share%%=thread/process CPU: ");
+ /* only the threads that used CPU: with all of them the line grew to 8 KB. Below 0.005% it would read 0.00% */
+ AcquireSRWLockExclusive(&td_lock);
  for(int i=0;i<td_count&&i<TD_MAX;i++){TDThread*r=&td_threads[i];if(!r->ready)continue;u64 cpu=td_cpu(r->handle),delta=cpu>=r->last_cpu?cpu-r->last_cpu:0;
-  sum+=delta;if(!prime&&previous&&dt&&f){KThread*t=r->guest;
-   fprintf(f,"T%lu[%s",(unsigned long)r->tid,r->role);if(t)fprintf(f,":%llx:%s",(unsigned long long)t->id,t->name);
-   fprintf(f,"]=%.2f%%/%.2f%%",100.0*delta/dt,total?100.0*delta/total:0.0);if(td_trace_enabled)fprintf(f,"(wait-trace drops=%u)",r->dropped);fprintf(f,"; ");}
+  sum+=delta;if(!prime&&previous&&dt&&delta&&delta>=dt/20000){KThread*t=td_ended(r)?NULL:r->guest;
+   TD_PUT("T%lu[%s",(unsigned long)r->tid,r->role);if(t)TD_PUT(":%llx:%s",(unsigned long long)t->id,t->name);
+   TD_PUT("]=%.2f%%/%.2f%%",100.0*delta/dt,total?100.0*delta/total:0.0);if(td_trace_enabled)TD_PUT("(wait-trace drops=%u)",r->dropped);TD_PUT("; ");}
   r->last_cpu=cpu;
  }
- if(!prime&&previous&&dt&&f){fprintf(f,"accounted=%.2f%% process CPU; interval=%.6fs\n",total?100.0*sum/total:0.0,dt/1e9);fflush(f);}
- previous=now;process_previous=process;
+ u64 gone=td_gone;td_gone=0;ReleaseSRWLockExclusive(&td_lock);sum+=gone;
+ if(!prime&&previous&&dt&&gone>=dt/20000&&gone)TD_PUT("ended threads=%.2f%%/%.2f%%; ",100.0*gone/dt,total?100.0*gone/total:0.0);
+ if(!prime&&previous&&dt){TD_PUT("accounted=%.2f%% process CPU; interval=%.6fs\n",total?100.0*sum/total:0.0,dt/1e9);}
+ previous=now;process_previous=process; return n;
 }
 static int td_in_window(int frame){const char*s=getenv("SWR_THREAD_TRACE_FRAMES");if(!s||!*s)return 1;
  while(*s){char*end;int lo=(int)strtol(s,&end,10);if(end==s)break;s=end;int hi=lo;if(*s=='-'){s++;hi=(int)strtol(s,&end,10);s=end;}if(frame>=lo&&frame<=hi)return 1;if(*s!=',')break;s++;}return 0;}

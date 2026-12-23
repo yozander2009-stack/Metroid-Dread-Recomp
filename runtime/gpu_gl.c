@@ -4603,7 +4603,14 @@ static void warm_draws(int idle){ u64 t0=plat_ns(); u32 n=g_wd.n; WdRec* w=g_wd.
   g_fb_sig_ok=0; memset(g_ub_bound,0,sizeof g_ub_bound); state_dirty(); mb_reset(); glBindFramebuffer(GL_FRAMEBUFFER,g_fbo);
   g_wd.ns+=plat_ns()-t0;
   if(g_wd.pos>=2*n){ LOG("shaders: %u pairs drawn ahead in %.1f s, %u draws over 3 ms; the last %u draws (%.1f s) held up the first picture\n",n,g_wd.ns/1e9,g_wd.slow,g_wd.left,idle? 0.0 : (plat_ns()-t0)/1e9); free(w); memset(&g_wd,0,sizeof g_wd); } }
-static FILE* g_rf; static u64 g_rf_t0;
+/* performance.txt: the lines are put together in memory and written on the log's thread (plat_awrite) with each 5-second
+   report: a write that takes long (antivirus, a sleeping disk) held up the GPU thread. GPU thread only */
+static int g_rf; static u64 g_rf_t0; static char g_rfb[32768]; static int g_rfn;   /* g_rf: the header is out */
+extern int plat_thread_cpu_text(char* out, int cap, u64 now, int prime);   /* rt.h */
+static void rf_send(void){ static int app; static char pp[1200]; if(!pp[0]) snprintf(pp,sizeof pp,"%sperformance.txt",path_cwd(SP_LOGS));
+  if(g_rfn) plat_awrite(pp,g_rfb,(size_t)g_rfn,app); app=1; g_rfn=0; }
+static void rf_put(const char* fmt, ...){ if(g_rfn>(int)sizeof g_rfb-2048) rf_send();
+  int room=(int)sizeof g_rfb-g_rfn; va_list a; va_start(a,fmt); int n=vsnprintf(g_rfb+g_rfn,(size_t)room,fmt,a); va_end(a); if(n>0) g_rfn+= n<room? n : room-1; }
 static u64 g_fr_t0, g_fr_max; static int g_fr_slow; static u64 g_fr_shnew;
 /* ---- dynamic res: move every RT to the new scale with a GPU copy */
 /* UBO with 1/scale for gl_FragCoord math (shaders do uv = pos * 1/native size) */
@@ -4665,7 +4672,7 @@ static void rt_rescale(float ns){
   while(glGetError()!=GL_NO_ERROR){}
   g_scale=ns; g_ds=ns; rs_update(); g_fb_sig_ok=0; g_tmap_gen++; mb_reset(); state_dirty(); glBindFramebuffer(GL_FRAMEBUFFER,g_fbo);
   LOG("gpu: internal resolution %.0f%% -> %.0f%% (%d render targets)\n",old*100,ns*100,n);
-  if(g_rf){ fprintf(g_rf,"   internal resolution %.0f%% -> %.0f%%\n",old*100,ns*100); fflush(g_rf); } }
+  if(g_rf) rf_put("   internal resolution %.0f%% -> %.0f%%\n",old*100,ns*100); }
 static u64 rd_t0, rd_f0, rd_busy0, rd_cpu0, rd_swap; static int rd_hold, rd_up; static u64 rd_lastdown;
 
 static void res_dyn_step(void){
@@ -4694,7 +4701,7 @@ static void frame_stats(void){
   u64 now=plat_ns(); if(!g_fr_t0){ g_fr_t0=now; memset(g_tm,0,sizeof g_tm); g_fr_shnew=st_sh_new; return; }
   u64 dt=now-g_fr_t0; g_fr_t0=now; if(dt>g_fr_max) g_fr_max=dt;
   if(dt>50000000ull && g_rf && g_fr_slow<300){   /* 50 ms: low-end PCs should show their drops too */ g_fr_slow++; u32 pend=__atomic_load_n(&wq_hi.t,__ATOMIC_RELAXED)-__atomic_load_n(&wq_hi.h,__ATOMIC_RELAXED);
-    fprintf(g_rf,"   slow frame %.0f ms (GPU thread: shaders %.0f+%.0f, state %.0f, textures %.0f, buffers %.0f, driver %.0f, present %.0f ms) new shaders %llu, queued %u\n",
+    rf_put("   slow frame %.0f ms (GPU thread: shaders %.0f+%.0f, state %.0f, textures %.0f, buffers %.0f, driver %.0f, present %.0f ms) new shaders %llu, queued %u\n",
       dt/1e6,g_tm[TM_SH]/1e6,g_tm[TM_SHREADY]/1e6,g_tm[TM_STATE]/1e6,g_tm[TM_TEX]/1e6,(g_tm[TM_BUF]+g_tm[TM_CB]+g_tm[TM_GB])/1e6,g_tm[TM_DRAW]/1e6,g_tm[TM_SWAP]/1e6,(unsigned long long)(st_sh_new-g_fr_shnew),pend); }
   rd_swap+=g_tm[TM_SWAP];
   for(int k=0;k<TM_N;k++){ g_tmp[k]+=g_tm[k]; g_tm[k]=0; } g_fr_shnew=st_sh_new;
@@ -4777,7 +4784,7 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
   for(;;){
     warm_step();
     { /* loading screens etc: log how long we went without a new image */
-      static u64 lp_t, lp_f; u64 tn=plat_ns(); if(g_frame!=lp_f){ if(lp_t && tn-lp_t>1500000000ull && g_rf){ fprintf(g_rf,"   -> %.1f s without a new image (loading or waiting)\n",(double)(tn-lp_t)/1e9); fflush(g_rf); } lp_f=g_frame; lp_t=tn; } }
+      static u64 lp_t, lp_f; u64 tn=plat_ns(); if(g_frame!=lp_f){ if(lp_t && tn-lp_t>1500000000ull && g_rf) rf_put("   -> %.1f s without a new image (loading or waiting)\n",(double)(tn-lp_t)/1e9); lp_f=g_frame; lp_t=tn; } }
     { static u64 next_st; u64 now=plat_ns(); if(!next_st) next_st=now+5000000000ull;
       if(now>=next_st){ static int nst; nst++; next_st=now+5000000000ull;
         extern volatile u64 g_gpu_submits; extern int g_frames; extern volatile u64 g_dma_copies; extern volatile u64 g_compute_launches;
@@ -4791,17 +4798,17 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
               (double)(g_frame-last_frames)*1e9/(double)dt,(int)((cpu_now-last_cpu)*100/dt)); }
           last_t=now; last_cpu=cpu_now; last_frames=g_frame; }
           { /* performance.txt: compact summary for diagnosing on someone else's PC */
-            static u64 l_now, l_pcpu, l_gcpu, l_cn, l_cns, l_fr2, l_skip, l_dr2; FILE* rf=g_rf; u64 t_start=g_rf_t0; if(!rf){ { char pp[400]; snprintf(pp,sizeof pp,"%sperformance.txt",path_cwd(SP_LOGS)); rf=g_rf=fopen(pp,"w"); } t_start=g_rf_t0=now; if(rf){ extern int plat_ncpu(void);
-                fprintf(rf,"SwitchRecomp - performance (each line = last few seconds). CPU: %d logical processors. GPU: %s\n",plat_ncpu(),(const char*)glGetString(GL_RENDERER));
-                { extern int g_code_tcc; if(g_code_tcc) fprintf(rf,"WARNING: the game code was compiled with TCC and runs several times slower than with GCC. Recompile with GCC.\n"); }
-                fprintf(rf,"CPU accounting: 1.000 logical-core equivalents = one logical processor fully busy during the interval.\n");
-                fprintf(rf," sec |  FPS | process CPU (logical-core equivalents) | GPU thread CPU (percent of one core) | draws/frame | shaders compiled (avg ms, max) | draws waiting for shader\n"); } }
+            static u64 l_now, l_pcpu, l_gcpu, l_cn, l_cns, l_fr2, l_skip, l_dr2; int rf=g_rf; u64 t_start=g_rf_t0; if(!rf){ rf=g_rf=1; t_start=g_rf_t0=now; { extern int plat_ncpu(void);
+                rf_put("SwitchRecomp - performance (each line = last few seconds). CPU: %d logical processors. GPU: %s\n",plat_ncpu(),(const char*)glGetString(GL_RENDERER));
+                { extern int g_code_tcc; if(g_code_tcc) rf_put("WARNING: the game code was compiled with TCC and runs several times slower than with GCC. Recompile with GCC.\n"); }
+                rf_put("CPU accounting: 1.000 logical-core equivalents = one logical processor fully busy during the interval.\n");
+                rf_put(" sec |  FPS | process CPU (logical-core equivalents) | GPU thread CPU (percent of one core) | draws/frame | shaders compiled (avg ms, max) | draws waiting for shader\n"); } }
             u64 pc=plat_process_cpu_ns(), gc=plat_thread_cpu_ns(); u64 dtn=now-l_now;
             if(rf && l_now && dtn){ extern int plat_ncpu(void); u64 cn=g_cmp_n-l_cn, cns=g_cmp_ns-l_cns; u64 frn=g_frame-l_fr2;
-              fprintf(rf,"%4llu | %4.1f | %.3f core equivalents | %3d%% | %6llu | %4llu (%5.1f, %5.1f) | %llu\n",(unsigned long long)((now-t_start)/1000000000ull),(double)frn*1e9/(double)dtn,
+              rf_put("%4llu | %4.1f | %.3f core equivalents | %3d%% | %6llu | %4llu (%5.1f, %5.1f) | %llu\n",(unsigned long long)((now-t_start)/1000000000ull),(double)frn*1e9/(double)dtn,
                 (double)(pc-l_pcpu)/dtn,(int)((gc-l_gcpu)*100/dtn),(unsigned long long)(frn? (st_drawn-l_dr2)/frn : 0),(unsigned long long)cn,cn? (double)cns/cn/1e6 : 0.0,(double)g_cmp_max/1e6,(unsigned long long)(st_compiling-l_skip));
               { double fr= frn? (double)frn : 1.0; static u64 l_bn, l_bns, l_csw;
-                fprintf(rf,"      GPU thread breakdown (ms per frame): shaders %.1f + load %.1f | state %.1f | textures %.1f | buffers %.1f (constants %.1f, storage %.1f, vertices %.1f, compute waits %.1f) | driver draw %.1f | present/wait GPU %.1f | slowest frame %.0f ms | cache binaries %llu (%.1f ms)\n",
+                rf_put("      GPU thread breakdown (ms per frame): shaders %.1f + load %.1f | state %.1f | textures %.1f | buffers %.1f (constants %.1f, storage %.1f, vertices %.1f, compute waits %.1f) | driver draw %.1f | present/wait GPU %.1f | slowest frame %.0f ms | cache binaries %llu (%.1f ms)\n",
                   g_tmp[TM_SH]/1e6/fr,g_tmp[TM_SHREADY]/1e6/fr,g_tmp[TM_STATE]/1e6/fr,g_tmp[TM_TEX]/1e6/fr,(g_tmp[TM_BUF]+g_tmp[TM_CB]+g_tmp[TM_GB])/1e6/fr,
                   g_tmp[TM_CB]/1e6/fr,g_tmp[TM_GB]/1e6/fr,g_tmp[TM_BUF]/1e6/fr,(double)(st_cs_sync_ns-l_csw)/1e6/fr,g_tmp[TM_DRAW]/1e6/fr,g_tmp[TM_SWAP]/1e6/fr,g_fr_max/1e6,
                   (unsigned long long)(g_bin_n-l_bn),(g_bin_n-l_bn)? (double)(g_bin_ns-l_bns)/(g_bin_n-l_bn)/1e6 : 0.0);
@@ -4809,13 +4816,14 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
                 {extern volatile u64 g_fs_read_ns,g_fs_lock_ns,g_fs_open_ns,g_fs_read_calls,g_fs_read_bytes,g_guest_poll_ns,g_guest_poll_calls;
                   static u64 io0,lock0,open0,call0,bytes0,poll0,pcall0;
                   u64 io=g_fs_read_ns,lk=g_fs_lock_ns,op=g_fs_open_ns,n=g_fs_read_calls,by=g_fs_read_bytes,po=g_guest_poll_ns,pn=g_guest_poll_calls;
-                  fprintf(rf,"      asset IO: %llu calls, %.1f MB, %.1f ms total, %.1f ms lock wait, %.1f ms open; main load-group sleeps: %llu / %.1f ms; warmed programs used %u/%u\n",(unsigned long long)(n-call0),(by-bytes0)/1048576.0,(io-io0)/1e6,(lk-lock0)/1e6,(op-open0)/1e6,(unsigned long long)(pn-pcall0),(po-poll0)/1e6,warm_stage_used,warm_stage_count);fprintf(rf,"      translated shader cache: %u reused / %u stored\n",translated_hits,translated_count);{static u64 ha0,tr0,re0,un0;fprintf(rf,"      shader work totals: hash %.2f ms, translate %.2f ms, reuse %.2f ms, uniform query %.2f ms\n",(shader_hash_ns-ha0)/1e6,(shader_translate_ns-tr0)/1e6,(shader_reuse_ns-re0)/1e6,(shader_uniform_ns-un0)/1e6);ha0=shader_hash_ns;tr0=shader_translate_ns;re0=shader_reuse_ns;un0=shader_uniform_ns;}{static u64 na0,nb0,nw0;fprintf(rf,"      GL object names: %llu allocated, %llu queue round trips, %.2f ms waiting\n",(unsigned long long)(name_allocations-na0),(unsigned long long)(name_batches-nb0),(name_wait_ns-nw0)/1e6);na0=name_allocations;nb0=name_batches;nw0=name_wait_ns;}
-                  {static u64 previous[5]; double elapsed[5]; extern int g_frames,g_opt_fps; static int previous_presented; int presented=g_frames; fprintf(rf,"      frame cap: active fps_limit=%d, guest presents=%d, GPU presents=%llu in %.3f seconds\n",g_opt_fps,presented-previous_presented,(unsigned long long)frn,dtn/1e9); previous_presented=presented; {static u64 sc0,sn0;fprintf(rf,"      sampler name requests: %llu calls, %.2f ms\n",(unsigned long long)(sampler_query_calls-sc0),(sampler_query_ns-sn0)/1e6);sc0=sampler_query_calls;sn0=sampler_query_ns;} {static u64 last_total,last_names,last_storage,last_calls;fprintf(rf,"      texture creation: %llu objects, %.2f ms total, %.2f names/bind, %.2f storage submission\n",(unsigned long long)(tex_creation_calls-last_calls),(tex_creation_ns-last_total)/1e6,(tex_creation_names_ns-last_names)/1e6,(tex_creation_storage_ns-last_storage)/1e6);last_total=tex_creation_ns;last_names=tex_creation_names_ns;last_storage=tex_creation_storage_ns;last_calls=tex_creation_calls;} {static u64 previous_allocations;fprintf(rf,"      upload scratch: %llu allocation calls, %.1f MB retained\n",(unsigned long long)(upload_allocations-previous_allocations),(upload_linear.capacity+upload_source.capacity+upload_decoded.capacity)/1048576.0);previous_allocations=upload_allocations;} for(int j=0;j<5;j++){elapsed[j]=(tex_stage_totals[j]-previous[j])/1e6; previous[j]=tex_stage_totals[j];} fprintf(rf,"      texture upload totals: %.2f ms, read %.2f, unpack %.2f, decode %.2f, driver %.2f\n",elapsed[0],elapsed[1],elapsed[2],elapsed[3],elapsed[4]);}
+                  rf_put("      asset IO: %llu calls, %.1f MB, %.1f ms total, %.1f ms lock wait, %.1f ms open; main load-group sleeps: %llu / %.1f ms; warmed programs used %u/%u\n",(unsigned long long)(n-call0),(by-bytes0)/1048576.0,(io-io0)/1e6,(lk-lock0)/1e6,(op-open0)/1e6,(unsigned long long)(pn-pcall0),(po-poll0)/1e6,warm_stage_used,warm_stage_count);rf_put("      translated shader cache: %u reused / %u stored\n",translated_hits,translated_count);{static u64 ha0,tr0,re0,un0;rf_put("      shader work totals: hash %.2f ms, translate %.2f ms, reuse %.2f ms, uniform query %.2f ms\n",(shader_hash_ns-ha0)/1e6,(shader_translate_ns-tr0)/1e6,(shader_reuse_ns-re0)/1e6,(shader_uniform_ns-un0)/1e6);ha0=shader_hash_ns;tr0=shader_translate_ns;re0=shader_reuse_ns;un0=shader_uniform_ns;}{static u64 na0,nb0,nw0;rf_put("      GL object names: %llu allocated, %llu queue round trips, %.2f ms waiting\n",(unsigned long long)(name_allocations-na0),(unsigned long long)(name_batches-nb0),(name_wait_ns-nw0)/1e6);na0=name_allocations;nb0=name_batches;nw0=name_wait_ns;}
+                  {static u64 previous[5]; double elapsed[5]; extern int g_frames,g_opt_fps; static int previous_presented; int presented=g_frames; rf_put("      frame cap: active fps_limit=%d, guest presents=%d, GPU presents=%llu in %.3f seconds\n",g_opt_fps,presented-previous_presented,(unsigned long long)frn,dtn/1e9); previous_presented=presented; {static u64 sc0,sn0;rf_put("      sampler name requests: %llu calls, %.2f ms\n",(unsigned long long)(sampler_query_calls-sc0),(sampler_query_ns-sn0)/1e6);sc0=sampler_query_calls;sn0=sampler_query_ns;} {static u64 last_total,last_names,last_storage,last_calls;rf_put("      texture creation: %llu objects, %.2f ms total, %.2f names/bind, %.2f storage submission\n",(unsigned long long)(tex_creation_calls-last_calls),(tex_creation_ns-last_total)/1e6,(tex_creation_names_ns-last_names)/1e6,(tex_creation_storage_ns-last_storage)/1e6);last_total=tex_creation_ns;last_names=tex_creation_names_ns;last_storage=tex_creation_storage_ns;last_calls=tex_creation_calls;} {static u64 previous_allocations;rf_put("      upload scratch: %llu allocation calls, %.1f MB retained\n",(unsigned long long)(upload_allocations-previous_allocations),(upload_linear.capacity+upload_source.capacity+upload_decoded.capacity)/1048576.0);previous_allocations=upload_allocations;} for(int j=0;j<5;j++){elapsed[j]=(tex_stage_totals[j]-previous[j])/1e6; previous[j]=tex_stage_totals[j];} rf_put("      texture upload totals: %.2f ms, read %.2f, unpack %.2f, decode %.2f, driver %.2f\n",elapsed[0],elapsed[1],elapsed[2],elapsed[3],elapsed[4]);}
                   io0=io;lock0=lk;open0=op;call0=n;bytes0=by;poll0=po;pcall0=pn;}
-                { static u64 l_lg, l_lns; u64 ng=st_lsfg_gen-l_lg; if(ng){ fprintf(rf,"      frame generation (LSFG): +%llu frames -> %.1f FPS on screen, %.1f ms of GPU thread per generated frame\n",
+                { static u64 l_lg, l_lns; u64 ng=st_lsfg_gen-l_lg; if(ng){ rf_put("      frame generation (LSFG): +%llu frames -> %.1f FPS on screen, %.1f ms of GPU thread per generated frame\n",
                     (unsigned long long)ng,(double)(frn+ng)*1e9/(double)dtn,(double)(st_lsfg_ns-l_lns)/(double)ng/1e6); } l_lg=st_lsfg_gen; l_lns=st_lsfg_ns; } }
-              fflush(rf); g_cmp_max=0; }
-            plat_thread_cpu_report(rf,now,!l_now);
+              g_cmp_max=0; }
+            if(g_rfn>(int)sizeof g_rfb-8192) rf_send();   /* room for a line per busy thread */
+            g_rfn+=plat_thread_cpu_text(g_rfb+g_rfn,(int)sizeof g_rfb-g_rfn,now,!l_now); rf_send();
             l_now=now; l_pcpu=pc; l_gcpu=gc; l_cn=g_cmp_n; l_cns=g_cmp_ns; l_fr2=g_frame; l_skip=st_compiling; l_dr2=st_drawn; }
           { static u64 l_cbs, l_cbb, l_vbh, l_vbu, l_tex, l_dr; u64 fr=g_frame-last_frames_pf; if(!fr) fr=1;
             static u64 l_shf, l_sh, l_fbs, l_tbs, l_urw, l_tck, l_ss, l_dm, l_csg, l_css, l_csn, l_th, l_tm; extern u64 g_draws_merged;

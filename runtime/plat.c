@@ -583,25 +583,25 @@ void plat_prof_start(int boot){
 #include <dirent.h>
 #include <sys/prctl.h>
 /* user + system time per thread since the last report, the busiest first: /proc, read on the render thread every 5 s */
-void plat_thread_cpu_report(FILE*f,u64 now,int prime){
+int plat_thread_cpu_text(char* out, int cap, u64 now, int prime){ int o=0;
   typedef struct { int tid; u64 u,s; char name[16]; } TC; static TC last[256]; static int nlast; static u64 tlast;
-  TC cur[256], top[6]; int n=0, nt=0; memset(top,0,sizeof top); DIR* d=opendir("/proc/self/task"); if(!d) return;
+  TC cur[256], top[6]; int n=0, nt=0; memset(top,0,sizeof top); DIR* d=opendir("/proc/self/task"); if(!d) return 0;
   struct dirent* e; u64 hz=(u64)sysconf(_SC_CLK_TCK); if(!hz) hz=100; double dt=tlast? (now-tlast)/1e9 : 0;
   while((e=readdir(d)) && n<256){ int tid=atoi(e->d_name); if(tid<=0) continue; char p[64], b[512]; snprintf(p,sizeof p,"/proc/self/task/%d/stat",tid);
     FILE* s=fopen(p,"r"); if(!s) continue; size_t l=fread(b,1,sizeof b-1,s); fclose(s); b[l]=0;
-    char* o=strchr(b,'('), *c=strrchr(b,')'); if(!o||!c) continue; TC t; memset(&t,0,sizeof t); t.tid=tid; size_t nl=(size_t)(c-o-1); if(nl>15) nl=15; memcpy(t.name,o+1,nl);
+    char* p0=strchr(b,'('), *c=strrchr(b,')'); if(!p0||!c) continue; TC t; memset(&t,0,sizeof t); t.tid=tid; size_t nl=(size_t)(c-p0-1); if(nl>15) nl=15; memcpy(t.name,p0+1,nl);
     unsigned long long ut=0, st=0; if(sscanf(c+2,"%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu",&ut,&st)!=2) continue; t.u=ut; t.s=st; cur[n++]=t;
     for(int i=0;i<nlast;i++) if(last[i].tid==tid){ TC x=t; x.u=t.u-last[i].u; x.s=t.s-last[i].s; u64 sum=x.u+x.s;
         for(int k=0;k<6;k++) if(sum>top[k].u+top[k].s){ for(int m=5;m>k;m--) top[m]=top[m-1]; top[k]=x; break; } break; } }
   closedir(d); (void)nt;
-  if(f && !prime && dt>0.5){ fprintf(f,"      threads CPU (%% of a core, user+system): ");
-    for(int k=0;k<6 && top[k].tid;k++) fprintf(f,"%s %d: %.0f+%.0f  ",top[k].name,top[k].tid,100.0*top[k].u/hz/dt,100.0*top[k].s/hz/dt); fprintf(f,"\n"); }
-  memcpy(last,cur,sizeof(TC)*(size_t)n); nlast=n; tlast=now; }
+  if(!prime && dt>0.5 && cap>1024){ o=snprintf(out,(size_t)cap,"      threads CPU (%% of a core, user+system): ");   /* 6 threads of 15 characters: far below 1 KB */
+    for(int k=0;k<6 && top[k].tid;k++) o+=snprintf(out+o,(size_t)(cap-o),"%s %d: %.0f+%.0f  ",top[k].name,top[k].tid,100.0*top[k].u/hz/dt,100.0*top[k].s/hz/dt); o+=snprintf(out+o,(size_t)(cap-o),"\n"); }
+  memcpy(last,cur,sizeof(TC)*(size_t)n); nlast=n; tlast=now; return o; }
 void perf_overlay_role(const char*);   /* perf_overlay.c: the frame-time graph's thread loads */
 void plat_diag_role(const char*s){ prctl(PR_SET_NAME,s,0,0,0); perf_overlay_role(s); }
 void plat_diag_guest(KThread*t){ plat_diag_role(t->is_main? "guest-main" : "guest"); }
 #else
-void plat_thread_cpu_report(FILE*f,u64 now,int prime){(void)now;if(f&&!prime)fprintf(f,"      threads CPU: unavailable on this platform\n");}
+int plat_thread_cpu_text(char* out, int cap, u64 now, int prime){ (void)now; if(prime || cap<64) return 0; return snprintf(out,(size_t)cap,"      threads CPU: unavailable on this platform\n"); }
 void plat_diag_role(const char*s){(void)s;}
 void plat_diag_guest(KThread*t){(void)t;}
 #endif

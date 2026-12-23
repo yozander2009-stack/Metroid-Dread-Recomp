@@ -41,3 +41,22 @@ void swr_settings_quality(int shadow_res, int bloom_hq) {
     g_vk_shadow_res = shadow_res >= 4 ? 4 : shadow_res >= 2 ? 2 : 1;
     g_vk_bloom_hq = bloom_hq >= 0 && bloom_hq <= 2 ? bloom_hq : 0; /* 1 smooth, 2 off */
 }
+/* native Vulkan's performance.txt (snxvk_glue.c, every 5 seconds): the GPU with its driver, and the counters so far */
+#include <stdio.h>
+void swr_vk_gpu_text(char* out, size_t n) {
+    u32 d = g_vk.props.driverVersion;
+    char v[32];
+    if (g_vk.props.vendorID == 0x10DE)
+        snprintf(v, sizeof v, "%u.%02u", d >> 22, d >> 14 & 255);
+    else
+        snprintf(v, sizeof v, "%u.%u.%u", d >> 22, d >> 12 & 1023, d & 4095);
+    snprintf(out, n, "%s, driver %s (%08x), vertex layouts %s", g_vk.props.deviceName, v, d,
+             g_vk.has_dyn_vi ? "set per draw" : "part of each pipeline");
+}
+/* pipelines made, ms draws waited for them, shaders translated, ms of that, draws, ms the GPU thread waited in finishes */
+void swr_vk_counts(u64 c[6]) {
+    u64 hits, make_ms;
+    vk_pipeline_stats(&c[0], &hits, &make_ms, &c[1], &c[2], &c[3]);
+    c[4] = g_vk_drawn;
+    c[5] = g_vk_finish_ns / 1000000;
+}

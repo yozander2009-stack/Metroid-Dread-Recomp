@@ -42,7 +42,7 @@ u64  plat_ns(void);                  /* monotonic */
 u64  plat_ticks_raw(void);            /* raw 19.2 MHz counter (integer fast path) */
 u64  plat_thread_cpu_ns(void);        /* cpu time, this thread */
 u64  plat_process_cpu_ns(void);       /* cpu time, whole process */
-void plat_thread_cpu_report(FILE*,u64,int);
+int plat_thread_cpu_text(char* out, int cap, u64 now, int prime);   /* the "threads CPU" line of performance.txt since the last call (prime: only starts counting); its length */
 void plat_diag_role(const char*);
 void plat_diag_guest(struct KThread*);
 void plat_thread_diag_start(void);
