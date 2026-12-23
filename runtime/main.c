@@ -354,7 +354,12 @@ int swr_autofreeze_poll(int focused, int pad, int pressed, int held){
   static u64 quiet; if(held || pressed) quiet=plat_ns();
   if(latch && !held && !pressed && plat_ns()-quiet>30000000ull) latch=0;   /* a quick click is held for 25 ms (tap_hold): it stays out of the game too */
   return latch; }
-void swr_clock_freeze(int on){ g_freeze_on=on!=0; ff_set(); }
+/* real time without the freezes (animspeed.c's timers): stands still while the game is frozen */
+static volatile u64 g_fz_t0, g_fz_ns;
+u64 swr_unfrozen_ns(void){ pm_lock(&g_ff_m); u64 n=g_freeze_on? g_fz_t0 : plat_ns(), v=n-g_fz_ns; pm_unlock(&g_ff_m); return v; }
+void swr_clock_freeze(int on){ on=on!=0;
+  pm_lock(&g_ff_m); if(on!=g_freeze_on){ u64 n=plat_ns(); if(on) g_fz_t0=n; else g_fz_ns+=n-g_fz_t0; g_freeze_on=on; } pm_unlock(&g_ff_m);
+  ff_set(); }
 volatile int g_ff_presses;   /* Tab presses (backend) */
 volatile int g_ff_key_held;   /* Tab is down (backend): fast_forward_hold */
 static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; double cur=g_ff_cur;
@@ -370,8 +375,9 @@ static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; doubl
   /* animspeed.c: an elevator or train ride with fast_transit runs on this clock too (no on-screen fast-forward sign) */
   int ride=0; { extern double animspeed_poll(void); double r=animspeed_poll(); if(r>1.0 && !on){ want=r; ride=1; } }
   const char* e=getenv("SWR_FF"); if(e && *e && atof(e)>1.0) want=atof(e);   /* test hook (SWR_TEST_SETENV) */
-  if(want!=cur){ g_ff_cur=want; ff_set(); LOG("%s: game clock x%.2f%s\n",want<1.0? "slow motion" : "fast forward",want,ride? " (ride)" : "");
-    { extern void backend_ff_status(int,int); backend_ff_status(want>1.0 && !ride,(int)want); } } }
+  if(want!=cur){ g_ff_cur=want; ff_set(); LOG("%s: game clock x%.2f%s\n",want<1.0? "slow motion" : "fast forward",want,ride? " (ride)" : ""); }
+  /* the sign on its own: a ride and the player's fast forward can want the same rate */
+  { static int shown; int sign= want>1.0 && !ride? (int)want : 0; if(sign!=shown){ shown=sign; extern void backend_ff_status(int,int); backend_ff_status(sign!=0,(int)want); } } }
 
 u64 guest_ns(void){
   u64 r, v;
@@ -397,7 +403,12 @@ static void vt_frame(void){
   vt_rebase(r,s); pm_unlock(&g_vt_m); }
 
 void vt_set(int on){
-  if(!g_vt_mi){ pm_init(&g_vt_m); g_vt_ar=plat_ns()-g_t0; g_vt_av=guest_ns(); g_vt_s=1.0; g_vt_mi=1; }   /* goes on from the guest clock: real time is behind it after a fast forward */
+  static int lk; if(!lk){ if(!on) return; lk=1; pm_init(&g_vt_m); }
+  if(!on){   /* the recording is over: the fast-forward clock goes on from here (fast forward, slow motion, freeze, rides) */
+    g_vt_on=0; pm_lock(&g_vt_m); pm_lock(&g_ff_m);
+    if(g_vt_mi){ u64 r=plat_ns()-g_t0; vt_rebase(r,1.0); g_ff_off=(i64)(g_vt_av-r); g_ff_r0=r; g_ff_used=1; g_vt_mi=0; }
+    pm_unlock(&g_ff_m); pm_unlock(&g_vt_m); return; }
+  if(!g_vt_mi){ g_vt_ar=plat_ns()-g_t0; g_vt_av=guest_ns(); g_vt_s=1.0; g_vt_mi=1; }   /* goes on from the guest clock: real time is behind it after a fast forward */
   pm_lock(&g_vt_m); vt_rebase(plat_ns()-g_t0,1.0); g_vt_fr=0; g_vt_lastfr=0; pm_unlock(&g_vt_m);
   g_vt_on= on && g_opt_rec_smooth; }
 

@@ -69,6 +69,11 @@ int main(void){
   between=rec_frame; step("F7: the rate changes during a read",2000);
   between=rec_on; step("F7: again during a read",2000);
   now_ns+=1000000; step("F7: goes on",1001000);
+  vt_set(0); step("F7 off: goes on from there",2000); now_ns+=1000000; { u64 v0=last; step("F7 off: three times as fast again",3000001); if(last-v0<2999000){ printf("FAIL F7 off: fast forward is lost\n"); fails++; } }
+  freeze_on(); last=guest_ns(); now_ns+=1000000; step("F7 off: a freeze holds the clock",0); freeze_off();
+  vt_set(1); now_ns+=1000000; step("F7 a second time",1001000); vt_set(0); vt_set(0); step("F7 off twice",2000);
+  { u64 u0=swr_unfrozen_ns(); now_ns+=1000; freeze_on(); freeze_on(); now_ns+=70000000000ull; ncase++; u64 u1=swr_unfrozen_ns(); freeze_off(); freeze_off(); now_ns+=1000; u64 u2=swr_unfrozen_ns();
+    if(u1-u0!=1000 || u2-u0!=2000){ printf("FAIL time without the freezes: %llu %llu\n",u1-u0,u2-u0); fails++; } }
   /* threads: the rate changes while three threads read */
   g_vt_mi=0; g_vt_max=0; g_ff_off=0; g_ff_r0=0; g_ff_s=1.0; g_ff_used=0; g_t0=0; real=1; g_t0=plat_ns();
   static int bad[3]; pthread_t t[3]; for(int i=0;i<3;i++) pthread_create(&t[i],NULL,reader,&bad[i]);

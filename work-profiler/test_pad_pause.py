@@ -15,7 +15,7 @@ sd = (ROOT / 'runtime/sdl3.c').read_bytes().decode('utf-8').replace('\r\n', '\n'
 player1 = sd[i:sd.index('/* ---------------------------------------------------------------- test: virtual', i)]
 h = re.search(r"harness = r'''(.*?)'''", (ROOT / 'work-profiler/test_window_input.py').read_text(encoding='utf-8'), re.S).group(1).replace('@PLAYER1@', player1)
 m = (ROOT / 'runtime/main.c').read_text(encoding='utf-8')
-code = m[m.index('int g_opt_fz_focus, g_opt_fz_pad;'):m.index('void swr_clock_freeze(')]
+code = m[m.index('int g_opt_fz_focus, g_opt_fz_pad;'):m.index('/* real time without the freezes')]
 h, n = re.subn(r'int swr_autofreeze_poll\(int f, int p, int d, int h\)\{.*?\}', 'int swr_autofreeze_poll(int,int,int,int);', h); assert n == 1
 h = re.sub(r'int swr_test_frames\(void\)\{.*?\}', '', h); h = re.sub(r'void swr_freeze_toggle\(const char\* s\)\{.*?\}', '', h)
 h = h[:h.index('int main(void){')] + 'static volatile int g_freeze_req;\n' + code + r'''
