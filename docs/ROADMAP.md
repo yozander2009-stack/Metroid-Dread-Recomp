@@ -130,6 +130,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | In-game menu reopening with Esc ([#78]) |
 | ✅ | Randovania 2.1.0 single-player seeds ([#77]) |
 | ✅ | Randovania: import the Export Game output directly ([#117]) |
+| 🔧 | Randovania auto-tracker and multiworld |
 | ✅ | Portuguese translation together with button-icon packs ([#41]) |
 | ✅ | Mod store: browse, search and install mods from GameBanana; mod updates |
 | ✅ | Code mods (plugin API) ([#118]) |

@@ -40,7 +40,7 @@ jobs:
             } else {
               await github.rest.issues.createComment({
                 owner, repo, issue_number: issue.number,
-                body: `This issue was closed automatically: to stop spam, GitHub accounts younger than ${MIN_DAYS} days can't open issues or comment here. Please open it again once your account is ${MIN_DAYS} days old.`,
+                body: `This issue was closed automatically: to stop spam, GitHub accounts younger than ${MIN_DAYS} days can't open issues or comment here. Please open a new one once your account is ${MIN_DAYS} days old.`,
               });
               await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed', state_reason: 'not_planned' });
               await github.rest.issues.lock({ owner, repo, issue_number: issue.number, lock_reason: 'spam' });

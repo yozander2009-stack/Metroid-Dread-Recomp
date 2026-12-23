@@ -2,6 +2,10 @@ name: Feature request
 description: An idea for a setting, option or improvement
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        To stop spam, issues and comments from GitHub accounts younger than 7 days are closed or removed automatically.
   - type: textarea
     id: idea
     attributes:

@@ -7,6 +7,7 @@ body:
       value: |
         Thanks for reporting. Please attach the log files: without them most problems can't be found.
         Never attach game files, keys or saves from someone else.
+        To stop spam, issues and comments from GitHub accounts younger than 7 days are closed or removed automatically.
   - type: textarea
     id: what
     attributes:
@@ -70,8 +71,8 @@ body:
   - type: input
     id: windows
     attributes:
-      label: Windows version
-      placeholder: "e.g. Windows 11 24H2"
+      label: Operating system
+      placeholder: "e.g. Windows 11 24H2 / SteamOS 3.7 / Fedora 43"
     validations:
       required: true
   - type: checkboxes

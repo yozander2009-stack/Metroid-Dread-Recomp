@@ -4,7 +4,7 @@ Play a [Randovania](https://randovania.github.io/) randomizer seed for Metroid D
 patches come from [Open Dread Rando](https://github.com/randovania/open-dread-rando), Randovania's Metroid Dread
 patcher.
 
-Works with Randovania 12.x (Open Dread Rando 2.21). Single-player seeds only.
+Works with Randovania 12.x (Open Dread Rando 2.21): single-player seeds, the auto-tracker and multiworld.
 
 ## What you need
 

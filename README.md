@@ -132,7 +132,7 @@ Every item, with its issue: [Road to 1.0](docs/ROADMAP.md).
 
 Use the latest release, check the [FAQ](docs/FAQ.md) and the [existing issues](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues?q=is%3Aissue),
 then press **REPORT** on the Play screen: it zips your logs, settings and system info and opens a prefilled issue.
-Attach that zip.
+Attach that zip. GitHub accounts younger than 7 days can't open issues or comment here (spam protection).
 
 ## Building from source
 

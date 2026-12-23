@@ -46,20 +46,23 @@ attach the zip to [#12].
 
 **Can it run above 60 FPS?**
 Yes: 60, 90, 120, 144, 240 or unlimited, with cutscenes and loading screens at your limit. The game uses real frame
-times, so gameplay speed doesn't change. A few scripted moments still need work above 60 ([#85], [#81], [#21]): set
-the limit to 60 there, or press **F4** to switch between 60 and your limit.
+times, so gameplay speed doesn't change; slow motion and quick-time events are right at any limit since 0.7.0.
+**F4** switches between 60 and your limit.
+
+**The sound runs ahead of the picture in a cutscene.**
+Fixed in the next version ([#81]). Until then, turn off **Cutscenes at the frame-rate limit** in the in-game menu.
 
 **Short stutters the first time I see an effect.**
 Native Vulkan builds each graphics pipeline the first time it's needed. A built-in list prepares most of them before
 you play; the rest are saved and reused. On OpenGL keep **Build all shaders before playing** on (default).
 
 **Which anti-aliasing should I use?**
-- **TAA:** steadiest edges; works on every GPU. Costs a lot on the Steam Deck.
+- **TAA:** steadiest edges; works on every GPU. Costs a lot on the Steam Deck in 0.7.0; much cheaper in the next version.
 - **NVIDIA DLAA:** best on RTX cards (downloaded from NVIDIA when you press GET).
 - **FXAA:** cheapest; not needed above 1x resolution.
 
 **Is the game sharp enough? It looks soft.**
-Raise **Resolution** and turn on **Sharpening** (Graphics). TAA also adds light sharpening.
+Raise **Resolution** and turn on **Sharpening** (Graphics).
 
 **Ultrawide?**
 16:10, 21:9 and 32:9 are supported (Display > Picture shape). The wider shapes show more to the sides (Hor+), but
@@ -104,7 +107,7 @@ recompiled implementation.
 Step-by-step guide: [Randovania seeds](RANDOVANIA.md). In Randovania's **Export Game**: Input Path = the game's RomFS
 (**Mods & Texture Packs > Randovania > COPY** puts it on the clipboard), target Ryujinx or Atmosphère, the **Custom
 Path** tab and a new, empty folder. Then add that folder (or a zip of it) under **Mods & Texture Packs > Randovania >
-Add a seed**. Single-player Metroid Dread 2.1.0 seeds only. PLAY rebuilds the game code once after an update when needed. Pick the seed under **Mods & Texture Packs > Randovania** before starting, or in the in-game menu
+Add a seed**. Metroid Dread 2.1.0 seeds only. PLAY rebuilds the game code once after an update when needed. Pick the seed under **Mods & Texture Packs > Randovania** before starting, or in the in-game menu
 (**Gameplay > Randovania**), which restarts the game to switch. One seed runs at a time, and each seed has its own save
 files (`save/randovania/<seed>`), apart from the normal game's.
 
@@ -114,7 +117,8 @@ restores the normal behavior on the next launch. Remove an older RomFS-only impo
 importing that seed again.
 
 Export Game's output (loose files listed in `replacements.json`) and the command-line PKG export both work.
-Multiworld, the auto tracker connection and other Exlaunch network features are not supported. An unrecognized
+The auto-tracker and multiworld connection works from the next version on
+([how to](RANDOVANIA.md#auto-tracker-and-multiworld)). An unrecognized
 executable patch or an incomplete export is rejected instead of being partly installed.
 
 **Cheats?**
@@ -137,7 +141,8 @@ In Desktop Mode, download `Metroid_Dread-x86_64.AppImage`, make it executable (r
 executing) and run it. Then use **Add to Steam** on the Play screen to play from Game Mode.
 
 **Recommended Deck settings?**
-AUTO-SET picks them. Keep TAA and ambient occlusion off on the Deck for 60 FPS.
+AUTO-SET picks them. In 0.7.0, keep TAA and ambient occlusion off on the Deck for 60 FPS. In the next version both
+cost almost nothing there at 1x resolution; above 1x, keep them off.
 
 **Native Vulkan on Linux?**
 Needs Linux 6.7 or later; OpenGL is used otherwise.
@@ -148,25 +153,28 @@ Use the latest release. Press **REPORT** on the Play screen: it zips your logs, 
 no game files) and opens a prefilled issue. Drag the zip into the issue. For a crash in a specific place, attach a
 zipped copy of your `save` folder too.
 
+**My issue was closed right away.**
+To stop spam, GitHub accounts younger than 7 days can't open issues or comment here: the issue is closed and locked
+automatically, and comments are removed. Open a new one once your account is 7 days old.
+
 The log is `Metroid Dread.log` next to the game (Linux: in `~/.local/share/MetroidDreadRecomp`); the run before is
 kept as `Metroid Dread.previous.log`, and the last run that crashed as `Metroid Dread.crash.log`.
 
 ## Known issues
 
 - AMD OpenGL driver crash: use Native Vulkan ([#12], [#39], [#49]).
-- Some scripted moments above 60 FPS ([#85], [#81], [#21]).
-- Flash Shift shows a black block on some Intel UHD and GT 1030 GPUs ([#46]).
+- Cutscene sound ahead of the picture after stutters ([#81]): fixed in the next version.
+- Flash Shift shows a black block on some Intel UHD and GT 1030 GPUs with OpenGL ([#46]): should be fixed in the next
+  version. Native Vulkan is the alternative until then.
 - At 21:9 and 32:9 some rooms end before the edge of the screen ([#19]).
-- TAA and ambient occlusion are expensive on the Steam Deck.
+- TAA and ambient occlusion are expensive on the Steam Deck in 0.7.0: cheaper in the next version.
 
 [#12]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/12
 [#19]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/19
-[#21]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/21
 [#39]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/39
 [#46]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/46
 [#49]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/49
 [#51]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/51
 [#68]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/68
 [#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81
-[#85]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/85
 [#86]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/86
