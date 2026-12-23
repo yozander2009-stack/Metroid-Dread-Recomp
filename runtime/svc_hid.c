@@ -36,7 +36,7 @@ static void npad_setup(u8* base, int idx, u32 style, u32 devtype){
   memcpy(e+HO_HidNpadInternalState_system_properties,&props,8);
   u32 bat[3]={4,4,4}; memcpy(e+HO_HidNpadInternalState_battery_level,bat,12);
   u32 fattr=0; memcpy(e+HO_HidNpadInternalState_applet_footer_ui_attribute,&fattr,4);
-  u8 ftype= idx==8? 4 : 3; e[HO_HidNpadInternalState_applet_footer_ui_type]=ftype;   /* handheld / pro controller */
+  e[HO_HidNpadInternalState_applet_footer_ui_type]=3;   /* pro controller */
 }
 
 /* [Input] stick_sensitivity (percent, 100 = as read) scales both sticks after the dead zone (#35). stick_snapback (#54):
@@ -160,18 +160,16 @@ void hid_update(void){
   memcpy(st+HO_HidNpadCommonState_buttons,&btn,8);
   i32 s4[4]={lx,ly,rx,ry}; memcpy(st+HO_HidNpadCommonState_analog_stick_l,s4,16);
   u32 attr=1; memcpy(st+HO_HidNpadCommonState_attributes,&attr,4);   /* IsConnected */
-  /* No1 = pro / dual joycon, Handheld = attached */
+  /* one controller: No1 = pro / dual joycon. Handheld stays disconnected (svc_hid_init) */
   u8* e0=b+HO_HidSharedMemory_npad;
   lifo_push(e0+HO_HidNpadInternalState_full_key_lifo,HS_HidNpadCommonStateAtomicStorage,st,0x28,g_samp);
   lifo_push(e0+HO_HidNpadInternalState_joy_dual_lifo,HS_HidNpadCommonStateAtomicStorage,st,0x28,g_samp);
   lifo_push(e0+HO_HidNpadInternalState_handheld_lifo,HS_HidNpadCommonStateAtomicStorage,st,0x28,g_samp);
-  u8* eh=b+HO_HidSharedMemory_npad+8*HS_HidNpadSharedMemoryEntry;
-  lifo_push(eh+HO_HidNpadInternalState_handheld_lifo,HS_HidNpadCommonStateAtomicStorage,st,0x28,g_samp);
-  lifo_push(eh+HO_HidNpadInternalState_full_key_lifo,HS_HidNpadCommonStateAtomicStorage,st,0x28,g_samp);
   /* unused npads still need a sampling number, the SDK looks at it */
   u8 z[0x28]; memset(z,0,sizeof z); memcpy(z,&g_samp,8);
-  for(int i=1;i<10;i++){ if(i==8) continue; u8* e=b+HO_HidSharedMemory_npad+i*HS_HidNpadSharedMemoryEntry;
-    lifo_push(e+HO_HidNpadInternalState_full_key_lifo,HS_HidNpadCommonStateAtomicStorage,z,0x28,g_samp); }
+  for(int i=1;i<10;i++){ u8* e=b+HO_HidSharedMemory_npad+i*HS_HidNpadSharedMemoryEntry;
+    lifo_push(e+HO_HidNpadInternalState_full_key_lifo,HS_HidNpadCommonStateAtomicStorage,z,0x28,g_samp);
+    if(i==8) lifo_push(e+HO_HidNpadInternalState_handheld_lifo,HS_HidNpadCommonStateAtomicStorage,z,0x28,g_samp); }
   /* six-axis: at rest, gravity down */
   u8 six[HS_HidSixAxisSensorState]; memset(six,0,sizeof six);
   memcpy(six,&g_samp,8); memcpy(six+8,&g_samp,8);
@@ -181,7 +179,6 @@ void hid_update(void){
   lifo_push(e0+HO_HidNpadInternalState_full_key_six_axis_sensor_lifo,HS_HidSixAxisSensorStateAtomicStorage,six,sizeof six,g_samp);
   lifo_push(e0+HO_HidNpadInternalState_joy_dual_left_six_axis_sensor_lifo,HS_HidSixAxisSensorStateAtomicStorage,six,sizeof six,g_samp);
   lifo_push(e0+HO_HidNpadInternalState_joy_dual_right_six_axis_sensor_lifo,HS_HidSixAxisSensorStateAtomicStorage,six,sizeof six,g_samp);
-  lifo_push(eh+HO_HidNpadInternalState_handheld_six_axis_sensor_lifo,HS_HidSixAxisSensorStateAtomicStorage,six,sizeof six,g_samp);
   /* touch */
   u8 ts[HS_HidTouchScreenState]; memset(ts,0,sizeof ts); memcpy(ts,&g_samp,8);
   if(g_pad.touch){ u32 cnt=1; memcpy(ts+HO_HidTouchScreenState_count,&cnt,4);
@@ -311,7 +308,9 @@ void svc_hid_init(void){
   g_hid_shm=kshmem_new(0x40000,"hid"); kobj_ref(&g_hid_shm->o);
   u8* b=kshmem_ptr(g_hid_shm);
   npad_setup(b,0,(1u<<0)|(1u<<2),(1u<<0)|(1u<<5));    /* No1: FullKey + JoyDual */
-  npad_setup(b,8,1u<<1,(1u<<2)|(1u<<3));              /* Handheld */
+  /* Handheld (index 8) is not connected. It used to be, with the same input as No1: with two controllers that both have
+     input Dread keeps opening the system's controller screen (F_8072EAC), which pauses and resumes every movie. A loading
+     screen does that on its own thread while the main thread opens and closes movies in the same list: null call (#153) */
   hid_update(); hid_update();
   svc_register("hid",new_hid); svc_register("hid:sys",new_hidsys);
 }

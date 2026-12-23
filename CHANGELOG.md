@@ -107,6 +107,10 @@ Requests from [#129]. Installs rebuild their game code once.
   mods keep their own colours. Cutscene close-ups use one helmet for the Power, Varia and Gravity suits: Close-up helmet
   follows picks whose colours it gets. Boss Rush probably still shows the game's colours (its maps carry their own copies
   of the suit textures).
+- **Crash or freeze when reloading after a death** ([#153]), in rooms with a wall screen that plays a video (for example
+  the two Chozo soldiers in Burenia), while a button is pressed: the game saw two connected controllers with the same
+  input and kept opening the system's controller screen, which pauses every video. On a loading screen that could hit a
+  video that was just being closed ("Unsupported instruction 00000000 at 0"). The game now sees one controller.
 - **Glow staying on screen after leaving a room** ([#150]): with the Window picture shape and an internal resolution above
   1x, the bloom and lens flare of the first bright room (for example a save room) could stay on screen in every room
   after it. The glow now always comes from the current picture. Both renderers.
@@ -516,6 +520,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#146]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/146
 [#150]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/150
 [#152]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/152
+[#153]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/153
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
 [#46]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/46
 [#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81

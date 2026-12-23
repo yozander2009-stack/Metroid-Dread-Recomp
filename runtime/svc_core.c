@@ -158,6 +158,8 @@ static int am_lib_accessor(SvcObj* o, IpcCtx* c){
       if(id==0x13 || id==0x14 || id==0x17 || id==0x18 || id==0x19) n=0x1010;
       SvcObj* st=am_storage_new(n,NULL);
       { static int said; if(said<4){ said++; LOG("applet: library applet %02x closed right away (no applet UI here), %llu bytes of output\n",id,(unsigned long long)n); } }
+      { static int tr=-1; if(tr<0) tr=getenv("SWR_TEST_TRACE_PAD")!=NULL;   /* tests: every applet, and the guest thread that opened it (#153) */
+        if(tr){ KThread* t=kthread_cur(); LOG("test pad: applet %02x at frame=%d thread=%llu\n",id,g_frames,(unsigned long long)(t? t->id : 0)); } }
       out_obj(c,st); return 0; }
     case 105: case 106: { KEvent* e=kevent_new("applet data",0); e->signaled=1; out_copy_h(c,h_new(&e->o)); return 0; }
     case 120: out64(c,0); return 0;
