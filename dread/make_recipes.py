@@ -63,7 +63,7 @@ def linked(b, node):
 
 
 def package(path):
-    """the materials of a package and, per material, the stream sets of the meshes that use it"""
+    """the materials of a package or a .bsmat and, per material, the stream sets of the meshes that use it"""
     b = open(path, "rb").read()
     mats, meshes = {}, set()
     for p in find_all(b, b"MSUR"):
@@ -202,6 +202,8 @@ def main():
         by_len[v[3]].add(h)
     shd = os.path.join(romfs, "system", "shd")
     packs = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(romfs, "packs")) for f in fs if f.endswith(".pkg")]
+    surfaces = os.path.join(romfs, "system", "engine", "surfaces")  # materials effects name, one file each
+    packs += [os.path.join(surfaces, f) for f in sorted(os.listdir(surfaces)) if f.endswith(".bsmat")]
     pair, attrs, mats, meshes = {}, {}, set(), collections.defaultdict(set)
     with Pool(min(6, os.cpu_count() or 1)) as pool:
         for n, p, a in pool.imap_unordered(shader_file, [(os.path.join(shd, f), dict(by_len)) for f in sorted(os.listdir(shd))], 8):
