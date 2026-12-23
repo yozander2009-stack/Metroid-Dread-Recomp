@@ -493,6 +493,10 @@ static u32 svc_map_shm(u32 h, u64 addr, u64 size, u32 perm){
   KShmem* s=(KShmem*)h_get_type(h,KO_SHMEM); if(!s) return R_BADHANDLE;
   if((addr|size)&0xFFF || !size) return R_BADADDR;
   if(size<s->size) size=s->size;
+  /* Never in the heap or alias region: the console's kernel refuses that and the SDK picks another random address. Taken
+     here, it was in the way of the game's texture block at 0x380000000 on some starts (svcMapPhysicalMemory maps around
+     what is there already): textures overwrote the controllers' state, a start stuck on the controller screen (#153) */
+  if((addr<HEAP_BASE+HEAP_SIZE && addr+size>HEAP_BASE) || (addr<ALIAS_BASE+ALIAS_SIZE && addr+size>ALIAS_BASE)) return R_BADREGION;
   if(mem_map(addr,size,MS_SHARED,perm&3)) return R_BADMEMSTATE;
   memcpy(GP(addr),s->host,s->size);
   s->gaddr=addr;

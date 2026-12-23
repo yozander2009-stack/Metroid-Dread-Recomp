@@ -107,6 +107,8 @@ Requests from [#129]. Installs rebuild their game code once.
   mods keep their own colours. Cutscene close-ups use one helmet for the Power, Varia and Gravity suits: Close-up helmet
   follows picks whose colours it gets. Boss Rush probably still shows the game's colours (its maps carry their own copies
   of the suit textures).
+- **A start that got stuck before the title screen now and then** (rare, no error message): on some starts the memory for
+  textures was placed over the memory that holds the controllers' state, so the game saw no controller and kept asking for one.
 - **Crash or freeze when reloading after a death** ([#153]), in rooms with a wall screen that plays a video (for example
   the two Chozo soldiers in Burenia), while a button is pressed: the game saw two connected controllers with the same
   input and kept opening the system's controller screen, which pauses every video. On a loading screen that could hit a
