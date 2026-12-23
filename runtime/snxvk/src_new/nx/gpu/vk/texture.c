@@ -724,7 +724,7 @@ static Surf* rt_crop(Surf* rt, u32 w, u32 h, const VkFmt* as) {
         else if ((i32)(g_vk_present - (u32)x->last_used) > 60) {
             *pp = x->next;
             for (int i = 0; i < x->nsv; i++) vk_defer_image(VK_NULL_HANDLE, VK_NULL_HANDLE, x->sv[i].v, VK_NULL_HANDLE);
-            vk_defer_image(x->img, x->mem, VK_NULL_HANDLE, VK_NULL_HANDLE);
+            vk_defer_image(x->img, x->mem, x->att, VK_NULL_HANDLE); /* SWR: att: the smoothed glow copy has one */
             vk_defer_bytes(x->bytes + vk_surf_crops_free(x)); /* SWR: with its own averaged copies (pre_level) */
             free(x);
             continue;

@@ -462,8 +462,13 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
             if (src)
                 vk_surf_use(cb, src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_BLIT_BIT,
                             VK_ACCESS_2_TRANSFER_READ_BIT);
-            /* the submit waits for the acquire at the clear, the image's first use */
-            vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_CLEAR_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+            /* the submit waits for the acquire at the clear, the image's first use. SWR: the present pass's image is
+               one for all frames: the clear also waits for the last frame's present pass, which samples it */
+            vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT,
+                       VK_PIPELINE_STAGE_2_CLEAR_BIT | (hdr_used ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+                                                                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT
+                                                                 : 0),
+                       0, VK_IMAGE_LAYOUT_UNDEFINED,
                        VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
             VkClearColorValue black = {{0, 0, 0, 1}};
@@ -563,8 +568,8 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
         static u64 last_present_ns, slow_frames, slowest_ns;
         static u64 was_drawn __attribute__((unused)); /* the draws plot's base; only the profiler reads it */
         /* the counters as of the last present: a slow frame says what it did, which names what a hitch waited for */
-        static u64 was[12];
-        u64 now_ns = plat_ns(), is[11];
+        static u64 was[12]; /* 10, 11: the profiler build's compute counters, set above the copy below */
+        u64 now_ns = plat_ns(), is[10];
         vk_pipeline_stats(&is[0], &is[1], &is[2], &is[3], &is[4], &is[5]);
         vk_tex_stats(&is[6], &is[7]);
         is[8] = vk_rt_made();
@@ -609,7 +614,7 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
             }
             if (d > slowest_ns) slowest_ns = d;
         }
-        memcpy(was, is, sizeof was);
+        memcpy(was, is, sizeof is);
         last_present_ns = now_ns;
         { void swr_vk_dump_rts(void); swr_vk_dump_rts(); } /* SWR test: SWR_VK_DUMP_RTS_AT=N */
         g_vk_present++;

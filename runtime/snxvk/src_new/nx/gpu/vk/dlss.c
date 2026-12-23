@@ -469,6 +469,11 @@ static int image2d(u32 w, u32 h, VkFormat f, VkImageUsageFlags usage, VkImage* i
     return vkCreateImageView(g_vk.dev, &vi, NULL, view) == VK_SUCCESS;
 }
 
+/* the lasting descriptor sets (camera motion, TAA, AO, ray-traced AO) are written again when a view in their key
+   changes. A destroyed view's handle can come back for the next one made: whoever destroys a view a set names clears it
+   from the key (below): the depth view's, or the motion vectors' (mv) */
+static void sets_forget(int mv);
+
 static void free_images(void) {
     if (g_dl.mv_view) vkDestroyImageView(g_vk.dev, g_dl.mv_view, NULL);
     if (g_dl.out_view) vkDestroyImageView(g_vk.dev, g_dl.out_view, NULL);
@@ -476,6 +481,7 @@ static void free_images(void) {
     if (g_dl.out) vmaDestroyImage(g_vk.vma, g_dl.out, g_dl.out_mem);
     g_dl.mv = g_dl.out = VK_NULL_HANDLE;
     g_dl.mv_view = g_dl.out_view = VK_NULL_HANDLE;
+    sets_forget(1);
 }
 
 static int ensure_images(u32 w, u32 h) {
@@ -502,6 +508,7 @@ static VkImageView depth_view(Surf* z) {
         vkDestroyImageView(g_vk.dev, g_dl.zview, NULL);
         g_dl.zview = VK_NULL_HANDLE;
     }
+    sets_forget(0);
     VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
                                 .image = z->img,
                                 .viewType = VK_IMAGE_VIEW_TYPE_2D,
@@ -1647,6 +1654,7 @@ static int ao_apply_pipeline(VkFormat fmt) {
     g_aov.app_fmt = fmt;
     return g_aov.app != VK_NULL_HANDLE;
 }
+static void rt_forget_ao(void);
 static void ao_free(void) {
     VkImageView* vs[8] = {&g_aov.vz_all, &g_aov.vz_lv[0], &g_aov.vz_lv[1], &g_aov.vz_lv[2], &g_aov.vz_lv[3], &g_aov.vz_lv[4], &g_aov.ao_v, &g_aov.ed_v};
     for (int i = 0; i < 8; i++) if (*vs[i]) { vkDestroyImageView(g_vk.dev, *vs[i], NULL); *vs[i] = VK_NULL_HANDLE; }
@@ -1660,6 +1668,25 @@ static void ao_free(void) {
     g_aov.vz = g_aov.ao = g_aov.ed = g_aov.fin = g_aov.mid = VK_NULL_HANDLE;
     g_aov.key_z = g_aov.key_t = g_aov.key_n = VK_NULL_HANDLE;
     g_aov.ready = 0;
+    rt_forget_ao();
+}
+static void sets_forget(int mv) {
+    if (mv) {
+        g_mv.ckey_mv = VK_NULL_HANDLE;
+        memset(g_taa.set_key, 0, sizeof g_taa.set_key);
+    } else
+        g_mv.ckey_z = g_aov.key_z = VK_NULL_HANDLE;
+}
+/* surface.c: this surface's image and views are about to go (evicted, or a new resolution scale): the sets naming them
+   are written again at their next use, which waits for the frames in flight first */
+void vk_dlss_surf_gone(const Surf* s);
+void vk_dlss_surf_gone(const Surf* s) {
+    if (s->img && s->img == g_dl.zimg) g_dl.zimg = VK_NULL_HANDLE;
+    if (!s->att) return;
+    for (int i = 0; i < 2; i++)
+        if (g_taa.set_key[i][0] == s->att) memset(g_taa.set_key[i], 0, sizeof g_taa.set_key[i]);
+    if (g_aov.key_t == s->att) g_aov.key_t = VK_NULL_HANDLE;
+    if (g_aov.key_n == s->att) g_aov.key_t = VK_NULL_HANDLE; /* no normals is NULL too: the scene's key makes the write */
 }
 static int ao_image(u32 w, u32 h, u32 levels, VkImage* img, VmaAllocation* mem) {
     VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_R32_SFLOAT,
@@ -1922,6 +1949,7 @@ static VkDeviceSize rt_sizes(VkAccelerationStructureTypeKHR type, const VkAccele
     *scratch = sz.buildScratchSize;
     return sz.accelerationStructureSize;
 }
+static void rt_forget_ao(void) { g_rt.key_vz = g_rt.key_ao = VK_NULL_HANDLE; }
 static void rt_free_as(void) {
     if (g_rt.blas) vkDestroyAccelerationStructureKHR(g_vk.dev, g_rt.blas, NULL);
     if (g_rt.tlas) vkDestroyAccelerationStructureKHR(g_vk.dev, g_rt.tlas, NULL);
@@ -1930,6 +1958,7 @@ static void rt_free_as(void) {
     if (g_rt.scratch) vmaDestroyBuffer(g_vk.vma, g_rt.scratch, g_rt.scratch_mem);
     g_rt.blas = g_rt.tlas = VK_NULL_HANDLE;
     g_rt.blas_buf = g_rt.tlas_buf = g_rt.scratch = VK_NULL_HANDLE;
+    g_rt.key_tlas = VK_NULL_HANDLE;
     g_rt.cap = 0;
 }
 /* the acceleration structures for `tris` triangles; may wait for the GPU, so before the frame's command buffer is taken */

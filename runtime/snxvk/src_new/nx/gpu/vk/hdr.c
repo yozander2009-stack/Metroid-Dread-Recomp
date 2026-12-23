@@ -661,8 +661,11 @@ static int cmp_one(VkImage* img, VmaAllocation* mem, VkImageView* view, u32 w, u
 /* the compare images at the presented image's guest size, made before the frame's command buffer is taken: a remake
    waits for every frame in flight, as vk_hdr_mid's does. 0 = they changed (this frame's copy is gone) or can't */
 static int cmp_images(u32 w, u32 h) {
+    static u32 fail_w, fail_h; /* no memory at this size: not tried (nor waited for) again until it changes */
     if (g_pre && g_fin && g_cmp_w == w && g_cmp_h == h) return 1;
-    if (g_pre || g_fin) {
+    if (fail_w == w && fail_h == h) return 0;
+    fail_w = fail_h = 0;
+    if (g_pre || g_fin || g_mid) { /* g_mid: its set, written below, is in the frames in flight */
         if (vk_rec_threaded()) vk_rec_sync();
         vk_finish();
         if (g_pre) vk_defer_image(g_pre, g_pre_mem, g_pre_view, VK_NULL_HANDLE);
@@ -672,6 +675,7 @@ static int cmp_images(u32 w, u32 h) {
     if (!cmp_one(&g_pre, &g_pre_mem, &g_pre_view, w, h) || !cmp_one(&g_fin, &g_fin_mem, &g_fin_view, w, h)) {
         if (g_pre) vk_defer_image(g_pre, g_pre_mem, g_pre_view, VK_NULL_HANDLE);
         g_pre = g_fin = VK_NULL_HANDLE; g_pre_view = g_fin_view = VK_NULL_HANDLE;
+        fail_w = w; fail_h = h;
     } else {
         g_cmp_w = w; g_cmp_h = h;
     }

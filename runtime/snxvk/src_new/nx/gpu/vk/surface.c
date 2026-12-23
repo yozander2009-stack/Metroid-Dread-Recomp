@@ -1286,6 +1286,8 @@ int vk_rt_drawn_in(u64 lo, u64 hi, Surf** out, int max) {
     return n;
 }
 
+void vk_dlss_surf_gone(const Surf* s); /* SWR: dlss.c's lasting descriptor sets name targets' views */
+
 /* a surface's image and views go when the frame being recorded is done (descriptors in it may name them) */
 static void surf_free(Surf* s) {
     g_vk_surf_epoch++;
@@ -1307,6 +1309,7 @@ static void surf_free(Surf* s) {
         pend_add_va(&g_drawn_pages, s->drawn_from, 1, -1);
     }
     for (int i = 0; i < s->nsv; i++) vk_defer_image(VK_NULL_HANDLE, VK_NULL_HANDLE, s->sv[i].v, VK_NULL_HANDLE);
+    vk_dlss_surf_gone(s);
     vk_defer_image(s->img, s->mem, s->att, s->att_linear);
     free(s);
 }
@@ -1728,6 +1731,7 @@ int vk_rt_rescale(float ns) {
         u64 old = s->bytes + vk_surf_crops_free(s);
         for (int v = 0; v < s->nsv; v++) vk_defer_image(VK_NULL_HANDLE, VK_NULL_HANDLE, s->sv[v].v, VK_NULL_HANDLE);
         s->nsv = 0;
+        vk_dlss_surf_gone(s);
         vk_defer_image(s->img, s->mem, s->att, s->att_linear);
         vk_defer_bytes(old);
         if (s->lru) g_held[lru_kind(s)].bytes += list[i].bytes - s->bytes;
@@ -1750,6 +1754,20 @@ int vk_rt_rescale(float ns) {
         moved++;
     }
     free(list);
+    /* bloom_quality=1: a glow target stays at the game's size, but its smoothed copy (vk_rt_upsampled) has the size of
+       the target that reads it, which just changed: made again at the next read */
+    for (u32 k = 0; k < SURFH; k++)
+        for (Surf* s = g_surfh[k]; s; s = s->next)
+            for (Surf** pp = &s->crop; *pp;) {
+                Surf* c = *pp;
+                if (!c->pre_lv) {
+                    pp = &c->next;
+                    continue;
+                }
+                *pp = c->next;
+                vk_defer_bytes(c->bytes);
+                surf_free(c);
+            }
     g_vk_surf_epoch++;
     LOG("vulkan: resolution x%.2f -> x%.2f: %u render targets resized (%u started empty)\n", was, ns, moved, cleared);
     return 1;

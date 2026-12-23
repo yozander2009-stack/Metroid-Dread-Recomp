@@ -316,9 +316,12 @@ static VkPipeline pb_create(VkGraphicsPipelineCreateInfo* gi, VkPipelineCache ca
     VK_OK(vkCreateGraphicsPipelines(g_vk.dev, cache, 1, gi, NULL, &p)); /* as without binaries */
     return p;
 }
-/* the binaries file written whole when it changed (vk_pipeline_save), and the counts logged */
+/* the binaries file written whole when it changed (vk_pipeline_save, one at a time by its g_psave), and the counts
+   logged. The lock is held for a copy only: pipelines made meanwhile (pb_create) don't wait for the disk */
 static void pb_save(void) {
     if (!g_vk.has_pbin) return;
+    u8* file = NULL;
+    size_t size = 0;
     pm_lock(&g_pb.lock);
     if (g_pb.loaded + g_pb.stored + g_pb.failed != g_pb.said) {
         g_pb.said = g_pb.loaded + g_pb.stored + g_pb.failed;
@@ -327,27 +330,41 @@ static void pb_save(void) {
             g_pb.loaded, g_pb.stored, g_pb.failed);
     }
     if (g_pb.dirty) {
-        FILE* f = fopen(g_pb.tmp, "wb");
-        int ok = f != NULL;
         u32 n = 0;
-        for (u32 i = 0; i < g_pb.n; i++) n += !g_pb.ent[i].bad;
+        size = sizeof(PbHead);
+        for (u32 i = 0; i < g_pb.n; i++)
+            if (!g_pb.ent[i].bad) {
+                n++;
+                size += 8 + PB_KEY + (size_t)g_pb.ent[i].len;
+            }
         PbHead h = {PB_MAGIC, g_pb.tag, n, 0};
-        if (ok) ok = fwrite(&h, sizeof h, 1, f) == 1;
-        for (u32 i = 0; i < g_pb.n && ok; i++) {
-            const PbEnt* e = &g_pb.ent[i];
-            if (e->bad) continue;
-            u8 key[PB_KEY] = {0};
-            memcpy(key, e->key, e->ksize);
-            ok = fwrite(&e->ksize, 4, 1, f) == 1 && fwrite(key, PB_KEY, 1, f) == 1 && fwrite(&e->len, 4, 1, f) == 1 &&
-                 fwrite(g_pb.data + e->off, 1, e->len, f) == e->len;
-        }
-        if (f && fclose(f)) ok = 0;
-        if (ok) {
-            plat_replace_file(g_pb.tmp, g_pb.path);
+        if ((file = calloc(1, size)) != NULL) { /* no memory: still dirty, the next save tries again */
+            u8* at = file;
+            memcpy(at, &h, sizeof h);
+            at += sizeof h;
+            for (u32 i = 0; i < g_pb.n; i++) {
+                const PbEnt* e = &g_pb.ent[i];
+                if (e->bad) continue;
+                memcpy(at, &e->ksize, 4);
+                memcpy(at + 4, e->key, e->ksize);
+                memcpy(at + 4 + PB_KEY, &e->len, 4);
+                memcpy(at + 8 + PB_KEY, g_pb.data + e->off, e->len);
+                at += 8 + PB_KEY + (size_t)e->len;
+            }
             g_pb.dirty = 0;
-        } else if (f)
-            remove(g_pb.tmp);
+        }
     }
+    pm_unlock(&g_pb.lock);
+    if (!file) return;
+    FILE* f = fopen(g_pb.tmp, "wb");
+    int ok = f && fwrite(file, 1, size, f) == size;
+    if (f && fclose(f)) ok = 0;
+    if (ok && plat_replace_file(g_pb.tmp, g_pb.path) != 0) ok = 0;
+    free(file);
+    if (ok) return;
+    if (f) remove(g_pb.tmp);
+    pm_lock(&g_pb.lock);
+    g_pb.dirty = 1; /* not on the disk: the next save writes it again */
     pm_unlock(&g_pb.lock);
 }
 #if defined(SNX_TRACY)

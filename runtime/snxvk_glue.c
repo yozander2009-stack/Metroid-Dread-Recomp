@@ -407,8 +407,11 @@ static void vp_report(void){
   o+=plat_thread_cpu_text(b+o,(int)sizeof b-o,now,first);
   plat_awrite(path,b,(size_t)o,!first);
   l_now=now; l_n=n; l_slow=slow; l_cpu=cpu; memcpy(lc,c,sizeof lc); }
-int snxvk_pacing(void){ extern int g_opt_fps; return g_snxvk_on && !getenv("SWR_SNXVK_NO_PACING") && (g_opt_fps==1 || (g_opt_fps>=30 && g_opt_fps<=240)); }   /* 30 and 40: battery caps (#39) */
+int snxvk_pacing(void){ extern int g_opt_fps; static int off=-1; if(off<0) off=getenv("SWR_SNXVK_NO_PACING")!=NULL;
+  return g_snxvk_on && !off && (g_opt_fps==1 || (g_opt_fps>=30 && g_opt_fps<=240)); }   /* 30 and 40: battery caps (#39) */
 void snxvk_present(u64 a, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt){
+  { extern int g_opt_vsync; extern void snxv_swr_settings_vsync(int); static int was=-1;   /* forced_vsync applies live: renderer.c show makes a new swapchain */
+    if(was!=g_opt_vsync){ was=g_opt_vsync; snxvk_opt_vsync=was; snxv_swr_settings_vsync(was); } }
   /* the game's crop from QueueBuffer (svc_vi.c): handheld Dread draws 1280x720 into a 1600x900 buffer. Passing none
      showed the whole buffer, the picture in the top-left 80% of the screen (2026-10-29) */
   extern volatile i32 g_vi_crop[4]; i32 crop[4]; for(int i=0;i<4;i++) crop[i]=g_vi_crop[i];

@@ -30,13 +30,15 @@ static int g_gl_ready;
 
 /* Object-name queries synchronously drain glq. Reserve names in batches so
    first-use texture/buffer setup can remain queued behind preceding work. */
+/* a test switch asked for in a hot path: the environment is searched once (none of these changes while the game runs) */
+static int env_on(int*v,const char*name){if(*v<0)*v=getenv(name)!=NULL;return *v;}
 typedef void (APIENTRY*NameGenerator)(GLsizei,GLuint*);
 typedef struct {GLuint ids[1024];u32 left;} NamePool;
 static NamePool tex_names,buffer_names,fbo_names,vao_names,sampler_names;
 static u64 name_allocations,name_batches,name_wait_ns;
 static void name_pool_get(NamePool*pool,NameGenerator gen,GLsizei n,GLuint*out){
   if(n<=0){gen(n,out);return;}
-  if(getenv("SWR_NO_NAME_POOL")){u64 start=plat_ns();gen(n,out);name_wait_ns+=plat_ns()-start;name_batches++;name_allocations+=(u32)n;return;}
+  static int off=-1;if(env_on(&off,"SWR_NO_NAME_POOL")){u64 start=plat_ns();gen(n,out);name_wait_ns+=plat_ns()-start;name_batches++;name_allocations+=(u32)n;return;}
   for(GLsizei i=0;i<n;i++){if(!pool->left){u64 start=plat_ns();gen(1024,pool->ids);name_wait_ns+=plat_ns()-start;name_batches++;pool->left=1024;}out[i]=pool->ids[--pool->left];name_allocations++;}
 }
 static void pooled_textures(GLsizei n,GLuint*out){name_pool_get(&tex_names,p_glGenTextures,n,out);}
@@ -44,7 +46,7 @@ static void pooled_buffers(GLsizei n,GLuint*out){name_pool_get(&buffer_names,p_g
 static void pooled_fbos(GLsizei n,GLuint*out){name_pool_get(&fbo_names,p_glGenFramebuffers,n,out);}
 static void pooled_vaos(GLsizei n,GLuint*out){name_pool_get(&vao_names,p_glGenVertexArrays,n,out);}
 static u64 sampler_query_ns,sampler_query_calls;
-static void pooled_samplers(GLsizei n,GLuint*out){u64 start=plat_ns();if(getenv("SWR_NO_SAMPLER_POOL"))p_glGenSamplers(n,out);else name_pool_get(&sampler_names,p_glGenSamplers,n,out);sampler_query_ns+=plat_ns()-start;sampler_query_calls++;}
+static void pooled_samplers(GLsizei n,GLuint*out){static int off=-1;u64 start=plat_ns();if(env_on(&off,"SWR_NO_SAMPLER_POOL"))p_glGenSamplers(n,out);else name_pool_get(&sampler_names,p_glGenSamplers,n,out);sampler_query_ns+=plat_ns()-start;sampler_query_calls++;}
 #undef glGenTextures
 #undef glGenBuffers
 #undef glGenFramebuffers
@@ -90,7 +92,7 @@ u32 fmt_bpp_2d(u32 f);
 
 /* ============================================================ work queue */
 enum { WK_SUBMIT, WK_PRESENT_CPU, WK_PRESENT_ADDR, WK_SHOT, WK_SYNC, WK_DUMP };
-typedef struct { int kind; u64* ent; u32 n, syncpt, incs; u32* px; int w,h; u64 addr; u32 fmt; PCond* done_cv; volatile int* done; char path[256]; u64 result; u64 sub_ns,queued_ns; } Work;
+typedef struct { int kind; u64* ent; u32 n, syncpt, incs; u32* px; int w,h; u64 addr; u32 fmt; PCond* done_cv; volatile int* done; char* path /* WK_SHOT: a malloc'd copy, or NULL */; u64 result; u64 sub_ns,queued_ns; } Work;
 #define QN 1024
 static int trace_work_enabled;
 static Work q[QN]; static int qh, qt; static PMutex g_ql; static PCond g_qcv, g_qspace;
@@ -202,7 +204,8 @@ static GlFmt tic_format(u32 w0, int srgb){
       for(int k=0;k<14;k++) if(bwh[k][0]==r.bw && bwh[k][1]==r.bh){ r.ifmt=(srgb? 0x93D0 : 0x93B0)+k; r.astc=0; break; } }
   }
   /* desktop with hw ASTC (Intel Gen9-11 etc): upload compressed too */
-  if(!g_gles && r.astc && g_has_astc && !getenv("SWR_ASTC_CPU")){ static const u8 bwh[14][2]={{4,4},{5,4},{5,5},{6,5},{6,6},{8,5},{8,6},{8,8},{10,5},{10,6},{10,8},{10,10},{12,10},{12,12}};
+  static int cpu_astc=-1;
+  if(!g_gles && r.astc && g_has_astc && !env_on(&cpu_astc,"SWR_ASTC_CPU")){ static const u8 bwh[14][2]={{4,4},{5,4},{5,5},{6,5},{6,6},{8,5},{8,6},{8,8},{10,5},{10,6},{10,8},{10,10},{12,10},{12,12}};
     for(int k=0;k<14;k++) if(bwh[k][0]==r.bw && bwh[k][1]==r.bh){ r.ifmt=(srgb? 0x93D0 : 0x93B0)+k; r.astc=0; break; } }
   r.is_int= (r.fmt==GL_RGBA_INTEGER||r.fmt==GL_RG_INTEGER||r.fmt==GL_RED_INTEGER);
   return r; }
@@ -268,6 +271,7 @@ static u64 g_tm[TM_N], g_tmp[TM_N]; static u64 st_sh_new;
 static u32 g_tm_n;
 #define TM(k_,code_) do{ if(++g_tm_n&15){ code_; } else { u64 t_=plat_ns(); code_; g_tm[k_]+=(plat_ns()-t_)*16; } }while(0)
 
+static int trace_cube(void){ static int v=-1; return env_on(&v,"SWR_TRACE_CUBE"); }
 /* full size of a bl texture, all layers and mips */
 static u64 bl_level_size(u32 w, u32 h, u32 d, const GlFmt* f, u32 bh, u32 bd, u32 level, u32* out_bh){
   u32 lw=w>>level, lh=h>>level, ld=d>>level; if(!lw) lw=1; if(!lh) lh=1; if(!ld) ld=1;
@@ -305,7 +309,8 @@ static UploadScratch upload_linear,upload_source,upload_decoded;
 static u64 upload_allocations;
 static u8* upload_buffer(UploadScratch*b,u64 n){
   if(!n)n=1;
-  if(n>16ull*1024*1024 || getenv("SWR_NO_UPLOAD_SCRATCH")){upload_allocations++;return malloc((size_t)n);}
+  static int off=-1;
+  if(n>16ull*1024*1024 || env_on(&off,"SWR_NO_UPLOAD_SCRATCH")){upload_allocations++;return malloc((size_t)n);}
   if(n>b->capacity){u8*p=realloc(b->data,(size_t)n);upload_allocations++;if(!p)return NULL;b->data=p;b->capacity=n;}
   return b->data;
 }
@@ -351,7 +356,7 @@ static void tex_upload(Tex* t){ st_tex_up+=t->size; u64 upload_start=plat_ns(), 
   u32 depth3d= t->target==GL_TEXTURE_3D? t->d : 1;
   u64 layer_size=0; for(u32 l=0;l<t->levels;l++) layer_size+=bl_level_size(t->w,t->h,depth3d,f,t->bh,t->bd,l,NULL);
   if(t->bl && layers>1){ u64 al=512ull<<t->bh; layer_size=(layer_size+al-1)/al*al; }
-  if(t->target==GL_TEXTURE_CUBE_MAP && getenv("SWR_TRACE_CUBE")) LOG("cube upload: %llx %ux%u levels %u layer size %llu bh %u bd %u\n",(unsigned long long)t->gva,t->w,t->h,t->levels,(unsigned long long)layer_size,t->bh,t->bd);
+  if(t->target==GL_TEXTURE_CUBE_MAP && trace_cube()) LOG("cube upload: %llx %ux%u levels %u layer size %llu bh %u bd %u\n",(unsigned long long)t->gva,t->w,t->h,t->levels,(unsigned long long)layer_size,t->bh,t->bd);
   glBindTexture(t->target,t->id);
   glPixelStorei(GL_UNPACK_ALIGNMENT,1); glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
   int was_zero3d= t->target==GL_TEXTURE_3D? t->zero3d : 0; (void)was_zero3d;
@@ -473,13 +478,17 @@ static Tex* tex_find_rt(u64 gva){ for(Tex* t=texh[hkey(gva)];t;t=t->next) if(t->
    edge, so hand out a copy of just that region */
 static PFNGLCOPYIMAGESUBDATAPROC p_cis; static u64 st_rt_crop;
 
-static void crop_free(Tex* c){   /* with the averaged and upsampled copies made from it (rt_prefiltered, rt_upsampled) */
-  glDeleteTextures(1,&c->id); if(c->view) glDeleteTextures(1,&c->view); if(c->pre) glDeleteTextures(1,&c->pre);
-  if(c->pre1) glDeleteTextures(1,&c->pre1); if(c->up) glDeleteTextures(1,&c->up); free(c); }
+/* everything GL a texture owns, and itself: also a target's copies (crop, lay, vol), which can have averaged or smoothed
+   copies of their own */
+static void tex_gl_free(Tex* t){
+  GLuint n[5]={t->id,t->view,t->pre,t->pre1,t->up};
+  for(int i=0;i<5;i++) if(n[i]) glDeleteTextures(1,&n[i]);
+  free(t); }
+
 static Tex* rt_crop(Tex* rt, u32 w, u32 h){
-  if(!p_cis || getenv("SWR_NO_RTCROP")) return rt;
+  static int off=-1; if(!p_cis || env_on(&off,"SWR_NO_RTCROP")) return rt;
   Tex* c=rt->crop;
-  if(c && (c->w!=w || c->h!=h)){ crop_free(c); c=rt->crop=NULL; }
+  if(c && (c->w!=w || c->h!=h)){ tex_gl_free(c); c=rt->crop=NULL; }
   if(!c){ g_tmap_gen++; c=calloc(1,sizeof *c); c->gva=rt->gva; c->w=w; c->h=h; c->d=1; c->levels=1; c->target=GL_TEXTURE_2D; c->f=rt->f; c->fkey=rt->fkey; c->is_rt=1; c->bl=rt->bl; c->bh=rt->bh;
     c->swz[0]=GL_RED; c->swz[1]=GL_GREEN; c->swz[2]=GL_BLUE; c->swz[3]=GL_ALPHA;
     glGenTextures(1,&c->id); glBindTexture(GL_TEXTURE_2D,c->id); glTexStorage2D(GL_TEXTURE_2D,1,rt->f.ifmt,SF(w,w,h),SF(h,w,h));
@@ -558,7 +567,7 @@ static Tex* vol_from_slices(Tex* rt0, u64 gva, u32 w, u32 h, u32 d, GlFmt f, u32
     sl[z]=r; sig=(sig^(r->wgen+z*31))*16777619u; sig=(sig^(u32)(uintptr_t)r)*16777619u; }
   Tex* c=rt0->lay;
   if(c && (c->w!=w || c->h!=h || c->d!=d || c->target!=GL_TEXTURE_3D || c->fkey!=rt0->fkey || c->pitch!=SF(w,w,h))){
-    glDeleteTextures(1,&c->id); if(c->view) glDeleteTextures(1,&c->view); free(c); c=rt0->lay=NULL; g_fb_sig_ok=0; g_tmap_gen++; }
+    tex_gl_free(c); c=rt0->lay=NULL; g_fb_sig_ok=0; g_tmap_gen++; }
   if(!c){ g_tmap_gen++; c=calloc(1,sizeof *c); c->gva=gva; c->w=w; c->h=h; c->d=d; c->levels=1; c->target=GL_TEXTURE_3D; c->f=rt0->f; c->fkey=rt0->fkey; c->is_rt=1; c->bl=1; c->bh=bh; c->pitch=SF(w,w,h);
     c->swz[0]=GL_RED; c->swz[1]=GL_GREEN; c->swz[2]=GL_BLUE; c->swz[3]=GL_ALPHA;
     glGenTextures(1,&c->id); glBindTexture(GL_TEXTURE_3D,c->id); glTexStorage3D(GL_TEXTURE_3D,1,rt0->f.ifmt,SF(w,w,h),SF(h,w,h),d);
@@ -578,7 +587,7 @@ static Tex* layered_from_rts(Tex* rt0, u64 gva, u32 w, u32 h, u32 d, u32 levels,
   if(d>1){ u64 al=512ull<<bh; lsz=(lsz+al-1)/al*al; }
   Tex* c=rt0->lay;
   if(c && (c->w!=w || c->h!=h || c->d!=d || c->levels!=levels || c->target!=target || c->fkey!=rt0->fkey)){
-    glDeleteTextures(1,&c->id); if(c->view) glDeleteTextures(1,&c->view); free(c); c=rt0->lay=NULL; g_fb_sig_ok=0; g_tmap_gen++; }
+    tex_gl_free(c); c=rt0->lay=NULL; g_fb_sig_ok=0; g_tmap_gen++; }
   u32 W0=SF(w,w,h), H0=SF(h,w,h);
   if(!c){ g_tmap_gen++; c=calloc(1,sizeof *c); c->gva=gva; c->w=w; c->h=h; c->d=d; c->levels=levels; c->target=target; c->f=rt0->f; c->fkey=rt0->fkey; c->is_rt=1; c->bl=1; c->bh=bh;
     c->swz[0]=GL_RED; c->swz[1]=GL_GREEN; c->swz[2]=GL_BLUE; c->swz[3]=GL_ALPHA;
@@ -594,7 +603,8 @@ static Tex* layered_from_rts(Tex* rt0, u64 gva, u32 w, u32 h, u32 d, u32 levels,
       u32 gobpx= rt0->f.bpp? 64u/rt0->f.bpp : 16u; if(!gobpx) gobpx=1;
       if(r && r->target==GL_TEXTURE_2D && (r->w==lw || (l>0 && r->w>=lw && (r->w<lw*2 || r->w<=gobpx))) && (r->h==lh || (l>0 && r->h>=lh && r->h<lh*2)) && r->f.ifmt==rt0->f.ifmt){ sig=(sig^(r->wgen+y*31+l*977))*16777619u; sig=(sig^(u32)(uintptr_t)r)*16777619u; } else all=0; }
     if(!all) break; maxl=(int)l; }
-  if(getenv("SWR_LAYDBG")){ static int n; if(n<3){ n++; LOG("laydbg gva=%llx lsz=%llx bh=%u levels=%u maxl=%d\n",(unsigned long long)gva,(unsigned long long)lsz,bh,levels,maxl);
+  static int ldbg=-1;
+  if(env_on(&ldbg,"SWR_LAYDBG")){ static int n; if(n<3){ n++; LOG("laydbg gva=%llx lsz=%llx bh=%u levels=%u maxl=%d\n",(unsigned long long)gva,(unsigned long long)lsz,bh,levels,maxl);
       for(u32 l=0;l<levels;l++) for(u32 y=0;y<d;y++){ u64 a=gva+(u64)y*lsz+loff[l]; Tex* r=tex_find_rt(a); LOG("  l%u c%u %llx -> %s %ux%u\n",l,y,(unsigned long long)a,r?"rt":"-",r?r->w:0,r?r->h:0); }
       for(int k=0;k<TEXH;k++) for(Tex* r=texh[k];r;r=r->next) if(r->is_rt && r->w<=64 && r->h<=64) LOG("  RT %llx %ux%u\n",(unsigned long long)r->gva,r->w,r->h); } }
   if(maxl<0) return NULL;   /* missing faces -> normal path */
@@ -781,7 +791,8 @@ static Tex* tex_from_tic_(u32* tic){
       u64 vg=video_surface_generation(gmem_ptr(gva,1),t->size);
       if(vg && vg!=t->video_gen){ tex_upload(t); t->video_gen=vg; t->frame_checked=g_frame; t->stable=0; return t; }
       /* Diagnostic mode for gameplay: check CPU textures every frame without polling backoff. */
-      if(getenv("SWR_TEXTURE_COHERENCE_TEST")){ if(t->frame_checked!=g_frame){ t->frame_checked=g_frame; t->tfull=g_frame; u64 hh=mem_hash(gva,t->size); if(hh!=t->hash){ t->hash=hh; tex_upload(t); } } return t; }
+      static int coh=-1;
+      if(env_on(&coh,"SWR_TEXTURE_COHERENCE_TEST")){ if(t->frame_checked!=g_frame){ t->frame_checked=g_frame; t->tfull=g_frame; u64 hh=mem_hash(gva,t->size); if(hh!=t->hash){ t->hash=hh; tex_upload(t); } } return t; }
       /* Budget limits routine checks; a full check overdue by 120 presents must
          still run, so textures drawn after a busy scene cannot starve (#52). */
       int overdue=(i32)(g_frame-t->tfull)>=120;
@@ -900,7 +911,8 @@ static void translated_load(void){
 static u64 translated_key(u64 hash,int stage,u32 key2,const ShaderInfo*input){
   extern int g_glsl_version,g_glsl_es,g_vs_layer_ext,g_rs_binding;
   /* Defaults preserve entries written by the first Windows cache build. */
-  u64 config=(u32)(g_glsl_version^440)|((u64)(u32)g_glsl_es<<16)|((u64)(u32)(g_vs_layer_ext^1)<<20)|((u64)(u32)(g_rs_binding^83)<<24)|((u64)(getenv("SWR_NO_PRECISE_VS")!=NULL)<<56);
+  static int np=-1; if(np<0) np=getenv("SWR_NO_PRECISE_VS")!=NULL;
+  u64 config=(u32)(g_glsl_version^440)|((u64)(u32)g_glsl_es<<16)|((u64)(u32)(g_vs_layer_ext^1)<<20)|((u64)(u32)(g_rs_binding^83)<<24)|((u64)np<<56);
   u64 v[3]={hash,((u64)(u32)stage<<32)|key2,TR_VERSION};return fast_hash((const u8*)input,sizeof *input,0)^fast_hash((const u8*)v,sizeof v,0)^(config*0x9E3779B97F4A7C15ull);
 }
 static Translated*translated_get(u64 key){
@@ -1308,7 +1320,8 @@ static Tex* rt_texture(u64 gva, u32 w, u32 h, u32 fmt, u32 tile, int depth){
   Tex* rv=NULL;
   for(Tex* t=texh[hkey(gva)];t;t=t->next) if(t->gva==~0ull && t->alias==gva && t->is_rt && t->w==w && t->h==h && t->fkey==fkey && !rv) rv=t;
   for(Tex* t=texh[hkey(gva)];t;t=t->next) if(t->gva==gva && t->is_rt){ t->gva=~0ull; t->alias=gva; g_tmap_gen++; }
-  if(rv && !getenv("SWR_NO_RT_ALIAS")){ rv->gva=gva; rv->alias=0; rv->last_used=g_frame; rv->hash=rt_sig(gva); rv->frame_checked=g_frame; return rv; }
+  static int noalias=-1;
+  if(rv && !env_on(&noalias,"SWR_NO_RT_ALIAS")){ rv->gva=gva; rv->alias=0; rv->last_used=g_frame; rv->hash=rt_sig(gva); rv->frame_checked=g_frame; return rv; }
   { static int tr=-1; if(tr<0) tr=getenv("SWR_TRACE_RT")!=NULL;   /* diagnostic: each new render target */
     if(tr) LOG("rt new: %ux%u fmt %x %s gva %llx frame %u\n",w,h,fmt,depth? "depth":"color",(unsigned long long)gva,g_frame); }
   Tex* t=tex_create(gva,w,h,1,1,GL_TEXTURE_2D,f,fkey,!((tile>>12)&1),(tile>>4)&15,(tile>>8)&15,0,1);
@@ -1328,7 +1341,7 @@ static u64 st_rt_vol, st_waited; int g_draw_layered;
 
 static Tex* rt_vol(Tex* t, u32 dep, int is3d){
   GLenum tg= is3d? GL_TEXTURE_3D : GL_TEXTURE_2D_ARRAY; Tex* v=t->vol; u32 sw=RW(t), sh=RH(t);
-  if(v && (v->d!=dep || v->target!=tg || v->pitch!=sw || v->size!=sh)){ glDeleteTextures(1,&v->id); if(v->view) glDeleteTextures(1,&v->view); free(v); v=t->vol=NULL; g_fb_sig_ok=0; g_tmap_gen++; mb_reset(); }
+  if(v && (v->d!=dep || v->target!=tg || v->pitch!=sw || v->size!=sh)){ tex_gl_free(v); v=t->vol=NULL; g_fb_sig_ok=0; g_tmap_gen++; mb_reset(); }
   if(!v){ v=calloc(1,sizeof *v); v->gva=t->gva; v->w=t->w; v->h=t->h; v->d=dep; v->levels=1; v->target=tg; v->f=t->f; v->fkey=t->fkey; v->is_rt=1; v->gpu_written=1;
     v->bl=t->bl; v->bh=t->bh; v->pitch=sw; v->size=sh; v->swz[0]=GL_RED; v->swz[1]=GL_GREEN; v->swz[2]=GL_BLUE; v->swz[3]=GL_ALPHA;
     glGenTextures(1,&v->id); glBindTexture(tg,v->id); glTexStorage3D(tg,1,t->f.ifmt,sw,sh,dep);
@@ -1352,7 +1365,8 @@ static void bind_framebuffer(GpuChannel* ch){
       { static int dbg=-1; if(dbg<0) dbg=getenv("SWR_RTDBG")!=0; if(dbg) LOG("rtdbg %d: %llx %ux%u fmt=%x tile=%x arr=%x stride=%x base=%x\n",i,(unsigned long long)a,rt[2],rt[3],rt[4],rt[5],rt[6],rt[7],rt[8]); }
       if(a && rt[4] && rt[2] && rt[3]) t=rt_texture(a,rt[2],rt[3],rt[4],rt[5],0);
       u32 dep=rt[6]&0xFFFF; int is3d=(rt[5]>>16)&1;
-      if(t && !t->f.depth && dep>1 && dep<=2048 && !getenv("SWR_NO_RTVOL")){ Tex* v=rt_vol(t,dep,is3d);
+      static int novol=-1;
+      if(t && !t->f.depth && dep>1 && dep<=2048 && !env_on(&novol,"SWR_NO_RTVOL")){ Tex* v=rt_vol(t,dep,is3d);
         if(v){ v->wgen++; v->last_used=g_frame;
           if(g_clear_layer>=0) lay[i]=(int)(rt[8]&0xFFFF)+g_clear_layer; else lay[i]= g_draw_layered? -1 : (int)(rt[8]&0xFFFF);
           if(lay[i]>=(int)dep) lay[i]=(int)dep-1; if(lay[i]==-1) anylay=1;
@@ -1703,7 +1717,8 @@ static void apply_state(GpuChannel* ch){
     float n, f; memcpy(&n,&r[0x302],4); memcpy(&f,&r[0x303],4);
     /* depth goes through the viewport transform (z*scale_z+translate_z) like on hw / yuzu's vk backend.
        SMO's fog pass draws at z=1 with NOTEQUAL to skip the sky, so this has to be exact */
-    if((vt[2]!=0.0f || vt[5]!=0.0f) && !getenv("SWR_DEPTH_REGS")){ float red= (r[0x35F]&1)? 0.0f : 1.0f; n=vt[5]-vt[2]*red; f=vt[5]+vt[2];
+    static int dregs=-1;
+    if((vt[2]!=0.0f || vt[5]!=0.0f) && !env_on(&dregs,"SWR_DEPTH_REGS")){ float red= (r[0x35F]&1)? 0.0f : 1.0f; n=vt[5]-vt[2]*red; f=vt[5]+vt[2];
       if(fabsf_(n)<1e-6f) n=0.0f; if(fabsf_(n-1.0f)<1e-6f) n=1.0f; if(fabsf_(f)<1e-6f) f=0.0f; if(fabsf_(f-1.0f)<1e-6f) f=1.0f; }
     glDepthRangeIndexed(0,n,f); g_dl_dr[0]=n; g_dl_dr[1]=f;
     if(r[0x380]&1){ u32 xs=r[0x381], ys=r[0x382]; glEnable(GL_SCISSOR_TEST); glScissorIndexed(0,(GLint)((xs&0xFFFF)*g_ds),(GLint)((ys&0xFFFF)*g_ds),(GLsizei)(((xs>>16)-(xs&0xFFFF))*g_ds+0.5f),(GLsizei)(((ys>>16)-(ys&0xFFFF))*g_ds+0.5f)); }
@@ -3091,7 +3106,7 @@ static void bind_textures(GpuChannel* ch, int stage, Sh* s){
     if(srgb_raw) tsc[7]|=0x80000000u;
     if(mb) sids[i]=sampler_get(tsc); else glBindSampler(unit,sampler_get(tsc));
     /* TIC swizzle */
-    if(t && want==GL_TEXTURE_CUBE_MAP && getenv("SWR_TRACE_CUBE")){ static u64 seen[64]; static int ns; int k=0; u64 key=t->gva^((u64)i<<56)^((u64)st->cbuf_off<<40); for(;k<ns&&seen[k]!=key;k++);
+    if(t && want==GL_TEXTURE_CUBE_MAP && trace_cube()){ static u64 seen[64]; static int ns; int k=0; u64 key=t->gva^((u64)i<<56)^((u64)st->cbuf_off<<40); for(;k<ns&&seen[k]!=key;k++);
       if(k==ns && ns<64){ seen[ns++]=key; LOG("cube bind: tic7 %08x slot %d cbuf off %u gva %llx\n",tic[7],i,(unsigned)st->cbuf_off,(unsigned long long)t->gva); LOG("cube: gva %llx %ux%u levels %u tic0 %08x fmt %02x swz %u%u%u%u target %x want %x view %u is_rt %d bh %u bl %d tic3 %08x\n",(unsigned long long)t->gva,t->w,t->h,t->levels,tic[0],tic[0]&0x7F,(tic[0]>>19)&7,(tic[0]>>22)&7,(tic[0]>>25)&7,(tic[0]>>28)&7,t->target,want,t->view,t->is_rt,t->bh,t->bl,tic[3]); }
       { static long at=-2; static u64 dn[8]; static int nd; extern int g_frames; if(at==-2){ const char* e=getenv("SWR_GL_CUBE_DUMP_AT"); at= e? atol(e) : -1; }   /* test: level 0 faces decoded, RGBA32F */
         int k2=0; for(;k2<nd&&dn[k2]!=t->gva;k2++);
@@ -3669,7 +3684,8 @@ void r3d_clear_gl(GpuChannel* ch, u32 v){ state_dirty(); g_tmap_gen++;
           else p_cti(ct->id,0,GL_RGBA,GL_FLOAT,cc);
           ct->wgen++; static int said; if(!said){ said=1; LOG("gpu: clear of a RT outside the active list: cleared directly\n"); } } } }
     /* single float RT with color + depth (+stencil): one glClear so the driver can fast clear it all at once */
-    if(t && rt==0 && g_nrt==1 && !t->f.is_int && (v&0x3C)==0x3C && (v&1) && g_zt && !getenv("SWR_NO_CLEARMERGE")){
+    static int nomerge=-1;
+    if(t && rt==0 && g_nrt==1 && !t->f.is_int && (v&0x3C)==0x3C && (v&1) && g_zt && !env_on(&nomerge,"SWR_NO_CLEARMERGE")){
       float cc[4], dz; memcpy(cc,&r[0x360],16); memcpy(&dz,&r[0x364],4);
       glColorMaski(0,1,1,1,1); glClearColor(cc[0],cc[1],cc[2],cc[3]); glDepthMask(GL_TRUE); glClearDepth((double)dz);
       GLbitfield m=GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT;
@@ -4247,8 +4263,8 @@ static void dump_rts(void);
    Queue a short run of full frames after the first measured brightness drop. */
 static void renderdoc_capture_drop(void){
 #ifdef _WIN32
-  static int queued;
-  if(queued || !getenv("SWR_CAPTURE_RENDERDOC"))return;
+  static int queued,want=-1;
+  if(queued || !env_on(&want,"SWR_CAPTURE_RENDERDOC"))return;
   HMODULE module=GetModuleHandleA("renderdoc.dll");
   pRENDERDOC_GetAPI get_api=module?(pRENDERDOC_GetAPI)GetProcAddress(module,"RENDERDOC_GetAPI"):NULL;
   RENDERDOC_API_1_6_0* api=NULL;
@@ -4331,11 +4347,10 @@ static void present_cpu(u32* px, int w, int h){
 static u64 st_tex_evict, st_vb_evict;
 
 static void tex_free(Tex* t){
-  glDeleteTextures(1,&t->id); if(t->view) glDeleteTextures(1,&t->view); if(t->pre) glDeleteTextures(1,&t->pre); if(t->pre1) glDeleteTextures(1,&t->pre1);
-  if(t->crop) crop_free(t->crop);
-  if(t->vol){ glDeleteTextures(1,&t->vol->id); if(t->vol->view) glDeleteTextures(1,&t->vol->view); free(t->vol); }
-  if(t->lay){ glDeleteTextures(1,&t->lay->id); if(t->lay->view) glDeleteTextures(1,&t->lay->view); free(t->lay); }
-  free(t); }
+  if(t->crop) tex_gl_free(t->crop);
+  if(t->vol) tex_gl_free(t->vol);
+  if(t->lay) tex_gl_free(t->lay);
+  tex_gl_free(t); }
 
 static void gpu_evict_step(void){
   static u32 cur, vcur; if(g_tr_on) return; int any=0;
@@ -4376,7 +4391,7 @@ static void do_screenshot(const char* path){
   else memset(px,0,(size_t)w*h*4);
   u64 hh=1469598103934665603ull;
   for(int y=0;y<h;y++){ int sy= g_last_flip? y : h-1-y; for(int x=0;x<w;x++){ u32 v; memcpy(&v,px+((size_t)sy*w+x)*4,4); v|=0xFF000000u; hh^=v; hh*=1099511628211ull; } }
-  if(path){ char p[400]; snprintf(p,sizeof p,"%s.ppm",path); FILE* f=fopen(p,"wb");
+  if(path){ char p[1210]; snprintf(p,sizeof p,"%s.ppm",path); FILE* f=fopen(p,"wb");
     if(f){ fprintf(f,"P6\n%d %d\n255\n",w,h); for(int y=0;y<h;y++){ int sy= g_last_flip? y : h-1-y; for(int x=0;x<w;x++) fwrite(px+((size_t)sy*w+x)*4,1,3,f); } fclose(f); } }
   free(px); g_last_shot_hash=hh; }
 
@@ -4748,9 +4763,9 @@ static void rt_rescale(float ns){
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER,att,GL_TEXTURE_2D,0,0); glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,att,GL_TEXTURE_2D,0,0);
     if(g_last_present_tex==t->id) g_last_present_tex=nt;
     glDeleteTextures(1,&t->id); t->id=nt; t->wgen++;
-    if(t->crop){ crop_free(t->crop); t->crop=NULL; }
+    if(t->crop){ tex_gl_free(t->crop); t->crop=NULL; }
     /* assembled cubemaps/arrays/mip chains have scaled storage too: rebuild them at the new size */
-    if(t->lay){ glDeleteTextures(1,&t->lay->id); if(t->lay->view) glDeleteTextures(1,&t->lay->view); free(t->lay); t->lay=NULL; }
+    if(t->lay){ tex_gl_free(t->lay); t->lay=NULL; }
     if(t->view){ glDeleteTextures(1,&t->view); t->view=0; }
     n++; }
   { GLenum c0=GL_COLOR_ATTACHMENT0; glBindFramebuffer(GL_READ_FRAMEBUFFER,g_rfbo); glReadBuffer(GL_COLOR_ATTACHMENT0); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,g_dfbo); glDrawBuffers(1,&c0); }
@@ -4939,7 +4954,7 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
           u32* px=malloc((size_t)w.w*w.h*4); vi_convert_cpu(w.addr,w.w,w.h,w.n,(w.fmt>>8)&15,(w.fmt>>12)&15,w.fmt&0xFF,px); present_cpu(px,w.w,w.h); free(px); } g_frame++; dlg_frame(); gp_frame(); gpu_evict_step(); frame_stats(); trace_frame(); break;
       case WK_SYNC: pm_lock(&g_ql);__atomic_store_n(w.done,1,__ATOMIC_RELEASE);pc_broadcast(&g_frame_consumed_cv);pm_unlock(&g_ql);break;
       case WK_DUMP: dump_rts(); g_tr_arm=1; break;
-      case WK_SHOT: do_screenshot(w.path[0]? w.path : NULL); __atomic_store_n(&g_shot_done,w.n,__ATOMIC_SEQ_CST); break;
+      case WK_SHOT: do_screenshot(w.path); free(w.path); __atomic_store_n(&g_shot_done,w.n,__ATOMIC_SEQ_CST); break;
     }
     u64 finished=plat_ns();g_gpu_busy+=finished-t_busy0;
     if(work_trace){u64 cpu=plat_thread_cpu_ns()-work_cpu;
@@ -4990,7 +5005,7 @@ u64 gpu_gl_screenshot(const char* path){
   /* wait on a sequence number, not a flag on this stack: after a timeout the GPU thread would
      write into a stack frame that is gone */
   static u32 seq; u32 my=++seq;
-  Work k; memset(&k,0,sizeof k); k.kind=WK_SHOT; k.n=my; if(path) strncpy(k.path,path,255); q_push(&k);
+  Work k; memset(&k,0,sizeof k); k.kind=WK_SHOT; k.n=my; if(path && *path && (k.path=malloc(strlen(path)+1))) strcpy(k.path,path); q_push(&k);
   u64 t0=plat_ns(); while((i32)(__atomic_load_n(&g_shot_done,__ATOMIC_SEQ_CST)-my)<0 && plat_ns()-t0<30000000000ull) plat_sleep_ns(2000000);
   return g_last_shot_hash; }
 
@@ -5112,7 +5127,7 @@ static u8 g_cs_cb_[8][0x10000]; static u32 g_cs_cbn[8];
 static int cs_cb_read(u32 idx, u32 off, u32* out){ if(idx<8 && off+4<=g_cs_cbn[idx]){ memcpy(out,g_cs_cb_[idx]+off,4); return 1; } return 0; }
 
 void gpu_gl_dispatch(GpuChannel* ch, const u32* q, u64 code){
-  if(getenv("SWR_NO_COMPUTE")) return;
+  static int off=-1; if(env_on(&off,"SWR_NO_COMPUTE")) return;
   extern void r3d_pending_flush(void); r3d_pending_flush();
   u32* rc=ch->rcomp; u64 prog=code+q[8];
   u32 gx=q[12]&0x7FFFFFFF, gy=q[13]&0xFFFF, gz=q[13]>>16, lx=q[18]>>16, ly=q[19]&0xFFFF, lz=q[19]>>16, shm=q[17]&0x3FFFF;

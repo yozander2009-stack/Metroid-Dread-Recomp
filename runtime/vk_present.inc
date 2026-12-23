@@ -155,6 +155,7 @@ static struct {
   uint32_t sccs;                         /* the swapchain's colour space */
   GLuint itex, ifbo;                     /* HDR: the picture in the display encoding, "framebuffer 0" (see the top) */
   int hdr_paper, hdr_peak;               /* HDR: nits in use */
+  int vsync;                             /* forced_vsync as mode was picked for it */
   u64 presents, recreates;
 } vkp;
 static int g_vkp_quiet;                /* probing sharing modes: failures are expected */
@@ -276,6 +277,15 @@ static int vkp_targets_ready(void){
   vkp.cur=0; g_vkp_fbo= vkp.hdr? vkp.ifbo : vkp.gfbo[0];
   return 1; }
 
+/* the swapchain's present mode for forced_vsync as it is now (it can change while the game runs: vkp_swap); 1 = another one */
+static int vkp_pick_mode(void){
+  extern int g_opt_vsync; uint32_t was=vkp.mode; vkp.vsync=g_opt_vsync;
+  uint32_t pm[16], np=16; vkGetPhysicalDeviceSurfacePresentModesKHR(vkp.pd,vkp.surf,&np,pm);
+  vkp.mode=2;   /* FIFO: always available, waits for vsync */
+  if(!vkp.vsync){ for(uint32_t i=0;i<np;i++) if(pm[i]==1) vkp.mode=1; if(vkp.mode!=1) for(uint32_t i=0;i<np;i++) if(pm[i]==0) vkp.mode=0; }   /* MAILBOX, else IMMEDIATE */
+  return vkp.mode!=was; }
+static const char* vkp_mode_name(void){ return vkp.mode==2? "vsync (FIFO)" : vkp.mode==1? "mailbox" : "immediate"; }
+
 static int vkp_recreate(void){
   vkp_destroy_targets(); vkp.recreates++;
   if(!vkp_create_targets()){ g_vkp_fbo=0; return 0; }
@@ -338,18 +348,18 @@ static int vkp_init(void){
   vkp.sccs=0;   /* sRGB nonlinear */
   if(vkp.hdr_want){ for(uint32_t i=0;i<nf;i++) if(fm[i].format==97 && fm[i].colorSpace==1000104002u){ vkp.scfmt=97; vkp.sccs=1000104002u; vkp.hdr=1; }   /* R16G16B16A16_SFLOAT, EXTENDED_SRGB_LINEAR */
     if(!vkp.hdr) LOG("vulkan: HDR output: the display offers no scRGB swapchain: SDR\n"); }
-  uint32_t pm[16], np=16; vkGetPhysicalDeviceSurfacePresentModesKHR(vkp.pd,vkp.surf,&np,pm); extern int g_opt_vsync;
-  vkp.mode=2;   /* FIFO: always available, waits for vsync */
-  if(!g_opt_vsync){ for(uint32_t i=0;i<np;i++) if(pm[i]==1) vkp.mode=1; if(vkp.mode!=1) for(uint32_t i=0;i<np;i++) if(pm[i]==0) vkp.mode=0; }   /* MAILBOX, else IMMEDIATE */
+  vkp_pick_mode();
   if(!vkp_create_targets()) return vkp_fail("cannot share images between OpenGL and Vulkan");
   vkp.on=1;
-  LOG("vulkan: presentation active, %ux%u, %s, %s handles%s%s\n",vkp.ext.width,vkp.ext.height,vkp.mode==2? "vsync (FIFO)" : vkp.mode==1? "mailbox" : "immediate",g_vkp_kmt? "KMT" : "NT",g_vkp_dedicated? ", dedicated" : "",
+  LOG("vulkan: presentation active, %ux%u, %s, %s handles%s%s\n",vkp.ext.width,vkp.ext.height,vkp_mode_name(),g_vkp_kmt? "KMT" : "NT",g_vkp_dedicated? ", dedicated" : "",
       vkp.hdr? ", HDR (scRGB)" : "");
   if(vkp.hdr) LOG("vulkan: HDR output (OpenGL), paper white %d nits%s, peak %d nits%s\n",vkp.hdr_paper,g_opt_hdr_paper>0? "" : " (Windows' SDR content brightness)",vkp.hdr_peak,g_opt_hdr_peak>0? "" : " (the display's)");
   return 1; }
 
 /* replaces SwapBuffers. GL has drawn this frame into gtex[cur]. */
 static void vkp_swap(void){
+  { extern int g_opt_vsync;   /* forced_vsync applies live: a swapchain with the other present mode (this frame is dropped) */
+    if(vkp.vsync!=g_opt_vsync && vkp_pick_mode()){ LOG("vulkan: presentation now %s\n",vkp_mode_name()); if(vkp.sc && g_vkp_fbo && g_ww>0 && g_wh>0){ vkp_recreate(); return; } } }
   if(!vkp.sc || !g_vkp_fbo){ if(g_ww>0 && g_wh>0) vkp_recreate(); return; }   /* minimized earlier: retry */
   if((uint32_t)g_ww!=vkp.ext.width || (uint32_t)g_wh!=vkp.ext.height){ if(g_ww>0 && g_wh>0) vkp_recreate(); return; }   /* resized: drop this frame */
   int c=vkp.cur; GLenum lay=GL_LAYOUT_GENERAL_;

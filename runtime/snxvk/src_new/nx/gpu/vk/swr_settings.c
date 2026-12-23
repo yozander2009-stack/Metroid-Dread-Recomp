@@ -19,6 +19,8 @@ void swr_settings_set(float resolution, int shadows, int vsync, int anisotropy, 
     { const char* t = getenv("SWR_VK_TRACE_TARGET"); /* tests: gpu_trace_target=address[:bytes] (render.c) */
       if (t) { strncpy(g_settings.gpu_trace_target, t, sizeof g_settings.gpu_trace_target - 1); } }
 }
+/* forced_vsync changed while the game runs (the main thread's F1 menu): renderer.c show() then takes a new swapchain */
+void swr_settings_vsync(int vsync) { __atomic_store_n(&g_settings.vsync, vsync, __ATOMIC_RELAXED); }
 int swr_settings_recording_thread(void) { return g_settings.vulkan_recording_thread; }
 /* [Graphics] prebuild_shaders: the shipped-shader pass over the RomFS's system/shd (snxvk_glue.c romfs_files), in the
    background (1, not 2: no count first, no screen), whose shaders the pipeline recipes are made from (pipeline.c) */
