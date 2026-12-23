@@ -193,6 +193,9 @@ Requests from [#129]. Installs rebuild their game code once.
   runs about as fast as with both off. The picture stays close to before. TAA is a little cheaper on every GPU.
 - **Cutscene picture and sound drifting apart** ([#81]): with cutscenes at the frame-rate limit, every hitch put the
   sound further ahead of the picture. The picture now follows the music at any frame rate.
+- **Samus sinking through the floor after a Shinespark into a slope** ([#135]): when the Shinespark carried her past the
+  top of the slope, the game put her slightly inside the floor there. She sank further during the run and the slide, and
+  died past the tunnel in Dairon. She now lands on the floor.
 - **Black block during Flash Shift on OpenGL** ([#46]): seen on Intel graphics. Checked on Iris Xe; the GT 1030 from the
   report was not available.
 - **Lines and dots on characters on older AMD cards** ([#143], [#127]): Native Vulkan on RX 400 / 500 and Vega drew edges
@@ -606,6 +609,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#131]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/131
 [#133]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/133
 [#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
+[#135]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/135
 [#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
 [#137]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/137
 [#138]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/138

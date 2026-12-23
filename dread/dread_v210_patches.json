@@ -673,6 +673,20 @@
     ]
    ]
   },
+  "code_027.c": {
+   "pristine": "64deff73fb423325caedfd3dca0e9fbdd30f3fff0bc427635a6d0b96441cff52",
+   "result": "739bb1d8256536a1b31327948ca20f170c32c7b513260ad26503d6e5116643c7",
+   "hunks": [
+    [
+     2532,
+     2532,
+     [
+      " /* SwitchRecomp: the placement above moves Samus 2 units back down the slope; already past its top, that is inside the flat floor, which then no longer holds her (#135). The game's own overlap check puts her back on it. */",
+      " if((RD32((c->x[31]+24))|RD32((c->x[31]+28))|RD32((c->x[31]+32)))<<1){ c->x[0]=(u64)(c->x[19]); c->x[1]=(u64)(c->x[31]+24); c->x[2]=(u64)(c->x[31]+24); c->x[30]=137561596; F_8330D6C(c,137563500); if(UNLIKELY(c->pc!=137561596)) return; }"
+     ]
+    ]
+   ]
+  },
   "code_043.c": {
    "pristine": "fec56f7c7748830ffcb82c00e522bf5e1bbf76613d289dcab2fc42107ba2a31d",
    "result": "cf8521e98b399f558c5812e7dce981eebd1176ec21a656c8bdb00cb151d3f178",
