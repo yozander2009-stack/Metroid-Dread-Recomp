@@ -90,6 +90,7 @@ Krydar, Nova77, xSeRosiSx
 Xelu's FREE Controller Prompts
 Smashicons - Flaticon
 JumpmanClub Brasil
+Hesham
 Open Dread Rando (Randovania)
 Dear ImGui by Omar Cornut
 SDL3 (Sam Lantinga and contributors)
@@ -262,7 +263,6 @@ Rar!
 Krydar
 Nova77
 xSeRosiSx
-Portuguese (Brazil) - JumpmanClub Brasil
 ProcessorNameString
 XInputGetState
 XInputSetState

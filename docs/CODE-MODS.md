@@ -96,6 +96,13 @@ needs no rebuild.
 - `call`: around one call. The call is made, or skipped.
 - Addresses are for game version 2.1.0. A hook that matches nothing stops setup, with the mod's name.
 - The mod's folder name may then hold only letters, digits, `_`, `-` and `.`, at most 48.
+- Your hooks are built in again at every rebuild, after this program's own changes to the game code. When a hook is in a
+  function that is changed there too, `setup.log` has a line "Plugin hooks: note for mod authors" with its name.
+
+### Fan translations
+
+A translation that players add under Display > Language (a row in `runtime/lang_packs.h`) can have a plugin. Its folder
+name is fixed there, whatever `mod.json` says, and the plugin loads only while that language is chosen.
 
 ### Settings
 

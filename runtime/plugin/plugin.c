@@ -4,6 +4,7 @@
    guest hooks are woven into the game code by setup (dread/plugin_hooks.py) and filled here. */
 #include "../rt.h"
 #include "swr_plugin.h"
+#include "../lang_packs.h"
 #include <stdarg.h>
 
 #define MAXP 16
@@ -135,6 +136,10 @@ extern void ov_menu_open(const char* tab, const char* page);
 static int api_image_create(const uint8_t* rgba, int w, int h) { return ov_image_create(rgba, w, h); }
 
 /* ---------------------------------------------------------------- loading */
+/* a fan translation's mod folder (lang_packs.h), whose files apply only with its language (svc_fs.c lang_pack_apply): its
+   plugin too, so it is not among the enabled mods below but comes last, when its language is chosen */
+extern int g_opt_lang;
+static int lang_mod(const char* name) { return lang_pack_named(name) != NULL; }
 static int enabled_mods(const char* root, char names[][128], int max) {
     int n = 0; char lo[1300]; snprintf(lo, sizeof lo, "%s/load_order.txt", root);
     FILE* f = fopen(lo, "r");
@@ -143,13 +148,13 @@ static int enabled_mods(const char* root, char names[][128], int max) {
         while (fgets(line, sizeof line, f) && n < max) {
             char* s = line; while (*s == ' ' || *s == '\t') s++;
             size_t k = strlen(s); while (k && (s[k - 1] == '\n' || s[k - 1] == '\r' || s[k - 1] == ' ')) s[--k] = 0;
-            if (!*s || *s == '#' || *s == '-') continue;
+            if (!*s || *s == '#' || *s == '-' || lang_mod(s)) continue;
             snprintf(names[n++], 128, "%s", s);
         }
         fclose(f); return n;
     }
     PDir d; if (plat_dir_open(&d, root)) return 0;
-    while (plat_dir_next(&d) && n < max) if (d.is_dir && strcmp(d.name, ".") && strcmp(d.name, "..")) snprintf(names[n++], 128, "%s", d.name);
+    while (plat_dir_next(&d) && n < max) if (d.is_dir && strcmp(d.name, ".") && strcmp(d.name, "..") && !lang_mod(d.name)) snprintf(names[n++], 128, "%s", d.name);
     plat_dir_close(&d);
     for (int i = 1; i < n; i++) for (int j = i; j > 0 && strcmp(names[j - 1], names[j]) > 0; j--) { char t[128]; memcpy(t, names[j], 128); memcpy(names[j], names[j - 1], 128); memcpy(names[j - 1], t, 128); }
     return n;
@@ -221,6 +226,12 @@ void plugins_load(void) {
     char root[1200]; snprintf(root, sizeof root, "%smods", g_datadir);
     if (!plat_is_dir(root)) return;
     static char names[64][128]; int n = enabled_mods(root, names, 64);
+    for (int i = 0; i < LANG_PACK_N; i++) {
+        const LangPack* k = &LANG_PACKS[i]; char pd[1400]; snprintf(pd, sizeof pd, "%s/%s/plugin", root, k->folder);
+        if (!plat_is_dir(pd)) continue;
+        if (lang_pack_of(g_opt_lang) != k) LOG("plugins: %s not loaded: its language is not the chosen one\n", k->folder);
+        else if (n < 64) snprintf(names[n++], 128, "%s", k->folder);
+    }
     for (int i = 0; i < n; i++) {
         char pd[1400]; snprintf(pd, sizeof pd, "%s/%s/plugin", root, names[i]);
         if (!plat_is_dir(pd)) continue;
@@ -237,7 +248,7 @@ void plugins_load(void) {
         plat_dir_close(&d);
         if (nf && !fe_mod_code_ok(names[i])) {   /* asked about before the game starts (dread_ui/fe.cpp); this is for a start that never showed the question */
             WARN("plugins: %s not loaded: its program code has not been allowed on the Play screen (or a file of it can't be read)\n", names[i]);
-            ov_notice("A mod's program code was not loaded: the Play screen asks about it when you press PLAY there", 10.f);
+            if (!lang_mod(names[i])) ov_notice("A mod's program code was not loaded: the Play screen asks about it when you press PLAY there", 10.f);
             continue;
         }
         void* h[16]; SwrPluginInit init[16]; int np = 0;

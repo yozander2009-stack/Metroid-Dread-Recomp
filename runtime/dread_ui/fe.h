@@ -1,5 +1,6 @@
 // Front end internals shared by fe.cpp (the screens) and fe_sys.cpp (files, processes, controllers).
 #pragma once
+#include "../lang_packs.h"
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -126,18 +127,18 @@ bool mod_import_zip(const std::string& zip, std::string* err);
 std::string import_name(const std::string& path);   // the mod name for a folder the player picked (fe_import.inc)
 // the import buttons: the same imports on a thread of their own, one at a time, so the window keeps answering while a big
 // mod is unpacked and copied (fe_mods.cpp). stage 1 working, 2 finished (import_tick returns it once), 0 nothing
-enum ImportKind { IM_FOLDER, IM_ZIP, IM_SEED_FOLDER, IM_SEED_ZIP, IM_PT, IM_ICONS };
+enum ImportKind { IM_FOLDER, IM_ZIP, IM_SEED_FOLDER, IM_SEED_ZIP, IM_LANG, IM_ICONS };
 struct ImportState { int stage = 0, kind = IM_FOLDER, pack = 0; bool ok = false; std::string error; };
-bool import_start(int kind, const std::string& path, int pack = 0);   // pack: IM_ICONS, an ICON_PACKS index; false: one is running
+bool import_start(int kind, const std::string& path, int pack = 0);   // pack: IM_ICONS, an ICON_PACKS index; IM_LANG, the "language" setting; false: one is running
 bool import_busy();
 ImportState import_tick();   // every frame, on the screen's thread: a mod with program code is asked about here
 bool import_leave();         // the front end wants to close: true when nothing runs (an open question is answered No)
-int mod_import_code(const std::string& src, const std::string& name, std::string* err);   // a mod with a mod.json: 1 installed, 0 failed (err), -1 not one (fe_mods.cpp)
-// the Brazilian Portuguese fan translation (JumpmanClub Brasil): installed as the mod svc_fs.c applies with language 9
-extern const char* const PT_PACK_NAME;
-extern const char* const PT_PACK_URL;
-bool pt_pack_installed();
-bool pt_pack_import(const std::string& folder_or_zip, std::string* err);   // the download as it comes (Yuzu layout is fine)
+// a mod with a mod.json: 1 installed, 0 failed (err), -1 not one (fe_mods.cpp). lang: a fan translation (lang_pack_import): its folder is name
+int mod_import_code(const std::string& src, const std::string& name, std::string* err, bool lang = false);
+// a fan translation (runtime/lang_packs.h; lang: the "language" setting): the mod svc_fs.c applies with that language. Not
+// shipped with the game (its text, textures and fonts are edits of the game's own files): players add their download
+bool lang_pack_installed(int lang);
+bool lang_pack_import(int lang, const std::string& folder_or_zip, std::string* err);   // the download as it comes (Yuzu layout is fine)
 bool mod_remove(const std::string& name);
 // program code in mods (plugin/*.dll, *.so): none runs before the player allowed exactly these files (fe_mods.cpp).
 // The mods that are on and still have to be asked about: files = those not allowed yet, changed = one of them replaces an allowed one

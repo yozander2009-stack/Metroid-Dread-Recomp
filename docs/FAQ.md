@@ -147,6 +147,11 @@ Put your amiibo dumps (`.bin`) in `Metroid Dread_data\amiibo\`, pick amiibo in t
 Metroid Dread has no Portuguese of its own. The Brazilian Portuguese fan translation by JumpmanClub Brasil can be
 added under **Display > Language**.
 
+**Arabic?**
+Metroid Dread has no Arabic of its own. The Arabic fan translation by Hesham can be added under **Display > Language**:
+choose Arabic, download it there and add the .zip. It is not part of this program, and it applies only while Arabic is
+chosen.
+
 ## Steam Deck and Linux
 
 **How do I install it on the Steam Deck?**

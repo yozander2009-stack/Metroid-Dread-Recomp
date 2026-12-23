@@ -7,6 +7,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include "randovania_patch.h"
+#include "lang_packs.h"
 
 #define FS_NOTFOUND RC(2,1)
 #define FS_EXISTS   RC(2,2)
@@ -291,11 +292,10 @@ static int icon_pack_dir(const char* root, int fam, char* out, size_t n){
   plat_dir_close(&d);
   if(!best[0]) return 0;
   snprintf(out,n,"%s",best); return 1; }
-/* The Brazilian Portuguese fan translation by JumpmanClub Brasil (GitHub issue #15): it replaces the English text, the
-   Game Over pictures and the font atlas (accented letters), so it applies only with language 9 (Portuguese; the game
-   is given English, svc_core.c game_lang), and after the icon packs, whose atlas would drop the accents otherwise */
-static const char* const PT_PACK="Portuguese (Brazil) - JumpmanClub Brasil";
-static int lang_pack(const char* name){ return !strcmp(name,PT_PACK); }
+/* A fan translation (lang_packs.h: Portuguese, GitHub issue #15; Arabic, #154) replaces the English text, pictures with
+   text and the font atlas (accented or other letters), so it applies only with its own language (the game is given
+   English, svc_core.c game_lang), and after the icon packs, whose atlas would drop its letters otherwise */
+static int lang_pack(const char* name){ return lang_pack_named(name)!=NULL; }
 /* the file node of a RomFS path, -1 = none */
 static int romfs_node(const char* path){
   int di=0; char part[256];
@@ -305,21 +305,24 @@ static int romfs_node(const char* path){
     if((di=find_child_dir(di,part))<0) return -1;
     path=e+1; } }
 static void lang_pack_apply(const char* root){
-  extern int g_opt_lang; if(g_opt_lang!=9 && g_opt_lang!=17) return;
+  extern int g_opt_lang; const LangPack* k=lang_pack_of(g_opt_lang); if(!k) return;
   char p[1400];
-  if(!mod_romfs(root,PT_PACK,p,sizeof p)){ LOG("language: Portuguese, but the translation is not installed: English text\n"); return; }
+  if(!mod_romfs(root,k->folder,p,sizeof p)){ LOG("language: %.*s, but the translation is not installed: English text\n",(int)strcspn(k->name," ,"),k->name); return; }
   /* #41: the translation's font atlas replaces an icon pack's; the pack's button glyphs are copied into it */
   extern char g_icon_pack_dir[64], g_icon_pack_merged[1200]; char icons[2048]="";
   int at=romfs_node("textures/system/fonts/textures/occ_atlas.bctex");
   if(at>=0 && g_icon_pack_dir[0] && strstr(fn[at].host,g_icon_pack_dir)) snprintf(icons,sizeof icons,"%s",fn[at].host);
-  LOG("language: Portuguese (Brazil), fan translation by JumpmanClub Brasil\n"); romfs_apply_mod(root,PT_PACK);
-  int fo=romfs_node("system/fonts/occ_32.bfont"), tb=romfs_node("system/fonts/symbols/occ_glyphtable.buct");
+  /* the font the icon pack was made for: a translation with a font of its own may have its button glyphs elsewhere */
+  int fo=romfs_node("system/fonts/occ_32.bfont"), tb=romfs_node("system/fonts/symbols/occ_glyphtable.buct"); char font[2048]="", table[2048]="";
+  if(fo>=0) snprintf(font,sizeof font,"%s",fn[fo].host);
+  if(tb>=0) snprintf(table,sizeof table,"%s",fn[tb].host);
+  LOG("language: %s\n",k->name); romfs_apply_mod(root,k->folder);
   if(icons[0] && strcmp(fn[at].host,icons) && fo>=0 && tb>=0){
-    extern u64 prompts_merge_atlas(const char*, const char*, const char*, const char*, const char*);
+    extern u64 prompts_merge_atlas(const char*, const char*, const char*, const char*, const char*, const char*, const char*);
     /* the cache folder, else next to the EXE (not the working folder); "fonts" in the path: prompts_note_file */
     char out[1300]; path_in(out,sizeof out,SP_CACHE,g_exedir,"merged_fonts"); plat_mkdir(out);
     path_in(out,sizeof out,SP_CACHE,g_exedir,"merged_fonts/occ_atlas.bctex");
-    u64 n=prompts_merge_atlas(fn[at].host,icons,fn[fo].host,fn[tb].host,out);
+    u64 n=prompts_merge_atlas(fn[at].host,icons,fn[fo].host,fn[tb].host,font,table,out);
     if(n){ free(fn[at].host); fn[at].host=strdup(out); fn[at].size=n; snprintf(g_icon_pack_merged,sizeof g_icon_pack_merged,"%s",out); } } }
 static void icon_pack_apply(const char* root){
   extern int g_opt_live_icons; if(g_opt_live_icons){ LOG("button icons: drawn by the runtime (live_button_icons=1): no icon pack\n"); return; }
@@ -337,7 +340,7 @@ static void icon_pack_apply(const char* root){
   for(int i=0;i<3 && order[i]>=0;i++){ char dir[256];
     if(icon_pack_dir(root,order[i],dir,sizeof dir)){ LOG("button icons: %s%s -> %s\n",g_opt_button_icons,fam>=0? (fam==1? " (Xbox / other controller)" : fam==2? " (DualShock 4)" : fam==3? " (DualSense)" : fam==4? " (Switch controller)" : " (no controller)") : "",dir);
       romfs_apply_mod(root,dir);
-      /* prompts.c draws this family itself where the game's font atlas is not the pack's (#97 Chinese, #41 Portuguese) */
+      /* prompts.c draws this family itself where the game's font atlas is not the pack's (#97 Chinese, #41 a translation's) */
       extern char g_icon_pack_choice[8], g_icon_pack_dir[64];
       snprintf(g_icon_pack_choice,8,"%s",want); snprintf(g_icon_pack_dir,64,"%s",dir); return; } }
   LOG("button icons: %s%s -> the game's own%s\n",g_opt_button_icons,fam==0? " (no controller)" : fam==4? " (Switch controller)" : "",strcmp(want,"switch")? " (that icon pack is not installed)" : ""); }

@@ -456,21 +456,34 @@ static void apply(int on, int fam, const int map[16], const int kb[16], int swap
     /* as the game draws it: off, unbound, or the button's own place in the Nintendo set or on a stick or the d-pad */
     if(!on || pos<0 || (pos==PG[i].btn && (fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12))){ put_cell(&c,NULL); continue; }
     Img m=icon(fam,pos,PG[i].kind,c.w,c.h); put_cell(&c,&m); free(m.p); } }
-/* #41: an icon pack and the Portuguese translation both replace occ_atlas.bctex. svc_fs.c lang_pack_apply keeps the
+/* #41: an icon pack and a fan translation (lang_packs.h) both replace occ_atlas.bctex. svc_fs.c lang_pack_apply keeps the
    translation's atlas (its accented letters) and has this copy in the icon pack's button glyphs (U+1800..U+18FF, the
    rectangles of occ_32.bfont): a block wholly inside a button glyph is copied as it is; one a glyph covers only in
    part is copied whole when its other pixels decode exactly the same in both (the glyphs' transparent margins), else
    merged pixel by pixel and encoded again. Both packs re-encode the whole atlas, so blocks can't be compared with the
-   game's own. out gets the result ("MTXT" header + gzip), reused while the four input files and out itself are as
+   game's own. icon_font, icon_table: the font files the icon pack goes with (the same two unless the translation brings
+   its own font): a button glyph that is not at the same place in both can't be copied. out gets the result ("MTXT" header + gzip), reused while the four input files and out itself are as
    out.key records them (the inputs' hash, then the result's). Returns
    the file's size, 0 on failure (the translation's atlas stays, and the runtime draws the icons: pack_auto) */
 char g_icon_pack_merged[1200];   /* that file, once in use: it carries the pack's icons */
 static u64 fnv(u64 h, const u8* p, size_t n){ for(size_t i=0;i<n;i++){ h^=p[i]; h*=1099511628211ull; } return h; }
-u64 prompts_merge_atlas(const char* base, const char* icons, const char* font, const char* table, const char* out){
+/* glyph codes and rectangles (x, y, w, h) of a font's button glyphs, U+1800..U+18FF; the number, -1 = damaged files */
+static int btn_rects(const u8* fnt, size_t fnn, const u8* tb, size_t tn, short r[256][4]){
+  memset(r,0,256*4*sizeof(short)); int k=0;
+  if(!fnt || !tb || fnn<0x60 || memcmp(fnt,"MFNT",4) || tn<24 || memcmp(tb,"MUCT",4)) return -1;
+  u32 n=ld32(fnt+0x20), go=ld32(fnt+0x28), cnt=ld32(tb+8), to=ld32(tb+16);
+  if(go+(u64)n*14>fnn || to+(u64)cnt*8>tn) return -1;
+  for(u32 i=0;i<cnt;i++){ u32 cp=ld32(tb+to+i*8)&0xFFFF, g=ld32(tb+to+i*8+4); if(cp<0x1800 || cp>0x18FF || g>=n) continue;
+    short q[4]; memcpy(q,fnt+go+(size_t)g*14,8); if(q[2]<=0 || q[3]<=0) continue; memcpy(r[cp-0x1800],q,8); k++; }
+  return k; }
+u64 prompts_merge_atlas(const char* base, const char* icons, const char* font, const char* table, const char* icon_font, const char* icon_table, const char* out){
   size_t bn=0, in=0, fnn=0, tn=0; u8* b=rd(base,&bn); u8* ic=rd(icons,&in); u8* fnt=rd(font,&fnn); u8* tb=rd(table,&tn);
   u8* mask=NULL; u8* gz=NULL; Xtx xb={0}, xi={0}; u64 size=0; const char* why="a file could not be read";
   char key[40], kp[1300], rec[80]; FILE* f;
   if(!b || !ic || !fnt || !tb || fnn<0x60 || memcmp(fnt,"MFNT",4) || tn<24 || memcmp(tb,"MUCT",4)) goto out;
+  if(strcmp(font,icon_font) || strcmp(table,icon_table)){ size_t fn2=0, tn2=0; u8* f2=rd(icon_font,&fn2); u8* t2=rd(icon_table,&tn2);
+    static short ra[256][4], ri[256][4]; int na=btn_rects(fnt,fnn,tb,tn,ra), ni=btn_rects(f2,fn2,t2,tn2,ri); free(f2); free(t2);
+    why="the translation's font has them in other places"; if(na<0 || ni<0 || memcmp(ra,ri,sizeof ra)) goto out; }
   { u64 h=fnv(1469598103934665603ull,(const u8*)"merge 1",7); h=fnv(h,b,bn); h=fnv(h,ic,in); h=fnv(h,fnt,fnn); h=fnv(h,tb,tn);
     snprintf(key,sizeof key,"%016llx",(unsigned long long)h); snprintf(kp,sizeof kp,"%s.key",out); }
   if((f=fopen(kp,"rb"))){ char k[80]={0}; size_t got=fread(k,1,sizeof k-1,f); fclose(f); k[got]=0;
@@ -478,7 +491,7 @@ u64 prompts_merge_atlas(const char* base, const char* icons, const char* font, c
     if(od && on>16){ snprintf(rec,sizeof rec,"%s %016llx",key,(unsigned long long)fnv(1469598103934665603ull,od,on));
       if(!strcmp(k,rec)) size=on; }
     free(od);
-    if(size){ LOG("button icons: Portuguese font with the icon pack's button glyphs (%s)\n",out); goto out; } }
+    if(size){ LOG("button icons: the translation's font with the icon pack's button glyphs (%s)\n",out); goto out; } }
   why="the atlases could not be unpacked";
   if(!xtx_read(b,bn,&xb) || !xtx_read(ic,in,&xi)) goto out;
   why="the two atlases differ in size or layout";
@@ -517,14 +530,14 @@ u64 prompts_merge_atlas(const char* base, const char* icons, const char* font, c
     snprintf(rec,sizeof rec,"%s %016llx",key,(unsigned long long)fnv(1469598103934665603ull,gz,got+8));
     if((w=fopen(kp,"wb"))){ fputs(rec,w); fclose(w); }
     size=got+8; }
-  LOG("button icons: Portuguese font with the icon pack's button glyphs: %u glyphs, %u blocks copied, %u copied whole, %u merged (%s)\n",ng,nfull,nwhole,nmerge,out);
+  LOG("button icons: the translation's font with the icon pack's button glyphs: %u glyphs, %u blocks copied, %u copied whole, %u merged (%s)\n",ng,nfull,nwhole,nmerge,out);
 out:
-  if(!size) LOG("button icons: the icon pack's buttons could not be added to the Portuguese font (%s): the runtime draws them\n",why);
+  if(!size) LOG("button icons: the icon pack's buttons could not be added to the translation's font (%s): the runtime draws them\n",why);
   free(b); free(ic); free(fnt); free(tb); free(mask); free(gz); free(xb.x); free(xi.x);
   return size; }
 /* An icon pack (svc_fs.c icon_pack_apply) replaces occ_atlas.bctex only. When the game draws its prompts from another
-   atlas (Chinese, Japanese, Korean, Russian: GitHub #97) or from a translation's occ_atlas (the Portuguese pack, #41),
-   the pack's icons never show, so the runtime draws that pack's family into the atlas in use (Portuguese: unless
+   atlas (Chinese, Japanese, Korean, Russian: GitHub #97) or from a translation's occ_atlas (#41),
+   the pack's icons never show, so the runtime draws that pack's family into the atlas in use (a translation's: unless
    prompts_merge_atlas could add the pack's own glyphs) */
 char g_icon_pack_choice[8];   /* "xbox", "ps4", "ps5": the pack applied at start; "" = none */
 char g_icon_pack_dir[64];     /* its mod folder */

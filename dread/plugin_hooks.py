@@ -96,6 +96,26 @@ def fingerprint(hooks):
     return ''.join('%s/%s:%s@%X;' % (_fp_part(h['mod']), _fp_part(h['name']), h['kind'], h['at']) for h in hooks)
 
 
+_FUNC = re.compile(r'^void F_([0-9A-F]+)\(CPU[^;\n]*\{', re.M)
+
+
+def functions(text, spans):
+    """the guest functions (addresses) of generated code that the character ranges [(first, end)] touch"""
+    out = set()
+    for m in _FUNC.finditer(text):
+        end = text.find('\n}', m.end())
+        if any(a < (end if end >= 0 else len(text)) and b > m.start() for a, b in spans):
+            out.add(int(m.group(1), 16))
+    return out
+
+
+def _site(text, h):
+    """the function a hook of this kind and address is in, or None"""
+    p = text.find('\nL_%X:\n' % h['at'] if h['kind'] == 'label' else 'c->x[30]=%d;' % (h['at'] + 4))
+    f = functions(text, [(p + 1, p + 2)]) if p >= 0 else ()
+    return next(iter(f), None)
+
+
 def _weave(text, index, h):
     """returns (text, matches)"""
     if h['kind'] == 'label':
@@ -114,8 +134,11 @@ def _weave(text, index, h):
     return '\n'.join(lines), n
 
 
-def apply(build, files, hooks, log):
-    """weave hooks into the generated files (paths), then add the tables to module.c. No hooks: nothing is changed, so
+def apply(build, files, hooks, log, patched=()):
+    """patched: the functions setup's own patches change (dread_setup.py apply_patches). A hook in one of them is woven as
+    any other, and named in the log: it is the kind that can stop fitting when a new version changes that patch
+
+    weave hooks into the generated files (paths), then add the tables to module.c. No hooks: nothing is changed, so
     the game code is the same as without plugin support (the runtime treats a code DLL without the tables as one with
     no hooks: plugin.c pl_hook)"""
     if not hooks:
@@ -124,6 +147,7 @@ def apply(build, files, hooks, log):
     module = next(f for f in files if os.path.basename(f) == 'module.c')
     found = [0] * len(hooks)
     woven = []   # (path, new content): written only once every hook has matched
+    shared = []  # hooks in a function that setup patches too
     if hooks:
         for path in files:
             if path == module:
@@ -137,6 +161,9 @@ def apply(build, files, hooks, log):
                     continue
                 if h['kind'] == 'call' and ('c->x[30]=%d;' % (h['at'] + 4)) not in text:
                     continue
+                f = _site(text, h) if patched else None
+                if f in patched:
+                    shared.append('%s/%s in F_%X' % (h['mod'], h['name'], f))
                 text, n = _weave(text, i, h)
                 found[i] += n
             if text != raw:
@@ -159,3 +186,6 @@ def apply(build, files, hooks, log):
     with open(module, 'ab') as f:
         f.write(tail.encode('latin-1'))
     log('Plugin hooks: %d woven (%s)' % (len(hooks), ', '.join('%s/%s x%d' % (h['mod'], h['name'], n) for h, n in zip(hooks, found)) or 'none'))
+    if shared:
+        log('Plugin hooks: note for mod authors: %s. This version changes that function too, so the hook runs in the changed '
+            'code and a later version may need another place for it' % ', '.join(shared))

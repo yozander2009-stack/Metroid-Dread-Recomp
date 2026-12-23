@@ -503,10 +503,7 @@ static bool publish_randovania_stage(const std::string& from, const std::string&
 static void clean_randovania_stage(const std::string& path) { remove_tree(path); }
 #include "fe_randovania.inc"
 #include "fe_import.inc"
-// Brazilian Portuguese fan translation (JumpmanClub Brasil, GitHub issue #15) and cheats: as fe_sys.cpp
-const char* const PT_PACK_NAME = "Portuguese (Brazil) - JumpmanClub Brasil";
-const char* const PT_PACK_URL = "https://www.jumpmanclubbrasil.com.br/post/metroid-dread";
-bool pt_pack_installed() { return file_exists(join(join(join(mods_dir(), PT_PACK_NAME), "romfs"), "system/localization/us_english.txt")); }
+// cheats: as fe_sys.cpp
 std::string cheats_dir() { return P.cheats; }
 std::string game_build_id() {
     FILE* f = fopen(join(P.data, "exefs/main").c_str(), "rb"); if (!f) return "";

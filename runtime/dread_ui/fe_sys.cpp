@@ -584,11 +584,6 @@ bool icon_pack_get(int i, std::string* err) {
     if (!zip_extract(arc, out, nullptr)) { if (err) *err = "The download could not be extracted."; return false; }
     return import_from(out, ICON_PACKS[i].name, true, err);
 }
-// Brazilian Portuguese fan translation by JumpmanClub Brasil (GitHub issue #15); its name must match svc_fs.c PT_PACK.
-// Not shipped with the game (its textures and font are edits of the game's own files): players add their download
-const char* const PT_PACK_NAME = "Portuguese (Brazil) - JumpmanClub Brasil";
-const char* const PT_PACK_URL = "https://www.jumpmanclubbrasil.com.br/post/metroid-dread";
-bool pt_pack_installed() { return file_exists(join(join(join(mods_dir(), PT_PACK_NAME), "romfs"), "system\\localization\\us_english.txt")); }
 bool mod_remove(const std::string& name) {
     const std::string d = join(mods_dir(), name); bool ok = recycle(d) && !dir_exists(d);   // to the Recycle Bin, not deleted
     auto m = mods_list(); mods_write(m); return ok;

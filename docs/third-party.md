@@ -10,6 +10,7 @@
   ([switch-ptchtxt-mods](https://github.com/theboy181/switch-ptchtxt-mods)); 21:9 commissioned by Nikorasu081.
 - **JumpmanClub Brasil**: Brazilian Portuguese fan translation: MrVtR (Vitor Ribeiro), translator, romhacker and
   proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader.
+- **Hesham**: Arabic fan translation (Metroid Dread - Arabic).
 - **Krydar, Nova77, xSeRosiSx**: Xbox, PS4 and PS5 button-icon mods (downloaded from GameBanana on request), with
   PlayStation art from Xelu's FREE Controller Prompts.
 - **Smashicons (Flaticon)**: the program icon, [Metroid icon](https://www.flaticon.com/free-icons/metroid) (Flaticon

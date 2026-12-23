@@ -128,6 +128,20 @@ static void import_go(int kind, const std::string& path, int pack = 0) {
 static std::vector<ModCode> g_ask; static int g_ask_then;   // mods whose program code the player hasn't allowed: asked one by one (ask_screen), then 1 play_or_rebuild, 2 the game
 static double g_ask_t;   // when this question was first drawn (-1: not yet)
 static bool ask_first(int then) { g_ask = mods_code_pending(); g_ask_then = then; g_ask_t = -1; if (!g_ask.empty()) g_focus_first = true; return !g_ask.empty(); }
+// the texts of each fan translation (runtime/lang_packs.h) on Display and Mods. web: the row that opens its url
+struct LangTexts { int lang; const char *row, *installed, *web, *help, *mods, *done; };
+static const LangTexts LANG_TEXTS[] = {
+    {9, "Portuguese text", "Installed: the JumpmanClub Brasil fan translation", "Download the translation from JumpmanClub Brasil's website",
+     "Metroid Dread has no Portuguese of its own: this is the fan translation by JumpmanClub Brasil (MrVtR, CaninosVermelhos, "
+     "Davi Prado, hhgo cb, EsaanAlencar). It applies at the next game start. With it on, button symbols inside text "
+     "stay Switch-style: the translation and the icon packs change the same font texture.",
+     "Portuguese text: applies with Display > Language > Portuguese", "Portuguese translation installed"},
+    {100, "Arabic text", "Installed: the Arabic fan translation by Hesham", "Download Hesham's Arabic translation",
+     "Metroid Dread has no Arabic of its own: this is for a fan translation you add yourself. It applies at the next game start, and only "
+     "while this language is chosen. If it has program code, you are asked before it is installed. These menus stay in English.",
+     "Arabic text: applies with Display > Language > Arabic", "Arabic translation installed"},
+};
+static const LangTexts* lang_texts_of(const LangPack* k) { if (k) for (auto& x : LANG_TEXTS) if (x.lang == k->lang) return &x; return nullptr; }
 static bool leaving() { return (g_quit || g_play) && import_leave(); }   // never in the middle of an import
 
 // ---------------------------------------------------------------- pictures (the mod store's thumbnails and screenshots)
@@ -905,22 +919,21 @@ static void page_display() {
     draw_opt("dynamic_resolution"); if (getb("dynamic_resolution")) draw_opt("dynamic_resolution_min");
     draw_opt("game_dynamic_resolution");
     section("LANGUAGE"); draw_opt("language"); draw_opt("ui_language");
-    if (get("language") == "9") {   // the fan translation, installed by the player (svc_fs.c applies it)
-        if (pt_pack_installed()) row_text("Portuguese text", "Installed: the JumpmanClub Brasil fan translation", C_OK);
-        else row_text("Portuguese text", "Not installed yet: the game shows English until you add it", C_WARN);
-        if (row_button("##ptweb", "Download the translation from JumpmanClub Brasil's website", "OPEN"))
+    if (const LangTexts* x = lang_texts_of(lang_pack_of(atoi(get("language").c_str())))) {   // a fan translation, installed by the player (svc_fs.c applies it)
+        const LangPack* k = lang_pack_of(x->lang);
+        if (lang_pack_installed(k->lang)) row_text(x->row, x->installed, C_OK);
+        else row_text(x->row, "Not installed yet: the game shows English until you add it", C_WARN);
+        if (k->url && row_button("##ptweb", x->web, "OPEN"))
 #ifdef _WIN32
-            ShellExecuteW(nullptr, L"open", wide(PT_PACK_URL).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            ShellExecuteW(nullptr, L"open", wide(k->url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #else
-            open_in_explorer(PT_PACK_URL);   // xdg-open (fe_sys_linux.cpp)
+            open_in_explorer(k->url);   // xdg-open (fe_sys_linux.cpp)
 #endif
         if (row_button("##ptzip", "Add the downloaded .zip", "CHOOSE")) { std::string z = pick_file(g_hwnd, T("Choose the translation (.zip)"), L"Zip archive", L"*.zip");
-            if (!z.empty()) import_go(IM_PT, z); }
+            if (!z.empty()) import_go(IM_LANG, z, k->lang); }
         if (row_button("##ptdir", "Add the extracted folder", "CHOOSE")) { std::string d = pick_folder(g_hwnd, T("Choose the extracted translation folder"));
-            if (!d.empty()) import_go(IM_PT, d); }
-        help_text("Metroid Dread has no Portuguese of its own: this is the fan translation by JumpmanClub Brasil (MrVtR, CaninosVermelhos, "
-                  "Davi Prado, hhgo cb, EsaanAlencar). It applies at the next game start. With it on, button symbols inside text "
-                  "stay Switch-style: the translation and the icon packs change the same font texture.");
+            if (!d.empty()) import_go(IM_LANG, d, k->lang); }
+        help_text(x->help);
     }
 }
 
@@ -1875,8 +1888,12 @@ static void page_mods() {
         Mod& m = g_mods[i]; bool en = m.enabled;
         bool icons = icon_pack_family(m.name.c_str()) >= 0;
         if (icons) { row_text(m.name.c_str(), "Button icons: chosen under Controls", C_DIM); continue; }
-        if (m.name == PT_PACK_NAME) { row_text(m.name.c_str(), "Portuguese text: applies with Display > Language > Portuguese", C_DIM); continue; }
         const ModInfo& mi = info_of(m.name);
+        if (const LangTexts* x = lang_texts_of(lang_pack_named(m.name.c_str()))) {   // with a mod.json: its page too (options, updates)
+            row_text(m.name.c_str(), x->mods, C_DIM);
+            if (mi.manifest) { mod_update_rows(mi, i, false);
+                if (row_button(fmt("##lmopt%d", i).c_str(), "Options, updates, what's new, about, report a bug", "OPEN")) { g_mod_page = m.name; g_focus_first = true; } }
+            continue; }
         std::string label = mi.manifest ? fmt("%s %s   (%s)", mi.title.c_str(), mi.version.c_str(), m.name.c_str())
                           : mod_is_seed(m.name) ? fmt(T("%s   (Randovania seed)"), m.name.c_str())
                                         : fmt(T("%s   (%d files, %.1f MB)"), m.name.c_str(), m.files, m.bytes / 1048576.0);
@@ -1915,7 +1932,7 @@ static void import_frame() {
     g_mods = mods_list(); g_mod_info.clear();
     if (im.kind == IM_SEED_FOLDER || im.kind == IM_SEED_ZIP) seed_import_done(im.ok, im.error);
     else if (!im.ok) flash(im.error);
-    else if (im.kind == IM_PT) flash("Portuguese translation installed");
+    else if (im.kind == IM_LANG) { if (const LangTexts* x = lang_texts_of(lang_pack_of(im.pack))) flash(x->done); }
     else if (im.kind == IM_ICONS) flash(fmt(T("%s icons installed"), ICON_PACKS[im.pack].label));
     else if (randovania_last_import().empty()) flash("Mod installed");
     else seed_import_done(true, im.error);
@@ -2008,6 +2025,7 @@ static void page_about() {
         {"Xelu's FREE Controller Prompts", "The PlayStation button art in those icon mods."},
         {"Smashicons - Flaticon", "The program icon: Metroid icon created by Smashicons, flaticon.com/free-icons/metroid (Flaticon licence)."},
         {"JumpmanClub Brasil", "Brazilian Portuguese fan translation (jumpmanclubbrasil.com.br), which you add under Display > Language: MrVtR (Vitor Ribeiro), translator, romhacker and proofreader; CaninosVermelhos (Philipe Rodrigues), Davi Prado and hhgo cb, translators; EsaanAlencar, proofreader."},
+        {"Hesham", "Arabic fan translation (Metroid Dread - Arabic), which you add under Display > Language."},
         {"Open Dread Rando (Randovania)", "The 2.1.0 executable patch definitions Randovania seeds need, recompiled for this build (GPL-3.0; github.com/randovania/open-dread-rando)."},
         {"theboy181", "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."},
         {"Dear ImGui by Omar Cornut", "This interface (MIT)."},
@@ -2053,9 +2071,11 @@ static void ask_screen(ImVec2 a, ImVec2 b) {
     ImGui::Dummy({1, S(10)});
     if (g_ask_t < 0) g_ask_t = ImGui::GetTime();
     int r = 0;
-    if (row_button("##askno", "Don't run it: the mod is turned off", "DON'T ALLOW")) r = 1;   // the focus starts here
+    const bool lang = lang_pack_named(m.folder.c_str()) != nullptr;   // a fan translation: a no leaves its text on
+    if (row_button("##askno", lang ? "Don't run it: the translation is used without it" : "Don't run it: the mod is turned off", "DON'T ALLOW")) r = 1;   // the focus starts here
     if (row_button("##askyes", "Run this mod's program code", "ALLOW", true)) r = 2;
-    help_text("Once allowed, you are asked again only if its program files change. A mod that was turned off can be turned on again under MODS.");
+    help_text(lang ? "Once allowed, you are asked again only if its program files change. After a no, add the translation again under Display > Language to be asked again."
+        : "Once allowed, you are asked again only if its program files change. A mod that was turned off can be turned on again under MODS.");
     ImGui::EndChild(); ImGui::End();
     if (r && ImGui::GetTime() - g_ask_t >= 0.7) ask_answer(r == 2);   // a double click, or the press that hit PLAY, answers nothing the player has not seen
 }
@@ -2393,10 +2413,11 @@ static void test_tick() {
         if (f) { for (auto& m : mods_list()) fprintf(f, "mod %s on=%d seed=%d\n", m.name.c_str(), m.enabled, mod_is_seed(m.name)); fclose(f); }
         g_quit = true;
     }
-    if (getenv("SWR_FE_PT_IMPORT") && g_frame_no == 30) {   // installs the Portuguese translation from that path, writes the result, quits
-        std::string err; bool ok = pt_pack_import(getenv("SWR_FE_PT_IMPORT"), &err);
+    if (getenv("SWR_FE_PT_IMPORT") && g_frame_no == 30) {   // installs the chosen language's fan translation from that path, writes the result, quits
+        int lang = atoi(get("language").c_str()); if (!lang_pack_of(lang)) lang = 9;
+        std::string err; bool ok = lang_pack_import(lang, getenv("SWR_FE_PT_IMPORT"), &err);
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
-        if (f) { fprintf(f, "pt_import ok=%d installed=%d err=%s\n", ok, pt_pack_installed(), err.c_str()); fclose(f); }
+        if (f) { fprintf(f, "%s ok=%d installed=%d err=%s\n", lang == 9 ? "pt_import" : "lang_import", ok, lang_pack_installed(lang), err.c_str()); fclose(f); }
         g_quit = true;
     }
     if (getenv("SWR_FE_ICON_GET") && g_frame_no == 30) {   // Controls > Button icons GET of pack 0..2 (-1: none); writes what is installed, quits

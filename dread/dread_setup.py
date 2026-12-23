@@ -463,12 +463,27 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1, verify=False):
 def apply_patches(build):
     """dread_v210_patches.json, format 2 (dread/make_patches.py): per generated file the SHA-256 of the codegen output it
     expects and of the result, and hunks [first_line, end_line, lines] replacing those lines. No generated code is stored:
-    the codegen output is deterministic for the verified 2.1.0 ExeFS, and the hashes check it before and after"""
+    the codegen output is deterministic for the verified 2.1.0 ExeFS, and the hashes check it before and after.
+    Returns the guest functions the patches change (addresses), for plugin_hooks.apply"""
     with open(PATCHES, 'r', encoding='utf-8') as f:
         patches = json.load(f)
     if patches.get('format') != 2:
         raise Fail('dread_v210_patches.json is not in the expected format (2).')
     n = 0
+    changed = set()
+    from dread import plugin_hooks
+
+    def note(text, hunks):   # the hunks' lines in the patched text
+        at = [0]
+        for line in text.split('\n'):
+            at.append(at[-1] + len(line) + 1)
+        off, spans = 0, []
+        for first, end, add in sorted(hunks, key=lambda h: h[0]):
+            a = first + off
+            spans.append((at[a], at[min(a + max(len(add), 1), len(at) - 1)]))
+            off += len(add) - (end - first)
+        changed.update(plugin_hooks.functions(text, spans))
+
     for name, spec in patches['files'].items():
         path = os.path.join(build, name)
         raw = open(path, 'rb').read().decode('latin-1')
@@ -476,6 +491,7 @@ def apply_patches(build):
         text = raw.replace('\r\n', '\n')
         have = hashlib.sha256(text.encode('latin-1')).hexdigest()
         if have == spec['result']:
+            note(text, spec['hunks'])
             continue   # already applied (a resumed setup)
         if have != spec['pristine']:
             raise Fail('The generated code does not match the verified %s build (%s). Delete the folder "%s" and run setup again.'
@@ -487,11 +503,13 @@ def apply_patches(build):
         text = '\n'.join(lines)
         if hashlib.sha256(text.encode('latin-1')).hexdigest() != spec['result']:
             raise Fail('Patching %s did not give the verified %s result.' % (name, VERSION))
+        note(text, spec['hunks'])
         if crlf:
             text = text.replace('\n', '\r\n')
         with open(path, 'wb') as f:
             f.write(text.encode('latin-1'))
     log('Applied %d verified Metroid Dread %s patches (memcpy, texture rows, zlib, 60 FPS scenes, vector growth)' % (n, VERSION))
+    return changed
 
 
 def main():
@@ -608,11 +626,11 @@ def main():
             os.makedirs(build, exist_ok=True)
             files = switchrecomp.gen_module(prog, mods, npdm, build, name, 30000, say)
             P(30, 'Applying Metroid Dread fixes', '')
-            apply_patches(build)
+            patched = apply_patches(build)
             from dread import randovania
             randovania.apply(prog, build, files)
             try:
-                plugin_hooks.apply(build, files, hooks, log)
+                plugin_hooks.apply(build, files, hooks, log, patched)
             except plugin_hooks.HookError as e:
                 keep_dates()   # no hook was written: the next try, without the mod, reuses the compiled objects
                 raise Fail(str(e))

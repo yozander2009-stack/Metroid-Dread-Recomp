@@ -116,18 +116,24 @@ int code_checks(const std::string& T) {
     for (auto& c : mods_code_pending()) mods_code_answer(c, false); ck("no: turned off", read_text(L).find("-D") != std::string::npos && !pend("D")); ck("no: refused by the loader", !fe_mod_code_ok("D"));
     // load_order.txt that doesn't list a new folder: a yes lists it
     mj(join(M, "E"), ""); put(join(join(M, "E"), p), "EEE"); yes(); ck("yes: listed", read_text(L).find("\nE") != std::string::npos && fe_mod_code_ok("E"));
+    // a fan translation (lang_packs.h): asked about only while its language is chosen
+    P.ini = T + "/lang.ini"; auto lang = [](const char* v) { IniFile i; i.load(P.ini); i.set("Display", "language", v); i.save(); };
+    const std::string AR = LANG_PACKS[1].folder, ar = std::to_string(LANG_PACKS[1].lang); mj(join(M, AR), "me/ar"); put(join(join(M, AR), p), "LLL");
+    lang("1"); ck("translation: English chosen, not asked", !pend(AR.c_str())); lang(ar.c_str()); ck("  its language chosen, asked", pend(AR.c_str()) && !fe_mod_code_ok(AR.c_str()));
+    for (auto& c : mods_code_pending()) mods_code_answer(c, false); ck("  no: not asked again, refused by the loader", !pend(AR.c_str()) && !fe_mod_code_ok(AR.c_str()));
+    mj(K + "/7", "me/ar"); put(join(K + "/7", p), "LL2"); put(K + "/7/romfs/system/localization/us_english.txt", "t"); ck("  added again with a yes: on and allowed", mod_import_code(K + "/7", AR, &err, true) == 1 && fe_mod_code_ok(AR.c_str()) && read_text(L).find("-" + AR) == std::string::npos);
     { std::lock_guard<std::mutex> l(g_code_mu); g_code.clear(); g_code_read = false; } ck("read back from the file", fe_mod_code_ok("E") && fe_mod_code_ok("C") && !fe_mod_code_ok("D"));
     printf("%d checks, %d FAIL\n", N, F); return F != 0;
 }
 }
-int main(int argc, char** argv) {   // code DIR | import SRC NAME YES | folder SRC NAME | zip FILE | button KIND PATH YES | leave PATH YES | pt PATH | name PATH | remove MOD | report MOD | ini FILE | update MOD ZIP YES
+int main(int argc, char** argv) {   // code DIR | import SRC NAME YES | folder SRC NAME | zip FILE | button KIND PATH YES | leave PATH YES | lang N PATH [YES] | name PATH | remove MOD | report MOD | ini FILE | update MOD ZIP YES
     using namespace fe; std::string c = argv[1], err; int r = 0; g_yes = !strcmp(argv[argc - 1], "yes");
     if (c == "code") return code_checks(argv[2]);
     P.data = getenv("T_DATA");
     if (c == "import") r = mod_import_code(argv[2], argv[3], &err);
     else if (c == "folder") r = mod_import_folder(argv[2], argv[3], &err);
     else if (c == "zip") r = mod_import_zip(argv[2], &err);
-    else if (c == "pt") r = pt_pack_import(argv[2], &err);
+    else if (c == "lang") { int n = atoi(argv[2]); r = lang_pack_import(n, argv[3], &err); if (r != lang_pack_installed(n)) err += " INSTALLED?"; }
     else if (c == "name") err = import_name(argv[2]);
     else if (c == "remove") r = mod_remove(argv[2]);
     else if (c == "report") { std::string url; P.logs = P.exedir = P.data; r = mod_bug_report(mod_info(argv[2]), "", &g_q, &url, &err); }
@@ -159,7 +165,7 @@ bool file_exists(const std::string& p) { return fs::is_regular_file(p); } bool d
 long long file_size(const std::string&) { return 1; } bool make_dirs(const std::string& p) { std::error_code e; fs::create_directories(p, e); return !e; }
 std::string read_text(const std::string&) { return ""; } bool write_text(const std::string&, const std::string&) { return true; }
 std::string now_stamp() { return "t"; } std::string mods_dir() { return "mods"; } std::vector<Mod> mods_list() { return {}; } void mods_write(const std::vector<Mod>&) {}
-bool recycle(const std::string&) { return true; } bool json_parse(const std::string&, Json&) { return false; } int mod_import_code(const std::string&, const std::string&, std::string*) { return -1; }
+bool recycle(const std::string&) { return true; } bool json_parse(const std::string&, Json&) { return false; } int mod_import_code(const std::string&, const std::string&, std::string*, bool) { return -1; }
 bool image_decode(const std::string&, int*, int*, std::vector<unsigned char>*) { return false; } std::string md5_file(const std::string&) { return std::string(32, 'a'); }
 bool http_fetch(const std::string&, std::string*, const std::string&, std::string*) { return true; }
 bool archive_extract(const std::string&, const std::string& d, std::string*) { return make_dirs(d + "/good/romfs"); }
@@ -302,8 +308,26 @@ with tempfile.TemporaryDirectory() as t:
     # the Portuguese translation: checked before it replaces anything
     pt = 'Portuguese (Brazil) - JumpmanClub Brasil'; txt = mods / pt / 'romfs/system/localization/us_english.txt'
     package(w / 'pt.zip', {'/'.join(['n' * 40] * 6) + '/romfs/system/localization/us_english.txt': b'pt'})
-    r = run('pt', w / 'pt.zip'); check('the translation goes in from deep folders', r[0] == '1' and txt.read_bytes() == b'pt' and not left(), [r, left()])
-    r = run('pt', w / 'Skin.zip'); check('another mod is refused and the translation stays', r[0] == '0' and "isn't the Metroid Dread translation" in r[2] and txt.read_bytes() == b'pt' and not left(), r)
+    r = run('lang', 9, w / 'pt.zip'); check('the translation goes in from deep folders', r[0] == '1' and txt.read_bytes() == b'pt' and not left(), [r, left()])
+    r = run('lang', 9, w / 'Skin.zip'); check('another mod is refused and the translation stays', r[0] == '0' and "isn't the Metroid Dread translation" in r[2] and txt.read_bytes() == b'pt' and not left(), r)
+
+    # another one (runtime/lang_packs.h), here with a plugin: its own folder whatever its mod.json says, the question first
+    ar = mods / 'Arabic-fan-translation'; at = ar / 'romfs/system/localization/us_english.txt'; loc = 'romfs/system/localization/us_english.txt'
+    mj = b'{"title":"Ar","folder":"elsewhere","repo":"a/b","hooks":[{"name":"x","at":"0x8006A60"}]}'
+    arab = w / 'arab'; fill(arab, {'mod.json': mj, loc: b'ar1', 'plugin/ar.dll': b'1', 'plugin/ar.so': b'1'})
+    r = run('lang', 100, arab, 'no'); check('a translation with a plugin asks, No installs nothing', r[:2] == ['0', '1'] and 'plugin/ar.dll' in r[3] and not ar.exists() and not (mods / 'elsewhere').exists(), r)
+    fill(mods, {'old-ar/mod.json': mj.replace(b'elsewhere', b'old-ar'), 'old-ar/' + loc: b'ar1', 'other-text/' + loc: b'mine'})
+    r = run('lang', 100, arab, 'yes'); check('Yes installs it in its own folder', r[:3] == ['1', '1', ''] and at.read_bytes() == b'ar1' and (ar / 'plugin/ar.dll').is_file() and not (mods / 'elsewhere').exists(), r)
+    lo = (mods / 'load_order.txt').read_text().splitlines()
+    check('the same text as an ordinary mod is switched off, other mods are not', '-old-ar' in lo and 'other-text' in lo and 'Arabic-fan-translation' in lo and pt in lo, lo)
+    check('and the Portuguese one is as it was', txt.read_bytes() == b'pt')
+    package(w / 'ar.zip', {'Ar/' + n: d for n, d in {'mod.json': mj, loc: b'ar2', 'plugin/ar.dll': b'2', 'plugin/ar.so': b'2'}.items()})
+    r = run('lang', 100, w / 'ar.zip', 'yes'); check('a new version from a .zip', r[:3] == ['1', '1', ''] and at.read_bytes() == b'ar2' and (ar / 'plugin/ar.dll').read_bytes() == b'2' and not left(), [r, left()])
+    half = w / 'half'; fill(half, {'mod.json': mj, 'plugin/ar.dll': b'3', 'romfs/textures/a.bctex': b'3'})
+    r = run('lang', 100, half, 'yes'); check('without the text file: refused before the question', r[:2] == ['0', '0'] and "isn't the Metroid Dread translation" in r[2] and (ar / 'plugin/ar.dll').read_bytes() == b'2', r)
+    r = run('lang', 9, arab, 'yes'); check('hooks need a folder name setup can use', r[0] == '0' and "can't be used" in r[2] and txt.read_bytes() == b'pt' and not (mods / pt / 'plugin').exists(), r)
+    fill(w / 'arplain', {loc: b'ar3'}); r = run('lang', 100, w / 'arplain'); check('one with only a romfs', r[:2] == ['1', '0'] and at.read_bytes() == b'ar3', r)
+    r = run('lang', 5, arab, 'yes'); check('no translation for a language the game has', r[0] == '0', r)
 
     # a settings file that can't be read is not a missing one, and is not written over
     ini = w / 'g.ini'; r = run('ini', ini); check('no settings file yet: made', r[:3] == ['0', '0', 'readable saved'] and ini.is_file(), r)

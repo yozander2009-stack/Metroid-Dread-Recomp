@@ -392,8 +392,10 @@ std::vector<ModCode> mods_code_pending() {
     std::vector<ModCode> r; std::error_code ec; bool any = false;
     for (auto it = fs::directory_iterator(fsp(mods_dir()), ec); !any && !ec && it != fs::directory_iterator(); it.increment(ec)) any = dir_exists(join(fss(it->path()), "plugin"));
     if (!any) return r;   // mods_list() measures every mod: only when one has code
+    IniFile ini; ini.load(P.ini); const LangPack* const chosen = lang_pack_of(atoi(ini.get("language", "1").c_str()));
     for (auto& m : mods_list()) {
         if (!m.enabled) continue;
+        const LangPack* k = lang_pack_named(m.name.c_str()); if (k && k != chosen) continue;   // a fan translation's code runs only with its language (plugin.c)
         std::string dir = join(mods_dir(), m.name); std::vector<std::string> f = code_files(dir), h = code_hashes(dir, f);
         ModCode c; c.folder = m.name;
         for (size_t i = 0; i < f.size(); i++) if (!h[i].empty() && !code_allowed(h[i])) {   // unreadable: a yes could not be kept, plugin.c doesn't load it
@@ -527,7 +529,7 @@ static bool install_tree(const ModInfo& m, const std::string& root, const std::s
 // folder (same GitHub repo in mod.json); a new one goes in mod.json's "folder", else is named after its plugin
 // (plugin/coop.dll -> "coop"), else after the package's one top folder, else after the zip without its version.
 static bool import_yes(const std::string& title, const TreeScan& s);
-int mod_import_code(const std::string& src, const std::string& name, std::string* err) {
+int mod_import_code(const std::string& src, const std::string& name, std::string* err, bool lang) {
     std::string unused; if (!err) err = &unused;
     // the name (a zip's or a folder's) becomes a folder in mods, for a RomFS mod too (mod_import_folder asks here first): "...zip" is named ".."
     if (name == "." || name == ".." || name.find_first_of("\\/") != std::string::npos) { *err = "This mod's folder name can't be used: nothing was installed."; return 0; }
@@ -535,6 +537,7 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
     if (root.empty()) return -1;
     Json j; if (!json_parse(read_text(join(root, "mod.json")), j) || j.t != Json::OBJ) { *err = "This mod's mod.json cannot be read: nothing was installed."; return 0; }
     std::vector<std::string> code, code_h;
+    if (lang && !file_exists(join(join(join(join(root, "romfs"), "system"), "localization"), "us_english.txt"))) { *err = "That isn't the Metroid Dread translation: no system/localization/us_english.txt inside."; return 0; }
     {   // program code (a plugin, anything that runs): only with the player's yes
         TreeScan s = scan_tree(root);
         if (!s.names) { *err = BAD_NAME; return 0; }
@@ -543,8 +546,8 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
         code = s.native; code_h = code_hashes(root, code);
     }
     std::string repo = j["repo"].t == Json::STR ? j["repo"].s : "";
-    std::string folder;
-    if (repo_ok(repo)) for (auto& x : mods_list()) if (lower(mod_info(x.name).repo) == lower(repo)) { folder = x.name; break; }
+    std::string folder = lang ? name : "";   // a fan translation: always the folder its language goes by (lang_packs.h)
+    if (folder.empty() && repo_ok(repo)) for (auto& x : mods_list()) if (lower(mod_info(x.name).repo) == lower(repo)) { folder = x.name; break; }
     if (folder.empty() && j["folder"].t == Json::STR) folder = j["folder"].s;   // the mod's own choice
     if (folder.empty()) {
         std::error_code ec; std::vector<std::string> stems;
@@ -566,6 +569,7 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
     if (j["hooks"].t == Json::ARR && !j["hooks"].a.empty()) {   // a mod with hooks: its folder name goes into the game code (dread/plugin_hooks.py)
         for (auto& c : folder) if (!(isalnum((unsigned char)c) || c == '_' || c == '-' || c == '.')) c = '_';
         if (folder.size() > 48) folder.resize(48);
+        if (lang && folder != name) { *err = "This mod's folder name can't be used: nothing was installed."; return 0; }
     }
     bool safe = !folder.empty() && folder != "." && folder != ".." && folder.find_first_of("\\/:*?\"<>|") == std::string::npos;
     if (!safe) { *err = "This mod's folder name can't be used: nothing was installed."; return 0; }
@@ -578,7 +582,8 @@ int mod_import_code(const std::string& src, const std::string& name, std::string
     if (!install_tree(mod_info(folder), root, tmp, err)) return 0;
     if (repo.empty() || lower(was) != lower(repo)) code_forget(folder);   // another mod took this folder: a yes to the old one doesn't cover it or its updates
     if (!code.empty()) code_allow(folder, code, code_h);
-    auto ms = mods_list(); mods_write(ms);
+    auto ms = mods_list(); if (lang) for (auto& x : ms) if (x.name == folder) x.enabled = true;   // after an earlier no to its code
+    mods_write(ms);
     return 1;
 }
 void mod_update_install(const std::string& folder) {
@@ -607,7 +612,7 @@ static void import_thread(int kind, std::string path, int pack) {
 #endif
     std::string err; bool ok = false;
     try {
-        ok = kind == IM_PT ? pt_pack_import(path, &err) : kind == IM_ICONS ? icon_pack_get(pack, &err)
+        ok = kind == IM_LANG ? lang_pack_import(pack, path, &err) : kind == IM_ICONS ? icon_pack_get(pack, &err)
            : kind == IM_ZIP || kind == IM_SEED_ZIP ? mod_import_zip(path, &err) : mod_import_folder(path, import_name(path), &err);
     } catch (const std::exception&) { ok = false; }   // out of memory, a name that is no text
     if (!ok && err.empty()) err = "The mod could not be installed.";

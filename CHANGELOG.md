@@ -135,6 +135,9 @@ Requests from [#129]. Installs rebuild their game code once.
   file, and puts one back, after a backup of the current saves.
 - **First start in your language**: without a settings file, setup, the menus and the game start in the system's
   language where they have it, and the setup screen has a language row.
+- **Arabic** ([#154]): Display > Language has an entry for the Arabic fan translation by Hesham, which you add yourself from
+  its .zip or a folder, like the Brazilian Portuguese one. It applies only while Arabic is chosen, its plugin included, and the menus
+  of this program stay in English. A mod with program code is still asked about before it is installed.
 - **Suit colours** (Mods > SUIT COLOURS, off by default): recolour the Power, Varia, Gravity and Metroid suits with
   presets or hue, saturation and brightness per part, with a preview. The suits are recoloured from your own game files
   when the game starts; nothing is downloaded. Lights and glowing parts stay as the game draws them, and suit skins from
@@ -645,6 +648,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#152]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/152
 [#153]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/153
 [#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
+[#154]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/154
 [#148]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/148
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
 [#147]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/147

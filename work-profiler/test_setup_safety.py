@@ -85,6 +85,23 @@ def test_weave(t):
     _, e, _ = quiet(ph.apply, str(build), files, [ok], ds.log)
     check('weave: a right one is woven', e is None and b'SWR_HOOK(0)' in a.read_bytes() and b'\r\n' in a.read_bytes() and b'"A/x"' in m.read_bytes()
           and b.read_bytes() == old[1], e)
+    # a hook in a function that setup's own patches change is woven and named in the log; one next to it is only woven
+    fn = '#include "cpu.h"\nvoid F_10(CPU* RESTRICT c, u64 e);\nvoid F_10(CPU* RESTRICT c, u64 e){\nL_10:\nL_14:\n a;\n}\nstatic int helper;\nvoid F_20(CPU* RESTRICT c, u64 e){\nL_20:\n b;\n}\n'
+    want = fn.replace(' a;\n}\n', ' a2;\n a3;\n}\nint added;\n')
+    for f in (a, m): f.unlink()
+    write(a, fn.encode()); write(m, b'x\n')
+    sha = lambda s: ds.hashlib.sha256(s.encode()).hexdigest()
+    pj = t / 'patches.json'; first = fn.split('\n').index(' a;')
+    write(pj, ds.json.dumps({'format': 2, 'files': {'code_000.c': {'pristine': sha(fn), 'result': sha(want), 'hunks': [[first, first + 1, [' a2;', ' a3;']], [first + 2, first + 2, ['int added;']]]}}}).encode())
+    real, ds.PATCHES = ds.PATCHES, str(pj)
+    try:
+        got, e, _ = quiet(ds.apply_patches, str(build)); again, e2, _ = quiet(ds.apply_patches, str(build))
+    finally:
+        ds.PATCHES = real
+    check('patches: the functions they change, applied now or before', got == again == {0x10} and a.read_text() == want, (got, again, e, e2))
+    said = []
+    ph.apply(str(build), files, [{'mod': 'A', 'name': 'x', 'kind': 'label', 'at': 0x14}, {'mod': 'A', 'name': 'y', 'kind': 'label', 'at': 0x20}], said.append, got)
+    check('weave: a hook in a patched function is named', len(said) == 2 and 'A/x in F_10' in said[1] and 'A/y' not in said[1] and a.read_text().count('SWR_HOOK(') == 3, said)
 
 
 FILES = {'system/files.toc': b'toc', 'packs/a.pkg': b'a' * 5000, 'packs/b.pkg': b'b' * 7000}

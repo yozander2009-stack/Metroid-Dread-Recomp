@@ -3,14 +3,16 @@
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
 /* sm, am, set, time, acc, apm, plus a bunch of stub services that just say ok (nifm, shop, prepo...) */
 #include "rt.h"
+#include "lang_packs.h"
 
 KShmem* kshmem_new(u64 size, const char* name);
 u8* kshmem_ptr(KShmem* s);
 
 /* The language the game is given: one it has. A Switch never hands a game a language it doesn't list; it picks
    the nearest it has. Metroid Dread has no Portuguese (9, pt-BR 17): its text and button glyphs went missing
-   (GitHub issue #15), so those get English (US), as on a console */
-static int game_lang(void){ extern int g_opt_lang; int l=g_opt_lang; return l==9 || l==17? 1 : l; }
+   (GitHub issue #15), so those get English (US), as on a console. So do the other languages only a fan translation
+   has (lang_packs.h) */
+static int game_lang(void){ extern int g_opt_lang; int l=g_opt_lang; return lang_pack_of(l)? 1 : l; }
 /* its language code. Chinese as current firmware names it (zh-Hans / zh-Hant): with zh-CN / zh-TW the game opened
    no localization file and showed raw text keys (GitHub #30). 0..17 as nn::settings::Language, the newer ones too */
 static const char* game_lang_code(void){

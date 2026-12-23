@@ -64,10 +64,10 @@ static bool romfs_replace(const std::string& rf, const std::string& mod, bool ow
     return ok;
 }
 
-static bool import_from(const std::string& src, const std::string& name, bool own, std::string* err) {
+static bool import_from(const std::string& src, const std::string& name, bool own, std::string* err, bool lang = false) {
     g_rando_last.clear();
     if (!g_rando_only) {
-        int code = mod_import_code(src, name, err);   // a mod with a mod.json (a code mod) goes in whole
+        int code = mod_import_code(src, name, err, lang);   // a mod with a mod.json (a code mod) goes in whole
         if (code >= 0) return code == 1;
     }
     std::string rf = find_romfs(src);
@@ -93,8 +93,11 @@ bool mod_import_zip(const std::string& zip, std::string* err) {
     std::string name = zip.substr(zip.find_last_of("\\/") + 1); name = name.substr(0, name.find_last_of('.'));
     ImportDir d; return zip_extract(zip, d.path, err) && import_from(d.path, name, true, err);
 }
-// the Portuguese translation's download as it comes: anything else is refused before it can replace an installed one
-bool pt_pack_import(const std::string& src, std::string* err) {
+static std::string lang_text(const std::string& mod) { return join(join(join(join(join(mods_dir(), mod), "romfs"), "system"), "localization"), "us_english.txt"); }
+bool lang_pack_installed(int lang) { const LangPack* k = lang_pack_of(lang); return k && file_exists(lang_text(k->folder)); }
+// a fan translation's download as it comes: anything else is refused before it can replace an installed one
+bool lang_pack_import(int lang, const std::string& src, std::string* err) {
+    const LangPack* k = lang_pack_of(lang); if (!k) return false;
     std::string low = src; for (auto& ch : low) ch = (char)tolower((unsigned char)ch);
     bool zip = low.size() > 4 && low.compare(low.size() - 4, 4, ".zip") == 0, right = false;
     ImportDir d; if (zip && !zip_extract(src, d.path, err)) return false;
@@ -106,8 +109,13 @@ bool pt_pack_import(const std::string& src, std::string* err) {
 #endif
         }
         if (r == "system/localization/us_english.txt") right = true; });
-    if (right && !import_from(from, PT_PACK_NAME, zip, err)) return false;
-    if (right && pt_pack_installed()) return true;
+    if (right && !import_from(from, k->folder, zip, err, true)) return false;
+    if (right && lang_pack_installed(lang)) {   // the same text added as an ordinary mod before stays installed, but off: it would show with every language
+        auto m = mods_list(); const std::string t = read_text(lang_text(k->folder)); bool ch = false;
+        for (auto& x : m) if (x.enabled && !lang_pack_named(x.name.c_str()) && read_text(lang_text(x.name)) == t) { x.enabled = false; ch = true; }
+        if (ch) mods_write(m);
+        return true;
+    }
     if (err) *err = "That isn't the Metroid Dread translation: no system/localization/us_english.txt inside.";
     return false;
 }
