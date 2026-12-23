@@ -13,7 +13,8 @@ Requests from [#129]. Installs rebuild their game code once.
   corner that shows the buttons and sticks the game sees, for streams and runs.
 - **Freeze game**: the Pause key stops the game where it is, sound included, with no pause menu; press it again to go
   on. Another key: Play screen, Controls > Keyboard. A controller button can do it too (Controls > Freeze game button:
-  Home, - and + together, or L3 + R3), and the in-game menu has FREEZE under Gameplay.
+  Home, - and + together, or L3 + R3), and the in-game menu has FREEZE under Gameplay. It can also freeze by itself when
+  the window goes to the background or the controller disconnects (Controls, both off by default).
 - **One-hit kills** (Cheats): any hit from Samus (beam, missile, melee counter) defeats an ordinary enemy. Bosses and
   E.M.M.I. keep the game's normal damage, so their fights and the E.M.M.I. Omega sequences play as usual.
 - **Free camera without zoom limits**: ZR flies the camera forward, also past Samus and through the play plane, and ZL
@@ -200,6 +201,9 @@ Requests from [#129]. Installs rebuild their game code once.
   longer waits for the disk in that frame.
 - **Saves are written safely**: a full disk or a power cut during a save no longer damages the save that was there, and
   the game keeps automatic copies of earlier saves.
+- **Saves are written safely**: when the game closes, the disk is full or the power goes in the middle of a save, the last
+  complete save is still there at the next start. Files something else has changed since are left alone, and the other
+  version is kept. The game also keeps automatic copies of earlier saves.
 - **Settings are written safely**: a full disk or locked file no longer wipes them, a change made just before quitting is
   kept, and settings no longer get lost once the file holds more than 128.
 - **OpenGL shader cache after an update**: updated installs translated all shaders again at every start, and the cache
@@ -211,7 +215,8 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Free-space check**: a rebuild asks for the space it needs (1 GB, not 3), and copies are checked with their real size.
 - **Sound slowly falling behind the picture on Windows** in long sessions, and short cuts on some sound devices.
 - **Sound comes back** after the only sound device is unplugged and plugged in again, or appears after the start.
-- **Player 1 controller** is respected on Linux and the Steam Deck, and for Xbox controllers on Windows.
+- **Player 1 controller** is respected on Linux and the Steam Deck, and for Xbox controllers on Windows. It stays player 1
+  after a Bluetooth dropout, only it vibrates, and while it is away every controller plays.
 - **Controls are read every 4 ms at 60 FPS too**, so buttons react a little sooner. Windows no longer keeps searching for
   Xbox controllers that aren't there, which cost processor time.
 - **DualSense rumble over USB** works again after the controller is unplugged and plugged back in.
@@ -232,7 +237,27 @@ Requests from [#129]. Installs rebuild their game code once.
 - **`performance.txt`** is written in the background, so a slow disk can't cause a stutter, and Native Vulkan writes it
   too.
 - **Frame rate and Picture shape** texts fit their box in every language.
-- **Photo mode** shows its controls on Native Vulkan even when the menu wasn't opened before.
+- **Photo mode** shows its controls on Native Vulkan even when the menu wasn't opened before, holds the game still at any
+  frame rate, and saves pictures in folders with a very long path.
+- **Check game files and rebuild** reads every installed game file again, names the damaged ones and builds all of the
+  game code again. Setup also names a code file of the game that is missing or from another version.
+- **Adding mods** no longer freezes the Play screen, and a newer version of a mod replaces the old one completely. A mod
+  update that adds program code asks first. Two plugins in one mod keep separate settings, and a plugin that doesn't
+  start leaves nothing behind.
+- **Keys and buttons** let go in the in-game menu or in another window no longer stay held, and a very short tap of a
+  movement key always counts at 60 FPS.
+- **Sound follows a change of the output device** with 5.1 sound, and a room's echo no longer starts with the sound of the
+  previous room.
+- **Videos**: a damaged video file of a mod can't crash the game.
+- **Force VSync** applies at once on Native Vulkan and Vulkan output, and **Smooth bloom** goes on after the resolution is
+  changed on Native Vulkan.
+- **165 FPS** is a frame rate choice. A value written by hand in the settings file shows as "Custom" and stays.
+- **Messages in the menu's language**: errors and notices of updates, mods, saves, Steam and photo mode too.
+- **Speedrun timer and Discord status**: a second run in the same session no longer starts with a wrong split, and
+  turning the Discord status on during play shows the right area and time at once.
+- **Cheats**: a file with a malformed line can't damage the game's memory.
+- **Add to Steam** changes nothing when Steam's shortcut list can't be read. On Linux, Undo works after the AppImage was
+  renamed, and the AppImage needs glibc 2.35 or newer (SteamOS 3.5, Ubuntu 22.04), not 2.38.
 
 ## 0.7.0 (2026-12-13)
 
