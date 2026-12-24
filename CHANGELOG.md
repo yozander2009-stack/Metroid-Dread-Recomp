@@ -75,14 +75,12 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Mirror mode** (Graphics > Mirror mode, off by default): the game world and the minimap are drawn mirrored left to
   right, and left and right on the stick, D-pad, free aim, mouse aim and gyro aim are swapped to match. The HUD, text,
   menus, the map screen and videos stay as they are; the game's own health and damage numbers move with their enemy.
-  OpenGL and Native Vulkan.
+  Sound and HD rumble sides follow the picture. OpenGL and Native Vulkan.
 - **Black out beyond the room** (Display > Picture shape, off by default, [#151]): with 21:9, 32:9, 16:10 or a Window
   shape, the scene fades softly to black past the room's own edges, so the backs of walls, loose scenery and half-drawn
   rooms next door stay hidden. The fade follows the boundary the game's camera uses for each room; open areas, and all
   that a 16:9 picture can show, stay as they were. The HUD, menus, videos and cutscenes are never touched. OpenGL and
   Native Vulkan.
-  menus, the map screen and videos stay as they are. Sound and HD rumble sides follow the picture. OpenGL and Native
-  Vulkan.
 - **HDR output** (still experimental, Windows, [#8]): works with OpenGL too (shown through Vulkan), not only Native
   Vulkan. Only the game's 3D picture is expanded: the HUD, menus, text, title screen and videos stay at paper white,
   and blacks stay black. Paper white follows Windows' "SDR content brightness" by default; HDR paper white and HDR
