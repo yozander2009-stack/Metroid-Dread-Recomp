@@ -2623,7 +2623,7 @@ static void rc_merge(void) {
         int hdr_at = -1;
         if (tm && k.ncolor == 1 &&
             (vk_srgb_as((VkFormat)k.color[0], 0) == VK_FORMAT_R8G8B8A8_UNORM || vk_tm_is(k.fs) ||
-             (k.color[0] == VK_FORMAT_B10G11R11_UFLOAT_PACK32 && !k.depth)))
+             k.color[0] == VK_FORMAT_B10G11R11_UFLOAT_PACK32))
             hdr_at = 0;
         else if (tm && k.ncolor == 6 && k.color[4] == VK_FORMAT_B10G11R11_UFLOAT_PACK32)
             hdr_at = 4;
