@@ -45,6 +45,9 @@ int vk_hdr_ui_nits(void) {
     return ui > peak ? peak : ui;
 }
 
+/* the white of what we draw ourselves on an HDR swapchain: our menu, the photo bar and notices (ui.c), the FPS counter and
+   the speedrun timer (below). With HDR from the game's tone map the UI brightness, as the game's own HUD and menus */
+float vk_hdr_paper(void) { return vk_tm_hdr_frame() ? (float)vk_hdr_ui_nits() : (float)g_hdr_paper; }
 
 /* Windows only: Linux has no tested HDR path (its Play screen and menu don't offer it); hdr=1 there is ignored */
 #ifdef _WIN32
@@ -192,12 +195,6 @@ static VmaAllocation g_mid_mem;
 static VkImageView g_mid_view;
 static u32 g_mid_w, g_mid_h;
 static VkFormat g_mid_fmt;
-/* the white of what is drawn over the picture on an HDR swapchain (our menu, photo mode's bar, notices, the timer and
-   overlays): SWR: the UI brightness while the game's tone map makes the HDR and no video plays, else paper white */
-static float ui_white(void) {
-    return g_mid_fmt == VK_FORMAT_R16G16B16A16_SFLOAT && !vk_tm_video() ? (float)vk_hdr_ui_nits() : (float)g_hdr_paper;
-}
-float vk_hdr_paper(void) { return ui_white(); } /* ui.c: the menu's white on an HDR swapchain */
 static VkDescriptorSetLayout g_dsl;
 static VkPipelineLayout g_layout;
 static VkDescriptorPool g_pool;
@@ -1024,10 +1021,10 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
                 ca.clearValue.color.float32[0] = ca.clearValue.color.float32[1] = ca.clearValue.color.float32[2] = 0.0f;
                 if (r[i][4] == 1) {
                     float y[3] = {1.0f, 0.92f, 0.2f};
-                    if (g_vk_sc_hdr) { /* the same yellow at the overlays' white (ui_white): scRGB 1.0 = 80 nits, HDR10 = PQ code values */
+                    if (g_vk_sc_hdr) { /* the same yellow at paper white: scRGB 1.0 = 80 nits, HDR10 = PQ code values */
                         float lin[3] = {1.0f, 0.83f, 0.033f};
                         for (int k = 0; k < 3; k++) {
-                            float n = lin[k] * ui_white();
+                            float n = lin[k] * vk_hdr_paper();
                             if (g_vk_sc_hdr == 1) y[k] = n / 80.0f;
                             else { /* BT.709 and BT.2020 differ little for a counter's yellow */
                                 float l = powf(n / 10000.0f, 0.1593017578125f);
@@ -1040,13 +1037,13 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
                 } else if (r[i][4]) { /* SWR: speedrun timer colours (main.c overlay_rgb), encoded like the yellow above */
                     float c[3], l[3];
                     overlay_rgb(r[i][4], c);
-                    for (int q = 0; q < 3; q++) /* HDR: gamma 2.2 at the overlays' white (ui_white), as the HUD and the menus */
+                    for (int q = 0; q < 3; q++) /* HDR: gamma 2.2 at paper white, as the HUD and the menus */
                         l[q] = g_vk_sc_hdr ? powf(c[q], 2.2f) : c[q] <= 0.04045f ? c[q] / 12.92f : powf((c[q] + 0.055f) / 1.055f, 2.4f);
-                    if (g_vk_sc_hdr == 1) { for (int q = 0; q < 3; q++) c[q] = l[q] * ui_white() / 80.0f; }
+                    if (g_vk_sc_hdr == 1) { for (int q = 0; q < 3; q++) c[q] = l[q] * vk_hdr_paper() / 80.0f; }
                     else if (g_vk_sc_hdr == 2) { /* BT.709 -> BT.2020, PQ */
                         float b[3] = {0.6274f * l[0] + 0.3293f * l[1] + 0.0433f * l[2], 0.0691f * l[0] + 0.9195f * l[1] + 0.0114f * l[2],
                                       0.0164f * l[0] + 0.0880f * l[1] + 0.8956f * l[2]};
-                        for (int q = 0; q < 3; q++) { float y = powf(b[q] * ui_white() / 10000.0f, 0.1593017578125f);
+                        for (int q = 0; q < 3; q++) { float y = powf(b[q] * vk_hdr_paper() / 10000.0f, 0.1593017578125f);
                             c[q] = powf((0.8359375f + 18.8515625f * y) / (1.0f + 18.6875f * y), 78.84375f); }
                     } else if (g_vk.sc_srgb) { for (int q = 0; q < 3; q++) c[q] = l[q]; }
                     ca.clearValue.color.float32[0] = c[0]; ca.clearValue.color.float32[1] = c[1]; ca.clearValue.color.float32[2] = c[2];
