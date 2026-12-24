@@ -41,7 +41,8 @@ static u64 g_tm_out;       /* this frame's tone map target */
 static u32 g_tm_out_fkey;
 static int g_tm_frame;     /* the pass drew this frame */
 static int g_tm_shown;     /* vk_tm_hdr_active() latched for the frame being shown (vk_tm_latch) */
-static int g_tm_video_draw, g_tm_video_shown; /* a video is playing: for the frame being drawn, and being shown */
+static int g_tm_video;     /* a video is playing (video_playing), as of the frame being shown */
+static int g_tm_in_shown;  /* the pass drew the frame being shown */
 
 static int tm_force(void) {
     static int v = -1;
@@ -59,33 +60,31 @@ int vk_tm_hdr_active(void) {
 /* SWR: a video is playing: the game asked the video compositor (VIC, the runtime's host1x.c) for a picture within the
    last 15 frames shown (Dread asks about twice a frame while one plays: the title screen, the story videos). Its
    frames are shown at paper white, as the game's picture, not at the UI brightness: with HDR from the game's tone map
-   the whole frame is scaled by one white (hdr_out.frag), so the title screen's menu over its video is too */
+   the whole frame is scaled by one white (hdr_out.frag), so the title screen's menu over its video is too. Only a frame
+   without the tone map pass, one that is the video: rooms have small videos on their screens too, next to the HUD */
 extern volatile unsigned g_vic_jobs;
 static int video_playing(void) {
     static unsigned seen;
     static int since = 1000;
     if (g_vic_jobs != seen) {
-        if (since >= 15 && g_tm_shown) LOG_LIMIT(4, "hdr: a video is playing: shown at paper white\n");
+        if (since >= 15 && g_tm_shown && !g_tm_in_shown) LOG_LIMIT(4, "hdr: a video is playing: shown at paper white\n");
         seen = g_vic_jobs;
         since = 0;
     } else if (since < 1000) since++;
     return since < 15;
 }
 /* renderer.c, at the start of showing a frame: what the present pass does for it, fixed until the next frame (its
-   image is remade when this changes, which must not happen once the frame's commands are being recorded). Whether a
-   video plays is decided once a frame, here, for the frame drawn next: its tone map pass (vk_tm_push) and, when it is
-   shown, its present pass (hdr.c, vk_tm_video) use the same answer */
+   image is remade when this changes, which must not happen once the frame's commands are being recorded) */
 void vk_tm_latch(void) {
     int on = vk_tm_hdr_active();
     if (on != g_tm_shown && g_tm_nmod)
         LOG_LIMIT(16, "tonemap: HDR from the game's tone map %s (the swapchain is %s)\n", on ? "on" : "off",
                   g_vk_sc_hdr == 1 ? "scRGB" : g_vk_sc_hdr == 2 ? "HDR10" : "SDR");
     g_tm_shown = on;
-    g_tm_video_shown = g_tm_video_draw;
-    g_tm_video_draw = video_playing();
+    g_tm_video = video_playing();
 }
 int vk_tm_hdr_frame(void) { return g_tm_shown; }
-int vk_tm_video(void) { return g_tm_video_shown; }
+int vk_tm_video(void) { return g_tm_video && !g_tm_in_shown; }
 
 /* the game's tone map pass: a fragment shader with the curve's constants, three textures at set 1 bindings 34-36 (four,
    34-37, for its camera-effects pass) and two uniform buffers at 1 and 3, nothing else bound. The replacement's words,
@@ -183,7 +182,7 @@ void vk_tm_push(float pc2[2]) {
     vk_hdr_nits(&paper, &peak);
     pc2[0] = (float)peak / (float)paper; /* at least 1: paper white is limited to the peak (hdr.c) */
     if (pc2[0] < 1.0f) pc2[0] = 1.0f;
-    pc2[1] = g_tm_video_draw ? 1.0f : (float)paper / (float)vk_hdr_ui_nits(); /* a video: the whole frame at paper white */
+    pc2[1] = (float)paper / (float)vk_hdr_ui_nits();
 }
 
 static int f16_has(u64 gva, u32 fkey) {
@@ -209,6 +208,7 @@ void vk_tm_present(const Surf* src) {
         f16_add(g_tm_out, g_tm_out_fkey, "tone map target");
         if (src && !src->f.depth) f16_add(src->gva, src->fkey, "presented frame");
     }
+    g_tm_in_shown = g_tm_frame;
     g_tm_frame = 0;
     g_tm_out = 0;
 }

@@ -943,7 +943,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     pc.sharp = swr_sharp() > 0 && !vk_fsr_shown() ? (float)swr_sharp() / 100.0f : 0.0f; /* SWR: tone-map HDR: hdr_out.frag cas_hdr */
     if (tm_hdr) { /* SWR: no expansion: decode gamma 2.2, the frame's 1.0 (UI white) at the UI brightness (hdr_out.frag) */
         pc.knee = -1.0f;
-        if (!vk_tm_video()) pc.paper = (float)vk_hdr_ui_nits(); /* the same choice the tone map pass made */
+        if (!vk_tm_video()) pc.paper = (float)vk_hdr_ui_nits(); /* the white the tone map pass drew for */
     }
     if (picon) memcpy(pc.pic, pic, sizeof pic);
     if (!damp) pc.pic[3] = 0.0f;
