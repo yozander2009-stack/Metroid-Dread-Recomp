@@ -50,9 +50,9 @@ static int tm_force(void) {
 }
 /* the replacement is wanted: when the module is made the swapchain may not be there yet, so the extension decides */
 static int tm_wanted(void) { return vk_hdr_wanted() || tm_force(); }
-/* HDR from the pass: it was found and the swapchain is HDR. Not hdr= itself: it changes on a restart (the menu's
-   HDR row), and until then the swapchain stays HDR; turned off mid-game, the frame would otherwise go to the
-   expansion of the SDR picture (the OpenGL path's) until the restart */
+/* HDR from the pass: it was found and the swapchain is HDR. It follows the swapchain, not hdr= itself: on Native Vulkan
+   the swapchain is remade when the setting changes (renderer.c show(), as for a vsync change), so the two can't
+   disagree: the frame never goes to the expansion of the SDR picture (the OpenGL path's) on an HDR swapchain */
 int vk_tm_hdr_active(void) {
     return __atomic_load_n(&g_tm_nmod, __ATOMIC_ACQUIRE) && (g_vk_sc_hdr || tm_force() == 2);
 }
