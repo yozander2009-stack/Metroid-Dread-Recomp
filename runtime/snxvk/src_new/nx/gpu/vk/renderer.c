@@ -557,7 +557,7 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
                 PH(7);
                 vk_hdr_resolve(cb, sc_out); /* SWR: the SDR image to the HDR swapchain image, left in PRESENT_SRC */
                 PH(8);
-                /* after FXAA, sharpening and the HDR step: the text stays as drawn, at paper white (SWR: or the UI brightness, hdr.c ui_white) */
+                /* after FXAA, sharpening and the HDR step: the text stays as drawn, at paper white (SWR: or the UI brightness, hdr.c vk_hdr_paper) */
                 vk_ov_draw(cb, sc_out, vk_ov_sc_view(sc_out), g_vk.sc_format, g_vk.sc_srgb,
                            VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
                 vk_hdr_dump(cb, sc_out);
