@@ -6,12 +6,15 @@
 //   hdr.x = 0: the game's own result, computed as its pass computes it (SDR, and for checking the swap).
 //   hdr.x > 0: HDR, hdr.x = peak / paper white (the game's white), hdr.y = paper white / UI brightness. Up to a
 //   knee (where the game's curve reaches KNEE, before its grade and encode) brightness follows the game's curve; above
-//   it, it rolls off to the peak (Neutwo) instead of flattening at white. Blended into that, at PER_CHANNEL_MIX: each
-//   LMS cone through the same curve and roll-off, so bright colours pale toward white as the game's per-channel curve
-//   makes them, their hue turned back toward the game's (RenoDX's HueICtCp). That share differs from the game's
-//   colour in saturated pixels below the knee too; greys are the game's exactly. Values above 1 survive because the
-//   targets after this pass are made in a float format; the HUD, drawn over this later in the game's own way, stays at
-//   the UI brightness. The game's shadow grade and gamma apply after the curve.
+//   it, it rolls off to the peak (Neutwo) instead of flattening at white. Above the knee that picture is pulled from a
+//   per-cone one by SDR_PULL (RenoDX's convention, as its Hue Shift: 1 = the game's colour, 0 = the per-cone picture
+//   alone; the pull is all of it at the knee and eases to SDR_PULL over the stop above it): there each LMS cone goes
+//   through the same curve and roll-off, so bright colours pale toward white as the game's per-channel curve makes
+//   them, their hue turned back toward the game's (RenoDX's HueICtCp). Below the knee the picture is the game's
+//   exactly. The colour (hue and how pale) is taken as a COLOUR_CEILING peak gives it and the brightness from the real
+//   peak, so every display shows the same colours. Values above 1 survive because the targets after this pass are
+//   made in a float format; the HUD, drawn over this later in the game's own way, stays at the UI brightness.
+//   The game's shadow grade and gamma apply after the curve.
 // Built twice: as it is for the game's normal pass, and with SWR_TM_FX for its second one, the camera-effects pass
 // (cutscenes, the E.M.M.I. zones): the same light and curve, then saturation, lift and contrast, a gamma, levels,
 // a vignette, film grain and scanlines, each clamped to 0-1 (fx_sdr). In HDR that pass computes the game's own
@@ -63,7 +66,7 @@ const mat3 BT709_AP1 = mat3(0.6130974024, 0.3395231462, 0.0473794514, 0.07019372
 const mat3 AP1_BT709 = mat3(1.7050509927, -0.6217921207, -0.0832588720, -0.1302564175, 1.1408047366, -0.0105483191,
                             -0.0240033568, -0.1289689761, 1.1529723329);
 
-// the cones the per-channel share works in: Stockman-Sharpe LMS (as RenoDX's PsychoV), each normalised by BT.709
+// the cones the per-cone picture works in: Stockman-Sharpe LMS (as RenoDX's PsychoV), each normalised by BT.709
 // white's (D65), so a grey is equal in all three and the peak is the same number in each
 const mat3 BT709_LMS = mat3(0.289605777, 0.697246644, 0.076371279, 0.090183758, 0.707349026, 0.112203146,
                             0.015528740, 0.053609307, 0.509797830);
@@ -107,8 +110,12 @@ vec3 hue_ictcp(vec3 incorrect_color, vec3 correct_color, float strength) {
 // RenoDX's Neutwo, q u / sqrt(u u + q q)
 float neutwo(float u, float q) { return q * u * inversesqrt(u * u + q * q); }
 const float KNEE = 0.5; // the game's curve output (before its grade and encode) where the roll-off begins
-const float PER_CHANNEL_MIX = 0.3; // how much of the per-cone picture (bright colours paling toward white) is mixed
-                                   // into the one that keeps the game's colour and continues its brightness
+const float SDR_PULL = 0.75;        // a stop above the knee, how far the picture is pulled toward the one that keeps
+                                    // the game's colour and continues its brightness, from the per-cone one (bright
+                                    // colours paling toward white): 1 = the game's colour, 0 = per cone alone. All the
+                                    // way (1) at the knee and below: the game's colour there
+const float COLOUR_CEILING = 5.0;   // the peak, in the game's white, the colour is taken at (the brightness is the real
+                                    // peak's): hue and paleness don't change with the display
 
 #ifdef SWR_TM_FX
 // the camera-effects pass's film grain: a hash of the pixel and the time (c3[8].x), the same for all channels
@@ -160,6 +167,19 @@ vec3 fx_carry(vec3 h, vec3 base, vec3 fx, float peak) {
 }
 #endif
 
+// the HDR colour above the knee for a room to the peak (main runs it twice: at the real peak and at COLOUR_CEILING)
+vec3 tm_colour(vec3 x, vec3 m, vec3 w, float k, float y0, float s, float room) {
+    float yi = dot(x, w);
+    vec3 c = m * (yi > k ? (y0 + neutwo(s * (yi - k), room)) / clamp(curve1(yi), 1e-6, 1.0) : 1.0); // m is clamped to 1
+    // per channel in LMS: each cone through the same curve, back inside BT.709, then the hue turned toward the game's
+    // colour in the darks and mids, less toward white (strength (1 - Y) / (1 - 0.18), as RenoDX's World of Tanks mod)
+    vec3 r, hc = max(lms_from_709(x), vec3(1e-7));
+    for (int i = 0; i < 3; i++) r[i] = hc[i] <= k ? curve1(hc[i]) : y0 + neutwo(s * (hc[i] - k), room);
+    r = hue_ictcp(into_709(lms_to_709(r)), m, clamp((1.0 - luminance(m)) / (1.0 - 0.18), 0.0, 1.0));
+    // pulled all the way to the game's colour up to the knee (the game's luma of the scene light), by SDR_PULL a stop above
+    return mix(c, r, (1.0 - SDR_PULL) * smoothstep(k, 2.0 * k, yi));
+}
+
 void main() {
     // the alpha test, as the translation does it (the pass writes alpha 0)
     if (pc.alpha.x != 0.0) {
@@ -205,15 +225,11 @@ void main() {
     }
     float y0 = curve1(k), s = curve1_slope(k), room = max(peak - y0, 1e-4);
     // by the game's luma (its weights, on the scene light): the game's colour per pixel, its brightness continued to
-    // the peak
-    float yi = dot(x, w);
-    vec3 c = m * (yi > k ? (y0 + neutwo(s * (yi - k), room)) / clamp(curve1(yi), 1e-6, 1.0) : 1.0); // m is clamped to 1
-    // per channel in LMS: each cone through the same curve, back inside BT.709, then the hue turned toward the game's
-    // colour in the darks and mids, less toward white (strength (1 - Y) / (1 - 0.18), as RenoDX's World of Tanks mod)
-    vec3 r, hc = max(lms_from_709(x), vec3(1e-7));
-    for (int i = 0; i < 3; i++) r[i] = hc[i] <= k ? curve1(hc[i]) : y0 + neutwo(s * (hc[i] - k), room);
-    r = hue_ictcp(into_709(lms_to_709(r)), m, clamp((1.0 - luminance(m)) / (1.0 - 0.18), 0.0, 1.0));
-    c = mix(c, r, PER_CHANNEL_MIX);
+    // the peak (tm_colour). Its colour as at COLOUR_CEILING, its brightness (the game's luma) as at the peak
+    vec3 c = tm_colour(x, m, w, k, y0, s, room);
+    vec3 cc = tm_colour(x, m, w, k, y0, s, max(exp2(log2(COLOUR_CEILING) / ex) - y0, 1e-4));
+    float yc = dot(cc, w);
+    if (yc > 1e-9) c = cc * (dot(c, w) / yc);
     if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0); // never NaN to the screen
     float y = dot(c, w);
     vec3 g = (c - y * t) * clamp(exp2(log2(max(y, 1e-9)) * sh), 0.0, 1.0) + y * t; // no grade left above white
