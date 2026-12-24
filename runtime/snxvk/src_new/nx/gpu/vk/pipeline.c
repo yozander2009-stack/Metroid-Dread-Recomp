@@ -2618,13 +2618,19 @@ static void rc_merge(void) {
             continue;
         }
         /* SWR: with HDR from the game's tone map (tonemap.c) the tone map's target and the presented one are RGBA16F: the
-           pipelines that draw to them are made in that format as well (again), as the lists only hold the game's own */
-        int hdr_twin = tm && k.ncolor == 1 &&
-                       (vk_srgb_as((VkFormat)k.color[0], 0) == VK_FORMAT_R8G8B8A8_UNORM || vk_tm_is(k.fs) ||
-                        (k.color[0] == VK_FORMAT_B10G11R11_UFLOAT_PACK32 && !k.depth)); /* drawn over the tone mapped picture */
+           pipelines that draw to them are made in that format as well (again), as the lists only hold the game's own.
+           The tone map's target is also the fifth of the six the scene is drawn to (the game reuses it) */
+        int hdr_at = -1;
+        if (tm && k.ncolor == 1 &&
+            (vk_srgb_as((VkFormat)k.color[0], 0) == VK_FORMAT_R8G8B8A8_UNORM || vk_tm_is(k.fs) ||
+             (k.color[0] == VK_FORMAT_B10G11R11_UFLOAT_PACK32 && !k.depth)))
+            hdr_at = 0;
+        else if (tm && k.ncolor == 6 && k.color[4] == VK_FORMAT_B10G11R11_UFLOAT_PACK32)
+            hdr_at = 4;
+        int hdr_twin = hdr_at >= 0;
         Pipe* p = NULL;
         for (int t = 0; t <= hdr_twin; t++) {
-            if (t) k.color[0] = VK_FORMAT_R16G16B16A16_SFLOAT;
+            if (t) k.color[hdr_at] = VK_FORMAT_R16G16B16A16_SFLOAT;
             p = pipe_entry_in(&k, &found);
             if (!p) break;
             if (found) {
