@@ -47,11 +47,18 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Linux build with GCC 14 and newer ([#133]) |
 | 🔧 | In-game menu crash on Linux systems without the menu's usual fonts, such as Bazzite and Fedora ([#138]) |
 | ⬜ | AMD OpenGL driver crash on RX 7000 / RX 9000 and Radeon 700M / 800M: Native Vulkan works around it; two possible workarounds for OpenGL are in and wait for a test on such a card ([#12], [#39], [#49], [#55], [#71], [#152]) |
-| ⬜ | Native Vulkan on some AMD cards ([#45], [#68], [#69], [#149]): fixes released in 0.6.1 and 0.7.0; a crash on an RX 550X ([#149]) waits for its log |
+| ⬜ | Native Vulkan on some AMD cards ([#45], [#68], [#69], [#149]): fixes released in 0.6.1 and 0.7.0. A crash on an RX 550X after Continue on the Game Over screen ([#149]) has no log and could not be reproduced |
 | 🔧 | Lines and dots on characters on older AMD cards ([#143], [#127]); not confirmed on such a card yet |
 | ✅ | Crash in the E.M.M.I. chase in Ghavoran ([#66]) |
 | ✅ | Memory growth at the Corpius boss ([#65]) |
 | 🔧 | Crash at start with a damaged translation file ([#145]) |
+| 🔧 | Crash or freeze when reloading after a death ([#153]), and a rare crash on loading screens |
+| 🔧 | Starts that now and then got stuck before the title screen |
+| 🔧 | Laptops with a GeForce and AMD graphics run on the GeForce ([#155]); not confirmed on such a laptop yet |
+| 🔧 | Samus sinking through the floor after a Shinespark into a slope ([#135]) |
+| 🔧 | Saves and settings survive a crash, a full disk or a power cut in the middle of writing |
+| 🔧 | Crash messages and logs that name the mods, cheats and drivers involved ([#147]) |
+| 🔧 | Sound that no longer falls behind in long sessions and comes back after the sound device was unplugged |
 | ✅ | Instant death loop ([#80]), fixed with the slow-motion change in 0.7.0 |
 | ✅ | Updater that finishes by itself: automatic rebuild and restart, resumes cut-off updates and downloads, REPAIR ([#83], [#72]) |
 
@@ -63,7 +70,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Cutscenes and loading screens at the frame-rate limit |
 | ✅ | Map panning and hit pauses (parries) at any frame rate |
 | ✅ | Slow-motion sequences (E.M.M.I. counter and slide) at any frame rate ([#85]) |
-| ✅ | Effects (explosions, impacts, splashes, smoke) at the full frame rate instead of 30 updates a second ([#144]) |
+| 🔧 | Effects (explosions, impacts, splashes, smoke) at the full frame rate instead of 30 updates a second ([#144]) |
 | 🔧 | Cutscene picture and sound stay in sync above 60 ([#81]) |
 | ✅ | Quick-time event timing above 60 ([#21]) |
 | ✅ | Slowdown at boss rematches ([#58]): the game's own loading pauses, which the Fast loading option shortens |
@@ -81,15 +88,18 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | 🔧 | Line down the middle of the screen on OpenGL ([#33]) |
 | 🔧 | Hologram screens flickering in the E.M.M.I. zones ([#96]) |
 | 🔧 | Loading icon round at every picture shape |
+| 🔧 | Menus, HUD, background videos and gallery pictures in the right shape at 16:10, 21:9, 32:9 and any window |
 | ✅ | E.M.M.I. walking through a closed door above 60 FPS ([#96]) |
-| ⬜ | Door drawn with stray pieces on OpenGL ([#47]): one report (Radeon 660M, Linux); correct on NVIDIA, Intel and the Steam Deck |
-| ⬜ | Save room glow staying on screen at window shapes ([#150]) |
-| ⬜ | Optional: black out the area beyond the room on wide screens ([#151]) |
+| ⬜ | Door drawn with stray pieces on OpenGL ([#47]): one report (Radeon 660M, Linux), where Native Vulkan draws it right; OpenGL is correct on NVIDIA, Intel and the Steam Deck |
+| 🔧 | Save room glow staying on screen after leaving the room ([#150]) |
+| 🔧 | Optional: black out the area beyond the room at wide and tall picture shapes ([#151]) |
 | ✅ | 21:9 and 32:9 out of experimental, Hor+ ([#19]) |
 | 🔧 | HDR output with OpenGL too, with menus and HUD at normal brightness ([#8]) |
 | ⬜ | HDR out of experimental ([#8]) |
 | 🔧 | Ray-traced ambient occlusion (Native Vulkan on Windows, cards with ray tracing) |
 | 🔧 | TAA and ambient occlusion cheap enough for the Steam Deck at 1x |
+| 🔧 | AMD FSR upscaling, as an option (off by default) |
+| 🔧 | Internal resolution changes at once on Native Vulkan |
 
 ### Controls
 | | |
@@ -107,8 +117,10 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Hold-to-toggle and auto-repeat per button, the right stick's own dead zone and sensitivity |
 | ✅ | Controller button remapping, with prompts that follow it ([#129]) |
 | 🔧 | Switch 2 Pro Controller without re-plugging, on Windows and Linux ([#64]), with X and Y the right way round ([#139]) |
-| 🔧 | Gyro aim |
+| 🔧 | Gyro aim; the turn directions are not checked with a real controller yet |
 | 🔧 | Confirm / Back swap in conversations ([#141]) |
+| 🔧 | Newer controllers such as the 8BitDo Pro 3 in D mode ([#148]) |
+| 🔧 | Player 1 controller kept on every system, also after a Bluetooth dropout |
 
 ### Platforms and setup
 | | |
@@ -143,7 +155,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | 🔧 | Photo mode: game held still, HUD hidden, free camera, PNG screenshots ([#129]) |
 | 🔧 | HUD off option |
 | 🔧 | One-hit kills cheat; free camera without zoom limits |
-| 🔧 | Menu button prompts follow swapped Confirm / Back |
+| 🔧 | Button prompts follow swapped Confirm / Back, and the small L and R on the loading screen follow the chosen icons |
 | 🔧 | One cutscene skip for everything, story pages and ADAM's conversations included |
 | 🔧 | Performance overlay and input display |
 | 🔧 | Freeze when the window loses focus or the controller disconnects |
@@ -152,7 +164,14 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | 🔧 | Speedrun timer and LiveSplit splits |
 | 🔧 | Achievements, kept on the computer |
 | 🔧 | Discord status |
-| 🔧 | Randovania auto-tracker and multiworld |
+| 🔧 | Back to the Play screen from the in-game menu, and a restart button for settings that need one ([#146]) |
+| 🔧 | Automatic save backups, with restore from the Play screen |
+| 🔧 | Arabic fan translation as a language option ([#154]); first start in the system's language |
+| 🔧 | Suit colours |
+| 🔧 | Mirror mode |
+| 🔧 | Screen shake: on, reduced or off |
+| 🔧 | Faster animations: map stations and trains tested in game; generators, thermal devices, elevators and teleporters not yet |
+| 🔧 | Mods with program code are asked about before they run |
 
 ## Android (0.9)
 
@@ -173,7 +192,7 @@ Finished once Windows and Linux are done, so the port builds on finished code.
 | | |
 |---|---|
 | 💭 | Model and higher-resolution texture packs (work started) |
-| 💭 | More languages ([#76]) |
+| 💭 | More languages ([#76]); Brazilian Portuguese and Arabic fan translations are supported |
 | 💭 | Game version 1.0.0 ([#51]) |
 | 💭 | macOS ([#29]): not planned[^mac] |
 | 💭 | More graphics upgrades ([#9]), stereoscopic 3D ([#82]) |
@@ -244,6 +263,7 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#131]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/131
 [#133]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/133
 [#134]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/134
+[#135]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/135
 [#136]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/136
 [#138]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/138
 [#137]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/137
@@ -253,7 +273,13 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#143]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/143
 [#144]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/144
 [#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
+[#146]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/146
+[#147]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/147
+[#148]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/148
 [#149]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/149
 [#150]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/150
 [#151]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/151
 [#152]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/152
+[#153]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/153
+[#154]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/154
+[#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
