@@ -2620,7 +2620,8 @@ static void rc_merge(void) {
         /* SWR: with HDR from the game's tone map (tonemap.c) the tone map's target and the presented one are RGBA16F: the
            pipelines that draw to them are made in that format as well (again), as the lists only hold the game's own */
         int hdr_twin = tm && k.ncolor == 1 &&
-                       (vk_srgb_as((VkFormat)k.color[0], 0) == VK_FORMAT_R8G8B8A8_UNORM || vk_tm_is(k.fs));
+                       (vk_srgb_as((VkFormat)k.color[0], 0) == VK_FORMAT_R8G8B8A8_UNORM || vk_tm_is(k.fs) ||
+                        (k.color[0] == VK_FORMAT_B10G11R11_UFLOAT_PACK32 && !k.depth)); /* drawn over the tone mapped picture */
         Pipe* p = NULL;
         for (int t = 0; t <= hdr_twin; t++) {
             if (t) k.color[0] = VK_FORMAT_R16G16B16A16_SFLOAT;
