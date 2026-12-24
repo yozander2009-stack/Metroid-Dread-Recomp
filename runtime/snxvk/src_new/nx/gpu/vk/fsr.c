@@ -28,6 +28,7 @@ extern float swr_fsr_sharp(void); /* gpu_gl.c: RCAS's strength for the sharpenin
 extern int g_shader_float16;     /* device.c */
 extern int g_opt_aa;
 void vk_hdr_nits(int* paper, int* peak); /* SWR: hdr.c, paper white and the peak in use */
+float vk_hdr_paper(void);                /* SWR: hdr.c, the UI white with HDR from the tone map */
 int vk_hdr_ui_nits(void);                /* hdr.c: the HUD's and menus' white with HDR from the tone map */
 
 static struct { u64 gva; u32 w, h, fkey; } g_known[32]; /* the 3D picture's targets, for one made again (surface.c) */
@@ -402,10 +403,11 @@ Surf* vk_fsr_upscale(void) {
     Surf* src = &g_tmp;
     VkImageView view = g_tmp_view;
     int ok = 1;
-    if (hdr) { /* v[2]: the fold of the peak (the tone map's most, gamma 2.2 over UI white or, in a video, paper white) */
-        int paper, peak, ui = vk_hdr_ui_nits();
+    if (hdr) { /* v[2]: the fold of the peak (the tone map's most, gamma 2.2 over UI white or, in a video, paper white: the
+                  present pass puts the frame's 1.0 at that, hdr.c) */
+        int paper, peak;
         vk_hdr_nits(&paper, &peak);
-        float m = powf((float)peak / (float)(ui < paper ? ui : paper), 1.0f / 2.2f);
+        float m = powf((float)peak / (vk_tm_video() ? (float)paper : vk_hdr_paper()), 1.0f / 2.2f);
         v[2] = m / (1.0f + m);
         ok = surf_make(&g_fold, f8, 0, p->w, p->h, g_tmp.sw, g_tmp.sh) && pass(FOLD, src, view, &g_fold, g_fold.att, f8.vk, v);
         src = &g_fold;
