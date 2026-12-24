@@ -154,6 +154,14 @@ void vk_tm_module(VkShaderModule m) {
     if (n >= TM_MODS) { static int once; if (!once) { once = 1; LOG("tonemap: more replaced modules than %d: the rest draw without HDR\n", TM_MODS); } }
 }
 
+/* pipeline.c: whether m is one of the replaced modules */
+int vk_tm_is(VkShaderModule m) {
+    int n = __atomic_load_n(&g_tm_nmod, __ATOMIC_ACQUIRE);
+    for (int i = 0; m && i < n; i++)
+        if (g_tm_mod[i] == m) return 1;
+    return 0;
+}
+
 /* render.c, a draw with fragment module fm into rt0 */
 void vk_tm_draw(VkShaderModule fm, const Surf* rt0) {
     int n = __atomic_load_n(&g_tm_nmod, __ATOMIC_ACQUIRE);

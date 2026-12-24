@@ -380,7 +380,11 @@ static int pass(int prog, Surf* src, VkImageView view, Surf* dst, VkImageView at
 /* dlss.c vk_feature_prepare: before the first upscaled frame, for an 8-bit presented target (Dread's) */
 void vk_fsr_setup(void);
 void vk_fsr_setup(void) {
-    for (int i = g_opt_aa ? PROGS : FXAA; i-- > 0;) (void)pipeline(i, VK_FORMAT_R8G8B8A8_UNORM);
+    for (int i = g_opt_aa ? FXAA + 1 : FXAA; i-- > 0;) (void)pipeline(i, VK_FORMAT_R8G8B8A8_UNORM);
+    int vk_hdr_wanted(void);
+    if (vk_hdr_wanted()) /* the same on the RGBA16F images of HDR from the game's tone map */
+        for (int i = PROGS; i-- > 0;)
+            if (i != RCAS && (i != FXAA || g_opt_aa)) (void)pipeline(i, VK_FORMAT_R16G16B16A16_SFLOAT);
 }
 /* right after the composite: (FXAA,) EASU, RCAS into the presented target, which is returned */
 Surf* vk_fsr_upscale(void) {

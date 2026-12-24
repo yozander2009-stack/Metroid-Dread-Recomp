@@ -1048,6 +1048,7 @@ VkShaderModule vk_module_spv(const u32* words, size_t count);
 /* SWR tonemap.c: the game's tone map pass replaced for HDR (vk_module_spv), its draws, settings and float targets */
 const u32* vk_tm_swap(const u32* spv, size_t nw, size_t* out_nw);
 void vk_tm_module(VkShaderModule m);
+int vk_tm_is(VkShaderModule m);
 int vk_tm_f16(u64 gva, u32 fkey);
 int vk_tm_hdr_active(void);
 void vk_tm_latch(void);

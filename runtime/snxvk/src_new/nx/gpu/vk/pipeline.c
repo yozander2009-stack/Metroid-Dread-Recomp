@@ -2571,6 +2571,8 @@ static void rc_merge(void) {
             "out (no layout known for their vertex shader)\n",
             lay_made, lay_dropped);
     }
+    int vk_hdr_wanted(void);
+    int tm = vk_hdr_wanted() && !getenv("SWR_VK_NO_HDR_RECIPES"), twins = 0;
     for (u32 i = 0; i < n; i++) {
         PipeKey k = r[i].k;
         vk_pipekey_strip_vi(&k); /* SWR: a recipe recorded with a layout serves any layout then */
@@ -2615,21 +2617,31 @@ static void rc_merge(void) {
             lacked++;
             continue;
         }
-        Pipe* p = pipe_entry_in(&k, &found);
-        if (!p) break;
-        if (found) {
-            known++;
-            continue;
+        /* SWR: with HDR from the game's tone map (tonemap.c) the tone map's target and the presented one are RGBA16F: the
+           pipelines that draw to them are made in that format as well (again), as the lists only hold the game's own */
+        int hdr_twin = tm && k.ncolor == 1 &&
+                       (vk_srgb_as((VkFormat)k.color[0], 0) == VK_FORMAT_R8G8B8A8_UNORM || vk_tm_is(k.fs));
+        Pipe* p = NULL;
+        for (int t = 0; t <= hdr_twin; t++) {
+            if (t) k.color[0] = VK_FORMAT_R16G16B16A16_SFLOAT;
+            p = pipe_entry_in(&k, &found);
+            if (!p) break;
+            if (found) {
+                known += !t;
+                continue;
+            }
+            g_pipes_new--; /* counted as a draw's by pipe_entry_in */
+            p->prewarm = 1;
+            pm_lock(&g_pj_lock);
+            if (pipe_workers()) {
+                pipe_queue(p, 2);
+                queued++;
+                twins += t;
+            } else
+                p->prewarm = 0; /* made when a draw asks for it, then */
+            pm_unlock(&g_pj_lock);
         }
-        g_pipes_new--; /* counted as a draw's by pipe_entry_in */
-        p->prewarm = 1;
-        pm_lock(&g_pj_lock);
-        if (pipe_workers()) {
-            pipe_queue(p, 2);
-            queued++;
-        } else
-            p->prewarm = 0; /* made when a draw asks for it, then */
-        pm_unlock(&g_pj_lock);
+        if (!p) break;
     }
     free(r);
     g_pf.npipe += queued;
@@ -2638,6 +2650,7 @@ static void rc_merge(void) {
     LOG("vulkan: pipeline recipes: %u queued to be made, %u already there, %u without their shaders on this PC (%u in "
         "%s and the shipped / imported files, %llu ms)\n",
         queued, known, lacked, n, rc_path(), (unsigned long long)((plat_ns() - t0) / 1000000));
+    if (twins) LOG("vulkan: pipeline recipes: %d of them for HDR's float targets\n", twins);
     if (no_stride) LOG("vulkan: pipeline recipes: %u left out (recorded with dynamic strides)\n", no_stride);
 }
 /* SWR: a pipeline a draw asked for that no recipe and no earlier run had, in the log: its shaders and what kept it from
