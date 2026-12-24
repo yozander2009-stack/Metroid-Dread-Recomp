@@ -75,6 +75,15 @@ static void dpad_move(u64* btn, i32* lx, i32* ly, i32 rx, i32 ry){
    swr_game_menu), which are not mirrored, the controls stay as they are */
 int g_opt_mirror=0;
 int swr_mirror_input(void){ extern int swr_game_menu(void); return g_opt_mirror && !swr_game_menu(); }
+/* the renderers, at each composite of the 3D picture (gpu_gl.c mir_draw, snxvk hdr.c vk_hdr_draw): 1 = it is flipped. lit:
+   the frame had a lighting pass. One without (Samus's death: the room is gone, only she is drawn) goes on as the picture
+   before it, or she jumps to the other side in the middle of it; a menu or Game Over ends that. Full-screen videos have
+   no such composite. Renderer thread only */
+int swr_mirror_picture(int lit){ extern int swr_game_menu(void); static int held; int m=swr_game_menu();
+  held= !m && (lit || held);
+  { static int tr=-1, last=-1; int s=(lit!=0)|m<<1|held<<2; if(tr<0) tr=getenv("SWR_TRACE_MIRROR")!=NULL;   /* tests */
+    if(tr && s!=last){ extern int g_frames; last=s; LOG("mirror: frame %d lit %d menu %d -> %s\n",g_frames,lit!=0,m,held? "flipped" : "as it is"); } }
+  return held; }
 /* every picture (main.c vi_show_buffer): the game's own health and damage numbers sit beside their enemy in the HUD, which is
    not flipped, so the patched game code (code_118.c) puts them at the mirrored place. NULL: game code made before the patch */
 void mirror_frame(void){ extern void* g_code_mod; static volatile int* p; static int tried;

@@ -2064,7 +2064,8 @@ static void hdg_draw(void){
 /* ---- Mirror mode ([Graphics] mirror=1, svc_hid.c g_opt_mirror): the world drawn mirrored left-right, the HUD and text as
    they are. Dread composites its finished 3D picture (bloom, tone mapping, the game's own effects: everything after the
    scene point TAA/DLAA use) into the presented 8-bit target in one draw, then draws its HUD layer, the HUD and menus over
-   it (the HDR output's "which pixels", above). In a frame with a lighting pass, that target is flipped in place right
+   it (the HDR output's "which pixels", above). In a frame with a lighting pass (or one that goes on from it without:
+   svc_hid.c swr_mirror_picture), that target is flipped in place right
    after the composite: at the next draw that is not another composite into it, or at the present. So TAA, DLAA, AO and
    their motion vectors see the game's own picture, and FXAA / sharpening (the final pass) the shown one. Videos, the
    title, file select and Game Over (no lighting pass) are never flipped, nor the game's menus (swr_game_menu: pause,
@@ -2113,7 +2114,7 @@ static int mir_draw(int minimap, const u32* r){
   int comp= rt0 && (g_mir.flags&1) && hd_rgba8(rt0->f.ifmt) && rt0->target==GL_TEXTURE_2D && rt0->w>=640 && rt0->h>=360;
   if(g_mir.pend && !(comp && rt0==g_mir.pend)){ mir_flip(g_mir.pend); g_mir.pend=NULL; did=1; }
   if(rt0 && (g_mir.flags&4) && rt0->f.ifmt==GL_R11F_G11F_B10F) g_mir.lit=1;   /* lighting: the G-buffer read into a float target */
-  if(comp && g_mir.lit){ extern int swr_game_menu(void); if(!swr_game_menu()) g_mir.pend=rt0; }   /* the pause, map and options screens are lit too */
+  if(comp){ extern int swr_mirror_picture(int); if(swr_mirror_picture(g_mir.lit)) g_mir.pend=rt0; }   /* svc_hid.c: not in the menus; the pause, map and options screens are lit too */
   g_mir.flags=0; return did; }
 /* blit_to_screen: the composite was the frame's last draw */
 static void mir_present(GLuint tex){

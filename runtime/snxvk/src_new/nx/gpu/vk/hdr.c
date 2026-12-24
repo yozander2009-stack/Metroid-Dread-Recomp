@@ -402,7 +402,8 @@ static int g_cmp, g_scene_all; /* this frame's HDR pass: compare g_pre with g_fi
 static u64 g_shown;    /* this frame's presented surface */
 /* SWR mirror mode ([Graphics] mirror=1, the runtime's svc_hid.c g_opt_mirror): the world drawn mirrored left-right, the
    HUD and text as they are. The composite draw above (the finished 3D picture: bloom, tone mapping, the game's own
-   effects, after the scene point TAA/DLAA/AO use) is flipped in place in a frame with a lighting pass, at the next pass
+   effects, after the scene point TAA/DLAA/AO use) is flipped in place in a frame with a lighting pass (or one that
+   goes on from it without: svc_hid.c swr_mirror_picture), at the next pass
    event that is not another composite into the same target, or at the present: before the HUD layer, the HUD, menus and
    text are drawn into it. Videos, the title, file select and Game Over (no lighting pass) are never flipped, nor the
    game's menus (swr_game_menu: pause, map, options and dialogs have a lighting pass too). The same
@@ -591,10 +592,10 @@ void vk_hdr_draw(void) {
     }
     /* the 3D picture composited into an 8-bit target (the presented one, in Dread): copied before the next draw */
     if ((g_draw_flags & 1) && rgba8(g_draw_fkey)) { g_cap_rt = g_draw_rt; g_pre_rt = 0; }
-    if ((g_draw_flags & 1) && rgba8(g_draw_fkey) && g_lit && g_opt_mirror) { /* SWR mirror mode: flipped at the next pass event */
-        int swr_game_menu(void);
-        Surf* m = swr_game_menu() ? NULL : vk_rt_find(g_draw_rt); /* the pause, map and options screens are lit too */
-        if (m && m->w >= 640 && m->h >= 360 && m->layers == 1) { g_mir_rt = g_draw_rt; g_mir_at = g_vk_present; }
+    if ((g_draw_flags & 1) && rgba8(g_draw_fkey) && g_opt_mirror) { /* SWR mirror mode: flipped at the next pass event */
+        int swr_mirror_picture(int lit); /* svc_hid.c: not in the menus (the pause, map and options screens are lit too) */
+        Surf* m = vk_rt_find(g_draw_rt);
+        if (m && m->w >= 640 && m->h >= 360 && m->layers == 1 && swr_mirror_picture(g_lit)) { g_mir_rt = g_draw_rt; g_mir_at = g_vk_present; }
     }
     if (g_mm_note && g_opt_mirror && g_mir_flips && g_mir_done == g_vk_present && !g_mm_rt) { /* the minimap's pp_minimap_nx draw */
         int swr_game_menu(void);
