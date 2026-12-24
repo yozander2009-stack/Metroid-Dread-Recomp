@@ -50,13 +50,18 @@ vec3 cas(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k) {
     return clamp((c + (n + s + e + w) * wt) / (1.0 + 4.0 * wt), 0.0, 1.0);
 }
 // SWR, tone-map HDR: the same sharpening on the values brought into 0..1 by x / (1 + x) (Reinhard) and back, the reversible mapping
-// HDR sharpening and TAA use, so highlights are neither clipped to 1 nor sharpened as if they were white. Limited to the
-// peak (pm, the frame's value for it): near the top of 0..1 an overshoot would otherwise unfold far past it
+// HDR sharpening and TAA use, so highlights are neither clipped to 1 nor sharpened as if they were white. Unfolded, a
+// pixel goes at most a quarter of its neighbourhood's range past it (the brightest and darkest of it and its four
+// neighbours): near the top of 0..1 a small overshoot would otherwise unfold to a bright halo. And never past the peak
+// (pm, the frame's value for it)
+const float SHARPEN_OVERSHOOT = 0.25;
 vec3 hdr_fold(vec3 x) { x = max(x, vec3(0.0)); return x / (1.0 + x); }
 vec3 cas_hdr(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k, float pm) {
     vec3 fc = hdr_fold(c), fn = hdr_fold(n), fs = hdr_fold(s), fe = hdr_fold(e), fw = hdr_fold(w);
-    vec3 t = min(cas(fc, fn, fs, fe, fw, k), vec3(min(pm / (1.0 + pm), 0.9999)));
-    return t / (1.0 - t);
+    vec3 t = min(cas(fc, fn, fs, fe, fw, k), vec3(0.9999));
+    vec3 mn = max(min(c, min(min(n, s), min(e, w))), vec3(0.0)), mx = max(c, max(max(n, s), max(e, w)));
+    vec3 r = clamp(t / (1.0 - t), max(mn - SHARPEN_OVERSHOOT * (mx - mn), vec3(0.0)), mx + SHARPEN_OVERSHOOT * (mx - mn));
+    return min(r, vec3(pm));
 }
 
 #ifdef SWR_PICTURE
