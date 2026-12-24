@@ -2494,7 +2494,7 @@ static void feature_make(void) {
         if (!taa_layout()) taa_fail("layout");
         else if (!taa_pipeline(hdr)) taa_fail("pipeline");
     }
-    if (dl_aa()) { if (per_draw_mv()) (void)mv_pipeline(vk_zt_format(0x14).vk); else if (!cam_off()) (void)cam_setup(); }
+    if (dl_aa()) { if (per_draw_mv()) (void)mv_pipeline(vk_zt_format(0x14).vk); if (!cam_off()) (void)cam_setup(); }
     if (dl_rf()) {
         if (rf_setup()) { g_rf.pipe = mul_pipeline(hdr, g_room_fade_frag, sizeof g_room_fade_frag / 4, g_rf.pl, 1); g_rf.fmt = hdr; }
         else { g_rf.failed = 1; LOG("room fade (vulkan): setup failed: off\n"); }
