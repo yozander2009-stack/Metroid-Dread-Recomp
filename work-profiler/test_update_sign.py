@@ -161,7 +161,7 @@ def updater(t, name, keys, shim=False):
     """the updater built with these public keys: a copy of its folder with only UPDATE_KEYS changed"""
     d = t / name; ui = d / 'dread_ui'; ui.mkdir(parents=True); shutil.copytree(ROOT / 'runtime/ed25519', d / 'ed25519')
     src = 'fe_update.cpp' if WIN and not shim else 'fe_update_linux.cpp'; pre = []
-    shutil.copy(ROOT / 'runtime/dread_ui/fe.h', ui); (ui / 'fe_sign.h').write_text(fe_sign_with(keys), encoding='utf-8')
+    shutil.copy(ROOT / 'runtime/lang_packs.h', d); shutil.copy(ROOT / 'runtime/dread_ui/fe.h', ui); (ui / 'fe_sign.h').write_text(fe_sign_with(keys), encoding='utf-8')
     text = (ROOT / 'runtime/dread_ui' / src).read_text(encoding='utf-8')
     if shim:   # the Linux file on Windows: POSIX stand-ins (as in test_linux_undo.py), and curl reads the served folder
         from_ = 'static int run(const std::vector<std::string>& argv, std::string* out) {'; assert text.count(from_) == 1

@@ -57,7 +57,7 @@ static int t_rename(const char* f, const char* t) { if (strstr(f, ".tmp")) retur
 #endif
 struct SwrModule { int x; }; static SwrModule g_m;
 extern "C" { void nosym() { abort(); } const SwrModule* g_mod; int path_set(int) { return 0; } const char* path_dir(int) { const char* d = getenv("T_SAVES"); return d ? d : ""; } int path_env_kept(const char*) { return 0; } }
-namespace fe { int mod_import_code(const std::string&, const std::string&, std::string*) { return -1; } int icon_pack_family(const char*) { return -1; } std::string sha256_file(const std::string&) { return ""; }
+namespace fe { int mod_import_code(const std::string&, const std::string&, std::string*, bool) { return -1; } int icon_pack_family(const char*) { return -1; } std::string sha256_file(const std::string&) { return ""; }
 #ifndef _WIN32
 void fe_x11_screen(int*, int*, int*) {} std::string fe_x11_gpu(int*, bool*) { return ""; }
 #endif
