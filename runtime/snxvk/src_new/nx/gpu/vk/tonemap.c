@@ -17,6 +17,7 @@
    The game has a second tone map pass, with camera effects (cutscenes, the E.M.M.I. zones: film grain, a vignette,
    levels): the same but for a fourth texture (binding 37). It is replaced the same way, by the same shader built with
    SWR_TM_FX (tonemap_fx_spv.h). */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "nx/gpu/vk/vk.h"
@@ -85,6 +86,35 @@ void vk_tm_latch(void) {
 }
 int vk_tm_hdr_frame(void) { return g_tm_shown; }
 int vk_tm_video(void) { return g_tm_video && !g_tm_in_shown; }
+/* the frame as an SDR picture (renderer.c surf_read: screenshots): px, w x h RGBA16F pixels, to RGBA8 in place. The 3D
+   picture's paper white becomes white again (the frame's own 1.0 is UI white); colours above it keep their hue */
+void vk_tm_to_sdr(u8* px, u64 n) {
+    float scale = 1.0f;
+    if (g_tm_in_shown) {
+        int paper, peak;
+        vk_hdr_nits(&paper, &peak);
+        scale = powf((float)vk_hdr_ui_nits() / (float)paper, 1.0f / 2.2f);
+    }
+    float* f = malloc(65536 * sizeof *f); /* each half float's value x 255 */
+    if (!f) { memset(px, 0, (size_t)n * 4); return; }
+    for (u32 i = 0; i < 65536; i++) {
+        u32 e = i >> 10 & 31, m = i & 1023;
+        f[i] = i >> 15 || (e == 31 && m) ? 0.0f : e == 31 ? 65504.0f : ldexpf((float)(e ? m + 1024 : m), (int)(e ? e : 1) - 25);
+        f[i] *= 255.0f * scale;
+    }
+    for (u64 i = 0; i < n; i++) {
+        u16 h[3];
+        memcpy(h, px + i * 8, sizeof h);
+        float r = f[h[0]], g = f[h[1]], b = f[h[2]], m = r > g ? r : g;
+        if (b > m) m = b;
+        if (m > 255.0f) { m = 255.0f / m; r *= m; g *= m; b *= m; }
+        px[i * 4] = (u8)(r + 0.5f);
+        px[i * 4 + 1] = (u8)(g + 0.5f);
+        px[i * 4 + 2] = (u8)(b + 0.5f);
+        px[i * 4 + 3] = 255;
+    }
+    free(f);
+}
 
 /* the game's tone map pass: a fragment shader with the curve's constants, three textures at set 1 bindings 34-36 (four,
    34-37, for its camera-effects pass) and two uniform buffers at 1 and 3, nothing else bound. The replacement's words,

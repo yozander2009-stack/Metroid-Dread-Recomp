@@ -1053,6 +1053,7 @@ int vk_tm_f16(u64 gva, u32 fkey);
 int vk_tm_hdr_active(void);
 void vk_tm_latch(void);
 int vk_tm_hdr_frame(void);
+void vk_tm_to_sdr(u8* px, u64 n); /* SWR: a frame read back as RGBA16F, to RGBA8 in place */
 int vk_tm_video(void); /* SWR: a video plays in the frame being shown: all of it at paper white (tonemap.c) */
 /* SWR (#102): vkCreateShaderModule for every module, marked per vertex input mode on AMD's driver (pipeline.c) */
 VkResult vk_create_module(VkDevice dev, const VkShaderModuleCreateInfo* ci, const VkAllocationCallbacks* alloc,

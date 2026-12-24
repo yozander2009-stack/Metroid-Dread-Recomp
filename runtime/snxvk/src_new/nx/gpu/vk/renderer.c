@@ -858,10 +858,12 @@ static void vkr_refresh(void) {
    until the next readback, or NULL */
 static const u8* surf_read(Surf* s, u32 x, u32 y, u32 w, u32 h, u32 transform, u32 dw, u32 dh) {
     /* blit to an RGBA8 image, whatever the target's format, then read that back. sRGB to sRGB, so the bytes stay
-       encoded as the display shows them */
+       encoded as the display shows them. SWR: a float frame (HDR from the game's tone map) is read as it is and made an
+       SDR picture here: the blit would clip its highlights */
+    int f16 = s->tm_f16 && s->f.vk == VK_FORMAT_R16G16B16A16_SFLOAT;
     VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
                             .imageType = VK_IMAGE_TYPE_2D,
-                            .format = is_srgb(s->f.vk) ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM,
+                            .format = f16 ? s->f.vk : is_srgb(s->f.vk) ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM,
                             .extent = {dw, dh, 1},
                             .mipLevels = 1,
                             .arrayLayers = 1,
@@ -875,7 +877,7 @@ static const u8* surf_read(Surf* s, u32 x, u32 y, u32 w, u32 h, u32 transform, u
     if (!VK_OK(vmaCreateImage(g_vk.vma, &ii, &aci, &tmp, &tmem, NULL))) return NULL;
     vk_mem_track(tmem);
     VkBuffer buf;
-    u8* p = vk_readback_buffer((u64)dw * dh * 4, &buf);
+    u8* p = vk_readback_buffer((u64)dw * dh * (f16 ? 8 : 4), &buf);
     if (!p) {
         vk_mem_untrack(tmem);
         vmaDestroyImage(g_vk.vma, tmp, tmem);
@@ -910,6 +912,7 @@ static const u8* surf_read(Surf* s, u32 x, u32 y, u32 w, u32 h, u32 transform, u
     vk_readback_ready();
     vk_mem_untrack(tmem);
     vmaDestroyImage(g_vk.vma, tmp, tmem);
+    if (f16) vk_tm_to_sdr(p, (u64)dw * dh);
     return p;
 }
 /* a part of a surface, blitted to RGBA8 and read back: its hash, and a .ppm at path if given */
