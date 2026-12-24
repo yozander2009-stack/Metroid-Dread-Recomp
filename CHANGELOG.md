@@ -315,6 +315,7 @@ Requests from [#129]. Installs rebuild their game code once.
   renamed, and the AppImage needs glibc 2.35 or newer (SteamOS 3.5, Ubuntu 22.04), not 2.38.
 - **60 FPS in a window on Intel graphics** (OpenGL, Windows): the automatic V-Sync added in 0.7.0 held the game at about
   33 FPS in a window on an Iris Xe laptop. It now applies only in fullscreen; in a window, Windows itself prevents tearing.
+  Force VSync slowed a window down there too.
 
 ## 0.7.0 (2026-12-13)
 

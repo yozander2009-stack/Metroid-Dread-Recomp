@@ -197,7 +197,7 @@ static void e_swap(void* p){
       extern volatile int g_pace_fps;int pf=g_pace_fps;   /* g_opt_fps, or 60 during the game's slow motion (main.c pace_update) */
       extern u64 pace_period_ns(int);u64 now=plat_ns(),period=pace_period_ns(pf);   /* 30: cinematics (main.c pace_update); 60: the screen's exact rate */
 #if defined(_WIN32)
-      { extern int g_opt_vsync; extern int backend_vsync_auto(int,u64*); u64 vp=0; int k= g_opt_vsync? 0 : backend_vsync_auto((int)((1000000000ull+period/2)/period),&vp);   /* the paced rate (fps_limit=1 means 60) */
+      { extern int backend_vsync_auto(int,u64*,int*); u64 vp=0; int win=0; int k=backend_vsync_auto((int)((1000000000ull+period/2)/period),&vp,&win);   /* the paced rate (fps_limit=1 means 60) */
         if(k && vp){ want_iv=k; if(vp<period) period=vp; } }   /* auto vsync: the rate fits the screen (backend_win32.c) */
 #endif
       u64 next=deadline+period;if(deadline&&now<next)present_wait_deadline(next);now=plat_ns();
@@ -206,8 +206,11 @@ static void e_swap(void* p){
     }else deadline=0;
   }
 #if defined(_WIN32)
+  { extern int g_opt_vsync,g_opt_fps; if(g_opt_vsync && g_opt_fps){   /* forced_vsync turns the pacing above off (gpu_gl_present_pacing) */
+      extern volatile int g_pace_fps; extern u64 pace_period_ns(int); extern int backend_vsync_auto(int,u64*,int*);
+      u64 p=pace_period_ns(g_pace_fps), vp=0; int win=0; backend_vsync_auto((int)((1000000000ull+p/2)/p),&vp,&win); if(win) want_iv=0; } }
   {extern int g_opt_vsync;extern void backend_gl_interval(int);static int iv=-100;int w= want_iv!=-99? want_iv : g_opt_vsync?1:0;
-    if(iv!=w){iv=w;backend_gl_interval(w);static int said;if(said<6){said++;LOG("vsync: swap interval %d%s\n",w,want_iv!=-99?" (the frame rate fits the screen)":"");}}}   /* forced_vsync applies live */
+    if(iv!=w){iv=w;backend_gl_interval(w);static int said;if(said<6){said++;LOG("vsync: swap interval %d%s\n",w,want_iv!=-99&&want_iv?" (the frame rate fits the screen)":"");}}}   /* forced_vsync applies live */
 #else
   (void)want_iv;
   {extern int g_opt_vsync;extern void backend_gl_vsync(int);static int vs=-1;if(vs!=g_opt_vsync){vs=g_opt_vsync;backend_gl_vsync(vs);}}   /* forced_vsync applies live */
