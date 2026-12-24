@@ -2469,7 +2469,77 @@ static void evaluate_fsr3(Surf* t, Surf* z) {
             g_dl.evals, (unsigned long long)t->gva, w, h, ow, oh, in.sharp, mv_frames, g_mv.nrec[g_mv.cur], in.p00, in.p11, in.znear, in.zfar,
             vk_fsr3_phases(1.0f / g_vk_lo), g_dl.switches, g_mv.misses);
 }
+
+/* SWR: the pipelines of the features that are on (TAA, FSR, ambient occlusion, ray-traced AO, the room fade, smooth
+   bloom, the in-game menu), made on a thread of their own from the first shown frame on. At their first use, in the first
+   gameplay frame, they took 0.15-0.35 s with an empty driver cache. Everything they touch belongs to that thread until
+   vk_feature_wait, which each user calls first. Dread's scene is R11G11B10F with S8Z24 depth; another format would
+   make its pipeline at first use, as before */
+void vk_feature_prepare(void);
+void vk_feature_wait(void);
+void vk_up_prepare(VkFormat f);             /* hdr.c */
+void vk_fsr_setup(void);                    /* fsr.c */
+int vk_ov_prepare(void);                    /* ui.c: its layouts, on the caller's thread */
+void vk_ov_prepare_pipe(VkFormat f, int hdr);
+extern int g_vk_sc_hdr;                     /* hdr.c: the swapchain is an HDR one */
+void plat_diag_role(const char*);
+static struct { PMutex lock; PCond over; int started, busy, waited, menu, hdr; VkFormat sc; } g_feat = {.lock = PMUTEX_INIT};
+static void feature_make(void) {
+    VkFormat hdr = vk_rt_format(DL_FMT_R11G11B10F).vk;
+    if (dl_ao()) {
+        if (!ao_setup() || !ao_apply_pipeline(hdr)) { g_ao_failed = 1; LOG("ao (vulkan): setup failed: AO off\n"); }
+        else if (rt_active() && !rt_setup()) rt_fail("setup");
+    }
+    if (dl_taa()) {
+        if (!taa_layout()) taa_fail("layout");
+        else if (!taa_pipeline(hdr)) taa_fail("pipeline");
+    }
+    if (dl_aa()) { if (per_draw_mv()) (void)mv_pipeline(vk_zt_format(0x14).vk); else if (!cam_off()) (void)cam_setup(); }
+    if (dl_rf()) {
+        if (rf_setup()) { g_rf.pipe = mul_pipeline(hdr, g_room_fade_frag, sizeof g_room_fade_frag / 4, g_rf.pl, 1); g_rf.fmt = hdr; }
+        else { g_rf.failed = 1; LOG("room fade (vulkan): setup failed: off\n"); }
+    }
+    if (vk_fsr3_wanted()) (void)vk_fsr3_setup(); /* what fails is reported at its first use */
+    if (g_vk_lo < 1.0f) vk_fsr_setup();
+    if (g_vk_bloom_hq == 1) vk_up_prepare(hdr);
+    if (g_feat.menu) vk_ov_prepare_pipe(g_feat.sc, g_feat.hdr);
+}
+static void feature_thread(void* arg) {
+    (void)arg;
+    plat_diag_role("vk-features");
+    u64 t0 = plat_ns();
+    feature_make();
+    LOG("vulkan: the enabled features' pipelines made in %.0f ms, in the background\n", (double)(plat_ns() - t0) / 1e6);
+    pm_lock(&g_feat.lock);
+    g_feat.busy = 0;
+    pc_broadcast(&g_feat.over);
+    pm_unlock(&g_feat.lock);
+}
+void vk_feature_prepare(void) {
+    if (g_feat.started) return;
+    g_feat.started = 1;
+    if (getenv("SWR_VK_NO_FEATURE_PREPARE")) return; /* tests: at first use, as before */
+    g_feat.menu = vk_ov_prepare();
+    g_feat.sc = g_vk.sc_format;
+    g_feat.hdr = g_vk_sc_hdr != 0;
+    pc_init(&g_feat.over);
+    g_feat.busy = 1;
+    if (plat_thread(feature_thread, NULL, (size_t)8 << 20)) g_feat.busy = 0; /* no thread: at first use */
+}
+/* on the GPU thread, before anything feature_make makes is used */
+void vk_feature_wait(void) {
+    if (!g_feat.started || g_feat.waited) return;
+    u64 t0 = plat_ns();
+    pm_lock(&g_feat.lock);
+    int late = g_feat.busy;
+    while (g_feat.busy) pc_wait(&g_feat.over, &g_feat.lock, -1);
+    pm_unlock(&g_feat.lock);
+    g_feat.waited = 1;
+    if (late) LOG("vulkan: waited %.0f ms for the enabled features' pipelines\n", (double)(plat_ns() - t0) / 1e6);
+}
+
 static void evaluate(Surf* t, Surf* z, u32 vis_w, u32 vis_h) {
+    vk_feature_wait();
     vk_render_end();
     if (dl_reshade()) reshade_depth(z, vis_w, vis_h); /* the picture's part: ReShade stretches it over the picture */
     if (dl_ao() && !g_aamb.done) evaluate_ao(t, z); /* before TAA: its noise is resolved over frames */
@@ -2506,6 +2576,7 @@ int vk_dlss_before_read(Surf* t) {
         g_aamb.seen = 1; /* the frame's first read of a full-size HDR target drawn this frame: the ambient light */
         Surf* z = g_dl.chosen_z ? vk_rt_find(g_dl.chosen_z) : NULL;
         if (z && z->f.depth && r->sw == z->sw && r->sh == z->sh) {
+            vk_feature_wait();
             vk_render_end();
             evaluate_ao(r, z);
             g_aamb.done = 1;

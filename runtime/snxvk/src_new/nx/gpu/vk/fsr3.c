@@ -255,6 +255,7 @@ static int dispatch(VkCommandBuffer cb, int p, const Fsr3In* in, const Ub ub[3],
     return 1;
 }
 
+int vk_fsr3_setup(void) { return setup(); }
 int vk_fsr3_prepare(u32 w, u32 h, u32 ow, u32 oh, VkFormat scene) { return setup() && images(w, h, ow, oh, scene); }
 u32 vk_fsr3_phases(float ratio) { return (u32)(8.0f * ratio * ratio + 0.01f); }
 

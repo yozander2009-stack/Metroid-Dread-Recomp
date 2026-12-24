@@ -188,6 +188,15 @@ def layouts(attrs, fed):
     return tuple(at), tuple(bind)
 
 
+def with_colour(layout):
+    """the layout with a lone constant attribute (a colour) read from a buffer instead"""
+    at, bind = layout
+    used = [a[1] for a in at]
+    for i, (rate, stride) in enumerate(bind):
+        if not rate and not stride and used.count(i) == 1:
+            yield at, bind[:i] + ((0, 16),) + bind[i + 1:]
+
+
 def read(path):
     b = open(path, "rb").read()
     magic, key, n = struct.unpack_from("<QII", b)
@@ -260,8 +269,9 @@ def main():
                 found.add(layouts(a, fed))
                 if 13 in a:
                     found.add(layouts(a, {**fed, **INSTANCE}))
-            if m[1] == 8 and not sets:
+            if m[1] == 8 or m not in meshes:  # an effect can draw it as particles or on a mesh
                 found.add(layouts(a, PARTICLE))
+                found.add(layouts(a, {x: ANY[x] for x in PARTICLE}))
             if m not in meshes:  # no model names it: the game puts it on any, rigid or skinned (damage, dissolves)
                 fed = {x: ANY[x] for x in a if x in ANY}
                 found.add(layouts(a, fed))
@@ -273,6 +283,12 @@ def main():
             if (p, k) not in seen:
                 seen.add((p, k))
                 lay_more.append(recipe(p, k))
+    for r in lay + lay_more[:]:
+        for x in with_colour(layout_of(r)):
+            k = with_layout(r[SHADERS:], x)
+            if (ids(r), k) not in seen:
+                seen.add((ids(r), k))
+                lay_more.append(r[:SHADERS] + k)
     print("%d shader files, %d materials, %d pipelines: %d were known, %d new; %d new with a vertex layout"
           % (len(pair), len(mats), len(want), len(want) - len(more), len(more), len(lay_more)))
     write(os.path.join(out, "pipeline_recipes_shipped.bin"), ship + more)

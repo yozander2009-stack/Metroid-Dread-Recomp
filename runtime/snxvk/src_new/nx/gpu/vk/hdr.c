@@ -93,7 +93,11 @@ void vk_prep_poll(void) {
     u64 now;
     if (g_prep_over) return;
     now = plat_ns();
-    if (!g_prep_t0) g_prep_t0 = now;
+    if (!g_prep_t0) {
+        void vk_feature_prepare(void);
+        vk_feature_prepare(); /* SWR: dlss.c, the enabled features' own pipelines in the background */
+        g_prep_t0 = now;
+    }
     if (now < g_prep_next) return;
     g_prep_next = now + 100000000ull;
     vk_pipeline_prepare(&p);
@@ -1322,8 +1326,12 @@ static VkPipeline up_pipeline(VkFormat format) {
     LOG_LIMIT(1, "vulkan: glow upsampled with a cubic B-spline (bloom_quality=1)\n");
     return p;
 }
+void vk_up_prepare(VkFormat f); /* dlss.c feature_make */
+void vk_up_prepare(VkFormat f) { (void)up_pipeline(f); }
 int vk_upsample_draw(Surf* src, Surf* dst) {
+    void vk_feature_wait(void);
     if (!src || !dst || !src->att || !dst->att || !layout_make()) return 0;
+    vk_feature_wait();
     VkPipeline pipe = up_pipeline(dst->f.vk);
     if (!pipe) return 0;
     vk_render_end(); /* outside the game's pass */

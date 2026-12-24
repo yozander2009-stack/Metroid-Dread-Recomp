@@ -483,6 +483,13 @@ static VkPipeline ov_pipe(VkFormat f, int hdr) {
     return VK_NULL_HANDLE; /* a third format: never (the SDR and the HDR swapchain's) */
 }
 
+/* SWR: dlss.c vk_feature_prepare: the menu's pipeline before it is first opened. Only the swapchain's format: ov_pipe
+   has two places, for the SDR and the HDR swapchain's */
+int vk_ov_prepare(void);
+int vk_ov_prepare(void) { return layout_make(); }
+void vk_ov_prepare_pipe(VkFormat f, int hdr);
+void vk_ov_prepare_pipe(VkFormat f, int hdr) { (void)ov_pipe(f, hdr); }
+
 static int ov_sets_make(void) {
     VkDescriptorPoolSize size = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, OV_SLOTS * OV_RING};
     VkDescriptorPoolCreateInfo pci = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -590,6 +597,7 @@ void vk_ov_draw(VkCommandBuffer cb, VkImage img, VkImageView view, VkFormat fmt,
     extern int g_vk_sc_hdr;         /* hdr.c */
     extern float vk_hdr_paper(void);
     if (!view || !ov_vk_frame(&f)) return;
+    { void vk_feature_wait(void); vk_feature_wait(); }
     if (!layout_make() || !ov_sets_make() || !(pipe = ov_pipe(fmt, g_vk_sc_hdr != 0))) return;
     for (i = 0; i < f.ntex; ++i) ov_tex_upload(cb, &f.tex[i]);
     if (!f.ncmd || !f.nvtx || !f.nidx || f.w <= 0 || f.h <= 0) return;

@@ -8,6 +8,7 @@ typedef struct {
     float sharp;                  /* RCAS, 0 = off, 1 = most */
     int reset;
 } Fsr3In;
+int vk_fsr3_setup(void); /* its pipelines; 0 = this GPU can't */
 int vk_fsr3_prepare(u32 w, u32 h, u32 ow, u32 oh, VkFormat scene); /* pipelines and images; 0 = this GPU can't */
 u32 vk_fsr3_phases(float ratio);                                   /* the jitter's length for that output / render size */
 VkImage vk_fsr3_run(VkCommandBuffer cb, const Fsr3In* in, VkFormat* fmt); /* its result, in GENERAL */

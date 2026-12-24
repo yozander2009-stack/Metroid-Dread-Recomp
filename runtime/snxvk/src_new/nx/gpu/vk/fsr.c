@@ -362,11 +362,18 @@ static int pass(int prog, Surf* src, VkImageView view, Surf* dst, VkImageView at
     rec_CmdEndRendering(cb);
     return 1;
 }
+/* dlss.c vk_feature_prepare: before the first upscaled frame, for an 8-bit presented target (Dread's) */
+void vk_fsr_setup(void);
+void vk_fsr_setup(void) {
+    for (int i = g_opt_aa ? PROGS : FXAA; i-- > 0;) (void)pipeline(i, VK_FORMAT_R8G8B8A8_UNORM);
+}
 /* right after the composite: (FXAA,) EASU, RCAS into the presented target, which is returned */
 Surf* vk_fsr_upscale(void) {
     Surf* p = g_redir ? vk_rt_find(g_redir) : NULL;
+    void vk_feature_wait(void);
     g_redir = 0;
     if (!p) return NULL;
+    vk_feature_wait();
     vk_render_end();
     VkFmt f8 = p->f;
     f8.vk = VK_FORMAT_R8G8B8A8_UNORM;
