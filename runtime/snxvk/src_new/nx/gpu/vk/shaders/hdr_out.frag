@@ -36,6 +36,7 @@ layout(push_constant) uniform PC {
     float um;             // 1: compare bindings 3 and 4; 0: no compare (then ux says how much the whole picture is expanded)
     float ux;             // expansion amount 0..1 (0 while our in-game menu is open)
     float ul;             // 1: the measure ran: expansion fades out for very bright pictures (full-screen flashes)
+    float gw;             // SWR, tone-map HDR: the game's white in the frame's values, (paper white / UI white)^(1/2.2) (1 in a video)
 } pc;
 layout(location = 0) out vec4 o;
 
@@ -88,13 +89,14 @@ vec3 picture(vec3 c, vec4 p, float gain) {
     if (p.w > 0.5) c = pic_enc(pic_lin(c) * gain);
     return c;
 }
-// SWR, tone-map HDR (knee < 0): the frame is gamma 2.2 with UI white at 1 and the highlights above it. The same rows: the
-// colour filter and flash damping on its linear light (no ceiling at white), brightness and contrast on its 0..1 part
-// with the highlights above carried on top (both curves keep 1 at 1, so nothing jumps at white)
-vec3 picture_hdr(vec3 c, vec4 p, float gain) {
+// SWR, tone-map HDR (knee < 0): the frame is gamma 2.2 with UI white at 1 and the highlights above it, the game's white
+// at gw. The same rows: the colour filter and flash damping on its linear light (no ceiling at white), brightness and
+// contrast on its part up to the game's white with the highlights above carried on top (both curves keep 1 at 1, so
+// nothing jumps at white), so they act the same at any UI brightness
+vec3 picture_hdr(vec3 c, vec4 p, float gain, float gw) {
     c = max(c, vec3(0.0));
     if (p.x > 0.5) c = pow(max(daltonize(pow(c, vec3(2.2)), p.x), vec3(0.0)), vec3(1.0 / 2.2));
-    if (p.y != 0.0 || p.z != 0.0) { vec3 s = min(c, vec3(1.0)); c = pic_curves(s, p) + (c - s); }
+    if (p.y != 0.0 || p.z != 0.0) { vec3 g = c / gw, s = min(g, vec3(1.0)); c = (pic_curves(s, p) + (g - s)) * gw; }
     if (p.w > 0.5) c = pow(pow(c, vec3(2.2)) * gain, vec3(1.0 / 2.2));
     return c;
 }
@@ -119,7 +121,7 @@ void main() {
     }
 #ifdef SWR_PICTURE
     vec4 pic = vec4(pc.pf, pc.pb, pc.pk, pc.pd);
-    if (pic != vec4(0.0)) c = pc.knee < 0.0 ? picture_hdr(c, pic, pic.w > 0.5 ? fd.st.y : 1.0) : picture(c, pic, pic.w > 0.5 ? fd.st.y : 1.0);
+    if (pic != vec4(0.0)) c = pc.knee < 0.0 ? picture_hdr(c, pic, pic.w > 0.5 ? fd.st.y : 1.0, pc.gw > 0.0 ? pc.gw : 1.0) : picture(c, pic, pic.w > 0.5 ? fd.st.y : 1.0);
 #endif
     // our prompt and its hold bar, premultiplied, in the display encoding: blended here for SDR, after the HDR step
     // (at paper white) for HDR

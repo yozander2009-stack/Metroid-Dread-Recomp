@@ -10,13 +10,13 @@ layout(set = 0, binding = 2) buffer FD { vec4 st; } fd;
 layout(push_constant) uniform PC {
     vec4 xf; // the part of the image shown (uv origin, size)
     vec4 fr; // x, z: the most the mean may rise in this frame (linear, lightness); y: 1 = start again from the picture;
-             // w: 1 = HDR from the game's tone map (SWR: gamma 2.2 with UI white at 1 and highlights above: measured unclipped, so the
-             // limits hold for the light really shown, in units of UI white)
+             // w: > 0 = HDR from the game's tone map (SWR: gamma 2.2 with UI white at 1 and highlights above: measured unclipped, so the
+             // limits hold for the light really shown), UI white / paper white: measured in units of paper white
 } pc;
 shared vec2 s[256];
 
 float lum(vec3 c) {
-    if (pc.fr.w > 0.5) return dot(pow(max(c, vec3(0.0)), vec3(2.2)), vec3(0.2126, 0.7152, 0.0722));
+    if (pc.fr.w > 0.0) return dot(pow(max(c, vec3(0.0)), vec3(2.2)), vec3(0.2126, 0.7152, 0.0722)) * pc.fr.w;
     c = clamp(c, 0.0, 1.0);
     c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
