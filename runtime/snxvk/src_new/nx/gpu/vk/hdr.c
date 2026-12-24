@@ -1109,8 +1109,7 @@ void vk_hdr_dump(VkCommandBuffer cb, VkImage sc) {
 #include "nx/gpu/vk/shrink_spv.h"
 static VkDescriptorSetLayout g_shr_dsl;
 static VkPipelineLayout g_shr_layout;
-static VkPipeline g_shr_pipe;
-static VkFormat g_shr_pipe_fmt;
+static struct { VkFormat fmt; VkPipeline p; } g_shr_pipes[4]; /* one per format the frame comes in (RGBA8, sRGB; RGBA16F with HDR) */
 static VkImage g_shr_img;
 static VmaAllocation g_shr_mem;
 static VkImageView g_shr_view;
@@ -1123,8 +1122,14 @@ int vk_shrink_wanted(u32 sw, u32 sh, u32 dw, u32 dh) {
     if (off < 0) off = getenv("SWR_NO_SHRINK") != NULL;
     return !off && dw && dh && (sw * 20 > dw * 21 || sh * 20 > dh * 21);
 }
-static int shrink_pipeline(VkFormat format) {
-    if (g_shr_pipe && g_shr_pipe_fmt == format) return 1;
+/* a pipeline per format, kept: the frame's format changes while the game runs (HDR from the game's tone map turns the
+   presented target into RGBA16F, HDR off turns it back), and this runs while show() records the frame's commands, where
+   waiting for the GPU to destroy an old one (vk_finish) would submit them half made */
+static VkPipeline shrink_pipeline(VkFormat format) {
+    int at = 0;
+    while (at < 4 && g_shr_pipes[at].p && g_shr_pipes[at].fmt != format) at++;
+    if (at == 4) return VK_NULL_HANDLE;
+    if (g_shr_pipes[at].p) return g_shr_pipes[at].p;
     if (!g_shr_layout) {
         VkDescriptorSetLayoutBinding b = {.binding = 0,
                                           .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -1140,12 +1145,6 @@ static int shrink_pipeline(VkFormat format) {
                                           .pPushConstantRanges = &pc};
         if (!VK_OK(vkCreateDescriptorSetLayout(g_vk.dev, &dci, NULL, &g_shr_dsl))) return 0;
         if (!VK_OK(vkCreatePipelineLayout(g_vk.dev, &lci, NULL, &g_shr_layout))) return 0;
-    }
-    if (g_shr_pipe) { /* another format: frames in flight may still use the old pipeline */
-        if (vk_rec_threaded()) vk_rec_sync();
-        vk_finish();
-        vkDestroyPipeline(g_vk.dev, g_shr_pipe, NULL);
-        g_shr_pipe = VK_NULL_HANDLE;
     }
     VkShaderModule vs = vk_module_spv(g_hdr_out_vert, sizeof g_hdr_out_vert / 4),
                    fs = vk_module_spv(g_shrink_frag, sizeof g_shrink_frag / 4);
@@ -1184,12 +1183,12 @@ static int shrink_pipeline(VkFormat format) {
                                         .pColorBlendState = &cb,
                                         .pDynamicState = &ds,
                                         .layout = g_shr_layout};
-    int ok = vs && fs && VK_OK(vkCreateGraphicsPipelines(g_vk.dev, vk_pipeline_cache(), 1, &gci, NULL, &g_shr_pipe));
+    int ok = vs && fs && VK_OK(vkCreateGraphicsPipelines(g_vk.dev, vk_pipeline_cache(), 1, &gci, NULL, &g_shr_pipes[at].p));
     if (vs) vkDestroyShaderModule(g_vk.dev, vs, NULL);
     if (fs) vkDestroyShaderModule(g_vk.dev, fs, NULL);
-    g_shr_pipe_fmt = format;
-    if (!ok) g_shr_pipe = VK_NULL_HANDLE;
-    return ok;
+    g_shr_pipes[at].fmt = format;
+    if (!ok) g_shr_pipes[at].p = VK_NULL_HANDLE;
+    return g_shr_pipes[at].p;
 }
 /* the image of the on-screen size (format f), made or remade */
 static int shrink_image(u32 w, u32 h, VkFormat f) {
@@ -1231,7 +1230,8 @@ static int shrink_image(u32 w, u32 h, VkFormat f) {
 /* src's rectangle (sx, sy, sw, sh) drawn averaged into a dw x dh image, left in TRANSFER_SRC_OPTIMAL for the caller's
    1:1 blit: that image, or VK_NULL_HANDLE (then the caller blits as before) */
 VkImage vk_shrink(VkCommandBuffer cb, Surf* src, u32 sx, u32 sy, u32 sw, u32 sh, u32 dw, u32 dh) {
-    if (!src || !src->att || src->f.depth || src->f.is_int || !layout_make() || !shrink_pipeline(src->f.vk) ||
+    VkPipeline pipe = VK_NULL_HANDLE;
+    if (!src || !src->att || src->f.depth || src->f.is_int || !layout_make() || !(pipe = shrink_pipeline(src->f.vk)) ||
         !shrink_image(dw, dh, src->f.vk))
         return VK_NULL_HANDLE;
     vk_surf_use(cb, src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
@@ -1264,7 +1264,7 @@ VkImage vk_shrink(VkCommandBuffer cb, Surf* src, u32 sx, u32 sy, u32 sw, u32 sh,
     VkViewport vp = {0, 0, (float)dw, (float)dh, 0, 1};
     VkRect2D sci = {{0, 0}, ext};
     rec_CmdBeginRendering(cb, &ri);
-    rec_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_shr_pipe);
+    rec_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
     vk_set_vi(cb, NULL);
     rec_CmdSetViewport(cb, 0, 1, &vp);
     rec_CmdSetScissor(cb, 0, 1, &sci);
