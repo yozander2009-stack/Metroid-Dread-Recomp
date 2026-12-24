@@ -2466,9 +2466,9 @@ static void test_tick() {
     static int last_state = -1; bool state_changed = false;
     if (rp) { int state = (int)g_page * 10000 + (int)g_ss * 100 + (int)update_state().stage; state_changed = state != last_state; last_state = state; }
     if (rp && (ImGui::GetTime() - last >= 1 || g_quit || g_play || nav_changed || state_changed)) { last = ImGui::GetTime(); FILE* f = fopen(rp, "a");
-        if (f) { setup_lock(); fprintf(f, "frame=%d page=%s setup=%d pct=%.1f stage=%s nav=%08x navwin=%s active=%08x padflags=%d/%d down=%d update=%d/%s/%.0f error=%s%s\n", g_frame_no, PAGE_NAMES[g_page], (int)g_ss, (float)g_job.pct, g_job.stage.c_str(),
+        if (f) { setup_lock(); fprintf(f, "frame=%d page=%s setup=%d pct=%.1f stage=%s nav=%08x navwin=%s active=%08x padflags=%d/%d down=%d update=%d/%s/%.0f stale=%d error=%s%s\n", g_frame_no, PAGE_NAMES[g_page], (int)g_ss, (float)g_job.pct, g_job.stage.c_str(),
                      gx.NavId, gx.NavWindow ? gx.NavWindow->Name : "-", gx.ActiveId, (gx.IO.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0, (gx.IO.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0,
-                     (int)ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown), (int)update_state().stage, update_state().installed.c_str(), update_state().pct, g_job.error.c_str(), update_state().error.c_str()); setup_unlock();
+                     (int)ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown), (int)update_state().stage, update_state().installed.c_str(), update_state().pct, code_patches_stale(), g_job.error.c_str(), update_state().error.c_str()); setup_unlock();
             for (auto& m : g_mods) { ModUpdate u = mod_update_state(m.name); if (u.stage != MU_IDLE) fprintf(f, "mod %s stage=%d latest=%s channel=%s error=%s\n", m.name.c_str(), (int)u.stage, u.latest.c_str(), u.channel.c_str(), u.error.c_str()); }
             fclose(f); } }
 }
