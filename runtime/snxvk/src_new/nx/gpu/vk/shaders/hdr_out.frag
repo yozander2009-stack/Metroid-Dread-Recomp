@@ -50,13 +50,12 @@ vec3 cas(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k) {
     return clamp((c + (n + s + e + w) * wt) / (1.0 + 4.0 * wt), 0.0, 1.0);
 }
 // SWR, tone-map HDR: the same sharpening on the values brought into 0..1 by x / (1 + x) (Reinhard) and back, the reversible mapping
-// HDR sharpening and TAA use, so highlights are neither clipped to 1 nor sharpened as if they were white. Kept within
-// its neighbours' range: near the top of 0..1 a small overshoot would unfold into a highlight many times brighter
+// HDR sharpening and TAA use, so highlights are neither clipped to 1 nor sharpened as if they were white. Limited to the
+// peak (pm, the frame's value for it): near the top of 0..1 an overshoot would otherwise unfold far past it
 vec3 hdr_fold(vec3 x) { x = max(x, vec3(0.0)); return x / (1.0 + x); }
-vec3 cas_hdr(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k) {
+vec3 cas_hdr(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k, float pm) {
     vec3 fc = hdr_fold(c), fn = hdr_fold(n), fs = hdr_fold(s), fe = hdr_fold(e), fw = hdr_fold(w);
-    vec3 t = clamp(cas(fc, fn, fs, fe, fw, k), min(fc, min(min(fn, fs), min(fe, fw))), max(fc, max(max(fn, fs), max(fe, fw))));
-    t = min(t, vec3(0.9999));
+    vec3 t = min(cas(fc, fn, fs, fe, fw, k), vec3(min(pm / (1.0 + pm), 0.9999)));
     return t / (1.0 - t);
 }
 
@@ -117,7 +116,7 @@ void main() {
         ivec2 q = ivec2(gl_FragCoord.xy), m = textureSize(img, 0) - 1;
         vec3 n = texelFetch(img, clamp(q + ivec2(0, -1), ivec2(0), m), 0).rgb, s = texelFetch(img, clamp(q + ivec2(0, 1), ivec2(0), m), 0).rgb,
              e = texelFetch(img, clamp(q + ivec2(1, 0), ivec2(0), m), 0).rgb, w = texelFetch(img, clamp(q + ivec2(-1, 0), ivec2(0), m), 0).rgb;
-        c = pc.knee < 0.0 ? cas_hdr(c, n, s, e, w, pc.sharp) : cas(c, n, s, e, w, pc.sharp);
+        c = pc.knee < 0.0 ? cas_hdr(c, n, s, e, w, pc.sharp, pow(max(pc.peak / pc.paper, 1.0), 1.0 / 2.2)) : cas(c, n, s, e, w, pc.sharp);
     }
 #ifdef SWR_PICTURE
     vec4 pic = vec4(pc.pf, pc.pb, pc.pk, pc.pd);
@@ -174,6 +173,9 @@ void main() {
     }
     if (ov1.a > 0.0) nits = nits * (1.0 - ov1.a) + pow(ov1.rgb / ov1.a, vec3(2.2)) * ov1.a * pc.paper;
     if (ov2.a > 0.0) nits = nits * (1.0 - ov2.a) + pow(ov2.rgb / ov2.a, vec3(2.2)) * ov2.a * pc.paper;
+    // SWR: the finished picture at most the peak, all three channels scaled together (the colour kept): what sharpening,
+    // the picture rows and our prompt could add on top of the tone map's own limit
+    { float mx = max(nits.r, max(nits.g, nits.b)); if (pc.peak > 0.0 && mx > pc.peak) nits *= pc.peak / mx; }
     if (pc.mode > 1.5) {
         const mat3 to2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956);
         o = vec4(pq(max(to2020 * nits, vec3(0.0))), 1.0);
