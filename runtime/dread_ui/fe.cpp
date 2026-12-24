@@ -2069,7 +2069,7 @@ static void ask_screen(ImVec2 a, ImVec2 b) {
     ImGui::Dummy({1, S(10)});
     help_text("The game can't check it for malware. Allow it only if you trust where it came from.");
     ImGui::Dummy({1, S(10)});
-    if (g_ask_t < 0) g_ask_t = ImGui::GetTime();
+    if (g_ask_t < 0) { g_ask_t = ImGui::GetTime(); g_focus_first = true; }   // set again: rows after PLAY on its page took the focus in the frame of the press
     int r = 0;
     const bool lang = lang_pack_named(m.folder.c_str()) != nullptr;   // a fan translation: a no leaves its text on
     if (row_button("##askno", lang ? "Don't run it: the translation is used without it" : "Don't run it: the mod is turned off", "DON'T ALLOW")) r = 1;   // the focus starts here
