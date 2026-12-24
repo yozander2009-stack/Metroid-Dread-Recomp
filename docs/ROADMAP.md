@@ -63,6 +63,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Cutscenes and loading screens at the frame-rate limit |
 | ✅ | Map panning and hit pauses (parries) at any frame rate |
 | ✅ | Slow-motion sequences (E.M.M.I. counter and slide) at any frame rate ([#85]) |
+| ✅ | Effects (explosions, impacts, splashes, smoke) at the full frame rate instead of 30 updates a second ([#144]) |
 | 🔧 | Cutscene picture and sound stay in sync above 60 ([#81]) |
 | ✅ | Quick-time event timing above 60 ([#21]) |
 | ✅ | Slowdown at boss rematches ([#58]): the game's own loading pauses, which the Fast loading option shortens |
@@ -250,6 +251,7 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#141]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/141
 [#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
 [#143]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/143
+[#144]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/144
 [#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
 [#149]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/149
 [#150]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/150

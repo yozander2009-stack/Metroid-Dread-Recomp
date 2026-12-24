@@ -6,6 +6,10 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 Requests from [#129]. Installs rebuild their game code once.
 
+- **Smooth effects** ([#144]): explosions, beam and missile impacts, splashes, sparks, steam and smoke now move on every
+  frame. The game updates about 95% of its effects only 30 times a second, at any frame rate; now everything between
+  two of those updates is worked out for the exact time of each frame. How long effects last, where they appear and
+  gameplay are unchanged.
 - **Mods with program code are asked about before they run**, also when their folder was copied into `mods` by hand or
   their program files changed: the Play screen names the files, and "Don't allow" (the default) turns the mod off. Mods
   with program code that you already use are asked about once after this update.
@@ -647,6 +651,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#141]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/141
 [#142]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/142
 [#143]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/143
+[#144]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/144
 [#145]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/145
 [#146]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/146
 [#150]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/150
