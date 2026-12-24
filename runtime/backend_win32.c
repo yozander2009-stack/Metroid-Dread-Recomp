@@ -624,9 +624,11 @@ void backend_gl_interval(int n){ SWI si=(SWI)wglGetProcAddress("wglSwapIntervalE
    Intel graphics only (GL_VENDOR): the tearing was seen there, while on an RTX 5070 at 240 Hz a 240 cap lost on-time
    frames with it (94.5-98.6% vs 99.6-99.9%, p99 5.2-6.1 vs 4.6-4.8 ms, MEASURED 2026-12-12); other GPUs pace exactly
    as before.
+   Only while the game covers the whole screen: in a window Windows' compositor already prevents tearing, and Intel's
+   driver waited for the blank on top of it: 33 FPS instead of 58 on an Iris Xe laptop (MEASURED 2026-12-24).
    Returns the interval to use (0 = none) and sets *period_ns when vsync paces. */
 int backend_vsync_auto(int pf, u64* period_ns){
-  static int off=-1, tear=-1; static u64 per, at; static int hz; static HMONITOR mon;
+  static int off=-1, tear=-1; static u64 per, at; static int hz; static HMONITOR mon; static RECT scr;
   if(off<0){ off= getenv("SWR_NO_AUTO_VSYNC")!=NULL;
     if(!off){ typedef const unsigned char* (WINAPI *GGS)(unsigned); GGS ggs=(GGS)backend_gl_proc_raw("glGetString");   /* GL thread */
       const char* v= ggs? (const char*)ggs(0x1F00) : NULL;   /* GL_VENDOR */
@@ -640,7 +642,8 @@ int backend_vsync_auto(int pf, u64* period_ns){
   if(!at || m!=mon || now-at>10000000000ull){   /* another screen, or the rate changed: look again (every 10 s at most otherwise) */
     at=now; mon=m; per=0; hz=0;
     MONITORINFOEXA mi; mi.cbSize=sizeof mi; DEVMODEA dm; memset(&dm,0,sizeof dm); dm.dmSize=sizeof dm;
-    if(GetMonitorInfoA(m,(MONITORINFO*)&mi) && EnumDisplaySettingsA(mi.szDevice,ENUM_CURRENT_SETTINGS,&dm))
+    SetRectEmpty(&scr); if(GetMonitorInfoA(m,(MONITORINFO*)&mi)) scr=mi.rcMonitor;
+    if(!IsRectEmpty(&scr) && EnumDisplaySettingsA(mi.szDevice,ENUM_CURRENT_SETTINGS,&dm))
       hz=(int)dm.dmDisplayFrequency;
     static HRESULT (WINAPI*gti)(HWND,void*); static int got;
     if(!got){ got=1; HMODULE d=LoadLibraryA("dwmapi.dll"); if(d) *(FARPROC*)&gti=GetProcAddress(d,"DwmGetCompositionTimingInfo"); }
@@ -652,6 +655,7 @@ int backend_vsync_auto(int pf, u64* period_ns){
       if(hz>1 && fabs(r-hz)<=1.5) per=(u64)(1e9/r); }   /* the composition rate is this screen's (one screen, or the same rate) */
     static int said; if(said<4){ said++; LOG("vsync: screen %d Hz, measured period %.4f ms, adaptive %s\n",hz,per/1e6,tear?"yes":"no"); } }
   if(!per) return 0;
+  { RECT c; if(!GetClientRect(g_hwnd,&c) || c.right<scr.right-scr.left || c.bottom<scr.bottom-scr.top) return 0; }   /* a window */
   for(int k=1;k<=4;k++){ double d=1e9/((double)per*k);   /* rate of every k-th blank */
     if(fabs(d-pf)<=0.01*pf){ *period_ns=(u64)((double)per*k*0.997); return tear? -k : k; } }
   return 0; }
