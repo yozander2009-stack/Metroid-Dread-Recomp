@@ -304,6 +304,8 @@ static int romfs_node(const char* path){
     if(!e) return find_file_in(di,part);
     if((di=find_child_dir(di,part))<0) return -1;
     path=e+1; } }
+/* prompts.c: the host file the game gets for a RomFS path (mods applied), NULL = none */
+const char* romfs_host(const char* path){ int i= nfn? romfs_node(path) : -1; return i<0? NULL : fn[i].host; }
 static void lang_pack_apply(const char* root){
   extern int g_opt_lang; const LangPack* k=lang_pack_of(g_opt_lang); if(!k) return;
   char p[1400];
@@ -313,17 +315,20 @@ static void lang_pack_apply(const char* root){
   int at=romfs_node("textures/system/fonts/textures/occ_atlas.bctex");
   if(at>=0 && g_icon_pack_dir[0] && strstr(fn[at].host,g_icon_pack_dir)) snprintf(icons,sizeof icons,"%s",fn[at].host);
   /* the font the icon pack was made for: a translation with a font of its own may have its button glyphs elsewhere */
-  int fo=romfs_node("system/fonts/occ_32.bfont"), tb=romfs_node("system/fonts/symbols/occ_glyphtable.buct"); char font[2048]="", table[2048]="";
-  if(fo>=0) snprintf(font,sizeof font,"%s",fn[fo].host);
+  extern const char* const prompts_font_size[5]; int fo[5], tb=romfs_node("system/fonts/symbols/occ_glyphtable.buct");
+  char* font[5]={0}; const char* own[5]={0}; char table[2048]="";
+  for(int z=0;z<5;z++){ char q[64]; snprintf(q,sizeof q,"system/fonts/occ_%s.bfont",prompts_font_size[z]); fo[z]=romfs_node(q); if(fo[z]>=0) font[z]=strdup(fn[fo[z]].host); }
   if(tb>=0) snprintf(table,sizeof table,"%s",fn[tb].host);
   LOG("language: %s\n",k->name); romfs_apply_mod(root,k->folder);
-  if(icons[0] && strcmp(fn[at].host,icons) && fo>=0 && tb>=0){
-    extern u64 prompts_merge_atlas(const char*, const char*, const char*, const char*, const char*, const char*, const char*);
+  for(int z=0;z<5;z++) if(fo[z]>=0) own[z]=fn[fo[z]].host;
+  if(icons[0] && strcmp(fn[at].host,icons) && own[0] && tb>=0){
+    extern u64 prompts_merge_atlas(const char*, const char*, const char* const[5], const char*, const char* const[5], const char*, const char*);
     /* the cache folder, else next to the EXE (not the working folder); "fonts" in the path: prompts_note_file */
     char out[1300]; path_in(out,sizeof out,SP_CACHE,g_exedir,"merged_fonts"); plat_mkdir(out);
     path_in(out,sizeof out,SP_CACHE,g_exedir,"merged_fonts/occ_atlas.bctex");
-    u64 n=prompts_merge_atlas(fn[at].host,icons,fn[fo].host,fn[tb].host,font,table,out);
-    if(n){ free(fn[at].host); fn[at].host=strdup(out); fn[at].size=n; snprintf(g_icon_pack_merged,sizeof g_icon_pack_merged,"%s",out); } } }
+    u64 n=prompts_merge_atlas(fn[at].host,icons,own,fn[tb].host,(const char* const*)font,table,out);
+    if(n){ free(fn[at].host); fn[at].host=strdup(out); fn[at].size=n; snprintf(g_icon_pack_merged,sizeof g_icon_pack_merged,"%s",out); } }
+  for(int z=0;z<5;z++) free(font[z]); }
 static void icon_pack_apply(const char* root){
   extern int g_opt_live_icons; if(g_opt_live_icons){ LOG("button icons: drawn by the runtime (live_button_icons=1): no icon pack\n"); return; }
   { extern char g_opt_pad_map[]; extern void prompts_parse_map(const char*, int[16]); int m[16], id=1;   /* #129: changed game buttons are

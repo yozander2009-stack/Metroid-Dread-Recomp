@@ -5,7 +5,9 @@
    glyph table system/fonts/symbols/<lang>_glyphtable.buct maps them to records in system/fonts/<lang>_32.bfont, and
    the records point at cells of textures/system/fonts/textures/<lang>_atlas.bctex (BC3, block linear). The runtime
    redraws those cells in the game's own GPU copy of the atlas, so every prompt changes within a frame, also text the
-   game laid out long before. Each cell resolves in four steps:
+   game laid out long before. The small text style is occ_20.bfont in every language (gui/scripts/guimanager.lc): it has
+   its own small L and R (beside "1/5" on the loading screen's hints), so the button cells of a font's other sizes are
+   redrawn too, and with Chinese, Japanese, Korean or Russian both atlases are. Each cell resolves in four steps:
      the console button the glyph names -> with menu_buttons=swap in a menu, A and B exchanged -> the physical position
      that controller_map binds to it (the first one) -> that position's icon in the controller's family.
    The family comes from SDL's controller type of the pad the game reads (backend_pad_family_live), never its name:
@@ -126,7 +128,8 @@ void prompts_key_label(int vk, char o[8]){
 /* ------------------------------------------------------------------ the font, from the files the game read */
 typedef struct { const u8* next_in; unsigned avail_in; unsigned long total_in; u8* next_out; unsigned avail_out; unsigned long total_out;
   const char* msg; void* state; void* zalloc; void* zfree; void* opaque; int data_type; unsigned long adler; unsigned long reserved; } PZ;
-static struct {
+typedef struct { u16 x, y, w, h; int btn, kind; } Cell;
+typedef struct {
   char atlas[1200], font[1200], table[1200];   /* host paths the game read (mods applied) */
   volatile int seen;                           /* bit 1 atlas, 2 font, 4 table */
   int state;                                   /* 0 not loaded, 1 loaded, -1 failed */
@@ -137,15 +140,29 @@ static struct {
   u32 (*tab)[2]; u32 ntab;
   volatile u64 gva; volatile int locating; int located_said;
   volatile int reload;                         /* the language's own set arrived after another one was loaded */
-} F;
+  Cell* more; int nmore;                       /* the button cells of the other sizes (sizes_load) */
+  int key;                                     /* what apply drew last, -1 = the atlas is the game's */
+} Font;
+/* [0] the language's own font; [1] occ (Latin) beside it, when that is another one: the small text style and two of the
+   others stay occ in every language */
+static Font FS[2]={{.key=-1},{.key=-1}};
+/* the sizes a font can come in, <lang>_<size>.bfont, all in the one atlas; 32 has every button, the others a few or none */
+const char* const prompts_font_size[5]={"32","20","42","52","32b"};
 #define NSET 8
 static struct { char pre[8]; char atlas[1200], font[1200], table[1200]; int seen; } S[NSET];   /* the font files per prefix */
 static u8* rd(const char* p, size_t* n){
   FILE* f=fopen(p,"rb"); if(!f) return NULL; fseek(f,0,SEEK_END); long l=ftell(f); fseek(f,0,SEEK_SET);
   u8* d= l>0? malloc((size_t)l) : NULL; if(d && fread(d,1,(size_t)l,f)!=(size_t)l){ free(d); d=NULL; } fclose(f); *n=(size_t)l; return d; }
 static size_t ends(const char* s, const char* t){ size_t a=strlen(s), b=strlen(t); return a>=b && !strcmp(s+a-b,t)? a-b : 0; }
-/* svc_fs.c romfs_read: a file the game reads. Only <lang>_atlas.bctex, <lang>_32.bfont and <lang>_glyphtable.buct
-   of one language are kept (the language the game reads last) */
+/* the files of set s for a font */
+static void use_set(Font* f, int s){
+  if(s<0 || S[s].seen!=7) return;
+  if(f->seen==7 && !strcmp(f->atlas,S[s].atlas) && !strcmp(f->font,S[s].font) && !strcmp(f->table,S[s].table)) return;
+  if(f->state) f->reload=1;   /* prompts_tick loads this set instead */
+  snprintf(f->atlas,sizeof f->atlas,"%s",S[s].atlas); snprintf(f->font,sizeof f->font,"%s",S[s].font);
+  snprintf(f->table,sizeof f->table,"%s",S[s].table); f->seen=7; }
+/* svc_fs.c romfs_read: a file the game reads. Only <lang>_atlas.bctex, <lang>_32.bfont and <lang>_glyphtable.buct are
+   kept, of the language the game reads last and of occ */
 void prompts_note_file(const char* path){
   size_t k;
   if(g_opt_live_icons && (strstr(path,"texturetext_") || strstr(path,"nxcontrols"))){   /* E1: a button picture in use */
@@ -164,13 +181,9 @@ void prompts_note_file(const char* path){
   if(s<0 || !pre[0]) return;
   snprintf(S[s].pre,sizeof S[s].pre,"%s",pre);
   snprintf(bit==1? S[s].atlas : bit==2? S[s].font : S[s].table,1200,"%s",path); S[s].seen|=bit;
-  int want=-1; for(int i=0;i<NSET;i++) if(S[i].pre[0] && strcmp(S[i].pre,"occ") && (S[i].seen&1)) want=i;
-  if(want<0) for(int i=0;i<NSET;i++) if(!strcmp(S[i].pre,"occ")) want=i;
-  if(want<0 || S[want].seen!=7) return;
-  if(F.seen==7 && !strcmp(F.atlas,S[want].atlas) && !strcmp(F.font,S[want].font) && !strcmp(F.table,S[want].table)) return;
-  if(F.state) F.reload=1;   /* prompts_tick loads the language's set instead */
-  snprintf(F.atlas,sizeof F.atlas,"%s",S[want].atlas); snprintf(F.font,sizeof F.font,"%s",S[want].font);
-  snprintf(F.table,sizeof F.table,"%s",S[want].table); F.seen=7; }
+  int want=-1, occ=-1; for(int i=0;i<NSET;i++) if(!strcmp(S[i].pre,"occ")) occ=i; else if(S[i].pre[0] && (S[i].seen&1)) want=i;
+  if(want<0){ use_set(&FS[0],occ); return; }
+  if(S[want].seen==7){ use_set(&FS[0],want); use_set(&FS[1],occ); } }
 static u32 ld32(const u8* p){ u32 v; memcpy(&v,p,4); return v; }
 /* zlib, loaded at run time (zlib1.dll on Windows, the system's libz.so.1 elsewhere) */
 static void* zsym(const char* name){
@@ -207,32 +220,32 @@ static int xtx_read(const u8* mt, size_t an, Xtx* t){
   /* every block must lie in the data: a damaged or odd file (a mod's) is refused here, once, not at each read */
   for(u32 by=0;by<t->h/4;by++) for(u32 bx=0;bx<t->w/4;bx++) if(bl_off_at(bx,by,t->w,t->bh)+16>t->dn){ free(x); t->x=NULL; return 0; }
   return 1; }
-static int font_load(void){
-  if(F.state) return F.state>0;
-  F.state=-1;
-  size_t an=0, fn=0, tn=0; u8* mt=rd(F.atlas,&an); u8* fnt=rd(F.font,&fn); u8* tb=rd(F.table,&tn); Xtx t={0};
+static int font_load(Font* f){
+  if(f->state) return f->state>0;
+  f->state=-1;
+  size_t an=0, fn=0, tn=0; u8* mt=rd(f->atlas,&an); u8* fnt=rd(f->font,&fn); u8* tb=rd(f->table,&tn); Xtx t={0};
   if(!mt || !fnt || !tb || an<16 || memcmp(mt,"MTXT",4) || fn<0x60 || memcmp(fnt,"MFNT",4) || tn<24 || memcmp(tb,"MUCT",4)) goto out;
   { u32 n=ld32(fnt+0x20), go=ld32(fnt+0x28); if(go+(u64)n*14>fn) goto out;
-    F.gl=malloc((size_t)n*14); memcpy(F.gl,fnt+go,(size_t)n*14); F.ngl=n; }
+    f->gl=malloc((size_t)n*14); memcpy(f->gl,fnt+go,(size_t)n*14); f->ngl=n; }
   { u32 n=ld32(tb+8), to=ld32(tb+16); if(to+(u64)n*8>tn) goto out;
-    F.tab=malloc((size_t)n*8); for(u32 i=0;i<n;i++){ F.tab[i][0]=ld32(tb+to+i*8)&0xFFFF; F.tab[i][1]=ld32(tb+to+i*8+4); } F.ntab=n; }
+    f->tab=malloc((size_t)n*8); for(u32 i=0;i<n;i++){ f->tab[i][0]=ld32(tb+to+i*8)&0xFFFF; f->tab[i][1]=ld32(tb+to+i*8+4); } f->ntab=n; }
   if(!xtx_read(mt,an,&t)) goto out;
-  F.w=t.w; F.h=t.h; F.bh=t.bh; F.sw=malloc(t.dn); if(!F.sw) goto out; memcpy(F.sw,t.x+t.d,t.dn); F.swn=t.dn;
+  f->w=t.w; f->h=t.h; f->bh=t.bh; f->sw=malloc(t.dn); if(!f->sw) goto out; memcpy(f->sw,t.x+t.d,t.dn); f->swn=t.dn;
   /* a glyph outside the atlas (a font of a mod, negative positions) counts as empty: its cell is never read or written */
-  for(u32 i=0;i<F.ngl;i++){ short* r=F.gl[i];
-    if(r[0]<0 || r[1]<0 || r[2]<=0 || r[3]<=0 || r[0]+r[2]>(int)(F.w&~3u) || r[1]+r[3]>(int)(F.h&~3u)) r[0]=r[1]=r[2]=r[3]=0; }
-  F.cur=malloc(F.swn); if(!F.cur) goto out; memcpy(F.cur,F.sw,F.swn);
-  F.state=1; LOG("button icons: %s, %ux%u BC3, %u glyphs\n",F.atlas+ (strstr(F.atlas,"textures/")? strstr(F.atlas,"textures/")-F.atlas : 0),F.w,F.h,F.ngl);
+  for(u32 i=0;i<f->ngl;i++){ short* r=f->gl[i];
+    if(r[0]<0 || r[1]<0 || r[2]<=0 || r[3]<=0 || r[0]+r[2]>(int)(f->w&~3u) || r[1]+r[3]>(int)(f->h&~3u)) r[0]=r[1]=r[2]=r[3]=0; }
+  f->cur=malloc(f->swn); if(!f->cur) goto out; memcpy(f->cur,f->sw,f->swn);
+  f->state=1; LOG("button icons: %s, %ux%u BC3, %u glyphs\n",f->atlas+ (strstr(f->atlas,"textures/")? strstr(f->atlas,"textures/")-f->atlas : 0),f->w,f->h,f->ngl);
 out:
-  if(F.state<0) LOG("button icons: the game's font could not be read (%s): the icons stay the game's\n",F.atlas);
-  free(mt); free(fnt); free(tb); free(t.x); return F.state>0; }
-static int glyph_of(u16 ch){ for(u32 i=0;i<F.ntab;i++) if(F.tab[i][0]==ch) return F.tab[i][1]<F.ngl? (int)F.tab[i][1] : -1; return -1; }
+  if(f->state<0) LOG("button icons: the game's font could not be read (%s): the icons stay the game's\n",f->atlas);
+  free(mt); free(fnt); free(tb); free(t.x); return f->state>0; }
+static int glyph_of(const Font* f, u16 ch){ for(u32 i=0;i<f->ntab;i++) if(f->tab[i][0]==ch) return f->tab[i][1]<f->ngl? (int)f->tab[i][1] : -1; return -1; }
 
 /* ------------------------------------------------------------------ BC3 and block linear */
 static u64 bl_off_at(u32 bx, u32 by, u32 w, u32 bhg){   /* byte offset of block (bx,by): 16-byte blocks, GOBs of 64x8 bytes */
   u64 X=(u64)bx*16, Y=by, bh=bhg, wg=((u64)(w/4)*16+63)/64;
   return (Y/(8*bh))*512*bh*wg + (X/64)*512*bh + (Y%(8*bh)/8)*512 + ((X%64)/32)*256 + ((Y%8)/2)*64 + ((X%32)/16)*32 + (Y%2)*16 + (X%16); }
-static u64 bl_off(u32 bx, u32 by){ return bl_off_at(bx,by,F.w,F.bh); }
+static u64 bl_off(const Font* f, u32 bx, u32 by){ return bl_off_at(bx,by,f->w,f->bh); }
 static void bc3_decode(const u8* b, u8 px[16][4]){
   int a0=b[0], a1=b[1]; u64 ab=0; for(int k=0;k<6;k++) ab|=(u64)b[2+k]<<(8*k);
   u16 c0=(u16)(b[8]|b[9]<<8), c1=(u16)(b[10]|b[11]<<8); u32 cb=(u32)b[12]|(u32)b[13]<<8|(u32)b[14]<<16|(u32)b[15]<<24;
@@ -270,11 +283,11 @@ typedef struct { int w, h; float* p; } Img;
 static Img img_new(int w, int h){ Img m={w,h,calloc((size_t)w*h*4,sizeof(float))}; return m; }
 static float* px_at(Img* m, int x, int y){ return m->p+((size_t)y*m->w+x)*4; }
 /* a glyph cell of the original atlas */
-static Img glyph_img(u16 ch, int* ok){
-  int g=glyph_of(ch); Img m={0,0,NULL}; *ok=0; if(g<0) return m;
-  const short* r=F.gl[g]; int x0=r[0], y0=r[1], w=r[2], h=r[3]; if(w<=0 || h<=0 || x0+w>(int)F.w || y0+h>(int)F.h) return m;
+static Img glyph_img(const Font* f, u16 ch, int* ok){
+  int g=glyph_of(f,ch); Img m={0,0,NULL}; *ok=0; if(g<0) return m;
+  const short* r=f->gl[g]; int x0=r[0], y0=r[1], w=r[2], h=r[3]; if(w<=0 || h<=0 || x0+w>(int)f->w || y0+h>(int)f->h) return m;
   m=img_new(w,h); *ok=1;
-  for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int X=x0+x, Y=y0+y; u8 b[16][4]; bc3_decode(F.sw+bl_off((u32)X/4,(u32)Y/4),b);
+  for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int X=x0+x, Y=y0+y; u8 b[16][4]; bc3_decode(f->sw+bl_off(f,(u32)X/4,(u32)Y/4),b);
     const u8* t=b[(Y&3)*4+(X&3)]; float* d=px_at(&m,x,y); for(int k=0;k<4;k++) d[k]=t[k]/255.0f; }
   return m; }
 /* src scaled into dst (bilinear on premultiplied colour), keeping its aspect, centred */
@@ -315,9 +328,9 @@ static void recolour(Img* m, const float fill[3], const float mark[3]){
   for(int i=0;i<m->w*m->h;i++){ float* q=m->p+(size_t)i*4; float l=(q[0]*2+q[1]*5+q[2])/8; float t=clampf((l-0.25f)/0.5f);   /* 1 body, 0 mark */
     for(int c=0;c<3;c++) q[c]=mark[c]+(fill[c]-mark[c])*t; } }
 /* text in the game's own font (its regular glyphs), centred in the box (units of pixels), colour col */
-static void draw_text(Img* m, const char* s, float bx, float by, float bw, float bh, const float col[3]){
+static void draw_text(const Font* f, Img* m, const char* s, float bx, float by, float bw, float bh, const float col[3]){
   int n=(int)strlen(s); Img g[4]; int ok[4]; float tw=0, th=0;
-  for(int i=0;i<n && i<4;i++){ g[i]=glyph_img((u16)(unsigned char)s[i],&ok[i]); if(ok[i]){ tw+=g[i].w; if(g[i].h>th) th=g[i].h; } }
+  for(int i=0;i<n && i<4;i++){ g[i]=glyph_img(f,(u16)(unsigned char)s[i],&ok[i]); if(ok[i]){ tw+=g[i].w; if(g[i].h>th) th=g[i].h; } }
   float k= th>0? bh/th : 1; if(tw*k>bw) k=bw/tw;
   float x=bx+(bw-tw*k)/2;
   for(int i=0;i<n && i<4;i++){ if(!ok[i]) continue;
@@ -327,14 +340,14 @@ static void draw_text(Img* m, const char* s, float bx, float by, float bw, float
     x+=g[i].w*k; free(g[i].p); } }
 
 /* the icon for physical position pos in a family, drawn into the w x h cell of kind */
-static Img icon(int fam, int pos, int kind, int w, int h){
+static Img icon(const Font* f, int fam, int pos, int kind, int w, int h){
   Img out=img_new(w,h); int ok=0;
   if(fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12){   /* the game's own glyph; sticks and d-pad look alike everywhere */
-    Img g=glyph_img(own_glyph(pos,kind),&ok); if(ok){ blit_fit(&out,&g); free(g.p); } return out; }
+    Img g=glyph_img(f,own_glyph(pos,kind),&ok); if(ok){ blit_fit(&out,&g); free(g.p); } return out; }
   if(pos<4){   /* face: the game's disc, dark, with the family's mark */
     static const u16 xl[4]={0x1801,0x1800,0x1803,0x1802};   /* the Xbox letter at east south north west: B A Y X */
-    Img g=glyph_img(fam==FAM_XBOX? xl[pos] : 0x1800,&ok); if(!ok) return out;
-    if(fam==FAM_XBOX) recolour(&g,C_FILL,XC[pos]); else { const float* f=C_FILL; recolour(&g,f,f); }
+    Img g=glyph_img(f,fam==FAM_XBOX? xl[pos] : 0x1800,&ok); if(!ok) return out;
+    if(fam==FAM_XBOX) recolour(&g,C_FILL,XC[pos]); else recolour(&g,C_FILL,C_FILL);
     float u=(g.w<g.h? g.w : g.h)/2.0f, cx=g.w/2.0f, cy=g.h/2.0f;
     draw_ring(&g,0.86f,0.08f,fam==FAM_XBOX? XC[pos] : C_RING,cx,cy,u);
     if(fam==FAM_PS){ const float* c=PC[pos]; float s=0.42f, wd=0.13f;
@@ -345,12 +358,12 @@ static Img icon(int fam, int pos, int kind, int w, int h){
     blit_fit(&out,&g); free(g.p); return out; }
   if(pos<10){   /* shoulders: the game's tab, dark, with the family's label in the game's font */
     static const char* XB[4]={"LB","RB","LT","RT"}; static const char* PS[4]={"L1","R1","L2","R2"};
-    Img g=glyph_img(0x1806,&ok); if(!ok) return out;   /* the ZL tab: room for two letters */
-    recolour(&g,C_FILL,C_FILL); draw_text(&g,fam==FAM_XBOX? XB[pos-6] : PS[pos-6],g.w*0.12f,g.h*0.22f,g.w*0.76f,g.h*0.5f,C_LIGHT);
+    Img g=glyph_img(f,0x1806,&ok); if(!ok) return out;   /* the ZL tab: room for two letters */
+    recolour(&g,C_FILL,C_FILL); draw_text(f,&g,fam==FAM_XBOX? XB[pos-6] : PS[pos-6],g.w*0.12f,g.h*0.22f,g.w*0.76f,g.h*0.5f,C_LIGHT);
     blit_fit(&out,&g); free(g.p); return out; }
   { /* + and -: Xbox Menu and View, PlayStation Options and Create; a disc for the circle glyphs, bare for the bar ones */
     int disc= kind!=K_PM_BAR; Img g;
-    if(disc){ g=glyph_img(0x180D,&ok); if(!ok) return out; recolour(&g,C_FILL,C_FILL); draw_ring(&g,0.86f,0.08f,C_RING,g.w/2.0f,g.h/2.0f,(g.w<g.h? g.w : g.h)/2.0f); }
+    if(disc){ g=glyph_img(f,0x180D,&ok); if(!ok) return out; recolour(&g,C_FILL,C_FILL); draw_ring(&g,0.86f,0.08f,C_RING,g.w/2.0f,g.h/2.0f,(g.w<g.h? g.w : g.h)/2.0f); }
     else { g=img_new(w,h); }
     const float* c= disc? C_LIGHT : C_WHITE;
     float u=(g.w<g.h? g.w : g.h)/2.0f, cx=g.w/2.0f, cy=g.h/2.0f, s= disc? 0.42f : 0.7f, wd= disc? 0.11f : 0.17f;
@@ -364,7 +377,7 @@ static Img icon(int fam, int pos, int kind, int w, int h){
 
 /* a keycap for key vk in a w x h cell: a dark rounded key with a light rim (the face icons' colours), its name in the
    game's font, or an arrow for the arrow keys; wider for longer names, as far as the cell allows */
-static Img keycap(int vk, int w, int h){
+static Img keycap(const Font* f, int vk, int w, int h){
   Img m=img_new(w,h); char lab[8]; prompts_key_label(vk,lab); int arrow= vk>=37 && vk<=40, n=(int)strlen(lab);
   float kh=h*0.9f, kw= arrow || n<=1? kh : kh*(n==2? 1.3f : n==3? 1.65f : 2.0f); if(kw>w*0.98f) kw=w*0.98f;
   float cx=w/2.0f, cy=h/2.0f, r=kh*0.24f, bw=kh*0.08f; if(r>kw/2) r=kw/2;
@@ -378,7 +391,7 @@ static Img keycap(int vk, int w, int h){
     for(int i=0;i<3;i++){ float* q=&a[i].ax; for(int j=0;j<2;j++){ float X=q[j*2], Y=q[j*2+1];   /* rotate the left arrow */
         if(vk==38){ q[j*2]=Y; q[j*2+1]=X; } else if(vk==39){ q[j*2]=-X; q[j*2+1]=Y; } else if(vk==40){ q[j*2]=Y; q[j*2+1]=-X; } } }
     draw_segs(&m,a,3,0.13f,C_LIGHT,cx,cy,u); }
-  else draw_text(&m,lab,cx-kw/2+kw*0.14f,cy-kh/2+kh*0.2f,kw*0.72f,kh*0.6f,C_LIGHT);
+  else draw_text(f,&m,lab,cx-kw/2+kw*0.14f,cy-kh/2+kh*0.2f,kw*0.72f,kh*0.6f,C_LIGHT);
   return m; }
 
 /* ------------------------------------------------------------------ the guest copy of the atlas */
@@ -392,99 +405,138 @@ static int safe_read(const u8* p, u8* d, size_t n){
     if(got==(ssize_t)n) return 0;
     if(got>=0 || (errno!=ENOSYS && errno!=EPERM)) return -1;
     no_vm=1; LOG("button icons: process_vm_readv: %s; guest memory is read through a pipe\n",strerror(errno)); }
-  /* write() from memory that isn't mapped fails with EFAULT instead of a fault; only the locating thread reads */
-  static int fd[2]={-1,-1}; if(fd[0]<0 && pipe(fd)){ fd[0]=-1; return -1; }
-  while(n){ size_t k= n<4096? n : 4096; ssize_t w=write(fd[1],p,k);
-    if(w>0){ size_t got=0; while(got<(size_t)w){ ssize_t r=read(fd[0],d+got,(size_t)w-got); if(r<=0) return -1; got+=(size_t)r; } }
-    if(w!=(ssize_t)k) return -1;
+  /* write() from memory that isn't mapped fails with EFAULT instead of a fault. A pipe of its own for each call: the
+     main thread checks one font while the other is being located */
+  int fd[2], bad=0; if(pipe(fd)) return -1;
+  while(n && !bad){ size_t k= n<4096? n : 4096; ssize_t w=write(fd[1],p,k);
+    if(w>0){ size_t got=0; while(got<(size_t)w){ ssize_t r=read(fd[0],d+got,(size_t)w-got); if(r<=0) break; got+=(size_t)r; } if(got<(size_t)w) bad=1; }
+    if(w!=(ssize_t)k) bad=1;
     p+=k; d+=k; n-=k; }
-  return 0;
+  close(fd[0]); close(fd[1]); return bad? -1 : 0;
 #endif
 }
-static int verify_at(u64 gva, const u8* want){   /* 64 blocks spread over the atlas, and every button cell's first */
-  u32 bw=F.w/4, bhn=F.h/4; u8 b[16];
-  for(int i=0;i<64;i++){ u32 bx=(u32)((i*37u+5)%bw), by=(u32)((i*53u+3)%bhn); u64 o=bl_off(bx,by);
+static int verify_at(const Font* f, u64 gva, const u8* want){   /* 64 blocks spread over the atlas, and every button cell's first */
+  u32 bw=f->w/4, bhn=f->h/4; u8 b[16];
+  for(int i=0;i<64;i++){ u32 bx=(u32)((i*37u+5)%bw), by=(u32)((i*53u+3)%bhn); u64 o=bl_off(f,bx,by);
     if(safe_read(GP(gva+o),b,16) || memcmp(b,want+o,16)) return 0; }
   return 1; }
-static void locate_thread(void* arg){ (void)arg;
+static void locate_thread(void* arg){ Font* f=arg;
   plat_thread_low_priority();
   extern int mem_block_get(int,u64*,u64*);
   /* a key block: the middle of the A glyph, unique in the atlas */
-  int g=glyph_of(0x1800); u64 ko=0;
-  if(g>=0){ const short* r=F.gl[g]; ko=bl_off((u32)(r[0]+r[2]/2)/4,(u32)(r[1]+r[3]/2)/4); }
-  u64 k8; memcpy(&k8,F.sw+ko,8);
+  int g=glyph_of(f,0x1800); u64 ko=0;
+  if(g>=0){ const short* r=f->gl[g]; ko=bl_off(f,(u32)(r[0]+r[2]/2)/4,(u32)(r[1]+r[3]/2)/4); }
+  u64 k8; memcpy(&k8,f->sw+ko,8);
   size_t cap=1u<<20; u8* buf=malloc(cap+16);
   for(int tries=0;tries<90 && buf;tries++){
-    u64 a, s; for(int bi=0; mem_block_get(bi,&a,&s) && !F.gva; bi++){
-      for(u64 c=0;c<s && !F.gva;c+=cap){ size_t n= s-c<cap? (size_t)(s-c) : cap; if(safe_read(GP(a+c),buf,n)) continue;
-        for(size_t i=0;i+16<=n;i+=16){ u64 v; memcpy(&v,buf+i,8); if(v!=k8 || memcmp(buf+i,F.sw+ko,16)) continue;
+    u64 a, s; for(int bi=0; mem_block_get(bi,&a,&s) && !f->gva; bi++){
+      for(u64 c=0;c<s && !f->gva;c+=cap){ size_t n= s-c<cap? (size_t)(s-c) : cap; if(safe_read(GP(a+c),buf,n)) continue;
+        for(size_t i=0;i+16<=n;i+=16){ u64 v; memcpy(&v,buf+i,8); if(v!=k8 || memcmp(buf+i,f->sw+ko,16)) continue;
           u64 hit=a+c+i; if(hit<ko || ((hit-ko)&511)) continue;
-          if(verify_at(hit-ko,F.sw)){ F.gva=hit-ko; break; } } } }
-    if(F.gva) break;
+          if(verify_at(f,hit-ko,f->sw)){ f->gva=hit-ko; break; } } } }
+    if(f->gva) break;
     plat_sleep_ns(2000000000ull); }
   free(buf);
-  if(F.gva) LOG("button icons: the font atlas is at guest 0x%llx\n",(unsigned long long)F.gva);
+  if(f->gva) LOG("button icons: the font atlas is at guest 0x%llx\n",(unsigned long long)f->gva);
   else LOG("button icons: the font atlas was not found in guest memory: the icons stay the game's\n");
-  F.locating=0; }
+  f->locating=0; }
 
 /* ------------------------------------------------------------------ applying */
-typedef struct { u16 x, y, w, h; int btn, kind; } Cell;
-static void write_block(u64 o, const u8* b){
-  if(!memcmp(F.cur+o,b,16)) return;
-  memcpy(GP(F.gva+o),b,16); memcpy(F.cur+o,b,16);
-  if(g_ww_touch) g_ww_touch(F.gva+o); }
+static void write_block(Font* f, u64 o, const u8* b){
+  if(!memcmp(f->cur+o,b,16)) return;
+  memcpy(GP(f->gva+o),b,16); memcpy(f->cur+o,b,16);
+  if(g_ww_touch) g_ww_touch(f->gva+o); }
 /* the cell with img (NULL = the original) merged into its blocks; pixels outside the cell keep the atlas' own */
-static void put_cell(const Cell* c, const Img* m){
+static void put_cell(Font* f, const Cell* c, const Img* m){
   for(u32 by=c->y/4; by<=(u32)(c->y+c->h-1)/4; by++) for(u32 bx=c->x/4; bx<=(u32)(c->x+c->w-1)/4; bx++){
-    u64 o=bl_off(bx,by); int inside= bx*4>=c->x && by*4>=c->y && bx*4+4<=(u32)c->x+c->w && by*4+4<=(u32)c->y+c->h;
-    if(!m){ write_block(o,F.sw+o); continue; }
-    u8 px[16][4]; if(!inside) bc3_decode(F.sw+o,px);
+    u64 o=bl_off(f,bx,by); int inside= bx*4>=c->x && by*4>=c->y && bx*4+4<=(u32)c->x+c->w && by*4+4<=(u32)c->y+c->h;
+    if(!m){ write_block(f,o,f->sw+o); continue; }
+    u8 px[16][4]; if(!inside) bc3_decode(f->sw+o,px);
     for(int i=0;i<16;i++){ int X=(int)bx*4+(i&3), Y=(int)by*4+(i>>2);
       if(X<c->x || Y<c->y || X>=c->x+c->w || Y>=c->y+c->h) continue;
       const float* q=m->p+((size_t)(Y-c->y)*m->w+(X-c->x))*4; for(int k=0;k<4;k++) px[i][k]=(u8)(clampf(q[k])*255.0f+0.5f); }
-    u8 b[16]; prompts_bc3_encode((const u8(*)[4])px,b); write_block(o,b); } }
-static int g_applied_key=-1; static int g_last_family=FAM_NINTENDO;
+    u8 b[16]; prompts_bc3_encode((const u8(*)[4])px,b); write_block(f,o,b); } }
+static int g_last_family=FAM_NINTENDO;
+/* the button cells of the font's other sizes. A glyph without an advance is the size's missing-glyph box (occ_20 has
+   those for all but its small L and R) and stays. The cell is cut to the glyph's outline: the new icon is drawn as small */
+extern const char* romfs_host(const char* path);   /* svc_fs.c */
+static void sizes_load(Font* f){
+  const char* b=f->font+strlen(f->font); while(b>f->font && b[-1]!='/' && b[-1]!='\\') b--;
+  int pl=(int)ends(b,"_32.bfont"); if(!pl) return;
+  for(int z=1;z<5;z++){ char p[64]; snprintf(p,sizeof p,"system/fonts/%.*s_%s.bfont",pl,b,prompts_font_size[z]);
+    const char* host=romfs_host(p); size_t n=0; u8* d= host? rd(host,&n) : NULL; if(!d) continue;
+    u32 cnt= n<0x60 || memcmp(d,"MFNT",4)? 0 : ld32(d+0x20), at= cnt? ld32(d+0x28) : 0; if(at+(u64)cnt*14>n) cnt=0;
+    for(int i=0;i<NPG;i++){ int g=glyph_of(f,PG[i].ch); if(g<0 || (u32)g>=cnt) continue;
+      short r[7]; memcpy(r,d+at+(size_t)g*14,14); if(!r[6]) continue;
+      if(r[0]<0 || r[1]<0 || r[2]<=0 || r[3]<=0 || r[0]+r[2]>(int)(f->w&~3u) || r[1]+r[3]>(int)(f->h&~3u)) continue;
+      int seen=0, x0=r[2], y0=r[3], x1=-1, y1=-1;   /* a cell shared with the 32 size is drawn once, with that size */
+      for(int j=0;j<NPG && !seen;j++){ int q=glyph_of(f,PG[j].ch); seen= q>=0 && !memcmp(f->gl[q],r,8); }
+      for(int y=0;y<r[3];y++) for(int x=0;x<r[2];x++){ int X=r[0]+x, Y=r[1]+y; u8 px[16][4]; bc3_decode(f->sw+bl_off(f,(u32)X/4,(u32)Y/4),px);
+        if(px[(Y&3)*4+(X&3)][3]){ if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; } }
+      if(seen || x1<0) continue;
+      Cell c={(u16)(r[0]+x0),(u16)(r[1]+y0),(u16)(x1-x0+1),(u16)(y1-y0+1),PG[i].btn,PG[i].kind};
+      for(int j=0;j<f->nmore && !seen;j++) seen= f->more[j].x==c.x && f->more[j].y==c.y;
+      Cell* m= seen? NULL : realloc(f->more,(size_t)(f->nmore+1)*sizeof *m); if(m){ f->more=m; m[f->nmore++]=c; } }
+    free(d); }
+  if(f->nmore) LOG("button icons: %d more button cells in the font's other sizes\n",f->nmore); }
 /* what apply drew last, for the runtime's own prompts (prompts_icon_rgba); the generation counts the changes */
 static struct { volatile int on, fam, swap; int map[16], kb[16]; volatile unsigned gen; } A;
-static void apply(int on, int fam, const int map[16], const int kb[16], int swap){
-  A.fam=fam; A.swap=swap; memcpy(A.map,map,sizeof A.map); memcpy(A.kb,kb,sizeof A.kb); A.on=on; A.gen++;
-  for(int i=0;i<NPG;i++){ int g=glyph_of(PG[i].ch); if(g<0) continue; const short* r=F.gl[g]; if(r[2]<=0 || r[3]<=0) continue;
-    Cell c={(u16)r[0],(u16)r[1],(u16)r[2],(u16)r[3],PG[i].btn,PG[i].kind};
-    if(on && fam==FAM_KEY){ int vk=kb_key(PG[i].btn,kb,swap); if(!vk){ put_cell(&c,NULL); continue; }   /* no key: the game's own */
-      Img m=keycap(vk,c.w,c.h); put_cell(&c,&m); free(m.p); continue; }
-    int pos= on? prompts_position(PG[i].btn,map,swap) : PG[i].btn;
-    /* as the game draws it: off, unbound, or the button's own place in the Nintendo set or on a stick or the d-pad */
-    if(!on || pos<0 || (pos==PG[i].btn && (fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12))){ put_cell(&c,NULL); continue; }
-    Img m=icon(fam,pos,PG[i].kind,c.w,c.h); put_cell(&c,&m); free(m.p); } }
+/* an icon drawn at twice the size of the cell, averaged down: its label stays readable in small text */
+static Img halve(Img m){ Img o=img_new(m.w/2,m.h/2);
+  for(int y=0;y<o.h;y++) for(int x=0;x<o.w;x++){ float s[4]={0,0,0,0}, *d=px_at(&o,x,y);
+    for(int i=0;i<4;i++){ const float* q=px_at(&m,x*2+(i&1),y*2+(i>>1)); for(int k=0;k<3;k++) s[k]+=q[k]*q[3]; s[3]+=q[3]; }
+    if(s[3]>0) for(int k=0;k<3;k++) d[k]=s[k]/s[3];
+    d[3]=s[3]/4; }
+  free(m.p); return o; }
+static void draw_cell(Font* f, const Cell* c, int small, int on, int fam, const int map[16], const int kb[16], int swap){
+  int z= small? 2 : 1;
+  if(on && fam==FAM_KEY){ int vk=kb_key(c->btn,kb,swap); if(!vk){ put_cell(f,c,NULL); return; }   /* no key: the game's own */
+    Img m=keycap(f,vk,c->w*z,c->h*z); if(small) m=halve(m); put_cell(f,c,&m); free(m.p); return; }
+  int pos= on? prompts_position(c->btn,map,swap) : c->btn;
+  /* as the game draws it: off, unbound, or the button's own place in the Nintendo set or on a stick or the d-pad */
+  if(!on || pos<0 || (pos==c->btn && (fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12))){ put_cell(f,c,NULL); return; }
+  Img m=icon(f,fam,pos,c->kind,c->w*z,c->h*z); if(small) m=halve(m); put_cell(f,c,&m); free(m.p); }
+static void apply(Font* f, int on, int fam, const int map[16], const int kb[16], int swap){
+  if(f==&FS[0]){ A.fam=fam; A.swap=swap; memcpy(A.map,map,sizeof A.map); memcpy(A.kb,kb,sizeof A.kb); A.on=on; A.gen++; }
+  for(int i=0;i<NPG;i++){ int g=glyph_of(f,PG[i].ch); if(g<0) continue; const short* r=f->gl[g]; if(r[2]<=0 || r[3]<=0) continue;
+    Cell c={(u16)r[0],(u16)r[1],(u16)r[2],(u16)r[3],PG[i].btn,PG[i].kind}; draw_cell(f,&c,0,on,fam,map,kb,swap); }
+  for(int i=0;i<f->nmore;i++) draw_cell(f,&f->more[i],1,on,fam,map,kb,swap); }
 /* #41: an icon pack and a fan translation (lang_packs.h) both replace occ_atlas.bctex. svc_fs.c lang_pack_apply keeps the
    translation's atlas (its accented letters) and has this copy in the icon pack's button glyphs (U+1800..U+18FF, the
-   rectangles of occ_32.bfont): a block wholly inside a button glyph is copied as it is; one a glyph covers only in
-   part is copied whole when its other pixels decode exactly the same in both (the glyphs' transparent margins), else
-   merged pixel by pixel and encoded again. Both packs re-encode the whole atlas, so blocks can't be compared with the
-   game's own. icon_font, icon_table: the font files the icon pack goes with (the same two unless the translation brings
-   its own font): a button glyph that is not at the same place in both can't be copied. out gets the result ("MTXT" header + gzip), reused while the four input files and out itself are as
-   out.key records them (the inputs' hash, then the result's). Returns
+   rectangles of occ_32.bfont and of the small L and R in occ_20.bfont): a block wholly inside a button glyph is copied
+   as it is; one a glyph covers only in part is copied whole when its other pixels decode exactly the same in both (the
+   glyphs' transparent margins), else merged pixel by pixel and encoded again. Both packs re-encode the whole atlas, so
+   blocks can't be compared with the game's own. font, icon_font: the font files in the order of prompts_font_size, NULL
+   = none; icon_font, icon_table: the ones the icon pack goes with (the same unless the translation brings its own font):
+   a button glyph that is not at the same place in both can't be copied. out gets the result ("MTXT" header + gzip),
+   reused while the input files and out itself are as out.key records them (the inputs' hash, then the result's). Returns
    the file's size, 0 on failure (the translation's atlas stays, and the runtime draws the icons: pack_auto) */
 char g_icon_pack_merged[1200];   /* that file, once in use: it carries the pack's icons */
 static u64 fnv(u64 h, const u8* p, size_t n){ for(size_t i=0;i<n;i++){ h^=p[i]; h*=1099511628211ull; } return h; }
-/* glyph codes and rectangles (x, y, w, h) of a font's button glyphs, U+1800..U+18FF; the number, -1 = damaged files */
-static int btn_rects(const u8* fnt, size_t fnn, const u8* tb, size_t tn, short r[256][4]){
+/* glyph codes and rectangles (x, y, w, h) of a font's button glyphs, U+1800..U+18FF; the number, -1 = damaged files.
+   drawn: without the missing-glyph boxes (no advance), which every size but 32 has for most of them */
+static int btn_rects(const u8* fnt, size_t fnn, const u8* tb, size_t tn, int drawn, short r[256][4]){
   memset(r,0,256*4*sizeof(short)); int k=0;
   if(!fnt || !tb || fnn<0x60 || memcmp(fnt,"MFNT",4) || tn<24 || memcmp(tb,"MUCT",4)) return -1;
   u32 n=ld32(fnt+0x20), go=ld32(fnt+0x28), cnt=ld32(tb+8), to=ld32(tb+16);
   if(go+(u64)n*14>fnn || to+(u64)cnt*8>tn) return -1;
   for(u32 i=0;i<cnt;i++){ u32 cp=ld32(tb+to+i*8)&0xFFFF, g=ld32(tb+to+i*8+4); if(cp<0x1800 || cp>0x18FF || g>=n) continue;
-    short q[4]; memcpy(q,fnt+go+(size_t)g*14,8); if(q[2]<=0 || q[3]<=0) continue; memcpy(r[cp-0x1800],q,8); k++; }
+    short q[7]; memcpy(q,fnt+go+(size_t)g*14,14); if(q[2]<=0 || q[3]<=0 || (drawn && !q[6])) continue; memcpy(r[cp-0x1800],q,8); k++; }
   return k; }
-u64 prompts_merge_atlas(const char* base, const char* icons, const char* font, const char* table, const char* icon_font, const char* icon_table, const char* out){
-  size_t bn=0, in=0, fnn=0, tn=0; u8* b=rd(base,&bn); u8* ic=rd(icons,&in); u8* fnt=rd(font,&fnn); u8* tb=rd(table,&tn);
+u64 prompts_merge_atlas(const char* base, const char* icons, const char* const font[5], const char* table, const char* const icon_font[5], const char* icon_table, const char* out){
+  size_t bn=0, in=0, fnn[5]={0}, tn=0; u8* b=rd(base,&bn); u8* ic=rd(icons,&in); u8* fnt[5]={0}; u8* tb=rd(table,&tn);
+  static short rc[5][256][4]; for(int z=0;z<5;z++) if(font[z]) fnt[z]=rd(font[z],&fnn[z]);
   u8* mask=NULL; u8* gz=NULL; Xtx xb={0}, xi={0}; u64 size=0; const char* why="a file could not be read";
   char key[40], kp[1300], rec[80]; FILE* f;
-  if(!b || !ic || !fnt || !tb || fnn<0x60 || memcmp(fnt,"MFNT",4) || tn<24 || memcmp(tb,"MUCT",4)) goto out;
-  if(strcmp(font,icon_font) || strcmp(table,icon_table)){ size_t fn2=0, tn2=0; u8* f2=rd(icon_font,&fn2); u8* t2=rd(icon_table,&tn2);
-    static short ra[256][4], ri[256][4]; int na=btn_rects(fnt,fnn,tb,tn,ra), ni=btn_rects(f2,fn2,t2,tn2,ri); free(f2); free(t2);
-    why="the translation's font has them in other places"; if(na<0 || ni<0 || memcmp(ra,ri,sizeof ra)) goto out; }
-  { u64 h=fnv(1469598103934665603ull,(const u8*)"merge 1",7); h=fnv(h,b,bn); h=fnv(h,ic,in); h=fnv(h,fnt,fnn); h=fnv(h,tb,tn);
+  if(!b || !ic || !fnt[0] || !tb) goto out;
+  why="the font files are damaged";
+  for(int z=0;z<5;z++) if(font[z] && btn_rects(fnt[z],fnn[z],tb,tn,z>0,rc[z])<0) goto out;
+  for(int z=0;z<5;z++) if((font[z] || icon_font[z]) && (!font[z] || !icon_font[z] || strcmp(font[z],icon_font[z]) || strcmp(table,icon_table))){
+    static short ri[256][4]; size_t fn2=0, tn2=0; u8* f2= icon_font[z]? rd(icon_font[z],&fn2) : NULL; u8* t2=rd(icon_table,&tn2);
+    int ni=btn_rects(f2,fn2,t2,tn2,z>0,ri); free(f2); free(t2);
+    why="the translation's font has them in other places"; if(ni<0 || memcmp(rc[z],ri,sizeof ri)) goto out; }
+  { u64 h=fnv(1469598103934665603ull,(const u8*)"merge 2",7); h=fnv(h,b,bn); h=fnv(h,ic,in); h=fnv(h,tb,tn);
+    for(int z=0;z<5;z++) if(fnt[z]) h=fnv(h,fnt[z],fnn[z]);
     snprintf(key,sizeof key,"%016llx",(unsigned long long)h); snprintf(kp,sizeof kp,"%s.key",out); }
   if((f=fopen(kp,"rb"))){ char k[80]={0}; size_t got=fread(k,1,sizeof k-1,f); fclose(f); k[got]=0;
     size_t on=0; u8* od= !strncmp(k,key,16) && k[16]==' '? rd(out,&on) : NULL;
@@ -498,11 +550,8 @@ u64 prompts_merge_atlas(const char* base, const char* icons, const char* font, c
   if(xb.w!=xi.w || xb.h!=xi.h || xb.bh!=xi.bh || xb.dn!=xi.dn) goto out;
   u32 W=xb.w, H=xb.h, ng=0, nfull=0, nwhole=0, nmerge=0;
   why="out of memory"; mask=calloc((size_t)W*H,1); if(!mask) goto out;
-  { u32 n=ld32(fnt+0x20), go=ld32(fnt+0x28), cnt=ld32(tb+8), to=ld32(tb+16); why="the font files are damaged";
-    if(go+(u64)n*14>fnn || to+(u64)cnt*8>tn) goto out;
-    for(u32 i=0;i<cnt;i++){ u32 cp=ld32(tb+to+i*8)&0xFFFF, g=ld32(tb+to+i*8+4); if(cp<0x1800 || cp>0x18FF || g>=n) continue;
-      short r[7]; memcpy(r,fnt+go+(size_t)g*14,14); if(r[2]<=0 || r[3]<=0) continue; ng++;
-      for(int y=r[1]; y<r[1]+r[3]; y++) for(int x=r[0]; x<r[0]+r[2]; x++) if(x>=0 && y>=0 && (u32)x<W && (u32)y<H) mask[(size_t)y*W+x]=1; } }
+  for(int z=0;z<5;z++) if(font[z]) for(int i=0;i<256;i++){ const short* r=rc[z][i]; if(r[2]<=0) continue; ng++;
+      for(int y=r[1]; y<r[1]+r[3]; y++) for(int x=r[0]; x<r[0]+r[2]; x++) if(x>=0 && y>=0 && (u32)x<W && (u32)y<H) mask[(size_t)y*W+x]=1; }
   why="the font has no button glyphs"; if(!ng) goto out;
   { u8* db=xb.x+xb.d; const u8* di=xi.x+xi.d;
     for(u32 by=0;by<H/4;by++) for(u32 bx=0;bx<W/4;bx++){
@@ -533,7 +582,7 @@ u64 prompts_merge_atlas(const char* base, const char* icons, const char* font, c
   LOG("button icons: the translation's font with the icon pack's button glyphs: %u glyphs, %u blocks copied, %u copied whole, %u merged (%s)\n",ng,nfull,nwhole,nmerge,out);
 out:
   if(!size) LOG("button icons: the icon pack's buttons could not be added to the translation's font (%s): the runtime draws them\n",why);
-  free(b); free(ic); free(fnt); free(tb); free(mask); free(gz); free(xb.x); free(xi.x);
+  free(b); free(ic); for(int z=0;z<5;z++) free(fnt[z]); free(tb); free(mask); free(gz); free(xb.x); free(xi.x);
   return size; }
 /* An icon pack (svc_fs.c icon_pack_apply) replaces occ_atlas.bctex only. When the game draws its prompts from another
    atlas (Chinese, Japanese, Korean, Russian: GitHub #97) or from a translation's occ_atlas (#41),
@@ -541,10 +590,10 @@ out:
    prompts_merge_atlas could add the pack's own glyphs) */
 char g_icon_pack_choice[8];   /* "xbox", "ps4", "ps5": the pack applied at start; "" = none */
 char g_icon_pack_dir[64];     /* its mod folder */
-static int pack_auto(void){
-  if(g_opt_live_icons || !g_icon_pack_choice[0] || F.seen!=7 || strstr(F.atlas,g_icon_pack_dir) || !strcmp(F.atlas,g_icon_pack_merged)) return 0;
-  static int said; if(!said){ said=1; const char* b=strrchr(F.atlas,'/'); b= b? b+1 : F.atlas;
-    const char* m=strstr(F.atlas,"mods/"); char mod[80]=""; if(m){ m+=5; size_t l=strcspn(m,"/\\"); if(l<60) snprintf(mod,sizeof mod," (mod %.*s)",(int)l,m); }
+static int pack_auto(const Font* f){
+  if(g_opt_live_icons || !g_icon_pack_choice[0] || f->seen!=7 || strstr(f->atlas,g_icon_pack_dir) || !strcmp(f->atlas,g_icon_pack_merged)) return 0;
+  static int said; if(!said){ said=1; const char* b=strrchr(f->atlas,'/'); b= b? b+1 : f->atlas;
+    const char* m=strstr(f->atlas,"mods/"); char mod[80]=""; if(m){ m+=5; size_t l=strcspn(m,"/\\"); if(l<60) snprintf(mod,sizeof mod," (mod %.*s)",(int)l,m); }
     LOG("button icons: the game draws its prompts from %s%s, not from the icon pack: the runtime draws the %s icons\n",b,mod,g_icon_pack_choice); }
   return 1; }
 /* the family of the controller icons the game shows now (0 Nintendo, 1 Xbox, 2 PlayStation), for the in-game menu's
@@ -554,8 +603,7 @@ int prompts_game_family(void){
   if(g_opt_live_icons){ int last=g_last_family; return prompts_family(g_opt_button_icons,backend_pad_family_live(),&last); }
   if(g_icon_pack_choice[0]){ int last=FAM_NINTENDO; return prompts_family(g_icon_pack_choice,0,&last); }
   return FAM_NINTENDO; }
-/* main.c frametimer_poll, once a frame: cheap until something changes */
-void prompts_tick(void){
+static void tick_font(Font* f){
   int map[16]; prompts_parse_map(g_opt_pad_map,map);
   /* changed game buttons (#129): the game's own icons and the packs would show the wrong buttons, so they are drawn live */
   int remapped=0; for(int i=0;i<16;i++) if(map[i]!=i) remapped=1;
@@ -564,17 +612,17 @@ void prompts_tick(void){
      pack or the game's own icons (nothing else drawn live) the atlas's own glyphs move: the pack's art is by position, so
      its bottom-button picture lands on Confirm (an Xbox pack's A, not its B) */
   int swaponly= g_opt_menu_swap && !live;
-  int kb= g_opt_kb_icons && g_kb_last, pk=pack_auto(), on= live || kb || pk || swaponly;   /* keyboard keys (#94) also without live icons */
-  if(F.reload && !F.locating){   /* another font set was loaded first: put its cells back, then load the language's */
-    F.reload=0;
-    if(F.state>0 && F.gva && g_applied_key>=0 && verify_at(F.gva,F.cur)){ int z[16]={0}; apply(0,FAM_NINTENDO,z,z,0); }
-    free(F.sw); free(F.cur); free(F.gl); free(F.tab); F.sw=F.cur=NULL; F.gl=NULL; F.tab=NULL; F.ngl=F.ntab=0;
-    F.state=0; F.gva=0; F.located_said=0; g_applied_key=-1; }
-  if(!on && g_applied_key<0) return;
-  if(F.seen!=7) return;
-  if(!F.state){ if(!on || !font_load()) return; }
-  if(F.state<0) return;
-  if(!F.gva){ if(!F.locating && on && !F.located_said){ F.located_said=1; F.locating=1; plat_thread(locate_thread,NULL,256*1024); } return; }
+  int kb= g_opt_kb_icons && g_kb_last, pk=pack_auto(f), on= live || kb || pk || swaponly;   /* keyboard keys (#94) also without live icons */
+  if(f->reload && !f->locating){   /* another font set was loaded first: put its cells back, then load the language's */
+    f->reload=0;
+    if(f->state>0 && f->gva && f->key>=0 && verify_at(f,f->gva,f->cur)){ int z[16]={0}; apply(f,0,FAM_NINTENDO,z,z,0); }
+    free(f->sw); free(f->cur); free(f->gl); free(f->tab); free(f->more); f->sw=f->cur=NULL; f->gl=NULL; f->tab=NULL; f->more=NULL; f->ngl=f->ntab=0; f->nmore=0;
+    f->state=0; f->gva=0; f->located_said=0; f->key=-1; }
+  if(!on && f->key<0) return;
+  if(f->seen!=7) return;
+  if(!f->state){ if(!on || !font_load(f)) return; sizes_load(f); }
+  if(f->state<0) return;
+  if(!f->gva){ if(!f->locating && on && !f->located_said){ f->located_said=1; f->locating=1; plat_thread(locate_thread,f,256*1024); } return; }
   { extern volatile int g_pad_menu_now; extern void swr_pad_menu_map(const int map[16], int out[16]);   /* main.c: a menu's A and B (remap_in_menus=0) */
     if(g_pad_menu_now){ int mm[16]; swr_pad_menu_map(map,mm); memcpy(map,mm,sizeof mm); } }
   int kbk[16]; prompts_parse_kb(g_opt_kb_map,kbk);
@@ -585,24 +633,26 @@ void prompts_tick(void){
   unsigned uk= on? 1u+(unsigned)fam*2u+(unsigned)swap : 0u;
   if(fam==FAM_KEY) for(int i=0;i<16;i++) uk=uk*257u+(unsigned)kbk[i]+1u; else for(int i=0;i<16;i++) uk=uk*31u+(unsigned)map[i]+1u;
   int key=(int)(uk&0x7FFFFFFFu);
-  if(key==g_applied_key) return;
+  if(key==f->key) return;
   /* the game still holds the atlas where it was (it can reload its fonts) */
-  if(!verify_at(F.gva,F.cur)){ LOG("button icons: the font atlas moved: looking for it again\n"); F.gva=0; F.located_said=0; memcpy(F.cur,F.sw,F.swn); g_applied_key=-1; return; }
-  apply(on,fam,map,kbk,swap);
+  if(!verify_at(f,f->gva,f->cur)){ LOG("button icons: the font atlas moved: looking for it again\n"); f->gva=0; f->located_said=0; memcpy(f->cur,f->sw,f->swn); f->key=-1; return; }
+  apply(f,on,fam,map,kbk,swap);
   { static int said; if(said<8){ said++; static const char* N[4]={"Nintendo","Xbox","PlayStation","keyboard keys"};
       LOG("button icons: %s%s%s\n",!on? "the game's own" : swaponly && !pk && !kb? "the atlas's own (menu_buttons=swap)" : N[fam],swap? ", A and B swapped (menu)" : "",
           fam==FAM_KEY? (g_opt_kb_map[0]? ", keyboard_map applied" : "") : g_opt_pad_map[0]? ", controller_map applied" : ""); } }
-  g_applied_key= on? key : -1; }
+  f->key= on? key : -1; }
+/* main.c frametimer_poll, once a frame: cheap until something changes */
+void prompts_tick(void){ tick_font(&FS[0]); tick_font(&FS[1]); }
 unsigned prompts_generation(void){ return A.gen; }
 /* the icon for console button btn as a w x h straight RGBA picture, drawn like the font's cells (a disc for + and -),
    for the prompts the runtime draws itself ("Hold - to skip", gpu_gl.c and snxvk hdr.c). 0 = draw the game's own */
 int prompts_icon_rgba(int btn, int w, int h, u8* out){
-  if(!A.on || F.state<=0 || btn<0 || btn>15) return 0;
+  const Font* f=&FS[0]; if(!A.on || f->state<=0 || btn<0 || btn>15) return 0;
   if(A.fam==FAM_KEY){ int vk=kb_key(btn,A.kb,A.swap); if(!vk) return 0;
-    Img k=keycap(vk,w,h); for(int i=0;i<w*h*4;i++) out[i]=(u8)(clampf(k.p[i])*255.0f+0.5f); free(k.p); return 1; }
+    Img k=keycap(f,vk,w,h); for(int i=0;i<w*h*4;i++) out[i]=(u8)(clampf(k.p[i])*255.0f+0.5f); free(k.p); return 1; }
   int map[16]; memcpy(map,A.map,sizeof map); int fam=A.fam, pos=prompts_position(btn,map,A.swap);
   if(pos<0 || (pos==btn && (fam==FAM_NINTENDO || (pos>=4 && pos<6) || pos>=12))) return 0;
   int kind= btn<4? K_FACE : btn<6? K_STICK : btn<10? K_TAB : btn<12? K_PM_CIRCLE : K_DPAD;
-  Img m=icon(fam,pos,kind,w,h); if(!m.p) return 0;
+  Img m=icon(f,fam,pos,kind,w,h); if(!m.p) return 0;
   for(int i=0;i<w*h*4;i++) out[i]=(u8)(clampf(m.p[i])*255.0f+0.5f);
   free(m.p); return 1; }

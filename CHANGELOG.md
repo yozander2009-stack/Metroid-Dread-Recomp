@@ -57,6 +57,9 @@ Requests from [#129]. Installs rebuild their game code once.
   saves the settings and starts the game again on the Play screen, so mods, controls and every other page can be
   changed without closing the game; PLAY then continues. When a setting marked NEXT START was changed in the menu, a
   **RESTART** row at the top restarts straight into the game with it. Progress since the last save is lost (press twice).
+- **The small L and R on the loading screen** (beside the page number of the tips) now follow live button icons, keyboard
+  keys, changed controller buttons, and icon packs used with a fan translation. They kept the Switch look, because small
+  text has its own button pictures. Merged button pictures from an older version are made again once.
 - **Internal resolution changes at once on Native Vulkan** too (it used to wait for the next start).
 - **HUD off** (Gameplay > HUD): plays without the energy, missile and minimap display. Menus and the map still show.
   HUD size isn't offered: the game places each HUD element itself.

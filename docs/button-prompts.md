@@ -19,6 +19,10 @@ The game's texts (`system/localization/*.txt`) name buttons with the characters 
 the cells in the game's GPU copy of the atlas, so a prompt that is already on screen changes with it. This covers
 dialogs, menus, the map, tutorials, loading tips, the Samus menu and every language.
 
+A language has one font file per text size, and each size has its own cells in the same atlas. Of the other sizes only
+`occ_20.bfont` has buttons: a small L and R. The game's `digital_small` text style uses that font in every language, also
+in those with a font set of their own, so the runtime redraws both the language's atlas and `occ_atlas`.
+
 | Glyph | The game draws | Live button icons |
 |---|---|---|
 | U+1800 | A (disc) | redrawn: face button |
@@ -66,11 +70,11 @@ dialogs, menus, the map, tutorials, loading tips, the Samus menu and every langu
 | U+182B | no glyph (missing-glyph box) | kept |
 | U+182C | no glyph (missing-glyph box) | kept |
 | U+182D | no glyph (missing-glyph box) | kept |
-| U+182E | L, small (no text uses it) | redrawn: shoulder |
+| U+182E | L, small (`occ_20`: beside the page number of the loading tips, put there by the game's code) | redrawn: shoulder |
 | U+182F | left stick, small | kept: sticks look alike |
 | U+1830 | left stick press, small | redrawn only when remapped |
 | U+1831 | no glyph (missing-glyph box) | kept |
-| U+1832 | R, small (no text uses it) | redrawn: shoulder |
+| U+1832 | R, small (`occ_20`: beside the page number of the loading tips, put there by the game's code) | redrawn: shoulder |
 | U+1833 | no glyph (missing-glyph box) | kept |
 | U+1834 | right stick press, small | redrawn only when remapped |
 | U+1835 | no glyph (missing-glyph box) | kept |
