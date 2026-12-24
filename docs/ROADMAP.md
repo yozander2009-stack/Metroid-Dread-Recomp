@@ -95,6 +95,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | 🔧 | Optional: black out the area beyond the room at wide and tall picture shapes ([#151]) |
 | ✅ | 21:9 and 32:9 out of experimental, Hor+ ([#19]) |
 | 🔧 | HDR output with OpenGL too, with menus and HUD at normal brightness ([#8]) |
+| 🔧 | HDR made from the game's own light instead of the finished picture, Native Vulkan ([#8]) |
 | ⬜ | HDR out of experimental ([#8]) |
 | 🔧 | Ray-traced ambient occlusion (Native Vulkan on Windows, cards with ray tracing) |
 | 🔧 | TAA and ambient occlusion cheap enough for the Steam Deck at 1x |
