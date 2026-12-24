@@ -3420,6 +3420,8 @@ retry:
         DYN(dbounds, 1, (rec_CmdSetDepthBoundsTestEnable(cb, VK_FALSE), rec_CmdSetDepthBounds(cb, 0.0f, 1.0f)));
     }
     vk_dlss_draw(n ? rt[0] : NULL, zt, zt && r[0x4B3]); /* SwitchRecomp */
+    { void vk_tm_draw(VkShaderModule fm, const Surf* rt0); /* SwitchRecomp: the game's tone map pass (tonemap.c) */
+      vk_tm_draw(g_draw.fs ? g_draw.fs->mod : VK_NULL_HANDLE, n ? rt[0] : NULL); }
     { void vk_ao_note(Surf * zt, u64 cb3, u32 cb3_size, u32 clip); /* SwitchRecomp: the camera projection for XeGTAO (dlss.c) */
       vk_ao_note(zt, ch->cbind[0][3], ch->cbind_size[0][3], r[0x35F]);
       void vk_ao_gbuf(u32 n, Surf** rt); /* SwitchRecomp: the G-buffer's normal target for XeGTAO (dlss.c) */
@@ -3471,6 +3473,7 @@ retry:
     }
     u32 scaled_words[2] = {(u32)scaled, (u32)(scaled >> 32)};
     memcpy(&pc[8], scaled_words, sizeof scaled_words);
+    { void vk_tm_push(float pc2[2]); vk_tm_push(&pc[10]); } /* SwitchRecomp: HDR tone map settings, words 10-11 (tonemap.c) */
     rec_CmdPushConstants(cb, g_vk_playout, VK_PUSH_STAGES, 0, sizeof pc, pc);
 
     vk_query_draw(cb, ch->id, r[0x574]); /* counted by the channel's samples-passed counter when it runs */

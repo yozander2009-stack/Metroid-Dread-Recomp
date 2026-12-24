@@ -1,7 +1,9 @@
 """Compile our own Vulkan shaders (runtime/snxvk/src_new/nx/gpu/vk/shaders) with glslang 16.6.0 into the headers the
 renderer includes: hdr_out.{vert,frag} -> hdr_spv.h (HDR / FXAA present pass), hdr_out.frag with SWR_PICTURE defined ->
 hdr_pic_spv.h (the same pass with the picture step), flash.comp -> flash_spv.h (its flash damping), dlss_mv.{vert,frag} -> dlss_mv_spv.h
-(DLSS motion vectors), shrink.frag -> shrink_spv.h (the frame shrunk to the window; its vertex shader is hdr_out's).
+(DLSS motion vectors), shrink.frag -> shrink_spv.h (the frame shrunk to the window; its vertex shader is hdr_out's), tonemap_hdr.frag ->
+tonemap_hdr_spv.h and, with SWR_TM_FX defined, tonemap_fx_spv.h (the game's two tone map passes); fsr1_fold.frag and, with
+SWR_TM_HDR defined, fsr1_{easu,rcas}{,16}_hdr_spv.h (FSR 1 on that HDR).
 glslang: GLSLANG=path, or on PATH, or third_party/glslang/bin.
 Usage: gen_spv_headers.py [--check]   (--check: compile and compare with the headers, write nothing)"""
 import os, re, shutil, struct, subprocess, sys, tempfile
@@ -23,12 +25,18 @@ HEADERS = [('hdr_spv.h', 'hdr_out', 'g_hdr_out',
            ('taa_spv.h', 'taa', 'g_taa',
             '/* generated from shaders/taa.frag by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */')] + [
            ('%s_spv.h' % b, b, 'g_' + b, '/* generated from shaders/%s.%s by glslang 16.6.0 (glslang -V); see work-profiler/gen_spv_headers.py */' % (b, e))
-           for b, e in (('ao_pre', 'comp'), ('ao_main', 'comp'), ('ao_den', 'comp'), ('ao_apply', 'frag'), ('room_fade', 'frag'), ('cam_mv', 'comp'), ('flash', 'comp'), ('rtao_cvt', 'comp'), ('rtao_trace', 'comp'), ('rtao_up', 'comp'), ('fsr1_easu', 'frag'), ('fsr1_rcas', 'frag'), ('fsr1_fxaa', 'frag'), ('ov', 'frag'))] + [
+           for b, e in (('ao_pre', 'comp'), ('ao_main', 'comp'), ('ao_den', 'comp'), ('ao_apply', 'frag'), ('room_fade', 'frag'), ('cam_mv', 'comp'), ('flash', 'comp'), ('rtao_cvt', 'comp'), ('rtao_trace', 'comp'), ('rtao_up', 'comp'), ('fsr1_easu', 'frag'), ('fsr1_rcas', 'frag'), ('fsr1_fxaa', 'frag'), ('ov', 'frag'), ('tonemap_hdr', 'frag'), ('fsr1_fold', 'frag'))] + [
            ('fsr1_%s16_spv.h' % b, 'fsr1_' + b, 'g_fsr1_%s16' % b, '/* generated from shaders/fsr1_%s.frag with FSR_FP16 defined by glslang 16.6.0 (glslang -V -DFSR_FP16); see work-profiler/gen_spv_headers.py */' % b)
-           for b in ('easu', 'rcas')]
-STAGES = {'shrink': ('frag',), 'up': ('frag',), 'taa': ('frag',), 'ao_pre': ('comp',), 'ao_main': ('comp',), 'ao_den': ('comp',), 'ao_apply': ('frag',), 'room_fade': ('frag',), 'cam_mv': ('comp',), 'flash': ('comp',), 'rtao_cvt': ('comp',), 'rtao_trace': ('comp',), 'rtao_up': ('comp',), 'fsr1_easu': ('frag',), 'fsr1_rcas': ('frag',), 'fsr1_fxaa': ('frag',), 'ov': ('frag',)}   # the others have a vertex and a fragment shader
+           for b in ('easu', 'rcas')] + [
+           ('fsr1_%s%s_hdr_spv.h' % (b, h), 'fsr1_' + b, 'g_fsr1_%s%s_hdr' % (b, h), '/* generated from shaders/fsr1_%s.frag with %sSWR_TM_HDR defined by glslang 16.6.0 (glslang -V%s -DSWR_TM_HDR); see work-profiler/gen_spv_headers.py */' % (b, 'FSR_FP16 and ' if h else '', ' -DFSR_FP16' if h else ''))
+           for b in ('easu', 'rcas') for h in ('', '16')] + [
+            ('tonemap_fx_spv.h', 'tonemap_hdr', 'g_tonemap_fx',
+             '/* generated from shaders/tonemap_hdr.frag with SWR_TM_FX defined by glslang 16.6.0 (glslang -V -DSWR_TM_FX); see work-profiler/gen_spv_headers.py */')]
+STAGES = {'shrink': ('frag',), 'up': ('frag',), 'taa': ('frag',), 'ao_pre': ('comp',), 'ao_main': ('comp',), 'ao_den': ('comp',), 'ao_apply': ('frag',), 'room_fade': ('frag',), 'cam_mv': ('comp',), 'flash': ('comp',), 'rtao_cvt': ('comp',), 'rtao_trace': ('comp',), 'rtao_up': ('comp',), 'fsr1_easu': ('frag',), 'fsr1_rcas': ('frag',), 'fsr1_fxaa': ('frag',), 'ov': ('frag',), 'tonemap_hdr': ('frag',), 'fsr1_fold': ('frag',)}   # the others have a vertex and a fragment shader
 TARGET = {'rtao_trace': 'vulkan1.2'}   # ray queries need SPIR-V 1.4
-VARIANTS = {'hdr_pic_spv.h': (('frag',), ('SWR_PICTURE',)), 'fsr1_easu16_spv.h': (('frag',), ('FSR_FP16',)), 'fsr1_rcas16_spv.h': (('frag',), ('FSR_FP16',))}   # header: (stages, defines), for a second build of a shader
+VARIANTS = {'hdr_pic_spv.h': (('frag',), ('SWR_PICTURE',)), 'fsr1_easu16_spv.h': (('frag',), ('FSR_FP16',)), 'fsr1_rcas16_spv.h': (('frag',), ('FSR_FP16',)), 'tonemap_fx_spv.h': (('frag',), ('SWR_TM_FX',)),
+            'fsr1_easu_hdr_spv.h': (('frag',), ('SWR_TM_HDR',)), 'fsr1_rcas_hdr_spv.h': (('frag',), ('SWR_TM_HDR',)),
+            'fsr1_easu16_hdr_spv.h': (('frag',), ('FSR_FP16', 'SWR_TM_HDR')), 'fsr1_rcas16_hdr_spv.h': (('frag',), ('FSR_FP16', 'SWR_TM_HDR'))}   # header: (stages, defines), for a second build of a shader
 
 
 def words(src, defines=()):

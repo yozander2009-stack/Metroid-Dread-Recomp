@@ -1106,6 +1106,9 @@ static Surf* tex_from_tic(const u32* tic, int raw, int storage) {
             /* the same bytes in another color format (an RGBA8 target read as R32_Uint): sampling the target itself
                would convert its texels, so a copy in the texture's format holds them as they are. sRGB and linear
                twins are views of one image and need no copy */
+            /* SWR: a target made RGBA16F for HDR (tonemap.c) read as 4-byte colour: sampled as it is, its values above 1 kept */
+            if (rt->tm_f16 && !f.depth && !f.is_int && f.bpp == 4)
+                return rt->w == w && rt->h == h ? rt : rt_crop(rt, w, h, NULL);
             if (!f.depth && !rt->f.depth && vk_srgb_as(f.vk, 0) != vk_srgb_as(rt->f.vk, 0))
                 return rt_crop(rt, w, h, &f);
             return rt->w == w && rt->h == h ? rt : rt_crop(rt, w, h, NULL);

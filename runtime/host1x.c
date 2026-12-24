@@ -279,7 +279,9 @@ static u64 vt_hash(void){
       for(u32 k=0;k<n;k++) h=(h^q->p[off+k])*1099511628211ull; } }
   return h; }
 
+volatile unsigned g_vic_jobs;   /* SWR: VIC jobs so far: a video is playing while they come (snxvk hdr.c) */
 static void vic_execute(u32* r){
+  g_vic_jobs++;
   if(!g_vframes) return;
   u8*fy=g_fy,*fuv=g_fuv;u32 fw=g_fw,fh=g_fh;
   u64 ly=(u64)r[0x720/4]<<8, lc=(u64)r[0x724/4]<<8, cfg_iova=(u64)r[0x708/4]<<8;

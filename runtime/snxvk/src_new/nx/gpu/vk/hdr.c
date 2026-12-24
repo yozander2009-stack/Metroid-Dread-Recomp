@@ -26,13 +26,25 @@ extern int backend_hdr_display(int* on, int* peak, int* sdr); /* snxvk_glue.c: W
 extern int ov_is_open(void);                                   /* the runtime's in-game menu (ui.c vk_ov_draw) */
 static int g_disp_peak, g_disp_sdr;                            /* the display's, from the last swapchain creation */
 static int g_hdr_peak = 400, g_hdr_paper = 200;                /* nits in use (hdr_nits: the settings are live) */
-static void hdr_nits(void) {
-    g_hdr_peak = g_opt_hdr_peak > 0 ? g_opt_hdr_peak : g_disp_peak >= 200 ? g_disp_peak : 400;
-    g_hdr_paper = g_opt_hdr_paper > 0 ? g_opt_hdr_paper : g_disp_sdr > 0 ? g_disp_sdr : 200;
-    if (g_hdr_paper > g_hdr_peak) g_hdr_paper = g_hdr_peak; /* white can't be brighter than the display goes */
+/* SWR: the nits the settings ask for now; also for the game's tone map (tonemap.c, on the render thread) */
+void vk_hdr_nits(int* paper, int* peak);
+void vk_hdr_nits(int* paper, int* peak) {
+    *peak = g_opt_hdr_peak > 0 ? g_opt_hdr_peak : g_disp_peak >= 200 ? g_disp_peak : 400;
+    *paper = g_opt_hdr_paper > 0 ? g_opt_hdr_paper : g_disp_sdr > 0 ? g_disp_sdr : 200;
+    if (*paper > *peak) *paper = *peak; /* white can't be brighter than the display goes */
+}
+static void hdr_nits(void) { vk_hdr_nits(&g_hdr_paper, &g_hdr_peak); }
+/* SWR: with HDR from the game's tone map (tonemap.c) the HUD and menus have their own white: ini hdr_ui_brightness,
+   0 = paper white; at most the peak. Videos stay at paper white (tonemap.c vk_tm_video) */
+extern int g_opt_hdr_ui;
+int vk_hdr_ui_nits(void);
+int vk_hdr_ui_nits(void) {
+    int paper, peak;
+    vk_hdr_nits(&paper, &peak);
+    int ui = g_opt_hdr_ui > 0 ? g_opt_hdr_ui : paper;
+    return ui > peak ? peak : ui;
 }
 
-float vk_hdr_paper(void) { return (float)g_hdr_paper; } /* ui.c: the menu's white on an HDR swapchain */
 
 /* Windows only: Linux has no tested HDR path (its Play screen and menu don't offer it); hdr=1 there is ignored */
 #ifdef _WIN32
@@ -180,6 +192,12 @@ static VmaAllocation g_mid_mem;
 static VkImageView g_mid_view;
 static u32 g_mid_w, g_mid_h;
 static VkFormat g_mid_fmt;
+/* the white of what is drawn over the picture on an HDR swapchain (our menu, photo mode's bar, notices, the timer and
+   overlays): SWR: the UI brightness while the game's tone map makes the HDR and no video plays, else paper white */
+static float ui_white(void) {
+    return g_mid_fmt == VK_FORMAT_R16G16B16A16_SFLOAT && !vk_tm_video() ? (float)vk_hdr_ui_nits() : (float)g_hdr_paper;
+}
+float vk_hdr_paper(void) { return ui_white(); } /* ui.c: the menu's white on an HDR swapchain */
 static VkDescriptorSetLayout g_dsl;
 static VkPipelineLayout g_layout;
 static VkDescriptorPool g_pool;
@@ -701,7 +719,8 @@ void vk_hdr_pick(Surf* src) {
     g_npend = 0;
     g_cmp = g_scene_all = 0;
     g_shown = src ? src->gva : 0;
-    if (g_vk_sc_hdr && src) {
+    /* HDR from the game's tone map (tonemap.c; vk_hdr_mid has just picked this frame's image) expands nothing: no compare */
+    if (g_vk_sc_hdr && src && g_mid_fmt != VK_FORMAT_R16G16B16A16_SFLOAT) {
         int mode = ui_mode();
         if (mode == 1 && g_lit) {
             if (g_cap_rt == src->gva) g_scene_all = 1; /* the composite was its last draw */
@@ -750,8 +769,12 @@ void vk_hdr_frame(Surf* src, u32 sx, u32 sy, u32 sw, u32 sh, i32 dx, i32 dy, u32
 
 /* the SDR image the frame is letterboxed into while the swapchain is HDR: the swapchain's size, sRGB when the frame
    is (a blit between sRGB formats keeps the bytes, as the SDR path's blit to an sRGB swapchain does). NULL = can't */
+static VkFormat vk_hdr_mid_format_of(VkFormat f) { return f == VK_FORMAT_R16G16B16A16_SFLOAT ? f : VK_FORMAT_R8G8B8A8_UNORM; }
 VkImage vk_hdr_mid(int srgb) {
-    VkFormat f = srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+    /* SWR: HDR from the game's tone map (latched for this frame: renderer.c vk_tm_latch): the frame holds values above
+       1 (still gamma 2.2 encoded), kept as floats. An sRGB frame keeps the bytes path below: a blit into a float image
+       would decode it */
+    VkFormat f = vk_tm_hdr_frame() && !srgb ? VK_FORMAT_R16G16B16A16_SFLOAT : srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
     u32 w = g_vk.sc_extent.width, h = g_vk.sc_extent.height;
     if (g_mid && g_mid_w == w && g_mid_h == h && g_mid_fmt == f) return g_mid;
     if (!layout_make()) return VK_NULL_HANDLE;
@@ -783,7 +806,7 @@ VkImage vk_hdr_mid(int srgb) {
     VkImageViewCreateInfo vci = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
                                  .image = g_mid,
                                  .viewType = VK_IMAGE_VIEW_TYPE_2D,
-                                 .format = VK_FORMAT_R8G8B8A8_UNORM, /* display-encoded bytes, sRGB image or not */
+                                 .format = vk_hdr_mid_format_of(f), /* display-encoded bytes, sRGB image or not; SWR: floats */
                                  .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
     if (!VK_OK(vkCreateImageView(g_vk.dev, &vci, NULL, &g_mid_view))) {
         vmaDestroyImage(g_vk.vma, g_mid, g_mid_mem);
@@ -812,9 +835,10 @@ VkImage vk_hdr_mid(int srgb) {
     g_mid_h = h;
     g_mid_fmt = f;
     if (g_vk_sc_hdr)
-        LOG("vulkan: HDR output %s, paper white %d nits%s, peak %d nits%s%s\n", g_vk_sc_hdr == 1 ? "scRGB" : "HDR10 (PQ)",
+        LOG("vulkan: HDR output %s, paper white %d nits%s, peak %d nits%s%s%s\n", g_vk_sc_hdr == 1 ? "scRGB" : "HDR10 (PQ)",
             g_hdr_paper, g_opt_hdr_paper > 0 ? "" : " (Windows' SDR content brightness)", g_hdr_peak,
-            g_opt_hdr_peak > 0 ? "" : " (the display's)", g_opt_aa ? ", FXAA" : "");
+            g_opt_hdr_peak > 0 ? "" : " (the display's)", g_opt_aa ? ", FXAA" : "",
+            f == VK_FORMAT_R16G16B16A16_SFLOAT ? ", from the game's tone map" : "");
     else { /* SWR: the picture step as at this moment; gpu_gl.c logs each later change ("picture: ...") */
         float p[4];
         int pic = swr_pic(p);
@@ -832,7 +856,8 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     VkImageView view = sc_view(sc);
     if (!view || !pipeline_make(g_vk.sc_format, 0)) return;
     float pic[4];
-    int picon = swr_pic(pic) && pipeline_make(g_vk.sc_format, 1); /* SWR: the picture step's own pipeline */
+    int tm_hdr = g_mid_fmt == VK_FORMAT_R16G16B16A16_SFLOAT; /* SWR: HDR made by the game's tone map (tonemap.c) */
+    int picon = swr_pic(pic) && pipeline_make(g_vk.sc_format, 1); /* SWR: the picture step's own pipeline (tone-map HDR: on its HDR values, hdr_out.frag picture_hdr) */
     int damp = picon && pic[3] > 0.0f;
     /* SWR: flash damping's measure first (compute), then this pass; HDR output uses its mean luminance as well */
     int flash = (damp || g_vk_sc_hdr) && flash_make();
@@ -845,6 +870,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
             float xf[4], fr[4];
         } fpc = {{0, 0, 1, 1}, {1e9f, 1.0f, 1e9f, 0}}; /* HDR only: measured, no damping (gain 1) */
         if (damp) swr_flash_step(fpc.fr);
+        fpc.fr[3] = tm_hdr ? 1.0f : 0.0f; /* SWR: tone-map HDR: measured on the HDR values (flash.comp) */
         /* the last frame's present pass read the measure; this one rewrites it, then this frame's pass reads it */
         VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                                .srcStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
@@ -917,7 +943,11 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
             pc.ui_on = 1.0f;
         } else pc.amount = 0.0f;
     }
-    pc.sharp = swr_sharp() > 0 && !vk_fsr_shown() ? (float)swr_sharp() / 100.0f : 0.0f;
+    pc.sharp = swr_sharp() > 0 && !vk_fsr_shown() ? (float)swr_sharp() / 100.0f : 0.0f; /* SWR: tone-map HDR: hdr_out.frag cas_hdr */
+    if (tm_hdr) { /* SWR: no expansion: decode gamma 2.2, the frame's 1.0 (UI white) at the UI brightness (hdr_out.frag) */
+        pc.knee = -1.0f;
+        if (!vk_tm_video()) pc.paper = (float)vk_hdr_ui_nits(); /* the same choice the tone map pass made */
+    }
     if (picon) memcpy(pc.pic, pic, sizeof pic);
     if (!damp) pc.pic[3] = 0.0f;
     pc.apl = flash ? 1.0f : 0.0f;
@@ -994,10 +1024,10 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
                 ca.clearValue.color.float32[0] = ca.clearValue.color.float32[1] = ca.clearValue.color.float32[2] = 0.0f;
                 if (r[i][4] == 1) {
                     float y[3] = {1.0f, 0.92f, 0.2f};
-                    if (g_vk_sc_hdr) { /* the same yellow at paper white: scRGB 1.0 = 80 nits, HDR10 = PQ code values */
+                    if (g_vk_sc_hdr) { /* the same yellow at the overlays' white (ui_white): scRGB 1.0 = 80 nits, HDR10 = PQ code values */
                         float lin[3] = {1.0f, 0.83f, 0.033f};
                         for (int k = 0; k < 3; k++) {
-                            float n = lin[k] * (float)g_hdr_paper;
+                            float n = lin[k] * ui_white();
                             if (g_vk_sc_hdr == 1) y[k] = n / 80.0f;
                             else { /* BT.709 and BT.2020 differ little for a counter's yellow */
                                 float l = powf(n / 10000.0f, 0.1593017578125f);
@@ -1010,13 +1040,13 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
                 } else if (r[i][4]) { /* SWR: speedrun timer colours (main.c overlay_rgb), encoded like the yellow above */
                     float c[3], l[3];
                     overlay_rgb(r[i][4], c);
-                    for (int q = 0; q < 3; q++) /* HDR: gamma 2.2 at paper white, as the HUD and the menus */
+                    for (int q = 0; q < 3; q++) /* HDR: gamma 2.2 at the overlays' white (ui_white), as the HUD and the menus */
                         l[q] = g_vk_sc_hdr ? powf(c[q], 2.2f) : c[q] <= 0.04045f ? c[q] / 12.92f : powf((c[q] + 0.055f) / 1.055f, 2.4f);
-                    if (g_vk_sc_hdr == 1) { for (int q = 0; q < 3; q++) c[q] = l[q] * (float)g_hdr_paper / 80.0f; }
+                    if (g_vk_sc_hdr == 1) { for (int q = 0; q < 3; q++) c[q] = l[q] * ui_white() / 80.0f; }
                     else if (g_vk_sc_hdr == 2) { /* BT.709 -> BT.2020, PQ */
                         float b[3] = {0.6274f * l[0] + 0.3293f * l[1] + 0.0433f * l[2], 0.0691f * l[0] + 0.9195f * l[1] + 0.0114f * l[2],
                                       0.0164f * l[0] + 0.0880f * l[1] + 0.8956f * l[2]};
-                        for (int q = 0; q < 3; q++) { float y = powf(b[q] * (float)g_hdr_paper / 10000.0f, 0.1593017578125f);
+                        for (int q = 0; q < 3; q++) { float y = powf(b[q] * ui_white() / 10000.0f, 0.1593017578125f);
                             c[q] = powf((0.8359375f + 18.8515625f * y) / (1.0f + 18.6875f * y), 78.84375f); }
                     } else if (g_vk.sc_srgb) { for (int q = 0; q < 3; q++) c[q] = l[q]; }
                     ca.clearValue.color.float32[0] = c[0]; ca.clearValue.color.float32[1] = c[1]; ca.clearValue.color.float32[2] = c[2];

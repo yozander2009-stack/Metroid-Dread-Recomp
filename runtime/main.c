@@ -230,7 +230,8 @@ int g_opt_taa=0;          /* taa, read by gpu_gl.c (restart: it changes the vert
 int g_opt_fast_load=0;     /* fast_loading, read by kernel.c SleepThread */
 int g_opt_sleep_waits=1;   /* sleep_waits, read by glq.c */
 static int aspect_given;   /* ini aspect= seen: ultrawide= no longer applies */
-int g_opt_hdr=0, g_opt_hdr_paper=0, g_opt_hdr_peak=0;   /* HDR output (native Vulkan): on, SDR white in nits (0 = Windows' SDR content brightness), peak (0 = the display's) */
+int g_opt_hdr_ui=0;   /* HDR from the game's tone map (snxvk tonemap.c): HUD and menus in nits (0 = paper white) */
+int g_opt_hdr=0, g_opt_hdr_paper=0, g_opt_hdr_peak=0;   /* HDR output (native Vulkan): on, paper white (UI white) in nits (0 = Windows' SDR content brightness), peak (0 = the display's) */
 int g_opt_aniso=0;         /* anisotropy: 0 = the game's, else at least that much (gpu_gl.c samplers, native Vulkan) */
 int g_opt_tex_threads=0;   /* texture_threads, read by gpu_gl.c pf_run: 0 auto, 1 off */
 int g_opt_ff=0, g_opt_ff_speed=3;   /* fast_forward (Tab / L3+R3 toggles a faster game clock), fast_forward_speed */
@@ -670,6 +671,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"hdr")) g_opt_hdr=atoi(v);   /* native Vulkan HDR output (snxvk hdr.c) */
     else if(!strcmp(k,"hdr_paper_white")){ g_opt_hdr_paper=atoi(v); if(g_opt_hdr_paper<=0) g_opt_hdr_paper=0; else if(g_opt_hdr_paper<80) g_opt_hdr_paper=80; if(g_opt_hdr_paper>1000) g_opt_hdr_paper=1000; }
     else if(!strcmp(k,"hdr_peak")){ g_opt_hdr_peak=atoi(v); if(g_opt_hdr_peak<0) g_opt_hdr_peak=0; if(g_opt_hdr_peak>10000) g_opt_hdr_peak=10000; }
+    else if(!strcmp(k,"hdr_ui_brightness")){ g_opt_hdr_ui=atoi(v); if(g_opt_hdr_ui<=0) g_opt_hdr_ui=0; else if(g_opt_hdr_ui<80) g_opt_hdr_ui=80; if(g_opt_hdr_ui>1000) g_opt_hdr_ui=1000; }
     else if(!strcmp(k,"prebuild_shaders")){ extern int g_opt_prebuild; g_opt_prebuild=atoi(v); }   /* gpu_gl.c prebuild_shaders */
     else if(!strcmp(k,"taa")) g_opt_taa=atoi(v)!=0;
     else if(!strcmp(k,"upscaler")){ extern int g_opt_upscaler; g_opt_upscaler= !strcmp(v,"fsr1")? 1 : !strcmp(v,"fsr3")? 2 : 0; }   /* gpu_gl.c, snxvk fsr.c */
@@ -811,9 +813,10 @@ static const IniOpt INI_GRAPHICS[]={
   {"flash_damping","0","1 = limit full-screen flashes and fast brightness rises of the final picture (the mean brightness\n;   rises gradually: black to white takes at least 2 s; darker pictures show at once; OpenGL and native Vulkan)"},
   {"screen_shake","on","Camera shake from explosions, boss slams and hits: on, reduced (about a third) or off. Only the\n;   view shakes less; the game itself is unchanged"},
   {"anisotropy","0","Texture filtering at an angle: 0 = as the game asks, 2/4/8/16 = at least that much\n;   (sharper floors and walls seen at an angle; samplers are made at first use, so a change applies on the next start)"},
-  {"hdr","0","1 = HDR output (Windows with \"Use HDR\" on; every renderer, OpenGL is then shown through Vulkan): the game's picture on an\n;   HDR swapchain, its brightest tones expanded toward the display's peak (like Windows Auto HDR); HUD, menus and videos\n;   stay at paper white. SDR output when the display or driver has no HDR"},
-  {"hdr_paper_white","0","HDR output: brightness of white HUD, menus, videos and normal scenes, in nits (80-1000);\n;   0 = Windows' \"SDR content brightness\" for that display, so the game matches the desktop"},
+  {"hdr","0","1 = HDR output (Windows with \"Use HDR\" on; every renderer, OpenGL is then shown through Vulkan): the game's picture on an\n;   HDR swapchain. With the native Vulkan renderer, HDR made from the game's own tone mapping: its light carried past SDR\n;   white up to hdr_peak, the game's look kept below that. Otherwise (OpenGL) its brightest tones are expanded toward the\n;   display's peak (like Windows Auto HDR). HUD, menus and videos stay at paper white. SDR output when the display or driver has no HDR"},
+  {"hdr_paper_white","0","HDR output: brightness of white HUD, menus, videos and normal scenes, in nits (80-1000; with\n;   native Vulkan the HUD and menus can have their own, hdr_ui_brightness);\n;   0 = Windows' \"SDR content brightness\" for that display, so the game matches the desktop"},
   {"hdr_peak","0","HDR output: brightest highlight in nits (200-10000); 0 = what the display reports"},
+  {"hdr_ui_brightness","0","HDR made from the game's tone mapping (native Vulkan only): brightness of white HUD and menus in\n;   nits (80-1000, at most hdr_peak); 0 = hdr_paper_white"},
   {"prebuild_shaders","0","1 = before the game draws, build every shader the game ships (romfs/system/shd) into the\n;   shader cache, so they don't compile the first time they're used. The first start takes longer; later starts only\n;   look at changed files. Native Vulkan: the game's shaders are translated in the background at start and the\n;   pipeline recipes (vulkan_native/pipeline_recipes.bin) made from them"},
   {"shadows","1","0 = disable shadow maps (more FPS)"},
   {"shadow_resolution","1","1, 2 or 4: shadow map resolution on top of the resolution scale (sharper shadow edges; restart)"},

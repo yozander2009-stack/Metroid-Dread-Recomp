@@ -659,7 +659,8 @@ void tab_content(int t) {
                     if (now != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."); } }
 #ifdef _WIN32   // HDR output: Windows only
             opt_row("hdr");
-            if (val("hdr") == "1") { opt_row("hdr_paper_white"); opt_row("hdr_peak"); }
+            if (val("hdr") == "1") { opt_row("hdr_paper_white"); opt_row("hdr_peak");
+                if (val("renderer") == "vulkan_native") opt_row("hdr_ui_brightness"); }   // HDR from the game's tone map (snxvk tonemap.c)
 #endif
             section("ANTI-ALIASING AND SHARPNESS"); opt_row("taa"); opt_row("antialiasing"); opt_row("sharpening");
             section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion");

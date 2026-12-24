@@ -1084,11 +1084,13 @@ static std::vector<Opt> build_options() {
     B("dynamic_resolution", "Graphics", "Graphics", "Dynamic resolution", LIVE_YES, "0", "OpenGL only. Lowers the resolution only when the game falls below about 28 FPS because of the graphics card, and raises it again later.");
     F("dynamic_resolution_min", "Graphics", "Graphics", "Lowest dynamic resolution", LIVE_YES, "0.6", 0.25f, 1.0f, 0.05f, "");
     B("game_dynamic_resolution", "Graphics", "Graphics", "Game's own dynamic resolution", LIVE_YES, "0", "Let the game lower its own resolution like on the console.");
-    B("hdr", "Graphics", "Graphics", "HDR output (experimental)", LIVE_RESTART, "0", "Every renderer. Turn on \"Use HDR\" in Windows display settings; without it the picture stays SDR.");
-    C("hdr_paper_white", "Graphics", "Graphics", "HDR paper white (nits)", LIVE_YES, "0", {{"0", "Match Windows"}, {"100", "100"}, {"150", "150"}, {"200", "200"}, {"250", "250"}, {"300", "300"}, {"400", "400"}, {"500", "500"}},
+    B("hdr", "Graphics", "Graphics", "HDR output (experimental)", LIVE_RESTART, "0", "Every renderer. Turn on \"Use HDR\" in Windows display settings; without it the picture stays SDR. Native Vulkan: turning it off takes effect at once; turning it on again does too if the game started with HDR on, otherwise at the next start.");
+    C("hdr_paper_white", "Graphics", "Graphics", "HDR paper white (nits)", LIVE_YES, "0", {{"0", "Match Windows"}, {"100", "100"}, {"150", "150"}, {"200", "200"}, {"250", "250"}, {"300", "300"}, {"400", "400"}, {"500", "500"}, {"600", "600"}, {"800", "800"}, {"1000", "1000"}},
       "How bright white HUD, menus, videos and normal scenes are. Match Windows uses the \"SDR content brightness\" slider in Windows display settings.");
     C("hdr_peak", "Graphics", "Graphics", "HDR peak brightness (nits)", LIVE_YES, "0", {{"0", "The display's own"}, {"400", "400"}, {"600", "600"}, {"800", "800"}, {"1000", "1000"}, {"1500", "1500"}, {"2000", "2000"}, {"4000", "4000"}},
       "How bright the brightest lights get. Lower it if highlights look clipped or harsh.");
+    C("hdr_ui_brightness", "Graphics", "Graphics", "HDR UI brightness (nits)", LIVE_YES, "0", {{"0", "Same as paper white"}, {"100", "100"}, {"150", "150"}, {"200", "200"}, {"250", "250"}, {"300", "300"}, {"400", "400"}, {"500", "500"}, {"600", "600"}, {"800", "800"}, {"1000", "1000"}},
+      "Native Vulkan: how bright white HUD and menus are, apart from the game world and videos (paper white).");
     B("dlss", "Graphics", "Graphics", "NVIDIA DLAA", LIVE_RESTART, "0", "OpenGL or Native Vulkan, RTX cards. The Play screen's Graphics page downloads NVIDIA's DLSS.", false);
     // Gameplay
     C("fps_limit", "Performance", "Gameplay", "Frame rate", LIVE_YES, "1", {{"30", "30 FPS (saves battery)"}, {"40", "40 FPS (saves battery)"}, {"1", "60 FPS (console)"}, {"90", "90 FPS"}, {"120", "120 FPS"}, {"144", "144 FPS"}, {"165", "165 FPS"}, {"240", "240 FPS"}, {"0", "Unlimited"}},

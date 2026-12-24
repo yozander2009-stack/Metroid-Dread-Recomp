@@ -8,7 +8,9 @@
 //    picture expanded smoothly toward the display's peak, keeping each pixel's hue (the RGB ratio). Pixels drawn
 //    after the 3D composite (the HUD, menus, text: where bindings 3 and 4 differ), our menu and our prompts stay at
 //    paper white. mode 0 = SDR as it was.
-// The image is read through a UNORM view: always the display-encoded bytes.
+// The image is read through a UNORM view: always the display-encoded bytes. SWR, tone-map HDR (knee < 0): the game's own
+// tone map pass was replaced and made the HDR (tonemap.c): the image is RGBA16F, gamma 2.2 with UI white at 1 and the
+// highlights above it, already at their brightness: decoded only, white at paper, no expansion.
 // SWR: binding 1 = the "Hold (-) to skip" prompt (premultiplied, composed on the CPU by gpu_gl.c skip_prompt_rgba),
 // blended into the display-encoded picture before any HDR step, with its hold bar drawn here.
 layout(set = 0, binding = 0) uniform sampler2D img;
@@ -46,6 +48,16 @@ vec3 cas(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k) {
     vec3 wt = -a * mix(0.125, 0.2, k);
     return clamp((c + (n + s + e + w) * wt) / (1.0 + 4.0 * wt), 0.0, 1.0);
 }
+// SWR, tone-map HDR: the same sharpening on the values brought into 0..1 by x / (1 + x) (Reinhard) and back, the reversible mapping
+// HDR sharpening and TAA use, so highlights are neither clipped to 1 nor sharpened as if they were white. Kept within
+// its neighbours' range: near the top of 0..1 a small overshoot would unfold into a highlight many times brighter
+vec3 hdr_fold(vec3 x) { x = max(x, vec3(0.0)); return x / (1.0 + x); }
+vec3 cas_hdr(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k) {
+    vec3 fc = hdr_fold(c), fn = hdr_fold(n), fs = hdr_fold(s), fe = hdr_fold(e), fw = hdr_fold(w);
+    vec3 t = clamp(cas(fc, fn, fs, fe, fw, k), min(fc, min(min(fn, fs), min(fe, fw))), max(fc, max(max(fn, fs), max(fe, fw))));
+    t = min(t, vec3(0.9999));
+    return t / (1.0 - t);
+}
 
 #ifdef SWR_PICTURE
 // SWR picture rows (hdr_pic_spv.h: this file built with SWR_PICTURE defined; without it, the pass as it was), a copy
@@ -55,20 +67,35 @@ vec3 cas(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k) {
 // p.w 1 = flash damping, with the gain flash.comp left
 vec3 pic_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 vec3 pic_enc(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
-vec3 picture(vec3 c, vec4 p, float gain) {
-    c = clamp(c, 0.0, 1.0);
-    if (p.x > 0.5) {
-        vec3 l = pic_lin(c);
-        mat3 m = p.x < 1.5 ? mat3(0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998)
-               : p.x < 2.5 ? mat3(0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881)
-               :             mat3(1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.303900);
-        vec3 e = l - l * m; // l * m = the matrix (written row by row) times l: what this viewer sees
-        vec3 d = p.x < 2.5 ? vec3(0.0, 0.7 * e.r + e.g, 0.7 * e.r + e.b) : vec3(e.r + 0.7 * e.b, e.g + 0.7 * e.b, 0.0);
-        c = pic_enc(clamp(l + d, 0.0, 1.0));
-    }
+// the colour filter on linear light: l plus the colours this viewer misses, moved to ones they see
+vec3 daltonize(vec3 l, float f) {
+    mat3 m = f < 1.5 ? mat3(0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998)
+           : f < 2.5 ? mat3(0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881)
+           :           mat3(1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.303900);
+    vec3 e = l - l * m; // l * m = the matrix (written row by row) times l: what this viewer sees
+    vec3 d = f < 2.5 ? vec3(0.0, 0.7 * e.r + e.g, 0.7 * e.r + e.b) : vec3(e.r + 0.7 * e.b, e.g + 0.7 * e.b, 0.0);
+    return l + d;
+}
+vec3 pic_curves(vec3 c, vec4 p) { // brightness and contrast, on 0..1 (both keep 0 and 1 where they are)
     if (p.y != 0.0) c = pow(c, vec3(p.y + 1.0));
     if (p.z != 0.0) c = mix(0.5 * pow(2.0 * c, vec3(p.z + 1.0)), 1.0 - 0.5 * pow(2.0 - 2.0 * c, vec3(p.z + 1.0)), step(vec3(0.5), c));
+    return c;
+}
+vec3 picture(vec3 c, vec4 p, float gain) {
+    c = clamp(c, 0.0, 1.0);
+    if (p.x > 0.5) c = pic_enc(clamp(daltonize(pic_lin(c), p.x), 0.0, 1.0));
+    c = pic_curves(c, p);
     if (p.w > 0.5) c = pic_enc(pic_lin(c) * gain);
+    return c;
+}
+// SWR, tone-map HDR (knee < 0): the frame is gamma 2.2 with UI white at 1 and the highlights above it. The same rows: the
+// colour filter and flash damping on its linear light (no ceiling at white), brightness and contrast on its 0..1 part
+// with the highlights above carried on top (both curves keep 1 at 1, so nothing jumps at white)
+vec3 picture_hdr(vec3 c, vec4 p, float gain) {
+    c = max(c, vec3(0.0));
+    if (p.x > 0.5) c = pow(max(daltonize(pow(c, vec3(2.2)), p.x), vec3(0.0)), vec3(1.0 / 2.2));
+    if (p.y != 0.0 || p.z != 0.0) { vec3 s = min(c, vec3(1.0)); c = pic_curves(s, p) + (c - s); }
+    if (p.w > 0.5) c = pow(pow(c, vec3(2.2)) * gain, vec3(1.0 / 2.2));
     return c;
 }
 #endif
@@ -86,12 +113,13 @@ void main() {
     vec3 c = pc.aa > 0.5 ? fxaa(uv) : texelFetch(img, ivec2(gl_FragCoord.xy), 0).rgb;
     if (pc.sharp > 0.0) {
         ivec2 q = ivec2(gl_FragCoord.xy), m = textureSize(img, 0) - 1;
-        c = cas(c, texelFetch(img, clamp(q + ivec2(0, -1), ivec2(0), m), 0).rgb, texelFetch(img, clamp(q + ivec2(0, 1), ivec2(0), m), 0).rgb,
-                texelFetch(img, clamp(q + ivec2(1, 0), ivec2(0), m), 0).rgb, texelFetch(img, clamp(q + ivec2(-1, 0), ivec2(0), m), 0).rgb, pc.sharp);
+        vec3 n = texelFetch(img, clamp(q + ivec2(0, -1), ivec2(0), m), 0).rgb, s = texelFetch(img, clamp(q + ivec2(0, 1), ivec2(0), m), 0).rgb,
+             e = texelFetch(img, clamp(q + ivec2(1, 0), ivec2(0), m), 0).rgb, w = texelFetch(img, clamp(q + ivec2(-1, 0), ivec2(0), m), 0).rgb;
+        c = pc.knee < 0.0 ? cas_hdr(c, n, s, e, w, pc.sharp) : cas(c, n, s, e, w, pc.sharp);
     }
 #ifdef SWR_PICTURE
     vec4 pic = vec4(pc.pf, pc.pb, pc.pk, pc.pd);
-    if (pic != vec4(0.0)) c = picture(c, pic, pic.w > 0.5 ? fd.st.y : 1.0);
+    if (pic != vec4(0.0)) c = pc.knee < 0.0 ? picture_hdr(c, pic, pic.w > 0.5 ? fd.st.y : 1.0) : picture(c, pic, pic.w > 0.5 ? fd.st.y : 1.0);
 #endif
     // our prompt and its hold bar, premultiplied, in the display encoding: blended here for SDR, after the HDR step
     // (at paper white) for HDR
@@ -109,6 +137,10 @@ void main() {
         o = vec4(pc.out_srgb > 0.5 ? srgb_to_linear(c) : c, 1.0);
         return;
     }
+    vec3 nits;
+    if (pc.knee < 0.0) // SWR, tone-map HDR: decoded only, UI white at paper
+        nits = pow(max(c, vec3(0.0)), vec3(2.2)) * pc.paper;
+    else {
     c = pow(clamp(c, 0.0, 1.0), vec3(2.2));
     // how much of the pixel is the game's 3D picture: 0 where anything was drawn over it after the composite (HUD,
     // menus, text, fades), taken over the 2x2 presented pixels around it so drawn edges count too
@@ -136,7 +168,8 @@ void main() {
     float r = 1.0 + (max(pc.peak / pc.paper, 1.0) - 1.0) * clamp(scene * pc.ux * apl, 0.0, 1.0), k = clamp(pc.knee, 0.0, 0.99);
     float t = clamp((y - k) / (1.0 - k), 0.0, 1.0);
     float f = y + (r - 1.0) * t * t;
-    vec3 nits = c * (y > 1e-5 ? f / y : 1.0) * pc.paper;
+    nits = c * (y > 1e-5 ? f / y : 1.0) * pc.paper;
+    }
     if (ov1.a > 0.0) nits = nits * (1.0 - ov1.a) + pow(ov1.rgb / ov1.a, vec3(2.2)) * ov1.a * pc.paper;
     if (ov2.a > 0.0) nits = nits * (1.0 - ov2.a) + pow(ov2.rgb / ov2.a, vec3(2.2)) * ov2.a * pc.paper;
     if (pc.mode > 1.5) {

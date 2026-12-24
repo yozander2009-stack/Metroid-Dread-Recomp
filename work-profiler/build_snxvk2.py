@@ -34,7 +34,7 @@ SRC = ('gpu/gpu.c gpu/maxwell/engines.c gpu/maxwell/mme.c gpu/maxwell/mme_hle.c 
        'gpu/vk/query.c gpu/vk/compute.c gpu/vk/pending_pages.c gpu/vk/memory.c gpu/vk/renderdoc.c gpu/vk/astc.c '
        'gpu/vk/blocklinear.c gpu/vk/texconv.c gpu/vk/owned.c gpu/vk/dma.c gpu/vk/blit.c gpu/vk/ui.c '
        'gpu/texture/blocklinear.c gpu/texture/depth.c gpu/texture/etc2.c gpu/vk/vic.c gpu/vk/gpuprof.c '
-       'gpu/vk/hdr.c gpu/vk/swr_settings.c gpu/vk/dlss.c gpu/vk/fsr.c gpu/vk/fsr3.c').split()   # SWR_NO_DLSS: dlss.c without its NGX part (-DSWR_NO_NGX)
+       'gpu/vk/hdr.c gpu/vk/swr_settings.c gpu/vk/dlss.c gpu/vk/fsr.c gpu/vk/fsr3.c gpu/vk/tonemap.c').split()   # SWR_NO_DLSS: dlss.c without its NGX part (-DSWR_NO_NGX)
 if NEW:   # ScarletNX main 112db409: spirv_emit and the Vulkan device helpers moved to common/, XXH3 hashing, structured
           # control flow (structure.c), the FTZ probe; etc2.c went to the tests
     SRC = [f for f in SRC if f not in ('gpu/shader/spirv_emit.c', 'gpu/texture/etc2.c')]

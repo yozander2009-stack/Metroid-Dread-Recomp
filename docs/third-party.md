@@ -29,6 +29,7 @@
 | Intel XeGTAO | ambient occlusion, ported to GLSL | MIT |
 | AMD FidelityFX FSR 1.0.2 (`runtime/fsr/fsr1.glsl`) | spatial upscaling, ported to GLSL | MIT |
 | AMD FidelityFX SDK 1.1.4 (`runtime/fsr/ffx-sdk-1.1.4`), FSR 3 upscaler shaders only | temporal upscaling on Native Vulkan | MIT |
+| [RenoDX](https://github.com/clshortfuse/renodx) | HDR: the Neutwo roll-off, ICtCp and HueICtCp hue correction, the Stockman-Sharpe LMS matrices of its PsychoV tone mapper and the hue-correction strength of its World of Tanks mod, ported to GLSL | MIT |
 | Ryujinx | reverb port (audio) | MIT |
 | SDL3 | controllers, Linux audio | zlib |
 | libusb | Switch 2 controllers over USB (through SDL3) | LGPL-2.1 (source shipped beside it) |

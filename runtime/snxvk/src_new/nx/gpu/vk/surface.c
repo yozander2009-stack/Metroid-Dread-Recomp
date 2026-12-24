@@ -965,6 +965,8 @@ static Surf* rt_create_(u64 gva, u32 w, u32 h, u32 fmt, u32 tile, int depth, u32
                         int volume) {
     if (!w || !h) return NULL;
     u32 fkey = fmt | (depth ? 0x10000 : 0);
+    /* SWR: HDR from the game's tone map (tonemap.c): its target and the presented frame are made RGBA16F */
+    int f16 = !depth && vk_rt_format(fmt).bpp == 4 && !vk_rt_format(fmt).is_int && vk_tm_f16(gva, fkey);
     /* the layout is part of what a target is: block linear with its block height, or pitch linear with its pitch */
     u32 bl = !((tile >> 12) & 1), bh = bl ? (tile >> 4) & 15 : 0, bd = bl && volume ? (tile >> 8) & 15 : 0;
     while (bd && layers <= (1u << (bd - 1))) bd--;
@@ -978,7 +980,7 @@ static Surf* rt_create_(u64 gva, u32 w, u32 h, u32 fmt, u32 tile, int depth, u32
     for (Surf* s = g_surfh[hkey(gva)]; s; s = s->next)
         if (s->gva == gva && s->is_rt && s->w == w && s->h == h && s->fkey == fkey && s->bl == bl && s->bh == bh &&
             s->pitch == pitch && s->layers == layers && s->layer_size == layer_size && s->bd == bd &&
-            s->volume == volume) {
+            s->volume == volume && s->tm_f16 == f16) {
             vk_rt_note_read(s);
             return s;
         }
@@ -991,7 +993,7 @@ static Surf* rt_create_(u64 gva, u32 w, u32 h, u32 fmt, u32 tile, int depth, u32
     for (Surf* s = g_surfh[hkey(gva)]; s; s = s->next)
         if (s->gva == (gva | 1ull << 63) && s->is_rt && s->w == w && s->h == h && s->fkey == fkey && s->bl == bl &&
             s->bh == bh && s->pitch == pitch && s->layers == layers && s->layer_size == layer_size && s->bd == bd &&
-            s->volume == volume && !parked)
+            s->volume == volume && s->tm_f16 == f16 && !parked)
             parked = s;
     for (Surf* s = g_surfh[hkey(gva)]; s; s = s->next)
         if (s->gva == gva && s->is_rt) {
@@ -1012,8 +1014,14 @@ static Surf* rt_create_(u64 gva, u32 w, u32 h, u32 fmt, u32 tile, int depth, u32
         return parked;
     }
     VkFmt f = depth ? vk_zt_format(fmt) : vk_rt_format(fmt);
+    if (f16) { /* SWR: float, so the bytes aren't the guest's: never copied to or from memory as they are */
+        f.vk = VK_FORMAT_R16G16B16A16_SFLOAT;
+        f.raw = 0;
+        f.bgra = 0;
+    }
     Surf* s = surf_create(gva, w, h, f, fkey, bl, bh, pitch, 1, layers);
     if (!s) return NULL;
+    s->tm_f16 = f16;
     rtx_add(s);
     s->layer_size = layer_size;
     s->bd = bd;

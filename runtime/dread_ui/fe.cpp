@@ -948,7 +948,8 @@ static void page_graphics() {
 #endif
 #ifdef _WIN32   // HDR output: Windows only (Linux has no HDR path); OpenGL shows it through Vulkan (vk_present.inc)
     draw_opt("hdr", "EXPERIMENTAL");
-    if (getb("hdr")) { draw_opt("hdr_paper_white"); draw_opt("hdr_peak"); }
+    if (getb("hdr")) { draw_opt("hdr_paper_white"); draw_opt("hdr_peak");
+        if (get("renderer") == "vulkan_native") draw_opt("hdr_ui_brightness"); }   // HDR from the game's tone map (snxvk tonemap.c)
 #endif
     section("ANTI-ALIASING AND SHARPNESS");
     draw_opt("taa"); draw_opt("antialiasing");
