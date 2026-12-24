@@ -2683,7 +2683,8 @@ static u32 key_diff(const PipeKey* a, const PipeKey* b, char* out, size_t cap) {
         n++;                                                                                                           \
         if (out && at < cap) at += (size_t)snprintf(out + at, cap - at, " " #f " %u/%u", a->f, b->f);                  \
     }
-    KV(patch) KV(topo_class) KV(polygon) KV(depth_clamp) KV(nattr) KV(nbind) KD(attr) KD(bind) KV(ncolor) KD(color)
+    KV(patch) KV(topo_class) KV(polygon) KV(depth_clamp) KV(nattr) KV(nbind) KD(attr) KD(bind) KV(ncolor)
+    for (int c = 0; c < 8; c++) KV(color[c])
     KV(depth) KV(stencil) KD(blend) KV(feedback) KV(provoking_last) KV(logic_op) KV(arrays)
 #undef KD
 #undef KV
