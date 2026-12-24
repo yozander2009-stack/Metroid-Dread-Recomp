@@ -27,7 +27,9 @@
 
 extern int g_opt_hdr; /* the runtime's .ini (main.c): HDR on */
 extern int g_vk_sc_hdr;   /* hdr.c: the swapchain, 0 SDR */
-int vk_hdr_wanted(void);  /* hdr.c: hdr=1 and the colour space extension is on */
+#ifdef _WIN32
+extern int g_vk_hdr_ext;  /* hdr.c: the session started with hdr=1 and the colour space extension is on */
+#endif
 void vk_hdr_nits(int* paper, int* peak); /* hdr.c: paper white and the peak in use */
 int vk_hdr_ui_nits(void);                /* hdr.c: the HUD's and menus' white with HDR from the tone map */
 
@@ -50,8 +52,15 @@ static int tm_force(void) {
     if (v < 0) v = getenv("SWR_TM_FORCE") ? atoi(getenv("SWR_TM_FORCE")) : 0;
     return v;
 }
-/* the replacement is wanted: when the module is made the swapchain may not be there yet, so the extension decides */
-static int tm_wanted(void) { return vk_hdr_wanted() || tm_force(); }
+/* the replacement is wanted: when the module is made the swapchain may not be there yet, so the extension decides. Not
+   hdr= itself: a pass first seen while HDR is off in the menu is needed once it is on again (off, it draws the game's
+   own result: vk_tm_push) */
+static int tm_wanted(void) {
+#ifdef _WIN32
+    if (g_vk_hdr_ext) return 1;
+#endif
+    return tm_force();
+}
 /* HDR from the pass: it was found and the swapchain is HDR. It follows the swapchain, not hdr= itself: on Native Vulkan
    the swapchain is remade when the setting changes (renderer.c show(), as for a vsync change), so the two can't
    disagree: the frame never goes to the expansion of the SDR picture (the OpenGL path's) on an HDR swapchain */

@@ -1094,7 +1094,8 @@ static Surf* tex_from_tic(const u32* tic, int raw, int storage) {
         rt->h >= h && (d == 1 || type == 1 || type == 7) && levels == 1) {
         /* a header of another texel size covers other memory than the target's pixels (depth is read through its
            own aspect, whatever the host format's size) */
-        if (f.bpp == rt->f.bpp || f.depth || rt->f.depth) {
+        if (!(rt->tm_f16 && f.is_int) && /* SWR: a float target (tonemap.c) doesn't hold the guest's bits */
+            (f.bpp == rt->f.bpp || f.depth || rt->f.depth)) {
             vk_rt_note_read(rt);
             if (rt->layout == VK_IMAGE_LAYOUT_UNDEFINED) goto texture_from_memory;
             /* Crops are sampling snapshots, without storage usage or a guest
@@ -1525,7 +1526,8 @@ static void tex_take_drawn(Surf* t) {
         /* depth targets feed depth textures of the same host format, with their stencil when it has one (a depth
            pyramid of a D24S8 target: Pokemon Legends Z-A's lighting samples it with all its levels) */
         if (s->f.depth != t->f.depth || s->f.stencil != t->f.stencil || s->f.bpp != t->f.bpp ||
-            (t->f.depth && s->f.vk != t->f.vk) || copied_into(s, t))
+            (t->f.depth && s->f.vk != t->f.vk) || (s->tm_f16 && s->f.vk != t->f.vk) /* SWR: 8-byte pixels, not 4 */ ||
+            copied_into(s, t))
             continue;
         /* a blit converts formats where a copy keeps the bits: a scaled target only into a texture of its own format */
         int scaled = s->sw != s->w || s->sh != s->h;
