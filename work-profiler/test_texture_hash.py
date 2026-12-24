@@ -39,6 +39,8 @@ typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int32_t 
 static u8 bytes[1048595]; static u64 limit; static int fragmented;
 static u8* gmem_ptr(u64 a,u64 n){assert(a<=limit && n<=limit-a);return fragmented?NULL:bytes+a;}
 static void gmem_read(u64 a,void* out,u64 n){assert(a<=limit && n<=limit-a);memcpy(out,bytes+a,(size_t)n);}
+/* the deswizzle threads' job runner (gpu.c), here: the parts one by one, last part first */
+static void pf_run(void(*f)(void*,u32,u32),void*c,u32 n,u32 grain){for(u32 e=n;e;){u32 b=e>grain?e-grain:0;f(c,b,e);e=b;}}
 '''
 video_head = r'''
 typedef struct {u64 size,video_gen,hash,shash;u32 frame_checked,stable,next_check,tfull;}Tex;
@@ -54,7 +56,7 @@ body = r'''
 /* Negative controls: the pre-fix direct path and its page-prefix fallback. */
 static u64 old_direct(u64 n){return fast_hash(bytes,n,1);}
 static u64 old_fragmented(u64 n){u64 h=1469598103934665603ull;for(u64 o=0;o<n;o+=4096){u64 v[8]={0};memcpy(v,bytes+o,n-o<64?n-o:64);for(int i=0;i<8;i++){h^=v[i];h*=1099511628211ull;}}return h;}
-static u64 check(u64 n){limit=n;fragmented=0;u64 h=mem_hash(0,n);fragmented=1;assert(mem_hash(0,n)==h);return h;}
+static u64 check(u64 n){limit=n;fragmented=0;u64 h=mem_hash(0,n);assert(mem_hash_new(0,n)==h);fragmented=1;assert(mem_hash(0,n)==h);assert(mem_hash_new(0,n)==h);return h;}
 /* Model a late-drawn texture: earlier draws consume its whole per-frame budget.
    Run the real production polling block, including cheap sample/backoff logic. */
 static void starvation(u64 size,u32 stable,u32 base,int split){

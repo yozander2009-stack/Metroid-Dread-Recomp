@@ -34,13 +34,15 @@ static int g_gl_ready;
 /* a test switch asked for in a hot path: the environment is searched once (none of these changes while the game runs) */
 static int env_on(int*v,const char*name){if(*v<0)*v=getenv(name)!=NULL;return *v;}
 typedef void (APIENTRY*NameGenerator)(GLsizei,GLuint*);
-typedef struct {GLuint ids[1024];u32 left;} NamePool;
+typedef struct {GLuint ids[1024],next[1024];u32 left,used;volatile int asked;} NamePool;   /* next: the following batch, asked for ahead (vb_arena.h) */
 static NamePool tex_names,buffer_names,fbo_names,vao_names,sampler_names;
 static u64 name_allocations,name_batches,name_wait_ns;
 static void name_pool_get(NamePool*pool,NameGenerator gen,GLsizei n,GLuint*out){
   if(n<=0){gen(n,out);return;}
   static int off=-1;if(env_on(&off,"SWR_NO_NAME_POOL")){u64 start=plat_ns();gen(n,out);name_wait_ns+=plat_ns()-start;name_batches++;name_allocations+=(u32)n;return;}
-  for(GLsizei i=0;i<n;i++){if(!pool->left){u64 start=plat_ns();gen(1024,pool->ids);name_wait_ns+=plat_ns()-start;name_batches++;pool->left=1024;}out[i]=pool->ids[--pool->left];name_allocations++;}
+  for(GLsizei i=0;i<n;i++){if(!pool->left){u64 start=plat_ns();pool->used=1;
+    if(pool->asked){while(__atomic_load_n(&pool->asked,__ATOMIC_ACQUIRE)!=2)glq_finish_all();memcpy(pool->ids,pool->next,sizeof pool->ids);pool->asked=0;}
+    else gen(1024,pool->ids);name_wait_ns+=plat_ns()-start;name_batches++;pool->left=1024;}out[i]=pool->ids[--pool->left];name_allocations++;}
 }
 static void pooled_textures(GLsizei n,GLuint*out){name_pool_get(&tex_names,p_glGenTextures,n,out);}
 static void pooled_buffers(GLsizei n,GLuint*out){name_pool_get(&buffer_names,p_glGenBuffers,n,out);}
@@ -359,6 +361,8 @@ typedef struct { u8* lin; const u8* src; u64 lsz; u32 rowb, th, lbh, lbd; } DsJo
 static void ds_rows(void* c, u32 a, u32 b){ DsJob* j=c; deswizzle_rows(j->lin,j->rowb,j->src,j->lsz,j->th,j->lbh,j->lbd,a,b); }
 
 static u64 tex_stage_totals[5];
+static u8* stage_get(u64 n, GLuint* id, u64* off);   /* vb_arena.h */
+static GLuint spare_take(GLenum f, u32 w, u32 h, u32 l);
 static int g_upload_direct=1;   /* SWR_UPLOAD_COPY=1 restores the scratch copy (A/B) */
 static void tex_upload(Tex* t){ st_tex_up+=t->size; u64 upload_start=plat_ns(), upload_read_ns=0, upload_unpack_ns=0, upload_decode_ns=0, upload_driver_ns=0, upload_stage;
   if(tex_zero_height_fix(t)) return;
@@ -379,12 +383,14 @@ static void tex_upload(Tex* t){ st_tex_up+=t->size; u64 upload_start=plat_ns(), 
       u32 lw=t->w>>l, lh=t->h>>l, ld=depth3d>>l; if(!lw) lw=1; if(!lh) lh=1; if(!ld) ld=1;
       u32 tw=(lw+f->bw-1)/f->bw, th=(lh+f->bh-1)/f->bh; u32 rowb=tw*f->bpp; u32 lbh;
       u64 lsz= t->bl? bl_level_size(t->w,t->h,depth3d,f,t->bh,t->bd,l,&lbh) : (u64)t->pitch*th;
-      u64 lin_size=(u64)rowb*th*ld; u8* lin=upload_buffer(&upload_linear,lin_size);
+      u64 lin_size=(u64)rowb*th*ld; GLuint pbo=0; u64 pbo_off=0;
+      u8* st= f->astc||f->dec? NULL : stage_get(lin_size,&pbo,&pbo_off);   /* unpacked straight into memory the driver reads (Intel) */
+      u8* lin= st? st : upload_buffer(&upload_linear,lin_size);
       /* unpack straight from guest memory when the range is contiguous (it almost always is): this used to
          copy the whole level into a scratch buffer first, about a third of all upload time */
       u8* direct= g_upload_direct? gmem_ptr(t->gva+off,lsz) : NULL;
       u8* src= direct? direct : upload_buffer(&upload_source,lsz);
-      if(!lin || !src){ upload_release(&upload_linear,lin); if(!direct) upload_release(&upload_source,src); static int said; if(said<4){ said++; LOG("gpu: out of memory uploading texture %ux%ux%u (%llu MB): skipped\n",t->w,t->h,t->d,(unsigned long long)(lsz>>20)); } off+= t->bl? lsz : (u64)t->pitch*th; continue; }
+      if(!lin || !src){ if(!st) upload_release(&upload_linear,lin); if(!direct) upload_release(&upload_source,src); static int said; if(said<4){ said++; LOG("gpu: out of memory uploading texture %ux%ux%u (%llu MB): skipped\n",t->w,t->h,t->d,(unsigned long long)(lsz>>20)); } off+= t->bl? lsz : (u64)t->pitch*th; continue; }
       upload_stage=plat_ns(); if(!direct) gmem_read(t->gva+off,src,lsz); upload_read_ns+=plat_ns()-upload_stage;
       if(t->target==GL_TEXTURE_3D && t->zero3d){ for(u64 k=0;k<lsz;k++) if(src[k]){ t->zero3d=0; break; }
         if(!t->zero3d && was_zero3d){ static int said; if(said<16){ said++; LOG("gpu: 3D texture %ux%ux%u at %llx got its data in memory (frame %u)\n",t->w,t->h,t->d,(unsigned long long)t->gva,g_frame); } } }
@@ -394,7 +400,7 @@ static void tex_upload(Tex* t){ st_tex_up+=t->size; u64 upload_start=plat_ns(), 
       else { for(u32 y=0;y<th;y++) memcpy(lin+(u64)y*rowb,src+(u64)y*t->pitch,rowb); }
       upload_unpack_ns+=plat_ns()-upload_stage; upload_stage=plat_ns();
       const u8* up=lin; u8* dec=NULL;
-      if((f->astc||f->dec) && !(dec=upload_buffer(&upload_decoded,(u64)lw*lh*4+64))){ upload_release(&upload_linear,lin); if(!direct) upload_release(&upload_source,src); off+= t->bl? lsz : (u64)t->pitch*th; continue; }
+      if((f->astc||f->dec) && !(dec=upload_buffer(&upload_decoded,(u64)lw*lh*4+64))){ if(!st) upload_release(&upload_linear,lin); if(!direct) upload_release(&upload_source,src); off+= t->bl? lsz : (u64)t->pitch*th; continue; }
       if(f->astc){ astc_decode_image(lin,lw,lh,f->bw,f->bh,dec); up=dec; }
       else if(f->dec){ u32* o=(u32*)dec;
         if(f->dec<10){ swr_bc_decode(f->dec,lin,lw,lh,o); }
@@ -409,6 +415,7 @@ static void tex_upload(Tex* t){ st_tex_up+=t->size; u64 upload_start=plat_ns(), 
         if(dmp && l==0 && layer==0 && nd<20 && (f->astc || (!f->compressed && f->bpp==4))){ char pth[128]; snprintf(pth,sizeof pth,"tex_%02d_%llx_%ux%u.ppm",nd++,(unsigned long long)t->gva,lw,lh);
           FILE* fo=fopen(pth,"wb"); if(fo){ fprintf(fo,"P6\n%u %u\n255\n",lw,lh); for(u64 k=0;k<(u64)lw*lh;k++) fwrite(up+k*4,1,3,fo); fclose(fo); } } }
       upload_stage=plat_ns();
+      if(st){ glBindBuffer(GL_PIXEL_UNPACK_BUFFER,pbo); up=(const u8*)(size_t)pbo_off; }
       if(f->compressed && !f->astc && !f->dec){
         GLsizei isz=(GLsizei)(rowb*th);
         if(t->target==GL_TEXTURE_2D) glCompressedTexSubImage2D(GL_TEXTURE_2D,l,0,0,lw,lh,f->ifmt,isz,up);
@@ -423,8 +430,9 @@ static void tex_upload(Tex* t){ st_tex_up+=t->size; u64 upload_start=plat_ns(), 
         else if(t->target==GL_TEXTURE_3D) glTexSubImage3D(GL_TEXTURE_3D,l,0,0,0,lw,lh,ld,fm,ty,up);
         else if(t->target==GL_TEXTURE_1D) glTexSubImage2D(GL_TEXTURE_2D,l,0,0,lw,1,fm,ty,up);
       }
+      if(st) glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
       upload_driver_ns+=plat_ns()-upload_stage;
-      upload_release(&upload_decoded,dec); upload_release(&upload_linear,lin); if(!direct) upload_release(&upload_source,src);
+      upload_release(&upload_decoded,dec); if(!st) upload_release(&upload_linear,lin); if(!direct) upload_release(&upload_source,src);
       off+= t->bl? lsz : (u64)t->pitch*th;
     }
   }
@@ -456,6 +464,14 @@ static u64 mem_hash(u64 gva, u64 size){
   }
   return h; }
 
+/* the same value for a texture's first look, with its pages hashed on the deswizzle threads: a new room draws ~60 new
+   textures (19 MB) in one frame */
+typedef struct { const u8* p; u64 size; u64 h[4096]; } PageHash;
+static void page_hashes(void* c, u32 a, u32 b){ PageHash* j=c; for(u32 i=a;i<b;i++){ u64 o=(u64)i*4096, n=j->size-o<4096? j->size-o : 4096; j->h[i]=fast_hash(j->p+o,n,0); } }
+static u64 mem_hash_new(u64 gva, u64 size){
+  static PageHash j; u32 n=(u32)((size+4095)/4096); if(size<(256u<<10) || size>4096ull*4096 || !(j.p=gmem_ptr(gva,size))) return mem_hash(gva,size);
+  j.size=size; pf_run(page_hashes,&j,n,64); u64 h=1469598103934665603ull; for(u32 i=0;i<n;i++) h=(h^j.h[i])*1099511628211ull; return h; }
+
 static u64 rt_sig(u64 gva){ u8* p=gmem_ptr(gva,4096); if(p) return fast_hash(p,4096,0); u8 b[4096]; gmem_read(gva,b,4096); return fast_hash(b,4096,0); }
 
 static GLenum tex_target(u32 type, u32 depth){
@@ -472,10 +488,13 @@ static Tex* tex_create(u64 gva, u32 w, u32 h, u32 d, u32 levels, GLenum target, 
   g_tmap_gen++;
   Tex* t=calloc(1,sizeof *t); t->swz[0]=GL_RED; t->swz[1]=GL_GREEN; t->swz[2]=GL_BLUE; t->swz[3]=GL_ALPHA; t->gva=gva; t->w=w; t->h=h; t->d=d; t->levels=levels; t->target=target; t->f=f; t->fkey=fkey; t->bl=bl; t->bh=bh; t->bd=bd; t->pitch=pitch; t->is_rt=is_rt;
   creation_stage=plat_ns();
-  glGenTextures(1,&t->id); glBindTexture(target,t->id);
+  int spare= !is_rt && target==GL_TEXTURE_2D && f.compressed && (t->id=spare_take(f.ifmt,w,h,levels))!=0;   /* storage made ahead (vb_arena.h) */
+  if(!spare) glGenTextures(1,&t->id);
+  glBindTexture(target,t->id);
   tex_creation_names_ns+=plat_ns()-creation_stage; creation_stage=plat_ns();
   GLenum ifmt=f.ifmt; u32 sw=is_rt? SF(w,w,h) : w, sh=is_rt? SF(h,w,h) : h;
-  if(target==GL_TEXTURE_2D || target==GL_TEXTURE_CUBE_MAP) glTexStorage2D(target,levels,ifmt,sw,sh);
+  if(spare) ;   /* has it */
+  else if(target==GL_TEXTURE_2D || target==GL_TEXTURE_CUBE_MAP) glTexStorage2D(target,levels,ifmt,sw,sh);
   else if(target==GL_TEXTURE_CUBE_MAP_ARRAY) glTexStorage3D(target,levels,ifmt,sw,sh,d*6>6? d : 6);
   else glTexStorage3D(target,levels,ifmt,sw,sh,d);
   tex_creation_storage_ns+=plat_ns()-creation_stage;
@@ -829,7 +848,7 @@ static Tex* tex_from_tic_(u32* tic){
   Tex* t=tex_create(gva,w,h,d,levels,target,f,fkey,bl,bh,bd,pitch,0);
   u64 sz=0; u32 dd= target==GL_TEXTURE_3D? d : 1; for(u32 l=0;l<levels;l++) sz+=bl? bl_level_size(w,h,dd,&f,bh,bd,l,NULL) : (u64)pitch*((h+f.bh-1)/f.bh);
   if(target!=GL_TEXTURE_3D) sz*=d;
-  t->size=sz; t->hash=mem_hash(gva,sz); t->frame_checked=g_frame; t->tfull=g_frame; t->last_used=g_frame;
+  t->size=sz; t->hash=mem_hash_new(gva,sz); t->frame_checked=g_frame; t->tfull=g_frame; t->last_used=g_frame;
   tex_upload(t); t->video_gen=video_surface_generation(gmem_ptr(gva,1),sz);
   return t; }
 
@@ -3261,7 +3280,7 @@ static void bind_textures(GpuChannel* ch, int stage, Sh* s){
 static u8* g_stage_buf; static size_t g_stage_cap;
 /* buffer cache keyed by guest range, validated once per submit */
 u32 g_submit_epoch;
-typedef struct VbC { u64 start, len, hash, cpu, write_gen; u32 epoch, used; GLuint id; struct VbC* next; u32 stable, chk_epoch; int dirty; u32 csseen; u64 shash; u32 schk;
+typedef struct VbC { u64 start, len, hash, cpu, write_gen; u32 epoch, used; GLuint id; struct VbC* next; u32 stable, chk_epoch; int dirty; u32 csseen; u64 shash; u32 schk; int ar; u32 off;   /* ar: block of the arena (vb_arena.h) + 1, off: place in it */
   u64 imax_hash; u32 imax, imax_rs; u8 imax_ok; } VbC;
 /* 64K blocks (by gpu va, hashed) that got compute output, with a generation. a cached buffer on one of them
    gets reread. avoids walking the whole cache on every compute result */
@@ -3330,15 +3349,19 @@ static void vbt_report(void){
     t->hashed=0; }
   memset(g_vbt,0,sizeof g_vbt); }
 
+#include "vb_arena.h"
 static VbC* g_vbc_last;   /* the entry buf_cached used last, NULL when the data came from a compute result on the GPU */
 static GLuint buf_cached_(GLenum target, u64 start, u64 len);
 static GLuint buf_cached(GLenum target, u64 start, u64 len){ g_vbc_last=NULL; return buf_cached_(target,start,len); }
+/* an entry leaves the arena: its contents change, or it is used as something else than vertices */
+static void vb_own(VbC* e){ if(e->ar){ va_drop(e->ar-1); e->ar=0; e->off=0; e->id=0; glGenBuffers(1,&e->id); e->hash=~e->hash; e->epoch=0; e->chk_epoch=g_submit_epoch-100000u; e->stable=0; } }
 static GLuint buf_cached_(GLenum target, u64 start, u64 len){
   if(g_cs_any){ GLuint sb; u32 so;
     if(cs_gpu_src(start,len,&sb,&so)){
       u32 k=(u32)((start>>6)^(start>>20)^len)&2047;
       VbC* e=vbc[k]; for(;e;e=e->next) if(e->start==start && e->len==len) break;
       if(!e){ e=calloc(1,sizeof *e); e->start=start; e->len=len; glGenBuffers(1,&e->id); e->next=vbc[k]; vbc[k]=e; }
+      vb_own(e);
       glBindBuffer(GL_COPY_WRITE_BUFFER,e->id); glBufferData(GL_COPY_WRITE_BUFFER,(GLsizeiptr)len,NULL,GL_STATIC_DRAW);
       glBindBuffer(GL_COPY_READ_BUFFER,sb); glCopyBufferSubData(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,so,0,(GLsizeiptr)len);
       /* the CPU-side copy lands later (cs_apply marks the block); the reread then finds identical data */
@@ -3348,6 +3371,7 @@ static GLuint buf_cached_(GLenum target, u64 start, u64 len){
     cs_mem_need(start,len); }
   u32 k=(u32)((start>>6)^(start>>20)^len)&2047;
   VbC* e=vbc[k]; for(;e;e=e->next) if(e->start==start && e->len==len) break;
+  if(e && target==GL_SHADER_STORAGE_BUFFER) vb_own(e);
   if(e && e->csseen!=g_csgen){ if(cs_blk_dirty(start,len,e->csseen)){ e->epoch=0; e->chk_epoch=g_submit_epoch-100000u; e->stable=0; } e->csseen=g_csgen; }   /* written by a compute, reread */
   extern u64 g_gw_gen; extern int gpu_mem_dirty_since(u64,u64,u64);
   if(e && gpu_mem_dirty_since(e->write_gen,start,len)){
@@ -3374,7 +3398,10 @@ static GLuint buf_cached_(GLenum target, u64 start, u64 len){
   if(!src){ if(g_stage_cap<len){ u8* nb=realloc(g_stage_buf,len); if(!nb) return 0; g_stage_buf=nb; g_stage_cap=len; } gmem_read(start,g_stage_buf,len); src=g_stage_buf; }
   u64 h=fast_hash(src,len,0); st_vb_hashed+=len;
   VbTr* vt_= g_vbt_on>0 && target==GL_ARRAY_BUFFER? vbt_get(start,len) : NULL; if(vt_) vt_->hashed+=len;
-  if(!e){ e=calloc(1,sizeof *e); e->start=start; e->len=len; e->csseen=g_csgen; glGenBuffers(1,&e->id); e->next=vbc[k]; vbc[k]=e; e->hash=h^1; }
+  if(!e){ e=calloc(1,sizeof *e); e->start=start; e->len=len; e->csseen=g_csgen; e->next=vbc[k]; vbc[k]=e; e->hash=h^1;
+    if(target!=GL_SHADER_STORAGE_BUFFER){ int b_=va_put(src,len,&e->off); if(b_>=0){ e->ar=b_+1; e->id=g_va[b_].id; e->hash=h; st_vb_up+=len; } }
+    if(!e->ar) glGenBuffers(1,&e->id); }
+  else if(e->ar && e->hash!=h){ vb_own(e); e->hash=h^1; }
   glBindBuffer(target,e->id);
   /* 2026-10-23: orphaning rewritten buffers and uploading them as STREAM_DRAW measured no gain at a 240 cap (worse
      seconds under 170): the per-draw driver stall in heavy rooms is not this upload */
@@ -3702,9 +3729,9 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
      changing count reuses a few cached GL buffers instead of making one per size. (The crashes first blamed on this
      were the game's particle pool overflowing at high FPS: main.c pool guard.) SWR_VB_FULL_RANGE=1 = old */
   if(g_vb_full<0) g_vb_full=getenv("SWR_VB_FULL_RANGE")!=NULL;
-  u32 imx=~0u; int idx_bound=0; GLuint idx_id=0;
+  u32 imx=~0u; int idx_bound=0; GLuint idx_id=0; size_t idx_off=0;
   if(indexed && topology!=7){ u32 fmt=r[0x5F6]; u32 isz= fmt==0? 1 : fmt==1? 2 : 4; u64 ia=((u64)r[0x5F2]<<32)|r[0x5F3];
-    idx_id=buf_cached(GL_ELEMENT_ARRAY_BUFFER,ia+(u64)first*isz,(u64)count*isz); idx_bound=1;   /* just this draw's range */
+    idx_id=buf_cached(GL_ELEMENT_ARRAY_BUFFER,ia+(u64)first*isz,(u64)count*isz); idx_bound=1; idx_off= g_vbc_last? g_vbc_last->off : 0;   /* just this draw's range */
     if(!g_vb_full) imx=index_max(g_vbc_last,ia+(u64)first*isz,count,isz,r[0x591]? r[0x592] : ~0u); }
   /* attrib state cache for g_vao */
   static u32 va_en; static u32 va_key[16][8]; static int va_const[16];
@@ -3725,7 +3752,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
       if(hi!=~0ull){ hi=hi*stride+off+16;   /* past the last element read (an attribute is at most 16 bytes) */
         u64 b=4096; while(b<hi) b<<=1;
         if(b<len) len=b; } }
-    GLuint vbid=buf_cached(GL_ARRAY_BUFFER,start,len);
+    GLuint vbid=buf_cached(GL_ARRAY_BUFFER,start,len); if(g_vbc_last) off+=g_vbc_last->off;
     if(g_vbt_on<0) g_vbt_on=getenv("SWR_TRACE_VB")!=NULL;
     if(g_vbt_on>0){ VbTr* t=vbt_get(start,len);
       if(t){ u32 dv= r[0x620+buf]? (va[3]? va[3] : 1) : 0; u64 hi;
@@ -3774,10 +3801,10 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
       glDrawElementsInstancedBaseVertexBaseInstance(GL_TRIANGLES,nq*6,GL_UNSIGNED_INT,0,instances,(GLint)base_vertex,base_instance);
     } else {
       if(idx_bound) glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,idx_id);   /* read and uploaded before the attributes */
-      else buf_cached(GL_ELEMENT_ARRAY_BUFFER,ia+(u64)first*isz,(u64)count*isz);   /* just this draw's range */
-      glDrawElementsInstancedBaseVertexBaseInstance(mode,count,it,(void*)0,instances,(GLint)base_vertex,base_instance);
+      else { buf_cached(GL_ELEMENT_ARRAY_BUFFER,ia+(u64)first*isz,(u64)count*isz); idx_off= g_vbc_last? g_vbc_last->off : 0; }   /* just this draw's range */
+      glDrawElementsInstancedBaseVertexBaseInstance(mode,count,it,(void*)idx_off,instances,(GLint)base_vertex,base_instance);
       if(dlg_capture_begin(r,vs,mode,(int)topology,1,first,count,base_vertex,instances)){   /* TAA/DLAA positions: a second, vertex-only run */
-        glEnable(GL_RASTERIZER_DISCARD); glDrawElementsInstancedBaseVertexBaseInstance(mode,count,it,(void*)0,instances,(GLint)base_vertex,base_instance);
+        glEnable(GL_RASTERIZER_DISCARD); glDrawElementsInstancedBaseVertexBaseInstance(mode,count,it,(void*)idx_off,instances,(GLint)base_vertex,base_instance);
         glDisable(GL_RASTERIZER_DISCARD); dlg_capture_end(); }
     }
   } else {
@@ -4498,8 +4525,9 @@ static void gpu_evict_step(void){
   int vany=0;
   for(int n=0;n<2048/64;n++,vcur=(vcur+1)&2047){
     for(VbC** pp=&vbc[vcur];*pp;){ VbC* e=*pp;
-      if(g_submit_epoch-e->epoch>4800){ *pp=e->next; glDeleteBuffers(1,&e->id); free(e); st_vb_evict++; vany=1; } else pp=&e->next; } }
-  if(vany) g_va_inval=1; }
+      if(g_submit_epoch-e->epoch>4800){ *pp=e->next; if(e->ar) va_drop(e->ar-1); else glDeleteBuffers(1,&e->id); free(e); st_vb_evict++; vany=1; } else pp=&e->next; } }
+  if(vany) g_va_inval=1;
+  names_ahead(); map_step(); }
 
 static int present_addr(u64 cpu_addr, int w, int h){
   /* find the RT whose gva maps this memory */

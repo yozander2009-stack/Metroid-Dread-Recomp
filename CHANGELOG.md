@@ -249,9 +249,10 @@ Requests from [#129]. Installs rebuild their game code once.
   crashed is kept as `Metroid Dread.crash.log` even after more starts, and **REPORT** adds it to the zip.
 - **Shorter stalls on Intel integrated graphics** (OpenGL on Windows): Intel's driver compiles each shader pair at its
   first draws, which held up play for 0.2-0.3 s when a new scene started. Those pairs are now drawn once out of sight
-  while the game boots. On an Iris Xe laptop the longest frame in play went from 0.2-0.3 s to 0.1-0.2 s (up to 0.25 s
-  on the very first start), the four shorter ones are gone, and the title screen comes 1-2 s later. Other graphics
-  cards are unchanged.
+  while the game boots, and a new scene's textures and models reach the driver in ways that don't make the game wait
+  for each one. On an Iris Xe laptop the longest frame in play went from 0.2-0.3 s to 0.05-0.1 s, the four shorter ones
+  are gone, and the title screen comes 1-2 s later. What is left of that frame is mostly the game's own work (two videos
+  start in it). Other graphics cards run as before.
 - **Shorter hitch when a video starts**: the small videos (hologram screens, ability demos, Game Over, loading screens)
   and the menus' files are read once in the background after the game starts, so the first time one plays the game no
   longer waits for the disk in that frame.

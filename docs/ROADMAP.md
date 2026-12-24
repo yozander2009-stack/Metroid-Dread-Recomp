@@ -30,7 +30,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | 🔧 | Shorter hitches when a video starts: small videos are read ahead. No repeatable hitch found on entering rooms; the long frames left at loads and reloads are the game's own pauses and loading code |
 | 🔧 | No first-time pipeline stutter on Native Vulkan, even on a fresh install: none made during play in any area, boss fight or E.M.M.I. zone tested, on NVIDIA and AMD |
 | ✅ | 60 FPS on 4-core CPUs at 1x |
-| ⬜ | Iris Xe-class integrated graphics at 1x: play holds 60 and the shader stalls in Intel's OpenGL driver are gone; one 0.1-0.2 s frame is left where a large scene loads its graphics |
+| 🔧 | Iris Xe-class integrated graphics at 1x: play holds 60, and the stalls in Intel's OpenGL driver are gone (shaders, textures, models); one 0.05-0.1 s frame is left where a large scene starts two videos at once, most of it the game's own work |
 
 ### Stability
 | | |
