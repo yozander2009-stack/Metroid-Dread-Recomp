@@ -293,6 +293,12 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Sound follows a change of the output device** with 5.1 sound, and a room's echo no longer starts with the sound of the
   previous room.
 - **Videos**: a damaged video file of a mod can't crash the game.
+- **No first-time stutter on Native Vulkan**, also after a fresh install or a graphics driver update: everything the game
+  draws in is now prepared at the start, worked out from the game's own materials and models instead of only from rooms
+  a test had visited. This matters most on AMD cards on Windows, where a tour of the game still built up to 127 pieces
+  during play. TAA, FSR, ambient occlusion, ray-traced ambient occlusion and smooth bloom are prepared in the background
+  at the start too; they used to cost 0.15 to 0.35 s in the first gameplay frame. The first start with an empty driver
+  cache prepares for a few seconds longer.
 - **Force VSync** applies at once on Native Vulkan and Vulkan output, and **Smooth bloom** goes on after the resolution is
   changed on Native Vulkan.
 - **165 FPS** is a frame rate choice. A value written by hand in the settings file shows as "Custom" and stays.
