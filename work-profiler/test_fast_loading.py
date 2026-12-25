@@ -92,7 +92,7 @@ int main(int c, char** v){ (void)c; snprintf(root,sizeof root,"%s",v[1]); char l
   wrong=0; ok(ask("s002_two",&wrong)>0 && !wrong,"and its textures are right"); fastload_end();
   for(int i=0;i<200;i++){ pkg("s001_one/s001_one.pkg"); if(i%3==0) plat_sleep_ns(1000000); if(i%2) ask("s002_two",&wrong); fastload_end(); } idle();
   ok(!threads && !g_load && !wrong,"200 loads ended early");
-  cpus=2; pkg("s001_one/s001_one.pkg"); ok(!g_load,"nothing on a CPU with 2 threads"); cpus=4; ram=200ull<<20; pkg("s001_one/s001_one.pkg"); ok(!g_load,"nothing with 200 MB of memory left");
+  cpus=2; pkg("s001_one/s001_one.pkg"); ok(!g_load,"nothing on a CPU with 2 threads"); ok(fastload_end()==1,"but the load's last wait is still the short one"); cpus=4; ram=200ull<<20; pkg("s001_one/s001_one.pkg"); ok(!g_load,"nothing with 200 MB of memory left");
   ram=600ull<<20; pkg("s001_one/s001_one.pkg"); ok(g_load && g_load->cap==150ull<<20,"a quarter of the free memory at most");
   pm_lock(&g_load->m); g_load->cap=3u<<20; pm_unlock(&g_load->m); plat_sleep_ns(300000000); int all=0; wrong=0;
   for(int i=0;i<4;i++){ all+=ask("s001_one",&wrong); plat_sleep_ns(100000000); }

@@ -100,18 +100,22 @@ static const char* story(u64 comp, int k, char* dst, size_t n){ static char why[
 static int in_cutscene(void){ u64 p=gr64(0x9CBF0F0ull); if(!ptr_ok(p)) return 0; u64 m=gr64(p); if(!ptr_ok(m)) return 0;
   u64 pl=gr64(m+88); if(!ptr_ok(pl)) return 0; u32 s=gr32(pl+1200); return s==2 || s==6; }
 
+/* Photo mode or a cutscene while a ride is hidden: the main loop doesn't call ride_step then, so the threads that show the picture and
+   read the buttons look for themselves. The picture is back at once and stays, ride_step ends the skip when it runs again */
+static volatile int g_shown;
+static int shown(void){ extern volatile int g_photo_on; if(!g_shown) g_shown= g_photo_on? 1 : in_cutscene()? 2 : 0; return g_shown; }
 static int loading_screen(u64 now){ if(!GP(LS_FLAG)[0]){ g_ls_on=0; return 0; } g_ls_seen=1; u64 t=g_ls_on; if(!t){ g_ls_on=now; return 0; } return now>t && now-t>LS_QUEUED; }
 /* 0 the picture as it is .. 1 black. Any thread */
 static float cover(u64 now){
   int p=g_ph; u64 r=g_rev, o=g_out, s=g_step;
   if(p!=NONE && g_skip){
-    if(loading_screen(now)) return 0;
+    if(shown() || loading_screen(now)) return 0;
     if(p!=LOADING && !(p==BOARDING && g_ls_seen) && now>s && now-s>2000*MS) return 0;   /* the game stands, and not for a load */
     if(!o || now>=o+FADE_OUT) return 1;
     return now>o? (float)(now-o)/(float)FADE_OUT : 0; }
   if(r && now<r+FADE_IN) return now>r? 1.0f-(float)(now-r)/(float)FADE_IN : 1;
   return 0; }
-static void show(u64 now){ g_rev=now; g_hid=0; g_skip=0; }
+static void show(u64 now){ g_rev= g_shown? 0 : now; g_hid=0; g_skip=0; g_shown=0; }
 /* what the renderer really showed of the hidden parts. No picture counted although there were some is a failure too: a renderer
    library older than its source, for one, does not know of the black. A failure is always logged */
 static void report(void){ static const char* const part[2]={"boarding","arrival"};
@@ -119,7 +123,7 @@ static void report(void){ static const char* const part[2]={"boarding","arrival"
     int bad= b || (!n && s>2); if(bad || g_trace) LOG("skip rides: %s: %s: %d pictures while hidden, %d of them not black: %s\n",g_name,part[i],n,b,b? "FAILED, it was seen" : bad? "FAILED, the renderer counted none" : "OK"); }
   if(g_boarded) TR("skip rides: %s: loading screen: %d pictures shown%s\n",g_name,g_ls_pics,g_ls_pics? "" : ": FAILED, it was not seen"); }
 static void drop(const char* why){ u64 now=swr_unfrozen_ns(); if(g_ph!=NONE && (g_skip || g_trace)) LOG("skip rides: %s to %s: %s\n",g_name,g_dst,why); if(g_skip){ if(g_ph!=NONE) report(); show(now); } if(g_early) g_no=g_comp; g_early=0; g_ph=NONE; g_ask=0; }
-static void hide(u64 now, int fade){ g_out= fade? now : 0; g_hid=now; g_skip=1; }
+static void hide(u64 now, int fade){ g_shown=0; g_out= fade? now : 0; g_hid=now; g_skip=1; }
 
 /* a question was accepted: k the ride's class. early: a train's state 4 */
 static void begin(u64 comp, int k, int early){
@@ -165,9 +169,10 @@ static void ride_tick(u64 comp){
 /* the game patch in the main loop F_8005D40: the time step of this picture, the result is used instead */
 static f32 ride_step(f32 dt){
   if(g_ph==NONE) return dt;
-  extern volatile int g_photo_on; u64 now=swr_unfrozen_ns(), gap=now-g_step; g_step=now;
+  u64 now=swr_unfrozen_ns(), gap=now-g_step; g_step=now;
   if(g_ph==BOARDING && gap>300*MS && now-g_tick>300*MS){   /* the load ran without a finish event: the car's component is gone */
     g_load=now-gap; g_boarded=g_skip; g_out=0; g_hid=0; g_resumed=1; g_back=now; g_ph=LOADING; TR("skip rides: %s: boarding %s, %.2f s, the load starts\n",g_name,g_skip? "skipped" : "played",sec(g_use,g_load)); }
+  if(g_skip && g_shown){ drop(g_shown==1? "photo mode, shown as always" : "a cutscene starts, shown as always"); return dt; }
   if(g_ph==LOADING){
     if(gap>300*MS && now-g_load>300*MS && !g_resumed){ g_resumed=1; g_back=now; }
     if(g_boarded && (g_resumed? now-g_back>1000*MS : now-g_load>2000*MS)) drop("no arrival, shown as always");   /* black until then */
@@ -180,7 +185,6 @@ static f32 ride_step(f32 dt){
     report(); show(now); g_ph=NONE; return dt; }
   if(g_ask){ g_ask=0; if(!g_skip && !in_cutscene()){ hide(now,1); g_skip_at=now; TR("skip rides: %s: skip pressed, %.2f s into the %s\n",g_name,sec(g_ph==BOARDING? g_use : g_arr,now),g_ph==BOARDING? "boarding" : "arrival"); } }
   if(!g_skip) { if(now-(g_ph==BOARDING? g_use : g_arr)>90000*MS) drop("no end"); return dt; }
-  if(g_photo_on){ drop("photo mode, shown as always"); return dt; }
   if(g_out && now<g_out+FADE_OUT) return dt;   /* what still shows of it goes at its own speed */
   if(in_cutscene()){ drop("a cutscene starts, shown as always"); return dt; }
   if(now-g_tick>500*MS){ drop("the ride stands still, shown as always"); return dt; }
@@ -192,7 +196,7 @@ int ride_skippable_now(void){ int p=g_ph; if(!g_opt_skip_rides || g_skip || g_as
   u64 now=swr_unfrozen_ns(), t=g_tick; return !(now>t && now-t>200*MS) && !in_cutscene(); }
 void ride_skip(void){ if(ride_skippable_now()) g_ask=1; }
 /* the hidden part runs: the game gets no buttons */
-int ride_hidden(void){ return g_hid!=0; }
+int ride_hidden(void){ return g_hid!=0 && !shown(); }
 /* black, all of it: no rumble (svc_hid.c) */
 int ride_black(void){ return (g_skip || g_rev) && cover(swr_unfrozen_ns())>=1; }
 /* audio.c drops the short sounds that play then, not those of the loading screen as it comes up */

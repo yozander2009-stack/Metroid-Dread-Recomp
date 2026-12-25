@@ -28,7 +28,7 @@
 
 typedef struct { u32 n, crc, raw; } Key;   /* packed size, CRC-32 and size of the contents */
 enum { E_NEW, E_BUSY, E_READY, E_DONE };
-typedef struct { char* path; Key k; u8* data; int st; } Ent;
+typedef struct { char* path; Key k; u8* data; int st, left; } Ent;   /* left: the game stopped waiting for it and unpacks it itself */
 typedef struct Load {
   PMutex m; PCond cv; int refs, dead, built;
   char area[64];
@@ -37,6 +37,7 @@ typedef struct Load {
   u64 held, cap; int taken, waited; u64 raw;
 } Load;
 static PMutex g_m; static Load* g_load; static int g_ready;   /* g_m: g_load */
+static volatile int g_area;       /* an area's package was opened since the last load ended */
 
 extern int g_opt_fast_load;
 int fastload_on(void){ static int env=-1; if(env<0){ const char* e=getenv("SWR_FAST_LOADING"); env= e&&e[0]? e[0]=='1' : -2; }
@@ -133,7 +134,8 @@ static void unpacker(void* arg){ Load* x=arg; u8* buf=NULL; size_t cap=0; plat_d
     e->k=k; e->st=E_BUSY; u32 h=hash_key(k); while(x->key[h]) h=(h+1)%NKEYS; x->key[h]=i+1; x->held+=k.raw;
     pm_unlock(&x->m);
     u8* d=malloc(k.raw); if(d && !unpack(buf+8,n-8,d,k.raw)){ free(d); d=NULL; }
-    pm_lock(&x->m); e->data=d; e->st= d? E_READY : E_DONE; if(!d) x->held-=k.raw;
+    pm_lock(&x->m); if(e->left){ free(d); d=NULL; }
+    e->data=d; e->st= d? E_READY : E_DONE; if(!d) x->held-=k.raw;
     pc_broadcast(&x->cv); }
   pm_unlock(&x->m); free(buf); pm_lock(&x->m); unref(x); }
 
@@ -145,7 +147,8 @@ static int fastload_gunzip(const u8* s, u64 n, u8* d, u64 cap){
   pm_lock(&g_m); Load* x=g_load; if(x){ pm_lock(&x->m); x->refs++; } pm_unlock(&g_m); if(!x) return 0;
   int r=0; Ent* e=NULL;
   for(u32 h=hash_key(k); x->key[h]; h=(h+1)%NKEYS){ Ent* q=&x->e[x->key[h]-1]; if(same(q->k,k) && q->st!=E_DONE){ e=q; break; } }
-  if(e && e->st==E_BUSY){ x->waited++; for(int i=0;i<50 && e->st==E_BUSY;i++) pc_wait(&x->cv,&x->m,20000000); }
+  if(e && e->st==E_BUSY){ x->waited++; u64 t0=plat_ns(); while(e->st==E_BUSY && plat_ns()-t0<1000000000ull) pc_wait(&x->cv,&x->m,20000000);   /* every finished texture wakes it: by the clock */
+    if(e->st==E_BUSY) e->left=1; }
   if(e && e->st==E_READY){ u8* p=e->data; e->data=NULL; e->st=E_DONE; x->held-=k.raw; x->taken++; x->raw+=k.raw; pc_broadcast(&x->cv); pm_unlock(&x->m);
     memcpy(d,p,k.raw); free(p); pm_lock(&x->m); r=1; }
   else if(!e && x->nused<NFILES) x->used[x->nused++]=k;
@@ -160,6 +163,7 @@ void fastload_package(const char* host){
   char* name=strrchr(p,'/'); if(!name) return; *name++=0; p[l-4]=0;             /* .../packs/maps/<area> , <area> */
   char* dir=strrchr(p,'/'); if(!dir || strcmp(dir+1,name) || strlen(name)>=64) return;
   *dir=0; size_t dl=strlen(p); if(dl<10 || strcmp(p+dl-10,"packs/maps")) return;
+  g_area=1;
   pm_lock(&g_m); int same_load= g_load && !strcmp(g_load->area,name); pm_unlock(&g_m); if(same_load) return;
   static int (*volatile* s_cb)(const u8*,u64,u8*,u64); static int tried; extern void* g_code_mod;
   if(!tried && g_code_mod){ tried=1; s_cb=(int(*volatile*)(const u8*,u64,u8*,u64))plat_dl_sym(g_code_mod,"swr_gunzip_cb");
@@ -173,5 +177,6 @@ void fastload_package(const char* host){
   for(int i=0;i<n;i++){ pm_lock(&x->m); x->refs++; pm_unlock(&x->m); if(plat_thread(unpacker,x,256*1024)){ pm_lock(&x->m); x->refs--; pm_unlock(&x->m); } }
   *s_cb=fastload_gunzip;
   pm_lock(&g_m); g_load=x; pm_unlock(&g_m); }
-/* kernel.c, the fixed wait at the end of an area load: 1 = an area was being loaded with fast_loading on */
-int fastload_end(void){ return g_ready && drop(NULL); }
+/* kernel.c, the fixed wait at the end of an area load: 1 = an area was being loaded with fast_loading on, also where the
+   textures weren't read ahead (few cores, little memory, no zlib) */
+int fastload_end(void){ int a=g_area; g_area=0; if(g_ready) drop(NULL); return a; }
