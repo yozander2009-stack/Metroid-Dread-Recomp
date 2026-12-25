@@ -36,6 +36,7 @@ layout(push_constant) uniform PC {
     float um;             // 1: compare bindings 3 and 4; 0: no compare (then ux says how much the whole picture is expanded)
     float ux;             // expansion amount 0..1 (0 while our in-game menu is open)
     float ul;             // 1: the measure ran: expansion fades out for very bright pictures (full-screen flashes)
+    float gw;             // SWR, tone-map HDR: the game's white in the frame's values, (paper white / UI white)^(1/2.2) (1 in a video)
 } pc;
 layout(location = 0) out vec4 o;
 
@@ -49,14 +50,18 @@ vec3 cas(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k) {
     return clamp((c + (n + s + e + w) * wt) / (1.0 + 4.0 * wt), 0.0, 1.0);
 }
 // SWR, tone-map HDR: the same sharpening on the values brought into 0..1 by x / (1 + x) (Reinhard) and back, the reversible mapping
-// HDR sharpening and TAA use, so highlights are neither clipped to 1 nor sharpened as if they were white. Kept within
-// its neighbours' range: near the top of 0..1 a small overshoot would unfold into a highlight many times brighter
+// HDR sharpening and TAA use, so highlights are neither clipped to 1 nor sharpened as if they were white. Unfolded, a
+// pixel goes at most a quarter of its neighbourhood's range past it (the brightest and darkest of it and its four
+// neighbours): near the top of 0..1 a small overshoot would otherwise unfold to a bright halo. And never past the peak
+// (pm, the frame's value for it)
+const float SHARPEN_OVERSHOOT = 0.25;
 vec3 hdr_fold(vec3 x) { x = max(x, vec3(0.0)); return x / (1.0 + x); }
-vec3 cas_hdr(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k) {
+vec3 cas_hdr(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w, float k, float pm) {
     vec3 fc = hdr_fold(c), fn = hdr_fold(n), fs = hdr_fold(s), fe = hdr_fold(e), fw = hdr_fold(w);
-    vec3 t = clamp(cas(fc, fn, fs, fe, fw, k), min(fc, min(min(fn, fs), min(fe, fw))), max(fc, max(max(fn, fs), max(fe, fw))));
-    t = min(t, vec3(0.9999));
-    return t / (1.0 - t);
+    vec3 t = min(cas(fc, fn, fs, fe, fw, k), vec3(0.9999));
+    vec3 mn = max(min(c, min(min(n, s), min(e, w))), vec3(0.0)), mx = max(c, max(max(n, s), max(e, w)));
+    vec3 r = clamp(t / (1.0 - t), max(mn - SHARPEN_OVERSHOOT * (mx - mn), vec3(0.0)), mx + SHARPEN_OVERSHOOT * (mx - mn));
+    return min(r, vec3(pm));
 }
 
 #ifdef SWR_PICTURE
@@ -88,13 +93,14 @@ vec3 picture(vec3 c, vec4 p, float gain) {
     if (p.w > 0.5) c = pic_enc(pic_lin(c) * gain);
     return c;
 }
-// SWR, tone-map HDR (knee < 0): the frame is gamma 2.2 with UI white at 1 and the highlights above it. The same rows: the
-// colour filter and flash damping on its linear light (no ceiling at white), brightness and contrast on its 0..1 part
-// with the highlights above carried on top (both curves keep 1 at 1, so nothing jumps at white)
-vec3 picture_hdr(vec3 c, vec4 p, float gain) {
+// SWR, tone-map HDR (knee < 0): the frame is gamma 2.2 with UI white at 1 and the highlights above it, the game's white
+// at gw. The same rows: the colour filter and flash damping on its linear light (no ceiling at white), brightness and
+// contrast on its part up to the game's white with the highlights above carried on top (both curves keep 1 at 1, so
+// nothing jumps at white), so they act the same at any UI brightness
+vec3 picture_hdr(vec3 c, vec4 p, float gain, float gw) {
     c = max(c, vec3(0.0));
     if (p.x > 0.5) c = pow(max(daltonize(pow(c, vec3(2.2)), p.x), vec3(0.0)), vec3(1.0 / 2.2));
-    if (p.y != 0.0 || p.z != 0.0) { vec3 s = min(c, vec3(1.0)); c = pic_curves(s, p) + (c - s); }
+    if (p.y != 0.0 || p.z != 0.0) { vec3 g = c / gw, s = min(g, vec3(1.0)); c = (pic_curves(s, p) + (g - s)) * gw; }
     if (p.w > 0.5) c = pow(pow(c, vec3(2.2)) * gain, vec3(1.0 / 2.2));
     return c;
 }
@@ -115,11 +121,11 @@ void main() {
         ivec2 q = ivec2(gl_FragCoord.xy), m = textureSize(img, 0) - 1;
         vec3 n = texelFetch(img, clamp(q + ivec2(0, -1), ivec2(0), m), 0).rgb, s = texelFetch(img, clamp(q + ivec2(0, 1), ivec2(0), m), 0).rgb,
              e = texelFetch(img, clamp(q + ivec2(1, 0), ivec2(0), m), 0).rgb, w = texelFetch(img, clamp(q + ivec2(-1, 0), ivec2(0), m), 0).rgb;
-        c = pc.knee < 0.0 ? cas_hdr(c, n, s, e, w, pc.sharp) : cas(c, n, s, e, w, pc.sharp);
+        c = pc.knee < 0.0 ? cas_hdr(c, n, s, e, w, pc.sharp, pow(max(pc.peak / pc.paper, 1.0), 1.0 / 2.2)) : cas(c, n, s, e, w, pc.sharp);
     }
 #ifdef SWR_PICTURE
     vec4 pic = vec4(pc.pf, pc.pb, pc.pk, pc.pd);
-    if (pic != vec4(0.0)) c = pc.knee < 0.0 ? picture_hdr(c, pic, pic.w > 0.5 ? fd.st.y : 1.0) : picture(c, pic, pic.w > 0.5 ? fd.st.y : 1.0);
+    if (pic != vec4(0.0)) c = pc.knee < 0.0 ? picture_hdr(c, pic, pic.w > 0.5 ? fd.st.y : 1.0, pc.gw > 0.0 ? pc.gw : 1.0) : picture(c, pic, pic.w > 0.5 ? fd.st.y : 1.0);
 #endif
     // our prompt and its hold bar, premultiplied, in the display encoding: blended here for SDR, after the HDR step
     // (at paper white) for HDR
@@ -172,6 +178,9 @@ void main() {
     }
     if (ov1.a > 0.0) nits = nits * (1.0 - ov1.a) + pow(ov1.rgb / ov1.a, vec3(2.2)) * ov1.a * pc.paper;
     if (ov2.a > 0.0) nits = nits * (1.0 - ov2.a) + pow(ov2.rgb / ov2.a, vec3(2.2)) * ov2.a * pc.paper;
+    // SWR: the finished picture at most the peak, all three channels scaled together (the colour kept): what sharpening,
+    // the picture rows and our prompt could add on top of the tone map's own limit
+    { float mx = max(nits.r, max(nits.g, nits.b)); if (pc.peak > 0.0 && mx > pc.peak) nits *= pc.peak / mx; }
     if (pc.mode > 1.5) {
         const mat3 to2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956);
         o = vec4(pq(max(to2020 * nits, vec3(0.0))), 1.0);

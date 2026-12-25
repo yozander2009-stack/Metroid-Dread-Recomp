@@ -246,7 +246,7 @@ static int layout_make(void) {
     VkDescriptorSetLayoutCreateInfo dci = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 5, .pBindings = b};
     /* SWR: + the picture step's 4 floats (hdr_pic_spv.h), + HDR's UI layer coordinates and amounts (7 floats) */
-    VkPushConstantRange pc = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 112};
+    VkPushConstantRange pc = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 116};
     VkPipelineLayoutCreateInfo lci = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
                                       .setLayoutCount = 1,
                                       .pSetLayouts = &g_dsl,
@@ -867,7 +867,8 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
             float xf[4], fr[4];
         } fpc = {{0, 0, 1, 1}, {1e9f, 1.0f, 1e9f, 0}}; /* HDR only: measured, no damping (gain 1) */
         if (damp) swr_flash_step(fpc.fr);
-        fpc.fr[3] = tm_hdr ? 1.0f : 0.0f; /* SWR: tone-map HDR: measured on the HDR values (flash.comp) */
+        /* SWR: tone-map HDR: measured on the HDR values, in units of paper white: the frame's 1.0 is UI white (flash.comp) */
+        fpc.fr[3] = tm_hdr ? (vk_tm_video() ? 1.0f : vk_hdr_paper() / (float)g_hdr_paper) : 0.0f;
         /* the last frame's present pass read the measure; this one rewrites it, then this frame's pass reads it */
         VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                                .srcStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
@@ -928,6 +929,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
         float pic[4]; /* SWR: the picture step (gpu_gl.c swr_pic), all 0 = skipped */
         float ui[4], ui_on, amount; /* SWR HDR: presented-image coordinates, compare on, expansion amount */
         float apl;                  /* SWR HDR: 1 = the measure ran this frame (fades expansion out on bright pictures) */
+        float gw;                   /* SWR, tone-map HDR: the game's white in the frame, (paper / UI)^(1/2.2), for the picture rows */
     } pc = {(float)g_hdr_paper, (float)g_hdr_peak, (float)g_vk_sc_hdr, g_opt_aa && !vk_fsr_shown() ? 1.0f : 0.0f, g_vk.sc_srgb ? 1.0f : 0.0f,
             hdr_knee()};
     /* nothing expanded behind our open menu; nothing either in a frame without a 3D picture */
@@ -944,6 +946,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     if (tm_hdr) { /* SWR: no expansion: decode gamma 2.2, the frame's 1.0 (UI white) at the UI brightness (hdr_out.frag) */
         pc.knee = -1.0f;
         if (!vk_tm_video()) pc.paper = (float)vk_hdr_ui_nits(); /* the white the tone map pass drew for */
+        pc.gw = powf((float)g_hdr_paper / pc.paper, 1.0f / 2.2f);
     }
     if (picon) memcpy(pc.pic, pic, sizeof pic);
     if (!damp) pc.pic[3] = 0.0f;
