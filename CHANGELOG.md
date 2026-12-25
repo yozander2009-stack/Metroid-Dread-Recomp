@@ -87,11 +87,13 @@ Requests from [#129]. Installs rebuild their game code once.
   peak brightness can be changed in the menu while playing. Without "Use HDR" in Windows the picture stays SDR.
   Photo mode's bar, on-screen notices, the speedrun timer, the performance overlay and the input display are at paper
   white on Native Vulkan too.
-- **HDR from the game's own light** (Native Vulkan, with HDR on; contributed by [@Errantt](https://github.com/Errantt), [#156]):
+- **HDR from the game's own light** (Native Vulkan, with HDR on; contributed by [@Errantt](https://github.com/Errantt), [#156], [#157]):
   the game's step that squeezes its bright light into a normal picture is replaced by one for HDR screens, so lava, beams,
   explosions and lamps keep the brightness and colour the game gives them, up to the screen's peak. Before, highlights
   were estimated from the finished picture (OpenGL still does that). New: **HDR UI brightness** for the HUD, menus and
-  text, by default the same as paper white. Uses parts of RenoDX (MIT). With HDR off nothing changes.
+  text, by default the same as paper white. Bright colours look the same on every display, whatever its peak, and the
+  darker half of the picture is exactly the game's. Flash damping, brightness, contrast and sharpening work on it too.
+  Uses parts of RenoDX (MIT). With HDR off nothing changes.
 - **AMD FSR upscaling** (Graphics > Upscaling, off by default): the 3D picture is drawn smaller and enlarged to the internal
   resolution; the HUD, text and menus keep their full size. FSR 1 works with OpenGL and Native Vulkan, on Windows and
   Linux: a boss fight at 2x on an Intel Iris Xe laptop went from 12.5 to 9.6 ms a frame (Quality), or 7.5 ms (Performance).
@@ -677,6 +679,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#153]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/153
 [#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
 [#156]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/156
+[#157]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/157
 [#154]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/154
 [#148]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/148
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64

@@ -227,7 +227,10 @@ void main() {
     // by the game's luma (its weights, on the scene light): the game's colour per pixel, its brightness continued to
     // the peak (tm_colour). Its colour as at COLOUR_CEILING, its brightness (the game's luma) as at the peak
     vec3 c = tm_colour(x, m, w, k, y0, s, room);
-    vec3 cc = tm_colour(x, m, w, k, y0, s, max(exp2(log2(COLOUR_CEILING) / ex) - y0, 1e-4));
+    // With little room above white (peak under twice the game's white) that colour, scaled down to fit, came out darker
+    // than the game's own picture: there the ceiling goes toward the real peak
+    float ceiling = mix(max(pc.hdr.x, 1.0), COLOUR_CEILING, smoothstep(1.0, 2.0, pc.hdr.x));
+    vec3 cc = tm_colour(x, m, w, k, y0, s, max(exp2(log2(ceiling) / ex) - y0, 1e-4));
     float yc = dot(cc, w);
     if (yc > 1e-9) c = cc * (dot(c, w) / yc);
     if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0); // never NaN to the screen

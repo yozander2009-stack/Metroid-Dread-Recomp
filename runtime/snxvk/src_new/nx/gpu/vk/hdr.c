@@ -862,6 +862,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | (flash ? VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT : 0),
                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    hdr_nits(); /* before the measure too: a live change of paper white must reach both in the same frame */
     if (flash) {
         struct {
             float xf[4], fr[4];
@@ -921,7 +922,6 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
             g_ovl_kind = 0;
         }
     }
-    hdr_nits();
     struct {
         float paper, peak, mode, aa, out_srgb, knee;
         float ox, oy, ow, oh, oa, hold, bx, by, bw, bh;
