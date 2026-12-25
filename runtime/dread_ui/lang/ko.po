@@ -940,6 +940,14 @@ msgstr "엘리베이터와 열차 이동 빠르게"
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "엘리베이터, 열차, 텔레포털 이동 시간이 줄어듭니다. 이동하는 동안에만 게임 시간이 더 빠르게 흐릅니다."
 
+#: ui.cpp:1170
+msgid "Faster map before a ride"
+msgstr "이동 전 지도 빠르게"
+
+#: ui.cpp:1171
+msgid "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4)."
+msgstr "엘리베이터, 열차, 텔레포털이 이동할지 묻기 전에 나오는 지도가 움직임은 그대로 두고 멈춤 없이 표시됩니다(엘리베이터: 약 4초에서 약 1.4초로)."
+
 #: ui.cpp:1168
 msgid "Speed of these animations"
 msgstr "이 애니메이션의 속도"

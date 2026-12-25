@@ -940,6 +940,14 @@ msgstr "Viagens de elevador e trem mais rápidas"
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "As viagens de elevador, trem e teletransportador levam menos tempo. O relógio do jogo corre mais rápido, só enquanto a viagem dura."
 
+#: ui.cpp:1170
+msgid "Faster map before a ride"
+msgstr "Mapa mais rápido antes de uma viagem"
+
+#: ui.cpp:1171
+msgid "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4)."
+msgstr "O mapa mostrado antes de um elevador, trem ou teletransportador perguntar se você quer viajar mantém seus movimentos, mas sem as pausas (elevadores: cerca de 1,4 segundo em vez de 4)."
+
 #: ui.cpp:1168
 msgid "Speed of these animations"
 msgstr "Velocidade dessas animações"

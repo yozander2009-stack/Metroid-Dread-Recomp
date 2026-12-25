@@ -940,6 +940,14 @@ msgstr "加快電梯和列車"
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "搭乘電梯和列車、使用傳送口所需的時間更短。只在移動期間加快遊戲時鐘。"
 
+#: ui.cpp:1170
+msgid "Faster map before a ride"
+msgstr "加快移動前的地圖"
+
+#: ui.cpp:1171
+msgid "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4)."
+msgstr "電梯、列車或傳送口詢問是否移動之前顯示的地圖會保留動畫，但去掉停頓（電梯：約 4 秒縮短到約 1.4 秒）。"
+
 #: ui.cpp:1168
 msgid "Speed of these animations"
 msgstr "這些動畫的速度"

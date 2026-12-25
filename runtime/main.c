@@ -370,6 +370,7 @@ static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; doubl
   else if(g_opt_game_speed>=50 && g_opt_game_speed<100) want=g_opt_game_speed/100.0;   /* slow motion */
   /* animspeed.c: an elevator or train ride with fast_transit runs on this clock too (no on-screen fast-forward sign) */
   int ride=0; { extern double animspeed_poll(void); double r=animspeed_poll(); if(r>1.0 && !on){ want=r; ride=1; } }
+  { extern void travelmap_poll(void); travelmap_poll(); }   /* travelmap.c: fast_travel_map */
   const char* e=getenv("SWR_FF"); if(e && *e && atof(e)>1.0) want=atof(e);   /* test hook (SWR_TEST_SETENV) */
   if(want!=cur){ g_ff_cur=want; ff_set(); LOG("%s: game clock x%.2f%s\n",want<1.0? "slow motion" : "fast forward",want,ride? " (ride)" : ""); }
   /* the sign on its own: a ride and the player's fast forward can want the same rate */
@@ -721,6 +722,7 @@ static void ini_apply(const char* k, const char* v){
     else if(animspeed_ini(k,v)){}   /* animspeed.c: fast_map_stations, fast_generators, fast_lava_drain, fast_transit, fast_station_start, animation_speed */
     else if(!strcmp(k,"damage_taken")){ extern void cheats_damage_ini(const char*); cheats_damage_ini(v); }   /* cheats.c */
     else if(!strcmp(k,"save_backups")){ extern int g_opt_savebackup; g_opt_savebackup=atoi(v)!=0; }   /* save_guard.inc, live */
+    else if(!strcmp(k,"fast_travel_map")){ extern int g_opt_fast_travel_map; g_opt_fast_travel_map=atoi(v)!=0; }   /* travelmap.c, live */
     else if(!strcmp(k,"save_backup_keep")){ extern int g_opt_savebackup_keep; int n=atoi(v); g_opt_savebackup_keep= n<1? 1 : n>150? 150 : n; }
     else if(!strcmp(k,"save_backup_minutes")){ extern int g_opt_savebackup_minutes; int n=atoi(v); g_opt_savebackup_minutes= n<1? 1 : n>1440? 1440 : n; }
     else if(!strcmp(k,"continue")) g_opt_continue=atoi(v)!=0;   /* continue_setup, read at start */
@@ -840,6 +842,7 @@ static const IniOpt INI_PERF[]={
   {"fast_generators","0","1 = blackout generators play their animation faster (animation_speed)"},
   {"fast_lava_drain","0","1 = thermal devices and the lava they drain play faster (animation_speed)"},
   {"fast_transit","0","1 = elevator, train and teleporter rides run faster (animation_speed): the ride runs on a faster\n;   game clock, like fast_forward, only while the ride lasts"},
+  {"fast_travel_map","0","1 = the map before an elevator, train, capsule or teleporter asks where to go keeps its movements and\n;   drops the pauses (about 4 s to 1.4 s)"},
   {"animation_speed","3","How much faster the fast_* sequences above play: 2-4 times"},
   {"fast_loading","0","1 = faster loading: an area's textures are read and unpacked ahead on several CPU cores, and the\n;   game's fixed pauses during loads are shortened (60 ms to 1 ms, the last second to 0.4 s);\n;   0 = keep the console's original timing"},
   {"fast_station_start","0","1 = after a save is opened at a station, Samus leaves it at once instead of after the whole music\n;   (about 8 seconds)"},

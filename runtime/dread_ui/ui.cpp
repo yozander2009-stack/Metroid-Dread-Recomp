@@ -1167,6 +1167,8 @@ static std::vector<Opt> build_options() {
       "Thermal devices play their animation faster, and the lava they drain goes down faster.");
     B("fast_transit", "Performance", "Gameplay", "Faster elevator and train rides", LIVE_YES, "0",
       "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts.");
+    B("fast_travel_map", "Performance", "Gameplay", "Faster map before a ride", LIVE_YES, "0",
+      "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4).");
     C("animation_speed", "Performance", "Gameplay", "Speed of these animations", LIVE_YES, "3",
       {{"2", "2 times"}, {"3", "3 times"}, {"4", "4 times"}}, "");
     // Cheats (cheats.c)

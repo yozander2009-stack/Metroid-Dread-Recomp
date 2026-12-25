@@ -940,6 +940,14 @@ msgstr "エレベーターと列車の移動を高速化"
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "エレベーター、列車、テレポータルでの移動時間が短くなります。移動している間だけ、ゲームの時間を速く進めます。"
 
+#: ui.cpp:1170
+msgid "Faster map before a ride"
+msgstr "移動前のマップを高速化"
+
+#: ui.cpp:1171
+msgid "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4)."
+msgstr "エレベーター、列車、テレポータルで移動の確認が出る前のマップは、動きはそのままで待ち時間だけがなくなります（エレベーター：約4秒が約1.4秒に）。"
+
 #: ui.cpp:1168
 msgid "Speed of these animations"
 msgstr "アニメーションの速さ"

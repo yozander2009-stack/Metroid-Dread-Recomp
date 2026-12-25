@@ -940,6 +940,14 @@ msgstr "Быстрые поездки на лифтах и поездах"
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "Поездки на лифте и поезде и перемещение через телепортал занимают меньше времени. Игровое время идёт быстрее только на время поездки."
 
+#: ui.cpp:1170
+msgid "Faster map before a ride"
+msgstr "Быстрая карта перед поездкой"
+
+#: ui.cpp:1171
+msgid "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4)."
+msgstr "Карта, которая появляется перед вопросом о поездке на лифте, поезде или через телепортал, сохраняет свои движения, но без пауз (лифты: около 1,4 секунды вместо 4)."
+
 #: ui.cpp:1168
 msgid "Speed of these animations"
 msgstr "Скорость этих анимаций"

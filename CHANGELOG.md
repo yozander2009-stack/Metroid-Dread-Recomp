@@ -72,6 +72,9 @@ Requests from [#129]. Installs rebuild their game code once.
   devices with the lava they drain, and elevator / train / teleporter rides each play 2 to 4 times faster, only while
   the sequence lasts. Tested in game: map stations (the saved game is the same afterwards) and trains.
   Not tested in game yet: generators, thermal devices and lava drains, elevators, capsules and teleporters.
+- **Faster map before a ride** (Gameplay > Faster animations, off by default): the map shown before an elevator, train,
+  capsule or teleporter asks to travel keeps its movements and drops the pauses (elevators: 4.0 to 1.4 s). Tested in
+  game: elevators. Not tested yet: trains, capsules and teleporters.
 - **Fast loading** (Gameplay > Fast loading, off by default) also shortens area loads: the area's textures are read and
   unpacked ahead on several CPU cores while the game loads the rest, and the fixed second at the end of a load is 0.4 s.
   It needs a CPU with 4 threads or more and uses at most a quarter of the free memory (640 MB at most) for that moment.

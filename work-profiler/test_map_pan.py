@@ -34,7 +34,7 @@ def main():
         lines[a:b] = new
     patched = '\n'.join(lines)
     assert sha(patched) == spec['result'], 'Patch result hash mismatch'
-    assert len(spec['hunks']) == 1 and spec['hunks'][0][0] == spec['hunks'][0][1]
+    assert all(a == b for a, b, _ in spec['hunks']) and sum('SWR #53' in new[0] for _, _, new in spec['hunks']) == 1
     print('Map pan patch: pristine/result hashes and insertion-only scope PASS', flush=True)
     if args.check_only:
         return

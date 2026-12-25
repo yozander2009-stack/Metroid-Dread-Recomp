@@ -1270,7 +1270,7 @@
   },
   "code_096.c": {
    "pristine": "320ec4bce55f02b1c53f67893f2e1820e6819a781b3dbb024757a2c2f65ad5a6",
-   "result": "42052e92633064d6c4cfd71e632f2f7726c70fe6404e839fbdcfa15a05a534a9",
+   "result": "aa915da2945848cd412ad3bb00fe43394bdb8f67ee6572a3ffa8cc93528ff17b",
    "hunks": [
     [
      1,
@@ -1427,12 +1427,43 @@
      [
       " swr_gui_shape_fix(c,&ge_,c->x[20],c->x[19],(int)(c->x[23]&1));   /* SWR GUI shape */"
      ]
+    ],
+    [
+     17847,
+     17847,
+     [
+      "/* SWR travel map (runtime travelmap.c): the map before \"travel to X?\". Steps: 0 opened, 1 opened by a teleporter, 2 the world",
+      "   map with the destination object, 3 its update, 4 the teleporter arrow's update (the result is the factor for its time",
+      "   step), 5 the update of the teleporter's destination map. NULL (the default) = nothing extra */",
+      "SWR_EXPORT f32 (*volatile swr_travel_cb)(int, u64);"
+     ]
+    ],
+    [
+     17950,
+     17950,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) swr_travel_cb(2,c->x[20]);   /* SWR travel map */"
+     ]
+    ],
+    [
+     18313,
+     18313,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) swr_travel_cb(3,c->x[0]);   /* SWR travel map */"
+     ]
+    ],
+    [
+     19606,
+     19606,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) SETS(0,c->v[0].f[0]*swr_travel_cb(4,c->x[0]));   /* SWR travel map */"
+     ]
     ]
    ]
   },
   "code_097.c": {
    "pristine": "f28dcb754fa4f22454d0c765b19674dec0970fcfe419dffa51918b7385f34ba8",
-   "result": "4e8172b68d99c8a31614a11e55026362a515bd1f1c0ebccaff3083ee5aa3df44",
+   "result": "7d278328be6e92b1b2ed373e1315ea837a0d4095852afcc2d6db4b0df3c93f2f",
    "hunks": [
     [
      2005,
@@ -1440,6 +1471,34 @@
      [
       " /* SWR #53: map pan velocities are tuned per 60 Hz frame; zoom already uses the incoming delta. */",
       " SETS(2,c->v[2].f[0]*(60.0f*c->v[8].f[0]));"
+     ]
+    ],
+    [
+     8389,
+     8389,
+     [
+      "extern f32 (*volatile swr_travel_cb)(int, u64);   /* SWR travel map (code_096.c) */"
+     ]
+    ],
+    [
+     8421,
+     8421,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) swr_travel_cb(0,c->x[19]);   /* SWR travel map */"
+     ]
+    ],
+    [
+     15290,
+     15290,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) swr_travel_cb(1,c->x[21]);   /* SWR travel map */"
+     ]
+    ],
+    [
+     15528,
+     15528,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) swr_travel_cb(5,c->x[0]);   /* SWR travel map */"
      ]
     ]
    ]
