@@ -14,7 +14,7 @@ rate, with no known crash.
 
 Legend: ✅ done (released) · 🔧 fixed on `main`, in the next release · ⬜ left to do · 💭 after 1.0, maybe
 
-Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧).
+Current release: **0.8.0** (2026-12-25).
 
 ## Windows and Linux (0.5 – 0.8)
 
@@ -27,10 +27,10 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Locked 120 and 240 in the acid-enemy fight, the heaviest effect scene found so far |
 | ✅ | Locked 60 in the Steam Deck's boss fights (OpenGL, 1.85x) |
 | ✅ | Video playback: colour conversion 5-6x cheaper on the CPU |
-| 🔧 | Shorter hitches when a video starts: small videos are read ahead. No repeatable hitch found on entering rooms; the long frames left at loads and reloads are the game's own pauses and loading code |
-| 🔧 | No first-time pipeline stutter on Native Vulkan, even on a fresh install: none made during play in any area, boss fight or E.M.M.I. zone tested, on NVIDIA and AMD |
+| ✅ | Shorter hitches when a video starts: small videos are read ahead. No repeatable hitch found on entering rooms; the long frames left at loads and reloads are the game's own pauses and loading code |
+| ✅ | No first-time pipeline stutter on Native Vulkan, even on a fresh install: none made during play in any area, boss fight or E.M.M.I. zone tested, on NVIDIA and AMD |
 | ✅ | 60 FPS on 4-core CPUs at 1x |
-| 🔧 | Iris Xe-class integrated graphics at 1x: play holds 60, and the stalls in Intel's OpenGL driver are gone (shaders, textures, models); one 0.05-0.1 s frame is left where a large scene starts two videos at once, most of it the game's own work |
+| ✅ | Iris Xe-class integrated graphics at 1x: play holds 60, and the stalls in Intel's OpenGL driver are gone (shaders, textures, models); one 0.05-0.1 s frame is left where a large scene starts two videos at once, most of it the game's own work |
 
 ### Stability
 | | |
@@ -45,20 +45,20 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Start on Windows N / KN editions (no Media Feature Pack needed) |
 | ✅ | Native Vulkan crash on Mesa RADV 26.3 ([#131]) and AMD picture faults ([#102], [#127]) |
 | ✅ | Linux build with GCC 14 and newer ([#133]) |
-| 🔧 | In-game menu crash on Linux systems without the menu's usual fonts, such as Bazzite and Fedora ([#138]) |
+| ✅ | In-game menu crash on Linux systems without the menu's usual fonts, such as Bazzite and Fedora ([#138]) |
 | ⬜ | AMD OpenGL driver crash on RX 7000 / RX 9000 and Radeon 700M / 800M: Native Vulkan works around it; two possible workarounds for OpenGL are in and wait for a test on such a card ([#12], [#39], [#49], [#55], [#71], [#152]) |
 | ⬜ | Native Vulkan on some AMD cards ([#45], [#68], [#69], [#149]): fixes released in 0.6.1 and 0.7.0. A crash on an RX 550X after Continue on the Game Over screen ([#149]) has no log and could not be reproduced |
-| 🔧 | Lines and dots on characters on older AMD cards ([#143], [#127]); not confirmed on such a card yet |
+| ✅ | Lines and dots on characters on older AMD cards ([#143], [#127]); not confirmed on such a card yet |
 | ✅ | Crash in the E.M.M.I. chase in Ghavoran ([#66]) |
 | ✅ | Memory growth at the Corpius boss ([#65]) |
-| 🔧 | Crash at start with a damaged translation file ([#145]) |
-| 🔧 | Crash or freeze when reloading after a death ([#153]), and a rare crash on loading screens |
-| 🔧 | Starts that now and then got stuck before the title screen |
-| 🔧 | Laptops with a GeForce and AMD graphics run on the GeForce ([#155]); not confirmed on such a laptop yet |
-| 🔧 | Samus sinking through the floor after a Shinespark into a slope ([#135]) |
-| 🔧 | Saves and settings survive a crash, a full disk or a power cut in the middle of writing |
-| 🔧 | Crash messages and logs that name the mods, cheats and drivers involved ([#147]) |
-| 🔧 | Sound that no longer falls behind in long sessions and comes back after the sound device was unplugged |
+| ✅ | Crash at start with a damaged translation file ([#145]) |
+| ✅ | Crash or freeze when reloading after a death ([#153]), and a rare crash on loading screens |
+| ✅ | Starts that now and then got stuck before the title screen |
+| ✅ | Laptops with a GeForce and AMD graphics run on the GeForce ([#155]); not confirmed on such a laptop yet |
+| ✅ | Samus sinking through the floor after a Shinespark into a slope ([#135]) |
+| ✅ | Saves and settings survive a crash, a full disk or a power cut in the middle of writing |
+| ✅ | Crash messages and logs that name the mods, cheats and drivers involved ([#147]) |
+| ✅ | Sound that no longer falls behind in long sessions and comes back after the sound device was unplugged |
 | ✅ | Instant death loop ([#80]), fixed with the slow-motion change in 0.7.0 |
 | ✅ | Updater that finishes by itself: automatic rebuild and restart, resumes cut-off updates and downloads, REPAIR ([#83], [#72]) |
 
@@ -70,8 +70,8 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Cutscenes and loading screens at the frame-rate limit |
 | ✅ | Map panning and hit pauses (parries) at any frame rate |
 | ✅ | Slow-motion sequences (E.M.M.I. counter and slide) at any frame rate ([#85]) |
-| 🔧 | Effects (explosions, impacts, splashes, smoke) at the full frame rate instead of 30 updates a second ([#144]) |
-| 🔧 | Cutscene picture and sound stay in sync above 60 ([#81]) |
+| ✅ | Effects (explosions, impacts, splashes, smoke) at the full frame rate instead of 30 updates a second ([#144]) |
+| ✅ | Cutscene picture and sound stay in sync above 60 ([#81]) |
 | ✅ | Quick-time event timing above 60 ([#21]) |
 | ✅ | Slowdown at boss rematches ([#58]): the game's own loading pauses, which the Fast loading option shortens |
 
@@ -83,24 +83,24 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Resolution presets up to 8K, story videos kept at 16:9 on wide screens ([#88]) |
 | ✅ | NVIDIA DLAA |
 | ✅ | TAA and ambient occlusion without flicker or lines ([#5]) |
-| 🔧 | Flash Shift black block on OpenGL ([#46]); checked on Intel, not on a GT 1030 |
+| ✅ | Flash Shift black block on OpenGL ([#46]); checked on Intel, not on a GT 1030 |
 | ✅ | Background computer screens flickering between two videos ([#74], [#96]) |
-| 🔧 | Line down the middle of the screen on OpenGL ([#33]) |
-| 🔧 | Hologram screens flickering in the E.M.M.I. zones ([#96]) |
-| 🔧 | Loading icon round at every picture shape |
-| 🔧 | Menus, HUD, background videos and gallery pictures in the right shape at 16:10, 21:9, 32:9 and any window |
+| ✅ | Line down the middle of the screen on OpenGL ([#33]) |
+| ✅ | Hologram screens flickering in the E.M.M.I. zones ([#96]) |
+| ✅ | Loading icon round at every picture shape |
+| ✅ | Menus, HUD, background videos and gallery pictures in the right shape at 16:10, 21:9, 32:9 and any window |
 | ✅ | E.M.M.I. walking through a closed door above 60 FPS ([#96]) |
 | ⬜ | Door drawn with stray pieces on OpenGL ([#47]): one report (Radeon 660M, Linux), where Native Vulkan draws it right; OpenGL is correct on NVIDIA, Intel and the Steam Deck |
-| 🔧 | Save room glow staying on screen after leaving the room ([#150]) |
-| 🔧 | Optional: black out the area beyond the room at wide and tall picture shapes ([#151]) |
+| ✅ | Save room glow staying on screen after leaving the room ([#150]) |
+| ✅ | Optional: black out the area beyond the room at wide and tall picture shapes ([#151]) |
 | ✅ | 21:9 and 32:9 out of experimental, Hor+ ([#19]) |
-| 🔧 | HDR output with OpenGL too, with menus and HUD at normal brightness ([#8]) |
-| 🔧 | HDR made from the game's own light instead of the finished picture, Native Vulkan ([#8]) |
+| ✅ | HDR output with OpenGL too, with menus and HUD at normal brightness ([#8]) |
+| ✅ | HDR made from the game's own light instead of the finished picture, Native Vulkan ([#8]) |
 | ⬜ | HDR out of experimental ([#8]) |
-| 🔧 | Ray-traced ambient occlusion (Native Vulkan on Windows, cards with ray tracing) |
-| 🔧 | TAA and ambient occlusion cheap enough for the Steam Deck at 1x |
-| 🔧 | AMD FSR upscaling, as an option (off by default) |
-| 🔧 | Internal resolution changes at once on Native Vulkan |
+| ✅ | Ray-traced ambient occlusion (Native Vulkan on Windows, cards with ray tracing) |
+| ✅ | TAA and ambient occlusion cheap enough for the Steam Deck at 1x |
+| ✅ | AMD FSR upscaling, as an option (off by default) |
+| ✅ | Internal resolution changes at once on Native Vulkan |
 
 ### Controls
 | | |
@@ -117,11 +117,11 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Xbox / PlayStation icon packs with every game language ([#97]), icon packs added by hand ([#134]) |
 | ✅ | Hold-to-toggle and auto-repeat per button, the right stick's own dead zone and sensitivity |
 | ✅ | Controller button remapping, with prompts that follow it ([#129]) |
-| 🔧 | Switch 2 Pro Controller without re-plugging, on Windows and Linux ([#64]), with X and Y the right way round ([#139]) |
-| 🔧 | Gyro aim; the turn directions are not checked with a real controller yet |
-| 🔧 | Confirm / Back swap in conversations ([#141]) |
-| 🔧 | Newer controllers such as the 8BitDo Pro 3 in D mode ([#148]) |
-| 🔧 | Player 1 controller kept on every system, also after a Bluetooth dropout |
+| ✅ | Switch 2 Pro Controller without re-plugging, on Windows and Linux ([#64]), with X and Y the right way round ([#139]) |
+| ✅ | Gyro aim; the turn directions are not checked with a real controller yet |
+| ✅ | Confirm / Back swap in conversations ([#141]) |
+| ✅ | Newer controllers such as the 8BitDo Pro 3 in D mode ([#148]) |
+| ✅ | Player 1 controller kept on every system, also after a Bluetooth dropout |
 
 ### Platforms and setup
 | | |
@@ -132,7 +132,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | One window from the Play screen to the game; shader preparation shown in the game picture |
 | ✅ | Menus in every game language ([#123], [#128]) |
 | ✅ | Every setting as a command-line flag, own save / log folders ([#130]) |
-| 🔧 | Linux: install on another drive or folder ([#137], [#142]) |
+| ✅ | Linux: install on another drive or folder ([#137], [#142]) |
 | ⬜ | Steam Deck Game Mode fully checked: starts and runs at full speed; controls and suspend are left |
 
 ### Player features
@@ -144,7 +144,7 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | In-game menu reopening with Esc ([#78]) |
 | ✅ | Randovania 2.1.0 single-player seeds ([#77]) |
 | ✅ | Randovania: import the Export Game output directly ([#117]) |
-| 🔧 | Randovania auto-tracker and multiworld |
+| ✅ | Randovania auto-tracker and multiworld |
 | ✅ | Portuguese translation together with button-icon packs ([#41]) |
 | ✅ | Mod store: browse, search and install mods from GameBanana; mod updates |
 | ✅ | Code mods (plugin API) ([#118]) |
@@ -152,31 +152,31 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | ✅ | Audio: music, fanfare, ambience and effects volume; mono |
 | ✅ | Picture shape that fills any window |
 | ✅ | Start straight in the newest save |
-| 🔧 | Freeze game: a Pause key (or controller button) stops the game where it is ([#129]) |
-| 🔧 | Photo mode: game held still, HUD hidden, free camera, PNG screenshots ([#129]) |
-| 🔧 | HUD off option |
-| 🔧 | One-hit kills cheat; free camera without zoom limits |
-| 🔧 | Button prompts follow swapped Confirm / Back, and the small L and R on the loading screen follow the chosen icons |
-| 🔧 | One cutscene skip for everything, story pages and ADAM's conversations included |
-| 🔧 | Performance overlay and input display |
-| 🔧 | Freeze when the window loses focus or the controller disconnects |
-| 🔧 | Enemy and boss health bars, damage numbers |
-| 🔧 | Practice tools, New Game+, Metroid Suit at any time |
-| 🔧 | Speedrun timer and LiveSplit splits |
-| 🔧 | Achievements, kept on the computer |
-| 🔧 | Discord status |
-| 🔧 | Back to the Play screen from the in-game menu, and a restart button for settings that need one ([#146]) |
-| 🔧 | Automatic save backups, with restore from the Play screen |
-| 🔧 | Arabic fan translation as a language option ([#154]); first start in the system's language |
-| 🔧 | Suit colours |
-| 🔧 | Mirror mode |
-| 🔧 | Screen shake: on, reduced or off |
-| 🔧 | Fast loading: an area's textures unpacked ahead on several CPU cores (tested on Windows and Steam Deck) |
-| 🔧 | Faster start at a station after opening a save (save and navigation stations tested, map stations not yet) |
-| 🔧 | Faster animations: map stations and trains tested in game; generators, thermal devices, elevators and teleporters not yet |
-| 🔧 | Faster map before a ride (elevators, trains, capsules and teleporters) |
-| 🔧 | Skip elevator and train rides: hold - (elevators, trains, capsules and teleporters, OpenGL and Native Vulkan) |
-| 🔧 | Mods with program code are asked about before they run |
+| ✅ | Freeze game: a Pause key (or controller button) stops the game where it is ([#129]) |
+| ✅ | Photo mode: game held still, HUD hidden, free camera, PNG screenshots ([#129]) |
+| ✅ | HUD off option |
+| ✅ | One-hit kills cheat; free camera without zoom limits |
+| ✅ | Button prompts follow swapped Confirm / Back, and the small L and R on the loading screen follow the chosen icons |
+| ✅ | One cutscene skip for everything, story pages and ADAM's conversations included |
+| ✅ | Performance overlay and input display |
+| ✅ | Freeze when the window loses focus or the controller disconnects |
+| ✅ | Enemy and boss health bars, damage numbers |
+| ✅ | Practice tools, New Game+, Metroid Suit at any time |
+| ✅ | Speedrun timer and LiveSplit splits |
+| ✅ | Achievements, kept on the computer |
+| ✅ | Discord status |
+| ✅ | Back to the Play screen from the in-game menu, and a restart button for settings that need one ([#146]) |
+| ✅ | Automatic save backups, with restore from the Play screen |
+| ✅ | Arabic fan translation as a language option ([#154]); first start in the system's language |
+| ✅ | Suit colours |
+| ✅ | Mirror mode |
+| ✅ | Screen shake: on, reduced or off |
+| ✅ | Fast loading: an area's textures unpacked ahead on several CPU cores (tested on Windows and Steam Deck) |
+| ✅ | Faster start at a station after opening a save (save and navigation stations tested, map stations not yet) |
+| ✅ | Faster animations: map stations and trains tested in game; generators, thermal devices, elevators and teleporters not yet |
+| ✅ | Faster map before a ride (elevators, trains, capsules and teleporters) |
+| ✅ | Skip elevator and train rides: hold - (elevators, trains, capsules and teleporters, OpenGL and Native Vulkan) |
+| ✅ | Mods with program code are asked about before they run |
 
 ## Android (0.9)
 

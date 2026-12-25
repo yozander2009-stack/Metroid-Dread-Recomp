@@ -2,7 +2,7 @@
 
 Full notes for each version are on the [releases page](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases).
 
-## Unreleased
+## 0.8.0 (2026-12-25)
 
 Requests from [#129]. Installs rebuild their game code once.
 

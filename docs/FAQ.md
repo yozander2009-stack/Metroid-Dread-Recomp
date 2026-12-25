@@ -46,8 +46,8 @@ attach the zip to [#12].
 
 **My laptop has a GeForce, but the log names a Radeon or Intel graphics.**
 In 0.7.0 and earlier OpenGL ran on the graphics chip that drives the screen, which on many laptops isn't the GeForce
-([#155]). Pick **Native Vulkan** (Play screen, Graphics > Renderer): it uses the faster card. The next version asks for the
-GeForce by itself.
+([#155]). Pick **Native Vulkan** (Play screen, Graphics > Renderer): it uses the faster card. 0.8.0 and later ask for the
+GeForce by themselves.
 
 **Can it run above 60 FPS?**
 Yes: 60, 90, 120, 144, 240 or unlimited, with cutscenes and loading screens at your limit. The game uses real frame
@@ -55,14 +55,14 @@ times, so gameplay speed doesn't change; slow motion and quick-time events are r
 **F4** switches between 60 and your limit.
 
 **The sound runs ahead of the picture in a cutscene.**
-Fixed in the next version ([#81]). Until then, turn off **Cutscenes at the frame-rate limit** in the in-game menu.
+Fixed in 0.8.0 ([#81]): update from the Play screen.
 
 **Short stutters the first time I see an effect.**
 Native Vulkan builds each graphics pipeline the first time it's needed. A built-in list prepares most of them before
 you play; the rest are saved and reused. On OpenGL keep **Build all shaders before playing** on (default).
 
 **Which anti-aliasing should I use?**
-- **TAA:** steadiest edges; works on every GPU. Costs a lot on the Steam Deck in 0.7.0; much cheaper in the next version.
+- **TAA:** steadiest edges; works on every GPU. Costs little at 1x on the Steam Deck since 0.8.0.
 - **NVIDIA DLAA:** best on RTX cards (downloaded from NVIDIA when you press GET).
 - **FXAA:** cheapest; not needed above 1x resolution.
 
@@ -130,7 +130,7 @@ restores the normal behavior on the next launch. Remove an older RomFS-only impo
 importing that seed again.
 
 Export Game's output (loose files listed in `replacements.json`) and the command-line PKG export both work.
-The auto-tracker and multiworld connection works from the next version on
+The auto-tracker and multiworld connection works since 0.8.0
 ([how to](RANDOVANIA.md#auto-tracker-and-multiworld)). An unrecognized
 executable patch or an incomplete export is rejected instead of being partly installed.
 
@@ -159,8 +159,8 @@ In Desktop Mode, download `Metroid_Dread-x86_64.AppImage`, make it executable (r
 executing) and run it. Then use **Add to Steam** on the Play screen to play from Game Mode.
 
 **Recommended Deck settings?**
-AUTO-SET picks them. In 0.7.0, keep TAA and ambient occlusion off on the Deck for 60 FPS. In the next version both
-cost almost nothing there at 1x resolution; above 1x, keep them off.
+AUTO-SET picks them. Since 0.8.0, TAA and ambient occlusion
+cost almost nothing on the Deck at 1x resolution; above 1x, keep them off.
 
 **Native Vulkan on Linux?**
 Needs Linux 6.7 or later; OpenGL is used otherwise.
@@ -181,11 +181,9 @@ kept as `Metroid Dread.previous.log`, and the last run that crashed as `Metroid 
 ## Known issues
 
 - AMD OpenGL driver crash: use Native Vulkan ([#12], [#39], [#49]).
-- Cutscene sound ahead of the picture after stutters ([#81]): fixed in the next version.
-- Flash Shift shows a black block on some Intel UHD and GT 1030 GPUs with OpenGL ([#46]): should be fixed in the next
-  version. Native Vulkan is the alternative until then.
+- Flash Shift showed a black block on some Intel UHD and GT 1030 GPUs with OpenGL ([#46]): fixed in 0.8.0, checked on
+  Intel graphics but not on a GT 1030.
 - At 21:9 and 32:9 some rooms end before the edge of the screen ([#19]).
-- TAA and ambient occlusion are expensive on the Steam Deck in 0.7.0: cheaper in the next version.
 
 [#12]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/12
 [#19]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/19
