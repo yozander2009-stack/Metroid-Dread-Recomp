@@ -189,6 +189,9 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Rare 1-3 second stall at a death or reload on Windows**: the option `serialize_media_threads` made the video threads
   take turns, and a turn held too long could keep the next video from starting. The freeze it was made for has another
   cause, fixed long ago, so the option is gone. Linux had it off already, for the same stall.
+- **A video that never starts, with a 1.5-2.5 second stall** (rare, mostly at a death or reload): the game's video decoder
+  read a value that nobody had set, and about once in a few thousand video starts it refused the first picture. The game
+  then waited its full time-out. The value is set now. All platforms; the game code is rebuilt once after the update.
 - **Glow staying on screen after leaving a room** ([#150]): with the Window picture shape and an internal resolution above
   1x, the bloom and lens flare of the first bright room (for example a save room) could stay on screen in every room
   after it. The glow now always comes from the current picture. Both renderers.

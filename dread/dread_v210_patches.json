@@ -2281,6 +2281,22 @@
     ]
    ]
   },
+  "code_165.c": {
+   "pristine": "202d072d213a04314d7be0a0ed776807d00f96589e06814c5acb28086f24a36a",
+   "result": "3120b0df172aea4bb250618d4aac7c553f9de00a4d7390b549fb792a61bb0a4d",
+   "hunks": [
+    [
+     11988,
+     11988,
+     [
+      "/* SWR videos that never start: this wrapper of the VP9 parser copies the packet description to its stack field by field",
+      "   but leaves out +24 (1 = protected stream, refused). The parser read whatever the stack held there; when that was 1 the",
+      "   first packet, the key frame, was refused, the video never started and the game waited its full time-out */",
+      " WR32((c->x[31]+40),RD32((c->x[20]+24)));"
+     ]
+    ]
+   ]
+  },
   "code_217.c": {
    "pristine": "b7f14f2fd6442b334665e1044ff5ce4fc3fce45a6b05e7d13e41e034a01f285f",
    "result": "2afb34829d6461b8eabdf04134b107d1079bdcdc05948975bde4b60377f14ac0",
