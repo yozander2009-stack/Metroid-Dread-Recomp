@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "按住 -：按住 - 即可略過過場動畫（即使是第一次觀看）、新遊戲開頭的劇情頁面，或在導航站與 ADAM 的對話（對話給予的內容會保留）。遊戲本身的先按 + 再按 - 也可以使用。可以略過時，左上角會顯示提示。自動略過：以上全部不需按鍵即可略過。"
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "略過電梯和列車移動"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "薩姆斯進出電梯、列車、太空艙或傳送口時按住 -，就只剩下載入。與劇情有關的移動會完整播放，直到看過其過場動畫為止。"
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "過場動畫以影格率上限播放（theboy181）"
 

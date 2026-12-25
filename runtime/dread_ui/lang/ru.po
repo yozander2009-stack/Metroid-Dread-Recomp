@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "Удерживать -: удерживайте -, чтобы пропустить сцену, даже если вы видите её впервые, сюжетные страницы новой игры или разговор с ADAM на навигационной станции (всё, что он даёт, сохраняется). Игровое + затем - тоже работает. Пока это возможно, в левом верхнем углу есть подсказка. Сами: всё это пропускается без кнопок."
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "Пропуск поездок на лифтах и поездах"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "Удерживайте -, пока Самус садится в лифт, поезд, капсулу или телепортал либо выходит из них: останется только загрузка. Сюжетные поездки идут полностью, пока их сцена не просмотрена."
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "Сцены на пределе частоты кадров (theboy181)"
 

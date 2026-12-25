@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "- halten: Halte -, um eine Zwischensequenz zu überspringen, auch beim ersten Ansehen, die Story-Seiten eines neuen Spiels oder ein Gespräch mit ADAM an einer Navigationsstation (was es dir gibt, bleibt erhalten). Das spieleigene + und dann - funktioniert auch. Solange es geht, erscheint oben links ein Hinweis. Von selbst: All das wird ohne Taste übersprungen."
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "Aufzug- und Zugfahrten überspringen"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "Halte -, während Samus in einen Aufzug, einen Zug, eine Kapsel oder ein Teleportal ein- oder daraus aussteigt: Nur das Laden bleibt übrig. Story-Fahrten laufen ganz ab, bis ihre Zwischensequenz einmal gesehen wurde."
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "Zwischensequenzen mit maximaler Bildrate (theboy181)"
 

@@ -675,6 +675,7 @@ void tab_content(int t) {
 #ifndef SWR_NO_SKIPCUT
             opt_row("skip_cutscenes");
 #endif
+            opt_row("skip_rides");
             opt_row("fast_loading"); opt_row("fast_station_start"); opt_row("fast_forward"); if (val("fast_forward") == "1") { opt_row("fast_forward_speed"); opt_row("fast_forward_hold"); }
             opt_row("game_speed");
             section("FASTER ANIMATIONS"); opt_row("fast_map_stations"); opt_row("fast_generators"); opt_row("fast_lava_drain"); opt_row("fast_transit");

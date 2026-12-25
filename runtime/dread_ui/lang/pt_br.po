@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "Segurar -: segure - para pular uma cena, mesmo na primeira vez que você a vê, as páginas da história de um novo jogo ou uma conversa com ADAM em uma estação de navegação (o que ela te dá é mantido). O + e depois - do próprio jogo também funciona. Enquanto for possível, aparece um aviso no canto superior esquerdo. Sozinhas: tudo isso é pulado sem apertar nada."
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "Pular viagens de elevador e trem"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "Segure - enquanto Samus entra ou sai de um elevador, trem, cápsula ou teletransportador: só resta o carregamento. As viagens da história são exibidas por inteiro até que a cena delas tenha sido vista."
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "Cenas no limite de quadros (theboy181)"
 

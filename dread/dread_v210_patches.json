@@ -4,7 +4,7 @@
  "files": {
   "code_000.c": {
    "pristine": "7cbaff5c7b54f63a721f5618b23295bca49e065ee6ce9d38b5abbfe1d0025b37",
-   "result": "649c7d51141f9bfa83441dd811ea496b0edc6868ea5322c050476092f556e4bc",
+   "result": "8990d27cb0a397840c969056e180d0cec7be19b94578355927d43133f271d7c3",
    "hunks": [
     [
      3892,
@@ -35,7 +35,11 @@
       "/* SWR animation speed-ups (runtime animspeed.c, [Gameplay] fast_map_stations etc.): the main loop multiplies its time",
       "   scale (game object +1700, what Game.SetSlomo sets) by swr_anim_cb() each gameplay frame; the runtime returns more",
       "   than 1 only while a chosen sequence plays. NULL (the default) = the game's own scale, unchanged */",
-      "SWR_EXPORT f32 (*volatile swr_anim_cb)(void);"
+      "SWR_EXPORT f32 (*volatile swr_anim_cb)(void);",
+      "/* SWR skip_rides (runtime rideskip.c): the runtime sees each gameplay step and may lengthen it while a skipped ride runs unseen,",
+      "   up to the 0.1 s the frame timer itself allows. The timer keeps the step at +48 and its running total at +44 (+40: before",
+      "   this step). NULL (the default) = the game's own step */",
+      "SWR_EXPORT f32 (*volatile swr_step_cb)(f32);"
      ]
     ],
     [
@@ -43,6 +47,13 @@
      4457,
      [
       " { u64 t_= swr_photo_scale? (u64)swr_photo_scale : RD32((c->x[8]+1700)); if(UNLIKELY(swr_anim_cb!=0) && !swr_photo_scale){ V128 w_; w_.d[0]=t_; w_.f[0]*=swr_anim_cb(); t_=(u32)w_.d[0]; } c->v[0].d[1]=0; c->v[0].d[0]=t_; }   /* SWR photo mode, animation speed-ups */"
+     ]
+    ],
+    [
+     4461,
+     4461,
+     [
+      " if(UNLIKELY(swr_step_cb!=0) && !swr_photo_scale){ V128 w_; w_.d[0]=RD32((c->x[8]+48)); f32 o_=w_.f[0], n_=swr_step_cb(o_); if(n_!=o_){ w_.f[0]=n_; WR32((c->x[8]+48),w_.d[0]); w_.d[0]=RD32((c->x[8]+40)); w_.f[0]+=n_; WR32((c->x[8]+44),w_.d[0]); } }   /* SWR skip_rides */"
      ]
     ]
    ]
@@ -1227,8 +1238,23 @@
   },
   "code_091.c": {
    "pristine": "d5e788561f1ca558b9367f3d4fc5cf31cef0f4c0e585f811587fef17cb39f251",
-   "result": "99f60e73fc10e4c55fca2af4b14f4565c03c1cc8bb322da438fd88509afc7567",
+   "result": "f58dcec10a44a7f84c199dbdd334da34984be7afa58e4dc6d4494abe17472b80",
    "hunks": [
+    [
+     34450,
+     34450,
+     [
+      "/* SWR skip_rides (runtime rideskip.c): each update of a usable component; NULL (the default) = nothing */",
+      "SWR_EXPORT void (*volatile swr_ride_tick)(u64);"
+     ]
+    ],
+    [
+     34454,
+     34454,
+     [
+      " if(UNLIKELY(swr_ride_tick!=0)) swr_ride_tick(c->x[0]);   /* SWR skip_rides */"
+     ]
+    ],
     [
      37734,
      37734,

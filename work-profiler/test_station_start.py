@@ -18,6 +18,7 @@ a = ap.parse_args()
 
 harness = r'''
 #include "animspeed.c"
+int g_opt_skip_rides; void ride_event(int e, u64 c){ (void)e; (void)c; }
 u8* g_mem; int g_verbose; void* g_code_mod;
 void logf_(int l, const char* f, ...){ (void)l; (void)f; } u64 plat_ns(void){ return 0; } u64 swr_unfrozen_ns(void){ return 0; } void* plat_dl_sym(void* h, const char* n){ (void)h; (void)n; return NULL; }
 static int fails; static void ok(int c, const char* w){ printf("%s %s\n",c?"ok  ":"FAIL",w); if(!c) fails++; }

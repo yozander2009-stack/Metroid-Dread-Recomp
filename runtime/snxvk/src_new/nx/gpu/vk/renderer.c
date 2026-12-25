@@ -404,6 +404,10 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
     }
     shown = shown && !g_lost;
     PH(3);
+    { /* SWR: a skipped ride (rideskip.c): how black this picture is, one answer for all of it */
+        float ride_picture(void);
+        ride_picture();
+    }
     int tried = 0; /* a create already ran this frame: one that failed waits for the next frame */
     /* a new vsync in the .ini takes a new swapchain, as a new size does. SWR: so does HDR turned on or off in the menu:
        compared with the setting the swapchain was made for, not with what it got (with Windows HDR off it stays SDR).
@@ -500,7 +504,9 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
                 cw = (u32)((u64)sw * (u32)sww / (u32)g_vk.sc_win_w);
                 ch = (u32)((u64)sh * (u32)swh / (u32)g_vk.sc_win_h);
             }
-            if (src && fw && fh) {
+            float ride_pic(void);
+            int ride_dark = ride_pic() >= 1; /* SWR: a skipped ride: the frame stays the clear's black, with or without the present pass */
+            if (src && fw && fh && !ride_dark) {
                 dw = cw;
                 dh = (u32)((u64)cw * fh / fw);
                 if (dh > ch) {
@@ -565,6 +571,12 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
                 vk_barrier(cb, sc, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
                            VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                            VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, 0, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+            { /* SWR: a skipped ride: what this picture was, for its log line */
+                int vk_hdr_all_black(void);
+                void ride_shown(int black);
+                int all = vk_hdr_all_black();
+                ride_shown(hdr_used ? all : ride_dark);
+            }
         } else {
             if (r == VK_ERROR_DEVICE_LOST) { vk_device_fault_log(); fatal("vulkan: the GPU device was lost (driver reset or crash)"); } /* SWR */
             VK_OK(r);

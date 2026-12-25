@@ -132,6 +132,9 @@ u64 skip_hold_filter(u64 b){   /* Switch button bits: 0 = A, 10 = +, 11 = - */
   static u64 held_since, seq, tap, plus_t, dlg_t, dlg_last; static int done, intro_req, pm_prev, plus_mask;
   const u64 A=1, PLUS=1ull<<10, MINUS=1ull<<11, HOLD=700000000ull;
   u64 now=plat_ns(); int can=cutscene_skippable_now(); if(!can && g_opt_skip_cut && dialog_skippable_now()) can=3;
+  extern int g_opt_skip_rides, ride_skippable_now(void), ride_hidden(void); extern void ride_skip(void);   /* 4 = a ride (rideskip.c) */
+  if(ride_hidden()){ g_skip_prompt=0; g_skip_hold=0; held_since=0; tap=0; done=1; return 0; }   /* nothing reaches the game while it runs unseen */
+  if(!can && ride_skippable_now()) can=4;
   g_skip_prompt=can; skip_trace(b,can);
   { static int pc=-1, pm; int m=(b&MINUS)!=0; if(can!=pc || m!=pm){ if(g_opt_skip_cut) LOG("cutscene: skippable %d, - %s\n",can,m? "down" : "up"); pc=can; pm=m; } }
   int m_edge=(b&MINUS) && !pm_prev; pm_prev=(b&MINUS)!=0;
@@ -146,7 +149,8 @@ u64 skip_hold_filter(u64 b){   /* Switch button bits: 0 = A, 10 = +, 11 = - */
   if(can==1 && (b&PLUS)){ plus_mask=1; if(!seq) plus_t=now; }   /* the game's prompt stays shut: ours is the one */
   if(plus_mask) b&=~PLUS;   /* until released, also after the cutscene (no pause menu from it) */
   int go=0;
-  if(g_opt_skip_cut==2 && can && !seq && !intro_req && !done){   /* skip by itself: what a held - does, tried again after 1.5 s */
+  if(can==4){ if(g_opt_skip_rides==2) go=2; }
+  else if(g_opt_skip_cut==2 && can && !seq && !intro_req && !done){   /* skip by itself: what a held - does, tried again after 1.5 s */
     static u64 last; if(!last || now-last>1500000000ull){ last=now; go=2; } }
   if(can==1 && plus_t && m_edge && now-plus_t<3000000000ull && !seq){ plus_t=0; go=3; }
   if(seq){ u64 el=now-seq; b&=~(PLUS|MINUS);   /* + for 120 ms, nothing, then - for 120 ms */
@@ -164,7 +168,8 @@ u64 skip_hold_filter(u64 b){   /* Switch button bits: 0 = A, 10 = +, 11 = - */
     go=1; }
   held_since=0; tap=0; b&=~MINUS;
   static const char* const how[]={"","hold -","by itself","+ then -"};
-  if(can==2){ intro_req=1; done=1; env_switch("SWR_SKIP_INTRO",1); LOG("cutscene: the story pages skip (%s)\n",how[go]); }
+  if(can==4){ done=1; ride_skip(); }
+  else if(can==2){ intro_req=1; done=1; env_switch("SWR_SKIP_INTRO",1); LOG("cutscene: the story pages skip (%s)\n",how[go]); }
   else if(can==3){ if(dlg_last && now-dlg_last<1000000000ull) return b;   /* the last one just ended */
     dlg_t=dlg_last=now; env_switch("SWR_SKIP_DIALOG",1); LOG("cutscene: the conversation skips (%s)\n",how[go]); }
   else { seq=now; g_skip_hold=1; LOG("cutscene: skips (%s)\n",how[go]); }
@@ -371,6 +376,7 @@ static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; doubl
   /* animspeed.c: an elevator or train ride with fast_transit runs on this clock too (no on-screen fast-forward sign) */
   int ride=0; { extern double animspeed_poll(void); double r=animspeed_poll(); if(r>1.0 && !on){ want=r; ride=1; } }
   { extern void travelmap_poll(void); travelmap_poll(); }   /* travelmap.c: fast_travel_map */
+  { extern void rideskip_poll(void); rideskip_poll(); }   /* rideskip.c: skip_rides */
   const char* e=getenv("SWR_FF"); if(e && *e && atof(e)>1.0) want=atof(e);   /* test hook (SWR_TEST_SETENV) */
   if(want!=cur){ g_ff_cur=want; ff_set(); LOG("%s: game clock x%.2f%s\n",want<1.0? "slow motion" : "fast forward",want,ride? " (ride)" : ""); }
   /* the sign on its own: a ride and the player's fast forward can want the same rate */
@@ -723,6 +729,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"damage_taken")){ extern void cheats_damage_ini(const char*); cheats_damage_ini(v); }   /* cheats.c */
     else if(!strcmp(k,"save_backups")){ extern int g_opt_savebackup; g_opt_savebackup=atoi(v)!=0; }   /* save_guard.inc, live */
     else if(!strcmp(k,"fast_travel_map")){ extern int g_opt_fast_travel_map; g_opt_fast_travel_map=atoi(v)!=0; }   /* travelmap.c, live */
+    else if(!strcmp(k,"skip_rides")){ extern int g_opt_skip_rides; int n=atoi(v); g_opt_skip_rides= n<0||n>2? 1 : n; }   /* rideskip.c, live */
     else if(!strcmp(k,"save_backup_keep")){ extern int g_opt_savebackup_keep; int n=atoi(v); g_opt_savebackup_keep= n<1? 1 : n>150? 150 : n; }
     else if(!strcmp(k,"save_backup_minutes")){ extern int g_opt_savebackup_minutes; int n=atoi(v); g_opt_savebackup_minutes= n<1? 1 : n>1440? 1440 : n; }
     else if(!strcmp(k,"continue")) g_opt_continue=atoi(v)!=0;   /* continue_setup, read at start */
@@ -774,6 +781,7 @@ static const IniOpt INI_GRAPHICS[]={
 #ifndef SWR_NO_SKIPCUT
   {"skip_cutscenes","0","1 = hold - (or + then -) to skip any cutscene the game lets you skip, even the first time; a prompt shows top left.\n;   2 = they skip by themselves, and so do the story pages of a new game"},
 #endif
+  {"skip_rides","0","1 = hold - to skip Samus getting into and out of an elevator, train, capsule or teleporter; the same prompt.\n;   Only the loading stays. Story rides play in full until their cutscene has been seen. 2 = they skip by themselves"},
   {"hud","1","0 = no HUD (energy, ammo, minimap) while playing; menus, the map and dialogs still show"},
   {"show_boss_health","0","1 = the game's own (debug) health bar for bosses and mini-bosses; applies on the next start"},
   {"show_enemy_health","0","1 = the game's own (debug) health numbers above enemies; applies on the next start"},

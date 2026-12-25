@@ -1147,6 +1147,9 @@ static std::vector<Opt> build_options() {
       "ADAM at a Navigation Station (what it gives you is kept). The game's own + then - works too. A prompt shows in the "
       "top-left corner while you can. By themselves: all of these skip without a button.");
 #endif
+    C("skip_rides", "Gameplay", "Gameplay", "Skip elevator and train rides", LIVE_YES, "0", {{"0", "Off"}, {"1", "Hold -"}, {"2", "By themselves"}},
+      "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. "
+      "Story rides play in full until their cutscene has been seen.");
     B("cutscenes_60fps", "Launcher", "Gameplay", "Cutscenes at the frame-rate limit (theboy181)", LIVE_YES, "1", "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS.");
     B("fast_loading", "Performance", "Gameplay", "Fast loading", LIVE_YES, "0", "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads.");
     B("fast_station_start", "Performance", "Gameplay", "Faster start at a station", LIVE_YES, "0",

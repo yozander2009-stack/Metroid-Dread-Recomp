@@ -851,6 +851,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr ""
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr ""
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr ""
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr ""
 

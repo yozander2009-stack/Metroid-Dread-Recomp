@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "- ingedrukt houden: houd - ingedrukt om een tussenscène over te slaan, ook de eerste keer dat je hem ziet, de verhaalpagina's van een nieuw spel of een gesprek met ADAM bij een navigatiestation (wat het je geeft, blijft behouden). De eigen + en dan - van het spel werkt ook. Zolang het kan, staat er linksboven een hint. Vanzelf: dit alles wordt zonder knop overgeslagen."
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "Ritten met liften en treinen overslaan"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "Houd - ingedrukt terwijl Samus in of uit een lift, trein, capsule of teleportaal stapt: alleen het laden blijft over. Verhaalritten worden volledig afgespeeld totdat hun tussenscène is gezien."
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "Tussenscènes op de framerate-limiet (theboy181)"
 

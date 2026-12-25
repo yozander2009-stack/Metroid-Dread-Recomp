@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "- 길게 누르기: -를 길게 누르면 처음 보는 컷신, 새 게임의 스토리 페이지, 내비게이션 스테이션에서의 ADAM과의 대화를 건너뛸 수 있습니다(대화로 얻는 것은 그대로 유지됩니다). 게임 자체의 + 다음 -도 사용할 수 있습니다. 건너뛸 수 있는 동안 왼쪽 위에 안내가 표시됩니다. 자동: 이 모든 것이 버튼 없이 건너뛰어집니다."
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "엘리베이터와 열차 이동 건너뛰기"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "사무스가 엘리베이터, 열차, 캡슐, 텔레포털에 타거나 내릴 때 -를 길게 누르면 로딩만 남습니다. 스토리와 관련된 이동은 해당 컷신을 볼 때까지 끝까지 재생됩니다."
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "컷신을 프레임 레이트 상한으로 재생(theboy181)"
 

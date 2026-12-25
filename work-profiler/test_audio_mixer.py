@@ -25,7 +25,7 @@ ref = a.old.read_text(encoding='utf-8') if a.old else new.replace(LIST, EACH)
 harness = r'''
 static int aoutput6(const short* pcm6);
 #include AUDIO
-u8* g_mem; int g_verbose, g_frames, g_opt_audio_surround_downmix=1, g_opt_volume=100, g_opt_audio_eos_sample_count=1; volatile int g_photo_on;
+u8* g_mem; int g_verbose, g_frames, g_opt_audio_surround_downmix=1, g_opt_volume=100, g_opt_audio_eos_sample_count=1; volatile int g_photo_on; float ride_volume(void){ return 1.0f; } int ride_cut_now; int ride_cut(void){ return ride_cut_now; }
 void logf_(int l, const char* f, ...){ (void)l;(void)f; } u64 plat_ns(void){ static u64 t; return t+=1000; }
 void pm_init(PMutex* m){ (void)m; } void pm_lock(PMutex* m){ (void)m; } void pm_unlock(PMutex* m){ (void)m; } int plat_thread(PThreadFn f, void* p, size_t s){ (void)f;(void)p;(void)s; return 1; }
 int romfs_read(u64 o, void* b, u64 n){ (void)o;(void)b;(void)n; return 1; } int romfs_list(const char* d, int (*e)(void*,const char*,u64,u64), void* c){ (void)d;(void)e;(void)c; return -1; }
@@ -76,6 +76,16 @@ static void mirror(void){ ARenderer* r=calloc(1,sizeof *r); r->samples=calloc(24
     if(k==2) CHECK(f[0]<-0.98f && fabsf(f[e]-1)<1e-6f && fabsf(f[5*AF+e]+5)<1e-5f,"mirror off: %g..%g",f[0],f[e]);
     for(int c=0;c<6;c++) for(int n=1;n<AF;n++) CHECK(fabsf(f[c*AF+n]-f[c*AF+n-1])<0.1f,"mirror: jump in channel %d",c); }
   free(r->samples); free(r); }
+/* a skipped ride (rideskip.c): the short sounds that play then stay silent to their end; loops, streams and later sounds do not */
+static void cut(void){ static u8 v[4*0x170], s[4*16]; SvcObj o; memset(&o,0,sizeof o); u32 ih[16]; memset(ih,0,sizeof ih); memset(in,0,sizeof in); memset(v,0,sizeof v); double e[3][4]; memset(e,0,sizeof e); u32 done0=0;
+  for(int i=0;i<4;i++){ u8* q=v+i*0x170; p32(q,i); q[8]=1; q[9]=1; q[0xB]=5; p32(q+0xC,48000); p32(q+0x18,1); pf(q+0x1C,1); pf(q+0x20,1); q[0xA]= i==3? 2 : 0;   /* 0 short, 1 loop, 2 stream (two buffers), 3 short, starts after */
+    for(int c=0;c<6;c++) p32(q+0x140+c*4,0xFFFFFFFFu); for(int b=0;b<(i==2? 2 : 1);b++){ u8* w=q+0x60+b*0x38; p64(w,MEM/2); p64(w+8,MEM/4); p32(w+0x14,40*AF); w[0x18]= i==1; w[0x19]=1; } }
+  for(int t=0;t<60;t++){ int ph= t<5? 0 : t<20? 1 : 2; ride_cut_now= ph==1; if(ph==2) v[3*0x170+0xA]=0;
+    for(int i=0;i<4;i++){ u8 one[4*0x170]; memcpy(one,v,sizeof one); static SvcObj oo[4]; for(int k=0;k<4;k++) if(k!=i) one[k*0x170+9]=0; audio_render(&oo[i],ih,in,64,one,4,s); ARenderer* r=(ARenderer*)(size_t)oo[i].u[4]; double x=0; for(int n=0;n<AF;n++) x+=fabs(r->samples[n]);
+      if(!(t==5||t==20)) e[ph][i]+=x; if(i==0 && r->voices[0].consumed && !done0) done0=t; }
+    for(int i=0;i<4;i++) v[i*0x170+8]=0; }
+  CHECK(e[0][0]>0 && e[1][0]==0 && e[2][0]==0,"a short sound: %g, %g, %g",e[0][0],e[1][0],e[2][0]); CHECK(done0==39 || done0==40,"a silent sound still ends in time, at %u",done0);
+  CHECK(e[1][1]>0 && e[2][1]>0,"a loop was cut"); CHECK(e[1][2]>0 && e[2][2]>0,"a stream was cut"); CHECK(e[2][3]>0,"a sound that starts after the ride was cut"); ride_cut_now=0; }
 #endif
 int main(int argc, char** argv){ (void)argc; g_mem=malloc(MEM); for(u32 i=0;i<MEM;i++) g_mem[i]=(u8)rnd();
   static const i16 cf[16]={2048,0,1536,-256,1024,512,3000,-1200,2048,-512,512,256,3400,-1500,0,0}; memcpy(g_mem+64,cf,32);
@@ -91,7 +101,7 @@ int main(int argc, char** argv){ (void)argc; g_mem=malloc(MEM); for(u32 i=0;i<ME
     ARenderer* r=(ARenderer*)(size_t)o.u[4]; for(int i=0;i<AV;i++) aclear(&r->voices[i],1); free(r->voices); free(r->samples); free(r); }
   fclose(out); printf("%u voice updates played, loudest sample %.2f\n",played,peak); if(played<10000 || !(peak>0.1f)){ printf("FAIL: too little sound to mean anything\n"); return 1; }
 #ifdef NEW
-  reverb(); mirror(); if(fails) return 1;
+  reverb(); mirror(); cut(); if(fails) return 1;
 #endif
   return 0; }
 '''

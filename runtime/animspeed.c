@@ -68,6 +68,7 @@ static void seq_end(const char* why){
 
 /* the game's main thread, at the start of the usable's Lua event */
 static void usable_cb(int ev, u64 comp){
+  { extern void ride_event(int,u64); ride_event(ev,comp); }   /* rideskip.c */
   const char* name; int k=classify(comp,&name);
   if(g_trace>0) LOG("animspeed: %s %s (0x%llx, vt 0x%llx)%s\n",name,ev>=0 && ev<4? EV[ev] : "?",(unsigned long long)comp,
     (unsigned long long)(comp && comp<(1ull<<40)? *(volatile u64*)GP(comp) : 0),kind_on(k)? " [faster]" : "");
@@ -112,7 +113,8 @@ static f32 lava_cb(u64 pool){
 /* main.c ff_poll, the front-end loop: puts the game patch's pointers in place; >1 = the ride's fast clock */
 double animspeed_poll(void){
   if(g_trace<0){ const char* t=getenv("SWR_TRACE_ANIMSPEED"); g_trace= t && *t=='1'; }
-  int want= g_opt_fast_map || g_opt_fast_gen || g_opt_fast_lava || g_opt_fast_transit || g_trace>0;
+  extern int g_opt_skip_rides;
+  int want= g_opt_fast_map || g_opt_fast_gen || g_opt_fast_lava || g_opt_fast_transit || g_opt_skip_rides || g_trace>0;
   static int tried; static f32 (*volatile* s_anim)(void); static void (*volatile* s_usable)(int,u64); static f32 (*volatile* s_lava)(u64);
   extern void* g_code_mod;
   if(want && !tried && g_code_mod){ tried=1;

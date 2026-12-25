@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "Tieni premuto -: tieni premuto - per saltare un filmato, anche la prima volta che lo vedi, le pagine della storia di una nuova partita o una conversazione con ADAM in una stazione di navigazione (ciò che ti dà viene mantenuto). Funziona anche il + e poi - del gioco. Finché è possibile, in alto a sinistra appare un'indicazione. Da soli: tutto questo viene saltato senza premere nulla."
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "Salta i viaggi in ascensore e in treno"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "Tieni premuto - mentre Samus entra o esce da un ascensore, un treno, una capsula o un teleportale: resta solo il caricamento. I viaggi legati alla storia si vedono per intero finché il loro filmato non è stato visto."
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "Filmati al limite di frame rate (theboy181)"
 

@@ -223,6 +223,7 @@ static u64 g_hold_type=0, g_comm_mode=0, g_handheld_mode=0;
 int g_opt_rumble=100;   /* ini [Input] rumble: strength in percent, 0 = off */
 #define VIB_PADS 9      /* npads 0..7, then handheld */
 static volatile float g_vib[VIB_PADS][2][4]; static volatile u64 g_vib_ns[VIB_PADS][2]; static u64 g_vib_n;
+int ride_black(void);   /* rideskip.c: the hidden part of a ride */
 volatile int g_rumble_mute;   /* backend: the window is in the background, or the game is closing (#93) */
 #define VIB_FLOOR 0.01f      /* below this the game's value counts as silence: a leftover 0.001 the game keeps sending was
                                 raised to the 0.1 minimum below and buzzed forever (#93) */
@@ -249,7 +250,7 @@ void hid_rumble_get(float* lo, float* hi){
   float rl=l, rh=h;   /* as the game sent them, for the log below */
   if(l>0 && l<0.1f) l=0.1f;
   if(h>0 && h<0.1f) h=0.1f;
-  float s= g_opt_rumble>0 && !g_rumble_mute? g_opt_rumble/100.0f : 0;
+  float s= g_opt_rumble>0 && !g_rumble_mute && !ride_black()? g_opt_rumble/100.0f : 0;
   { /* rumble that never pauses: say once per stretch what the game keeps sending (#93) */
     static u64 on_since; static int said;
     if(s>0 && (rl>0 || rh>0)){ if(!on_since) on_since=now; else if(!said && now-on_since>10000000000ull){ said=1;
@@ -262,7 +263,7 @@ void hid_rumble_get(float* lo, float* hi){
 /* HD rumble (rumble_hd.c): player 1's left and right {low amp, low Hz, high amp, high Hz} as the game sent them, the
    strength setting applied, a side not refreshed for 200 ms silent. 1 = something plays */
 int hid_rumble_hd(float v[2][4]){
-  u64 now=plat_ns(); float s= g_opt_rumble>0 && !g_rumble_mute? g_opt_rumble/100.0f : 0; int on=0;
+  u64 now=plat_ns(); float s= g_opt_rumble>0 && !g_rumble_mute && !ride_black()? g_opt_rumble/100.0f : 0; int on=0;
   int m=swr_mirror_input();   /* mirror mode: what is felt on the left is on the left of the picture */
   for(int d=0;d<2;d++){ int o= m? 1-d : d, p= g_vib_ns[8][d]>g_vib_ns[0][d]? 8 : 0;
     if(!g_vib_ns[p][d] || now-g_vib_ns[p][d]>200000000ull){ v[o][0]=v[o][2]=0; v[o][1]=160; v[o][3]=320; continue; }

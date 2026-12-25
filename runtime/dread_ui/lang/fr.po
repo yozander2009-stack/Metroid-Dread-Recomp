@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "Maintenir - : maintenez - pour passer une cinématique, même la première fois, les pages d'histoire d'une nouvelle partie ou une conversation avec ADAM dans une station de navigation (ce qu'elle vous donne est conservé). Le + puis - du jeu fonctionne aussi. Une indication s'affiche en haut à gauche tant que c'est possible. Automatiquement : tout cela est passé sans bouton."
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "Passer les trajets en ascenseur et en train"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "Maintenez - pendant que Samus entre dans un ascenseur, un train, une capsule ou un téléportail, ou en sort : il ne reste que le chargement. Les trajets liés à l'histoire se déroulent en entier tant que leur cinématique n'a pas été vue."
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "Cinématiques à la limite de fréquence d'images (theboy181)"
 

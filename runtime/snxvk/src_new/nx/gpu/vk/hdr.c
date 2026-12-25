@@ -92,6 +92,10 @@ extern int overlay_lines(void);                /* main.c: seven-segment lines in
 extern int g_opt_sr;                           /* speedrun.c: speedrun timer on */
 extern volatile int g_skip_prompt;   /* SWR: "Hold (-) to skip" (main.c skip_hold_filter) */
 extern volatile float g_skip_hold;
+extern int ride_pass(void);          /* SWR: a ride is on that can be skipped: this pass runs, whatever else is off */
+extern float ride_pic(void);         /* SWR: a skipped ride (rideskip.c): how much black lies over this picture, set in renderer.c show */
+static int g_all_black;              /* SWR: this picture went out all black */
+int vk_hdr_all_black(void) { int b = g_all_black; g_all_black = 0; return b; }
 extern u64 plat_ns(void);
 extern int skip_prompt_rgba(u8** px, int* w, int* h, int* tw);   /* gpu_gl.c: the prompt in the game's font */
 static float g_ovl_alpha;
@@ -186,7 +190,7 @@ int vk_hdr_dump_usage(void); /* device.c: the swapchain can be copied from while
 int vk_hdr_dump_usage(void) { return dump_on(); }
 int vk_present_pass_wanted(void) {
     float p[4];
-    return g_vk_sc_hdr || dump_on() || ((g_opt_aa || swr_sharp() > 0) && !vk_fsr_shown()) || g_opt_show_fps || g_opt_input_display || g_opt_sr || g_skip_prompt || g_ovl_alpha > 0 || swr_pic(p) ||
+    return g_vk_sc_hdr || dump_on() || ((g_opt_aa || swr_sharp() > 0) && !vk_fsr_shown()) || g_opt_show_fps || g_opt_input_display || g_opt_sr || g_skip_prompt || ride_pass() || g_ovl_alpha > 0 || swr_pic(p) ||
            g_prep_on || g_prep_alpha > 0;
 }
 
@@ -200,8 +204,9 @@ static VkPipelineLayout g_layout;
 static VkDescriptorPool g_pool;
 static VkDescriptorSet g_set;
 static VkSampler g_samp;
-static VkPipeline g_pipe, g_pipe_pic; /* SWR: g_pipe_pic = hdr_out.frag built with SWR_PICTURE (the picture step) */
-static VkFormat g_pipe_fmt, g_pipe_pic_fmt;
+static VkPipeline g_pipe, g_pipe_pic, g_pipe_dim; /* g_pipe_dim: only darkens what is there, by the blend constant.
+                                                    SWR: g_pipe_pic = hdr_out.frag built with SWR_PICTURE (the picture step) */
+static VkFormat g_pipe_fmt, g_pipe_pic_fmt, g_pipe_dim_fmt;
 static VkImage g_ovl; /* SWR: the skip prompt image (1x1 clear until the font is ready) */
 static VmaAllocation g_ovl_mem;
 static VkImageView g_ovl_view;
@@ -309,15 +314,16 @@ static int flash_make(void) {
 }
 
 /* SWR: pic = 1, the pass with the picture step; 0, the pass as it was, so with every picture row off the same shader
-   runs (another shader, even with the step skipped, can compile differently on some drivers) */
+   runs (another shader, even with the step skipped, can compile differently on some drivers); 2, the first shader with
+   its colour ignored: the target times the blend constant (a skipped ride's fade) */
 static int pipeline_make(VkFormat format, int pic) {
-    VkPipeline* pipe = pic ? &g_pipe_pic : &g_pipe;
-    VkFormat* pipe_fmt = pic ? &g_pipe_pic_fmt : &g_pipe_fmt;
+    VkPipeline* pipe = pic == 2 ? &g_pipe_dim : pic ? &g_pipe_pic : &g_pipe;
+    VkFormat* pipe_fmt = pic == 2 ? &g_pipe_dim_fmt : pic ? &g_pipe_pic_fmt : &g_pipe_fmt;
     if (*pipe && *pipe_fmt == format) return 1;
     if (*pipe) vkDestroyPipeline(g_vk.dev, *pipe, NULL); /* the swapchain changed format: vk_finish ran */
     *pipe = VK_NULL_HANDLE;
     VkShaderModule vs = vk_module_spv(g_hdr_out_vert, sizeof g_hdr_out_vert / 4),
-                   fs = pic ? vk_module_spv(g_hdr_pic_frag, sizeof g_hdr_pic_frag / 4)
+                   fs = pic == 1 ? vk_module_spv(g_hdr_pic_frag, sizeof g_hdr_pic_frag / 4)
                             : vk_module_spv(g_hdr_out_frag, sizeof g_hdr_out_frag / 4);
     VkPipelineShaderStageCreateInfo st[2] = {
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = vs, .pName = "main"},
@@ -334,11 +340,23 @@ static int pipeline_make(VkFormat format, int pic) {
     VkPipelineMultisampleStateCreateInfo ms = {.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
                                                .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT};
     VkPipelineColorBlendAttachmentState ba = {.colorWriteMask = 0xF};
+    if (pic == 2)
+        ba = (VkPipelineColorBlendAttachmentState){.blendEnable = VK_TRUE,
+                                                   .srcColorBlendFactor = VK_BLEND_FACTOR_ZERO,
+                                                   .dstColorBlendFactor = VK_BLEND_FACTOR_CONSTANT_COLOR,
+                                                   .colorBlendOp = VK_BLEND_OP_ADD,
+                                                   .srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
+                                                   .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+                                                   .alphaBlendOp = VK_BLEND_OP_ADD,
+                                                   .colorWriteMask = 0xF};
     VkPipelineColorBlendStateCreateInfo cb = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &ba};
-    VkDynamicState dyn[3] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_VERTEX_INPUT_EXT};
+    VkDynamicState dyn[4] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    u32 ndyn = 2;
+    if (g_vk.has_dyn_vi) dyn[ndyn++] = VK_DYNAMIC_STATE_VERTEX_INPUT_EXT;
+    if (pic == 2) dyn[ndyn++] = VK_DYNAMIC_STATE_BLEND_CONSTANTS;
     VkPipelineDynamicStateCreateInfo ds = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2u + (u32)g_vk.has_dyn_vi, .pDynamicStates = dyn};
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = ndyn, .pDynamicStates = dyn};
     VkPipelineRenderingCreateInfo ri = {.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
                                         .colorAttachmentCount = 1,
                                         .pColorAttachmentFormats = &format};
@@ -1004,6 +1022,25 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
     rec_CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set, 0, NULL);
     rec_CmdPushConstants(cb, g_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
     rec_CmdDraw(cb, 3, 1, 0, 0);
+    { /* SWR: a skipped ride: the picture fades to black and back (rideskip.c). All black is a clear, which needs no pipeline */
+        float dim = ride_pic();
+        /* made as the ride starts, before the first fade needs it */
+        int faded = ride_pass() && pipeline_make(g_vk.sc_format, 2);
+        g_all_black = 0;
+        if (dim >= 1 || (dim >= 0.5f && !faded)) {
+            VkClearAttachment ca = {VK_IMAGE_ASPECT_COLOR_BIT, 0, {{{0, 0, 0, 1}}}};
+            VkClearRect cr = {{{0, 0}, g_vk.sc_extent}, 0, 1};
+            rec_CmdClearAttachments(cb, 1, &ca, 1, &cr);
+            g_all_black = 1;
+        } else if (dim > 0 && faded) {
+            float k = 1 - dim;
+            if (g_vk_sc_hdr == 1 || g_vk.sc_srgb) k = powf(k, 2.2f); /* the blend works on linear values there */
+            float c[4] = {k, k, k, 1};
+            rec_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pipe_dim);
+            rec_CmdSetBlendConstants(cb, c);
+            rec_CmdDraw(cb, 3, 1, 0, 0);
+        }
+    }
     { /* SWR: the FPS counter and the speedrun timer as cleared rectangles over the picture, in the swapchain's encoding */
         int r[1024][5];
         int n = fps_overlay_rects((int)g_vk.sc_extent.width, (int)g_vk.sc_extent.height, r, 1024);

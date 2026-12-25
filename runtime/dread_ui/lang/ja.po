@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "-長押し：-を長押しすると、初めて見るムービー、ニューゲームのストーリーページ、ナビゲーションステーションでのADAMとの会話をスキップできます（会話で得られるものはそのまま残ります）。ゲーム本来の＋のあと-も使えます。スキップできる間は左上に案内が出ます。自動：これらすべてがボタンなしでスキップされます。"
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "エレベーターと列車の移動をスキップ"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "サムスがエレベーター、列車、カプセル、テレポータルに乗るときや降りるときに-を長押しすると、ロードだけになります。ストーリーに関わる移動は、そのムービーを見るまでは最後まで再生されます。"
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "ムービーをフレームレート上限で再生（theboy181）"
 
