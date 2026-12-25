@@ -72,7 +72,22 @@ static void waiter_add(KObj* o, KThread* t){
 static void waiter_del(KObj* o, KThread* t){
   for(int i=0;i<o->nwait;i++) if(o->waiters[i]==t){ o->waiters[i]=o->waiters[--o->nwait]; return; } }
 
-static void wake(KThread* t, int result){ t->woken=1; t->wait_result=result; pc_signal(&t->cv); }
+/* ============================================================ video helper threads first
+   Two of the game's threads serve every open video: one waits for its decoder's events (F_8227AB4), one takes its "picture ready"
+   messages (F_8228B8C). Both have priority 30 on core 0, main and the media threads 44. On the Switch a thread that wakes one of
+   them stops at once and goes on only when the helper waits again, and the game relies on it: a video that closes hands its wait
+   entries to the first helper and is freed right after, and a helper that starts or ends is assumed done. Here all threads run in
+   parallel, so a late helper used the memory of a closed video (crash when the next video started).
+   So while one of the two is awake, the core-0 threads below its priority wait at the end of their service calls (every wake-up is
+   one) until it waits again: for a lock, an event, a sleep or a service. Safety valve: at most 100 ms, counted in the log, then
+   not again until the helpers were idle. SWR_CORE0_PRIO=0 = off (tests). */
+static volatile int g_hi_run, g_hi_skip; static u32 g_hi_seq; static PCond g_hi_cv; static u64 g_hi_overruns, g_hi_waits;
+static void hi_on_nl(KThread* t){ if(t->hi==1 && !t->hi_run){ t->hi_run=1; __atomic_add_fetch(&g_hi_run,1,__ATOMIC_SEQ_CST); } }
+static void hi_off_nl(KThread* t){
+  if(!t->hi_run) return;
+  t->hi_run=0; if(__atomic_sub_fetch(&g_hi_run,1,__ATOMIC_SEQ_CST)==0){ g_hi_seq++; g_hi_skip=0; pc_broadcast(&g_hi_cv); } }
+
+static void wake(KThread* t, int result){ hi_on_nl(t); t->woken=1; t->wait_result=result; pc_signal(&t->cv); }
 
 static void kobj_signal_nl(KObj* o){ for(int i=0;i<o->nwait;i++) wake(o->waiters[i],0); }
 
@@ -90,11 +105,12 @@ void kobj_signal(KObj* o){ pm_lock(&g_klock); kobj_signal_nl(o); pm_unlock(&g_kl
    runs guest code and gives it up only once it really sleeps (sleep_nl, after it is registered as a
    waiter), sleeps/yields (SleepThread) or makes an IPC call (the service would run elsewhere on the
    console). Other threads are unaffected. Safety valve: a thread that waits more than 100 ms for its turn
-   runs anyway (counted in the log), so a wrong assumption can only fall back to today's behaviour. */
+   runs anyway (counted in the log), so a wrong assumption can only fall back to today's behaviour.
+   Off since 0.8.0 (it was the setting serialize_media_threads): the freeze had another cause, the condition variable order in
+   svc_wait_cv, fixed since; and a turn held too long made 1 of 16 Steam Deck reloads stall for 2 s, once on Windows too. */
 static int g_c0_on=-1; static PMutex g_c0m; static PCond g_c0cv; static KThread* volatile g_c0_owner; static u64 g_c0_overruns, g_c0_turns;
 static int core0_member(KThread* t){
-  if(g_c0_on<0){ extern int g_opt_media_turns; const char* e=getenv("SWR_CORE0_SERIAL");   /* ini serialize_media_threads (default 1); env overrides for tests */
-    g_c0_on= e&&e[0]? e[0]=='1' : g_opt_media_turns!=0;
+  if(g_c0_on<0){ const char* e=getenv("SWR_CORE0_SERIAL"); g_c0_on= e&&e[0]=='1';   /* off: tests only */
     if(g_c0_on){ pm_init(&g_c0m); pc_init(&g_c0cv); LOG("kernel: core-0 priority-44 media threads take turns like on the console\n"); } }
   return g_c0_on && t && !t->is_main && t->core==0 && t->prio==44; }   /* main excluded: it holds a turn through long loads and the media threads would queue behind it */
 static void core0_acquire(KThread* t){
@@ -110,9 +126,10 @@ static void core0_release(KThread* t){
 
 static int sleep_nl(KThread* t, i64 timeout){
   core0_release(t);   /* registered as a waiter by now: give the core to the next thread */
+  if(!t->woken) hi_off_nl(t);
   if(timeout<0){ while(!t->woken) pc_wait(&t->cv,&g_klock,-1); return 1; }
   u64 end=plat_ns()+(u64)timeout;
-  while(!t->woken){ u64 now=plat_ns(); if(now>=end) return 0; pc_wait(&t->cv,&g_klock,(i64)(end-now)); }
+  while(!t->woken){ u64 now=plat_ns(); if(now>=end){ hi_on_nl(t); return 0; } pc_wait(&t->cv,&g_klock,(i64)(end-now)); }
   return 1; }
 
 /* ============================================================ events */
@@ -189,12 +206,12 @@ void kthread_start(KThread* t){
 
 void svc_exit_thread(KThread* t){
   core0_release(t);
-  pm_lock(&g_klock); t->state=2; kobj_signal_nl(&t->o); pm_unlock(&g_klock);
+  pm_lock(&g_klock); hi_off_nl(t); t->state=2; kobj_signal_nl(&t->o); pm_unlock(&g_klock);
   LOGV("[thread %llu] exits\n",(unsigned long long)t->id);
   plat_thread_exit();
 }
 
-void kernel_init(void){ pm_init(&g_klock); }
+void kernel_init(void){ pm_init(&g_klock); pc_init(&g_hi_cv); }
 
 /* main thread: stack size from npdm, x0=0, x1=own handle */
 static KThread* g_main;
@@ -750,6 +767,27 @@ volatile u64 g_msvc_lr, g_msvc_fp; volatile u32 g_msvc_imm, g_msvc_in, g_msvc_se
 static void test_hang(void){   /* SWR_TEST_HANG=FRAME:MS (tests): the main thread stops in a service call once */
   static int f=-2, ms; if(f==-2){ const char* e=getenv("SWR_TEST_HANG"); f=-1; if(e && sscanf(e,"%d:%d",&f,&ms)!=2) f=-1; }
   if(f>=0 && g_frames>=f){ f=-1; LOG("test: the main thread stops for %d ms\n",ms); plat_sleep_ns((i64)ms*1000000); } }
+/* is t one of the two? Asked at its first service call. The game's thread object (F_806B744) starts with the SDK's, which is the
+   entry argument: +96 its own address, +104 the game's start function F_806B6B0, +472 the function to run */
+static void hi_find(KThread* t){
+  static int on=-1; if(on<0){ const char* e=getenv("SWR_CORE0_PRIO"); on= !(e && e[0]=='0'); }   /* on everywhere: not tied to serialize_media_threads */
+  t->hi=-1; if(!on || t->is_main) return;
+  MemBlock b; mem_query(t->arg,&b); if((t->arg&7) || !(b.perm&PERM_R) || t->arg<b.addr || t->arg+480>b.addr+b.size) return;
+  if(gr64(t->arg+96)!=t->arg || gr64(t->arg+104)!=0x806B6B0ull) return;
+  u64 fn=gr64(t->arg+472); if(fn!=0x8227AB4ull && fn!=0x8228B8Cull) return;
+  LOG("kernel: video helper thread %llu (%llx) goes before the other core-0 threads, like on the console\n",(unsigned long long)t->id,(unsigned long long)fn);
+  pm_lock(&g_klock); t->hi=1; hi_on_nl(t); pm_unlock(&g_klock); }
+
+static void hi_yield(KThread* t){   /* t is below their priority on core 0 and one of them is awake */
+  pm_lock(&g_klock); u32 seq=g_hi_seq; u64 t0=plat_ns(), end=t0+100000000ull; g_hi_waits++;
+  while(g_hi_run && !g_hi_skip && g_hi_seq==seq){ u64 now=plat_ns();
+    if(now>=end){ g_hi_skip=1; g_hi_overruns++; if(g_hi_overruns<=20 || !(g_hi_overruns&255)) LOG("kernel: video helper overrun #%llu (thread %llu waited 100 ms)\n",(unsigned long long)g_hi_overruns,(unsigned long long)t->id); break; }
+    pc_wait(&g_hi_cv,&g_klock,(i64)(end-now)); }
+  pm_unlock(&g_klock);
+  { static int tr=-1; if(tr<0) tr=getenv("SWR_TRACE_HI")!=NULL;   /* test only: how long main and the media threads wait for them */
+    if(tr){ static u64 n[2],sum[2],mx[2],over[2]; int k=t->is_main!=0; u64 d=plat_ns()-t0; __atomic_add_fetch(&sum[k],d,__ATOMIC_RELAXED); if(d>mx[k]) mx[k]=d; if(d>1000000) over[k]++;
+      if(!(__atomic_add_fetch(&n[k],1,__ATOMIC_RELAXED)&511)) LOG("helper waits: %s %llu, mean %.1f us, max %.2f ms, over 1 ms %llu\n",k?"main":"media",(unsigned long long)n[k],sum[k]/1e3/n[k],mx[k]/1e6,(unsigned long long)over[k]); } } }
+
 void swr_svc(CPU* c, u32 imm){
   u64 a0=c->x[0],a1=c->x[1],a2=c->x[2];
   u64 a3=c->x[3];
@@ -757,7 +795,12 @@ void swr_svc(CPU* c, u32 imm){
   int ism= ct && ct->is_main;
   if(ism){ g_msvc_imm=imm; g_msvc_lr=c->x[30]; g_msvc_fp=c->x[29]; g_msvc_in=1; test_hang(); }
   if(ct && ct->c0_held && (imm==0x0B || imm==0x21 || imm==0x22 || imm==0x43 || imm==0x44)) core0_release(ct);   /* sleep/yield, IPC */
+  if(ct && !ct->hi && ct->prio==30 && ct->core==0) hi_find(ct);
+  int hs= ct && ct->hi==1 && (imm==0x0B || imm==0x21 || imm==0x22 || imm==0x43 || imm==0x44);
+  if(hs){ pm_lock(&g_klock); hi_off_nl(ct); pm_unlock(&g_klock); }
   swr_svc_(c,imm);
+  if(hs){ pm_lock(&g_klock); hi_on_nl(ct); pm_unlock(&g_klock); }
+  if(__atomic_load_n(&g_hi_run,__ATOMIC_ACQUIRE) && !g_hi_skip && ct && ct->core==0 && ct->prio>30 && ct->hi!=1) hi_yield(ct);
   if(ism){ g_msvc_in=0; g_msvc_seq++; }
   if(ct){ if(core0_member(ct)) core0_acquire(ct); else core0_release(ct); }   /* also follows priority/core changes */
   { KThread* t=kthread_cur(); if(t){ u32 k=t->svc_hist_n;

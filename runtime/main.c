@@ -217,12 +217,6 @@ int g_opt_paddle[4]={-1,-1,-1,-1};   /* [Input] paddle_*: back buttons (sdl3.c) 
 char g_opt_mouse_buttons[64]="y,l,r,-,-";   /* left, right, middle, back, forward -> Switch buttons */   /* [Input] button_icons: auto, switch, xbox, ps4, ps5 (svc_fs.c romfs_apply_mods) */   /* [Input]: api 0 auto, 1 SDL2, 2 XInput */
 int g_opt_diag=0;
 int g_opt_docked=0, g_opt_lang=1, g_opt_res=1, g_opt_fps=1, g_opt_vsync=0, g_opt_drs=0;
-#ifdef _WIN32
-#define MEDIA_TURNS 1
-#else   /* Steam Deck: a held turn made 1 of 16 reloads freeze for 2 s; the freeze it guarded against is the fixed condvar order */
-#define MEDIA_TURNS 0
-#endif
-int g_opt_media_turns=MEDIA_TURNS;   /* serialize_media_threads, read by kernel.c core0_member */
 int g_opt_ao=0;           /* ambient_occlusion 0..100, read by gpu_gl.c / snxvk dlss.c (XeGTAO) */
 int g_opt_rtao=0;         /* ray_traced_ao 0..100, read by snxvk dlss.c (native Vulkan, ray queries; Windows only; restart) */
 int g_rt_supported=0;     /* the native Vulkan device can ray-trace (snxvk_glue.c, after the device starts): the F1 menu's row */
@@ -665,7 +659,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"forced_vsync")) g_opt_vsync=atoi(v);
     else if(!strcmp(k,"game_dynamic_resolution")) g_opt_drs=atoi(v);   /* 1 = let the game's own DRS work */
     else if(!strcmp(k,"memory_gb")){ extern int g_opt_mem_gb; g_opt_mem_gb=atoi(v); }
-    else if(!strcmp(k,"serialize_media_threads")) g_opt_media_turns=atoi(v);
+    else if(!strcmp(k,"serialize_media_threads")) {}   /* gone in 0.8.0 (kernel.c core0_*): old .ini values are ignored */
     else if(!strcmp(k,"fast_loading")) g_opt_fast_load=atoi(v);
     else if(!strcmp(k,"sleep_waits")) g_opt_sleep_waits=atoi(v);
     else if(!strcmp(k,"hdr")) g_opt_hdr=atoi(v);   /* native Vulkan HDR output (snxvk hdr.c) */
@@ -850,7 +844,6 @@ static const IniOpt INI_PERF[]={
   {"fast_loading","0","1 = shorten the game's fixed 60 ms pauses during loads and reloads to 1 ms (faster loading;\n;   0 = keep the console's original timing)"},
   {"sleep_waits","1","1 = threads waiting on the OpenGL thread sleep instead of spinning (frees CPU on 2-4 core\n;   PCs and laptops); 0 = spin like older versions"},
   {"texture_threads","0","Threads that unpack texture loads: 0 = automatic (all cores), 1 = one thread like older versions"},
-  {"serialize_media_threads",MEDIA_TURNS?"1":"0","1 = video/media threads that share a core on the Switch take turns like on the console\n;   (guards against a rare freeze when a video stops); 0 = run them fully in parallel"},
   {NULL,NULL,NULL}};
 static const IniOpt INI_FG[]={
 #ifndef SWR_RELEASE
@@ -1030,7 +1023,7 @@ int ini_write(void){   /* 0 = not saved, the old file is untouched */
   fprintf(f,";  anisotropy, shadow_resolution, game_fxaa, bloom_quality,\n");
   fprintf(f,";  prebuild_shaders, wait_for_shaders, loading_60fps, cutscenes_60fps,\n");
   fprintf(f,";  low_priority_shader_compiler, memory_gb, sleep_waits, texture_threads,\n");
-  fprintf(f,";  serialize_media_threads, audio_channels, button_icons, show_boss_health,\n");
+  fprintf(f,";  audio_channels, button_icons, show_boss_health,\n");
   fprintf(f,";  show_enemy_health, show_damage_dealt, show_damage_taken,\n");
   fprintf(f,";  practice_tools, suit_power, suit_varia, suit_gravity, suit_metroid,\n");
   fprintf(f,";  suit_helmet, skip_launcher,\n");

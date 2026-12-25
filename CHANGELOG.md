@@ -165,6 +165,13 @@ Requests from [#129]. Installs rebuild their game code once.
   time. The game code is rebuilt once after the update.
 
 ### Fixes
+- **Rare crash when a video starts** (title screen, cutscenes, Game Over): the game hands a closing video to two helper
+  threads and frees it right after, which is only safe with the Switch's thread priorities. On a slow or busy PC a late
+  helper used the freed video. The helpers now go first, as on the console, and a video is freed only when nothing uses it
+  any more. All platforms; the game code is rebuilt once after the update.
+- **Rare 1-3 second stall at a death or reload on Windows**: the option `serialize_media_threads` made the video threads
+  take turns, and a turn held too long could keep the next video from starting. The freeze it was made for has another
+  cause, fixed long ago, so the option is gone. Linux had it off already, for the same stall.
 - **Glow staying on screen after leaving a room** ([#150]): with the Window picture shape and an internal resolution above
   1x, the bloom and lens flare of the first bright room (for example a save room) could stay on screen in every room
   after it. The glow now always comes from the current picture. Both renderers.

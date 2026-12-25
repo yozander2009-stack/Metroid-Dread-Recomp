@@ -150,6 +150,7 @@ struct KThread {
   u64 sleep_lr, sleep_n, sleep_x[31];   /* for threads.txt: catches SleepThread polling loops */
   struct { u32 imm, res, n; u64 lr, a[4]; } svc_hist[24]; u32 svc_hist_n;   /* threads.txt: this thread's last SVCs */
   int c0_held;                 /* holds the shared-core turn (see kernel.c core0_*) */
+  int hi, hi_run;    /* a video helper thread that goes before the others on core 0 (kernel.c hi_*): 1 yes, -1 no; not waiting now */
 };
 
 typedef struct KShmem { KObj o; u64 size; u8* host; u64 gaddr; u32 perm; } KShmem;

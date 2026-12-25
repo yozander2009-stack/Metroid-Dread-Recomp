@@ -759,7 +759,7 @@
   },
   "code_017.c": {
    "pristine": "edff8041521b19ebad7c077414343c68aa513e72abf1f1bf65f73746e895270c",
-   "result": "f43dfc01c6f08c06210f6a25f3fe1e459ca6756f3bb5b275ebc6f6b3bf37a8fa",
+   "result": "b3818f6a8f5f3fab147a889e8699925ac9a74b4d0770cc017922030e0e9301ee",
    "hunks": [
     [
      30139,
@@ -828,10 +828,141 @@
      ]
     ],
     [
+     40365,
+     40365,
+     [
+      "int swr_vid_unlinked(CPU* RESTRICT c); int swr_vid_movie_free(CPU* RESTRICT c, u64 movie);   /* SWR: code_018.c */"
+     ]
+    ],
+    [
+     40379,
+     40379,
+     [
+      " if(!swr_vid_movie_free(c,c->x[19])) return;   /* SWR: the video worker may still be in it */"
+     ]
+    ],
+    [
+     40590,
+     40590,
+     [
+      " if(!swr_vid_unlinked(c)) return;   /* SWR: the event thread drops the wait entries before the videos close */"
+     ]
+    ],
+    [
      42046,
      42047,
      [
       " c->x[10]=(u64)((u32)(672));   /* SWR: Resume leaves a finished (13) or finishing (10) movie alone; the title intro never ended when A was released just as it finished */"
+     ]
+    ]
+   ]
+  },
+  "code_018.c": {
+   "pristine": "51303657ea5dcd342fccd71c27cd25ed5d6608109dc99f19df224762bf34ad02",
+   "result": "2f610a93c4f6b12b2e499138872715a1042bdf90f48ceca474efc6b1052dbe5f",
+   "hunks": [
+    [
+     3294,
+     3294,
+     [
+      "#include <string.h>",
+      "/* SWR: closing a video. Two helper threads serve all open videos: the event thread (F_8227AB4, video manager +104) waits for the",
+      "   decoders' events, the worker (F_8228B8C, manager +2024) takes \"picture ready\" messages (queue at manager +4576). A closing",
+      "   video asks the event thread to drop its wait entries and is then freed. On the Switch both threads outrank the closing one on",
+      "   the same core and are done before it goes on. Here they can run later and used freed memory: a crash when the next video",
+      "   started. The order no longer matters:",
+      "   - the event thread does not end when the last video is gone (its end could win over the entries still to be dropped, and a",
+      "     start in that moment was lost). It ends only with the manager;",
+      "   - a closing video waits until its entries are dropped before anything of it is closed (swr_vid_unlinked, F_8223A60);",
+      "   - the worker skips messages of freed videos, reads a message's movie while the video cannot go away, and a movie waits for the",
+      "     worker to leave it before it is freed (F_8223874);",
+      "   - a worker about to end is waited for before it is started again.",
+      "   Every wait sleeps 1 ms at a time and gives up after 1 s. */",
+      "static volatile u64 swr_vid_gone[64], swr_vid_item, swr_vid_movie, swr_vid_quit, swr_vid_wend;",
+      "#define SWR_VID_CALL(f,e) do{ c->x[30]=136477616; f(c,e); if(UNLIKELY(c->pc!=136477616)) return 0; }while(0)",
+      "#define SWR_VID_WAIT(cond) do{ if(cond){ u64 sx_[32], pc_=c->pc; memcpy(sx_,c->x,sizeof sx_); for(int i_=0;i_<1000 && (cond);i_++){ c->x[0]=1; SWR_VID_CALL(F_80860B0,134766768); } memcpy(c->x,sx_,sizeof sx_); c->pc=pc_; } SWR_FENCE(); }while(0)",
+      "static u64 swr_vid_mgr(CPU* c){ u8* const M=c->mem; u64 p=RD64(164413440ull+880); return p? RD64(p) : 0; }",
+      "/* these return 0 when the thread is ending */",
+      "int swr_vid_unlinked(CPU* RESTRICT c){ u8* const M=c->mem; u64 m=swr_vid_mgr(c); if(!m) return 1; SWR_VID_WAIT(LDAR_(u64,m+104+880)!=0); return 1; }",
+      "int swr_vid_movie_free(CPU* RESTRICT c, u64 movie){ SWR_FENCE(); SWR_VID_WAIT(swr_vid_movie==movie); return 1; }",
+      "static int swr_vid_free(CPU* RESTRICT c, u64 v){   /* the video at v is destroyed */",
+      " for(int i=0;i<64;i++){ u64 o=swr_vid_gone[i]; if(!o && swr_cas64((u64*)&swr_vid_gone[i],0,v)) break; if(o==v) break;",
+      "  if(i==63) swr_vid_gone[(v>>4)&63]=v; }",
+      " SWR_FENCE(); SWR_VID_WAIT(swr_vid_item==v); return 1; }",
+      "static void swr_vid_open(u64 v){ for(int i=0;i<64;i++) if(swr_vid_gone[i]==v) swr_vid_gone[i]=0; SWR_FENCE(); }",
+      "static u64 swr_vid_take(CPU* c, u64 v){   /* the worker received v: its movie, or 0 when the video is gone */",
+      " u8* const M=c->mem; u64 mv=0; swr_vid_item=v; SWR_FENCE();",
+      " int gone=0; for(int i=0;i<64;i++) if(swr_vid_gone[i]==v) gone=1;",
+      " if(!gone){ mv=RD64(v+48); swr_vid_movie=mv; }",
+      " SWR_FENCE(); swr_vid_item=0; return mv; }",
+      "static int swr_vid_wstart(CPU* RESTRICT c, u64 th){   /* the worker is started: let one that is about to end end first */",
+      " u8* const M=c->mem; SWR_FENCE(); SWR_VID_WAIT(swr_vid_wend && LDAR_(u32,th+484)==2); swr_vid_wend=0; SWR_FENCE(); return 1; }"
+     ]
+    ],
+    [
+     3369,
+     3369,
+     [
+      " if(!swr_vid_quit && LDAR_(u32,c->x[20]+484)!=3){ c->x[19]=c->x[20]; goto L_8227AF0; }   /* SWR: not the manager's end */"
+     ]
+    ],
+    [
+     3402,
+     3402,
+     [
+      " swr_vid_quit=1; SWR_FENCE(); c->x[0]=(u64)(c->x[19]+552);   /* SWR: wake the event thread so that it ends */",
+      " c->x[30]=136477640; F_923E0F0(c,153346288); if(UNLIKELY(c->pc!=136477640)) return;"
+     ]
+    ],
+    [
+     4906,
+     4908,
+     [
+      " c->x[0]=swr_vid_take(c,c->x[8]); if(!c->x[0]) goto L_8228BD4;   /* SWR */",
+      " c->x[30]=136481812; F_822A314(c,136487700); if(UNLIKELY(c->pc!=136481812)){ swr_vid_movie=0; return; }"
+     ]
+    ],
+    [
+     4909,
+     4909,
+     [
+      " SWR_FENCE(); swr_vid_movie=0;   /* SWR */"
+     ]
+    ],
+    [
+     4911,
+     4911,
+     [
+      " swr_vid_wend=1; SWR_FENCE();   /* SWR: about to end. A movie opened just now: go on */",
+      " if(LDAR_(u32,c->x[22]+2024+484)!=3 && RD32((c->x[22]+32))!=0){ swr_vid_wend=0; c->x[19]=c->x[22]+2024; c->x[8]=4576; c->x[20]=c->x[22]+c->x[8]; c->x[21]=(u64)(9961472|38528); goto L_8228BEC; }"
+     ]
+    ],
+    [
+     5857,
+     5857,
+     [
+      " if(!swr_vid_wstart(c,c->x[0]+2024)) return;   /* SWR */"
+     ]
+    ],
+    [
+     7594,
+     7594,
+     [
+      " if(!swr_vid_free(c,c->x[0])) return;   /* SWR */"
+     ]
+    ],
+    [
+     7724,
+     7724,
+     [
+      " if(!swr_vid_free(c,c->x[0])) return;   /* SWR */"
+     ]
+    ],
+    [
+     7798,
+     7798,
+     [
+      " swr_vid_open(c->x[0]);   /* SWR */"
      ]
     ]
    ]
