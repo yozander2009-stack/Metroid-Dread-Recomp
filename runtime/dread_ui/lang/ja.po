@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "-長押し：-を長押しすると、初めて見るムービー、ニューゲームのストーリーページ、ナビゲーションステーションでのADAMとの会話をスキップできます（会話で得られるものはそのまま残ります）。ゲーム本来の＋のあと-も使えます。スキップできる間は左上に案内が出ます。自動：これらすべてがボタンなしでスキップされます。"
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "エレベーターと列車の移動をスキップ"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "サムスがエレベーター、列車、カプセル、テレポータルに乗るときや降りるときに-を長押しすると、ロードだけになります。ストーリーに関わる移動は、そのムービーを見るまでは最後まで再生されます。"
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "ムービーをフレームレート上限で再生（theboy181）"
 
@@ -865,8 +873,16 @@ msgid "Fast loading"
 msgstr "高速ロード"
 
 #: ui.cpp:1151
-msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
-msgstr "ロード中にゲームが入れる60ミリ秒の固定の待ちを短くします（最初のロードが約1秒速くなります）。"
+msgid "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads."
+msgstr "エリアのテクスチャを複数のCPUコアで先に読み込み、ロード中にゲームが入れる固定の待ちを短くします。"
+
+#: ui.cpp:1152
+msgid "Faster start at a station"
+msgstr "ステーションからの開始を速く"
+
+#: ui.cpp:1153
+msgid "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged."
+msgstr "ステーションのセーブデータを開いたあと、曲が終わるまで（約8秒）待たずに、サムスがすぐに動けるようになります。通常のセーブは変わりません。"
 
 #: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"
@@ -931,6 +947,14 @@ msgstr "エレベーターと列車の移動を高速化"
 #: ui.cpp:1167
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "エレベーター、列車、テレポータルでの移動時間が短くなります。移動している間だけ、ゲームの時間を速く進めます。"
+
+#: ui.cpp:1170
+msgid "Faster map before a ride"
+msgstr "移動前のマップを高速化"
+
+#: ui.cpp:1171
+msgid "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4)."
+msgstr "エレベーター、列車、テレポータルで移動の確認が出る前のマップは、動きはそのままで待ち時間だけがなくなります（エレベーター：約4秒が約1.4秒に）。"
 
 #: ui.cpp:1168
 msgid "Speed of these animations"

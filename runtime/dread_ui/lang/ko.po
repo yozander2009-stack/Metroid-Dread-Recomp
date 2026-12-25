@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "- 길게 누르기: -를 길게 누르면 처음 보는 컷신, 새 게임의 스토리 페이지, 내비게이션 스테이션에서의 ADAM과의 대화를 건너뛸 수 있습니다(대화로 얻는 것은 그대로 유지됩니다). 게임 자체의 + 다음 -도 사용할 수 있습니다. 건너뛸 수 있는 동안 왼쪽 위에 안내가 표시됩니다. 자동: 이 모든 것이 버튼 없이 건너뛰어집니다."
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "엘리베이터와 열차 이동 건너뛰기"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "사무스가 엘리베이터, 열차, 캡슐, 텔레포털에 타거나 내릴 때 -를 길게 누르면 로딩만 남습니다. 스토리와 관련된 이동은 해당 컷신을 볼 때까지 끝까지 재생됩니다."
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "컷신을 프레임 레이트 상한으로 재생(theboy181)"
 
@@ -865,8 +873,16 @@ msgid "Fast loading"
 msgstr "빠른 로딩"
 
 #: ui.cpp:1151
-msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
-msgstr "로딩 중 게임이 넣는 고정된 60ms 대기를 줄입니다(첫 로딩이 약 1초 빨라집니다)."
+msgid "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads."
+msgstr "지역의 텍스처를 여러 CPU 코어로 미리 불러오고, 로딩 중 게임이 넣는 고정된 대기를 줄입니다."
+
+#: ui.cpp:1152
+msgid "Faster start at a station"
+msgstr "스테이션에서 더 빠른 시작"
+
+#: ui.cpp:1153
+msgid "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged."
+msgstr "스테이션의 저장 데이터를 연 뒤 음악이 끝날 때까지(약 8초) 기다리지 않고 사무스가 바로 나옵니다. 일반 저장은 그대로입니다."
 
 #: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"
@@ -931,6 +947,14 @@ msgstr "엘리베이터와 열차 이동 빠르게"
 #: ui.cpp:1167
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "엘리베이터, 열차, 텔레포털 이동 시간이 줄어듭니다. 이동하는 동안에만 게임 시간이 더 빠르게 흐릅니다."
+
+#: ui.cpp:1170
+msgid "Faster map before a ride"
+msgstr "이동 전 지도 빠르게"
+
+#: ui.cpp:1171
+msgid "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4)."
+msgstr "엘리베이터, 열차, 텔레포털이 이동할지 묻기 전에 나오는 지도가 움직임은 그대로 두고 멈춤 없이 표시됩니다(엘리베이터: 약 4초에서 약 1.4초로)."
 
 #: ui.cpp:1168
 msgid "Speed of these animations"

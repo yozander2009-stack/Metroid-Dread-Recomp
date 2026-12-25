@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "Удерживать -: удерживайте -, чтобы пропустить сцену, даже если вы видите её впервые, сюжетные страницы новой игры или разговор с ADAM на навигационной станции (всё, что он даёт, сохраняется). Игровое + затем - тоже работает. Пока это возможно, в левом верхнем углу есть подсказка. Сами: всё это пропускается без кнопок."
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "Пропуск поездок на лифтах и поездах"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "Удерживайте -, пока Самус садится в лифт, поезд, капсулу или телепортал либо выходит из них: останется только загрузка. Сюжетные поездки идут полностью, пока их сцена не просмотрена."
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "Сцены на пределе частоты кадров (theboy181)"
 
@@ -865,8 +873,16 @@ msgid "Fast loading"
 msgstr "Быстрая загрузка"
 
 #: ui.cpp:1151
-msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
-msgstr "Сокращает фиксированные паузы игры по 60 мс во время загрузок (первая загрузка примерно на 1 с быстрее)."
+msgid "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads."
+msgstr "Заранее загружает текстуры области на нескольких ядрах процессора и сокращает фиксированные паузы игры во время загрузок."
+
+#: ui.cpp:1152
+msgid "Faster start at a station"
+msgstr "Быстрый старт на станции"
+
+#: ui.cpp:1153
+msgid "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged."
+msgstr "После загрузки сохранения на станции Самус выходит сразу, а не ждёт конца музыки (около 8 секунд). Обычное сохранение не меняется."
 
 #: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"
@@ -931,6 +947,14 @@ msgstr "Быстрые поездки на лифтах и поездах"
 #: ui.cpp:1167
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "Поездки на лифте и поезде и перемещение через телепортал занимают меньше времени. Игровое время идёт быстрее только на время поездки."
+
+#: ui.cpp:1170
+msgid "Faster map before a ride"
+msgstr "Быстрая карта перед поездкой"
+
+#: ui.cpp:1171
+msgid "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4)."
+msgstr "Карта, которая появляется перед вопросом о поездке на лифте, поезде или через телепортал, сохраняет свои движения, но без пауз (лифты: около 1,4 секунды вместо 4)."
 
 #: ui.cpp:1168
 msgid "Speed of these animations"

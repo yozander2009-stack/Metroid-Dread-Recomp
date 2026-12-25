@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "按住 -：按住 - 即可略過過場動畫（即使是第一次觀看）、新遊戲開頭的劇情頁面，或在導航站與 ADAM 的對話（對話給予的內容會保留）。遊戲本身的先按 + 再按 - 也可以使用。可以略過時，左上角會顯示提示。自動略過：以上全部不需按鍵即可略過。"
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "略過電梯和列車移動"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "薩姆斯進出電梯、列車、太空艙或傳送口時按住 -，就只剩下載入。與劇情有關的移動會完整播放，直到看過其過場動畫為止。"
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "過場動畫以影格率上限播放（theboy181）"
 
@@ -865,8 +873,16 @@ msgid "Fast loading"
 msgstr "快速讀取"
 
 #: ui.cpp:1151
-msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
-msgstr "縮短遊戲讀取時固定的 60 毫秒停頓（第一次讀取約快 1 秒）。"
+msgid "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads."
+msgstr "用多個 CPU 核心提前讀取區域的貼圖，並縮短遊戲讀取時固定的停頓。"
+
+#: ui.cpp:1152
+msgid "Faster start at a station"
+msgstr "在站點更快開始"
+
+#: ui.cpp:1153
+msgid "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged."
+msgstr "打開在站點儲存的存檔後，薩姆斯會立即離開，不必等整段音樂播完（約 8 秒）。一般存檔不變。"
 
 #: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"
@@ -931,6 +947,14 @@ msgstr "加快電梯和列車"
 #: ui.cpp:1167
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "搭乘電梯和列車、使用傳送口所需的時間更短。只在移動期間加快遊戲時鐘。"
+
+#: ui.cpp:1170
+msgid "Faster map before a ride"
+msgstr "加快移動前的地圖"
+
+#: ui.cpp:1171
+msgid "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4)."
+msgstr "電梯、列車或傳送口詢問是否移動之前顯示的地圖會保留動畫，但去掉停頓（電梯：約 4 秒縮短到約 1.4 秒）。"
 
 #: ui.cpp:1168
 msgid "Speed of these animations"

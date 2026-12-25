@@ -474,7 +474,7 @@ static void read_ahead(void* arg){ (void)arg; plat_diag_role("read-ahead"); plat
   LOG("RomFS: %d small videos and menu files read ahead (%.1f MB, %.1f s)\n",files,(double)bytes/1048576.0,(double)(plat_ns()-t0)/1e9); }
 
 void romfs_init(void){
-  pm_init(&g_romlock);
+  pm_init(&g_romlock); { extern void fastload_init(void); fastload_init(); }
   pc_init(&open_available);for(int i=0;i<NOPEN;i++)pm_init(&openf[i].io);
   char p[1200];
   if(nrch){ rtotal=0; for(int i=0;i<nrch;i++) rtotal+=rch[i].len; LOG("RomFS: inside the APK, %d parts (%.1f MB)\n",nrch,(double)rtotal/1048576.0); return; }
@@ -597,6 +597,7 @@ int romfs_read(u64 off, void* dst, u64 size){
     u64 n=f->off+f->size-off; if(n>size) n=size;
     { extern void vp9_note_file(const char* path); vp9_note_file(f->path); }   /* VP9 video: which .webm is the game reading */
     if(!__atomic_exchange_n(&f->logged,1,__ATOMIC_RELAXED)){ LOGV("romfs: %s (%.1f KB)\n",rom_rel(f->path),(double)f->size/1024.0); }
+    if(off==f->off){ extern void fastload_package(const char*); fastload_package(f->path); }   /* fast loading (fastload.c): an area's package */
     last_path=f->path;ROpen*file=rf_acquire(f->path);
     if(!file->f || plat_pread(file->f,d,n,off-f->off)<(int)n){memset(d,0,n);
       if(!__atomic_exchange_n(&f->failed,1,__ATOMIC_RELAXED))   /* the game gets zeros: say which file (#86) */

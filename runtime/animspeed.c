@@ -21,11 +21,17 @@
 
    Safety ends: a sequence longer than 30 s (a ride: 90 s) ends by itself, and so does one whose option is switched off.
    With every option off the game patch's pointers stay NULL: the game runs as before.
+
+   fast_station_start, a separate option: a save opened from the menu starts with Samus inside the station (save, navigation
+   or map station), where the game holds her until the music saveload_jingle has ended (8.4 s). The game has its own limit
+   for that wait, CTunableUsableComponent::fOnLoadBackGroundTimeMax (+36, seconds; 0 = none, its value in 2.1.0), read by
+   those three stations only, and goes on the same way when the limit is reached as when the music ends. This sets it to
+   0.5 s; the exit animation and an ordinary save are untouched.
    SWR_TRACE_ANIMSPEED=1 (tests) logs every usable event with its class, the length of each sequence, the lava pool's
    level changes, and installs the hooks with every option off (the scale then stays exactly 1). */
 #include "rt.h"
 
-int g_opt_fast_map, g_opt_fast_gen, g_opt_fast_lava, g_opt_fast_transit, g_opt_anim_speed=3;
+int g_opt_fast_map, g_opt_fast_gen, g_opt_fast_lava, g_opt_fast_transit, g_opt_anim_speed=3, g_opt_fast_station;
 
 enum { K_NONE, K_MAP, K_GEN, K_THERMAL, K_TRANSIT, K_OTHER };
 /* vptrs (the class's table, main + 0x8005000 + offset; dread-decomp data/vtable_classes.csv) */
@@ -62,6 +68,7 @@ static void seq_end(const char* why){
 
 /* the game's main thread, at the start of the usable's Lua event */
 static void usable_cb(int ev, u64 comp){
+  { extern void ride_event(int,u64); ride_event(ev,comp); }   /* rideskip.c */
   const char* name; int k=classify(comp,&name);
   if(g_trace>0) LOG("animspeed: %s %s (0x%llx, vt 0x%llx)%s\n",name,ev>=0 && ev<4? EV[ev] : "?",(unsigned long long)comp,
     (unsigned long long)(comp && comp<(1ull<<40)? *(volatile u64*)GP(comp) : 0),kind_on(k)? " [faster]" : "");
@@ -106,7 +113,8 @@ static f32 lava_cb(u64 pool){
 /* main.c ff_poll, the front-end loop: puts the game patch's pointers in place; >1 = the ride's fast clock */
 double animspeed_poll(void){
   if(g_trace<0){ const char* t=getenv("SWR_TRACE_ANIMSPEED"); g_trace= t && *t=='1'; }
-  int want= g_opt_fast_map || g_opt_fast_gen || g_opt_fast_lava || g_opt_fast_transit || g_trace>0;
+  extern int g_opt_skip_rides;
+  int want= g_opt_fast_map || g_opt_fast_gen || g_opt_fast_lava || g_opt_fast_transit || g_opt_skip_rides || g_trace>0;
   static int tried; static f32 (*volatile* s_anim)(void); static void (*volatile* s_usable)(int,u64); static f32 (*volatile* s_lava)(u64);
   extern void* g_code_mod;
   if(want && !tried && g_code_mod){ tried=1;
@@ -122,12 +130,23 @@ double animspeed_poll(void){
   if(g_ride==2 && swr_unfrozen_ns()-g_ride_t0>90000000000ull){ seq_end("ride timeout"); }
   return g_ride? (double)speed() : 1.0; }
 
+/* main.c vi_show_buffer, the game's thread at each picture: fast_station_start */
+#define STATION_TUNABLES 0x9D08AB0ull   /* the pointer to the game's CTunableUsableComponent */
+#define STATION_WAIT 0.5f
+void station_start_frame(void){ static int ours; static f32 own; if(!ours && !g_opt_fast_station) return;
+  u64 t=gr64(STATION_TUNABLES); if(t<0x1000 || t>=(1ull<<40)) return;
+  f32 v; memcpy(&v,GP(t+36),4);
+  if(g_opt_fast_station){ if(v<=0.0f || v>STATION_WAIT){ if(!ours) LOG("animspeed: the start in a station waits %.1f s at most\n",(double)STATION_WAIT);
+      own=v; ours=1; v=STATION_WAIT; memcpy(GP(t+36),&v,4); } }
+  else { if(v==STATION_WAIT) memcpy(GP(t+36),&own,4); ours=0; } }
+
 /* main.c ini_apply: 1 = handled */
 int animspeed_ini(const char* k, const char* v){
   if(!strcmp(k,"fast_map_stations")) g_opt_fast_map=atoi(v)!=0;
   else if(!strcmp(k,"fast_generators")) g_opt_fast_gen=atoi(v)!=0;
   else if(!strcmp(k,"fast_lava_drain")) g_opt_fast_lava=atoi(v)!=0;
   else if(!strcmp(k,"fast_transit")) g_opt_fast_transit=atoi(v)!=0;
+  else if(!strcmp(k,"fast_station_start")) g_opt_fast_station=atoi(v)!=0;
   else if(!strcmp(k,"animation_speed")){ g_opt_anim_speed=atoi(v); if(g_opt_anim_speed<2) g_opt_anim_speed=2; if(g_opt_anim_speed>4) g_opt_anim_speed=4; }
   else return 0;
   return 1; }

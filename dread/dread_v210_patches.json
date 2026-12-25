@@ -4,7 +4,7 @@
  "files": {
   "code_000.c": {
    "pristine": "7cbaff5c7b54f63a721f5618b23295bca49e065ee6ce9d38b5abbfe1d0025b37",
-   "result": "649c7d51141f9bfa83441dd811ea496b0edc6868ea5322c050476092f556e4bc",
+   "result": "8990d27cb0a397840c969056e180d0cec7be19b94578355927d43133f271d7c3",
    "hunks": [
     [
      3892,
@@ -35,7 +35,11 @@
       "/* SWR animation speed-ups (runtime animspeed.c, [Gameplay] fast_map_stations etc.): the main loop multiplies its time",
       "   scale (game object +1700, what Game.SetSlomo sets) by swr_anim_cb() each gameplay frame; the runtime returns more",
       "   than 1 only while a chosen sequence plays. NULL (the default) = the game's own scale, unchanged */",
-      "SWR_EXPORT f32 (*volatile swr_anim_cb)(void);"
+      "SWR_EXPORT f32 (*volatile swr_anim_cb)(void);",
+      "/* SWR skip_rides (runtime rideskip.c): the runtime sees each gameplay step and may lengthen it while a skipped ride runs unseen,",
+      "   up to the 0.1 s the frame timer itself allows. The timer keeps the step at +48 and its running total at +44 (+40: before",
+      "   this step). NULL (the default) = the game's own step */",
+      "SWR_EXPORT f32 (*volatile swr_step_cb)(f32);"
      ]
     ],
     [
@@ -43,6 +47,13 @@
      4457,
      [
       " { u64 t_= swr_photo_scale? (u64)swr_photo_scale : RD32((c->x[8]+1700)); if(UNLIKELY(swr_anim_cb!=0) && !swr_photo_scale){ V128 w_; w_.d[0]=t_; w_.f[0]*=swr_anim_cb(); t_=(u32)w_.d[0]; } c->v[0].d[1]=0; c->v[0].d[0]=t_; }   /* SWR photo mode, animation speed-ups */"
+     ]
+    ],
+    [
+     4461,
+     4461,
+     [
+      " if(UNLIKELY(swr_step_cb!=0) && !swr_photo_scale){ V128 w_; w_.d[0]=RD32((c->x[8]+48)); f32 o_=w_.f[0], n_=swr_step_cb(o_); if(n_!=o_){ w_.f[0]=n_; WR32((c->x[8]+48),w_.d[0]); w_.d[0]=RD32((c->x[8]+40)); w_.f[0]+=n_; WR32((c->x[8]+44),w_.d[0]); } }   /* SWR skip_rides */"
      ]
     ]
    ]
@@ -83,8 +94,24 @@
   },
   "code_010.c": {
    "pristine": "e5f645d6d347e65ba3576bd41a0b99a7a16b4f32737d73bd089ab3f6cce3112c",
-   "result": "6049bf7c2238625aee2dc1541b4f2789b8fce472aa4645030c1ec2eb21b12363",
+   "result": "4c30eacf1550a36e409ea4508a8b76aac60c9701218275fc720ef151cf0bfbbc",
    "hunks": [
+    [
+     19552,
+     19552,
+     [
+      "/* SWR fast_loading (runtime fastload.c): nn::util::DecompressGzip(packed size, packed, &unpacked size, out). The runtime",
+      "   fills out and returns 1 when it has unpacked these bytes ahead; 0 = the game unpacks them here. NULL = unchanged */",
+      "SWR_EXPORT int (*volatile swr_gunzip_cb)(const u8*, u64, u8*, u64);"
+     ]
+    ],
+    [
+     19556,
+     19556,
+     [
+      " if(UNLIKELY(swr_gunzip_cb!=0) && swr_gunzip_cb((const u8*)MP(c->x[1]),c->x[0],(u8*)MP(c->x[3]),RD64((c->x[2])))){ c->x[0]=1; c->pc=c->x[30]; return; }   /* SWR fast_loading */"
+     ]
+    ],
     [
      41642,
      41642,
@@ -1211,8 +1238,23 @@
   },
   "code_091.c": {
    "pristine": "d5e788561f1ca558b9367f3d4fc5cf31cef0f4c0e585f811587fef17cb39f251",
-   "result": "99f60e73fc10e4c55fca2af4b14f4565c03c1cc8bb322da438fd88509afc7567",
+   "result": "f58dcec10a44a7f84c199dbdd334da34984be7afa58e4dc6d4494abe17472b80",
    "hunks": [
+    [
+     34450,
+     34450,
+     [
+      "/* SWR skip_rides (runtime rideskip.c): each update of a usable component; NULL (the default) = nothing */",
+      "SWR_EXPORT void (*volatile swr_ride_tick)(u64);"
+     ]
+    ],
+    [
+     34454,
+     34454,
+     [
+      " if(UNLIKELY(swr_ride_tick!=0)) swr_ride_tick(c->x[0]);   /* SWR skip_rides */"
+     ]
+    ],
     [
      37734,
      37734,
@@ -1254,7 +1296,7 @@
   },
   "code_096.c": {
    "pristine": "320ec4bce55f02b1c53f67893f2e1820e6819a781b3dbb024757a2c2f65ad5a6",
-   "result": "42052e92633064d6c4cfd71e632f2f7726c70fe6404e839fbdcfa15a05a534a9",
+   "result": "aa915da2945848cd412ad3bb00fe43394bdb8f67ee6572a3ffa8cc93528ff17b",
    "hunks": [
     [
      1,
@@ -1411,12 +1453,43 @@
      [
       " swr_gui_shape_fix(c,&ge_,c->x[20],c->x[19],(int)(c->x[23]&1));   /* SWR GUI shape */"
      ]
+    ],
+    [
+     17847,
+     17847,
+     [
+      "/* SWR travel map (runtime travelmap.c): the map before \"travel to X?\". Steps: 0 opened, 1 opened by a teleporter, 2 the world",
+      "   map with the destination object, 3 its update, 4 the teleporter arrow's update (the result is the factor for its time",
+      "   step), 5 the update of the teleporter's destination map. NULL (the default) = nothing extra */",
+      "SWR_EXPORT f32 (*volatile swr_travel_cb)(int, u64);"
+     ]
+    ],
+    [
+     17950,
+     17950,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) swr_travel_cb(2,c->x[20]);   /* SWR travel map */"
+     ]
+    ],
+    [
+     18313,
+     18313,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) swr_travel_cb(3,c->x[0]);   /* SWR travel map */"
+     ]
+    ],
+    [
+     19606,
+     19606,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) SETS(0,c->v[0].f[0]*swr_travel_cb(4,c->x[0]));   /* SWR travel map */"
+     ]
     ]
    ]
   },
   "code_097.c": {
    "pristine": "f28dcb754fa4f22454d0c765b19674dec0970fcfe419dffa51918b7385f34ba8",
-   "result": "4e8172b68d99c8a31614a11e55026362a515bd1f1c0ebccaff3083ee5aa3df44",
+   "result": "7d278328be6e92b1b2ed373e1315ea837a0d4095852afcc2d6db4b0df3c93f2f",
    "hunks": [
     [
      2005,
@@ -1424,6 +1497,34 @@
      [
       " /* SWR #53: map pan velocities are tuned per 60 Hz frame; zoom already uses the incoming delta. */",
       " SETS(2,c->v[2].f[0]*(60.0f*c->v[8].f[0]));"
+     ]
+    ],
+    [
+     8389,
+     8389,
+     [
+      "extern f32 (*volatile swr_travel_cb)(int, u64);   /* SWR travel map (code_096.c) */"
+     ]
+    ],
+    [
+     8421,
+     8421,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) swr_travel_cb(0,c->x[19]);   /* SWR travel map */"
+     ]
+    ],
+    [
+     15290,
+     15290,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) swr_travel_cb(1,c->x[21]);   /* SWR travel map */"
+     ]
+    ],
+    [
+     15528,
+     15528,
+     [
+      " if(UNLIKELY(swr_travel_cb!=0)) swr_travel_cb(5,c->x[0]);   /* SWR travel map */"
      ]
     ]
    ]

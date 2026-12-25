@@ -72,6 +72,19 @@ Requests from [#129]. Installs rebuild their game code once.
   devices with the lava they drain, and elevator / train / teleporter rides each play 2 to 4 times faster, only while
   the sequence lasts. Tested in game: map stations (the saved game is the same afterwards) and trains.
   Not tested in game yet: generators, thermal devices and lava drains, elevators, capsules and teleporters.
+- **Faster map before a ride** (Gameplay > Faster animations, off by default): the map shown before an elevator, train,
+  capsule or teleporter asks to travel keeps its movements and drops the pauses (elevators: 4.0 to 1.4 s). Tested in
+  game: elevators, trains and capsules. Not tested yet: teleporters.
+- **Skip elevator and train rides** (Gameplay > Skip elevator and train rides, off by default): hold - while Samus gets
+  into or out of an elevator, train, capsule or teleporter, and only the loading is left (between Dairon and Ferenia, with
+  Fast loading: under 5 s instead of 16). They can also skip by themselves. Story rides play in full until their cutscene
+  has been seen, and the elevator to the last boss always does. Tested in game on Native Vulkan: elevators, trains and
+  capsules. Not tested yet: teleporters, the two trains through a portal, OpenGL.
+- **Fast loading** (Gameplay > Fast loading, off by default) also shortens area loads: the area's textures are read and
+  unpacked ahead on several CPU cores while the game loads the rest, and the fixed second at the end of a load is 0.4 s.
+  It needs a CPU with 4 threads or more and uses at most a quarter of the free memory (640 MB at most) for that moment.
+- **Faster start at a station** (Gameplay > Faster start at a station, off by default): after a save is opened at a save,
+  navigation or map station, Samus leaves it at once instead of standing there until the music ends (about 8 seconds).
 - **Mirror mode** (Graphics > Mirror mode, off by default): the game world and the minimap are drawn mirrored left to
   right, and left and right on the stick, D-pad, free aim, mouse aim and gyro aim are swapped to match. The HUD, text,
   menus, the map screen and videos stay as they are; the game's own health and damage numbers move with their enemy.

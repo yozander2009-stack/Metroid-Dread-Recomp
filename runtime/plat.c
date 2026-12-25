@@ -334,6 +334,8 @@ int plat_pread(FILE* f, void* buf, u64 size, u64 off){
   DWORD got=0; if(!ReadFile(h,buf,(DWORD)size,&got,&ov)) return -1; return (int)got; }
 
 int plat_ncpu(void){ SYSTEM_INFO si; GetSystemInfo(&si); return (int)si.dwNumberOfProcessors; }
+u64 plat_mem_free(void){ MEMORYSTATUSEX m; memset(&m,0,sizeof m); m.dwLength=sizeof m; if(!GlobalMemoryStatusEx(&m)) return 0;
+  return m.ullAvailPhys<m.ullAvailPageFile? m.ullAvailPhys : m.ullAvailPageFile; }
 
 void plat_battery(int* pct, int* chg){ SYSTEM_POWER_STATUS s; *pct=100; *chg=1;
   if(!GetSystemPowerStatus(&s) || (s.BatteryFlag&128) || s.BatteryLifePercent>100) return;
@@ -751,6 +753,9 @@ u64 plat_file_size(const char* p){ struct stat s; if(stat(p,&s)) return 0; retur
 int plat_pread(FILE* f, void* buf, u64 size, u64 off){ return (int)pread(fileno(f),buf,size,(off_t)off); }
 
 int plat_ncpu(void){ long n=sysconf(_SC_NPROCESSORS_ONLN); return n>0? (int)n : 1; }
+u64 plat_mem_free(void){ FILE* f=fopen("/proc/meminfo","r"); if(!f) return 0; char l[160]; unsigned long long k=0;
+  while(fgets(l,sizeof l,f)) if(sscanf(l,"MemAvailable: %llu kB",&k)==1) break;
+  fclose(f); return (u64)k<<10; }
 
 void plat_battery(int* pct, int* chg){ *pct=100; *chg=1;
   FILE* f=fopen("/sys/class/power_supply/BAT0/capacity","r"); if(!f) return;

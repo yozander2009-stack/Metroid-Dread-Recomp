@@ -132,6 +132,9 @@ u64 skip_hold_filter(u64 b){   /* Switch button bits: 0 = A, 10 = +, 11 = - */
   static u64 held_since, seq, tap, plus_t, dlg_t, dlg_last; static int done, intro_req, pm_prev, plus_mask;
   const u64 A=1, PLUS=1ull<<10, MINUS=1ull<<11, HOLD=700000000ull;
   u64 now=plat_ns(); int can=cutscene_skippable_now(); if(!can && g_opt_skip_cut && dialog_skippable_now()) can=3;
+  extern int g_opt_skip_rides, ride_skippable_now(void), ride_hidden(void); extern void ride_skip(void);   /* 4 = a ride (rideskip.c) */
+  if(ride_hidden()){ g_skip_prompt=0; g_skip_hold=0; held_since=0; tap=0; done=1; return 0; }   /* nothing reaches the game while it runs unseen */
+  if(!can && ride_skippable_now()) can=4;
   g_skip_prompt=can; skip_trace(b,can);
   { static int pc=-1, pm; int m=(b&MINUS)!=0; if(can!=pc || m!=pm){ if(g_opt_skip_cut) LOG("cutscene: skippable %d, - %s\n",can,m? "down" : "up"); pc=can; pm=m; } }
   int m_edge=(b&MINUS) && !pm_prev; pm_prev=(b&MINUS)!=0;
@@ -146,7 +149,8 @@ u64 skip_hold_filter(u64 b){   /* Switch button bits: 0 = A, 10 = +, 11 = - */
   if(can==1 && (b&PLUS)){ plus_mask=1; if(!seq) plus_t=now; }   /* the game's prompt stays shut: ours is the one */
   if(plus_mask) b&=~PLUS;   /* until released, also after the cutscene (no pause menu from it) */
   int go=0;
-  if(g_opt_skip_cut==2 && can && !seq && !intro_req && !done){   /* skip by itself: what a held - does, tried again after 1.5 s */
+  if(can==4){ if(g_opt_skip_rides==2) go=2; }
+  else if(g_opt_skip_cut==2 && can && !seq && !intro_req && !done){   /* skip by itself: what a held - does, tried again after 1.5 s */
     static u64 last; if(!last || now-last>1500000000ull){ last=now; go=2; } }
   if(can==1 && plus_t && m_edge && now-plus_t<3000000000ull && !seq){ plus_t=0; go=3; }
   if(seq){ u64 el=now-seq; b&=~(PLUS|MINUS);   /* + for 120 ms, nothing, then - for 120 ms */
@@ -164,7 +168,8 @@ u64 skip_hold_filter(u64 b){   /* Switch button bits: 0 = A, 10 = +, 11 = - */
     go=1; }
   held_since=0; tap=0; b&=~MINUS;
   static const char* const how[]={"","hold -","by itself","+ then -"};
-  if(can==2){ intro_req=1; done=1; env_switch("SWR_SKIP_INTRO",1); LOG("cutscene: the story pages skip (%s)\n",how[go]); }
+  if(can==4){ done=1; ride_skip(); }
+  else if(can==2){ intro_req=1; done=1; env_switch("SWR_SKIP_INTRO",1); LOG("cutscene: the story pages skip (%s)\n",how[go]); }
   else if(can==3){ if(dlg_last && now-dlg_last<1000000000ull) return b;   /* the last one just ended */
     dlg_t=dlg_last=now; env_switch("SWR_SKIP_DIALOG",1); LOG("cutscene: the conversation skips (%s)\n",how[go]); }
   else { seq=now; g_skip_hold=1; LOG("cutscene: skips (%s)\n",how[go]); }
@@ -221,7 +226,7 @@ int g_opt_ao=0;           /* ambient_occlusion 0..100, read by gpu_gl.c / snxvk 
 int g_opt_rtao=0;         /* ray_traced_ao 0..100, read by snxvk dlss.c (native Vulkan, ray queries; Windows only; restart) */
 int g_rt_supported=0;     /* the native Vulkan device can ray-trace (snxvk_glue.c, after the device starts): the F1 menu's row */
 int g_opt_taa=0;          /* taa, read by gpu_gl.c (restart: it changes the vertex shaders) */
-int g_opt_fast_load=0;     /* fast_loading, read by kernel.c SleepThread */
+int g_opt_fast_load=0;     /* fast_loading, read by kernel.c SleepThread and fastload.c */
 int g_opt_sleep_waits=1;   /* sleep_waits, read by glq.c */
 static int aspect_given;   /* ini aspect= seen: ultrawide= no longer applies */
 int g_opt_hdr_ui=0;   /* HDR from the game's tone map (snxvk tonemap.c): HUD and menus in nits (0 = paper white) */
@@ -370,6 +375,8 @@ static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; doubl
   else if(g_opt_game_speed>=50 && g_opt_game_speed<100) want=g_opt_game_speed/100.0;   /* slow motion */
   /* animspeed.c: an elevator or train ride with fast_transit runs on this clock too (no on-screen fast-forward sign) */
   int ride=0; { extern double animspeed_poll(void); double r=animspeed_poll(); if(r>1.0 && !on){ want=r; ride=1; } }
+  { extern void travelmap_poll(void); travelmap_poll(); }   /* travelmap.c: fast_travel_map */
+  { extern void rideskip_poll(void); rideskip_poll(); }   /* rideskip.c: skip_rides */
   const char* e=getenv("SWR_FF"); if(e && *e && atof(e)>1.0) want=atof(e);   /* test hook (SWR_TEST_SETENV) */
   if(want!=cur){ g_ff_cur=want; ff_set(); LOG("%s: game clock x%.2f%s\n",want<1.0? "slow motion" : "fast forward",want,ride? " (ride)" : ""); }
   /* the sign on its own: a ride and the player's fast forward can want the same rate */
@@ -718,9 +725,11 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"dlss")){ extern int snxvk_dlss_mode; snxvk_dlss_mode=atoi(v); }   /* native Vulkan: snxvk dlss.c; OpenGL: dlss_gl.c + gpu_gl.c dlg_* */
     else if(!strcmp(k,"texture_threads")){ g_opt_tex_threads=atoi(v); if(g_opt_tex_threads<0) g_opt_tex_threads=0; if(g_opt_tex_threads>16) g_opt_tex_threads=16; }
     else if(!strcmp(k,"fast_forward")) g_opt_ff=atoi(v);
-    else if(animspeed_ini(k,v)){}   /* animspeed.c: fast_map_stations, fast_generators, fast_lava_drain, fast_transit, animation_speed */
+    else if(animspeed_ini(k,v)){}   /* animspeed.c: fast_map_stations, fast_generators, fast_lava_drain, fast_transit, fast_station_start, animation_speed */
     else if(!strcmp(k,"damage_taken")){ extern void cheats_damage_ini(const char*); cheats_damage_ini(v); }   /* cheats.c */
     else if(!strcmp(k,"save_backups")){ extern int g_opt_savebackup; g_opt_savebackup=atoi(v)!=0; }   /* save_guard.inc, live */
+    else if(!strcmp(k,"fast_travel_map")){ extern int g_opt_fast_travel_map; g_opt_fast_travel_map=atoi(v)!=0; }   /* travelmap.c, live */
+    else if(!strcmp(k,"skip_rides")){ extern int g_opt_skip_rides; int n=atoi(v); g_opt_skip_rides= n<0||n>2? 1 : n; }   /* rideskip.c, live */
     else if(!strcmp(k,"save_backup_keep")){ extern int g_opt_savebackup_keep; int n=atoi(v); g_opt_savebackup_keep= n<1? 1 : n>150? 150 : n; }
     else if(!strcmp(k,"save_backup_minutes")){ extern int g_opt_savebackup_minutes; int n=atoi(v); g_opt_savebackup_minutes= n<1? 1 : n>1440? 1440 : n; }
     else if(!strcmp(k,"continue")) g_opt_continue=atoi(v)!=0;   /* continue_setup, read at start */
@@ -772,6 +781,7 @@ static const IniOpt INI_GRAPHICS[]={
 #ifndef SWR_NO_SKIPCUT
   {"skip_cutscenes","0","1 = hold - (or + then -) to skip any cutscene the game lets you skip, even the first time; a prompt shows top left.\n;   2 = they skip by themselves, and so do the story pages of a new game"},
 #endif
+  {"skip_rides","0","1 = hold - to skip Samus getting into and out of an elevator, train, capsule or teleporter; the same prompt.\n;   Only the loading stays. Story rides play in full until their cutscene has been seen. 2 = they skip by themselves"},
   {"hud","1","0 = no HUD (energy, ammo, minimap) while playing; menus, the map and dialogs still show"},
   {"show_boss_health","0","1 = the game's own (debug) health bar for bosses and mini-bosses; applies on the next start"},
   {"show_enemy_health","0","1 = the game's own (debug) health numbers above enemies; applies on the next start"},
@@ -840,8 +850,10 @@ static const IniOpt INI_PERF[]={
   {"fast_generators","0","1 = blackout generators play their animation faster (animation_speed)"},
   {"fast_lava_drain","0","1 = thermal devices and the lava they drain play faster (animation_speed)"},
   {"fast_transit","0","1 = elevator, train and teleporter rides run faster (animation_speed): the ride runs on a faster\n;   game clock, like fast_forward, only while the ride lasts"},
+  {"fast_travel_map","0","1 = the map before an elevator, train, capsule or teleporter asks where to go keeps its movements and\n;   drops the pauses (about 4 s to 1.4 s)"},
   {"animation_speed","3","How much faster the fast_* sequences above play: 2-4 times"},
-  {"fast_loading","0","1 = shorten the game's fixed 60 ms pauses during loads and reloads to 1 ms (faster loading;\n;   0 = keep the console's original timing)"},
+  {"fast_loading","0","1 = faster loading: an area's textures are read and unpacked ahead on several CPU cores, and the\n;   game's fixed pauses during loads are shortened (60 ms to 1 ms, the last second to 0.4 s);\n;   0 = keep the console's original timing"},
+  {"fast_station_start","0","1 = after a save is opened at a station, Samus leaves it at once instead of after the whole music\n;   (about 8 seconds)"},
   {"sleep_waits","1","1 = threads waiting on the OpenGL thread sleep instead of spinning (frees CPU on 2-4 core\n;   PCs and laptops); 0 = spin like older versions"},
   {"texture_threads","0","Threads that unpack texture loads: 0 = automatic (all cores), 1 = one thread like older versions"},
   {NULL,NULL,NULL}};
@@ -1272,6 +1284,7 @@ void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layou
   { extern void photo_frame(void); photo_frame(); }   /* photo.c: the game held still at any frame rate */
   { extern void mirror_frame(void); mirror_frame(); }   /* svc_hid.c: mirror mode moves the health and damage numbers too */
   { extern void roomfade_frame(void); roomfade_frame(); }   /* roomfade.c: the room's edges for this picture */
+  { extern void station_start_frame(void); station_start_frame(); }   /* animspeed.c: fast_station_start */
   static int trace_configured;static FILE*limiter_trace;static unsigned trace_rows;
   if(!trace_configured){trace_configured=1;const char*path=getenv("SWR_TRACE_LIMITER");if(path&&path[0]){limiter_trace=fopen(path,"w");if(limiter_trace)fprintf(limiter_trace,"frame,thread,enter_ns,enqueued_ns,limit_begin_ns,end_ns,requested_sleep_ms,actual_sleep_ms,deadline_ns\n");}}
   u64 trace_enter=limiter_trace?plat_ns():0,trace_enqueued=0,trace_begin=0,trace_sleep=0,trace_actual=0,trace_deadline=0;

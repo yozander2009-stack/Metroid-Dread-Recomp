@@ -996,10 +996,12 @@ static void page_gameplay() {
 #ifndef SWR_NO_SKIPCUT
     draw_opt("skip_cutscenes");
 #endif
+    draw_opt("skip_rides");
    
-    draw_opt("fast_loading"); draw_opt("fast_forward"); if (getb("fast_forward")) { draw_opt("fast_forward_speed"); draw_opt("fast_forward_hold"); }
+    draw_opt("fast_loading"); draw_opt("fast_station_start"); draw_opt("fast_forward"); if (getb("fast_forward")) { draw_opt("fast_forward_speed"); draw_opt("fast_forward_hold"); }
     draw_opt("game_speed");
     section("FASTER ANIMATIONS"); draw_opt("fast_map_stations"); draw_opt("fast_generators"); draw_opt("fast_lava_drain"); draw_opt("fast_transit");
+    draw_opt("fast_travel_map");
     if (getb("fast_map_stations") || getb("fast_generators") || getb("fast_lava_drain") || getb("fast_transit")) draw_opt("animation_speed");
 }
 

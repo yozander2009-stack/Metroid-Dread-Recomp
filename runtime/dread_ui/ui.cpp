@@ -1147,8 +1147,13 @@ static std::vector<Opt> build_options() {
       "ADAM at a Navigation Station (what it gives you is kept). The game's own + then - works too. A prompt shows in the "
       "top-left corner while you can. By themselves: all of these skip without a button.");
 #endif
+    C("skip_rides", "Gameplay", "Gameplay", "Skip elevator and train rides", LIVE_YES, "0", {{"0", "Off"}, {"1", "Hold -"}, {"2", "By themselves"}},
+      "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. "
+      "Story rides play in full until their cutscene has been seen.");
     B("cutscenes_60fps", "Launcher", "Gameplay", "Cutscenes at the frame-rate limit (theboy181)", LIVE_YES, "1", "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS.");
-    B("fast_loading", "Performance", "Gameplay", "Fast loading", LIVE_YES, "0", "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load).");
+    B("fast_loading", "Performance", "Gameplay", "Fast loading", LIVE_YES, "0", "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads.");
+    B("fast_station_start", "Performance", "Gameplay", "Faster start at a station", LIVE_YES, "0",
+      "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged.");
     B("fast_forward", "Performance", "Gameplay", "Fast-forward toggle (Tab or L3+R3)", LIVE_YES, "0", "For elevator and train rides. Don't leave it on during play.");
     I("fast_forward_speed", "Performance", "Gameplay", "Fast-forward speed", LIVE_YES, "3", 2, 8, 1, "");
     B("fast_forward_hold", "Performance", "Gameplay", "Fast-forward only while held", LIVE_YES, "0",
@@ -1165,6 +1170,8 @@ static std::vector<Opt> build_options() {
       "Thermal devices play their animation faster, and the lava they drain goes down faster.");
     B("fast_transit", "Performance", "Gameplay", "Faster elevator and train rides", LIVE_YES, "0",
       "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts.");
+    B("fast_travel_map", "Performance", "Gameplay", "Faster map before a ride", LIVE_YES, "0",
+      "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4).");
     C("animation_speed", "Performance", "Gameplay", "Speed of these animations", LIVE_YES, "3",
       {{"2", "2 times"}, {"3", "3 times"}, {"4", "4 times"}}, "");
     // Cheats (cheats.c)

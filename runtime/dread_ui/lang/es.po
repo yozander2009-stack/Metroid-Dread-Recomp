@@ -853,6 +853,14 @@ msgid "Hold -: hold - to skip a cutscene, even the first time you see it, the st
 msgstr "Mantener -: mantén pulsado - para saltar una escena, aunque sea la primera vez que la ves, las páginas de historia de una partida nueva o una conversación con ADAM en una estación de navegación (lo que te da se conserva). El + y luego - del propio juego también funciona. Mientras se pueda, aparece un aviso en la esquina superior izquierda. Solas: todo esto se salta sin pulsar nada."
 
 #: ui.cpp:1150
+msgid "Skip elevator and train rides"
+msgstr "Saltar los viajes en ascensor y en tren"
+
+#: ui.cpp:1151
+msgid "Hold - while Samus gets into or out of an elevator, train, capsule or teleporter: only the loading is left. Story rides play in full until their cutscene has been seen."
+msgstr "Mantén pulsado - mientras Samus entra o sale de un ascensor, un tren, una cápsula o un teleportal: solo queda la carga. Los viajes de la historia se ven enteros hasta que hayas visto su escena."
+
+#: ui.cpp:1150
 msgid "Cutscenes at the frame-rate limit (theboy181)"
 msgstr "Escenas al límite de fotogramas (theboy181)"
 
@@ -865,8 +873,16 @@ msgid "Fast loading"
 msgstr "Carga rápida"
 
 #: ui.cpp:1151
-msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
-msgstr "Acorta las pausas fijas de 60 ms del juego durante las cargas (la primera carga es aprox. 1 s más rápida)."
+msgid "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads."
+msgstr "Carga por adelantado las texturas de una zona con varios núcleos de la CPU y acorta las pausas fijas del juego durante las cargas."
+
+#: ui.cpp:1152
+msgid "Faster start at a station"
+msgstr "Inicio más rápido en una estación"
+
+#: ui.cpp:1153
+msgid "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged."
+msgstr "Al abrir una partida en una estación, Samus sale enseguida en vez de esperar a que termine la música (unos 8 segundos). Guardar normalmente no cambia."
 
 #: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"
@@ -931,6 +947,14 @@ msgstr "Viajes en ascensor y en tren más rápidos"
 #: ui.cpp:1167
 msgid "Elevator, train and teleporter rides take less time. The ride runs on a faster game clock, only while it lasts."
 msgstr "Los viajes en ascensor, en tren y por teleportal duran menos. El reloj del juego va más rápido, solo mientras dura el viaje."
+
+#: ui.cpp:1170
+msgid "Faster map before a ride"
+msgstr "Mapa más rápido antes de un viaje"
+
+#: ui.cpp:1171
+msgid "The map shown before an elevator, train or teleporter asks to travel keeps its movements without the pauses (elevators: about 1.4 seconds instead of 4)."
+msgstr "El mapa que aparece antes de que un ascensor, un tren o un teleportal pregunte si quieres viajar conserva sus movimientos, pero sin las pausas (ascensores: unos 1,4 segundos en vez de 4)."
 
 #: ui.cpp:1168
 msgid "Speed of these animations"

@@ -675,9 +675,11 @@ void tab_content(int t) {
 #ifndef SWR_NO_SKIPCUT
             opt_row("skip_cutscenes");
 #endif
-            opt_row("fast_loading"); opt_row("fast_forward"); if (val("fast_forward") == "1") { opt_row("fast_forward_speed"); opt_row("fast_forward_hold"); }
+            opt_row("skip_rides");
+            opt_row("fast_loading"); opt_row("fast_station_start"); opt_row("fast_forward"); if (val("fast_forward") == "1") { opt_row("fast_forward_speed"); opt_row("fast_forward_hold"); }
             opt_row("game_speed");
             section("FASTER ANIMATIONS"); opt_row("fast_map_stations"); opt_row("fast_generators"); opt_row("fast_lava_drain"); opt_row("fast_transit");
+            opt_row("fast_travel_map");
             if (val("fast_map_stations") == "1" || val("fast_generators") == "1" || val("fast_lava_drain") == "1" || val("fast_transit") == "1") opt_row("animation_speed");
             section("SPEEDRUN"); opt_row("speedrun_timer"); opt_row("livesplit"); opt_row("input_display");
             if (val("speedrun_timer") != "0" || val("livesplit") == "1") { opt_row("speedrun_start"); opt_row("speedrun_splits"); }

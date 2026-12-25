@@ -28,6 +28,8 @@ typedef struct { pthread_mutex_t l; } PMutex;
 static struct { u64 buttons; } g_pad; int g_opt_ff, g_opt_ff_speed=3, g_opt_ff_hold, g_opt_game_speed=100; static u64 g_t0; static int g_frames;
 void backend_ff_status(int a, int b){ (void)a; (void)b; }
 double animspeed_poll(void){ return 1.0; }   /* no fast ride */
+void travelmap_poll(void){}
+void rideskip_poll(void){}
 u64 gpu_busy_ns(void){ return 0; }
 static u64 now_ns=1000000000ull; static int real;
 #include <time.h>

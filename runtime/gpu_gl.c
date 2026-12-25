@@ -1536,7 +1536,9 @@ void gpu_gl_state_dirty(void){ state_dirty(); }   /* the in-game menu drew with 
 /* FPS counter (main.c fps_overlay_rects) onto the window's framebuffer, as scissored clears */
 void gpu_gl_fps_overlay(void){
   extern int fps_overlay_rects(int,int,int(*)[5],int); int (*r)[5]; int buf[1024][5]; r=buf; int w=1,h=1; backend_window_size(&w,&h);
-  int n=fps_overlay_rects(w,h,r,1024); if(!n) return;
+  int n=fps_overlay_rects(w,h,r,1024);
+  extern float ride_picture(void); extern void ride_shown(int); float cov=ride_picture(); ride_shown(cov>=1.0f);   /* rideskip.c: black over the picture, under the overlays */
+  if(!n && !(cov>0)) return;
   extern void overlay_rgb(int,float*);   /* FPS counter / performance overlay, speedrun timer, input display */
   /* one instanced draw of all rectangles (the performance overlay is several hundred: one scissored clear each cost
      late frames on the Deck's driver); GLES and a failed program keep the clears */
@@ -1552,16 +1554,19 @@ void gpu_gl_fps_overlay(void){
     ov_state= ov_prog? 1 : -1; state_dirty(); }
   static int ov_clears=-1; if(ov_clears<0) ov_clears=getenv("SWR_OVERLAY_CLEARS")!=NULL;   /* tests: SWR_OVERLAY_CLEARS=1 = the clears */
   if(ov_state>0 && !ov_clears){
-    static float v[1024][8]; int last=-1; float c[3]={0,0,0};
+    static float vb[1025][8]; float (*v)[8]=vb; int last=-1; float c[3]={0,0,0};
+    if(cov>0){ v[0][0]=v[0][1]=0; v[0][2]=(float)w; v[0][3]=(float)h; v[0][4]=v[0][5]=v[0][6]=0; v[0][7]=cov; v++; }
     for(int i=0;i<n;i++){ if(r[i][4]!=last){ last=r[i][4]; overlay_rgb(last,c); }
       v[i][0]=(float)r[i][0]; v[i][1]=(float)r[i][1]; v[i][2]=(float)r[i][2]; v[i][3]=(float)r[i][3]; v[i][4]=c[0]; v[i][5]=c[1]; v[i][6]=c[2]; v[i][7]=1.0f; }
     glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,w,h); glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
     glDisable(GL_STENCIL_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glDisable(GL_BLEND); glDisable(GL_RASTERIZER_DISCARD); glColorMaski(0,1,1,1,1);
+    if(cov>0){ glEnable(GL_BLEND); glBlendFuncSeparatei(0,GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA); glBlendEquationSeparatei(0,GL_FUNC_ADD,GL_FUNC_ADD); n++; }
     glUseProgram(ov_prog); { float sc[4]={(float)w,(float)h,0,0}; glUniform4fv(glGetUniformLocation(ov_prog,"scr"),1,sc); }
-    glBindVertexArray(ov_vao); glBindBuffer(GL_ARRAY_BUFFER,ov_vbo); glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)n*32,v,GL_STREAM_DRAW);
-    glDrawArraysInstancedBaseInstance(GL_TRIANGLE_STRIP,0,4,n,0); glBindVertexArray(0); state_dirty(); }
+    glBindVertexArray(ov_vao); glBindBuffer(GL_ARRAY_BUFFER,ov_vbo); glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)n*32,vb,GL_STREAM_DRAW);
+    glDrawArraysInstancedBaseInstance(GL_TRIANGLE_STRIP,0,4,n,0); glBindVertexArray(0); if(cov>0) glDisable(GL_BLEND); state_dirty(); }
   else {
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0); glEnable(GL_SCISSOR_TEST); glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    if(cov>=0.5f){ glScissor(0,0,w,h); glClearColor(0,0,0,1.0f); glClear(GL_COLOR_BUFFER_BIT); }   /* no fade here */
     for(int i=0;i<n;i++){ glScissor(r[i][0],h-r[i][1]-r[i][3],r[i][2],r[i][3]);
       { float c[3]; overlay_rgb(r[i][4],c); glClearColor(c[0],c[1],c[2],1.0f); }
       glClear(GL_COLOR_BUFFER_BIT); }
@@ -1693,6 +1698,7 @@ void gpu_gl_skip_prompt(void){
   extern volatile int g_skip_prompt; extern volatile float g_skip_hold; extern int overlay_lines(void);
   static float alpha; static u64 last; u64 now=plat_ns(); float dt= last? (float)(now-last)/1e9f : 0; last=now; if(dt>0.1f) dt=0.1f;
   float want= g_skip_prompt? 1.0f : 0.0f; alpha+= (want-alpha)*(dt*8.0f>1? 1 : dt*8.0f); if(alpha<0.01f && !want){ alpha=0; return; }
+  { extern float ride_pic(void); if(!want && ride_pic()>0){ alpha=0; return; } }   /* goes with the picture (rideskip.c) */
   if(g_sk_state==0) g_sk_state= skip_prompt_load()? 1 : -1;
   if(g_sk_state<0 || g_gles) return;
   int w=1,h=1; backend_window_size(&w,&h); float k=(float)h/1080.0f; if(k<0.5f) k=0.5f;

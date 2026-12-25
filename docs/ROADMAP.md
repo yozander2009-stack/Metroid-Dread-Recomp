@@ -171,7 +171,11 @@ Current release: **0.7.0** (2026-12-13). Next: **0.8.0** (everything marked 🔧
 | 🔧 | Suit colours |
 | 🔧 | Mirror mode |
 | 🔧 | Screen shake: on, reduced or off |
+| 🔧 | Fast loading: an area's textures unpacked ahead on several CPU cores (tested on Windows; Linux and Steam Deck not yet) |
+| 🔧 | Faster start at a station after opening a save (save and navigation stations tested, map stations not yet) |
 | 🔧 | Faster animations: map stations and trains tested in game; generators, thermal devices, elevators and teleporters not yet |
+| 🔧 | Faster map before a ride (elevators, trains and capsules tested in game; teleporters not yet) |
+| 🔧 | Skip elevator and train rides: hold - (elevators, trains and capsules tested in game on Native Vulkan; teleporters and OpenGL not yet) |
 | 🔧 | Mods with program code are asked about before they run |
 
 ## Android (0.9)

@@ -95,7 +95,7 @@ in those with a font set of their own, so the runtime redraws both the language'
 | `{Sprites:LOCKED }` | GUI_DIFSELECTOR_GAMEMODE_HARD_LOCKED (difficulty select) | a lock, not a button | nothing to do |
 | gui/textures/texturetext_*.bctex, other than texturetext_a | no GUI script names them | button pictures, unused | nothing to do |
 | system/video/**/*.webm | ability, story, loading, title and hologram videos | no button prompts in the 28 ability videos (the ones that show play, sampled every 2 s); the story, loading, title and hologram videos were not sampled | nothing to do |
-| "Hold - to skip" | the runtime's own prompt (gpu_gl.c skip prompt, snxvk hdr.c), skip_cutscenes | the game's - disc | redrawn: the button that now does -, as a disc (prompts_icon_rgba) |
+| "Hold - to skip" | the runtime's own prompt (gpu_gl.c skip prompt, snxvk hdr.c), skip_cutscenes and skip_rides | the game's - disc | redrawn: the button that now does -, as a disc (prompts_icon_rgba) |
 | Play screen and F1 menu | dread_ui (launcher_prompts) | the runtime's own prompts | upstream's own choice, unchanged |
 
 ## Not covered
