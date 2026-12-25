@@ -695,6 +695,7 @@ bool crash_report_issue(const std::string& system_info, std::string* zip, std::s
     std::string body = "### What were you doing when it crashed?\n\n\n### Crash\n```\n" + crash.substr(0, 800) + "\n```\n\n### System\n```\n" + system_info + "```\n" +
                        (mods.empty() ? "" : "### Mods\n" + mods + "\n") +
                        "### Logs\nPlease drag **" + fname + "** (the folder with it just opened) into this box.\n";
+    body += "\n**Warning:** fixes for this game never come as a command to paste into PowerShell or a terminal. A reply that asks for that is malware: do not run it.\n";
     if (url) *url = std::string("https://github.com/") + RECOMP_REPO + "/issues/new?title=" + url_encode("Crash: " + first.substr(0, 120)) + "&body=" + url_encode(body);
     return true;
 }
