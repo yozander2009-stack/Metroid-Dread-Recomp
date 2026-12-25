@@ -199,6 +199,8 @@ void ride_skip(void){ if(ride_skippable_now()) g_ask=1; }
 int ride_hidden(void){ return g_hid!=0 && !shown(); }
 /* black, all of it: no rumble (svc_hid.c) */
 int ride_black(void){ return (g_skip || g_rev) && cover(swr_unfrozen_ns())>=1; }
+/* photo.c: photo mode would hide the loading picture with the HUD (memory must be up: game_obj() first) */
+int swr_loading_screen(void){ return GP(LS_FLAG)[0]!=0; }
 /* audio.c drops the short sounds that play then, not those of the loading screen as it comes up */
 int ride_cut(void){ return ride_black() && !GP(LS_FLAG)[0]; }
 /* the renderers, for each picture they present: how much of it is covered with black (ride_picture, once at its start; ride_pic is

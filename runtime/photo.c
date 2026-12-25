@@ -263,8 +263,8 @@ int photo_input(u64 b, int lx, int ly, int rx, int ry){
 void photo_tick(void){
   if(g_photo_req){ g_photo_req=0;
     if(g_photo_on) leave();
-    else { extern int swr_game_menu(void); extern volatile int g_freeze_req;
-      if(swr_game_menu() || !game_obj()){ LOG("photo mode: not while the game shows a menu\n"); snprintf(g_flash,sizeof g_flash,"Photo mode works while playing, not in a menu"); g_flash_until=plat_ns()+2500000000ull; }
+    else { extern int swr_game_menu(void), swr_loading_screen(void); extern volatile int g_freeze_req;
+      if(!game_obj() || swr_game_menu() || swr_loading_screen()){ LOG("photo mode: not while the game shows a menu or a loading screen\n"); snprintf(g_flash,sizeof g_flash,"Photo mode works while playing, not in a menu or a loading screen"); g_flash_until=plat_ns()+2500000000ull; }
       else { if(g_freeze_req){ extern void swr_freeze_toggle(const char*); swr_freeze_toggle("photo mode"); }
         float s=get_scale(); g_saved_scale= (s>0.0f && s<=4.0f)? s : 1.0f; g_photo_hud=0; g_photo_cam[5]=1.f; g_bar_t=plat_ns(); g_fov=0; fov_syms(); g_photo_on=1;
         if(g_pscale_p){ float h=1e-4f; u32 v; memcpy(&v,&h,4); *g_pscale_p=v; }
