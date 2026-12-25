@@ -72,17 +72,19 @@ Requests from [#129]. Installs rebuild their game code once.
   devices with the lava they drain, and elevator / train / teleporter rides each play 2 to 4 times faster, only while
   the sequence lasts. Tested in game: map stations (the saved game is the same afterwards) and trains.
   Not tested in game yet: generators, thermal devices and lava drains, elevators, capsules and teleporters.
-- **Faster map before a ride** (Gameplay > Faster animations, off by default): the map shown before an elevator, train,
+- **Faster map before a ride** (Gameplay > Faster animations, off by default; contributed by
+  [@7akeem0](https://github.com/7akeem0), as are the next three, [#158]): the map shown before an elevator, train,
   capsule or teleporter asks to travel keeps its movements and drops the pauses (elevators: 4.0 to 1.4 s). Tested in
-  game: elevators, trains and capsules. Not tested yet: teleporters.
+  game: elevators, trains, capsules and teleporters. The first map to a region keeps the game's extra 3 seconds.
 - **Skip elevator and train rides** (Gameplay > Skip elevator and train rides, off by default): hold - while Samus gets
   into or out of an elevator, train, capsule or teleporter, and only the loading is left (between Dairon and Ferenia, with
   Fast loading: under 5 s instead of 16). They can also skip by themselves. Story rides play in full until their cutscene
-  has been seen, and the elevator to the last boss always does. Tested in game on Native Vulkan: elevators, trains and
-  capsules. Not tested yet: teleporters, the two trains through a portal, OpenGL.
+  has been seen, and the elevator to the last boss always does. Tested in game on OpenGL and Native Vulkan: elevators,
+  trains, capsules and teleporters (a teleporter's arrival always plays).
 - **Fast loading** (Gameplay > Fast loading, off by default) also shortens area loads: the area's textures are read and
   unpacked ahead on several CPU cores while the game loads the rest, and the fixed second at the end of a load is 0.4 s.
-  It needs a CPU with 4 threads or more and uses at most a quarter of the free memory (640 MB at most) for that moment.
+  Unpacking ahead needs a CPU with 4 threads or more and uses at most a quarter of the free memory (640 MB at most) for
+  that moment; the shorter end works everywhere.
 - **Faster start at a station** (Gameplay > Faster start at a station, off by default): after a save is opened at a save,
   navigation or map station, Samus leaves it at once instead of standing there until the music ends (about 8 seconds).
 - **Mirror mode** (Graphics > Mirror mode, off by default): the game world and the minimap are drawn mirrored left to
@@ -693,6 +695,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
 [#156]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/156
 [#157]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/157
+[#158]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/158
 [#154]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/154
 [#148]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/148
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
