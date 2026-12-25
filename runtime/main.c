@@ -221,7 +221,7 @@ int g_opt_ao=0;           /* ambient_occlusion 0..100, read by gpu_gl.c / snxvk 
 int g_opt_rtao=0;         /* ray_traced_ao 0..100, read by snxvk dlss.c (native Vulkan, ray queries; Windows only; restart) */
 int g_rt_supported=0;     /* the native Vulkan device can ray-trace (snxvk_glue.c, after the device starts): the F1 menu's row */
 int g_opt_taa=0;          /* taa, read by gpu_gl.c (restart: it changes the vertex shaders) */
-int g_opt_fast_load=0;     /* fast_loading, read by kernel.c SleepThread */
+int g_opt_fast_load=0;     /* fast_loading, read by kernel.c SleepThread and fastload.c */
 int g_opt_sleep_waits=1;   /* sleep_waits, read by glq.c */
 static int aspect_given;   /* ini aspect= seen: ultrawide= no longer applies */
 int g_opt_hdr_ui=0;   /* HDR from the game's tone map (snxvk tonemap.c): HUD and menus in nits (0 = paper white) */
@@ -841,7 +841,7 @@ static const IniOpt INI_PERF[]={
   {"fast_lava_drain","0","1 = thermal devices and the lava they drain play faster (animation_speed)"},
   {"fast_transit","0","1 = elevator, train and teleporter rides run faster (animation_speed): the ride runs on a faster\n;   game clock, like fast_forward, only while the ride lasts"},
   {"animation_speed","3","How much faster the fast_* sequences above play: 2-4 times"},
-  {"fast_loading","0","1 = shorten the game's fixed 60 ms pauses during loads and reloads to 1 ms (faster loading;\n;   0 = keep the console's original timing)"},
+  {"fast_loading","0","1 = faster loading: an area's textures are read and unpacked ahead on several CPU cores, and the\n;   game's fixed pauses during loads are shortened (60 ms to 1 ms, the last second to 0.4 s);\n;   0 = keep the console's original timing"},
   {"sleep_waits","1","1 = threads waiting on the OpenGL thread sleep instead of spinning (frees CPU on 2-4 core\n;   PCs and laptops); 0 = spin like older versions"},
   {"texture_threads","0","Threads that unpack texture loads: 0 = automatic (all cores), 1 = one thread like older versions"},
   {NULL,NULL,NULL}};

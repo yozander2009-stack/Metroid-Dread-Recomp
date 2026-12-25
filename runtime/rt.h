@@ -65,6 +65,7 @@ int  plat_pread(FILE* f, void* buf, u64 size, u64 off);
 void plat_install_crash_handler(void);
 void plat_message(const char* text, int error, int wait);   /* desktop dialog, Linux only */
 int  plat_ncpu(void);
+u64  plat_mem_free(void);   /* RAM programs can still use without swapping, in bytes; 0 = unknown */
 void plat_battery(int* percent, int* charging);
 extern __thread void* tls_thread;
 

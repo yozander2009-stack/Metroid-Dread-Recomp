@@ -863,7 +863,7 @@ msgid "Fast loading"
 msgstr ""
 
 #: ui.cpp:1151
-msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
+msgid "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads."
 msgstr ""
 
 #: ui.cpp:1152

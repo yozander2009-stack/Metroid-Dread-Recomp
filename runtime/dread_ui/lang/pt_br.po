@@ -865,8 +865,8 @@ msgid "Fast loading"
 msgstr "Carregamento rápido"
 
 #: ui.cpp:1151
-msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
-msgstr "Encurta as pausas fixas de 60 ms do jogo durante os carregamentos (o primeiro carregamento fica cerca de 1 s mais rápido)."
+msgid "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads."
+msgstr "Carrega antecipadamente as texturas de uma área em vários núcleos da CPU e encurta as pausas fixas do jogo durante os carregamentos."
 
 #: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"

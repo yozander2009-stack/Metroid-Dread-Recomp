@@ -865,8 +865,8 @@ msgid "Fast loading"
 msgstr "快速读取"
 
 #: ui.cpp:1151
-msgid "Shortens the game's fixed 60 ms pauses during loads (about 1 s faster first load)."
-msgstr "缩短游戏读取时固定的 60 毫秒停顿（第一次读取约快 1 秒）。"
+msgid "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads."
+msgstr "用多个 CPU 核心提前读取区域的贴图，并缩短游戏读取时固定的停顿。"
 
 #: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"
