@@ -7,6 +7,7 @@ body:
       value: |
         Thanks for reporting. Please attach the log files: without them most problems can't be found.
         Never attach game files, keys or saves from someone else.
+        **Warning:** fixes for this game never come as a command to paste into PowerShell or a terminal. A reply that asks for that is malware: do not run it.
         To stop spam, issues and comments from GitHub accounts younger than 7 days are closed or removed automatically.
   - type: textarea
     id: what
