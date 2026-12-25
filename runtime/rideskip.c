@@ -120,8 +120,8 @@ static void show(u64 now){ g_rev= g_shown? 0 : now; g_hid=0; g_skip=0; g_shown=0
    library older than its source, for one, does not know of the black. A failure is always logged */
 static void report(void){ static const char* const part[2]={"boarding","arrival"};
   for(int i=0;i<2;i++){ int n=g_pics[i], b=g_bright[i], s=g_steps[i]; if(!s && !n) continue;
-    int bad= b || (!n && s>2); if(bad || g_trace) LOG("skip rides: %s: %s: %d pictures while hidden, %d of them not black: %s\n",g_name,part[i],n,b,b? "FAILED, it was seen" : bad? "FAILED, the renderer counted none" : "OK"); }
-  if(g_boarded) TR("skip rides: %s: loading screen: %d pictures shown%s\n",g_name,g_ls_pics,g_ls_pics? "" : ": FAILED, it was not seen"); }
+    int bad= b || (!n && s>2 && !g_shown); if(bad || g_trace) LOG("skip rides: %s: %s: %d pictures while hidden, %d of them not black: %s\n",g_name,part[i],n,b,b? "FAILED, it was seen" : bad? "FAILED, the renderer counted none" : "OK"); }
+  if(g_boarded && (g_ls_pics || !g_shown)) TR("skip rides: %s: loading screen: %d pictures shown%s\n",g_name,g_ls_pics,g_ls_pics? "" : ": FAILED, it was not seen"); }
 static void drop(const char* why){ u64 now=swr_unfrozen_ns(); if(g_ph!=NONE && (g_skip || g_trace)) LOG("skip rides: %s to %s: %s\n",g_name,g_dst,why); if(g_skip){ if(g_ph!=NONE) report(); show(now); } if(g_early) g_no=g_comp; g_early=0; g_ph=NONE; g_ask=0; }
 static void hide(u64 now, int fade){ g_shown=0; g_out= fade? now : 0; g_hid=now; g_skip=1; }
 
@@ -206,7 +206,7 @@ int ride_cut(void){ return ride_black() && !GP(LS_FLAG)[0]; }
    the end of the fade-out until the loading screen is up; arrival, from the end of the loading screen (or of the fade-out) to the reveal */
 float ride_picture(void){ g_drawn=1; g_watch=0; if(g_ph==NONE && !g_rev) return g_pic=0;
   u64 now=swr_unfrozen_ns(); g_pic=cover(now); int p=g_ph; u64 o=g_out, t=g_ls_on; int on=GP(LS_FLAG)[0], out=!o || now>=o+FADE_OUT;
-  if(g_skip && p!=NONE && (out || p==LOADING)){
+  if(g_skip && !g_shown && p!=NONE && (out || p==LOADING)){   /* shown on purpose (photo mode, a cutscene): not counted */
     if(on) g_watch= !t || now<=t+LS_QUEUED? 1 : 3;
     else g_watch= p==ARRIVING || p==SETTLING || g_ls_seen? 2 : 1; }
   return g_pic; }
