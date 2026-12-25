@@ -869,6 +869,14 @@ msgid "Loads an area's textures ahead on several CPU cores and shortens the game
 msgstr "지역의 텍스처를 여러 CPU 코어로 미리 불러오고, 로딩 중 게임이 넣는 고정된 대기를 줄입니다."
 
 #: ui.cpp:1152
+msgid "Faster start at a station"
+msgstr "스테이션에서 더 빠른 시작"
+
+#: ui.cpp:1153
+msgid "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged."
+msgstr "스테이션의 저장 데이터를 연 뒤 음악이 끝날 때까지(약 8초) 기다리지 않고 사무스가 바로 나옵니다. 일반 저장은 그대로입니다."
+
+#: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"
 msgstr "빨리 감기 전환(Tab 또는 L3+R3)"
 

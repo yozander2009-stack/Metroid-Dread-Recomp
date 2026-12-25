@@ -869,6 +869,14 @@ msgid "Loads an area's textures ahead on several CPU cores and shortens the game
 msgstr "エリアのテクスチャを複数のCPUコアで先に読み込み、ロード中にゲームが入れる固定の待ちを短くします。"
 
 #: ui.cpp:1152
+msgid "Faster start at a station"
+msgstr "ステーションからの開始を速く"
+
+#: ui.cpp:1153
+msgid "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged."
+msgstr "ステーションのセーブデータを開いたあと、曲が終わるまで（約8秒）待たずに、サムスがすぐに動けるようになります。通常のセーブは変わりません。"
+
+#: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"
 msgstr "早送り切り替え（Tab または L3+R3）"
 

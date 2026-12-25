@@ -75,6 +75,8 @@ Requests from [#129]. Installs rebuild their game code once.
 - **Fast loading** (Gameplay > Fast loading, off by default) also shortens area loads: the area's textures are read and
   unpacked ahead on several CPU cores while the game loads the rest, and the fixed second at the end of a load is 0.4 s.
   It needs a CPU with 4 threads or more and uses at most a quarter of the free memory (640 MB at most) for that moment.
+- **Faster start at a station** (Gameplay > Faster start at a station, off by default): after a save is opened at a save,
+  navigation or map station, Samus leaves it at once instead of standing there until the music ends (about 8 seconds).
 - **Mirror mode** (Graphics > Mirror mode, off by default): the game world and the minimap are drawn mirrored left to
   right, and left and right on the stick, D-pad, free aim, mouse aim and gyro aim are swapped to match. The HUD, text,
   menus, the map screen and videos stay as they are; the game's own health and damage numbers move with their enemy.

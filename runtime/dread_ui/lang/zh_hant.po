@@ -869,6 +869,14 @@ msgid "Loads an area's textures ahead on several CPU cores and shortens the game
 msgstr "用多個 CPU 核心提前讀取區域的貼圖，並縮短遊戲讀取時固定的停頓。"
 
 #: ui.cpp:1152
+msgid "Faster start at a station"
+msgstr "在站點更快開始"
+
+#: ui.cpp:1153
+msgid "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged."
+msgstr "打開在站點儲存的存檔後，薩姆斯會立即離開，不必等整段音樂播完（約 8 秒）。一般存檔不變。"
+
+#: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"
 msgstr "快轉開關（Tab 或 L3+R3）"
 

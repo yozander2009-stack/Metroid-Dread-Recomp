@@ -718,7 +718,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"dlss")){ extern int snxvk_dlss_mode; snxvk_dlss_mode=atoi(v); }   /* native Vulkan: snxvk dlss.c; OpenGL: dlss_gl.c + gpu_gl.c dlg_* */
     else if(!strcmp(k,"texture_threads")){ g_opt_tex_threads=atoi(v); if(g_opt_tex_threads<0) g_opt_tex_threads=0; if(g_opt_tex_threads>16) g_opt_tex_threads=16; }
     else if(!strcmp(k,"fast_forward")) g_opt_ff=atoi(v);
-    else if(animspeed_ini(k,v)){}   /* animspeed.c: fast_map_stations, fast_generators, fast_lava_drain, fast_transit, animation_speed */
+    else if(animspeed_ini(k,v)){}   /* animspeed.c: fast_map_stations, fast_generators, fast_lava_drain, fast_transit, fast_station_start, animation_speed */
     else if(!strcmp(k,"damage_taken")){ extern void cheats_damage_ini(const char*); cheats_damage_ini(v); }   /* cheats.c */
     else if(!strcmp(k,"save_backups")){ extern int g_opt_savebackup; g_opt_savebackup=atoi(v)!=0; }   /* save_guard.inc, live */
     else if(!strcmp(k,"save_backup_keep")){ extern int g_opt_savebackup_keep; int n=atoi(v); g_opt_savebackup_keep= n<1? 1 : n>150? 150 : n; }
@@ -842,6 +842,7 @@ static const IniOpt INI_PERF[]={
   {"fast_transit","0","1 = elevator, train and teleporter rides run faster (animation_speed): the ride runs on a faster\n;   game clock, like fast_forward, only while the ride lasts"},
   {"animation_speed","3","How much faster the fast_* sequences above play: 2-4 times"},
   {"fast_loading","0","1 = faster loading: an area's textures are read and unpacked ahead on several CPU cores, and the\n;   game's fixed pauses during loads are shortened (60 ms to 1 ms, the last second to 0.4 s);\n;   0 = keep the console's original timing"},
+  {"fast_station_start","0","1 = after a save is opened at a station, Samus leaves it at once instead of after the whole music\n;   (about 8 seconds)"},
   {"sleep_waits","1","1 = threads waiting on the OpenGL thread sleep instead of spinning (frees CPU on 2-4 core\n;   PCs and laptops); 0 = spin like older versions"},
   {"texture_threads","0","Threads that unpack texture loads: 0 = automatic (all cores), 1 = one thread like older versions"},
   {NULL,NULL,NULL}};
@@ -1272,6 +1273,7 @@ void vi_show_buffer(u32 nvmap_id, u32 offset, u32 w, u32 h, u32 pitch, u32 layou
   { extern void photo_frame(void); photo_frame(); }   /* photo.c: the game held still at any frame rate */
   { extern void mirror_frame(void); mirror_frame(); }   /* svc_hid.c: mirror mode moves the health and damage numbers too */
   { extern void roomfade_frame(void); roomfade_frame(); }   /* roomfade.c: the room's edges for this picture */
+  { extern void station_start_frame(void); station_start_frame(); }   /* animspeed.c: fast_station_start */
   static int trace_configured;static FILE*limiter_trace;static unsigned trace_rows;
   if(!trace_configured){trace_configured=1;const char*path=getenv("SWR_TRACE_LIMITER");if(path&&path[0]){limiter_trace=fopen(path,"w");if(limiter_trace)fprintf(limiter_trace,"frame,thread,enter_ns,enqueued_ns,limit_begin_ns,end_ns,requested_sleep_ms,actual_sleep_ms,deadline_ns\n");}}
   u64 trace_enter=limiter_trace?plat_ns():0,trace_enqueued=0,trace_begin=0,trace_sleep=0,trace_actual=0,trace_deadline=0;

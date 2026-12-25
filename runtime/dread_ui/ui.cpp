@@ -1149,6 +1149,8 @@ static std::vector<Opt> build_options() {
 #endif
     B("cutscenes_60fps", "Launcher", "Gameplay", "Cutscenes at the frame-rate limit (theboy181)", LIVE_YES, "1", "Port of theboy181's 60fps patch: cinematics show a new picture every frame. Off: the game's own 30 FPS.");
     B("fast_loading", "Performance", "Gameplay", "Fast loading", LIVE_YES, "0", "Loads an area's textures ahead on several CPU cores and shortens the game's fixed pauses during loads.");
+    B("fast_station_start", "Performance", "Gameplay", "Faster start at a station", LIVE_YES, "0",
+      "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged.");
     B("fast_forward", "Performance", "Gameplay", "Fast-forward toggle (Tab or L3+R3)", LIVE_YES, "0", "For elevator and train rides. Don't leave it on during play.");
     I("fast_forward_speed", "Performance", "Gameplay", "Fast-forward speed", LIVE_YES, "3", 2, 8, 1, "");
     B("fast_forward_hold", "Performance", "Gameplay", "Fast-forward only while held", LIVE_YES, "0",

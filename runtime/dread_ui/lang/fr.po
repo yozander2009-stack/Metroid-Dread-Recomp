@@ -869,6 +869,14 @@ msgid "Loads an area's textures ahead on several CPU cores and shortens the game
 msgstr "Charge à l'avance les textures d'une zone sur plusieurs cœurs du processeur et raccourcit les pauses fixes du jeu pendant les chargements."
 
 #: ui.cpp:1152
+msgid "Faster start at a station"
+msgstr "Départ plus rapide dans une station"
+
+#: ui.cpp:1153
+msgid "After you open a save at a station, Samus leaves it at once instead of waiting for the whole music (about 8 seconds). Normal saving is unchanged."
+msgstr "Après l'ouverture d'une sauvegarde dans une station, Samus en sort aussitôt au lieu d'attendre la fin de la musique (environ 8 secondes). La sauvegarde normale ne change pas."
+
+#: ui.cpp:1152
 msgid "Fast-forward toggle (Tab or L3+R3)"
 msgstr "Avance rapide (Tab ou L3+R3)"
 
