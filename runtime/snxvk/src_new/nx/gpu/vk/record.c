@@ -874,6 +874,27 @@ void rec_CmdClearAttachments(VkCommandBuffer cb, u32 na, const VkClearAttachment
     rec_commit();
 }
 
+/* SWR: a function given the command buffer, in its place among the commands: for a library that records into a command
+   buffer itself (NVIDIA's NGX, dlss.c). size bytes of data are copied */
+typedef struct {
+    VkCommandBuffer cb;
+    void (*fn)(VkCommandBuffer, const void*);
+} CallArgs;
+static void call_run(const void* p) {
+    const CallArgs* x = p;
+    x->fn(x->cb, (const u8*)p + REC_AL(sizeof *x));
+}
+void vk_rec_call(VkCommandBuffer cb, void (*fn)(VkCommandBuffer, const void*), const void* data, u32 size) {
+    if (!rec_on(cb)) {
+        fn(cb, data);
+        return;
+    }
+    CallArgs* x = rec_push(call_run, REC_AL(sizeof *x) + size);
+    *x = (CallArgs){cb, fn};
+    memcpy((u8*)x + REC_AL(sizeof *x), data, size);
+    rec_commit();
+}
+
 /* the barriers' structures have no extensions chained (pNext): a dependency or pass with one is recorded at once,
    after the ring drains */
 typedef struct {

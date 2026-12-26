@@ -18,7 +18,8 @@
 /* Every command here goes through the recording thread's ring (record.c rec_Cmd*: the same arguments, recorded in
    order with the frame, or made directly when the thread is off), so TAA, ambient occlusion, the motion vectors and
    ReShade's depth copy no longer need the thread off: with it off Native Vulkan lost ~40% of its frame rate at 240.
-   DLSS still does (NGX writes into the command buffer itself, snxvk_glue.c) */
+   NGX writes into the command buffer itself: it is called from the ring too (vk_rec_call), so with DLSS on its parameter
+   object belongs to the recording thread */
 #define vkCmdBeginRendering rec_CmdBeginRendering
 #define vkCmdEndRendering rec_CmdEndRendering
 #define vkCmdBeginTransformFeedbackEXT rec_CmdBeginTransformFeedbackEXT
@@ -561,6 +562,71 @@ static void dl_fail(const char* what, NgxResult r) {
     LOG("dlss: %s failed (%08x): DLSS off for this run\n", what, (unsigned)r);
     g_dl.failed = 1;
 }
+
+/* the two NGX calls that take the command buffer, made in order with the frame's commands (vk_rec_call): by the
+   recording thread when it is on. What they return comes back through g_ngx_err */
+static NgxResult g_ngx_err; /* atomic: the last failure not looked at yet, 0 none */
+typedef struct {
+    NgxResourceVK color, out, depth, mv;
+    NgxHandle* feat;
+    NgxParam* p;
+    u32 w, h;
+    float jx, jy, mx, my;
+    int reset;
+} NgxEval;
+static void ngx_eval_run(VkCommandBuffer cb, const void* data) {
+    NgxEval e;
+    memcpy(&e, data, sizeof e); /* NGX takes its resources through non-const pointers */
+    NgxParam* p = e.p;
+    p_setp(p, "Color", &e.color);
+    p_setp(p, "Output", &e.out);
+    p_setp(p, "Depth", &e.depth);
+    p_setp(p, "MotionVectors", &e.mv);
+    p_setf(p, "Jitter.Offset.X", e.jx);
+    p_setf(p, "Jitter.Offset.Y", e.jy);
+    p_setf(p, "Sharpness", 0.0f);
+    p_seti(p, "Reset", e.reset);
+    p_setf(p, "MV.Scale.X", e.mx);
+    p_setf(p, "MV.Scale.Y", e.my);
+    p_setu(p, "DLSS.Render.Subrect.Dimensions.Width", e.w);
+    p_setu(p, "DLSS.Render.Subrect.Dimensions.Height", e.h);
+    p_setf(p, "DLSS.Pre.Exposure", 1.0f);
+    p_setf(p, "DLSS.Exposure.Scale", 1.0f);
+    p_setf(p, "FrameTimeDeltaInMsec", 16.67f);
+    NgxResult r = g_ngx.evaluate(cb, e.feat, p, NULL);
+    if (!NGX_OK(r)) __atomic_store_n(&g_ngx_err, r, __ATOMIC_RELEASE);
+}
+static void ngx_create_run(VkCommandBuffer cb, const void* data) {
+    (void)data;
+    NgxResult r = g_ngx.create(cb, NGX_FEATURE_SUPERSAMPLING, g_dl.params, &g_dl.feat);
+    if (NGX_OK(r) && !g_dl.feat) r = (NgxResult)0xBAD00000;
+    if (!NGX_OK(r)) { g_dl.feat = NULL; __atomic_store_n(&g_ngx_err, r, __ATOMIC_RELEASE); }
+}
+static NgxResult ngx_err(void) { return __atomic_exchange_n(&g_ngx_err, 0, __ATOMIC_ACQ_REL); }
+
+/* test switches, read once: the conventions NGX is given (sign and scale of jitter and motion), the model, no motion */
+static struct {
+    int read, flags, preset, no_mv, mv_zero, no_jitter, debug_mv;
+    float jsx, jsy, mx, my;
+} g_dlt;
+static void dl_tests(void) {
+    if (g_dlt.read) return;
+    g_dlt.read = 1;
+    const char* e = getenv("SWR_DLSS_FLAGS");
+    /* IsHDR | MVLowRes | AutoExposure: linear scene light, motion vectors at render size, no exposure texture */
+    g_dlt.flags = e ? atoi(e) : (1 << 0) | (1 << 1) | (1 << 6);
+    e = getenv("SWR_DLSS_PRESET"); /* DLSS model preset hint (0 = NVIDIA's default for the mode; 6 = F, the older CNN) */
+    g_dlt.preset = e ? atoi(e) : 0;
+    g_dlt.no_mv = getenv("SWR_DLSS_NO_MV") != NULL;
+    g_dlt.mv_zero = getenv("SWR_DLSS_MV_ZERO") != NULL; /* the pass runs, its vectors are cleared */
+    g_dlt.no_jitter = getenv("SWR_DLSS_NO_JITTER") != NULL;
+    g_dlt.debug_mv = getenv("SWR_DLSS_DEBUG_MV") != NULL; /* the motion vectors in place of the scene (R = x, G = y, render pixels) */
+    e = getenv("SWR_DLSS_JSIGN"); /* -1 flips the jitter's sign */
+    g_dlt.jsx = g_dlt.jsy = e ? (float)atof(e) : 1.0f;
+    if ((e = getenv("SWR_DLSS_JSCALE"))) sscanf(e, "%f,%f", &g_dlt.jsx, &g_dlt.jsy); /* per axis */
+    g_dlt.mx = g_dlt.my = 1.0f; /* render pixels */
+    if ((e = getenv("SWR_DLSS_MVSCALE"))) sscanf(e, "%f,%f", &g_dlt.mx, &g_dlt.my);
+}
 #endif
 
 /* ---------------------------------------------------------------- motion vectors and jitter
@@ -1061,18 +1127,19 @@ static void mv_frame(int evaluated) {
 static void evaluate_dlss(Surf* t, Surf* z) {
     u32 w = t->sw, h = t->sh;
     vk_render_end();
+    dl_tests();
+    NgxResult r = ngx_err();
+    if (r) return dl_fail("evaluation", r);
     if (!ensure_images(w, h)) return mem_fail(0, &g_dl.failed, "dlss", "its images", w, h);
     VkImageView zv = depth_view(z);
     if (!zv) return mem_fail(0, &g_dl.failed, "dlss", "the depth view", w, h);
-    VkCommandBuffer cb = vk_cmd();
     if (!g_dl.params && !NGX_OK(g_ngx.alloc_params(&g_dl.params))) return dl_fail("parameter allocation", 0);
-    NgxParam* p = g_dl.params;
+    int fresh = 0;
     if (!g_dl.feat || g_dl.fw != w || g_dl.fh != h) {
-        if (g_dl.feat) {
-            vk_finish();
-            g_ngx.release(g_dl.feat);
-            g_dl.feat = NULL;
-        }
+        vk_finish(); /* the old one may be in use, and the parameters: by commands not recorded yet */
+        if (g_dl.feat) g_ngx.release(g_dl.feat);
+        g_dl.feat = NULL;
+        NgxParam* p = g_dl.params;
         p_setu(p, "CreationNodeMask", 1);
         p_setu(p, "VisibilityNodeMask", 1);
         p_setu(p, "Width", w);
@@ -1080,27 +1147,24 @@ static void evaluate_dlss(Surf* t, Surf* z) {
         p_setu(p, "OutWidth", w);
         p_setu(p, "OutHeight", h);
         p_seti(p, "PerfQualityValue", quality_value());
-        /* IsHDR | MVLowRes | AutoExposure: linear scene light, motion vectors at render size, no exposure texture */
-        p_seti(p, "DLSS.Feature.Create.Flags", getenv("SWR_DLSS_FLAGS") ? atoi(getenv("SWR_DLSS_FLAGS")) : ((1 << 0) | (1 << 1) | (1 << 6)));
+        p_seti(p, "DLSS.Feature.Create.Flags", g_dlt.flags);
         p_seti(p, "DLSS.Enable.Output.Subrects", 0);
-        { /* SWR_DLSS_PRESET=n: DLSS model preset hint for DLAA (0 default = K, transformer; 6 = F, CNN) */
-            const char* e = getenv("SWR_DLSS_PRESET");
-            if (e) p_setu(p, "DLSS.Hint.Render.Preset.DLAA", (unsigned)atoi(e));
-        }
-        cb = vk_cmd();
-        NgxResult r = g_ngx.create(cb, NGX_FEATURE_SUPERSAMPLING, p, &g_dl.feat);
-        if (!NGX_OK(r) || !g_dl.feat) {
-            g_dl.feat = NULL;
+        if (g_dlt.preset) p_setu(p, "DLSS.Hint.Render.Preset.DLAA", (unsigned)g_dlt.preset);
+        vk_rec_call(vk_cmd(), ngx_create_run, NULL, 0);
+        vk_rec_sync();
+        if ((r = ngx_err())) {
             if ((unsigned)r == 0xBAD0000Du) return mem_fail(0, &g_dl.failed, "dlss", "the DLSS feature", w, h); /* NGX: out of GPU memory */
             return dl_fail("feature creation", r);
         }
         g_dl.fw = w;
         g_dl.fh = h;
         g_dl.reset = 1;
+        fresh = 1;
         LOG("dlss: DLSS feature %ux%u created (quality value %d)\n", w, h, quality_value());
     }
     cam_prepare(z); /* before the command buffer: it may vk_finish */
-    cb = vk_cmd();
+    VkCommandBuffer cb = vk_cmd();
+    vk_gpuprof_span(cb, GP_DLSS_MV, 0);
     /* inputs readable by compute, the output writable */
     vk_surf_use(cb, t, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
     vk_surf_use(cb, z, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
@@ -1109,14 +1173,14 @@ static void evaluate_dlss(Surf* t, Surf* z) {
     VkClearColorValue zero = {{0, 0, 0, 0}};
     VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     vkCmdClearColorImage(cb, g_dl.mv, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &all);
-    u32 mv_draws = getenv("SWR_DLSS_NO_MV") ? 0 : mv_pass(cb, z, w, h);
+    u32 mv_draws = g_dlt.no_mv ? 0 : mv_pass(cb, z, w, h);
     if (!mv_draws)
         vk_barrier(cb, g_dl.mv, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                    VK_ACCESS_2_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL);
     else /* the pass read the depth as an attachment: back to compute reads for DLSS */
         vk_surf_use(cb, z, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
-    if (mv_draws && getenv("SWR_DLSS_MV_ZERO")) { /* test: the pass ran, its vectors cleared */
+    if (mv_draws && g_dlt.mv_zero) {
         vk_barrier(cb, g_dl.mv, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT,
                    VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
@@ -1127,37 +1191,20 @@ static void evaluate_dlss(Surf* t, Surf* z) {
     }
     vk_barrier(cb, g_dl.out, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL);
-    NgxResourceVK rc = res_image(t->att, t->img, t->f.vk, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 0);
-    NgxResourceVK ro = res_image(g_dl.out_view, g_dl.out, VK_FORMAT_R16G16B16A16_SFLOAT, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 1);
-    NgxResourceVK rz = res_image(zv, z->img, z->f.vk, w, h, VK_IMAGE_ASPECT_DEPTH_BIT, 0);
-    NgxResourceVK rm = res_image(g_dl.mv_view, g_dl.mv, VK_FORMAT_R16G16_SFLOAT, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 0);
-    p_setp(p, "Color", &rc);
-    p_setp(p, "Output", &ro);
-    p_setp(p, "Depth", &rz);
-    p_setp(p, "MotionVectors", &rm);
-    { /* the jitter the scene was drawn with; SWR_DLSS_JSIGN=-1 flips its sign (convention check) */
-        float js = getenv("SWR_DLSS_JSIGN") ? (float)atof(getenv("SWR_DLSS_JSIGN")) : 1.0f, sx = js, sy = js;
-        if (getenv("SWR_DLSS_JSCALE")) sscanf(getenv("SWR_DLSS_JSCALE"), "%f,%f", &sx, &sy); /* per axis (test) */
-        int jit = !getenv("SWR_DLSS_NO_JITTER") && g_mv.jit_used;
-        p_setf(p, "Jitter.Offset.X", jit ? sx * g_mv.jx : 0.0f);
-        p_setf(p, "Jitter.Offset.Y", jit ? sy * g_mv.jy : 0.0f);
-    }
-    p_setf(p, "Sharpness", 0.0f);
-    p_seti(p, "Reset", g_dl.reset);
-    { /* render pixels; SWR_DLSS_MVSCALE=x,y overrides (convention check) */
-        float mx = 1.0f, my = 1.0f;
-        const char* e = getenv("SWR_DLSS_MVSCALE");
-        if (e) sscanf(e, "%f,%f", &mx, &my);
-        p_setf(p, "MV.Scale.X", mx);
-        p_setf(p, "MV.Scale.Y", my);
-    }
-    p_setu(p, "DLSS.Render.Subrect.Dimensions.Width", w);
-    p_setu(p, "DLSS.Render.Subrect.Dimensions.Height", h);
-    p_setf(p, "DLSS.Pre.Exposure", 1.0f);
-    p_setf(p, "DLSS.Exposure.Scale", 1.0f);
-    p_setf(p, "FrameTimeDeltaInMsec", 16.67f);
-    NgxResult r = g_ngx.evaluate(cb, g_dl.feat, p, NULL);
-    if (!NGX_OK(r)) return dl_fail("evaluation", r);
+    int jit = !g_dlt.no_jitter && g_mv.jit_used; /* the jitter the scene was drawn with */
+    NgxEval e = {.color = res_image(t->att, t->img, t->f.vk, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 0),
+                 .out = res_image(g_dl.out_view, g_dl.out, VK_FORMAT_R16G16B16A16_SFLOAT, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 1),
+                 .depth = res_image(zv, z->img, z->f.vk, w, h, VK_IMAGE_ASPECT_DEPTH_BIT, 0),
+                 .mv = res_image(g_dl.mv_view, g_dl.mv, VK_FORMAT_R16G16_SFLOAT, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 0),
+                 .feat = g_dl.feat, .p = g_dl.params, .w = w, .h = h, .jx = jit ? g_dlt.jsx * g_mv.jx : 0.0f,
+                 .jy = jit ? g_dlt.jsy * g_mv.jy : 0.0f, .mx = g_dlt.mx, .my = g_dlt.my, .reset = g_dl.reset};
+    vk_gpuprof_span(cb, GP_DLSS_MV, 1);
+    vk_gpuprof_span(cb, GP_DLSS_NET, 0);
+    vk_rec_call(cb, ngx_eval_run, &e, sizeof e);
+    if (fresh) vk_rec_sync(); /* one that never works shows now, before its empty picture is used. Later on it shows at the next frame */
+    if (fresh && (r = ngx_err())) return dl_fail("evaluation", r);
+    vk_gpuprof_span(cb, GP_DLSS_NET, 1);
+    vk_gpuprof_span(cb, GP_DLSS_COPY, 0);
     g_dl.reset = 0;
     /* the result back into the scene target, which everything after reads */
     vk_barrier(cb, g_dl.out, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
@@ -1169,17 +1216,13 @@ static void evaluate_dlss(Surf* t, Surf* z) {
                      .srcOffsets = {{0, 0, 0}, {(i32)w, (i32)h, 1}},
                      .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
                      .dstOffsets = {{0, 0, 0}, {(i32)w, (i32)h, 1}}};
-    static int debug_mv = -1;
-    if (debug_mv < 0) debug_mv = getenv("SWR_DLSS_DEBUG_MV") != NULL;
-    if (debug_mv) { /* test: the motion vectors themselves in place of the scene (R = x, G = y, render pixels) */
+    if (g_dlt.debug_mv)
         vk_barrier(cb, g_dl.mv, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                    VK_ACCESS_2_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                    VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-        vkCmdBlitImage(cb, g_dl.mv, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                       &b, VK_FILTER_NEAREST);
-    } else
-        vkCmdBlitImage(cb, g_dl.out, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                       &b, VK_FILTER_NEAREST);
+    vkCmdBlitImage(cb, g_dlt.debug_mv ? g_dl.mv : g_dl.out, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t->img,
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST);
+    vk_gpuprof_span(cb, GP_DLSS_COPY, 1);
     t->wgen++;
     vk_rt_drawn(t);
     /* the motion-vector pass (and NGX) bound pipelines and state of their own in this command buffer: the next draw
@@ -2542,14 +2585,14 @@ static void evaluate(Surf* t, Surf* z, u32 vis_w, u32 vis_h) {
     vk_feature_wait();
     vk_render_end();
     if (dl_reshade()) reshade_depth(z, vis_w, vis_h); /* the picture's part: ReShade stretches it over the picture */
-    if (dl_ao() && !g_aamb.done) evaluate_ao(t, z); /* before TAA: its noise is resolved over frames */
+    if (dl_ao() && !g_aamb.done) { vk_gpuprof_span(vk_cmd(), GP_AO, 0); evaluate_ao(t, z); vk_gpuprof_span(vk_cmd(), GP_AO, 1); } /* before TAA: its noise is resolved over frames */
     if (vk_fsr3_wanted()) evaluate_fsr3(t, z);
     else
 #ifndef SWR_NO_NGX
     if (dl_dlss()) evaluate_dlss(t, z);
     else
 #endif
-    if (dl_taa()) evaluate_taa(t, z);
+    if (dl_taa()) { vk_gpuprof_span(vk_cmd(), GP_TAA, 0); evaluate_taa(t, z); vk_gpuprof_span(vk_cmd(), GP_TAA, 1); }
     if (dl_rf()) evaluate_rf(t, vis_w, vis_h);
     g_dl.evaluated = 1;
 }
@@ -2578,7 +2621,9 @@ int vk_dlss_before_read(Surf* t) {
         if (z && z->f.depth && r->sw == z->sw && r->sh == z->sh) {
             vk_feature_wait();
             vk_render_end();
+            vk_gpuprof_span(vk_cmd(), GP_AO, 0);
             evaluate_ao(r, z);
+            vk_gpuprof_span(vk_cmd(), GP_AO, 1);
             g_aamb.done = 1;
             static int said;
             if (!said) { said = 1; LOG("ao (Vulkan): on the ambient light (target %llx, read by the lighting pass)\n", (unsigned long long)gva); }
