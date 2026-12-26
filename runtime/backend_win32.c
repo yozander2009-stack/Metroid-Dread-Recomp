@@ -565,8 +565,8 @@ int backend_vk_surface(void* instance, u64* surface){
 u32 backend_window_generation(void){ return 1; }   /* the swapchain follows the window size by itself */
 void backend_window_safe(int* x, int* y, int* w, int* h){ *x=0; *y=0; *w=g_ww; *h=g_wh; }
 int backend_window_shown(void){ return g_hwnd && !IsIconic(g_hwnd); }
-void* backend_window_monitor(void){ return g_hwnd? (void*)MonitorFromWindow(g_hwnd,MONITOR_DEFAULTTOPRIMARY) : NULL; }   /* HDR peak lookup (snxvk_glue.c) */
 #endif
+void* backend_window_monitor(void){ return g_hwnd? (void*)MonitorFromWindow(g_hwnd,MONITOR_DEFAULTTOPRIMARY) : NULL; }   /* HDR peak lookup (snxvk_glue.c) */
 
 /* ---------------------------------------------------------------- GL, GPU thread */
 typedef HGLRC (WINAPI *CCA)(HDC,HGLRC,const int*);
