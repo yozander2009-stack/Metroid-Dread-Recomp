@@ -124,7 +124,6 @@ and the experimental options finished. Left to do, by area:
 | Performance | shorter hitches on video starts and first room entries, stalls on Intel graphics |
 | Stability | AMD OpenGL driver crash, a few crashes in specific places |
 | Graphics | door glitches, HDR out of experimental |
-| Steam Deck | Game Mode fully checked |
 | 0.9 | Android port |
 
 Every item, with its issue: [Road to 1.0](docs/ROADMAP.md).

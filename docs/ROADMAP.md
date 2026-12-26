@@ -133,7 +133,7 @@ Current release: **0.8.0** (2026-12-25).
 | ✅ | Menus in every game language ([#123], [#128]) |
 | ✅ | Every setting as a command-line flag, own save / log folders ([#130]) |
 | ✅ | Linux: install on another drive or folder ([#137], [#142]) |
-| ⬜ | Steam Deck Game Mode fully checked: starts and runs at full speed; controls and suspend are left |
+| ✅ | Steam Deck Game Mode fully checked |
 
 ### Player features
 | | |
