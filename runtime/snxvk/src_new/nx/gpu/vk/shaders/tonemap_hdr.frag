@@ -14,7 +14,8 @@
 //   exactly. The colour (hue and how pale) is taken as a COLOUR_CEILING peak gives it and the brightness from the real
 //   peak, so every display shows the same colours. Values above 1 survive because the targets after this pass are
 //   made in a float format; the HUD, drawn over this later in the game's own way, stays at the UI brightness.
-//   The game's shadow grade and gamma apply after the curve.
+//   The game's shadow grade and gamma apply after the curve. The player's exposure, highlights, shadows and contrast
+//   grade the scene light before all this; their saturation grades the display light at the end, before the peak.
 // Built twice: as it is for the game's normal pass, and with SWR_TM_FX for its second one, the camera-effects pass
 // (cutscenes, the E.M.M.I. zones): the same light and curve, then saturation, lift and contrast, a gamma, levels,
 // a vignette, film grain and scanlines, each clamped to 0-1 (fx_sdr). In HDR that pass computes the game's own
@@ -69,13 +70,8 @@ const mat3 AP1_BT709 = mat3(1.7050509927, -0.6217921207, -0.0832588720, -0.13025
                             -0.0240033568, -0.1289689761, 1.1529723329);
 
 // the player's grading on the scene light, before the tone map: RenoDX's user colour grading (exposure; contrast,
-// highlights and shadows on luminance about mid-grey 0.18, version 4) and, for saturation, the purity of RenoDX's
-// Death Stranding 2 mod (ApplyAdaptiveMBPurity, its neutral the LMS of BT.709 grey 0.18): the MacLeod-Boynton
-// chromaticity mixed toward the neutral's, the cone luminance (Yf: RenoDX's CIE 170-2 weights of L and M, each cone
-// relative to the neutral's) held. With a grey neutral that is exactly the colour mixed toward the grey of the same
-// Yf, done here in BT.709. All 1 = no change: then it is not run at all. Unlike RenoDX, raised saturation stops at the
-// edge of BT.709 (where a channel reaches 0), as the scene buffer holds it and the game's curve turns positive again
-// for negative light
+// highlights and shadows on luminance about mid-grey 0.18, version 4). All 1 = no change: then it is not run at all.
+// Saturation is not here: it runs on the display light after the tone map (user_saturation)
 // that Yf of BT.709 (white = 1): Stockman-Sharpe LMS, weights 0.68990272 L and 0.34832189 M over the neutral's
 const vec3 YF_709 = vec3(0.2142587053, 0.6966312202, 0.0891100745);
 float smoother(float t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
@@ -93,23 +89,28 @@ float grade_shadows(float x, float sd) {
     float pr = pow(ratio, sd > 1.0 ? sd : 2.0 - sd), v = pr != 0.0 ? base / pr : 0.0;
     return sd > 1.0 ? x + (x * (1.0 + v) - x * (1.0 + bs)) * t : x + (x * (1.0 - v) - x * (1.0 - bs)) * t;
 }
-vec3 user_grade(vec3 c, float exposure, float highlights, float shadows, float contrast, float saturation) {
+vec3 user_grade(vec3 c, float exposure, float highlights, float shadows, float contrast) {
     c *= exposure;
     float y = luminance(c);
-    // not below 0: shadows below 50 take the darkest light there (RenoDX's formula), and the saturation step below would
-    // turn a negative channel into bright colour
-    float yf = max(grade_shadows(grade_highlights(pow(max(y, 0.0) / 0.18, contrast) * 0.18, highlights), shadows), 0.0);
-    c = y > 0.0 ? c * (yf / y) : c;
-    if (saturation != 1.0) {
-        float g = dot(c, YF_709); // the grey of the same Yf (the neutral at k = 0)
-        float k = saturation;
-        int edge = -1; // the channel that reaches 0 first, if raised saturation reaches the edge
-        for (int i = 0; i < 3; i++) if (saturation > 1.0 && c[i] < g && g / (g - c[i]) < k) { k = g / (g - c[i]); edge = i; }
-        c = c * k + g * (1.0 - k); // an exact 1 gives the colour back exactly, and a channel at 0 stays 0
-        if (edge >= 0) c[edge] = 0.0; // exactly, not a rounding error: the game's curve shows any light at all in a channel
-        c = max(c, vec3(0.0));
-    }
-    return c;
+    float yf = grade_shadows(grade_highlights(pow(max(y, 0.0) / 0.18, contrast) * 0.18, highlights), shadows);
+    return y > 0.0 ? c * (yf / y) : c;
+}
+// the player's saturation, on the display light after the tone map (as RenoDX's Baldur's Gate 3 and Wuthering Waves
+// mods grade after their tone map): the purity of RenoDX's Death Stranding 2 mod (ApplyAdaptiveMBPurity, its neutral
+// the LMS of BT.709 grey 0.18): the MacLeod-Boynton chromaticity mixed toward the neutral's, the cone luminance (Yf:
+// RenoDX's CIE 170-2 weights of L and M, each cone relative to the neutral's) held. With a grey neutral that is exactly
+// the colour mixed toward the grey of the same Yf, done here in BT.709. After the tone map, not before it: there the
+// game's per-channel curve clips, and the faint tint it leaves on near-white light changes far more than the slider
+// does (one step from 50 doubled some lamps' colour). Unlike RenoDX, raised saturation stops at the edge of BT.709
+// (where a channel reaches 0), as the picture is stored without negatives. 1 = no change: then it is not run at all
+vec3 user_saturation(vec3 c, float saturation) {
+    float g = dot(c, YF_709); // the grey of the same Yf (the neutral at k = 0)
+    float k = saturation;
+    int edge = -1; // the channel that reaches 0 first, if raised saturation reaches the edge
+    for (int i = 0; i < 3; i++) if (saturation > 1.0 && c[i] < g && g / (g - c[i]) < k) { k = g / (g - c[i]); edge = i; }
+    c = c * k + g * (1.0 - k); // an exact 1 gives the colour back exactly, and a channel at 0 stays 0
+    if (edge >= 0) c[edge] = 0.0; // exactly 0 at the edge, not a rounding error either side of it
+    return max(c, vec3(0.0));
 }
 
 // the cones the per-cone picture works in: Stockman-Sharpe LMS (as RenoDX's PsychoV), each normalised by BT.709
@@ -241,12 +242,13 @@ void main() {
     bloom += bloom * texture(bloom_mask, uv).rgb * f3(3, 1);
 #endif
     vec3 light = exp2(f3(0, 0)) * (bloom + texture(scene, uv).rgb); // the scene light, exposed
-    // the player's grading, on the scene light before anything uses it: HDR only, and not run at its defaults. Then
+    // the player's exposure, highlights, shadows and contrast, on the scene light before anything uses it: HDR only, and
+    // not run at their defaults (saturation comes last, on the display light). Then
     // inside BT.709 at the same luminance, as the scene buffer holds it (into_709). Not only rounding: shadows below 50
     // take the darkest light below 0 luminance (RenoDX's formula), which into_709 makes black. The game's curve turns
     // positive again for negative light (curve(-0.3) = 1.19, clipped to 1), so a negative channel would show at full
-    if (pc.hdr.x > 0.0 && (pc.grade != vec4(1.0) || pc.sat != 1.0))
-        light = into_709(user_grade(max(light, vec3(0.0)), pc.grade.x, pc.grade.y, pc.grade.z, pc.grade.w, pc.sat));
+    if (pc.hdr.x > 0.0 && pc.grade != vec4(1.0))
+        light = into_709(user_grade(max(light, vec3(0.0)), pc.grade.x, pc.grade.y, pc.grade.z, pc.grade.w));
     vec3 w = vec3(0.299, f1(0, 3), f1(1, 0)); // the game's luma weights (it applies them to its curve's output)
     vec3 t = vec3(f3(2, 0), f3(2, 1), f3(2, 2));
     float sh = f3(2, 3);
@@ -295,9 +297,8 @@ void main() {
     vec3 gb = (m - yb * t) * clamp(exp2(log2(max(yb, 1e-9)) * sh), 0.0, 1.0) + yb * t;
     lin = fx_carry(lin, exp2(log2(max(gb, vec3(0.0))) * ex), exp2(log2(max(game, vec3(0.0))) * 2.2), max(pc.hdr.x, 1.0));
 #endif
-#ifndef SWR_TM_FX
+    if (pc.sat != 1.0) lin = user_saturation(lin, pc.sat); // the player's saturation, on the display light
     { float mx = max3(lin), pk = max(pc.hdr.x, 1.0); if (mx > pk) lin *= pk / mx; } // at most the peak, the colour kept
-#endif
     lin *= pc.hdr.y; // the frame's 1.0 is UI white (the present pass puts it at the UI brightness)
     o = vec4(exp2(log2(max(lin, vec3(0.0))) / 2.2), 0.0); // stored as gamma 2.2, as the present pass decodes it
 }

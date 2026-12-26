@@ -832,7 +832,7 @@ static const IniOpt INI_GRAPHICS[]={
   {"hdr_highlights","50","HDR made from the game's tone mapping (native Vulkan only): highlights of the game world before tone\n;   mapping, 0-100, 50 = no change"},
   {"hdr_shadows","50","HDR made from the game's tone mapping (native Vulkan only): shadows of the game world before tone\n;   mapping, 0-100, 50 = no change"},
   {"hdr_contrast","50","HDR made from the game's tone mapping (native Vulkan only): contrast of the game world before tone\n;   mapping, 0-100, 50 = no change (unlike contrast=, which acts on the final\n;   picture)"},
-  {"hdr_saturation","50","HDR made from the game's tone mapping (native Vulkan only): saturation of the game world before tone\n;   mapping, 0-100, 50 = no change"},
+  {"hdr_saturation","50","HDR made from the game's tone mapping (native Vulkan only): saturation of the game world after tone\n;   mapping, 0-100, 50 = no change"},
   {"prebuild_shaders","0","1 = before the game draws, build every shader the game ships (romfs/system/shd) into the\n;   shader cache, so they don't compile the first time they're used. The first start takes longer; later starts only\n;   look at changed files. Native Vulkan: the game's shaders are translated in the background at start and the\n;   pipeline recipes (vulkan_native/pipeline_recipes.bin) made from them"},
   {"shadows","1","0 = disable shadow maps (more FPS)"},
   {"shadow_resolution","1","1, 2 or 4: shadow map resolution on top of the resolution scale (sharper shadow edges; restart)"},
