@@ -96,7 +96,9 @@ float grade_shadows(float x, float sd) {
 vec3 user_grade(vec3 c, float exposure, float highlights, float shadows, float contrast, float saturation) {
     c *= exposure;
     float y = luminance(c);
-    float yf = grade_shadows(grade_highlights(pow(max(y, 0.0) / 0.18, contrast) * 0.18, highlights), shadows);
+    // not below 0: shadows below 50 take the darkest light there (RenoDX's formula), and the saturation step below would
+    // turn a negative channel into bright colour
+    float yf = max(grade_shadows(grade_highlights(pow(max(y, 0.0) / 0.18, contrast) * 0.18, highlights), shadows), 0.0);
     c = y > 0.0 ? c * (yf / y) : c;
     if (saturation != 1.0) {
         float g = dot(c, YF_709); // the grey of the same Yf (the neutral at k = 0)

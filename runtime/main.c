@@ -675,11 +675,11 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"hdr_paper_white")){ g_opt_hdr_paper=atoi(v); if(g_opt_hdr_paper<=0) g_opt_hdr_paper=0; else if(g_opt_hdr_paper<80) g_opt_hdr_paper=80; if(g_opt_hdr_paper>1000) g_opt_hdr_paper=1000; }
     else if(!strcmp(k,"hdr_peak")){ g_opt_hdr_peak=atoi(v); if(g_opt_hdr_peak<0) g_opt_hdr_peak=0; if(g_opt_hdr_peak>10000) g_opt_hdr_peak=10000; }
     else if(!strcmp(k,"hdr_ui_brightness")){ g_opt_hdr_ui=atoi(v); if(g_opt_hdr_ui<=0) g_opt_hdr_ui=0; else if(g_opt_hdr_ui<80) g_opt_hdr_ui=80; if(g_opt_hdr_ui>1000) g_opt_hdr_ui=1000; }
-    else if(!strcmp(k,"hdr_exposure")){ g_opt_hdr_exposure=(float)atof(v); if(!(g_opt_hdr_exposure>=0.0f)) g_opt_hdr_exposure=0.0f; if(g_opt_hdr_exposure>2.0f) g_opt_hdr_exposure=2.0f; }
-    else if(!strcmp(k,"hdr_highlights")){ int n=atoi(v); g_opt_hdr_highlights=n<0?0:n>100?100:n; }
-    else if(!strcmp(k,"hdr_shadows")){ int n=atoi(v); g_opt_hdr_shadows=n<0?0:n>100?100:n; }
-    else if(!strcmp(k,"hdr_contrast")){ int n=atoi(v); g_opt_hdr_contrast=n<0?0:n>100?100:n; }
-    else if(!strcmp(k,"hdr_saturation")){ int n=atoi(v); g_opt_hdr_saturation=n<0?0:n>100?100:n; }
+    else if(!strcmp(k,"hdr_exposure")){ g_opt_hdr_exposure= *v && !strchr(v,',')? (float)atof(v) : 1.0f; if(!(g_opt_hdr_exposure>=0.0f)) g_opt_hdr_exposure=0.0f; if(g_opt_hdr_exposure>2.0f) g_opt_hdr_exposure=2.0f; }
+    else if(!strcmp(k,"hdr_highlights")){ int n= *v? atoi(v) : 50; g_opt_hdr_highlights=n<0?0:n>100?100:n; }
+    else if(!strcmp(k,"hdr_shadows")){ int n= *v? atoi(v) : 50; g_opt_hdr_shadows=n<0?0:n>100?100:n; }
+    else if(!strcmp(k,"hdr_contrast")){ int n= *v? atoi(v) : 50; g_opt_hdr_contrast=n<0?0:n>100?100:n; }
+    else if(!strcmp(k,"hdr_saturation")){ int n= *v? atoi(v) : 50; g_opt_hdr_saturation=n<0?0:n>100?100:n; }
     else if(!strcmp(k,"prebuild_shaders")){ extern int g_opt_prebuild; g_opt_prebuild=atoi(v); }   /* gpu_gl.c prebuild_shaders */
     else if(!strcmp(k,"taa")) g_opt_taa=atoi(v)!=0;
     else if(!strcmp(k,"upscaler")){ extern int g_opt_upscaler; g_opt_upscaler= !strcmp(v,"fsr1")? 1 : !strcmp(v,"fsr3")? 2 : 0; }   /* gpu_gl.c, snxvk fsr.c */

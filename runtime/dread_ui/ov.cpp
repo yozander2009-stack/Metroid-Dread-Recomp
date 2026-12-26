@@ -652,18 +652,18 @@ static bool g_hdr_focus_next;    // the panel's first row takes the focus when i
 static bool g_hdr_refocus;       // back from it: GRAPHICS' Adjust HDR row takes the focus again (not the tab's first row)
 static const char* const HDR_GROUP[2] = {"HDR BRIGHTNESS", "GRADING"};
 #ifdef _WIN32
-extern "C" { extern int snxv_g_vk_sc_hdr; int backend_gl_hdr(float* paper, float* peak); }   // snxvk hdr.c g_vk_sc_hdr (renamed in the library), vk_present.inc
+extern "C" { int snxvk_hdr_on(void); int backend_gl_hdr(float* paper, float* peak); }   // snxvk_glue.c, vk_present.inc
 // HDR output in effect: hdr=1 and an HDR swapchain (Windows HDR on). Without it the panel's settings change nothing on screen
-static bool hdr_out_on() { return val("hdr") == "1" && (g_snxvk_on ? snxv_g_vk_sc_hdr != 0 : backend_gl_hdr(nullptr, nullptr) != 0); }
+static bool hdr_out_on() { return val("hdr") == "1" && (g_snxvk_on ? snxvk_hdr_on() != 0 : backend_gl_hdr(nullptr, nullptr) != 0); }
 #else
 static bool hdr_out_on() { return false; }
 #endif
-static int hdr_groups() { return val("renderer") == "vulkan_native" ? 2 : 1; }   // grading: HDR from the game's tone map (snxvk tonemap.c)
+static int hdr_groups() { return g_snxvk_on ? 2 : 1; }   // the running renderer, not the one set for the next start. Grading: HDR from the game's tone map (snxvk tonemap.c)
 static void hdr_panel_open() { g_hdr_panel = std::min(g_hdr_last, hdr_groups() - 1); g_hdr_focus_next = true; logf_(1, "menu: Adjust HDR (%s)\n", HDR_GROUP[g_hdr_panel]); }
 static void hdr_panel_close() { g_hdr_panel = -1; g_hdr_refocus = true; }
 static void hdr_panel_step(int d) { int n = hdr_groups(); g_hdr_panel = (g_hdr_panel + d + n) % n; g_focus_first = true; }
 static void hdr_group_rows(int g) {   // the panel is all HDR: its rows' names without the Play screen's "HDR" in front
-    bool tm = val("renderer") == "vulkan_native";
+    bool tm = g_snxvk_on != 0;
     if (g == 0) { opt_row("hdr_paper_white", "Paper white (nits)"); opt_row("hdr_peak", "Peak brightness (nits)"); if (tm) opt_row("hdr_ui_brightness", "UI brightness (nits)"); }
     else { opt_row("hdr_exposure", "Exposure"); opt_row("hdr_highlights", "Highlights"); opt_row("hdr_shadows", "Shadows");
            opt_row("hdr_contrast", "Contrast"); opt_row("hdr_saturation", "Saturation");
@@ -723,7 +723,7 @@ void tab_content(int t) {
 #ifdef _WIN32   // HDR output: Windows only
             opt_row("hdr");
             if (hdr_out_on()) {   // its settings in the Adjust HDR panel, over the game held still (only with HDR output: on SDR they show nothing)
-                if (row_button("##ovhdr", "Adjust HDR", "OPEN")) hdr_panel_open();
+                if (row_button("##ovhdr", "Adjust HDR", "OPEN") && !g_rev.active) hdr_panel_open();   // not while "Keep these display settings?" waits
                 if (g_hdr_refocus) { g_hdr_refocus = false; g_focus_first = false; ImGuiWindow* w = ImGui::GetCurrentWindow(); ImGui::FocusWindow(w); ImGui::SetFocusID(ImGui::GetItemID(), w);
                     ImGui::GetCurrentContext()->NavCursorVisible = g_q.pad_used; ImGui::SetScrollHereY(0.3f); } }
 #endif
@@ -1277,7 +1277,9 @@ static bool ov_begin(int w, int h, bool vk) {
     menu_open_apply();   // a plugin's menu_open: its tab (and page)
     if (pg_paged(g_tab) && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Tab, false)) g_pg_step = io.KeyShift ? -1 : 1;   // keyboard: Tab / Shift+Tab
     draw_menu((float)w, (float)h, ImGui::GetTime());
-    if (!g_rev.active) nav_after(down ? 1 : up ? -1 : 0, left, right, page);   // the controller (keyboard arrows use ImGui's own nav)
+    // the controller, and the keyboard's Up / Down (ImGui's own nav never enters the rows: InvisibleButton is NoNav)
+    if (!g_rev.active && !osk_open() && !io.WantTextInput) { down = down || ImGui::IsKeyPressed(ImGuiKey_DownArrow); up = up || ImGui::IsKeyPressed(ImGuiKey_UpArrow); }
+    if (!g_rev.active) nav_after(down ? 1 : up ? -1 : 0, left, right, page);
     if (!g_rev.active && !osk_open()) nav_scroll(nav_stick_scroll(g_rs_ry, io.DeltaTime));   // the right stick scrolls the pane
     osk_draw((float)w, (float)h, osk_prompts);
     draw_notices((float)w, (float)h);

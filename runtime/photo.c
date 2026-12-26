@@ -12,7 +12,8 @@
    Held for Adjust HDR (photo_hold, the in-game menu's HDR panel): the same hold of the game's time, but the camera stays
    where the game has it (no stick moves it: the menu has the controls), the HUD shows (its brightness is one of the
    settings) and there is no controls bar; closing the panel or the menu lets the game go on. In a game menu or on a
-   loading screen, where photo mode can't start, the panel opens without the hold.
+   loading screen, where photo mode can't start, and in a cutscene (its clock is the music's: it would run on, muted) the
+   panel opens without the hold.
 
    HUD: the game draws its HUD (and its menus) with the programs in romfs system/shd/shader_hud_nx.bshdat, the minimap
    with pp_minimap_nx and mp_vcminimaproom. A draw whose fragment program is one of them is skipped (gpu_gl.c
@@ -272,13 +273,14 @@ int photo_input(u64 b, int lx, int ly, int rx, int ry){
 
 /* the frontend loop, 60 times a second */
 static void start(int hold){
+  { extern int swr_in_cutscene(void); if(hold && swr_in_cutscene()){ LOG("photo mode: no hold for Adjust HDR in a cutscene\n"); return; } }
   extern int swr_game_menu(void), swr_loading_screen(void); extern volatile int g_freeze_req;
   if(!game_obj() || swr_game_menu() || swr_loading_screen()){ LOG("photo mode: not while the game shows a menu or a loading screen\n");
     if(!hold){ snprintf(g_flash,sizeof g_flash,"Photo mode works while playing, not in a menu or a loading screen"); g_flash_until=plat_ns()+2500000000ull; }
     return; }
   g_hold_fz= hold && g_freeze_req;   /* Adjust HDR: the player's freeze comes back when the panel closes (leave) */
   if(g_freeze_req){ extern void swr_freeze_toggle(const char*); swr_freeze_toggle("photo mode"); }
-  float s=get_scale(); g_saved_scale= (s>0.0f && s<=4.0f)? s : 1.0f; g_photo_hud=hold; g_photo_cam[5]=1.f; g_bar_t=plat_ns(); g_fov=0; fov_syms();
+  float s=get_scale(); g_saved_scale= (s>0.0f && s<=4.0f)? s : 1.0f; g_photo_hud=hold; if(!hold) g_photo_cam[5]=1.f; g_bar_t=plat_ns(); g_fov=0; fov_syms();
   g_hold=hold; g_photo_on=1;
   if(g_pscale_p){ float h=1e-4f; u32 v; memcpy(&v,&h,4); *g_pscale_p=v; }
   LOG("photo mode: on%s (the game's time scale was %.3f, FOV %.1f)\n",hold? " for Adjust HDR" : "",s,g_hfov_p? *g_hfov_p : 0.0f); }

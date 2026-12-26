@@ -99,6 +99,7 @@ static const char* story(u64 comp, int k, char* dst, size_t n){ static char why[
 /* the cutscene player ([[GOT 0x9CBF0F0]] +88, state +1200): 2 playing, 6 skipping */
 static int in_cutscene(void){ u64 p=gr64(0x9CBF0F0ull); if(!ptr_ok(p)) return 0; u64 m=gr64(p); if(!ptr_ok(m)) return 0;
   u64 pl=gr64(m+88); if(!ptr_ok(pl)) return 0; u32 s=gr32(pl+1200); return s==2 || s==6; }
+int swr_in_cutscene(void){ return in_cutscene(); }   /* photo.c: no hold in a cutscene */
 
 /* Photo mode or a cutscene while a ride is hidden: the main loop doesn't call ride_step then, so the threads that show the picture and
    read the buttons look for themselves. The picture is back at once and stays, ride_step ends the skip when it runs again */

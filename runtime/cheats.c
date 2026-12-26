@@ -362,10 +362,10 @@ static void freecam_tick(void){
       LOG("cheats: free camera %s\n",turn? "with turning (360)" : "without turning (older game code)"); } }
   if(!off || !g_swr_cheats){ last=now; return; }
   float dt= last? (float)((now-last)/1e9) : 0.f; last=now; if(dt>0.1f) dt=0.1f;
-  extern volatile int g_photo_on; extern volatile f32 g_photo_cam[6];   /* photo.c: photo mode drives the camera itself */
+  extern int photo_active(void); extern volatile f32 g_photo_cam[6];   /* photo.c: photo mode drives the camera itself */
   if(g_photo_cam[5]!=0.f){ g_photo_cam[5]=0.f; off[0]=off[1]=off[2]=0; if(turn) turn[0]=turn[1]=turn[2]=0; }   /* entering, leaving, X */
   if(!(*g_swr_cheats&CB_FREECAM)){ off[0]=off[1]=off[2]=0; if(turn) turn[0]=turn[1]=turn[2]=0; return; }
-  if(g_photo_on && turn){   /* photo mode: left stick moves, right stick turns, ZR / ZL fly forward / back */
+  if(photo_active() && turn){   /* photo mode: left stick moves, right stick turns, ZR / ZL fly forward / back */
     float lx=g_photo_cam[0], ly=g_photo_cam[1], rx=g_photo_cam[2], ry=g_photo_cam[3];
     { extern int swr_mirror_input(void); if(swr_mirror_input()){ lx=-lx; rx=-rx; } }   /* mirror mode: left and right as shown */
     if(lx*lx+ly*ly<0.04f) lx=ly=0; if(rx*rx+ry*ry<0.04f) rx=ry=0;
@@ -395,7 +395,7 @@ void cheats_tick(void){
   u32 bits=0; g_fbits=0;
   for(int i=0;i<g_nch;i++) if(g_ch[i].on){ bits|=g_ch[i].bits; if(g_ch[i].n) run(&g_ch[i]); }
   bits|=g_fbits;
-  { extern volatile int g_photo_on; if(g_photo_on) bits|=CB_FREECAM; }   /* photo mode (photo.c) uses the free camera's game patch */
+  { extern int photo_active(void); if(photo_active()) bits|=CB_FREECAM; }   /* photo mode (photo.c) uses the free camera's game patch; Adjust HDR's hold leaves the camera alone */
   { /* Metroid Suit: put on / taken off through the game's Lua, again after each load or area change while on */
     extern int practice_state(void); extern int practice_epoch(void); extern int practice_do(int,int,int); extern int practice_dead(void);
     static int was, ep=-1; int on=(bits&CB_METSUIT)!=0, e=practice_epoch();

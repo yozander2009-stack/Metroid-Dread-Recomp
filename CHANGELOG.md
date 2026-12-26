@@ -2,6 +2,14 @@
 
 Full notes for each version are on the [releases page](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases).
 
+## Unreleased
+
+- **Adjust HDR** ([#8]): in the in-game menu, Graphics > Adjust HDR opens a panel beside the paused game, so changes show
+  on the picture right away. Paper white, peak and UI brightness are there now, and on Native Vulkan five new sliders:
+  exposure, highlights, shadows, contrast and saturation. "Reset grading" brings back the original picture. In a
+  cutscene the game keeps running while the panel is open. By [@Errantt](https://github.com/Errantt).
+- **In-game menu with a keyboard**: Up and Down now move between the rows; before, only a mouse or controller could.
+
 ## 0.8.0 (2026-12-25)
 
 Requests from [#129]. Installs rebuild their game code once.

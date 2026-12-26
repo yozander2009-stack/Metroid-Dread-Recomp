@@ -447,6 +447,7 @@ static void vk_hotkeys(void){
   if(g_rec_toggle){ g_rec_toggle=0; extern void ov_notice(const char*,float); LOG("F7: video recording needs renderer=opengl\n"); ov_notice("Video recording (F7) needs the OpenGL renderer",5); }
 #endif
 }
+int snxvk_hdr_on(void){ extern int snxv_g_vk_sc_hdr; return g_snxvk_on && snxv_g_vk_sc_hdr!=0; }   /* hdr.c g_vk_sc_hdr: the swapchain is an HDR one */
 float snxvk_render_scale(void){ extern float snxv_g_vk_scale; return snxv_g_vk_scale; }   /* surface.c g_vk_scale */
 void snxvk_tick(int tick){   /* frontend loop, 60 Hz */
   vk_hotkeys();
@@ -476,6 +477,7 @@ void snxvk_cpu_map_end(u64 a, u64 s, int c){ (void)a;(void)s;(void)c; }
 void snxvk_present(u64 a, u32 w, u32 h, u32 p, u32 l, u32 b, u32 f){ (void)a;(void)w;(void)h;(void)p;(void)l;(void)b;(void)f; }
 int snxvk_pacing(void){ return 0; }
 u64 snxvk_screenshot(const char* p){ (void)p; return 0; }
+int snxvk_hdr_on(void){ return 0; }
 float snxvk_render_scale(void){ return 1.0f; }
 void snxvk_tick(int t){ (void)t; }
 void snxvk_exit(void){}
