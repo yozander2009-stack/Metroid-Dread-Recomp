@@ -309,20 +309,24 @@ msgid "Native Vulkan: ScarletNX's Vulkan renderer draws everything; smoothest at
 msgstr "Vulkan nativo: il renderer Vulkan di ScarletNX disegna tutto; il più fluido ad alti frame rate. OpenGL: il migliore per le schede video più vecchie (Vulkan nativo compila gli shader la prima volta che li incontra). Uscita Vulkan: OpenGL disegna, Vulkan mostra l'immagine."
 
 #: ui.cpp:1053
-msgid "Upscaling (AMD FSR)"
-msgstr "Upscaling (AMD FSR)"
+msgid "Upscaling"
+msgstr "Upscaling"
 
 #: ui.cpp:1053 ui.cpp:1061 ui.cpp:1064
 msgid "Off"
 msgstr "No"
 
 #: ui.cpp:1053
-msgid "FSR 1"
-msgstr "FSR 1"
+msgid "AMD FSR 1"
+msgstr "AMD FSR 1"
 
 #: ui.cpp:1053
-msgid "FSR 3"
-msgstr "FSR 3"
+msgid "AMD FSR 3"
+msgstr "AMD FSR 3"
+
+#: ui.cpp:1055 ui.cpp:1285
+msgid "NVIDIA DLSS"
+msgstr "NVIDIA DLSS"
 
 #: ui.cpp:1054
 msgid "Off looks best. Draws the 3D picture smaller and enlarges it to the internal resolution. Faster where the graphics chip is the limit, for example above 1× on a laptop or a handheld. The HUD and menus keep their full size. FSR 3 needs Native Vulkan and a restart: smoother edges than FSR 1, but it costs too much for most laptops and handhelds."
@@ -332,9 +336,9 @@ msgstr "Disattivato ha la qualità migliore. Disegna l'immagine 3D più piccola 
 msgid "Upscaling quality"
 msgstr "Qualità dell'upscaling"
 
-#: ui.cpp:1057
-msgid "Native (FSR 3 only)"
-msgstr "Nativa (solo FSR 3)"
+#: ui.cpp:1061
+msgid "Native (FSR 3, DLSS)"
+msgstr "Nativa (FSR 3, DLSS)"
 
 #: ui.cpp:1057
 msgid "Ultra quality (1.3×)"
@@ -352,9 +356,9 @@ msgstr "Bilanciato (1,7×)"
 msgid "Performance (2×)"
 msgstr "Prestazioni (2×)"
 
-#: ui.cpp:1058
-msgid "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 only smooths the edges."
-msgstr "Quanto più piccola viene disegnata l'immagine 3D, per lato. Nativa: dimensione piena, FSR 3 smussa solo i bordi."
+#: ui.cpp:1062
+msgid "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 and DLSS only smooth the edges."
+msgstr "Quanto più piccola viene disegnata l'immagine 3D, per lato. Nativa: dimensione piena, FSR 3 e DLSS smussano solo i bordi."
 
 #: ui.cpp:1059
 msgid "Anti-aliasing (FXAA)"
@@ -1444,6 +1448,10 @@ msgstr "Il gioco parte dal file salvato per ultimo, senza titolo né menu."
 msgid "fan translation"
 msgstr "traduzione dei fan"
 
+#: ui.cpp:1281
+msgid "DLSS (NVIDIA RTX cards) needs Native Vulkan and replaces TAA and DLAA. With OpenGL, or where DLSS can't run, FSR 1 does the upscaling."
+msgstr "Il DLSS (schede NVIDIA RTX) richiede Vulkan nativo e sostituisce TAA e DLAA. Con OpenGL, o dove il DLSS non funziona, l'upscaling è fatto da FSR 1."
+
 #: ui.cpp:1292
 msgid "Custom (%s)"
 msgstr "Personalizzato (%s)"
@@ -2208,6 +2216,38 @@ msgstr " (%s liberi su quell'unità)"
 msgid "Screenshots and recordings"
 msgstr "Screenshot e registrazioni"
 
+#: fe.cpp:915
+msgid "NVIDIA's DLSS file"
+msgstr "File DLSS di NVIDIA"
+
+#: fe.cpp:962 fe.cpp:965 fe.cpp:968
+msgid "NVIDIA DLAA anti-aliasing"
+msgstr "Anti-aliasing NVIDIA DLAA"
+
+#: fe.cpp:965
+msgid "DOWNLOADING..."
+msgstr "DOWNLOAD IN CORSO..."
+
+#: fe.cpp:966
+msgid "Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done."
+msgstr "Download del DLSS di NVIDIA (59 MB) da NVIDIA. Si attiva quando il download finisce."
+
+#: fe.cpp:969
+msgid "NVIDIA's licence for DLSS"
+msgstr "Licenza di NVIDIA per il DLSS"
+
+#: fe.cpp:969
+msgid "READ"
+msgstr "LEGGI"
+
+#: fe.cpp:923
+msgid "DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB). Until then FSR 1 does the upscaling. By pressing GET you accept NVIDIA's licence for it (READ)."
+msgstr "Il DLSS è di NVIDIA e non fa parte di questo gioco: OTTIENI lo scarica da NVIDIA (59 MB). Fino ad allora l'upscaling è fatto da FSR 1. Premendo OTTIENI accetti la relativa licenza di NVIDIA (LEGGI)."
+
+#: fe.cpp:970
+msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
+msgstr "Bordi più puliti del TAA sulle schede RTX. Il DLSS è di NVIDIA e non fa parte di questo gioco: OTTIENI lo scarica da NVIDIA (59 MB) e attiva il DLAA. Premendo OTTIENI accetti la relativa licenza di NVIDIA (LEGGI)."
+
 #: fe.cpp:908
 msgid "Screen, resolution and language."
 msgstr "Schermo, risoluzione e lingua."
@@ -2256,33 +2296,13 @@ msgstr "SPERIMENTALE"
 msgid "ANTI-ALIASING AND SHARPNESS"
 msgstr "ANTI-ALIASING E NITIDEZZA"
 
-#: fe.cpp:962 fe.cpp:965 fe.cpp:968
-msgid "NVIDIA DLAA anti-aliasing"
-msgstr "Anti-aliasing NVIDIA DLAA"
+#: fe.cpp:992
+msgid "Not used: DLSS upscaling is on (Display page)."
+msgstr "Non usato: l'upscaling DLSS è attivo (pagina Schermo)."
 
 #: fe.cpp:963
 msgid "Cleaner edges than TAA, from NVIDIA's DLSS (RTX cards). Applies at the next start."
 msgstr "Bordi più puliti del TAA, grazie al DLSS di NVIDIA (schede RTX). Vale dal prossimo avvio."
-
-#: fe.cpp:965
-msgid "DOWNLOADING..."
-msgstr "DOWNLOAD IN CORSO..."
-
-#: fe.cpp:966
-msgid "Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done."
-msgstr "Download del DLSS di NVIDIA (59 MB) da NVIDIA. Si attiva quando il download finisce."
-
-#: fe.cpp:969
-msgid "NVIDIA's licence for DLSS"
-msgstr "Licenza di NVIDIA per il DLSS"
-
-#: fe.cpp:969
-msgid "READ"
-msgstr "LEGGI"
-
-#: fe.cpp:970
-msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
-msgstr "Bordi più puliti del TAA sulle schede RTX. Il DLSS è di NVIDIA e non fa parte di questo gioco: OTTIENI lo scarica da NVIDIA (59 MB) e attiva il DLAA. Premendo OTTIENI accetti la relativa licenza di NVIDIA (LEGGI)."
 
 #: fe.cpp:976 ov.cpp:666
 msgid "LIGHTING AND SHADOWS"
@@ -5509,8 +5529,8 @@ msgid "Taking a %dx screenshot..."
 msgstr "Screenshot a %dx in corso..."
 
 #: photo.c:237
-msgid "Photo mode works while playing, not in a menu"
-msgstr "La modalità foto funziona durante il gioco, non in un menu"
+msgid "Photo mode works while playing, not in a menu or a loading screen"
+msgstr ""
 
 #: gpu_gl.c:3863
 msgid "Screenshot not taken: the picture is larger than 8192 pixels (lower the resolution)"

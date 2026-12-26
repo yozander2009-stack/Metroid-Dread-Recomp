@@ -307,7 +307,7 @@ msgid "Native Vulkan: ScarletNX's Vulkan renderer draws everything; smoothest at
 msgstr ""
 
 #: ui.cpp:1053
-msgid "Upscaling (AMD FSR)"
+msgid "Upscaling"
 msgstr ""
 
 #: ui.cpp:1053 ui.cpp:1061 ui.cpp:1064
@@ -315,11 +315,15 @@ msgid "Off"
 msgstr ""
 
 #: ui.cpp:1053
-msgid "FSR 1"
+msgid "AMD FSR 1"
 msgstr ""
 
 #: ui.cpp:1053
-msgid "FSR 3"
+msgid "AMD FSR 3"
+msgstr ""
+
+#: ui.cpp:1055 ui.cpp:1285
+msgid "NVIDIA DLSS"
 msgstr ""
 
 #: ui.cpp:1054
@@ -330,8 +334,8 @@ msgstr ""
 msgid "Upscaling quality"
 msgstr ""
 
-#: ui.cpp:1057
-msgid "Native (FSR 3 only)"
+#: ui.cpp:1061
+msgid "Native (FSR 3, DLSS)"
 msgstr ""
 
 #: ui.cpp:1057
@@ -350,8 +354,8 @@ msgstr ""
 msgid "Performance (2×)"
 msgstr ""
 
-#: ui.cpp:1058
-msgid "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 only smooths the edges."
+#: ui.cpp:1062
+msgid "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 and DLSS only smooth the edges."
 msgstr ""
 
 #: ui.cpp:1059
@@ -1442,6 +1446,10 @@ msgstr ""
 msgid "fan translation"
 msgstr ""
 
+#: ui.cpp:1281
+msgid "DLSS (NVIDIA RTX cards) needs Native Vulkan and replaces TAA and DLAA. With OpenGL, or where DLSS can't run, FSR 1 does the upscaling."
+msgstr ""
+
 #: ui.cpp:1292
 msgid "Custom (%s)"
 msgstr ""
@@ -2206,6 +2214,38 @@ msgstr ""
 msgid "Screenshots and recordings"
 msgstr ""
 
+#: fe.cpp:915
+msgid "NVIDIA's DLSS file"
+msgstr ""
+
+#: fe.cpp:962 fe.cpp:965 fe.cpp:968
+msgid "NVIDIA DLAA anti-aliasing"
+msgstr ""
+
+#: fe.cpp:965
+msgid "DOWNLOADING..."
+msgstr ""
+
+#: fe.cpp:966
+msgid "Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done."
+msgstr ""
+
+#: fe.cpp:969
+msgid "NVIDIA's licence for DLSS"
+msgstr ""
+
+#: fe.cpp:969
+msgid "READ"
+msgstr ""
+
+#: fe.cpp:923
+msgid "DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB). Until then FSR 1 does the upscaling. By pressing GET you accept NVIDIA's licence for it (READ)."
+msgstr ""
+
+#: fe.cpp:970
+msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
+msgstr ""
+
 #: fe.cpp:908
 msgid "Screen, resolution and language."
 msgstr ""
@@ -2254,32 +2294,12 @@ msgstr ""
 msgid "ANTI-ALIASING AND SHARPNESS"
 msgstr ""
 
-#: fe.cpp:962 fe.cpp:965 fe.cpp:968
-msgid "NVIDIA DLAA anti-aliasing"
+#: fe.cpp:992
+msgid "Not used: DLSS upscaling is on (Display page)."
 msgstr ""
 
 #: fe.cpp:963
 msgid "Cleaner edges than TAA, from NVIDIA's DLSS (RTX cards). Applies at the next start."
-msgstr ""
-
-#: fe.cpp:965
-msgid "DOWNLOADING..."
-msgstr ""
-
-#: fe.cpp:966
-msgid "Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done."
-msgstr ""
-
-#: fe.cpp:969
-msgid "NVIDIA's licence for DLSS"
-msgstr ""
-
-#: fe.cpp:969
-msgid "READ"
-msgstr ""
-
-#: fe.cpp:970
-msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
 msgstr ""
 
 #: fe.cpp:976 ov.cpp:666
@@ -5507,7 +5527,7 @@ msgid "Taking a %dx screenshot..."
 msgstr ""
 
 #: photo.c:237
-msgid "Photo mode works while playing, not in a menu"
+msgid "Photo mode works while playing, not in a menu or a loading screen"
 msgstr ""
 
 #: gpu_gl.c:3863

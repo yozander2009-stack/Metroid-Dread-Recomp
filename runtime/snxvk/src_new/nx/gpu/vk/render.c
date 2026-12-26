@@ -1072,6 +1072,13 @@ VkSampler vk_tex_bind_sampler(const u32* tsc, const ShTex* st, int num, const Su
         u32 mip = (tc[1] >> 6) & 3;
         tc[1] = (tc[1] & ~0xF3u) | 0x11u | (mip == 3 ? 2u : mip) << 6;
     }
+    if (g_vk_lod_add && tex && tex->levels > 1 && !tex->is_rt &&
+        (want == VK_IMAGE_VIEW_TYPE_2D || want == VK_IMAGE_VIEW_TYPE_2D_ARRAY)) { /* SWR: DLSS upscaling (dlss.c vk_dlss_lod_add); a cube's level is its blur */
+        i32 b = (i32)((tc[1] >> 12) & 0x1FFF);
+        if (b & 0x1000) b |= ~0x1FFF;
+        b += g_vk_lod_add;
+        tc[1] = (tc[1] & ~(0x1FFFu << 12)) | ((u32)(b < -4096 ? -4096 : b > 4095 ? 4095 : b) & 0x1FFF) << 12;
+    }
     /* raised only with anisotropy= set: without it the cache keeps one sampler per TSC */
     int raise = g_vk_anisotropy > 1 && tex && tex->levels > 1 &&
                 (want == VK_IMAGE_VIEW_TYPE_2D || want == VK_IMAGE_VIEW_TYPE_2D_ARRAY);
@@ -2714,12 +2721,15 @@ retry:
     read_targets(ch, rt, &zt, &n);
     int fsr_redir = 0; /* SWR FSR (fsr.c): the 3D picture's targets at their own scale, its composite into a small copy */
     g_vk_tex_scale = g_vk_scale;
+    g_vk_lod_add = 0;
     if (g_vk_lo < 1.0f) {
         if (vk_fsr_targets(rt, &zt, n, r)) goto retry; /* targets resized: the textures over them are resolved again */
         int lo = 0;
         for (int i = 0; fs && i < (fs->si.ntex > SH_MAXTEX ? SH_MAXTEX : fs->si.ntex); i++) lo |= fres[i].have && fres[i].t && fres[i].t->lo;
         if (lo) g_vk_tex_scale = g_vk_scale * g_vk_lo;
         fsr_redir = vk_fsr_composite(rt, n, r, lo);
+        int vk_dlss_lod_add(void);
+        if ((n && rt[0] && rt[0]->lo) || (zt && zt->lo)) g_vk_lod_add = vk_dlss_lod_add();
     }
     for (u32 i = 0; i < n; i++)
         if (trace_target(rt[i]))

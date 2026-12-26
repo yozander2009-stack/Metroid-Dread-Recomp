@@ -50,7 +50,7 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 - Frame rates of 30, 40, 60, 90, 120, 144, 240 or unlimited, with cutscenes and loading screens at your frame rate
 - Resolution scaling, 16:10, 21:9 and 32:9 with a wider view (Hor+) instead of a stretched one
 - Two renderers: OpenGL and Native Vulkan
-- TAA, FXAA, NVIDIA DLAA (RTX, downloaded from NVIDIA when you ask for it), AMD FSR 1 and FSR 3 upscaling, sharpening,
+- TAA, FXAA, NVIDIA DLAA and DLSS (RTX, downloaded from NVIDIA when you ask for it), AMD FSR 1 and FSR 3 upscaling, sharpening,
   anisotropic filtering up to 16x, XeGTAO ambient occlusion, higher shadow resolution, HDR (experimental)
 - Any controller through SDL3 (Switch 2 over USB too), controller buttons per action, keyboard remapping, mouse aim, rumble and HD rumble (Switch Pro / Joy-Con, DualSense)
 - Button prompts that follow your controller and remapped buttons; Xbox / PlayStation icon packs

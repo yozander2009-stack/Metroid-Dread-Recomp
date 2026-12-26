@@ -97,7 +97,13 @@ static void mv_frame(int evaluated);
 /* the INI's dlss= (0 off, 1 DLAA, 2 quality, 3 balanced, 4 performance), from runtime/snxvk_glue.c */
 extern int snxvk_dlss_mode;
 int vk_dlss_wanted(void);
-int vk_dlss_wanted(void) { return snxvk_dlss_mode > 0 || getenv("SWR_DLSS_PROBE") != NULL; }
+/* NGX and its device extensions come up at start only: for DLAA (dlss=1) or DLSS upscaling (upscaler=dlss) */
+extern int g_opt_upscaler;
+int vk_dlss_wanted(void) {
+    static int on = -1;
+    if (on < 0) on = snxvk_dlss_mode > 0 || g_opt_upscaler == 3 || getenv("SWR_DLSS_PROBE") != NULL;
+    return on;
+}
 
 /* ---- the parameter object's virtual functions */
 typedef void (*SetU64)(NgxParam*, const char*, unsigned long long);
@@ -314,6 +320,8 @@ static struct {
     NgxParam* params;
     u32 fw, fh;
     int reset, evals, failed, switches;
+    u32 fow, foh, ow, oh; /* what the feature and the output image make: the scene's full size, or w x h with DLAA */
+    int fq;               /* the feature's quality value */
 } g_dl;
 static struct { int seen, done; } g_aamb; /* AO on the ambient light this frame (below, evaluate) */
 /* SWR: DLSS, TAA, AO or ray-traced AO failed: its flag is 1 = off for this run (not supported here) or 2 = no memory at
@@ -359,7 +367,11 @@ int vk_fsr3_wanted(void) {
     return g_f3_on && g_opt_upscaler == 2 && !g_f3_failed;
 }
 int vk_fsr3_done(void) { return g_f3_done; }
-static int dl_dlss(void) { return g_ngx.available && snxvk_dlss_mode > 0 && !g_dl.failed && !vk_fsr3_wanted(); }
+/* DLSS on the scene: upscaling (upscaler=dlss: DLSS makes the full-size scene as FSR 3 does, at the same place and with the same
+   small targets; dlss= doesn't matter then) or DLAA (dlss=1, at the size the scene is drawn). Where it can't run, FSR 1
+   stands in for the upscaling (fsr.c) */
+static int dl_dlss(void) { return g_ngx.available && (snxvk_dlss_mode > 0 || g_opt_upscaler == 3) && !g_dl.failed && !vk_fsr3_wanted(); }
+static int dl_up(void) { return g_opt_upscaler == 3 && dl_dlss(); }
 static int dl_taa(void) { return g_opt_taa && !g_taa_failed && !dl_dlss() && !vk_fsr3_wanted(); }
 static int dl_aa(void) { return dl_dlss() || dl_taa() || vk_fsr3_wanted(); }           /* jitter and motion vectors */
 /* ReShade's depth copy is recorded directly into the frame: only with the recording thread off (snxvk_glue.c turns it
@@ -496,19 +508,22 @@ static void free_images(void) {
     sets_forget(1);
 }
 
-static int ensure_images(u32 w, u32 h) {
-    if (g_dl.out && g_dl.w == w && g_dl.h == h) return 1;
+/* ow, oh: DLSS's output, 0 = none needed (TAA, FSR 3) */
+static int ensure_images(u32 w, u32 h, u32 ow, u32 oh) {
+    if (g_dl.mv && g_dl.w == w && g_dl.h == h && (!ow || (g_dl.ow == ow && g_dl.oh == oh))) return 1;
     vk_finish(); /* the old images may still be in flight */
     free_images();
     VkImageUsageFlags u = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                           VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (!image2d(w, h, VK_FORMAT_R16G16_SFLOAT, u | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, &g_dl.mv, &g_dl.mv_mem, &g_dl.mv_view) ||
-        !image2d(w, h, VK_FORMAT_R16G16B16A16_SFLOAT, u, &g_dl.out, &g_dl.out_mem, &g_dl.out_view)) {
+        (ow && !image2d(ow, oh, VK_FORMAT_R16G16B16A16_SFLOAT, u, &g_dl.out, &g_dl.out_mem, &g_dl.out_view))) {
         free_images();
         return 0;
     }
     g_dl.w = w;
     g_dl.h = h;
+    g_dl.ow = ow;
+    g_dl.oh = oh;
     g_dl.reset = 1;
     return 1;
 }
@@ -546,20 +561,18 @@ static NgxResourceVK res_image(VkImageView v, VkImage img, VkFormat f, u32 w, u3
     return r;
 }
 
-/* DLAA: DLSS at the render size. The upscaling modes would need the scene drawn smaller than the post-processing
-   that follows it, and this renderer has one resolution scale for every target, some of which (the lighting buffer)
-   serve both sides of the DLSS point: they run as DLAA. resolution= still sets the size DLAA works at */
-static int quality_value(void) {
-    static int said;
-    if (snxvk_dlss_mode > 1 && !said) {
-        said = 1;
-        LOG("dlss: upscaling modes aren't available with this renderer: DLAA at the resolution= scale instead\n");
-    }
-    return 5; /* NVSDK_NGX_PerfQuality_Value_DLAA */
+/* NVSDK_NGX_PerfQuality_Value and the model preset's hint for it. DLSS takes any size between the modes' own: the value picks
+   the model NVIDIA made for about that much upscaling */
+static int quality_value(int up, const char** hint) {
+    static const char* const h[6] = {"DLSS.Hint.Render.Preset.Performance", "DLSS.Hint.Render.Preset.Balanced", "DLSS.Hint.Render.Preset.Quality",
+                                     "DLSS.Hint.Render.Preset.UltraPerformance", "DLSS.Hint.Render.Preset.UltraQuality", "DLSS.Hint.Render.Preset.DLAA"};
+    int q = !up ? 5 : g_vk_lo > 1 / 1.6f ? 2 : g_vk_lo > 1 / 1.85f ? 1 : 0; /* DLAA; up to 1.5x quality, 1.7x balanced, 2x performance */
+    *hint = h[q];
+    return q;
 }
 
 static void dl_fail(const char* what, NgxResult r) {
-    LOG("dlss: %s failed (%08x): DLSS off for this run\n", what, (unsigned)r);
+    LOG("dlss: %s failed (%08x): DLSS off for this run%s\n", what, (unsigned)r, g_vk_lo < 1.0f ? " (the picture is upscaled with FSR 1)" : "");
     g_dl.failed = 1;
 }
 
@@ -685,9 +698,9 @@ static struct {
    DLAA keeps the per-draw motion. SWR_TAA_DRAWMV=1 (tests): TAA with the per-draw motion too */
 static int taa_draw_mv(void) { static int v = -1; if (v < 0) v = getenv("SWR_TAA_DRAWMV") ? atoi(getenv("SWR_TAA_DRAWMV")) : 0; return v; }
 static int fsr3_draw_mv(void) { static int v = -1; if (v < 0) v = getenv("SWR_FSR3_DRAWMV") ? atoi(getenv("SWR_FSR3_DRAWMV")) : 1; return v; }
-static int per_draw_mv(void) { return vk_fsr3_wanted() ? fsr3_draw_mv() : snxvk_dlss_mode > 0 || (g_opt_taa && taa_draw_mv()); }
+static int per_draw_mv(void) { return vk_fsr3_wanted() ? fsr3_draw_mv() : dl_dlss() || (g_opt_taa && taa_draw_mv()); }
 int vk_dlss_xfb_wanted(void);
-int vk_dlss_xfb_wanted(void) { return g_mv.on && (per_draw_mv() || rt_capture()); }
+int vk_dlss_xfb_wanted(void) { return g_mv.on && (per_draw_mv() || g_ngx.available || rt_capture()); } /* DLSS can be switched to while the game runs */
 
 static VkPhysicalDeviceTransformFeedbackFeaturesEXT g_xfb_feat;
 const void* vk_dlss_device_chain(const void* next);
@@ -1042,7 +1055,7 @@ static u32 mv_pass(VkCommandBuffer cb, Surf* z, u32 w, u32 h) {
     else
         vk_barrier(cb, g_dl.mv, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                   VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+                   VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     vk_surf_use(cb, z, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
                 VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
@@ -1104,7 +1117,7 @@ static void mv_frame(int evaluated) {
     g_mv.nrec[g_mv.cur] = 0;
     g_mv.used[g_mv.cur] = 0;
     g_mv.camok[g_mv.cur] = 0;
-    u32 i = (g_mv.jframe++ % (vk_fsr3_wanted() ? vk_fsr3_phases(1.0f / g_vk_lo) : 8)) + 1;
+    u32 i = (g_mv.jframe++ % (vk_fsr3_wanted() || dl_up() ? vk_fsr3_phases(1.0f / g_vk_lo) : 8)) + 1;
     { /* TAA's jitter: half at 1x, less above, none from 2x up (the extra pixels already smooth the edges; the jitter is
          what makes still edges shimmer). DLSS keeps the full one. As OpenGL (gpu_gl.c taa_jamp). SWR_DLSS_JAMP=a (test) */
         static float amp = -2;
@@ -1125,17 +1138,20 @@ static void mv_frame(int evaluated) {
 
 #ifndef SWR_NO_NGX
 static void evaluate_dlss(Surf* t, Surf* z) {
-    u32 w = t->sw, h = t->sh;
+    int up = dl_up() && t->lo; /* upscaling: the result is the target's full-size image, which it has from here to the next frame (vk_rt_lo) */
+    u32 w = t->sw, h = t->sh, ow = up ? (u32)((float)t->w * g_vk_scale + 0.5f) : w, oh = up ? (u32)((float)t->h * g_vk_scale + 0.5f) : h;
+    const char* hint;
+    int q = quality_value(up, &hint);
     vk_render_end();
     dl_tests();
     NgxResult r = ngx_err();
     if (r) return dl_fail("evaluation", r);
-    if (!ensure_images(w, h)) return mem_fail(0, &g_dl.failed, "dlss", "its images", w, h);
+    if (!ensure_images(w, h, ow, oh)) return mem_fail(0, &g_dl.failed, "dlss", "its images", w, h);
     VkImageView zv = depth_view(z);
     if (!zv) return mem_fail(0, &g_dl.failed, "dlss", "the depth view", w, h);
     if (!g_dl.params && !NGX_OK(g_ngx.alloc_params(&g_dl.params))) return dl_fail("parameter allocation", 0);
     int fresh = 0;
-    if (!g_dl.feat || g_dl.fw != w || g_dl.fh != h) {
+    if (!g_dl.feat || g_dl.fw != w || g_dl.fh != h || g_dl.fow != ow || g_dl.foh != oh || g_dl.fq != q) {
         vk_finish(); /* the old one may be in use, and the parameters: by commands not recorded yet */
         if (g_dl.feat) g_ngx.release(g_dl.feat);
         g_dl.feat = NULL;
@@ -1144,12 +1160,15 @@ static void evaluate_dlss(Surf* t, Surf* z) {
         p_setu(p, "VisibilityNodeMask", 1);
         p_setu(p, "Width", w);
         p_setu(p, "Height", h);
-        p_setu(p, "OutWidth", w);
-        p_setu(p, "OutHeight", h);
-        p_seti(p, "PerfQualityValue", quality_value());
+        p_setu(p, "OutWidth", ow);
+        p_setu(p, "OutHeight", oh);
+        p_seti(p, "PerfQualityValue", q);
         p_seti(p, "DLSS.Feature.Create.Flags", g_dlt.flags);
         p_seti(p, "DLSS.Enable.Output.Subrects", 0);
-        if (g_dlt.preset) p_setu(p, "DLSS.Hint.Render.Preset.DLAA", (unsigned)g_dlt.preset);
+        /* NVIDIA's default model for Performance (M) took 3.7 ms at 5040x2160 on an RTX 5070, the one of the other
+           modes (K) 2.7: Performance is there to be faster, so it gets K as well */
+        unsigned model = g_dlt.preset ? (unsigned)g_dlt.preset : q == 0 ? 11 : 0;
+        if (model) p_setu(p, hint, model);
         vk_rec_call(vk_cmd(), ngx_create_run, NULL, 0);
         vk_rec_sync();
         if ((r = ngx_err())) {
@@ -1158,9 +1177,13 @@ static void evaluate_dlss(Surf* t, Surf* z) {
         }
         g_dl.fw = w;
         g_dl.fh = h;
+        g_dl.fow = ow;
+        g_dl.foh = oh;
+        g_dl.fq = q;
         g_dl.reset = 1;
         fresh = 1;
-        LOG("dlss: DLSS feature %ux%u created (quality value %d)\n", w, h, quality_value());
+        if (up) LOG("dlss: DLSS feature %ux%u to %ux%u created (quality value %d)\n", w, h, ow, oh, q);
+        else LOG("dlss: DLSS feature %ux%u created (quality value %d)\n", w, h, q);
     }
     cam_prepare(z); /* before the command buffer: it may vk_finish */
     VkCommandBuffer cb = vk_cmd();
@@ -1189,11 +1212,13 @@ static void evaluate_dlss(Surf* t, Surf* z) {
                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                    VK_ACCESS_2_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL);
     }
+    /* DLSS clears its output before its shaders write it (seen with the validation layer): both are waited for */
     vk_barrier(cb, g_dl.out, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
-               VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL);
+               VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT,
+               VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL);
     int jit = !g_dlt.no_jitter && g_mv.jit_used; /* the jitter the scene was drawn with */
     NgxEval e = {.color = res_image(t->att, t->img, t->f.vk, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 0),
-                 .out = res_image(g_dl.out_view, g_dl.out, VK_FORMAT_R16G16B16A16_SFLOAT, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 1),
+                 .out = res_image(g_dl.out_view, g_dl.out, VK_FORMAT_R16G16B16A16_SFLOAT, ow, oh, VK_IMAGE_ASPECT_COLOR_BIT, 1),
                  .depth = res_image(zv, z->img, z->f.vk, w, h, VK_IMAGE_ASPECT_DEPTH_BIT, 0),
                  .mv = res_image(g_dl.mv_view, g_dl.mv, VK_FORMAT_R16G16_SFLOAT, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 0),
                  .feat = g_dl.feat, .p = g_dl.params, .w = w, .h = h, .jx = jit ? g_dlt.jsx * g_mv.jx : 0.0f,
@@ -1204,18 +1229,20 @@ static void evaluate_dlss(Surf* t, Surf* z) {
     if (fresh) vk_rec_sync(); /* one that never works shows now, before its empty picture is used. Later on it shows at the next frame */
     if (fresh && (r = ngx_err())) return dl_fail("evaluation", r);
     vk_gpuprof_span(cb, GP_DLSS_NET, 1);
+    if (up && !vk_rt_lo(t, 0, 0)) return mem_fail(0, &g_dl.failed, "dlss", "the full-size scene", w, h);
+    cb = vk_cmd();
     vk_gpuprof_span(cb, GP_DLSS_COPY, 0);
     g_dl.reset = 0;
     /* the result back into the scene target, which everything after reads */
-    vk_barrier(cb, g_dl.out, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-               VK_ACCESS_2_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+    vk_barrier(cb, g_dl.out, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT,
+               VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     vk_surf_use(cb, t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                 VK_ACCESS_2_TRANSFER_WRITE_BIT);
     VkImageBlit b = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                     .srcOffsets = {{0, 0, 0}, {(i32)w, (i32)h, 1}},
+                     .srcOffsets = {{0, 0, 0}, {(i32)(g_dlt.debug_mv ? w : ow), (i32)(g_dlt.debug_mv ? h : oh), 1}},
                      .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                     .dstOffsets = {{0, 0, 0}, {(i32)w, (i32)h, 1}}};
+                     .dstOffsets = {{0, 0, 0}, {(i32)t->sw, (i32)t->sh, 1}}};
     if (g_dlt.debug_mv)
         vk_barrier(cb, g_dl.mv, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                    VK_ACCESS_2_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
@@ -1229,9 +1256,10 @@ static void evaluate_dlss(Surf* t, Surf* z) {
        sets all of its own again. Without this the draws after DLSS kept the replay pass's pipeline and viewport and
        wrote nothing, so the scene held its old picture while the HUD moved on (2026-10-22) */
     vk_render_forget_state();
+    if (up) g_f3_done = 2; /* the scene is full-size now, as after FSR 3 */
     if (++g_dl.evals == 1 || g_dl.evals % 600 == 0)
-        LOG("dlss: %d frames (scene %llx %ux%u, depth %llx); motion vectors from %u of %u captured draws, jitter %.3f %.3f; %d target switches, %d unjittered-safety holds\n",
-            g_dl.evals, (unsigned long long)t->gva, w, h, (unsigned long long)z->gva, mv_draws > 1 ? mv_draws : 0,
+        LOG("dlss: %d frames (scene %llx %ux%u to %ux%u, depth %llx); motion vectors from %u of %u captured draws, jitter %.3f %.3f; %d target switches, %d unjittered-safety holds\n",
+            g_dl.evals, (unsigned long long)t->gva, w, h, ow, oh, (unsigned long long)z->gva, mv_draws > 1 ? mv_draws : 0,
             g_mv.nrec[g_mv.cur], g_mv.jx, g_mv.jy, g_dl.switches, g_mv.misses);
 }
 
@@ -1409,7 +1437,7 @@ static int taa_cr16(void) { static int v = -1; if (v < 0) v = getenv("SWR_TAA_CR
 static void evaluate_taa(Surf* t, Surf* z) {
     u32 w = t->sw, h = t->sh;
     if (!g_mv.on && per_draw_mv()) return taa_fail("motion vectors (no transform feedback)");
-    if (!ensure_images(w, h)) return mem_fail(1, &g_taa_failed, "taa (vulkan)", "the motion-vector image", w, h);
+    if (!ensure_images(w, h, 0, 0)) return mem_fail(1, &g_taa_failed, "taa (vulkan)", "the motion-vector image", w, h);
     if (!taa_layout()) return taa_fail("layout");
     if (!taa_pipeline(t->f.vk)) return taa_fail("pipeline");
     if (!taa_images(w, h, t->f.vk)) return mem_fail(1, &g_taa_failed, "taa (vulkan)", "its images", w, h);
@@ -2454,7 +2482,7 @@ static void evaluate_fsr3(Surf* t, Surf* z) {
     extern float swr_fsr_sharp(void); /* gpu_gl.c */
     u32 w = t->sw, h = t->sh, ow = t->lo ? (u32)((float)t->w * g_vk_scale + 0.5f) : w, oh = t->lo ? (u32)((float)t->h * g_vk_scale + 0.5f) : h;
     if (!g_mv.on && per_draw_mv()) return fsr3_fail("no motion vectors (transform feedback)");
-    if (!ensure_images(w, h)) return fsr3_fail("no memory for the motion vectors");
+    if (!ensure_images(w, h, 0, 0)) return fsr3_fail("no memory for the motion vectors");
     if (!vk_fsr3_prepare(w, h, ow, oh, t->f.vk)) return fsr3_fail("this graphics card can't run it");
     VkImageView zv = depth_view(z);
     if (!zv) return fsr3_fail("no depth view");
@@ -2584,6 +2612,7 @@ void vk_feature_wait(void) {
 static void evaluate(Surf* t, Surf* z, u32 vis_w, u32 vis_h) {
     vk_feature_wait();
     vk_render_end();
+    u32 sw = t->sw, sh = t->sh;
     if (dl_reshade()) reshade_depth(z, vis_w, vis_h); /* the picture's part: ReShade stretches it over the picture */
     if (dl_ao() && !g_aamb.done) { vk_gpuprof_span(vk_cmd(), GP_AO, 0); evaluate_ao(t, z); vk_gpuprof_span(vk_cmd(), GP_AO, 1); } /* before TAA: its noise is resolved over frames */
     if (vk_fsr3_wanted()) evaluate_fsr3(t, z);
@@ -2593,7 +2622,7 @@ static void evaluate(Surf* t, Surf* z, u32 vis_w, u32 vis_h) {
     else
 #endif
     if (dl_taa()) { vk_gpuprof_span(vk_cmd(), GP_TAA, 0); evaluate_taa(t, z); vk_gpuprof_span(vk_cmd(), GP_TAA, 1); }
-    if (dl_rf()) evaluate_rf(t, vis_w, vis_h);
+    if (dl_rf()) evaluate_rf(t, (u32)((u64)vis_w * t->sw / sw), (u32)((u64)vis_h * t->sh / sh)); /* FSR 3 and DLSS made the target larger */
     g_dl.evaluated = 1;
 }
 
@@ -2634,5 +2663,22 @@ int vk_dlss_before_read(Surf* t) {
     Surf* z = g_dl.chosen_z ? vk_rt_find(g_dl.chosen_z) : NULL;
     if (!z || !z->f.depth || r->sw != z->sw || r->sh != z->sh) return crop && r->wgen != wgen;
     evaluate(r, z, crop ? t->sw : r->sw, crop ? t->sh : r->sh);
-    return g_f3_done || (crop && r->wgen != wgen); /* FSR 3: the target has another image now */
+    return g_f3_done || (crop && r->wgen != wgen); /* FSR 3, DLSS upscaling: the target has another image now */
+}
+
+/* render.c: what is added to a texture's own detail level bias (1/256 levels) for a draw into the small scene. The levels
+   are picked by the pixels drawn: without it the scene DLSS upscales had the coarser textures of its small size, which no
+   upscaling brings back. log2(drawn size / full size): the levels full size would take. SWR_DLSS_LOD=levels, more (tests) */
+int vk_dlss_lod_add(void);
+int vk_dlss_lod_add(void) {
+    static float lo, more = -99;
+    static int add;
+    if (!dl_up() || g_vk_lo >= 1.0f) return 0;
+    if (more < -98) more = getenv("SWR_DLSS_LOD") ? (float)atof(getenv("SWR_DLSS_LOD")) : 0.0f;
+    if (lo != g_vk_lo) {
+        lo = g_vk_lo;
+        add = (int)floorf((log2f(lo) + more) * 256.0f + 0.5f);
+        LOG("dlss: textures of the scene %.2f detail levels finer\n", (double)-add / 256);
+    }
+    return add;
 }

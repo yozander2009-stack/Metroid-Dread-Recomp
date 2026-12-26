@@ -309,20 +309,24 @@ msgid "Native Vulkan: ScarletNX's Vulkan renderer draws everything; smoothest at
 msgstr "原生 Vulkan：由 ScarletNX 的 Vulkan 算繪器繪製所有畫面，高影格率時最流暢。OpenGL：最適合較舊的顯示卡（原生 Vulkan 在第一次遇到著色器時才編譯）。Vulkan 輸出：由 OpenGL 繪製，Vulkan 負責顯示。"
 
 #: ui.cpp:1053
-msgid "Upscaling (AMD FSR)"
-msgstr "超解析度 (AMD FSR)"
+msgid "Upscaling"
+msgstr "超解析度"
 
 #: ui.cpp:1053 ui.cpp:1061 ui.cpp:1064
 msgid "Off"
 msgstr "關"
 
 #: ui.cpp:1053
-msgid "FSR 1"
-msgstr "FSR 1"
+msgid "AMD FSR 1"
+msgstr "AMD FSR 1"
 
 #: ui.cpp:1053
-msgid "FSR 3"
-msgstr "FSR 3"
+msgid "AMD FSR 3"
+msgstr "AMD FSR 3"
+
+#: ui.cpp:1055 ui.cpp:1285
+msgid "NVIDIA DLSS"
+msgstr "NVIDIA DLSS"
 
 #: ui.cpp:1054
 msgid "Off looks best. Draws the 3D picture smaller and enlarges it to the internal resolution. Faster where the graphics chip is the limit, for example above 1× on a laptop or a handheld. The HUD and menus keep their full size. FSR 3 needs Native Vulkan and a restart: smoother edges than FSR 1, but it costs too much for most laptops and handhelds."
@@ -332,9 +336,9 @@ msgstr "關閉時畫質最佳。以較小尺寸繪製3D畫面，再放大到內�
 msgid "Upscaling quality"
 msgstr "超解析度品質"
 
-#: ui.cpp:1057
-msgid "Native (FSR 3 only)"
-msgstr "原生（僅FSR 3）"
+#: ui.cpp:1061
+msgid "Native (FSR 3, DLSS)"
+msgstr "原生（FSR 3、DLSS）"
 
 #: ui.cpp:1057
 msgid "Ultra quality (1.3×)"
@@ -352,9 +356,9 @@ msgstr "平衡 (1.7×)"
 msgid "Performance (2×)"
 msgstr "效能 (2×)"
 
-#: ui.cpp:1058
-msgid "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 only smooths the edges."
-msgstr "3D畫面每邊縮小的倍數。原生：完整尺寸，FSR 3只平滑邊緣。"
+#: ui.cpp:1062
+msgid "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 and DLSS only smooth the edges."
+msgstr "3D畫面每邊縮小的倍數。原生：完整尺寸，FSR 3和DLSS只平滑邊緣。"
 
 #: ui.cpp:1059
 msgid "Anti-aliasing (FXAA)"
@@ -1444,6 +1448,10 @@ msgstr "遊戲直接從你最後儲存的檔案開始，不經過標題畫面和
 msgid "fan translation"
 msgstr "粉絲翻譯"
 
+#: ui.cpp:1281
+msgid "DLSS (NVIDIA RTX cards) needs Native Vulkan and replaces TAA and DLAA. With OpenGL, or where DLSS can't run, FSR 1 does the upscaling."
+msgstr "DLSS（NVIDIA RTX顯示卡）需要原生Vulkan，並取代TAA和DLAA。使用OpenGL或DLSS無法執行時，由FSR 1放大。"
+
 #: ui.cpp:1292
 msgid "Custom (%s)"
 msgstr "自訂（%s）"
@@ -2208,6 +2216,38 @@ msgstr "（該磁碟機可用空間 %s）"
 msgid "Screenshots and recordings"
 msgstr "螢幕截圖和錄影"
 
+#: fe.cpp:915
+msgid "NVIDIA's DLSS file"
+msgstr "NVIDIA的DLSS檔案"
+
+#: fe.cpp:962 fe.cpp:965 fe.cpp:968
+msgid "NVIDIA DLAA anti-aliasing"
+msgstr "NVIDIA DLAA 反鋸齒"
+
+#: fe.cpp:965
+msgid "DOWNLOADING..."
+msgstr "正在下載..."
+
+#: fe.cpp:966
+msgid "Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done."
+msgstr "正在從 NVIDIA 取得 DLSS（59 MB）。下載完成後會自動開啟。"
+
+#: fe.cpp:969
+msgid "NVIDIA's licence for DLSS"
+msgstr "NVIDIA 的 DLSS 授權條款"
+
+#: fe.cpp:969
+msgid "READ"
+msgstr "閱讀"
+
+#: fe.cpp:923
+msgid "DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB). Until then FSR 1 does the upscaling. By pressing GET you accept NVIDIA's licence for it (READ)."
+msgstr "DLSS 屬於 NVIDIA，不是本遊戲的一部分：「取得」會從 NVIDIA 下載它（59 MB）。在此之前由 FSR 1 放大。按下「取得」即表示你接受 NVIDIA 的相關授權條款（閱讀）。"
+
+#: fe.cpp:970
+msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
+msgstr "在 RTX 顯示卡上邊緣比 TAA 更乾淨。DLSS 屬於 NVIDIA，不是本遊戲的一部分：「取得」會從 NVIDIA 下載它（59 MB）並開啟 DLAA。按下「取得」即表示你接受 NVIDIA 的相關授權條款（閱讀）。"
+
 #: fe.cpp:908
 msgid "Screen, resolution and language."
 msgstr "螢幕、解析度和語言。"
@@ -2256,33 +2296,13 @@ msgstr "實驗性"
 msgid "ANTI-ALIASING AND SHARPNESS"
 msgstr "反鋸齒和銳利度"
 
-#: fe.cpp:962 fe.cpp:965 fe.cpp:968
-msgid "NVIDIA DLAA anti-aliasing"
-msgstr "NVIDIA DLAA 反鋸齒"
+#: fe.cpp:992
+msgid "Not used: DLSS upscaling is on (Display page)."
+msgstr "未使用：DLSS超解析度已開啟（顯示頁面）。"
 
 #: fe.cpp:963
 msgid "Cleaner edges than TAA, from NVIDIA's DLSS (RTX cards). Applies at the next start."
 msgstr "邊緣比 TAA 更乾淨，來自 NVIDIA 的 DLSS（RTX 顯示卡）。下次啟動時生效。"
-
-#: fe.cpp:965
-msgid "DOWNLOADING..."
-msgstr "正在下載..."
-
-#: fe.cpp:966
-msgid "Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done."
-msgstr "正在從 NVIDIA 取得 DLSS（59 MB）。下載完成後會自動開啟。"
-
-#: fe.cpp:969
-msgid "NVIDIA's licence for DLSS"
-msgstr "NVIDIA 的 DLSS 授權條款"
-
-#: fe.cpp:969
-msgid "READ"
-msgstr "閱讀"
-
-#: fe.cpp:970
-msgid "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ)."
-msgstr "在 RTX 顯示卡上邊緣比 TAA 更乾淨。DLSS 屬於 NVIDIA，不是本遊戲的一部分：「取得」會從 NVIDIA 下載它（59 MB）並開啟 DLAA。按下「取得」即表示你接受 NVIDIA 的相關授權條款（閱讀）。"
 
 #: fe.cpp:976 ov.cpp:666
 msgid "LIGHTING AND SHADOWS"
@@ -5509,8 +5529,8 @@ msgid "Taking a %dx screenshot..."
 msgstr "正在拍攝 %dx 截圖..."
 
 #: photo.c:237
-msgid "Photo mode works while playing, not in a menu"
-msgstr "拍照模式只能在遊玩時使用，不能在選單中使用"
+msgid "Photo mode works while playing, not in a menu or a loading screen"
+msgstr ""
 
 #: gpu_gl.c:3863
 msgid "Screenshot not taken: the picture is larger than 8192 pixels (lower the resolution)"

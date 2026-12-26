@@ -63,7 +63,8 @@ you play; the rest are saved and reused. On OpenGL keep **Build all shaders befo
 
 **Which anti-aliasing should I use?**
 - **TAA:** steadiest edges; works on every GPU. Costs little at 1x on the Steam Deck since 0.8.0.
-- **NVIDIA DLAA:** best on RTX cards (downloaded from NVIDIA when you press GET).
+- **NVIDIA DLAA:** best on RTX cards (downloaded from NVIDIA when you press GET). It costs GPU time that grows with the
+  internal resolution: at 3x and 21:9 that is a 5040x2160 picture for NVIDIA's network every frame. See [DLSS.md](../DLSS.md).
 - **FXAA:** cheapest; not needed above 1x resolution.
 
 **Is the game sharp enough? It looks soft.**

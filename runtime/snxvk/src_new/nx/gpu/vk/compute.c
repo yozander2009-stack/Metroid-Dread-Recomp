@@ -1228,6 +1228,7 @@ rebind:
                 v = vk_null_view(want, num);
                 sampled_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             }
+            g_vk_lod_add = 0; /* SWR: draws only */
             VkSampler smp = vk_tex_bind_sampler(tsc, st, num, sampled, want);
             if (!v || !smp) { /* before any output is recorded: nothing of this dispatch lands */
                 g_cs_skips[CS_SKIP_TEXTURE]++;

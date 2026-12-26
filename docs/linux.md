@@ -16,7 +16,7 @@ program, the recompiler, a compiler (Clang, with GCC as a fallback) and Python. 
 - Native Vulkan needs Linux 6.7 or later; OpenGL is used otherwise.
 - The AppImage updates itself from the Play screen.
 - **Steam Deck:** set it up in Desktop Mode, then **Add to Steam** on the Play screen to play from Game Mode.
-- Not on Linux: NVIDIA DLAA, HDR, F7 recording.
+- Not on Linux: NVIDIA DLAA and DLSS, HDR, F7 recording.
 
 ## Building from source
 

@@ -13,7 +13,7 @@
 
 int g_snxvk_want;   /* renderer=vulkan_native in the .ini (backend_ini) */
 int g_snxvk_on;     /* the Vulkan renderer started: submissions and presents go to it */
-int snxvk_dlss_mode;   /* ini dlss: 0 off, 1 DLAA, 2 quality, 3 balanced, 4 performance (native Vulkan only) */
+int snxvk_dlss_mode;   /* ini dlss: 0 off, 1 DLAA (2-4 of old .ini files: DLAA too). Upscaling is upscaler=dlss (g_opt_upscaler 3) */
 
 #if defined(SWR_HAVE_SNXVK)
 #ifdef _WIN32

@@ -1050,12 +1050,16 @@ static std::vector<Opt> build_options() {
       {"vulkan_native", "Native Vulkan"}},
       "Native Vulkan: ScarletNX's Vulkan renderer draws everything; smoothest at high frame rates. OpenGL: best on older graphics cards "
       "(Native Vulkan builds its shaders the first time it sees them). Vulkan output: OpenGL draws, Vulkan presents.");
-    C("upscaler", "Graphics", "Graphics", "Upscaling (AMD FSR)", LIVE_YES, "off", {{"off", "Off"}, {"fsr1", "FSR 1"}, {"fsr3", "FSR 3"}},
+    C("upscaler", "Graphics", "Graphics", "Upscaling", LIVE_YES, "off", {{"off", "Off"}, {"fsr1", "AMD FSR 1"}, {"fsr3", "AMD FSR 3"},
+#ifdef _WIN32
+      {"dlss", "NVIDIA DLSS"},   // offered with nvngx_dlss.dll or an RTX card only (offer_dlss)
+#endif
+      },
       "Off looks best. Draws the 3D picture smaller and enlarges it to the internal resolution. Faster where the graphics chip is the limit, for example "
       "above 1\xC3\x97 on a laptop or a handheld. The HUD and menus keep their full size. FSR 3 needs Native Vulkan and a restart: smoother edges "
       "than FSR 1, but it costs too much for most laptops and handhelds.");
-    C("upscale_quality", "Graphics", "Graphics", "Upscaling quality", LIVE_YES, "quality", {{"native", "Native (FSR 3 only)"}, {"ultra", "Ultra quality (1.3\xC3\x97)"}, {"quality", "Quality (1.5\xC3\x97)"}, {"balanced", "Balanced (1.7\xC3\x97)"}, {"performance", "Performance (2\xC3\x97)"}},
-      "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 only smooths the edges.");
+    C("upscale_quality", "Graphics", "Graphics", "Upscaling quality", LIVE_YES, "quality", {{"native", "Native (FSR 3, DLSS)"}, {"ultra", "Ultra quality (1.3\xC3\x97)"}, {"quality", "Quality (1.5\xC3\x97)"}, {"balanced", "Balanced (1.7\xC3\x97)"}, {"performance", "Performance (2\xC3\x97)"}},
+      "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 and DLSS only smooth the edges.");
     B("antialiasing", "Graphics", "Graphics", "Anti-aliasing (FXAA)", LIVE_YES, "0", "Smooths jagged edges on the final picture. Not needed above 1\xC3\x97 resolution.");
     B("taa", "Graphics", "Graphics", "Temporal anti-aliasing (TAA)", LIVE_RESTART, "0", "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA runs.");
     C("ambient_occlusion", "Graphics", "Graphics", "Ambient occlusion (XeGTAO)", LIVE_YES, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
@@ -1274,6 +1278,13 @@ std::string choice_label(const Opt& o, int i) {
     return T(o.choices[i].label);
 }
 const std::vector<Opt>& options() { static std::vector<Opt> o = build_options(); return o; }
+const char* const DLSS_UP_HELP = "DLSS (NVIDIA RTX cards) needs Native Vulkan and replaces TAA and DLAA. With OpenGL, or where DLSS can't run, FSR 1 does the upscaling.";
+void offer_dlss(bool on) {
+    for (auto& o : const_cast<std::vector<Opt>&>(options())) if (!strcmp(o.key, "upscaler")) {
+        auto& c = o.choices; auto it = std::find_if(c.begin(), c.end(), [](const Choice& x) { return !strcmp(x.value, "dlss"); });
+        if (on && it == c.end()) c.push_back({"dlss", "NVIDIA DLSS"}); else if (!on && it != c.end()) c.erase(it);
+    }
+}
 const Opt* find_option(const char* key) { for (auto& o : options()) if (!strcmp(o.key, key)) return &o; return nullptr; }
 
 // a value as a number to compare the choices by (the frame rate's words: 1 = 60, 0 = unlimited); false: not a number

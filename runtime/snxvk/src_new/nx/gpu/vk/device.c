@@ -86,6 +86,7 @@ typedef struct {
 void vk_dlss_instance_exts(const char** ext, u32* next, u32 max);
 void vk_dlss_device_exts(VkPhysicalDevice pd, const char** ext, u32* next, u32 max);
 int vk_dlss_init(void);
+int vk_dlss_wanted(void);
 static int create_instance(void) {
     u32 nbe = 0;
     const char* const* be = g_opt_headless ? NULL : backend_vk_extensions(&nbe);
@@ -730,7 +731,7 @@ static int create_device(void) {
     int rtao = vk_rtao_probe(g_vk.phys);
     VkPhysicalDeviceVulkan12Features f12 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                             .pNext = &f11,
-                                            .bufferDeviceAddress = rtao ? VK_TRUE : VK_FALSE,
+                                            .bufferDeviceAddress = rtao || vk_dlss_wanted() ? VK_TRUE : VK_FALSE, /* SWR: NGX uses it too */
                                             .samplerMirrorClampToEdge = q12.samplerMirrorClampToEdge,
                                             .timelineSemaphore = VK_TRUE,
                                             .shaderFloat16 = q12.shaderFloat16,

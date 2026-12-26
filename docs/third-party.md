@@ -48,7 +48,7 @@ The released program is **GPL-3.0** (`LICENSE-GPL-3.0.txt`) because it contains 
 file keeps its own license; Apache-2.0 and MIT code is GPL-3.0-compatible. Full license texts ship in the `licenses`
 folder next to the game.
 
-NVIDIA DLAA calls NVIDIA's NGX through the graphics driver; no NVIDIA SDK code or header is compiled in, and NVIDIA's
+NVIDIA DLAA and DLSS call NVIDIA's NGX through the graphics driver; no NVIDIA SDK code or header is compiled in, and NVIDIA's
 `nvngx_dlss.dll` is never in this repository or the release. See [DLSS.md](../DLSS.md).
 
 *Metroid Dread* is © Nintendo. This project is not affiliated with or endorsed by Nintendo.
