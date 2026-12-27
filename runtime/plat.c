@@ -88,7 +88,7 @@ static void mem_log(void){
   chk=now+5000000000ull; u64 av=plat_mem_free(); int lo= av && av<(400ull<<20) && now>=low; if(!due && !lo) return;
   if(lo) low=now+60000000000ull;
   if(due) next=now+120000000000ull;
-  char b[240]; plat_mem_line(b,sizeof b);
+  char b[320]; plat_mem_line(b,sizeof b);
   extern void kernel_counts(int*,int*); extern void nv_counts(u64*,int*); int hs, ths, gm; u64 va; kernel_counts(&hs,&ths); nv_counts(&va,&gm);
   logf_(2,"memory: %s, %llu MB of memory free on the PC%s; the game: %d handles, %d threads so far, %d GPU mappings, %llu MB of GPU addresses used\n",
     b,(unsigned long long)(av>>20),lo? " (almost none)" : "",hs,ths,gm,(unsigned long long)(va>>20)); }
@@ -774,12 +774,24 @@ u64 plat_file_size(const char* p){ struct stat s; if(stat(p,&s)) return 0; retur
 int plat_pread(FILE* f, void* buf, u64 size, u64 off){ return (int)pread(fileno(f),buf,size,(off_t)off); }
 
 int plat_ncpu(void){ long n=sysconf(_SC_NPROCESSORS_ONLN); return n>0? (int)n : 1; }
+#if defined(__GLIBC__)
+#include <malloc.h>
+/* glibc keeps a heap per thread group and raises its limit for "large" blocks (up to 32 MB) as they are freed, so decoded
+   pictures (1.4 MB) and texture buffers end up between small ones and leave gaps it never gives back: about 0.5 GB in an
+   hour of play. A fixed limit keeps large blocks in mappings of their own, given back when freed. SWR_OLD_MALLOC=1 = glibc's own. */
+__attribute__((constructor)) static void heap_setup(void){ if(getenv("SWR_OLD_MALLOC")) return;
+  mallopt(M_MMAP_THRESHOLD,1<<20); mallopt(M_TRIM_THRESHOLD,4<<20); }
+#endif
 static void plat_mem_line(char* b, size_t n){   /* this process's memory, threads, open files and mappings (a system has a limit for each), for mem_log */
   unsigned long long rss=0,anon=0,swp=0,v; int th=0,fds=0,maps=0; char l[4096]; FILE* f=fopen("/proc/self/status","r");
   if(f){ while(fgets(l,sizeof l,f)){ if(sscanf(l,"VmRSS: %llu",&v)==1) rss=v; else if(sscanf(l,"RssAnon: %llu",&v)==1) anon=v; else if(sscanf(l,"VmSwap: %llu",&v)==1) swp=v; else sscanf(l,"Threads: %d",&th); } fclose(f); }
   DIR* d=opendir("/proc/self/fd"); if(d){ while(readdir(d)) fds++; closedir(d); fds-=3; }
   f=fopen("/proc/self/maps","r"); if(f){ size_t k; while((k=fread(l,1,sizeof l,f))>0) for(size_t i=0;i<k;i++) maps+= l[i]=='\n'; fclose(f); }
-  snprintf(b,n,"%llu MB in RAM (%llu MB own), %llu MB swapped out, %d threads, %d open files, %d mappings",rss>>10,anon>>10,swp>>10,th,fds,maps); }
+  snprintf(b,n,"%llu MB in RAM (%llu MB own), %llu MB swapped out, %d threads, %d open files, %d mappings",rss>>10,anon>>10,swp>>10,th,fds,maps);
+#if defined(__GLIBC__) && __GLIBC_PREREQ(2,33)
+  { struct mallinfo2 m=mallinfo2(); size_t k=strlen(b); snprintf(b+k,n-k,", heap %llu MB used + %llu MB gaps, large blocks %llu MB",(unsigned long long)(m.uordblks>>20),(unsigned long long)(m.fordblks>>20),(unsigned long long)(m.hblkhd>>20)); }
+#endif
+  }
 u64 plat_mem_free(void){ FILE* f=fopen("/proc/meminfo","r"); if(!f) return 0; char l[160]; unsigned long long k=0;
   while(fgets(l,sizeof l,f)) if(sscanf(l,"MemAvailable: %llu kB",&k)==1) break;
   fclose(f); return (u64)k<<10; }

@@ -11,6 +11,11 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 - **DLAA on Native Vulkan costs less** ([#164]): it no longer switches off the renderer's recording thread. On an RTX 5070 at
   3200x1800 and a 240 FPS cap: 224 -> 234 FPS on average while moving (237 with TAA). [DLSS.md](DLSS.md) lists what NVIDIA's part
   takes and which model settings in the NVIDIA App make it several times slower.
+- **Memory in the log**: every 2 minutes `Metroid Dread.log` gets a line with the memory the game uses and what is left on the
+  PC, and one at once when almost nothing is left. A report about a crash after a long session then shows whether memory ran out.
+  On Windows, a handle that every finished game thread left open (about 20 per video, no effect on play) is closed now.
+- **Linux and Steam Deck: memory no longer creeps up in long sessions.** Decoded video pictures left gaps in the memory that were
+  never given back. After an hour of play on a Steam Deck the game now takes 4.8 GB instead of 5.3 GB.
 
 ## 0.8.0 (2026-12-25)
 
