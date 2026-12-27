@@ -21,6 +21,10 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   On Windows, a handle that every finished game thread left open (about 20 per video, no effect on play) is closed now.
 - **Linux and Steam Deck: memory no longer creeps up in long sessions.** Decoded video pictures left gaps in the memory that were
   never given back. After an hour of play on a Steam Deck the game now takes 4.8 GB instead of 5.3 GB.
+- **Ray-traced AO: protection against "the GPU device was lost"** ([#165]). Broken or far too large vertices and rays can no
+  longer reach the GPU's ray tracing: on an AMD GPU, putting such vertices in on purpose crashed the driver before, and no
+  longer does. Draws that the GPU may skip are left out of the ray tracing. After a lost device the log now names the pass
+  or draw the GPU was busy with, and the next 5 starts note every draw.
 
 ## 0.8.0 (2026-12-25)
 
@@ -717,6 +721,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#153]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/153
 [#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
 [#164]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/164
+[#165]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/165
 [#156]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/156
 [#157]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/157
 [#158]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/158

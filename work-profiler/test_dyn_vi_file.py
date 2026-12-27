@@ -2,7 +2,8 @@
 """dynamic_vertex_input_on.txt (runtime/snxvk_glue.c): only for the GPU and driver that wrote it.
 
 Extracts the production functions: written after an early device loss, kept on the same GPU and driver, dropped on
-another driver, another GPU, in the old format, and after a loss with it on.
+another driver, another GPU, in the old format, and after a loss with it on. gpu_lost.txt, next to it: five starts with
+a marker per draw after a lost device, on the same GPU and driver only.
 Run: python work-profiler/test_dyn_vi_file.py --cc /path/to/gcc
 """
 from pathlib import Path
@@ -41,7 +42,14 @@ int main(void){
   assert(!snxvk_dyn_vi_file(AMD,IGPU,D1) && !there());                       /* the file of 0.7.0 and older */
   f=fopen(NAME,"wb"); fclose(f); assert(!snxvk_dyn_vi_file(AMD,IGPU,D1) && !there());   /* empty */
   snxvk_dyn_vi_failed(AMD,IGPU,D1); snxvk_dyn_vi_undo(); assert(!there() && !snxvk_dyn_vi_file(AMD,IGPU,D1));
-  puts("dynamic vertex input file: PASS"); return 0; }
+  assert(!snxvk_lost_starts(AMD,IGPU,D1));                                   /* gpu_lost.txt: none yet */
+  snxvk_lost_write(AMD,IGPU,D1);
+  for(int i=0;i<5;i++) assert(snxvk_lost_starts(AMD,IGPU,D1));               /* five starts, then it is gone */
+  assert(!snxvk_lost_starts(AMD,IGPU,D1) && !(f=fopen("gpu_lost.txt","rb")));
+  snxvk_lost_write(AMD,IGPU,D1); assert(!snxvk_lost_starts(AMD,IGPU,D2) && !snxvk_lost_starts(AMD,IGPU,D1));   /* a driver update removes it */
+  snxvk_lost_write(AMD,IGPU,D1); assert(!snxvk_lost_starts(AMD,0x73df,D1) && !snxvk_lost_starts(AMD,IGPU,D1));   /* another card too */
+  f=fopen("gpu_lost.txt","wb"); fputs("x",f); fclose(f); assert(!snxvk_lost_starts(AMD,IGPU,D1));   /* not readable */
+  puts("dynamic vertex input and lost device files: PASS"); return 0; }
 '''
 with tempfile.TemporaryDirectory() as t:
     c = Path(t) / 't.c'

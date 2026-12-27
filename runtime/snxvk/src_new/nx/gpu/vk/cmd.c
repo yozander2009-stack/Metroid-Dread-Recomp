@@ -258,7 +258,7 @@ static void timeline_wait(u64 value) {
     SNX_ZONE_V(z, "timeline wait", value);
     VkResult waited = vkWaitSemaphores(g_vk.dev, &wi, UINT64_MAX);
     /* SWR (as upstream): going on would take the wait as done and flood the log; a lost device ends the game here */
-    if (waited == VK_ERROR_DEVICE_LOST) { vk_device_fault_log(); fatal("vulkan: the GPU device was lost (driver reset or crash)"); }
+    if (waited == VK_ERROR_DEVICE_LOST) vk_device_lost();
     VK_OK(waited);
     SNX_ZONE_END(z);
     gpu_wait_note(NULL, 0);
@@ -508,7 +508,7 @@ static void submit(const VkSemaphoreSubmitInfo* xw, const VkSemaphoreSubmitInfo*
     u64 done = 0;
     if (land) {
         VkResult cr = vkGetSemaphoreCounterValue(g_vk.dev, g_gsem, &done);
-        if (cr == VK_ERROR_DEVICE_LOST) { vk_device_fault_log(); fatal("vulkan: the GPU device was lost (driver reset or crash)"); } /* SWR */
+        if (cr == VK_ERROR_DEVICE_LOST) vk_device_lost(); /* SWR */
         if (VK_OK(cr)) land_through(done < g_gval ? done : g_gval);
     }
     SNX_ZONE_END(z_submit);

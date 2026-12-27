@@ -215,6 +215,7 @@ int g_vk_markers;
 #define CK_RING (1u << 16)
 typedef struct {
     u32 kind, a, b, c, d, queue;
+    const char* what; /* VK_CK_NAMED */
 } VkCk;
 static VkCk* g_ck;
 static u32 g_ck_next; /* atomic: compute records on its own thread */
@@ -226,12 +227,14 @@ static const char* const g_ck_names[VK_CK_KINDS] = {
     "game compute dispatch (groups x, y, z, program)",
     "rendering pass (width, height, color targets, depth)",
     "end of a submission (number)",
-    "draw (number, vertex bindings, attributes, vertex program hash low)",
+    "draw (number, vertices, vertex program, fragment program)",
+    "draw captured for ray-traced AO / motion vectors (vertices, captured before it this frame, vertex program, fragment program)",
+    "",
 };
 int g_vk_ck_draws = -1;
 static int g_dyn_vi_auto_off; /* SWR: dynamic vertex input left off by auto on AMD (create_device) */
 static int g_dyn_vi_from_file; /* SWR: on because an earlier start lost the device without it (snxvk_dyn_vi_file) */
-void vk_ck_(VkCommandBuffer cb, u32 kind, u32 a, u32 b, u32 c, u32 d) {
+static void ck_put(VkCommandBuffer cb, u32 kind, const char* what, u32 a, u32 b, u32 c, u32 d) {
     if (!g_ck) return;
     u32 at = __atomic_fetch_add(&g_ck_next, 1, __ATOMIC_RELAXED);
     u32 q = vk_cb_is_compute(cb) ? 1u : 0u;
@@ -242,18 +245,23 @@ void vk_ck_(VkCommandBuffer cb, u32 kind, u32 a, u32 b, u32 c, u32 d) {
     e->c = c;
     e->d = d;
     e->queue = q;
-    if (g_vk_ck_draws > 0 && at < 400)
+    e->what = what;
+    if (g_vk_ck_draws == 1 && at < 400)
         LOG("ckmark %u (%s): %s: %u, %u, %u, %u\n", at + 1, q ? "compute" : "graphics",
-            kind < VK_CK_KINDS ? g_ck_names[kind] : "?", a, b, c, d);
+            what ? what : kind < VK_CK_KINDS ? g_ck_names[kind] : "?", a, b, c, d);
     if (g_vk_markers == 1) { /* marker values are at + 1: 0 is "none yet" */
         rec_CmdWriteBufferMarkerAMD(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, g_ck_buf, q * 8, at + 1);
         rec_CmdWriteBufferMarkerAMD(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, g_ck_buf, q * 8 + 4, at + 1);
     } else
         rec_CmdSetCheckpointNV(cb, (const void*)(uintptr_t)((u64)at + 1));
 }
+void vk_ck_(VkCommandBuffer cb, u32 kind, u32 a, u32 b, u32 c, u32 d) { ck_put(cb, kind, NULL, a, b, c, d); }
+void vk_ck_named_(VkCommandBuffer cb, const char* what, u32 a, u32 b, u32 c) { ck_put(cb, VK_CK_NAMED, what, a, b, c, 0); }
 static void ck_init(void) {
+    int snxvk_lost_starts(u32 vendor, u32 device, u32 driver); /* SWR: snxvk_glue.c */
     g_vk_ck_draws = getenv("SWR_VK_CK_DRAWS") != NULL;
     if (!g_vk_markers) return;
+    if (!g_vk_ck_draws && snxvk_lost_starts(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion)) g_vk_ck_draws = 2;
     g_ck = calloc(CK_RING, sizeof *g_ck);
     if (!g_ck) {
         g_vk_markers = 0;
@@ -301,11 +309,16 @@ static void ck_init(void) {
 }
 static void ck_entry(const char* state, u32 m) {
     const VkCk* e = &g_ck[(m - 1) % CK_RING];
-    LOG("vulkan:   %s marker %u: %s: %u, %u, %u, %u\n", state, m, e->kind < VK_CK_KINDS ? g_ck_names[e->kind] : "?",
-        e->a, e->b, e->c, e->d);
+    if (e->kind == VK_CK_DRAW || e->kind == VK_CK_CAPTURE) /* the programs as the log's pipeline lines print them (low half) */
+        LOG("vulkan:   %s marker %u: %s: %u, %u, %08x, %08x\n", state, m, g_ck_names[e->kind], e->a, e->b, e->c, e->d);
+    else
+        LOG("vulkan:   %s marker %u: %s: %u, %u, %u, %u\n", state, m,
+            e->what ? e->what : e->kind < VK_CK_KINDS ? g_ck_names[e->kind] : "?", e->a, e->b, e->c, e->d);
 }
-/* the work the GPU was busy with: on AMD, each queue's markers after the newest finished one, up to the newest
-   started (the work it hung in is among them) and the first few it hadn't started; on NVIDIA, what the driver says
+/* the work the GPU was busy with. A marker is written before the work it names, and its "finished" half once all the
+   work before it has ended: so on AMD the newest finished marker's own work is the first suspect (up to 2026-12-27 it
+   was left out: #165's report began one entry too late). After it, each queue's markers up to the newest started one
+   and the first few it hadn't started; on NVIDIA, what the driver says
    each queue's stages reached */
 void vk_ck_report(const char* why) {
     static int said;
@@ -318,8 +331,9 @@ void vk_ck_report(const char* why) {
     if (g_vk_markers == 1) {
         for (u32 q = 0; q < 2; q++) {
             u32 started = g_ck_words[q * 2], finished = g_ck_words[q * 2 + 1], shown = 0, after = 0;
-            LOG("vulkan: %s queue: started the work through marker %u, finished all of it through marker %u\n",
-                q ? "compute" : "graphics", started, finished);
+            LOG("vulkan: %s queue: reached marker %u; everything before marker %u has finished\n", q ? "compute" : "graphics",
+                started, finished);
+            if (finished && newest - finished < CK_RING) ck_entry("reached, its work possibly unfinished (the first suspect):", finished);
             for (u32 m = finished + 1; m <= newest && shown < 24 && after < 3; m++) {
                 if (newest - m >= CK_RING || g_ck[(m - 1) % CK_RING].queue != q) continue;
                 ck_entry(m <= started ? "started, not finished:" : "not started yet:", m);
@@ -394,6 +408,16 @@ void vk_device_fault_log(void) {
     for (u32 i = 0; i < n.vendorInfoCount; i++)
         LOG("vulkan: device fault vendor: %s, code %llx, data %llx\n", vi[i].description,
             (unsigned long long)vi[i].vendorFaultCode, (unsigned long long)vi[i].vendorFaultData);
+}
+
+void vk_device_lost(void) {
+    int vk_rtao_running(void); /* dlss.c */
+    void snxvk_lost_write(u32 vendor, u32 device, u32 driver); /* snxvk_glue.c */
+    snxvk_lost_write(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion);
+    vk_device_fault_log();
+    if (vk_rtao_running())
+        fatal("vulkan: the GPU device was lost (driver reset or crash). Ray-traced AO was on: if this happens again, turn it off (Graphics)");
+    fatal("vulkan: the GPU device was lost (driver reset or crash)");
 }
 
 static int create_device(void) {

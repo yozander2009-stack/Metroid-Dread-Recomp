@@ -249,6 +249,28 @@ void snxvk_dyn_vi_failed(u32 vendor, u32 device, u32 driver){
 void snxvk_dyn_vi_undo(void){ char p[1100]; dyn_vi_path(p,sizeof p); int gone= remove(p)==0;
   LOG("vulkan_native: the device was lost with dynamic vertex input on too: %s %s\n",p,gone? "removed, the next start chooses by itself" : "could not be removed"); }
 
+/* gpu_lost.txt: this GPU with this driver lost the device: the next starts put a GPU marker before every draw, so that
+   another loss names the draw (device.c vk_ck_report). The first line counts the starts left; another GPU or driver
+   version, or the last start, removes the file */
+enum { LOST_STARTS=5 };
+static void lost_path(char* p, size_t n){ snprintf(p,n,"%sgpu_lost.txt",g_cachedir); }
+static int lost_put(const char* p, u32 vendor, u32 device, u32 driver, int left){
+  FILE* f=fopen(p,"wb"); if(!f) return 0;
+  fprintf(f,"vendor=%04x device=%04x driver=%08x starts=%d\n",vendor,device,driver,left);
+  fputs("Native Vulkan lost the GPU device: that many more starts mark every draw, so the log of another loss names it.\n",f);
+  return fclose(f)==0; }
+/* device.c, the markers' start: 1 = mark every draw */
+int snxvk_lost_starts(u32 vendor, u32 device, u32 driver){
+  char p[1100], l[160]=""; lost_path(p,sizeof p); FILE* f=fopen(p,"rb"); if(!f) return 0;
+  if(!fgets(l,sizeof l,f)) l[0]=0;
+  fclose(f);
+  unsigned v=0, d=0, r=0; int left=0;
+  if(sscanf(l,"vendor=%x device=%x driver=%x starts=%d",&v,&d,&r,&left)!=4 || v!=vendor || d!=device || r!=driver || left<=0){ remove(p); return 0; }
+  if(left==1 || !lost_put(p,vendor,device,driver,left-1)) remove(p);
+  LOG("vulkan_native: the GPU device was lost lately: every draw gets a marker (this start and %d more)\n",left-1); return 1; }
+/* device.c, on the way to fatal(): only a small file write */
+void snxvk_lost_write(u32 vendor, u32 device, u32 driver){ char p[1100]; lost_path(p,sizeof p); lost_put(p,vendor,device,driver,LOST_STARTS); }
+
 void snxvk_gpu_init(void){ if(g_snxvk_want) snxv_gpu_init(); }
 
 /* the window is up (backend_win32): start Vulkan; 0 = it can't, the caller falls back to OpenGL */

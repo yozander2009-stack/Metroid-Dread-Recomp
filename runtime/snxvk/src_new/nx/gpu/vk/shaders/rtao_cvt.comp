@@ -2,10 +2,12 @@
 // SWR ray-traced AO (dlss.c, ini ray_traced_ao): the frame's captured depth-prepass positions (clip space, the game's own
 // vertex shaders, transform feedback) into the camera space the rays use: x / P00, y / P11, w (the view distance). Exact
 // for any w (the game's projection has no off-centre terms: dlss.c checks), so triangles crossing the camera plane stay
-// right. Draws with another camera (table entry 0) and non-finite positions become inactive triangles (NaN x).
+// right. Draws with another camera (table entry 0) and positions that are not finite or beyond any room (more than 1e7:
+// broken or not yet loaded meshes, which the rasterizer clips away but an acceleration structure would keep) become
+// inactive triangles (NaN x). Tested and written as bits: a driver may compile isnan() away and drop a NaN's payload.
 layout(local_size_x = 64) in;
 layout(std430, set = 0, binding = 0) readonly buffer Src { vec4 s[]; };
-layout(std430, set = 0, binding = 1) writeonly buffer Dst { vec4 d[]; };
+layout(std430, set = 0, binding = 1) writeonly buffer Dst { uvec4 d[]; };
 layout(std430, set = 0, binding = 2) readonly buffer Tab { uvec2 t[]; }; // (first vertex, 1 = same camera), sorted
 layout(push_constant) uniform PC { vec4 p; uvec4 n; } pc;                 // p.xy 1/P00 1/P11; n.x vertices, n.y entries
 void main() {
@@ -17,6 +19,7 @@ void main() {
         if (t[m].x <= i) lo = m; else hi = m;
     }
     vec4 c = s[i];
-    bool bad = t[lo].y == 0u || any(isnan(c)) || any(isinf(c));
-    d[i] = bad ? vec4(uintBitsToFloat(0x7FC00000u)) : vec4(c.x * pc.p.x, c.y * pc.p.y, c.w, 1.0);
+    uvec4 v = floatBitsToUint(vec4(c.x * pc.p.x, c.y * pc.p.y, c.w, 1.0));
+    bool bad = t[lo].y == 0u || any(greaterThan(v.xyz & 0x7FFFFFFFu, uvec3(floatBitsToUint(1.0e7)))); // NaN and Inf are above too
+    d[i] = bad ? uvec4(0x7FC00000u) : v;
 }

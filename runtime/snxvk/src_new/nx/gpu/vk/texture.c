@@ -176,6 +176,7 @@ static int up_flush(Upload* u) {
                                u->conv[i].in_at, u->conv[i].in_pitch, u->scratch, u->conv[i].out_at);
         vk_bl_barrier(u->cb, 0);
     }
+    if (u->nreg) vk_ck_named(u->cb, "texture copy (width, height, copies)", u->t->w, u->t->h, u->nreg);
     for (u32 i = 0, j; i < u->nreg; i = j) {
         for (j = i + 1; j < u->nreg && u->src[j] == u->src[i];) j++;
         rec_CmdCopyBufferToImage(u->cb, u->src[i], u->t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, j - i, u->reg + i);

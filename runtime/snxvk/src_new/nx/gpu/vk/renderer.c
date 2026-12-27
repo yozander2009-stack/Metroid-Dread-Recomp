@@ -578,7 +578,7 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
                 ride_shown(hdr_used ? all : ride_dark);
             }
         } else {
-            if (r == VK_ERROR_DEVICE_LOST) { vk_device_fault_log(); fatal("vulkan: the GPU device was lost (driver reset or crash)"); } /* SWR */
+            if (r == VK_ERROR_DEVICE_LOST) vk_device_lost(); /* SWR */
             VK_OK(r);
         }
     }
@@ -744,7 +744,7 @@ static void show(Surf* src, u32 fw, u32 fh, u32 transform, int game) {
         else if (r == VK_ERROR_SURFACE_LOST_KHR)
             g_lost = 1;
         else {
-            if (r == VK_ERROR_DEVICE_LOST) { vk_device_fault_log(); fatal("vulkan: the GPU device was lost (driver reset or crash)"); } /* SWR */
+            if (r == VK_ERROR_DEVICE_LOST) vk_device_lost(); /* SWR */
             VK_OK(r);
         }
     }

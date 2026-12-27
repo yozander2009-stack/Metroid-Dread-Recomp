@@ -95,8 +95,8 @@ static void fmap_begin(Surf** rt, Surf* zt, u32 n);
 void vk_dlss_pass(Surf** rt, u32 n);
 void vk_dlss_draw_begin(void);
 void vk_dlss_jitter(Surf* zt, int depth_write, int depth_equal, VkViewport* vp);
-int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, u64 key, u32 verts,
-                          const VkViewport* vp, const VkViewport* vpj);
+int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, int predicated, u64 key, u32 verts,
+                          const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh);
 void vk_dlss_capture_end(VkCommandBuffer cb);
 void vk_dlss_draw(Surf* rt0, Surf* zt, int depth_test);
 /* SNX_FRAME_MAP=N logs every render pass of present N (targets, sizes, formats, draws), to find the scene color and
@@ -3262,11 +3262,9 @@ retry:
             rec_CmdBindVertexBuffers2(cb, 0, k->nbind, vbuf, voff, vsize,
                                       g_vk.has_dynamic_stride && !g_vk.has_dyn_vi ? pl->stride : NULL);
     }
-    if (g_vk_ck_draws < 0) g_vk_ck_draws = getenv("SWR_VK_CK_DRAWS") != NULL;
-    if (g_vk_ck_draws) { /* SWR test: which draw a lost device was in, and the first draws' vertex input */
+    if (g_vk_ck_draws == 1) { /* SWR test: the first draws' vertex input (the markers: right before the draw) */
         static u32 nd;
         nd++;
-        vk_ck(cb, VK_CK_DRAW, nd, k->nbind, k->nattr, (u32)(uintptr_t)k->vs);
         if (nd <= 400) {
             LOG("ckdraw %u: binds %u attrs %u topo %u\n", nd, k->nbind, k->nattr, (u32)k->topo_class);
             for (u32 i = 0; i < k->nbind; i++)
@@ -3506,6 +3504,11 @@ retry:
         rec_CmdBindTransformFeedbackBuffersEXT(cb, 0, xcount, xbuf, xoff, xsize);
         rec_CmdBeginTransformFeedbackEXT(cb, 0, xcount, from, counter_offs);
     }
+    u32 vsh = vs ? (u32)vs->hash : 0, fsh = fs ? (u32)fs->hash : 0;
+    if (g_vk_ck_draws > 0) { /* SWR: which draw a lost device was in */
+        static u32 nd;
+        vk_ck(cb, VK_CK_DRAW, ++nd, (indexed ? icount : count) * (instances ? instances : 1), vsh, fsh);
+    }
     int dlss_xfb; /* SwitchRecomp, DLSS: a scene prepass draw's positions captured for motion vectors (dlss.c) */
     {
         u64 key = vs ? vs->hash : 0;
@@ -3515,8 +3518,8 @@ retry:
         u64 parts[8] = {nvq ? vq[0].gva : 0, nvq ? vq[0].base : 0, ia, first, count, base_vertex, base_instance, instances};
         for (int i = 0; i < 8; i++) key = (key ^ parts[i]) * 0x100000001B3ull;
         dlss_xfb = !xcount && vk_dlss_capture_begin(cb, zt, zt && r[0x4BA] && r[0x4B3],
-                                         topo == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST && !gs && !tes && !tcs, key,
-                                         (indexed ? icount : count) * (instances ? instances : 1), &vp_unjittered, &vp);
+                                         topo == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST && !gs && !tes && !tcs, ch->render_pred != 0, key,
+                                         (indexed ? icount : count) * (instances ? instances : 1), &vp_unjittered, &vp, vsh, fsh);
     }
     pred_begin(cb, ch->render_pred);
     if (indexed) {

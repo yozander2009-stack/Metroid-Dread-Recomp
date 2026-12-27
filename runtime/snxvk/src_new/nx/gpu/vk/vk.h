@@ -113,6 +113,7 @@ typedef struct {
     int has_fault;
 } VkState;
 void vk_device_fault_log(void);
+void vk_device_lost(void); /* SWR: the report above, then fatal(): does not return */
 /* SWR: with dynamic vertex input on, every graphics pipeline lists VK_DYNAMIC_STATE_VERTEX_INPUT_EXT and its draws set
    their own layout (vi NULL: none). AMD's Windows driver draws nothing with a pipeline whose layout is fixed, or fetches
    with the game's last layout (device lost): LASRecomp found the same (peiikai/LASRecomp#335) */
@@ -126,13 +127,21 @@ void vk_note_dispatch(const char* what, u64 id, u32 gx, u32 gy, u32 gz);
    whose earlier work had all finished, written into a host buffer; after a loss the work between the two is what the
    GPU was still busy with. NVIDIA (VK_NV_device_diagnostic_checkpoints) with SWR_VK_CHECKPOINTS=1; SWR_VK_MARKERS=1
    asks for AMD's markers on another vendor that has them; SWR_VK_NO_MARKERS=1: none. vk_device_fault_log prints them */
-enum { VK_CK_DESWIZZLE, VK_CK_DISPATCH, VK_CK_PASS, VK_CK_SUBMIT, VK_CK_DRAW, VK_CK_KINDS };
-extern int g_vk_ck_draws; /* SWR_VK_CK_DRAWS=1 (tests): a marker per draw, and the first draws' vertex bindings logged */
+enum { VK_CK_DESWIZZLE, VK_CK_DISPATCH, VK_CK_PASS, VK_CK_SUBMIT, VK_CK_DRAW, VK_CK_CAPTURE, VK_CK_NAMED, VK_CK_KINDS };
+/* a marker per draw. 1: SWR_VK_CK_DRAWS=1 (tests), the first draws' vertex bindings logged too; 2: the starts after a
+   lost device (snxvk_glue.c snxvk_lost_starts), so that the next loss names the draw */
+extern int g_vk_ck_draws;
 extern int g_vk_markers; /* 0 none, 1 AMD buffer markers, 2 NVIDIA checkpoints */
 void vk_ck_(VkCommandBuffer cb, u32 kind, u32 a, u32 b, u32 c, u32 d);
 #define vk_ck(cb, kind, a, b, c, d)                                                                                    \
     do {                                                                                                               \
         if (g_vk_markers) vk_ck_((cb), (kind), (a), (b), (c), (d));                                                    \
+    } while (0)
+/* a step of the renderer's own by its name (ray-traced AO, HDR...): what is a string constant */
+void vk_ck_named_(VkCommandBuffer cb, const char* what, u32 a, u32 b, u32 c);
+#define vk_ck_named(cb, what, a, b, c)                                                                                 \
+    do {                                                                                                               \
+        if (g_vk_markers) vk_ck_named_((cb), (what), (a), (b), (c));                                                   \
     } while (0)
 void vk_ck_report(const char* why);
 int vk_cb_is_compute(VkCommandBuffer cb); /* compute.c: the compute queue's command buffer */

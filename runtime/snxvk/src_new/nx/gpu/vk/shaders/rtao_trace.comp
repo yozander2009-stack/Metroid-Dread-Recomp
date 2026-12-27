@@ -36,17 +36,22 @@ uint hilbert(uint x, uint y) {
     }
     return i;
 }
+// a ray with a NaN or infinite part is undefined: AMD's hardware traversal can hang on one
+bool fin(vec3 a) { return all(lessThan(floatBitsToUint(a) & 0x7FFFFFFFu, uvec3(0x7F800000u))); }
+bool ray_ok(vec3 o, vec3 d, float tmax) { return fin(o) && fin(d) && fin(vec3(tmax)) && tmax > 0.0 && any(notEqual(d, vec3(0.0))); }
 // the closest hit along a ray, or -1
 float trace(vec3 o, vec3 d, float tmin, float tmax, out uint prim) {
+    prim = 0u;
+    if (!ray_ok(o, d, tmax)) return -1.0;
     rayQueryEXT q;
     rayQueryInitializeEXT(q, tlas, gl_RayFlagsOpaqueEXT, 0xFFu, o, tmin, d, tmax);
     while (rayQueryProceedEXT(q)) {}
-    prim = 0u;
     if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionTriangleEXT) return -1.0;
     prim = uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true));
     return rayQueryGetIntersectionTEXT(q, true);
 }
 bool hit_any(vec3 o, vec3 d, float tmax) {
+    if (!ray_ok(o, d, tmax)) return false;
     rayQueryEXT q;
     rayQueryInitializeEXT(q, tlas, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFFu, o, 0.0, d, tmax);
     while (rayQueryProceedEXT(q)) {}

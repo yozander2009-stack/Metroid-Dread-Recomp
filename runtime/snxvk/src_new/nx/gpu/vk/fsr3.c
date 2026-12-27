@@ -249,6 +249,7 @@ static int dispatch(VkCommandBuffer cb, int p, const Fsr3In* in, const Ub ub[3],
     if (!set) return 0;
     rec_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_ps[p].pipe);
     rec_CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_ps[p].pl, 0, 1, &set, 0, NULL);
+    vk_ck_named(cb, "FSR (groups x, y)", x, y, 0);
     rec_CmdDispatch(cb, x, y, 1);
     barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
             VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);

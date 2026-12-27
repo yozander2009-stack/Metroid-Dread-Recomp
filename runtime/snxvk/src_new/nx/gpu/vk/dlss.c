@@ -788,12 +788,13 @@ void vk_dlss_jitter(Surf* zt, int depth_write, int depth_equal, VkViewport* vp) 
 }
 
 /* render.c, right before the draw: capture its positions when it is a prepass draw of the scene */
-int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, u64 key, u32 verts,
-                          const VkViewport* vp, const VkViewport* vpj);
-int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, u64 key, u32 verts,
-                          const VkViewport* vp, const VkViewport* vpj) {
+int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, int predicated, u64 key, u32 verts,
+                          const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh);
+int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, int predicated, u64 key, u32 verts,
+                          const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh) {
     int rt = rt_capture(); /* SWR: ray-traced AO takes the captures without anti-aliasing too */
     if (!depth_write || !plain_tris || verts < 3) return 0;
+    if (predicated) return 0; /* the GPU may skip the draw: its part of the buffer would keep old or never written positions */
     if (!scene_draw(zt) && !((rt || dl_ao() || dl_rf()) && g_dl.chosen && !g_dl.done && zt && zt->gva == g_dl.chosen_z)) return 0; /* SWR: AO alone needs the camera too (its background fade) */
     u32 c = g_mv.cur, bytes = verts / 3 * 3 * 16;
     if (!g_mv.camok[c] && g_mv.cb3 && g_mv.cb3_size >= 128) { /* SWR: this frame's camera, from its first depth-writing scene draw */
@@ -828,6 +829,7 @@ int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int pla
     r->vp = *vp;
     r->vpj = *vpj;
     VkDeviceSize off = r->off, size = bytes;
+    if (g_vk_ck_draws <= 0) vk_ck(cb, VK_CK_CAPTURE, verts, g_mv.nrec[c], vsh, fsh); /* a lost device's report names the captured draw (#165) */
     vkCmdBindTransformFeedbackBuffersEXT(cb, 0, 1, &g_mv.buf[c], &off, &size);
     vkCmdBeginTransformFeedbackEXT(cb, 0, 0, NULL, NULL);
     g_mv.nrec[c]++;
@@ -1028,6 +1030,7 @@ static int cam_pass(VkCommandBuffer cb, Surf* z, u32 w, u32 h) {
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_mv.cpipe);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_mv.clayout, 0, 1, &g_mv.cset, 0, NULL);
     vkCmdPushConstants(cb, g_mv.clayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pcs, pcs);
+    vk_ck_named(cb, "camera motion vectors (width, height)", w, h, 0);
     vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
     return 1;
 }
@@ -1918,6 +1921,8 @@ static VkPhysicalDeviceAccelerationStructureFeaturesKHR g_rt_asf;
 static VkPhysicalDeviceRayQueryFeaturesKHR g_rt_rqf;
 static int rt_capture(void) { return g_rt.dev && g_opt_rtao > 0; }
 static int rt_active(void) { return rt_capture() && !g_rt.failed && !vk_rec_threaded(); }
+int vk_rtao_running(void);
+int vk_rtao_running(void) { return g_rt.frames && rt_active(); } /* device.c: a lost device's message */
 int vk_rtao_supported(void);
 int vk_rtao_supported(void) { return g_rt.supported; }
 static const char* const g_rt_exts[3] = {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME,
@@ -2227,6 +2232,7 @@ static int rt_record(VkCommandBuffer cb, u32 w, u32 h) {
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_rt.cvt);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_rt.pl[0], 0, 1, &g_rt.set[c], 0, NULL);
     vkCmdPushConstants(cb, g_rt.pl[0], VK_SHADER_STAGE_COMPUTE_BIT, 0, 32, pc0);
+    vk_ck_named(cb, "ray-traced AO: camera-space vertices (vertices, draws, draws with the frame's camera)", n, ne, draws);
     if (n) vkCmdDispatch(cb, (n + 63) / 64, 1, 1);
     /* 3: the bottom level from them, then the top level over it */
     rt_mem_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
@@ -2242,6 +2248,7 @@ static int rt_record(VkCommandBuffer cb, u32 w, u32 h) {
     VkAccelerationStructureBuildRangeInfoKHR rb = {.primitiveCount = tris}, rt1 = {.primitiveCount = 1};
     const VkAccelerationStructureBuildRangeInfoKHR* prb = &rb;
     const VkAccelerationStructureBuildRangeInfoKHR* prt = &rt1;
+    vk_ck_named(cb, "ray-traced AO: bottom level build (triangles, room for)", tris, g_rt.cap, 0);
     vkCmdBuildAccelerationStructuresKHR(cb, 1, &bb, &prb);
     rt_mem_barrier(cb, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
                    VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
@@ -2250,6 +2257,7 @@ static int rt_record(VkCommandBuffer cb, u32 w, u32 h) {
     bt.type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR;
     bt.dstAccelerationStructure = g_rt.tlas;
     bt.pGeometries = &gt;
+    vk_ck_named(cb, "ray-traced AO: top level build", 1, 0, 0);
     vkCmdBuildAccelerationStructuresKHR(cb, 1, &bt, &prt);
     rt_mem_barrier(cb, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
@@ -2259,6 +2267,7 @@ static int rt_record(VkCommandBuffer cb, u32 w, u32 h) {
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_rt.trace);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_rt.pl[1], 0, 1, &g_rt.set[2], 0, NULL);
     vkCmdPushConstants(cb, g_rt.pl[1], VK_SHADER_STAGE_COMPUTE_BIT, 0, 64, pt);
+    vk_ck_named(cb, "ray-traced AO: rays (width, height, rays per pixel)", g_rt.tw, g_rt.th, (u32)g_rt.rays);
     vkCmdDispatch(cb, (g_rt.tw + 7) / 8, (g_rt.th + 7) / 8, 1);
     rt_mem_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
@@ -2267,6 +2276,7 @@ static int rt_record(VkCommandBuffer cb, u32 w, u32 h) {
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_rt.up);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_rt.pl[2], 0, 1, &g_rt.set[3], 0, NULL);
     vkCmdPushConstants(cb, g_rt.pl[2], VK_SHADER_STAGE_COMPUTE_BIT, 0, 16, pu);
+    vk_ck_named(cb, "ray-traced AO: to full size (width, height)", w, h, 0);
     vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
     if (g_rt.qp) vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, g_rt.qp, (g_rt.qframe & 3) * 2 + 1);
     g_rt.qframe++;
@@ -2350,6 +2360,7 @@ static void evaluate_ao(Surf* t, Surf* z) {
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.pre);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.pl[0], 0, 1, &g_aov.set[0], 0, NULL);
     vkCmdPushConstants(cb, g_aov.pl[0], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, dep);
+    vk_ck_named(cb, "AO: view depth (width, height)", w, h, 0);
     vkCmdDispatch(cb, (w + 15) / 16, (h + 15) / 16, 1);
     ao_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
     /* 2: AO term and edges (SWR: ray-traced when on and this frame has its captures, else XeGTAO's screen-space term) */
@@ -2358,6 +2369,7 @@ static void evaluate_ao(Surf* t, Surf* z) {
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.mainp);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.pl[1], 0, 1, &g_aov.set[1], 0, NULL);
         vkCmdPushConstants(cb, g_aov.pl[1], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64, mp);
+        vk_ck_named(cb, "AO: XeGTAO (width, height)", aw, ah, 0);
         vkCmdDispatch(cb, (aw + 7) / 8, (ah + 7) / 8, 1);
     }
     ao_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
@@ -2368,6 +2380,7 @@ static void evaluate_ao(Surf* t, Surf* z) {
         float dv[4] = {(float)aw, (float)ah, pass ? 1.f : 0.f, 0.f}; /* z: the last pass */
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.pl[2], 0, 1, &g_aov.set[pass ? 4 : 2], 0, NULL);
         vkCmdPushConstants(cb, g_aov.pl[2], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, dv);
+        vk_ck_named(cb, "AO: denoise (width, height, pass)", aw, ah, (u32)pass);
         vkCmdDispatch(cb, (aw + 7) / 8, (ah + 7) / 8, 1);
         ao_barrier(cb, pass ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
     }

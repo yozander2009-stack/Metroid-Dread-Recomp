@@ -899,6 +899,7 @@ void vk_hdr_resolve(VkCommandBuffer cb, VkImage sc) {
         rec_CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_fd_pipe);
         rec_CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_fd_layout, 0, 1, &g_set, 0, NULL);
         rec_CmdPushConstants(cb, g_fd_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof fpc, &fpc);
+        vk_ck_named(cb, "HDR: flash limit", 0, 0, 0);
         rec_CmdDispatch(cb, 1, 1, 1);
         VkMemoryBarrier2 mb2 = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                                 .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
