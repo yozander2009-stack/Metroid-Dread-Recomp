@@ -739,7 +739,7 @@ void tab_content(int t) {
             if (hdr_out_on()) {   // its settings in the Adjust HDR panel, over the game held still (only with HDR output: on SDR they show nothing)
                 if (row_button("##ovhdr", "Adjust HDR", "OPEN") && !g_rev.active) hdr_panel_open();   // not while "Keep these display settings?" waits
                 if (g_hdr_refocus) { g_hdr_refocus = false; g_focus_first = false; ImGuiWindow* w = ImGui::GetCurrentWindow(); ImGui::FocusWindow(w); ImGui::SetFocusID(ImGui::GetItemID(), w);
-                    ImGui::GetCurrentContext()->NavCursorVisible = g_q.pad_used; ImGui::SetScrollHereY(0.3f); } }
+                    ImGui::GetCurrentContext()->NavCursorVisible = true; ImGui::SetScrollHereY(0.3f); } }   // true: without the cursor Enter does nothing until an arrow key
 #endif
             section("ANTI-ALIASING AND SHARPNESS"); opt_row("taa"); opt_row("antialiasing"); opt_row("sharpening");
             section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion");
