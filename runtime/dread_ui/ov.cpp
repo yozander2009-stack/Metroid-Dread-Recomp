@@ -124,7 +124,7 @@ void change_display(const char* k, const std::string& v) {
 }
 void revert_display() { for (auto& p : g_rev.old) if (val(p.first.c_str()) != p.second) change(p.first.c_str(), p.second); g_rev.active = false; }
 
-void opt_row(const char* key);
+void opt_row(const char* key, const char* label = nullptr);   // label: shown instead of the option's own (nullptr: its own)
 const char* live_tag(const Opt& o) {
     bool native = g_q.renderer == "vulkan_native";
     if (o.live == LIVE_RESTART || (o.live == LIVE_GL && native)) return "NEXT START";
@@ -145,7 +145,7 @@ void upscaler_rows() {
     opt_row("upscale_quality");
 }
 
-void opt_row(const char* key, const char* label = nullptr) {   // label: shown instead of the option's own (nullptr: its own)
+void opt_row(const char* key, const char* label) {
     const Opt* o0 = find_option(key); if (!o0) return;
     Opt oc = *o0; if (label) oc.label = label; const Opt* o = &oc;
     std::string cur = val(key), id = std::string("##o_") + key; const char* tag = live_tag(*o);
