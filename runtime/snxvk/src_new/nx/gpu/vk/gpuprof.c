@@ -32,6 +32,8 @@ typedef struct {
     u32 used; /* timestamps written in this slot since its reset */
     int reset; /* the reset is recorded for this use of the slot */
     GpPass pass[GP_QUERIES / 2];
+    VkQueryPool sp; /* SWR: the named stretches' own pool (vk_gpuprof_span), two timestamps each */
+    u32 sused;      /* bit s: stretch s was timed in this use of the slot */
 } GpSlot;
 typedef struct {
     u64 gva;
@@ -155,6 +157,40 @@ void vk_gpuprof_pass_end(VkCommandBuffer cb) {
     if (p->q0) p->q1 = snx_tracy_gpu_zone_end(p->q0, VK_GPU_CTX_GRAPHICS, p->ep);
 #endif
 }
+/* SWR: work outside the passes by name (DLSS and what is recorded around it: dlss.c). Each stretch once a frame, outside
+   any pass; ALL_COMMANDS on both ends: it starts when the work before it is done */
+static const char* const g_span_name[GP_SPANS] = {"DLSS: motion vectors", "DLSS: NVIDIA's network", "DLSS: the result into the scene",
+                                                  "TAA", "ambient occlusion"};
+static u64 g_sp_ns[GP_SPANS], g_sp_n[GP_SPANS];
+static GpSlot* g_sp_open[GP_SPANS]; /* the slot its begin went to: a vk_finish in between starts another one */
+void vk_gpuprof_span(VkCommandBuffer cb, u32 id, int end) {
+    GpSlot* g;
+    if (!gp_on() || !(g = gp_slot())) return;
+    if (!g->sp) {
+        VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = GP_SPANS * 2};
+        if (!VK_OK(vkCreateQueryPool(g_vk.dev, &qi, NULL, &g->sp))) { g_dead = 1; return; }
+    }
+    if (!end) {
+        g_sp_open[id] = NULL;
+        if (g->sused >> id & 1) return; /* twice in one frame: the first is the one timed */
+        g_sp_open[id] = g;
+        rec_CmdResetQueryPool(cb, g->sp, id * 2, 2);
+    } else {
+        if (g_sp_open[id] != g) return;
+        g_sp_open[id] = NULL;
+        g->sused |= 1u << id;
+    }
+    rec_CmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, g->sp, id * 2 + (end != 0));
+}
+static void spans_done(GpSlot* g) {
+    for (u32 i = 0; i < GP_SPANS; i++) {
+        u64 ts[2];
+        if (!(g->sused >> i & 1) || vkGetQueryPoolResults(g_vk.dev, g->sp, i * 2, 2, sizeof ts, ts, 8, VK_QUERY_RESULT_64_BIT) != VK_SUCCESS) continue;
+        g_sp_ns[i] += (u64)((double)(ts[1] - ts[0]) * g_vk.props.limits.timestampPeriod);
+        g_sp_n[i]++;
+    }
+    g->sused = 0;
+}
 static void gp_report(void);
 static GpKey* gp_key(const GpPass* p) {
     u64 h = (p->gva >> 8) ^ ((u64)p->w << 40) ^ ((u64)p->h << 20) ^ p->fmt;
@@ -171,6 +207,7 @@ static GpKey* gp_key(const GpPass* p) {
 /* the slot's work is done (frame_recycle, before the slot records again): its times into the sums */
 void vk_gpuprof_frame_done(u32 slot) {
     GpSlot* g = gp_on() ? g_slot[slot] : NULL;
+    if (g && g->sused) spans_done(g);
     if (!g || !g->reset) return;
     g->reset = 0;
     if (!g->used) return;
@@ -290,6 +327,10 @@ static void gp_report(void) {
             LOG("vulkan: GPU     copy gaps %s: %.2f ms a frame, %llu gaps, %llu copies, %.2f MB of buffer copies a frame\n",
                 g_mix_name[m], (double)g_mix_ns[m] / 1e6 / (double)g_frames, (unsigned long long)g_mixes[m],
                 (unsigned long long)g_mix_n[m], (double)g_mix_bytes[m] / 1048576.0 / (double)g_frames);
+    for (int i = 0; i < GP_SPANS; i++)
+        if (g_sp_n[i]) LOG("vulkan: GPU   %s: %.3f ms, in %llu frames\n", g_span_name[i], (double)g_sp_ns[i] / 1e6 / (double)g_sp_n[i], (unsigned long long)g_sp_n[i]);
+    memset(g_sp_ns, 0, sizeof g_sp_ns);
+    memset(g_sp_n, 0, sizeof g_sp_n);
     memset(g_mix_ns, 0, sizeof g_mix_ns);
     memset(g_mixes, 0, sizeof g_mixes);
     memset(g_mix_bytes, 0, sizeof g_mix_bytes);

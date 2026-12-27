@@ -169,6 +169,7 @@ u32 vk_sc(u32 v) {
 float g_vk_ds = 1.0f;
 int g_vk_shadow_res = 1, g_vk_bloom_hq = 0;
 float g_vk_lo = 1.0f, g_vk_tex_scale = 1.0f; /* FSR (fsr.c) */
+int g_vk_lod_add;
 float vk_rt_scale(u32 w, u32 h) {
     float sc = g_vk_scale;
     if (sc > 1.0f && w <= 480 && h <= 270) return 1.0f; /* bloom_quality=1 upsamples their reads instead (texture.c) */

@@ -82,8 +82,8 @@ static u32 SC(u32 v){ u32 r=(u32)(v*g_scale+0.5f); return r? r : 1; }
 extern int g_opt_shadow_res, g_opt_bloom_hq;
 /* FSR ([Graphics] upscaler, further down): the render targets of the 3D picture are drawn at the resolution scale times
    g_lo; 1 = off. Shadow maps go down with it, but not below their scale at resolution 1 */
-int g_opt_upscaler;                /* 0 off, 1 FSR 1, 2 FSR 3 (Native Vulkan; FSR 1 here) */
-float g_opt_upscale=1.5f;          /* output size / render size: 1.3, 1.5, 1.7, 2; 1 = native, FSR 3 only (anti-aliasing) */
+int g_opt_upscaler;                /* 0 off, 1 FSR 1, 2 FSR 3, 3 DLSS (2 and 3: Native Vulkan; FSR 1 here) */
+float g_opt_upscale=1.5f;          /* output size / render size: 1.3, 1.5, 1.7, 2; 1 = native, FSR 3 and DLSS only (anti-aliasing) */
 static float g_lo=1.0f;
 static float rt_sf_l(u32 w, u32 h, float sc, float lo){ static int old=-1; if(old<0) old=getenv("SWR_SCALE_SMALL_RT")!=NULL;
   if(!old && sc>1.0f && w<=480 && h<=270) return 1.0f;

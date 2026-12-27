@@ -124,14 +124,28 @@ void change_display(const char* k, const std::string& v) {
 }
 void revert_display() { for (auto& p : g_rev.old) if (val(p.first.c_str()) != p.second) change(p.first.c_str(), p.second); g_rev.active = false; }
 
+void opt_row(const char* key, const char* label = nullptr);   // label: shown instead of the option's own (nullptr: its own)
 const char* live_tag(const Opt& o) {
     bool native = g_q.renderer == "vulkan_native";
     if (o.live == LIVE_RESTART || (o.live == LIVE_GL && native)) return "NEXT START";
     if (!strcmp(o.key, "upscaler") && native && val("upscaler") == "fsr3") { auto it = g_start.find("upscaler"); if (it != g_start.end() && it->second != "fsr3") return "NEXT START"; }   // FSR 3 records motion from the start
+    if (!strcmp(o.key, "upscaler") && native && val("upscaler") == "dlss") {   // NGX comes up at the start, with DLAA or DLSS chosen
+        auto u = g_start.find("upscaler"), d = g_start.find("dlss");
+        if (u != g_start.end() && u->second != "dlss" && !(d != g_start.end() && atoi(d->second.c_str()) > 0)) return "NEXT START"; }
     return nullptr;
 }
+void upscaler_rows() {
+#ifdef _WIN32
+    static int dll = -1;   // NVIDIA's file next to the game (the Play screen downloads it)
+    if (dll < 0) { wchar_t p[2048]; DWORD n = GetModuleFileNameW(nullptr, p, 2000); while (n && p[n - 1] != L'\\' && p[n - 1] != L'/') n--; wcscpy(p + n, L"nvngx_dlss.dll"); dll = GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES; }
+    offer_dlss(dll || val("upscaler") == "dlss");
+#endif
+    opt_row("upscaler"); if (val("upscaler") == "off") return;
+    if (val("upscaler") == "dlss") help_text(DLSS_UP_HELP);
+    opt_row("upscale_quality");
+}
 
-void opt_row(const char* key, const char* label = nullptr) {   // label: shown instead of the option's own (nullptr: its own)
+void opt_row(const char* key, const char* label) {
     const Opt* o0 = find_option(key); if (!o0) return;
     Opt oc = *o0; if (label) oc.label = label; const Opt* o = &oc;
     std::string cur = val(key), id = std::string("##o_") + key; const char* tag = live_tag(*o);
@@ -714,7 +728,7 @@ void tab_content(int t) {
     switch (t) {
     // one place per topic, related settings next to each other (the Play screen's pages use the same groups)
     case 0: section("SCREEN"); opt_row("fullscreen"); opt_row("docked"); opt_row("aspect"); if (val("aspect") != "16:9" && !val("aspect").empty()) { opt_row("room_blackout"); opt_row("videos_16x9"); }
-            section("RESOLUTION"); opt_row("resolution"); res_preset_row(); opt_row("upscaler"); if (val("upscaler") != "off") opt_row("upscale_quality"); opt_row("dynamic_resolution"); if (val("dynamic_resolution") == "1") opt_row("dynamic_resolution_min");
+            section("RESOLUTION"); opt_row("resolution"); res_preset_row(); upscaler_rows(); opt_row("dynamic_resolution"); if (val("dynamic_resolution") == "1") opt_row("dynamic_resolution_min");
             opt_row("game_dynamic_resolution");
             section("LANGUAGE"); opt_row("language"); opt_row("ui_language"); break;
     case 1: section("RENDERER"); { std::string was = val("renderer"); opt_row("renderer");

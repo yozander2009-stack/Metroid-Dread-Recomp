@@ -112,7 +112,7 @@ static int vkr_start(void) {
         LOG("vulkan: this GPU has no anisotropic filtering, so anisotropy=%d does nothing\n", g_vk_anisotropy);
     if (g_vk_scale != 1.0f) LOG("vulkan: render targets at %.2fx\n", g_vk_scale);
     g_vk_lo = vk_fsr_lo(); /* SWR: FSR (fsr.c) */
-    if (g_vk_lo < 1.0f) LOG("vulkan: FSR: the 3D picture is drawn at x%.2f and upscaled to x%.2f\n", g_vk_scale * g_vk_lo, g_vk_scale);
+    if (g_vk_lo < 1.0f) LOG("vulkan: upscaling: the 3D picture is drawn at x%.2f and upscaled to x%.2f\n", g_vk_scale * g_vk_lo, g_vk_scale);
     vk_cmd_init();
     vk_pipeline_init();
     vk_own_init(); /* GPU engines' results stay on the GPU where guest memory can be trapped (memory/own.c) */

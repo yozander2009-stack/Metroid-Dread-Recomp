@@ -160,6 +160,7 @@ NotoSans
 240 FPS
  FPS
  + DLAA
+ + DLSS
 4 GB
 6 GB
 8 GB

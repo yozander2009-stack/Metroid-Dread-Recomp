@@ -92,6 +92,8 @@ struct Opt {
 const std::vector<Opt>& options();
 std::string choice_label(const Opt& o, int i);   // a choice as shown: translated; languages by their own names
 const Opt* find_option(const char* key);
+extern const char* const DLSS_UP_HELP;   // Upscaling is set to DLSS
+void offer_dlss(bool on);   // the DLSS choice of Upscaling: only where it can be used (Windows)
 // a choice row for an OPT_CHOICE. A value none of its choices has (fps_limit=165 written in the .ini) shows as
 // "Custom (165)" in its place between them and stays until the player changes it. True when changed: *out = the new value
 bool row_opt_choice(const char* id, const Opt& o, const std::string& cur, const char* tag, std::string* out);
