@@ -35,6 +35,7 @@ static void log_keep_crashed(const char* p, const char* n){
   if(sz>left){ for(long d=0;d<(4<<20) && (k=fread(b,1,65536,f))>0;d+=(long)k) fwrite(b,1,k,o); fprintf(o,"\n[... %ld bytes left out ...]\n",sz-left); fseek(f,sz-(4<<20),SEEK_SET); }
   while((k=fread(b,1,65536,f))>0) fwrite(b,1,k,o);
   fclose(o); fclose(f); }
+static void plat_mem_line(char* b, size_t n);
 static void log_emit(const char* q, u32 n){
   for(u32 at=0; at+4<=n;){ u32 h; memcpy(&h,q+at,4); at+=4; u32 L=h&0xFFFF, pre=(h>>16)&0x7FFF;
     if(!g_logf){ char p[1200], q[1220]; const char* n=g_exename[0]?g_exename:"switchrecomp";
@@ -79,8 +80,20 @@ void plat_awrite(const char* path, const void* data, size_t n, int append){
   if(g_aw_last) g_aw_last->next=j; else g_aw=j; g_aw_last=j; g_aw_bytes+=n; pc_signal(&g_lq_cv);
   pm_unlock(&g_logm); }
 void log_flush(void){ if(g_logm_ok){ log_drain(); aw_drain(); } }
+/* "memory:" in the log every 2 minutes (and at once when the PC has almost none left), from the log's own thread: a
+   player's log then shows a leak as a rising line, and what came before a kill by the system, which leaves no line of its own */
+static void mem_log(void){
+  static u64 next, low; u64 now=plat_ns(); if(!next) next=now+30000000000ull;
+  static u64 chk; int due= now>=next; if(!due && now<chk) return;
+  chk=now+5000000000ull; u64 av=plat_mem_free(); int lo= av && av<(400ull<<20) && now>=low; if(!due && !lo) return;
+  if(lo) low=now+60000000000ull;
+  if(due) next=now+120000000000ull;
+  char b[240]; plat_mem_line(b,sizeof b);
+  extern void kernel_counts(int*,int*); extern void nv_counts(u64*,int*); int hs, ths, gm; u64 va; kernel_counts(&hs,&ths); nv_counts(&va,&gm);
+  logf_(2,"memory: %s, %llu MB of memory free on the PC%s; the game: %d handles, %d threads so far, %d GPU mappings, %llu MB of GPU addresses used\n",
+    b,(unsigned long long)(av>>20),lo? " (almost none)" : "",hs,ths,gm,(unsigned long long)(va>>20)); }
 static void log_thread(void* a){ (void)a;
-  for(;;){ pm_lock(&g_logm); while(!g_lq_n && !g_aw) pc_wait(&g_lq_cv,&g_logm,100000000); pm_unlock(&g_logm); log_drain(); aw_drain(); } }
+  for(;;){ pm_lock(&g_logm); while(!g_lq_n && !g_aw) pc_wait(&g_lq_cv,&g_logm,100000000); pm_unlock(&g_logm); log_drain(); aw_drain(); mem_log(); } }
 
 __thread FILE* g_log_redirect;   /* redirect for the threads.txt dumps so they don't end up in the log; per thread, so other threads keep logging normally */
 void logf_(int lvl, const char* fmt, ...){
@@ -157,9 +170,12 @@ int pc_wait(PCond* c, PMutex* m, i64 ns){
   return !ok&&error==ERROR_TIMEOUT?1:0; }
 typedef struct { PThreadFn fn; void* arg; } TArg;
 
+static __thread HANDLE t_tmr;   /* plat_sleep_ns's timer; closed with its thread (each video starts about 20) */
+static void tmr_close(void){ if(t_tmr){ CloseHandle(t_tmr); t_tmr=NULL; } }
+
 /* 64 KB kept free at the bottom of each thread's stack: on a stack overflow the crash handler (veh_fatal) still has
    room to write its line to the log */
-static unsigned __stdcall tstart(void* p){ TArg a=*(TArg*)p; free(p); { ULONG g=64*1024; SetThreadStackGuarantee(&g); } plat_diag_role("runtime"); a.fn(a.arg); return 0; }
+static unsigned __stdcall tstart(void* p){ TArg a=*(TArg*)p; free(p); { ULONG g=64*1024; SetThreadStackGuarantee(&g); } plat_diag_role("runtime"); a.fn(a.arg); tmr_close(); return 0; }
 
 int plat_thread(PThreadFn fn, void* arg, size_t stack){
   TArg* a=malloc(sizeof *a); a->fn=fn; a->arg=arg;
@@ -168,7 +184,7 @@ int plat_thread(PThreadFn fn, void* arg, size_t stack){
   { extern void plat_prof_add_thread(HANDLE); plat_prof_add_thread((HANDLE)h); }
   CloseHandle((HANDLE)h); return 0; }
 
-void plat_thread_exit(void){ _endthreadex(0); }
+void plat_thread_exit(void){ tmr_close(); _endthreadex(0); }
 static LONG g_hires;
 
 void plat_sleep_ns(i64 ns){
@@ -176,8 +192,8 @@ void plat_sleep_ns(i64 ns){
   if(ns<=0){ SwitchToThread(); return; }
   td_wait_begin(3,0,ns,(u64)(uintptr_t)__builtin_return_address(0));
   /* use the high-res waitable timer when the OS has it */
-  static __thread HANDLE tmr; if(!tmr){ tmr=CreateWaitableTimerExW(NULL,NULL,0x00000002/*HIGH_RESOLUTION*/,TIMER_ALL_ACCESS); if(!tmr) tmr=CreateWaitableTimerW(NULL,TRUE,NULL); }
-  if(tmr){ LARGE_INTEGER due; due.QuadPart=-(ns/100); if(!due.QuadPart) due.QuadPart=-1; SetWaitableTimer(tmr,&due,0,NULL,NULL,FALSE); WaitForSingleObject(tmr,INFINITE); }
+  if(!t_tmr){ t_tmr=CreateWaitableTimerExW(NULL,NULL,0x00000002/*HIGH_RESOLUTION*/,TIMER_ALL_ACCESS); if(!t_tmr) t_tmr=CreateWaitableTimerW(NULL,TRUE,NULL); }
+  if(t_tmr){ LARGE_INTEGER due; due.QuadPart=-(ns/100); if(!due.QuadPart) due.QuadPart=-1; SetWaitableTimer(t_tmr,&due,0,NULL,NULL,FALSE); WaitForSingleObject(t_tmr,INFINITE); }
   else Sleep((DWORD)(ns/1000000)); td_wait_end(); }
 
 void plat_yield(void){ SwitchToThread(); }
@@ -334,6 +350,11 @@ int plat_pread(FILE* f, void* buf, u64 size, u64 off){
   DWORD got=0; if(!ReadFile(h,buf,(DWORD)size,&got,&ov)) return -1; return (int)got; }
 
 int plat_ncpu(void){ SYSTEM_INFO si; GetSystemInfo(&si); return (int)si.dwNumberOfProcessors; }
+static void plat_mem_line(char* b, size_t n){   /* this process's memory and handles, for mem_log */
+  typedef struct { DWORD cb, faults; SIZE_T peak_ws, ws, a, p, c, d, pagefile, peak_pagefile, priv; } PMCX;
+  typedef BOOL (WINAPI* GPMI)(HANDLE,PMCX*,DWORD); static GPMI f; if(!f) f=(GPMI)(void*)GetProcAddress(GetModuleHandleA("kernel32.dll"),"K32GetProcessMemoryInfo");
+  PMCX m; memset(&m,0,sizeof m); m.cb=sizeof m; if(f) f(GetCurrentProcess(),&m,sizeof m); DWORD h=0; GetProcessHandleCount(GetCurrentProcess(),&h);
+  snprintf(b,n,"%llu MB in RAM, %llu MB private, %lu handles",(unsigned long long)(m.ws>>20),(unsigned long long)(m.priv>>20),(unsigned long)h); }
 u64 plat_mem_free(void){ MEMORYSTATUSEX m; memset(&m,0,sizeof m); m.dwLength=sizeof m; if(!GlobalMemoryStatusEx(&m)) return 0;
   return m.ullAvailPhys<m.ullAvailPageFile? m.ullAvailPhys : m.ullAvailPageFile; }
 
@@ -753,6 +774,12 @@ u64 plat_file_size(const char* p){ struct stat s; if(stat(p,&s)) return 0; retur
 int plat_pread(FILE* f, void* buf, u64 size, u64 off){ return (int)pread(fileno(f),buf,size,(off_t)off); }
 
 int plat_ncpu(void){ long n=sysconf(_SC_NPROCESSORS_ONLN); return n>0? (int)n : 1; }
+static void plat_mem_line(char* b, size_t n){   /* this process's memory, threads, open files and mappings (a system has a limit for each), for mem_log */
+  unsigned long long rss=0,anon=0,swp=0,v; int th=0,fds=0,maps=0; char l[4096]; FILE* f=fopen("/proc/self/status","r");
+  if(f){ while(fgets(l,sizeof l,f)){ if(sscanf(l,"VmRSS: %llu",&v)==1) rss=v; else if(sscanf(l,"RssAnon: %llu",&v)==1) anon=v; else if(sscanf(l,"VmSwap: %llu",&v)==1) swp=v; else sscanf(l,"Threads: %d",&th); } fclose(f); }
+  DIR* d=opendir("/proc/self/fd"); if(d){ while(readdir(d)) fds++; closedir(d); fds-=3; }
+  f=fopen("/proc/self/maps","r"); if(f){ size_t k; while((k=fread(l,1,sizeof l,f))>0) for(size_t i=0;i<k;i++) maps+= l[i]=='\n'; fclose(f); }
+  snprintf(b,n,"%llu MB in RAM (%llu MB own), %llu MB swapped out, %d threads, %d open files, %d mappings",rss>>10,anon>>10,swp>>10,th,fds,maps); }
 u64 plat_mem_free(void){ FILE* f=fopen("/proc/meminfo","r"); if(!f) return 0; char l[160]; unsigned long long k=0;
   while(fgets(l,sizeof l,f)) if(sscanf(l,"MemAvailable: %llu kB",&k)==1) break;
   fclose(f); return (u64)k<<10; }

@@ -166,6 +166,9 @@ KThread* kthread_cur(void){ return (KThread*)tls_thread; }
 static void kthread_set(void* t){ tls_thread=t; }
 #endif
 
+/* for the log's memory line (plat.c): handles in use now, threads the game has made so far */
+void kernel_counts(int* handles, int* threads){ int n=0; for(int i=1;i<MAXH;i++) n+= htab[i]!=NULL; *handles=n; *threads=(int)(g_next_tid-0x50); }
+
 static int th_sig(KObj* o){ return ((KThread*)o)->state==2; }
 
 static void th_destroy(KObj* o){ (void)o; /* thread objects are never freed */ }

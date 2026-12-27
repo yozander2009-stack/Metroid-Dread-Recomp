@@ -89,6 +89,9 @@ static void gmmu_map_handle(u64 gva, u32 h, u64 off, u64 size){
 static u64 g_va_next=0x0400000000ull;       /* dumb bump allocator for gva */
 static u64 va_alloc(u64 size, u64 align){ if(align<0x10000) align=0x10000; u64 a=(g_va_next+align-1)&~(align-1); g_va_next=a+((size+0xFFFF)&~0xFFFFull); return a; }
 
+/* for the log's memory line (plat.c): GPU addresses given out so far, which are never used twice, and mappings now */
+void nv_counts(u64* va, int* maps){ *va=g_va_next-0x0400000000ull; *maps=ngmaps; }
+
 /* ============================================================ syncpoints */
 static u32 syncpt[256]; static u32 syncpt_max[256]; static PCond g_sync_cv; static PMutex g_sync_lk;
 
