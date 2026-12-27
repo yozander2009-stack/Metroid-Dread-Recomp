@@ -63,7 +63,7 @@ static int presented(u64 gva) {
     return 0;
 }
 void vk_fsr_present(Surf* src) {
-    g_shown = src && ((g_did && g_did == src->gva) || vk_fsr3_done()); /* sharpened (and smoothed) already */
+    g_shown = src && ((g_did && g_did == src->gva) || vk_fsr3_done() == 1); /* sharpened (and smoothed) already; DLSS (2) doesn't sharpen */
     g_did = 0;
     if (!src || !src->is_rt || vk_rt_find(src->gva) != src) return; /* not a render target (a frame out of memory) */
     g_pw = src->w;
@@ -159,10 +159,10 @@ int vk_fsr_targets(Surf** rt, Surf** zt, u32 n, const u32* r) {
         int scene = n >= 4;
         for (u32 i = 0; i < n; i++)
             if (rt[i] && (rt[i]->fkey & 0xFFFF) == 0xE0) scene = 1; /* R11G11B10F */
-        if (vk_fsr3_done()) { /* FSR 3 made the scene full-size: what is drawn from it now is too */
+        if (vk_fsr3_done()) { /* FSR 3 or DLSS made the scene full-size: what is drawn from it now is too */
             if (scene && n == 1 && c->lo && c->layers == 1 && !c->volume) {
                 int keep = r && blended_or_tested(r);
-                if (keep) LOG_LIMIT(4, "vulkan: FSR 3: a blended draw into the small %llx after the scene\n", (unsigned long long)c->gva);
+                if (keep) LOG_LIMIT(4, "vulkan: upscaling: a blended draw into the small %llx after the scene\n", (unsigned long long)c->gva);
                 if (vk_rt_lo(c, 0, keep)) return 1;
             }
             scene = 0;

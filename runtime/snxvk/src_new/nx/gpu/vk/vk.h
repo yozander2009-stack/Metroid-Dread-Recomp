@@ -290,6 +290,8 @@ void vk_rec_begin(VkCommandBuffer cb); /* begins cb, the frame's command buffer 
 void vk_rec_submit(VkCommandBuffer cb, const VkSemaphoreSubmitInfo* w, u32 nw, const VkSemaphoreSubmitInfo* s,
                    u32 ns);
 void vk_rec_sync(void);        /* until everything queued is recorded and submitted */
+/* SWR: fn(cb, a copy of data) in order with the commands, on the recording thread or at once */
+void vk_rec_call(VkCommandBuffer cb, void (*fn)(VkCommandBuffer, const void*), const void* data, u32 size);
 void vk_rec_queue(VkQueue q);  /* before submitting to or presenting on q outside the ring (vk_lock) */
 /* presents image idx of sc once wait is signaled, in order after the submissions queued before it (vk_lock). The
    result is this present's without the recording thread, otherwise that of an earlier one which wasn't VK_SUCCESS,
@@ -523,11 +525,12 @@ extern float g_vk_ds;                    /* SWR: the scale of the target being d
 extern int g_vk_shadow_res, g_vk_bloom_hq;  /* SWR: [Graphics] shadow_resolution, bloom_quality */
 float vk_rt_scale(u32 w, u32 h);          /* SWR: a render target's scale by its size */
 extern float g_vk_lo;                    /* SWR: FSR, the 3D picture's render size / the output's; 1 = off (fsr.c) */
+extern int g_vk_lod_add;                 /* SWR: for the draw being set up: added to its textures' detail level bias, 1/256 levels (dlss.c) */
 extern float g_vk_tex_scale;             /* SWR: the scale of the scaled targets the draw being set up fetches from */
 int vk_rt_lo(Surf* s, int lo, int keep); /* SWR: s takes its small (lo) or full-size image; keep: with its pixels. 0 = no memory */
 int vk_rt_make_lo(Surf** s, u32 n);      /* SWR: these targets to the 3D picture's scale (surface.c), 0 = no memory */
 int vk_fsr3_wanted(void);                /* SWR fsr3.c / dlss.c: FSR 3 is chosen and runs on this device */
-int vk_fsr3_done(void);                  /* it ran on this frame's scene */
+int vk_fsr3_done(void);                  /* 1 = it ran on this frame's scene, 2 = DLSS upscaling did: the scene is full-size from there on */
 int vk_fsr_was_lo(u64 gva, u32 w, u32 h, u32 fkey);
 int vk_fsr_targets(Surf** rt, Surf** zt, u32 n, const u32* r); /* fsr.c, called by render.c */
 int vk_fsr_composite(Surf** rt, u32 n, const u32* r, int reads_lo);
@@ -1158,6 +1161,8 @@ extern u64 g_vk_fb_draws, g_vk_fb_barriers, g_vk_fb_restarts, g_vk_rt_copies;
 #define VK_GPU_CTX_COMPUTE  2
 void vk_gpuprof_pass_begin(VkCommandBuffer cb, const Surf* rt, const Surf* zt);
 void vk_gpuprof_pass_end(VkCommandBuffer cb);
+enum { GP_DLSS_MV, GP_DLSS_NET, GP_DLSS_COPY, GP_TAA, GP_AO, GP_SPANS }; /* SWR: work outside the passes, by name */
+void vk_gpuprof_span(VkCommandBuffer cb, u32 id, int end);
 void vk_gpuprof_frame_done(u32 slot);
 /* the device's timestamps next to the client's clock (VK_EXT_calibrated_timestamps with a host time domain) */
 int vk_gpuprof_calibrated(void);

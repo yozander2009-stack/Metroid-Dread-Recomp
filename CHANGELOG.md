@@ -9,6 +9,13 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   exposure, highlights, shadows, contrast and saturation. "Reset grading" brings back the original picture. In a
   cutscene the game keeps running while the panel is open. By [@Errantt](https://github.com/Errantt).
 - **In-game menu with a keyboard**: Up and Down now move between the rows; before, only a mouse or controller could.
+- **NVIDIA DLSS upscaling** (Display > Upscaling, off by default, [#164]): draws the 3D picture smaller and lets DLSS make
+  the full-size one, for RTX cards with Native Vulkan. Native, Ultra quality, Quality, Balanced and Performance, as with
+  FSR 3; the HUD, text and menus keep their full size. It uses the same file from NVIDIA as DLAA (GET). With OpenGL, or where DLSS
+  can't run, FSR 1 does the upscaling. AUTO-SET never turns it on.
+- **DLAA on Native Vulkan costs less** ([#164]): it no longer switches off the renderer's recording thread. On an RTX 5070 at
+  3200x1800 and a 240 FPS cap: 224 -> 234 FPS on average while moving (237 with TAA). [DLSS.md](DLSS.md) lists what NVIDIA's part
+  takes and which model settings in the NVIDIA App make it several times slower.
 
 ## 0.8.0 (2026-12-25)
 
@@ -704,6 +711,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#152]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/152
 [#153]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/153
 [#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
+[#164]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/164
 [#156]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/156
 [#157]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/157
 [#158]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/158

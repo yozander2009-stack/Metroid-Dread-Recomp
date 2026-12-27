@@ -834,7 +834,7 @@ static void page_play() {
     // three tiles
     float w = ImGui::GetContentRegionAvail().x, tw = (w - S(24)) / 3, th = S(108);
     std::string rn = get("renderer"); const char* rl = rn == "vulkan" ? "Vulkan output" : rn == "vulkan_native" ? "Native Vulkan" : "OpenGL";
-    std::string rr = T(rl); if (rn != "vulkan" && getb("dlss")) rr += " + DLAA";
+    std::string rr = T(rl); if (rn == "vulkan_native" && get("upscaler") == "dlss") rr += " + DLSS"; else if (rn != "vulkan" && getb("dlss")) rr += " + DLAA";
     float rs = (float)atof(get("resolution").c_str()); if (rs <= 0) rs = 1;
     std::string fl = get("fps_limit"); std::string ft = fl == "0" ? T("Unlimited") : (fl == "1" || fl.empty()) ? "60 FPS" : fl + " FPS";
     struct Tile { const char* id; const char* title; std::string value; Page page; } tiles[3] = {
@@ -904,6 +904,30 @@ static void page_play() {
     if (row_button("##sc", "Screenshots and recordings", "OPEN")) { make_dirs(P.captures); open_in_explorer(P.captures); }
 }
 
+static void hw_known() { if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; } }   // otherwise only filled by AUTO-SET / the Play card
+#ifdef _WIN32
+// NVIDIA's file for DLAA (Graphics) and DLSS upscaling (Display): true when it is there, else the rows that download it.
+// GET on the Graphics page turns DLAA on when the download is done; for upscaling the choice is made already
+static bool dlss_get_rows(bool up) {
+    static bool for_up; std::string msg; int st = dlss_get_state(&msg);
+    if (st == 2) { if (!for_up) set("dlss", "1"); dlss_get_state(nullptr); }
+    if (dlss_installed()) return true;
+    const char* label = up ? "NVIDIA's DLSS file" : "NVIDIA DLAA anti-aliasing";
+    if (st == 1) {
+        row_button("##dlssget", label, "DOWNLOADING...");
+        help_text("Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done.");
+        return false;
+    }
+    if (row_button("##dlssget", label, "GET")) { for_up = up; dlss_get_start(); }
+    if (row_button("##dlsslic", "NVIDIA's licence for DLSS", "READ")) open_in_explorer(DLSS_LICENSE_URL);
+    help_text(st == 3 ? msg.c_str() : up ? "DLSS is NVIDIA's and not part of this game: GET downloads it from NVIDIA (59 MB). Until then FSR 1 does the upscaling. "
+              "By pressing GET you accept NVIDIA's licence for it (READ)."
+              : "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it "
+              "from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ).");
+    return false;
+}
+#endif
+
 static void page_display() {
     page_title("DISPLAY", "Screen, resolution and language.");
     section("SCREEN");
@@ -915,7 +939,14 @@ static void page_display() {
     }
     if (get("aspect") != "16:9" && !get("aspect").empty()) { draw_opt("room_blackout"); draw_opt("videos_16x9"); }
     section("RESOLUTION"); resolution_rows(false);
-    draw_opt("upscaler"); if (get("upscaler") != "off") draw_opt("upscale_quality");
+#ifdef _WIN32
+    hw_known(); offer_dlss(g_hw.rtx || dlss_installed() || get("upscaler") == "dlss");
+#endif
+    draw_opt("upscaler");
+#ifdef _WIN32
+    if (get("upscaler") == "dlss") { help_text(DLSS_UP_HELP); if (get("renderer") == "vulkan_native") dlss_get_rows(true); }
+#endif
+    if (get("upscaler") != "off") draw_opt("upscale_quality");
     draw_opt("dynamic_resolution"); if (getb("dynamic_resolution")) draw_opt("dynamic_resolution_min");
     draw_opt("game_dynamic_resolution");
     section("LANGUAGE"); draw_opt("language"); draw_opt("ui_language");
@@ -954,21 +985,11 @@ static void page_graphics() {
     section("ANTI-ALIASING AND SHARPNESS");
     draw_opt("taa"); draw_opt("antialiasing");
 #ifdef _WIN32
-    if (!g_hw_done) { g_hw = detect_hardware(); g_hw_done = true; }   // otherwise only filled by AUTO-SET / the Play card
+    hw_known();
     if (get("renderer") != "vulkan" && (g_hw.rtx || dlss_installed())) {   // OpenGL and Native Vulkan, NVIDIA RTX cards
-        std::string msg; int st = dlss_get_state(&msg);
-        if (st == 2) { set("dlss", "1"); dlss_get_state(nullptr); }
-        if (dlss_installed()) {
+        if (dlss_get_rows(false)) {
             bool v = getb("dlss"); if (row_bool("##dlss", "NVIDIA DLAA anti-aliasing", &v)) set("dlss", v ? "1" : "0");
-            help_text("Cleaner edges than TAA, from NVIDIA's DLSS (RTX cards). Applies at the next start.");
-        } else if (st == 1) {
-            row_button("##dlssget", "NVIDIA DLAA anti-aliasing", "DOWNLOADING...");
-            help_text("Getting NVIDIA's DLSS (59 MB) from NVIDIA. It turns on when the download is done.");
-        } else {
-            if (row_button("##dlssget", "NVIDIA DLAA anti-aliasing", "GET")) dlss_get_start();
-            if (row_button("##dlsslic", "NVIDIA's licence for DLSS", "READ")) open_in_explorer(DLSS_LICENSE_URL);
-            help_text(st == 3 ? msg.c_str() : "Cleaner edges than TAA on RTX cards. DLSS is NVIDIA's and not part of this game: GET downloads it "
-                      "from NVIDIA (59 MB) and turns DLAA on. By pressing GET you accept NVIDIA's licence for it (READ).");
+            help_text(get("renderer") == "vulkan_native" && get("upscaler") == "dlss" ? "Not used: DLSS upscaling is on (Display page)." : "Cleaner edges than TAA, from NVIDIA's DLSS (RTX cards). Applies at the next start.");
         }
     }
 #endif

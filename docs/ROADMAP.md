@@ -82,6 +82,7 @@ Current release: **0.8.0** (2026-12-25).
 | ✅ | Resolution scaling, 16:10, anisotropic filtering, sharpening, shadow resolution, bloom options |
 | ✅ | Resolution presets up to 8K, story videos kept at 16:9 on wide screens ([#88]) |
 | ✅ | NVIDIA DLAA |
+| ✅ | NVIDIA DLSS upscaling, as an option (off by default), Native Vulkan ([#164]) |
 | ✅ | TAA and ambient occlusion without flicker or lines ([#5]) |
 | ✅ | Flash Shift black block on OpenGL ([#46]); checked on Intel, not on a GT 1030 |
 | ✅ | Background computer screens flickering between two videos ([#74], [#96]) |
@@ -288,3 +289,4 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#153]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/153
 [#154]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/154
 [#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
+[#164]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/164
