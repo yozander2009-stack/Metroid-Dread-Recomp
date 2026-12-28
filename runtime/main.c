@@ -884,7 +884,7 @@ static const IniOpt INI_FG[]={
 static const IniOpt INI_INPUT[]={
   {"controller_map","","16 comma-separated button destinations (0..15, -1 disabled); empty = default. Keyboard and sticks unchanged."},
   {"remap_in_menus","","1 = the game's menus use controller_map too; 0 = in menus the right and bottom buttons stay A and B\n;   (menu_buttons decides which is which). Empty = 1, as for installs that remapped buttons before this setting"},
-  {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title and file select)\n;   and while a dialogue box is open (ADAM, other conversations): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
+  {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title, file select and Boss Rush's screens)\n;   and while a dialogue box is open (ADAM, other conversations): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
   {"keyboard_map","","keyboard keys for A B X Y L3 R3 L R ZL ZR + - D-pad left up right down, then left stick left up right\n;   down and right stick left up right down: 24 comma-separated Windows key codes, two keys joined by + (88+32),\n;   0 = none. Empty = default (the Play screen's Controls page sets it)"},
   {"freeze_key","19","keyboard key that freezes the game in place (no pause menu; the sound stops too) and lets it run\n;   again: a Windows key code, 19 = Pause, 0 = none. The in-game menu's FREEZE button does the same"},
   {"photo_key","120","keyboard key for photo mode (with photo_mode=1): a Windows key code, 120 = F9, 0 = none"},
@@ -1538,6 +1538,16 @@ static const char* game_mode(void){
   u64 m=*(volatile u64*)GP(o+1176); if(!guest_readable(m+8,8)) return "";
   u64 n=*(volatile u64*)GP(m+8); return guest_readable(n,16)? (const char*)GP(n) : ""; }
 
+/* The game's GUI root (global 0x7A7238F8) and the object that has its focus (root +0x230 = weak handle, target at +0x10):
+   the pad's Accept and Back go to that object. gui_name: a display object's id (+0x130 -> pool entry, text at +0x10) */
+static u64 gui_focus(void){
+  u64 r=*(volatile u64*)GP(0x7A7238F8ull); if(!guest_readable(r+0x230,8)) return 0;
+  u64 h=*(volatile u64*)GP(r+0x230); if(!guest_readable(h+0x10,8)) return 0;
+  u64 o=*(volatile u64*)GP(h+0x10); return guest_readable(o,0x198)? o : 0; }
+static const char* gui_name(u64 o){
+  u64 e= guest_readable(o+0x130,8)? *(volatile u64*)GP(o+0x130) : 0; if(!guest_readable(e+0x10,8)) return "";
+  u64 t=*(volatile u64*)GP(e+0x10); return guest_readable(t,64)? (const char*)GP(t) : ""; }
+
 /* Diagnostic (menu-state search): SWR_TRACE_MENU=FRAME,FRAME,...:PREFIX writes the first 64 KB of the game object
    ([[GOT 0x9CBF088]]) to PREFIX-fN.bin at those frames, and logs the time scale (+1700) whenever it changes */
 static void menu_trace(void){
@@ -1547,7 +1557,15 @@ static void menu_trace(void){
   { static u32 prev=0xFFFFFFFFu; u32 v=*(volatile u32*)GP(o+1700); if(v!=prev){ float f; memcpy(&f,&v,4); prev=v; LOG("menu trace: frame %d time scale %.3f\n",g_frames,f); } }
   { static int prev=-1; int sc= *(volatile u64*)GP(o+0x220)!=0, pz=*(volatile u8*)GP(o+0x231c); int v=sc*2+pz;
     if(v!=prev){ prev=v; LOG("menu trace: frame %d scenario %d paused %d\n",g_frames,sc,pz); } }
+  { static int prev=-1; u64 r=*(volatile u64*)GP(0x7A6C1570ull); u64 q= guest_readable(r,0xc0)? *(volatile u64*)GP(r+0x18) : 0;
+    int v= guest_readable(q,0x14)? *(volatile int*)GP(q+0x10)*2+(*(volatile u8*)GP(r+0xb8)!=0) : 0;
+    if(v!=prev){ prev=v; LOG("menu trace: frame %d boss rush %d state %d\n",g_frames,v&1,v>>1); } }
   { static char pm[24]; const char* m=game_mode(); if(strncmp(m,pm,sizeof pm-1)){ snprintf(pm,sizeof pm,"%s",m); LOG("menu trace: frame %d mode %s\n",g_frames,pm); } }
+  { static u64 pf=1; static char pn[200]; u64 f=gui_focus(); char n[200]; int k=0; n[0]=0;
+    for(u64 q=f; q && k<150; ){ k+=snprintf(n+k,sizeof n-k,"%s%.40s",k?" < ":"",gui_name(q)); q=guest_readable(q+0x120,8)? *(volatile u64*)GP(q+0x120) : 0; if(!guest_readable(q,0x198)) q=0; }
+    if(f!=pf || strcmp(n,pn)){ pf=f; strcpy(pn,n); LOG("menu trace: frame %d focus %llx vt %llx shown %d: %s\n",g_frames,(unsigned long long)f,(unsigned long long)(f? *(volatile u64*)GP(f) : 0),f? *(volatile u8*)GP(f+0xb4) : 0,n); } }
+  { static int pp=-1; u64 r=*(volatile u64*)GP(o+0x2258); u64 q= guest_readable(r+0x10,8)? *(volatile u64*)GP(r+0x10) : 0; int v= guest_readable(q,0x2f0)? *(volatile u8*)GP(q+0x2e1)*16+*(volatile u8*)GP(q+0x2e8) : -2;
+    if(v!=pp){ pp=v; LOG("menu trace: frame %d popup closed*16+mode %d\n",g_frames,v); } }
   const char* pre=strchr(s,':'); if(!pre) return;
   for(const char* p=s; p<pre;){ char* e; long f=strtol(p,&e,10); if(e==p) break;
     if(f==g_frames){ static int done_f=-1; if(done_f!=g_frames){ done_f=g_frames; char path[600]; snprintf(path,sizeof path,"%s-f%ld.bin",pre+1,f);
@@ -1560,8 +1578,10 @@ static void frametimer_poll(void){ extern void cheats_tick(void), amiibo_tick(vo
    back on the right one there, while jump stays where it is. In a menu = no scenario loaded yet (title, file select:
    game object [[GOT 0x9CBF088]] +0x220 is 0) or the game is paused (+0x231C = 1: pause menu, map, options, dialogs,
    Game Over), MEASURED over the regression route (menu2), or a dialogue box is open (swr_game_dialog). After the
-   credits +0x220 still holds the finished scenario at the title (#141), so the game's own mode decides there: the main
-   menu, the credits and the clear screens after them are menus whatever +0x220 says. The swap
+   credits +0x220 still holds the finished scenario at the title (#141), so the game's own mode decides there: play is
+   INGAME, and the others (MAINMENU, CREDITS, REWARDS = the clear screens, BOSSRUSHREWARDS = Boss Rush's results, #12)
+   are menus whatever +0x220 says. So is Boss Rush's screen before a fight (boss_rush_screen): from the second run on, +0x220
+   holds the last fight there. The swap
    only changes while neither A nor B is held, so a press never turns into the other button halfway. Called by the
    backends before the test replay. */
 int g_opt_menu_swap;
@@ -1573,10 +1593,16 @@ void swr_pad_menu_map(const int map[16], int out[16]){
   for(int i=0;i<16;i++) out[i]=map[i];
   for(int p=2;p<16;p++){ if(map[p]==0) out[p]=map[0]; else if(map[p]==1) out[p]=map[1]; }
   out[0]=0; out[1]=1; }
-static int game_mode_menu(void){ const char* m=game_mode(); return !strcmp(m,"MAINMENU") || !strcmp(m,"CREDITS") || !strcmp(m,"REWARDS"); }
+static int game_mode_menu(void){ const char* m=game_mode(); return m[0] && strcmp(m,"INGAME"); }
+/* #12: Boss Rush's screen before a fight (Start or Retry, and Quit; the times after a boss) is up: its manager (global
+   0x7A6C1570, null outside Boss Rush) has the current state's object at +0x18, whose number at +0x10 is 3 there, 2 in the
+   fight (F_8DD1FBC goes from 3 to 2 on Start and to 1 on Quit) */
+static int boss_rush_screen(void){
+  u64 r=*(volatile u64*)GP(0x7A6C1570ull); if(!guest_readable(r,0xc0) || !*(volatile u8*)GP(r+0xb8)) return 0;
+  u64 s=*(volatile u64*)GP(r+0x18); return guest_readable(s,0x14) && *(volatile u32*)GP(s+0x10)==3; }
 int swr_game_menu(void){   /* 1 = the game shows a menu (above); svc_hid.c's toggled and repeated buttons stop there too */
   u64 g=*(volatile u64*)GP(0x9CBF088ull); u64 o= (g && g<(1ull<<40))? *(volatile u64*)GP(g) : 0;
-  return !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0 || game_mode_menu(); }
+  return !o || o>=(1ull<<40) || *(volatile u64*)GP(o+0x220)==0 || *(volatile u8*)GP(o+0x231c)!=0 || game_mode_menu() || boss_rush_screen(); }
 /* #141: a dialogue box is open (ADAM, other conversations). The game is not paused then, so swr_game_menu says 0.
    The game object's +0x2260 is the dialogue's GUI reference (like +0x2258 for pop-ups), its +0x10 the
    GUI::CDialogComposition (vtable 0x9A9EF28), whose byte +0xB4 is 1 while it is shown. MEASURED: 1 from the first

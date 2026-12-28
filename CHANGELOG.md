@@ -25,6 +25,9 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   longer reach the GPU's ray tracing: on an AMD GPU, putting such vertices in on purpose crashed the driver before, and no
   longer does. Draws that the GPU may skip are left out of the ray tracing. After a lost device the log now names the pass
   or draw the GPU was busy with, and the next 5 starts note every draw.
+- **Confirm / back swap in all of Boss Rush** ([#12]): with Controls > Confirm / back in menus set to Swapped, the bottom button
+  now also confirms on the results of Survival Rush, practice and a finished run, and on the Start / Quit screen when another
+  run follows. The button icons on those screens follow.
 
 ## 0.8.0 (2026-12-25)
 
