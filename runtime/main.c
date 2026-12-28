@@ -1646,17 +1646,15 @@ void services_init(void){
    starts itself again with --amd-report, which packs the logs, shows the zip and opens the issue page */
 int g_amd_test;
 const char* g_amd_test_renderer = "vulkan_native";   /* this launch's renderer (k_amd_tests) */
-/* one test per launch, in this order, then from the start again (amd_test_next.txt has the next one's number). The first
-   four matter most: do the two OpenGL precautions (gpu_gl.c sh_loop_exit) help, does it still crash without them, which
-   render pass is it (gpu_gl.c ps_pass), and is it the driver's own compile threads */
+/* one test per launch, in this order, then from the start again (amd_test_next.txt has the next one's number). 0.8.0's two
+   OpenGL precautions were on in #12's crash and didn't help, and AMD's driver has no setting for its own compile threads: those
+   tests are gone. Now: which shaders does it stop at (gpu_gl.c fu_before), is it the driver's optimizer (sh_no_opt),
+   which render pass is it (ps_pass), does it need our less usual features */
 static const struct { const char* renderer; const char* what; const char* env; } k_amd_tests[]={
-  {"opengl","OpenGL with both precautions (loop exit and present copy)","SWR_GL_LOOP_EXIT=1 SWR_GL_PRESENT_COPY=1"},
-  {"opengl","OpenGL as before, without the precautions","SWR_GL_LOOP_EXIT=0 SWR_GL_PRESENT_COPY=0"},
-  {"opengl","OpenGL one render pass at a time (slow), without the precautions","SWR_GL_LOOP_EXIT=0 SWR_GL_PRESENT_COPY=0 SWR_GL_PASS_SYNC=1"},
-  {"opengl","OpenGL without the driver's own compile threads, without the precautions","SWR_GL_LOOP_EXIT=0 SWR_GL_PRESENT_COPY=0 SWR_GL_COMPILER_THREADS=0"},
-  {"opengl","OpenGL with both precautions and its less usual features off","SWR_GL_LOOP_EXIT=1 SWR_GL_PRESENT_COPY=1 SWR_NO_GLQ=1 SWR_NO_SEP=1 SWR_NO_UBO_RING=1 SWR_NO_MULTIBIND=1 SWR_NO_TEXVIEW=1 SWR_NO_RT_PREFILTER=1"},
-  {"opengl","OpenGL with the present copy only","SWR_GL_LOOP_EXIT=0 SWR_GL_PRESENT_COPY=1"},
-  {"opengl","OpenGL with the loop exit only","SWR_GL_LOOP_EXIT=1 SWR_GL_PRESENT_COPY=0"},
+  {"opengl","OpenGL, every new pair of shaders finished at its first draw","SWR_GL_FIRST_SYNC=1"},
+  {"opengl","OpenGL with shaders the driver doesn't optimize","SWR_GL_NO_OPT=1"},
+  {"opengl","OpenGL one render pass at a time (slow)","SWR_GL_PASS_SYNC=1 SWR_GL_FIRST_SYNC=1"},
+  {"opengl","OpenGL with its less usual features off","SWR_NO_GLQ=1 SWR_NO_SEP=1 SWR_NO_UBO_RING=1 SWR_NO_MULTIBIND=1 SWR_NO_TEXVIEW=1 SWR_NO_RT_PREFILTER=1"},
   {"vulkan_native","Native Vulkan",""},
 };
 #define N_AMD_TESTS ((int)(sizeof k_amd_tests/sizeof *k_amd_tests))

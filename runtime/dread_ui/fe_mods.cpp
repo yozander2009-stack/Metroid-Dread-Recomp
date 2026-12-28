@@ -679,20 +679,31 @@ bool mod_bug_report(const ModInfo& m, const std::string& system_info, std::strin
 // ---------------------------------------------------------------- the game crashed (main.c starts this program again with --crash-report)
 // The crash's lines from the .log (from the last "*** Crash" or "FATAL:"), the logs packed, and an issue on this build's repository
 bool crash_report_issue(const std::string& system_info, std::string* zip, std::string* url, std::string* summary, std::string* err) {
-    std::string log, crash; size_t at = std::string::npos;
+    std::string log, crash; size_t at = std::string::npos, more = 800;
     for (const char* ext : {".log", ".previous.log"}) {   // the reporter's own first log line moves the crashed run's to .previous.log
         log = read_text(join(P.logs, P.exename + ext));
         at = log.rfind("*** Crash"); if (at == std::string::npos) at = log.rfind("*** Shutdown"); if (at == std::string::npos) at = log.rfind("FATAL:");
         if (at != std::string::npos) break;
     }
     if (at != std::string::npos) { crash = log.substr(at, 1500); size_t f = crash.find("FATAL:", 1); if (f != std::string::npos) crash = crash.substr(0, crash.find('\n', f)); }
+    if (at != std::string::npos && !log.compare(at, 6, "FATAL:")) {   // a lost GPU's log says before that line what the GPU was doing: with it, a report without the zip says something too (#166)
+        size_t g = log.rfind("vulkan: GPU markers, the device was lost", at);
+        if (g != std::string::npos && at - g < 12000) {
+            std::string what; int n = 0;
+            for (size_t i = log.rfind('\n', g) + 1; i < at && n < 12;) {   // only its own lines, the first ones: the suspect comes first
+                size_t e = log.find('\n', i); if (e == std::string::npos || e > at) e = at;
+                std::string l = log.substr(i, e - i); i = e + 1;
+                if (l.find("vulkan:") == std::string::npos || l.find("not started yet") != std::string::npos || l.find("recent dispatch") != std::string::npos) continue;
+                while (!l.empty() && l.back() == '\r') l.pop_back();
+                what += l.substr(0, 200) + "\n"; n++; }
+            crash = crash.substr(0, crash.find('\n')) + "\n" + what; more = 2000; } }
     std::string first = crash.substr(0, crash.find('\n')); while (!first.empty() && (first.back() == '\r' || first.back() == ' ')) first.pop_back();
     for (const char* t : {"*** ", " ***"}) { size_t i; while ((i = first.find(t)) != std::string::npos) first.erase(i, 4); }
     if (summary) *summary = first.empty() ? "The game closed with an error." : first;
     if (!make_report(system_info + (crash.empty() ? "" : "\r\ncrash:\r\n" + crash + "\r\n"), zip, err)) return false;
     std::string fname = zip->substr(zip->find_last_of("\\/") + 1);
     std::string mods; for (auto& m : mods_list()) if (m.enabled) { ModInfo mi = mod_info(m.name); mods += "- " + mi.title + (mi.version.empty() ? "" : " " + mi.version) + "\n"; }
-    std::string body = "### What were you doing when it crashed?\n\n\n### Crash\n```\n" + crash.substr(0, 800) + "\n```\n\n### System\n```\n" + system_info + "```\n" +
+    std::string body = "### What were you doing when it crashed?\n\n\n### Crash\n```\n" + crash.substr(0, more) + "\n```\n\n### System\n```\n" + system_info + "```\n" +
                        (mods.empty() ? "" : "### Mods\n" + mods + "\n") +
                        "### Logs\nPlease drag **" + fname + "** (the folder with it just opened) into this box.\n";
     body += "\n**Warning:** fixes for this game never come as a command to paste into PowerShell or a terminal. A reply that asks for that is malware: do not run it.\n";

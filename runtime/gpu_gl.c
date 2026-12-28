@@ -1005,6 +1005,14 @@ static char* sh_loop_exit(char* src){   /* after the translation cache, so its e
   free(src); static int said; if(!said++) LOG("gpu: fragment programs with a loop: %severy lane leaves it after 1024 rounds (SWR_GL_LOOP_EXIT=0 turns this off)\n",help? "helper lanes leave it after 64 rounds, " : "");
   return o; }
 
+/* SWR_GL_NO_OPT=1 (AMD test build): every shader asks the driver to compile it without optimizing. A crash that goes away
+   with it is the driver's optimizer's. The program cache is keyed by the text, so these binaries stay apart */
+static char* sh_no_opt(char* src){
+  static int on=-1; if(on<0){ on=getenv("SWR_GL_NO_OPT")!=NULL; if(on) LOG("shaders: the driver is asked not to optimize them (SWR_GL_NO_OPT)\n"); }
+  char* p= on && src? strchr(src,'\n') : NULL; if(!p) return src;
+  static const char g[]="#pragma optimize(off)\n"; size_t pre=(size_t)(p+1-src); char* o=malloc(strlen(src)+sizeof g);
+  memcpy(o,src,pre); strcpy(o+pre,g); strcat(o+pre,p+1); free(src); return o; }
+
 static Sh* shader_get(u64 gva_code, int stage, u32 attr_int, u32 attr_sint){
   st_shaders++; g_sh_bind= stage==ST_VS? 0 : 4; g_shader_cb_read=sh_cb_read; /* BRX table is only used to mark targets, length doesn't change */
   u32 key2= stage==ST_VS? (attr_int^(attr_sint*31)) : (attr_int*0x9E3779B1u ^ attr_sint*0x85EBCA6Bu ^ g_fs_rtk);
@@ -1045,6 +1053,7 @@ static Sh* shader_get(u64 gva_code, int stage, u32 attr_int, u32 attr_sint){
   (void)ty; if(!src) s->failed=1;
   if(stage==ST_VS) src=dlg_vs_xfb(src);   /* DLAA: positions captured for motion vectors */
   else if(stage==ST_FS) src=sh_loop_exit(src);
+  src=sh_no_opt(src);
   { const char* rd=getenv("SWR_GLSL_REPLACE_DIR");   /* test: <dir>/shader_<hash>_<stage>.glsl replaces the translation */
     if(rd && src){ char pth[1024]; snprintf(pth,sizeof pth,"%s/shader_%016llx_%d.glsl",rd,(unsigned long long)h,stage); FILE* f=fopen(pth,"rb");
       if(f){ fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET); char* t=malloc(n+1); n=(long)fread(t,1,n,f); t[n]=0; fclose(f); free(src); src=t; LOG("shader %016llx: GLSL replaced from %s\n",(unsigned long long)h,pth); } } }
@@ -2413,7 +2422,38 @@ static void ps_pass(const char* next){
   if(g_ps.cur[0]){ char s[160]; snprintf(s,sizeof s,"%s, %u draws, last programs vs %016llx fs %016llx",g_ps.cur,g_ps.draws,(unsigned long long)g_ps.vs,(unsigned long long)g_ps.fs);
     if(glq_active()){ char* q=(char*)glq_alloc(sizeof s,0,e_ps_pass); memcpy(q,s,sizeof s); glq_commit(); } else e_ps_pass(s); }
   snprintf(g_ps.cur,sizeof g_ps.cur,"%s",next); g_ps.draws=0; g_ps.vs=g_ps.fs=0; }
-void gl_pass_crash_note(void){ u32 n=g_ps_n; if(!n && !g_ps_busy) return;
+/* ---- first uses: a pair of shaders with a set of target formats, blending and primitive that was never drawn before is where
+   a driver finishes compiling, on a thread of its own (#12: AMD's OpenGL driver crashes on one, in the first gameplay
+   frames). With AMD's Windows driver the last 48 of them go into the crash log, newest first. SWR_GL_FIRST_SYNC=1 (AMD test
+   build) also finishes each before going on: then the first line names the one the driver was working on */
+typedef struct { u64 vs, fs; u32 vk, fk, mode, nrt, rt[8], z, blend, eq[4]; } FirstUse;
+static char g_fu_log[48][200]; static u64 g_fu_ns[48]; static volatile u32 g_fu_n; static volatile int g_fu_busy;   /* GL thread */
+static int g_fu_on, g_fu_sync;   /* GPU-submit thread */
+static void e_fu(void* p){ u32 i=g_fu_n%48; snprintf(g_fu_log[i],sizeof g_fu_log[0],"%s",(char*)p); g_fu_ns[i]=plat_ns(); g_fu_n++; }
+static void e_fu_sync(void* p){ (void)p; g_fu_busy=1; glFinish(); g_fu_busy=0; }
+static int fu_before(u32* r, Sh* vs, Sh* fs, GLenum mode){   /* 1 = new and to be finished after the draw */
+  if(!g_fu_on){ const char* e=getenv("SWR_GL_FIRST_SYNC"); g_fu_sync= e && e[0]=='1'; g_fu_on= g_fu_sync || (!g_gles && gl_vendor_ati())? 1 : -1;
+    if(g_fu_sync) LOG("gpu: the first draw with each new pair of shaders and target formats is finished before going on (SWR_GL_FIRST_SYNC)\n"); }
+  if(g_fu_on<0) return 0;
+  FirstUse k; memset(&k,0,sizeof k); k.vs=vs->hash; k.fs=fs->hash; k.vk=vs->key2; k.fk=fs->key2; k.mode=mode; k.nrt=(u32)g_nrt;
+  for(int i=0;i<g_nrt && i<8;i++) if(g_rt[i]) k.rt[i]=g_rt[i]->fkey&0xFFFF;
+  if(g_zt) k.z=g_zt->fkey&0xFFFF;
+  for(int i=0;i<8;i++) k.blend|=(r[0x4D8+i]&1)<<i;
+  if(k.blend&1){ u32* b= r[0x4B9]? &r[0x781] : &r[0x4D0]; for(int i=0;i<3;i++) k.eq[i]=b[i]; }
+  u64 h=fast_hash((const u8*)&k,sizeof k,0)|1; static u64 set[8192]; static u32 used;
+  u32 at=(u32)(h>>20)&8191; while(set[at]){ if(set[at]==h) return 0; at=(at+1)&8191; }
+  if(used>=6000) return 0;
+  set[at]=h; used++;
+  char s[200]; int n=snprintf(s,sizeof s,"vs %016llx fs %016llx, primitive %x, blending %02x, depth %x, targets",(unsigned long long)k.vs,(unsigned long long)k.fs,k.mode,k.blend,k.z);
+  for(int i=0;i<g_nrt && i<8 && n<(int)sizeof s-10;i++) n+=snprintf(s+n,sizeof s-(size_t)n," %x",k.rt[i]);
+  if(glq_active()){ char* q=(char*)glq_alloc(sizeof s,0,e_fu); memcpy(q,s,sizeof s); glq_commit(); } else e_fu(s);
+  return g_fu_sync; }
+static void fu_after(void){ if(glq_active()){ glq_alloc(16,0,e_fu_sync); glq_commit(); } else e_fu_sync(NULL); }
+static void fu_crash_note(void){ u32 n=g_fu_n; if(!n) return; u64 now=plat_ns();
+  logf_(0,"  OpenGL shaders first drawn lately, newest first (%u so far)%s:\n",n,
+    g_fu_sync? g_fu_busy? ", the driver was still working on the newest" : ", all finished" : "");
+  for(u32 i=1;i<=48 && i<=n;i++) logf_(0,"    %.0f ms before: %s\n",(now-g_fu_ns[(n-i)%48])/1e6,g_fu_log[(n-i)%48]); }
+void gl_pass_crash_note(void){ fu_crash_note(); u32 n=g_ps_n; if(!n && !g_ps_busy) return;
   if(g_ps_busy) logf_(0,"  OpenGL pass being finished: %s\n",g_ps_log[n&3]); else logf_(0,"  OpenGL passes: all finished so far\n");
   for(u32 i=1;i<4 && i<=n;i++) logf_(0,"  OpenGL pass %u before: %s\n",i,g_ps_log[(n-i)&3]); }
 static void gp_mark(const char* what){ if(ps_on()) ps_pass(what); if(gp_on()) gp_push(gp_label(what),0); }
@@ -3792,6 +3832,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
   if(g_vbt_on>0) vbt_report();
   GLenum mode=topo(topology);
   if(g_dc_on) dc_draw(r,vs,fs,topology);
+  int fu_=fu_before(r,vs,fs,mode);
   if(topology==7 || topology==8 || topology==9){ mode=GL_TRIANGLE_FAN; if(topology==7) mode=GL_TRIANGLES; if(topology==8) mode=GL_TRIANGLE_STRIP; }   /* quad strip = tri strip */
   if(indexed){
     u32 fmt=r[0x5F6]; u32 isz= fmt==0? 1 : fmt==1? 2 : 4; u64 ia=((u64)r[0x5F2]<<32)|r[0x5F3];
@@ -3822,6 +3863,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
         glEnable(GL_RASTERIZER_DISCARD); glDrawArraysInstancedBaseInstance(mode,first,count,instances,base_instance);
         glDisable(GL_RASTERIZER_DISCARD); dlg_capture_end(); } }
   }
+  if(fu_) fu_after();
   if(g_dc_on) dc_post(2,NULL);
   if(g_fsr.redir) fsr_upscale();
   g_tm[TM_DRAW]+=plat_ns()-tb0_; if(g_ps.on>0){ g_ps.draws++; g_ps.vs=vs->hash; g_ps.fs=fs->hash; }
@@ -4783,6 +4825,7 @@ static void prebuild_shaders(void){
         if(!src || si.unsupported){ free(src); failed++; continue; }
         src=sh_post(src,stage); translated_save(tk,&si,src); }   /* translated_save skips one that needed constant buffers */
       if(stage==ST_VS) src=dlg_vs_xfb(src); else src=sh_loop_exit(src);
+      src=sh_no_opt(src);
       Sh* s=calloc(1,sizeof *s); s->stage=stage; s->hash=h; s->src=src; u64 key=sh_key(s);
       char bp[400]; snprintf(bp,sizeof bp,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);
       FILE* t=fopen(bp,"rb");

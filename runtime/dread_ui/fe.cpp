@@ -2601,6 +2601,7 @@ extern "C" int fe_crash_report(const char* exedir, const char* exename) {
     g_hw = detect_hardware(); g_hw_done = true;
     IniFile ini; ini.load(P.ini); lang_set(ini.get("ui_language").c_str(), ini.get("language").c_str());   // its messages, not the report
     std::string sys = fmt("version %s\nrenderer %s\n%scpu %s\n%s\n", installed_version().c_str(), ini.get("renderer", "opengl").c_str(), gpu_info("\n").c_str(), cpu_name().c_str(), hw_line(false).c_str());
+    { std::string s = "settings"; for (const char* k : {"resolution", "fps_limit", "taa", "ambient_occlusion", "ray_traced_ao", "upscaler", "dlss", "hdr"}) s += std::string(" ") + k + "=" + ini.get(k, "-"); sys += s + "\n"; }   // what matters for a graphics crash, also without the zip
     std::string zip, url, summary, err;
     bool ok = crash_report_issue(sys, &zip, &url, &summary, &err);
     if (getenv("SWR_FE_TEST") || getenv("SWR_CRASH_REPORT_QUIET")) {   // tests: the result into SWR_FE_RESULT, no windows

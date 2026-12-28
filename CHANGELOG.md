@@ -28,6 +28,10 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 - **Confirm / back swap in all of Boss Rush** ([#12]): with Controls > Confirm / back in menus set to Swapped, the bottom button
   now also confirms on the results of Survival Rush, practice and a finished run, and on the Start / Quit screen when another
   run follows. The button icons on those screens follow.
+- **Crash reports say more on their own** ([#166]): after "the GPU device was lost", the GitHub form opened by the crash
+  message now also has what the GPU was doing and the graphics settings, so a report is useful even without its zip.
+- **AMD's OpenGL driver crash** ([#12]), not fixed yet: the crash log now lists the shaders that were drawn for the first time
+  just before it. Native Vulkan is still the renderer to use on AMD cards.
 
 ## 0.8.0 (2026-12-25)
 
@@ -725,6 +729,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
 [#164]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/164
 [#165]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/165
+[#166]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/166
 [#156]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/156
 [#157]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/157
 [#158]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/158
