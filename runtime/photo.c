@@ -5,7 +5,7 @@
    [[GOT 0x9CBF088]] +1700, the one its frame timer F_8085CB8 multiplies each step by, is kept at 1e-4: the game goes on
    drawing frames, so the free camera can move, but a minute of photo mode is 6 ms of game time). The free camera
    (code_014.c swr_freecam, cheats.c freecam_tick) moves the view; the game gets no buttons. In photo mode:
-     left stick: move the camera   right stick: turn it   ZR / ZL: forward / back
+     left stick: move the camera   right stick: turn it   ZR / ZL: forward / back   hold R: faster, hold L: slower
      A: screenshot (PNG at the render resolution, <data>/screenshots/)   Y: HUD on/off   X: camera back to the start
      B, the photo key or button again: leave (the camera, the HUD and the game's time come back)
    The keyboard drives the same buttons through keyboard_map; Esc leaves.
@@ -41,7 +41,7 @@ static volatile int g_hold;        /* photo mode is on for Adjust HDR (photo_hol
 static int g_hold_fz;              /* the game was frozen (#129) when Adjust HDR held it: frozen again when the hold ends */
 static int g_photo_hud;        /* the HUD shown in photo mode (Y) */
 static float g_saved_scale=1.0f;
-volatile f32 g_photo_cam[6];   /* the photo controls this frame for cheats.c freecam_tick: lx ly rx ry fly reset */
+volatile f32 g_photo_cam[7];   /* the photo controls this frame for cheats.c freecam_tick: lx ly rx ry fly reset, speed (R 1, L -1, 0 normal) */
 static char g_flash[200]; static u64 g_flash_until;
 /* texts with a number or a name in them are translated before they are put together; the others as they are drawn
    (ov.cpp sets it: ui::T. NULL in builds without the menu, which draw none of these) */
@@ -234,7 +234,10 @@ void photo_frame(void){
       u32 fr= (t && t<(1ull<<40))? *(volatile u32*)GP(t+44) : 0; u64 now=plat_ns();
       n++; if(s!=1e-4f){ reset++; fv=s; }
       if(!t0){ t0=now; f0=fr; }
-      else if(now-t0>=1000000000ull){ LOG("photo trace: %u pictures, %u game frames, scale found reset %u times (last %.4f)\n",n,fr-f0,reset,fv); t0=now; f0=fr; n=reset=0; } } }
+      else if(now-t0>=1000000000ull){ LOG("photo trace: %u pictures, %u game frames, scale found reset %u times (last %.4f)\n",n,fr-f0,reset,fv);
+        { extern void* g_code_mod; static volatile f32 *o, *r; if(!o && g_code_mod){ o=(volatile f32*)plat_dl_sym(g_code_mod,"swr_cam_off"); r=(volatile f32*)plat_dl_sym(g_code_mod,"swr_cam_turn"); }
+          if(o && r) LOG("photo trace: camera moved %.1f %.1f %.1f, turned %.3f %.3f, flown %.3f\n",o[0],o[1],o[2],r[0],r[1],r[2]); }
+        t0=now; f0=fr; n=reset=0; } } }
   set_scale(1e-4f);
   if(!g_photo_on) set_scale(g_saved_scale>0.0f? g_saved_scale : 1.0f); }
 
@@ -242,7 +245,7 @@ static void leave(void){
   int fz=g_hold && g_hold_fz; g_hold_fz=0;
   g_photo_on=0; g_hold=0; if(g_pscale_p) *g_pscale_p=0; set_scale(g_saved_scale>0.0f? g_saved_scale : 1.0f); g_photo_hud=0;
   shot_restore(); g_fov=0; g_fov_dir=0; if(g_fov_p) *g_fov_p=0;
-  for(int i=0;i<6;i++) g_photo_cam[i]=0;
+  for(int i=0;i<7;i++) g_photo_cam[i]=0;
   LOG("photo mode: off (time scale %.3f again)\n",g_saved_scale);
   if(fz){ extern volatile int g_freeze_req; extern void swr_freeze_toggle(const char*); if(!g_freeze_req) swr_freeze_toggle("Adjust HDR closed: frozen again"); } }
 
@@ -268,6 +271,7 @@ int photo_input(u64 b, int lx, int ly, int rx, int ry){
   if(pr&8){ g_photo_hud=!g_photo_hud; LOG("photo mode: HUD %s\n",g_photo_hud? "shown" : "hidden"); }   /* Y */
   g_photo_cam[0]=(f32)lx/32767.f; g_photo_cam[1]=(f32)ly/32767.f; g_photo_cam[2]=(f32)rx/32767.f; g_photo_cam[3]=(f32)ry/32767.f;
   g_photo_cam[4]=((b&0x200)? 1.f : 0.f)-((b&0x100)? 1.f : 0.f);   /* ZR forward, ZL back */
+  g_photo_cam[6]=((b&0x80)? 1.f : 0.f)-((b&0x40)? 1.f : 0.f);     /* hold R: faster, L: slower */
   if(pr&4){ g_photo_cam[5]=1.f; g_fov=0; }                   /* X: the camera and the FOV back (freecam_tick clears it) */
   g_prev_b=b; return 1; }
 

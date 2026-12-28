@@ -17,6 +17,8 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   on the picture right away. Paper white, peak and UI brightness are there now, and on Native Vulkan five new sliders:
   exposure, highlights, shadows, contrast and saturation. "Reset grading" brings back the original picture. In a
   cutscene the game keeps running while the panel is open. By [@Errantt](https://github.com/Errantt).
+- **Photo mode: faster and slower camera**: hold R to move and fly four times faster, or L to move, fly and turn at a quarter of
+  the speed, to line up a shot. The controls bar shows both.
 - **In-game menu with a keyboard**: Up and Down now move between the rows; before, only a mouse or controller could.
 - **NVIDIA DLSS upscaling** (Display > Upscaling, off by default, [#164]): draws the 3D picture smaller and lets DLSS make
   the full-size one, for RTX cards with Native Vulkan. Native, Ultra quality, Quality, Balanced and Performance, as with

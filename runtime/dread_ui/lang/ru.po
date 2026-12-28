@@ -4196,6 +4196,10 @@ msgstr "Вернуть камеру"
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr "Левый стик: двигать   Правый стик: поворачивать   ZR / ZL: вперёд / назад"
 
+#: ov.cpp:558
+msgid "Hold R: move faster   Hold L: move and turn slower"
+msgstr "Удерживать R: двигать быстрее   Удерживать L: двигать и поворачивать медленнее"
+
 #: ov.cpp:618
 msgid "Changes marked NEXT START are waiting"
 msgstr "Есть изменения «СО СЛЕД. ЗАПУСКА»"

@@ -4196,6 +4196,10 @@ msgstr "Remettre la caméra"
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr "Stick gauche : déplacer   Stick droit : tourner   ZR / ZL : avancer / reculer"
 
+#: ov.cpp:558
+msgid "Hold R: move faster   Hold L: move and turn slower"
+msgstr "Maintenir R : déplacer plus vite   Maintenir L : déplacer et tourner plus lentement"
+
 #: ov.cpp:618
 msgid "Changes marked NEXT START are waiting"
 msgstr "Des changements AU PROCHAIN LANCEMENT attendent"

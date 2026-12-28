@@ -571,8 +571,9 @@ static void photo_draw(float W, float H) {
         struct It { int btn; const char* t; } all[] = {{0, T("Screenshot")}, {3, photo_hud_shown() ? T("Hide HUD") : T("Show HUD")}, {2, T("Reset camera")}, {1, T("Leave")}, {13, fov}, {14, size}};
         std::vector<It> it; for (auto& i : all) if (i.btn != 13 || fv >= 0) it.push_back(i);
         const char* sticks = T("Left stick: move   Right stick: turn   ZR / ZL: forward / back");
+        const char* speed = T("Hold R: move faster   Hold L: move and turn slower");
         float w = 0; for (auto& i : it) w += r * 2 + S(8) + f->CalcTextSizeA(fs, FLT_MAX, 0, i.t).x + S(26);
-        float ws = f->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0, sticks).x; float pw = std::max(w, ws) + S(48), ph = fs * 2.2f + S(30);
+        float ws = f->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0, sticks).x, wv = f->CalcTextSizeA(fs * 0.85f, FLT_MAX, 0, speed).x; float pw = std::max(w, std::max(ws, wv)) + S(48), ph = fs * 3.3f + S(30);
         float x = (W - pw) / 2, y1 = H - S(40), y0 = y1 - ph;
         chamfer_rect(dl, {x, y0}, {x + pw, y1}, S(10), IM_COL32(5, 10, 19, 225), (C_CYAN & 0xFFFFFF) | (200u << 24), 1);
         dl->AddRectFilled({x, y0}, {x + S(4), y1}, C_RED);
@@ -580,6 +581,7 @@ static void photo_draw(float W, float H) {
         for (auto& i : it) { button_glyph(dl, {tx + r, cy}, r, i.btn, 1.0f); tx += r * 2 + S(8);
             dl->AddText(f, fs, {tx, cy - fs / 2}, C_TEXT, i.t); tx += f->CalcTextSizeA(fs, FLT_MAX, 0, i.t).x + S(26); }
         dl->AddText(f, fs * 0.85f, {x + (pw - ws) / 2, cy + fs * 0.75f}, C_DIM, sticks);
+        dl->AddText(f, fs * 0.85f, {x + (pw - wv) / 2, cy + fs * 1.85f}, C_DIM, speed);
     }
     if (const char* m = photo_flash()) {
         m = T(m);

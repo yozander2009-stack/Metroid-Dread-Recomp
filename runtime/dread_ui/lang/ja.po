@@ -4196,6 +4196,10 @@ msgstr "カメラを戻す"
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr "左スティック: 移動   右スティック: 回転   ZR / ZL: 前進 / 後退"
 
+#: ov.cpp:558
+msgid "Hold R: move faster   Hold L: move and turn slower"
+msgstr "R長押し: 速く移動   L長押し: ゆっくり移動・回転"
+
 #: ov.cpp:618
 msgid "Changes marked NEXT START are waiting"
 msgstr "「次回の起動から」の変更が待機中です"

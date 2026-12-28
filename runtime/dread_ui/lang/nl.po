@@ -4196,6 +4196,10 @@ msgstr "Camera terugzetten"
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr "Linkerstick: bewegen   Rechterstick: draaien   ZR / ZL: vooruit / achteruit"
 
+#: ov.cpp:558
+msgid "Hold R: move faster   Hold L: move and turn slower"
+msgstr "R ingedrukt houden: sneller bewegen   L ingedrukt houden: langzamer bewegen en draaien"
+
 #: ov.cpp:618
 msgid "Changes marked NEXT START are waiting"
 msgstr "Wijzigingen met VOLGENDE START wachten"

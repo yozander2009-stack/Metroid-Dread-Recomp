@@ -362,17 +362,19 @@ static void freecam_tick(void){
       LOG("cheats: free camera %s\n",turn? "with turning (360)" : "without turning (older game code)"); } }
   if(!off || !g_swr_cheats){ last=now; return; }
   float dt= last? (float)((now-last)/1e9) : 0.f; last=now; if(dt>0.1f) dt=0.1f;
-  extern int photo_active(void); extern volatile f32 g_photo_cam[6];   /* photo.c: photo mode drives the camera itself */
+  extern int photo_active(void); extern volatile f32 g_photo_cam[7];   /* photo.c: photo mode drives the camera itself */
   if(g_photo_cam[5]!=0.f){ g_photo_cam[5]=0.f; off[0]=off[1]=off[2]=0; if(turn) turn[0]=turn[1]=turn[2]=0; }   /* entering, leaving, X */
   if(!(*g_swr_cheats&CB_FREECAM)){ off[0]=off[1]=off[2]=0; if(turn) turn[0]=turn[1]=turn[2]=0; return; }
-  if(photo_active() && turn){   /* photo mode: left stick moves, right stick turns, ZR / ZL fly forward / back */
+  if(photo_active() && turn){   /* photo mode: left stick moves, right stick turns, ZR / ZL fly forward / back; hold R: 4 times
+       faster (turning stays), hold L: a quarter of the speed, turning too, to line up a shot */
+    float k=g_photo_cam[6]; k= k>0? 4.f : k<0? 0.25f : 1.f; float kt= k<1.f? k : 1.f;
     float lx=g_photo_cam[0], ly=g_photo_cam[1], rx=g_photo_cam[2], ry=g_photo_cam[3];
     { extern int swr_mirror_input(void); if(swr_mirror_input()){ lx=-lx; rx=-rx; } }   /* mirror mode: left and right as shown */
     if(lx*lx+ly*ly<0.04f) lx=ly=0; if(rx*rx+ry*ry<0.04f) rx=ry=0;
-    float a=turn[0]+rx*1.6f*dt; if(a>3.14159265f) a-=6.2831853f; if(a<-3.14159265f) a+=6.2831853f; turn[0]=a;
-    float t=turn[1]-ry*1.2f*dt; if(t>1.5f) t=1.5f; if(t<-1.5f) t=-1.5f; turn[1]=t;
-    float sp=300.f*dt, c=cosf(a), sn=sinf(a); off[0]+=lx*sp*c; off[2]+=lx*sp*sn; off[1]+=ly*sp;
-    float d=turn[2]+g_photo_cam[4]*0.6f*dt; if(d>50.f) d=50.f; if(d<-50.f) d=-50.f; turn[2]=d; return; }
+    float a=turn[0]+rx*1.6f*kt*dt; if(a>3.14159265f) a-=6.2831853f; if(a<-3.14159265f) a+=6.2831853f; turn[0]=a;
+    float t=turn[1]-ry*1.2f*kt*dt; if(t>1.5f) t=1.5f; if(t<-1.5f) t=-1.5f; turn[1]=t;
+    float sp=300.f*k*dt, c=cosf(a), sn=sinf(a); off[0]+=lx*sp*c; off[2]+=lx*sp*sn; off[1]+=ly*sp;
+    float d=turn[2]+g_photo_cam[4]*0.6f*k*dt; if(d>50.f) d=50.f; if(d<-50.f) d=-50.f; turn[2]=d; return; }
   float rx=g_pad.rx/32767.f, ry=g_pad.ry/32767.f; if(rx*rx+ry*ry<0.04f) rx=ry=0;   /* small dead zone */
   { extern int swr_mirror_input(void); if(swr_mirror_input()) rx=-rx; }   /* mirror mode: left and right as shown */
   float sp=300.f*dt; int l3=(g_pad.buttons&0x10)!=0;

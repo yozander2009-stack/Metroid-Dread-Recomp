@@ -4196,6 +4196,10 @@ msgstr "카메라 되돌리기"
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr "왼쪽 스틱: 이동   오른쪽 스틱: 회전   ZR / ZL: 앞 / 뒤"
 
+#: ov.cpp:558
+msgid "Hold R: move faster   Hold L: move and turn slower"
+msgstr "R 길게 누르기: 빠르게 이동   L 길게 누르기: 느리게 이동 및 회전"
+
 #: ov.cpp:618
 msgid "Changes marked NEXT START are waiting"
 msgstr "'다음 시작부터' 변경 사항이 대기 중입니다"

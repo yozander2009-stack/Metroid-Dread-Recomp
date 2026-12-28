@@ -4196,6 +4196,10 @@ msgstr "复位镜头"
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr "左摇杆：移动   右摇杆：转动   ZR / ZL：前进 / 后退"
 
+#: ov.cpp:558
+msgid "Hold R: move faster   Hold L: move and turn slower"
+msgstr "按住 R：加快移动   按住 L：减慢移动和转动"
+
 #: ov.cpp:618
 msgid "Changes marked NEXT START are waiting"
 msgstr "有标记为“下次启动”的更改等待生效"

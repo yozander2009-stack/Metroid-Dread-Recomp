@@ -4196,6 +4196,10 @@ msgstr "Restablecer cámara"
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr "Stick izquierdo: mover   Stick derecho: girar   ZR / ZL: adelante / atrás"
 
+#: ov.cpp:558
+msgid "Hold R: move faster   Hold L: move and turn slower"
+msgstr "Mantén R: mover más rápido   Mantén L: mover y girar más lento"
+
 #: ov.cpp:618
 msgid "Changes marked NEXT START are waiting"
 msgstr "Hay cambios marcados PRÓXIMO INICIO pendientes"

@@ -4194,6 +4194,10 @@ msgstr ""
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr ""
 
+#: ov.cpp:558
+msgid "Hold R: move faster   Hold L: move and turn slower"
+msgstr ""
+
 #: ov.cpp:618
 msgid "Changes marked NEXT START are waiting"
 msgstr ""

@@ -4196,6 +4196,10 @@ msgstr "重設鏡頭"
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr "左搖桿：移動   右搖桿：轉動   ZR / ZL：前進 / 後退"
 
+#: ov.cpp:558
+msgid "Hold R: move faster   Hold L: move and turn slower"
+msgstr "按住 R：加快移動   按住 L：減慢移動和轉動"
+
 #: ov.cpp:618
 msgid "Changes marked NEXT START are waiting"
 msgstr "有標記為「下次啟動」的變更等待生效"

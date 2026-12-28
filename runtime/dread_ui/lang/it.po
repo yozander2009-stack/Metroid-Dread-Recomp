@@ -4196,6 +4196,10 @@ msgstr "Ripristina telecamera"
 msgid "Left stick: move   Right stick: turn   ZR / ZL: forward / back"
 msgstr "Levetta sinistra: muovi   Levetta destra: ruota   ZR / ZL: avanti / indietro"
 
+#: ov.cpp:558
+msgid "Hold R: move faster   Hold L: move and turn slower"
+msgstr "Tieni premuto R: muovi più veloce   Tieni premuto L: muovi e ruota più lentamente"
+
 #: ov.cpp:618
 msgid "Changes marked NEXT START are waiting"
 msgstr "Ci sono modifiche AL PROSSIMO AVVIO in attesa"
