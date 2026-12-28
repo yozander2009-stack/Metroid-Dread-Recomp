@@ -7,7 +7,8 @@
     "program": [
       "Metroid Dread.exe",
       "Metroid_Dread-x86_64.AppImage"
-    ]
+    ],
+    "opens": "game"
   },
   "saves": [
     "{install}/Metroid Dread_data/save",
@@ -272,5 +273,19 @@
   },
   "exit_codes": {
     "0": "ok"
+  },
+  "system": {
+    "windows": {
+      "version": "10"
+    },
+    "linux": {
+      "glibc": "2.35"
+    },
+    "minimum": {
+      "os": "Windows 10 or later or Linux on x86-64 (glibc 2.35+)",
+      "gpu": "A GPU with OpenGL 4.3 or Vulkan",
+      "ram": "8 GB of RAM",
+      "storage": "About 7 GB"
+    }
   }
 }
