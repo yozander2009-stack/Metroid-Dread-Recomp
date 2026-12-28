@@ -4,6 +4,10 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 ## Unreleased
 
+- **Bounced light (SSGI)** (Graphics > Bounced light, off by default, [#9]): lit surfaces, lamps and glowing things now colour what is
+  near them: the save station warms its own underside, an energy fall tints the wall beside it blue. Low, Medium or High, on
+  OpenGL and Native Vulkan, and it changes at once in the in-game menu. The light goes in before the game's fog, so foggy backgrounds
+  stay as they are. It only knows what is on the screen: light from outside the picture is not there.
 - **Ambient occlusion no longer darkens fog** ([#9]): in foggy rooms, such as the E.M.M.I. zones, distant objects had dark
   outlines. AO now shades only the surface behind the fog, on both renderers and with ray-traced AO.
 - **Ray-traced AO without grain** ([#9]): each ray-traced pixel is now averaged with its neighbours on the same surface. Standing

@@ -163,6 +163,7 @@ executing) and run it. Then use **Add to Steam** on the Play screen to play from
 **Recommended Deck settings?**
 AUTO-SET picks them. Since 0.8.0, TAA and ambient occlusion
 cost almost nothing on the Deck at 1x resolution; above 1x, keep them off.
+The same goes for bounced light (SSGI, from the next version): 60 FPS at 1x, about 50 at 1.85x.
 
 **Native Vulkan on Linux?**
 Needs Linux 6.7 or later; OpenGL is used otherwise.

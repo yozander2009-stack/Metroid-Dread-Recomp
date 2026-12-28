@@ -51,7 +51,7 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 - Resolution scaling, 16:10, 21:9 and 32:9 with a wider view (Hor+) instead of a stretched one
 - Two renderers: OpenGL and Native Vulkan
 - TAA, FXAA, NVIDIA DLAA and DLSS (RTX, downloaded from NVIDIA when you ask for it), AMD FSR 1 and FSR 3 upscaling, sharpening,
-  anisotropic filtering up to 16x, XeGTAO ambient occlusion, higher shadow resolution, HDR (experimental)
+  anisotropic filtering up to 16x, XeGTAO ambient occlusion, bounced light (SSGI), higher shadow resolution, HDR (experimental)
 - Any controller through SDL3 (Switch 2 over USB too), controller buttons per action, keyboard remapping, mouse aim, rumble and HD rumble (Switch Pro / Joy-Con, DualSense)
 - Button prompts that follow your controller and remapped buttons; Xbox / PlayStation icon packs
 - Skip any cutscene, built-in cheats and Atmosphere cheat files, virtual amiibo, [Randovania 2.1.0 seeds](docs/RANDOVANIA.md)

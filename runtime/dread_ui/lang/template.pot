@@ -394,6 +394,14 @@ msgstr ""
 msgid "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL and Native Vulkan."
 msgstr ""
 
+#: ui.cpp:1068
+msgid "Bounced light (SSGI)"
+msgstr ""
+
+#: ui.cpp:1068
+msgid "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan."
+msgstr ""
+
 #: ui.cpp:1064
 msgid "Ray-traced ambient occlusion"
 msgstr ""

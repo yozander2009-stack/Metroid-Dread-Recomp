@@ -331,7 +331,7 @@ static struct {
     int* flag;
     const char* what;
     u32 w, h, n;
-} g_memfail[4];
+} g_memfail[5];
 static int g_memwait; /* features off with flag 2: the scene target is still looked for */
 static void mem_fail(int i, int* flag, const char* what, const char* where, u32 w, u32 h) {
     int more = ++g_memfail[i].n < 8;
@@ -345,7 +345,7 @@ static void mem_fail(int i, int* flag, const char* what, const char* where, u32 
 }
 static void mem_retry(u32 w, u32 h) {
     if (!g_memwait) return;
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 5; i++)
         if (g_memfail[i].flag && *g_memfail[i].flag == 2 && (g_memfail[i].w != w || g_memfail[i].h != h)) {
             *g_memfail[i].flag = 0;
             g_memwait--;
@@ -379,8 +379,11 @@ static int dl_aa(void) { return dl_dlss() || dl_taa() || vk_fsr3_wanted(); }    
    off when ReShade's Vulkan layer is installed) */
 static int dl_reshade(void) { return !vk_rec_threaded() && reshade_vk_on(); }
 static int dl_ao(void); /* XeGTAO, below */
+static int dl_gi(void); /* SSGI, runtime/ssgi */
+static void gi_frame(void);
+static int g_ao_depth_done; /* the view depth MIPs are this frame's */
 static int dl_rf(void); /* SWR: the scene fades to black past the room's edges, below */
-static int dl_active(void) { return dl_aa() || dl_reshade() || dl_ao() || dl_rf() || g_memwait; } /* finding the scene target */
+static int dl_active(void) { return dl_aa() || dl_reshade() || dl_ao() || dl_gi() || dl_rf() || g_memwait; } /* finding the scene target */
 
 static int full_hdr(const Surf* s) {
     return s && (s->fkey & 0xFFFF) == DL_FMT_R11G11B10F && g_dl.scene_w && s->w == g_dl.scene_w && s->h == g_dl.scene_h;
@@ -434,7 +437,8 @@ void vk_dlss_pass(Surf** rt, u32 n) {
 void vk_dlss_frame(void);
 void vk_dlss_frame(void) {
     g_f3_done = 0;
-    g_ao_fog_seen = 0;
+    g_ao_fog_seen = g_ao_depth_done = 0;
+    gi_frame();
     if (!dl_active()) return;
     if (g_dl.small_seen && g_dl.frame_best) {
         g_dl.missing = 0;
@@ -797,7 +801,7 @@ int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int pla
     int rt = rt_capture(); /* SWR: ray-traced AO takes the captures without anti-aliasing too */
     if (!depth_write || !plain_tris || verts < 3) return 0;
     if (predicated) return 0; /* the GPU may skip the draw: its part of the buffer would keep old or never written positions */
-    if (!scene_draw(zt) && !((rt || dl_ao() || dl_rf()) && g_dl.chosen && !g_dl.done && zt && zt->gva == g_dl.chosen_z)) return 0; /* SWR: AO alone needs the camera too (its background fade) */
+    if (!scene_draw(zt) && !((rt || dl_ao() || dl_gi() || dl_rf()) && g_dl.chosen && !g_dl.done && zt && zt->gva == g_dl.chosen_z)) return 0; /* SWR: AO alone needs the camera too (its background fade) */
     u32 c = g_mv.cur, bytes = verts / 3 * 3 * 16;
     if (!g_mv.camok[c] && g_mv.cb3 && g_mv.cb3_size >= 128) { /* SWR: this frame's camera, from its first depth-writing scene draw */
         float m[32];
@@ -1597,6 +1601,9 @@ static struct { float p00, p11, a, b; int clip, ok; } g_vproj;
 extern int g_opt_rtao; /* SWR: ray-traced AO (below) replaces XeGTAO's AO term; without ray queries XeGTAO runs at its strength */
 static int ao_strength(void) { return g_opt_rtao > 0 ? g_opt_rtao : g_opt_ao; }
 static int dl_ao(void) { return ao_strength() > 0 && !g_ao_failed; }
+extern int g_opt_gi; /* [Graphics] ssgi 0..100 */
+static int g_gi_failed;
+static int dl_gi(void) { return g_opt_gi > 0 && !g_gi_failed; }
 /* the G-buffer's normal target (as OpenGL, gpu_gl.c g_ao_nrm): Dread's G-buffer draws write 5 targets, rt2 the normals
    (RGBA8, n*0.5+0.5, view space) and rt4 the ambient light (R11G11B10F) that AO darkens. render.c reports each draw's
    targets; 0 = none seen: normals from depth */
@@ -1605,7 +1612,7 @@ static float g_ao_fog[2][3]; /* the two fog layers' colours: the G-buffer shader
 static int g_ao_fog_ok;
 void vk_ao_gbuf(u32 n, Surf** rt, u64 fs3, u32 fs3_size);
 void vk_ao_gbuf(u32 n, Surf** rt, u64 fs3, u32 fs3_size) {
-    if (!ao_strength() || n < 5 || !rt[0] || !rt[2] || !rt[4]) return;
+    if ((!ao_strength() && !dl_gi()) || n < 5 || !rt[0] || !rt[2] || !rt[4]) return;
     if ((rt[2]->fkey & 0xFFFF) == 0xD5 /* A8B8G8R8 unorm */ && (rt[4]->fkey & 0xFFFF) == DL_FMT_R11G11B10F && rt[0]->w >= 640 &&
         rt[2]->w == rt[0]->w && rt[2]->h == rt[0]->h && rt[4]->w == rt[0]->w && rt[4]->h == rt[0]->h) {
         g_ao_nrm = rt[2]->gva;
@@ -1625,7 +1632,7 @@ void vk_ao_note(Surf* zt, u64 cb3, u32 cb3_size, u32 clip) {
     g_mv.cb3 = cb3; /* for the camera of the motion vectors (vk_dlss_capture_begin, later in the same draw) */
     g_mv.cb3_size = cb3_size;
     g_mv.cb3clip = clip & 1;
-    if (!ao_strength() || !zt || !g_dl.chosen_z || zt->gva != g_dl.chosen_z || !cb3 || cb3_size < 64) return;
+    if ((!ao_strength() && !dl_gi()) || !zt || !g_dl.chosen_z || zt->gva != g_dl.chosen_z || !cb3 || cb3_size < 64) return;
     float m[16];
     gmem_read(cb3, m, 64);
     for (int tr = 0; tr < 2; tr++) {
@@ -1710,10 +1717,10 @@ static int ao_setup(void) {
     g_aov.mainp = ao_compute(g_ao_main_comp, sizeof g_ao_main_comp / 4, g_aov.pl[1]);
     g_aov.den = ao_compute(g_ao_den_comp, sizeof g_ao_den_comp / 4, g_aov.pl[2]);
     if (!g_aov.pre || !g_aov.mainp || !g_aov.den) return 0;
-    LOG("ao: XeGTAO on (vulkan)\n");
+    if (ao_strength()) LOG("ao: XeGTAO on (vulkan)\n");
     return 1;
 }
-/* a full-screen pass blended dst * src (blend 1: the room fade) or src + dst * src alpha (2: AO) */
+/* a full-screen pass blended dst * src (blend 1: the room fade), src + dst * src alpha (2: AO) or src + dst (3: SSGI) */
 static VkPipeline mul_pipeline(VkFormat fmt, const u32* words, size_t n, VkPipelineLayout pl, int blend) {
     VkShaderModule vs = vk_module_spv(g_hdr_out_vert, sizeof g_hdr_out_vert / 4), fs = vk_module_spv(words, n);
     VkPipelineShaderStageCreateInfo st[2] = {
@@ -1726,8 +1733,8 @@ static VkPipeline mul_pipeline(VkFormat fmt, const u32* words, size_t n, VkPipel
                                                  .polygonMode = VK_POLYGON_MODE_FILL, .cullMode = VK_CULL_MODE_NONE, .lineWidth = 1};
     VkPipelineMultisampleStateCreateInfo ms = {.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT};
     VkPipelineColorBlendAttachmentState ba = {.blendEnable = blend ? VK_TRUE : VK_FALSE,
-                                              .srcColorBlendFactor = blend == 2 ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ZERO,
-                                              .dstColorBlendFactor = blend == 2 ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_SRC_COLOR,
+                                              .srcColorBlendFactor = blend >= 2 ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ZERO,
+                                              .dstColorBlendFactor = blend == 3 ? VK_BLEND_FACTOR_ONE : blend == 2 ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_SRC_COLOR,
                                               .colorBlendOp = VK_BLEND_OP_ADD, .srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
                                               .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE, .alphaBlendOp = VK_BLEND_OP_ADD,
                                               .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT};
@@ -1755,6 +1762,7 @@ static int ao_apply_pipeline(VkFormat fmt) {
     return g_aov.app != VK_NULL_HANDLE;
 }
 static void rt_forget_ao(void);
+static void gi_forget(const Surf* s);
 static void ao_free(void) {
     VkImageView* vs[8] = {&g_aov.vz_all, &g_aov.vz_lv[0], &g_aov.vz_lv[1], &g_aov.vz_lv[2], &g_aov.vz_lv[3], &g_aov.vz_lv[4], &g_aov.ao_v, &g_aov.ed_v};
     for (int i = 0; i < 8; i++) if (*vs[i]) { vkDestroyImageView(g_vk.dev, *vs[i], NULL); *vs[i] = VK_NULL_HANDLE; }
@@ -1769,13 +1777,16 @@ static void ao_free(void) {
     g_aov.key_z = g_aov.key_t = g_aov.key_n = g_aov.key_a = VK_NULL_HANDLE;
     g_aov.ready = 0;
     rt_forget_ao();
+    gi_forget(NULL);
 }
 static void sets_forget(int mv) {
     if (mv) {
         g_mv.ckey_mv = VK_NULL_HANDLE;
         memset(g_taa.set_key, 0, sizeof g_taa.set_key);
-    } else
+    } else {
         g_mv.ckey_z = g_aov.key_z = VK_NULL_HANDLE;
+        gi_forget(NULL);
+    }
 }
 /* surface.c: this surface's image and views are about to go (evicted, or a new resolution scale): the sets naming them
    are written again at their next use, which waits for the frames in flight first */
@@ -1785,6 +1796,7 @@ void vk_dlss_surf_gone(const Surf* s) {
     if (!s->att) return;
     for (int i = 0; i < 2; i++)
         if (g_taa.set_key[i][0] == s->att) memset(g_taa.set_key[i], 0, sizeof g_taa.set_key[i]);
+    gi_forget(s);
     if (g_aov.key_t == s->att) g_aov.key_t = VK_NULL_HANDLE;
     if (g_aov.key_n == s->att || g_aov.key_a == s->att) g_aov.key_t = VK_NULL_HANDLE; /* no normals is NULL too: the scene's key makes the write */
 }
@@ -1805,20 +1817,21 @@ static VkImageView ao_view_f(VkImage img, u32 level, u32 count, VkFormat f) {
     return v;
 }
 static VkImageView ao_view(VkImage img, u32 level, u32 count) { return ao_view_f(img, level, count, VK_FORMAT_R32_SFLOAT); }
-static int ao_images(u32 w, u32 h, u32 lv) {
-    if (g_aov.vz && g_aov.w == w && g_aov.h == h && g_aov.lv == lv) return 1;
+static int ao_images(u32 w, u32 h, u32 lv, int term) { /* term 0: the view depth alone will do (SSGI without AO) */
+    if (g_aov.vz && g_aov.w == w && g_aov.h == h && (!term || (g_aov.ao && g_aov.lv == lv))) return 1;
     vk_finish();
     ao_free();
     u32 aw = (w + lv) >> lv, ah = (h + lv) >> lv;
-    if (!ao_image(w, h, 5, &g_aov.vz, &g_aov.vz_mem) || !ao_image(aw, ah, 1, &g_aov.ao, &g_aov.ao_mem) ||
-        !ao_image(aw, ah, 1, &g_aov.ed, &g_aov.ed_mem) || !ao_image(aw, ah, 1, &g_aov.fin, &g_aov.fin_mem) ||
-        !ao_image(aw, ah, 1, &g_aov.mid, &g_aov.mid_mem)) { ao_free(); return 0; }
-    LOG("ao (vulkan): %ux%u (%s resolution)\n", aw, ah, lv ? "half" : "full");
+    if (!ao_image(w, h, 5, &g_aov.vz, &g_aov.vz_mem)) { g_aov.vz = VK_NULL_HANDLE; return 0; }
     g_aov.vz_all = ao_view(g_aov.vz, 0, 5);
     for (u32 l = 0; l < 5; l++) g_aov.vz_lv[l] = ao_view(g_aov.vz, l, 1);
+    g_aov.w = w; g_aov.h = h; g_aov.lv = lv;
+    if (!term) return 1;
+    if (!ao_image(aw, ah, 1, &g_aov.ao, &g_aov.ao_mem) || !ao_image(aw, ah, 1, &g_aov.ed, &g_aov.ed_mem) ||
+        !ao_image(aw, ah, 1, &g_aov.fin, &g_aov.fin_mem) || !ao_image(aw, ah, 1, &g_aov.mid, &g_aov.mid_mem)) { ao_free(); return 0; }
+    LOG("ao (vulkan): %ux%u (%s resolution)\n", aw, ah, lv ? "half" : "full");
     g_aov.ao_v = ao_view(g_aov.ao, 0, 1); g_aov.ed_v = ao_view(g_aov.ed, 0, 1); g_aov.fin_v = ao_view(g_aov.fin, 0, 1);
     g_aov.mid_v = ao_view(g_aov.mid, 0, 1);
-    g_aov.w = w; g_aov.h = h; g_aov.lv = lv;
     return 1;
 }
 /* SWR: the AO term at half size (as the OpenGL renderer, gpu_gl.c ao_pass): on an integrated GPU (the Steam Deck: at
@@ -2337,13 +2350,44 @@ static void rt_timing(void) {
     }
 }
 
+static void image_general(VkCommandBuffer cb, VkImage im, u32 levels) { /* a new image's first use */
+    VkImageMemoryBarrier2 ib = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                                .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                                .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                .image = im, .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1}};
+    VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &ib};
+    vkCmdPipelineBarrier2(cb, &di);
+}
+static void ao_images_general(VkCommandBuffer cb) {
+    if (g_aov.ready) return;
+    VkImage im[5] = {g_aov.vz, g_aov.ao, g_aov.ed, g_aov.fin, g_aov.mid};
+    for (int i = 0; i < 5; i++) if (im[i]) image_general(cb, im[i], i ? 1 : 5);
+    g_aov.ready = 1;
+}
+/* view depth MIPs from the scene depth: AO's first pass, SSGI's too; once a frame */
+static void ao_depth_pass(VkCommandBuffer cb, Surf* z, u32 w, u32 h, VkDescriptorSet set) {
+    float A = g_vproj.a, B = g_vproj.b, mul, add;
+    if (g_vproj.clip) { mul = -B; add = -A; } else { mul = -0.5f * B; add = 0.5f * (1.f - A); }
+    float dep[4] = {mul, add, 30.f, 0};
+    vk_surf_use(cb, z, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+    ao_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT); /* last frame's AO reads before this frame's writes */
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.pre);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.pl[0], 0, 1, &set, 0, NULL);
+    vkCmdPushConstants(cb, g_aov.pl[0], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, dep);
+    vk_ck_named(cb, "AO: view depth (width, height)", w, h, 0);
+    vkCmdDispatch(cb, (w + 15) / 16, (h + 15) / 16, 1);
+    ao_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
+    g_ao_depth_done = 1;
+}
+
 static void evaluate_ao(Surf* t, Surf* z) {
     u32 w = t->sw, h = t->sh;
     if (!g_vproj.ok) return;
     if (!ao_setup()) { g_ao_failed = 1; LOG("ao (vulkan): setup failed: AO off\n"); return; }
     u32 lv = ao_level(w, h, rt_active()), aw = (w + lv) >> lv, ah = (h + lv) >> lv;
     if (!ao_apply_pipeline(t->f.vk)) { g_ao_failed = 1; LOG("ao (vulkan): pipeline failed: AO off\n"); return; }
-    if (!ao_images(w, h, lv)) return mem_fail(2, &g_ao_failed, "ao (vulkan)", "its images", w, h);
+    if (!ao_images(w, h, lv, 1)) return mem_fail(2, &g_ao_failed, "ao (vulkan)", "its images", w, h);
     VkImageView zv = depth_view(z);
     if (!zv) return;
     static int dn = -1;
@@ -2368,23 +2412,8 @@ static void evaluate_ao(Surf* t, Surf* z) {
     int rt = rt_active() && rt_prepare(w, h); /* SWR: ray-traced AO term (may wait for the GPU: before vk_cmd) */
     if (rt) rt_timing(); /* SWR_RTAO_TIMING: the AO work's GPU time, from 3 frames ago */
     VkCommandBuffer cb = vk_cmd();
-    if (!g_aov.ready) { /* first use: every AO image to GENERAL */
-        VkImage im[5] = {g_aov.vz, g_aov.ao, g_aov.ed, g_aov.fin, g_aov.mid};
-        for (int i = 0; i < 5; i++) {
-            VkImageMemoryBarrier2 ib = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                                        .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                                        .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
-                                        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                                        .image = im[i], .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, i ? 1u : 5u, 0, 1}};
-            VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &ib};
-            vkCmdPipelineBarrier2(cb, &di);
-        }
-        g_aov.ready = 1;
-    }
-    float A = g_vproj.a, B = g_vproj.b, mul, add;
-    if (g_vproj.clip) { mul = -B; add = -A; } else { mul = -0.5f * B; add = 0.5f * (1.f - A); }
+    ao_images_general(cb);
     float tx = 1.f / g_vproj.p00, ty = 1.f / g_vproj.p11, radius = 30.f; /* game units (~cm): contact shadows, not a broad haze */
-    float dep[4] = {mul, add, radius, 0};
     /* slices x steps per slice: 3 x 3, integrated GPU 2 x 2 (XeGTAO medium); SWR_AO_SLICES / SWR_AO_STEPS = 1..8 (tests) */
     static int asl = -1, ast;
     if (asl < 0) {
@@ -2401,15 +2430,7 @@ static void evaluate_ao(Surf* t, Surf* z) {
     memcpy(ap + 12, g_ao_fog[0], 12);
     memcpy(ap + 16, g_ao_fog[1], 12);
     ao_plane(ap);
-    /* 1: view depth MIPs from the scene depth */
-    vk_surf_use(cb, z, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
-    ao_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT); /* last frame's AO reads before this frame's writes */
-    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.pre);
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_aov.pl[0], 0, 1, &g_aov.set[0], 0, NULL);
-    vkCmdPushConstants(cb, g_aov.pl[0], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, dep);
-    vk_ck_named(cb, "AO: view depth (width, height)", w, h, 0);
-    vkCmdDispatch(cb, (w + 15) / 16, (h + 15) / 16, 1);
-    ao_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
+    ao_depth_pass(cb, z, w, h, g_aov.set[0]); /* 1: view depth MIPs from the scene depth */
     /* 2: AO term and edges (SWR: ray-traced when on and this frame has its captures, else XeGTAO's screen-space term) */
     if (!rt || !rt_record(cb, w, h)) {
         if (ns) vk_surf_use(cb, ns, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
@@ -2458,6 +2479,8 @@ static void evaluate_ao(Surf* t, Surf* z) {
     vk_rt_drawn(t);
     vk_render_forget_state();
 }
+
+#include "../../../../../ssgi/ssgi_vk.inc"
 
 /* AO on the ambient light (as the OpenGL renderer, gpu_gl.c ao_point): Dread's G-buffer pass accumulates the ambient /
    probe light in a full-size HDR target that the lighting pass then reads; AO multiplies that target before the read,
@@ -2625,6 +2648,7 @@ static void feature_make(void) {
         if (!ao_setup() || !ao_apply_pipeline(hdr)) { g_ao_failed = 1; LOG("ao (vulkan): setup failed: AO off\n"); }
         else if (rt_active() && !rt_setup()) rt_fail("setup");
     }
+    if (dl_gi() && (!gi_setup() || !gi_apply_pipeline(hdr))) { g_gi_failed = 1; LOG("ssgi (vulkan): setup failed: off\n"); }
     if (dl_taa()) {
         if (!taa_layout()) taa_fail("layout");
         else if (!taa_pipeline(hdr)) taa_fail("pipeline");
@@ -2679,6 +2703,7 @@ static void evaluate(Surf* t, Surf* z, u32 vis_w, u32 vis_h) {
     u32 sw = t->sw, sh = t->sh;
     if (dl_reshade()) reshade_depth(z, vis_w, vis_h); /* the picture's part: ReShade stretches it over the picture */
     if (dl_ao() && !g_aamb.done) { vk_gpuprof_span(vk_cmd(), GP_AO, 0); evaluate_ao(t, z); vk_gpuprof_span(vk_cmd(), GP_AO, 1); } /* before TAA: its noise is resolved over frames */
+    if (dl_gi()) { vk_gpuprof_span(vk_cmd(), GP_GI_CAPTURE, 0); gi_capture(t); vk_gpuprof_span(vk_cmd(), GP_GI_CAPTURE, 1); }
     if (vk_fsr3_wanted()) evaluate_fsr3(t, z);
     else
 #ifndef SWR_NO_NGX
@@ -2708,18 +2733,22 @@ int vk_dlss_before_read(Surf* t) {
         for (int i = 0; i < g_dl.nreads; i++) dup |= g_dl.reads[i] == gva;
         if (!dup) g_dl.reads[g_dl.nreads++] = gva;
     }
-    if (dl_ao() && !ao_at_scene() && !g_aamb.seen && full_hdr(r) && written_now(gva) && g_dl.chosen && gva != g_dl.chosen) {
+    int ao = dl_ao() && !ao_at_scene();
+    if ((ao || dl_gi()) && !g_aamb.seen && full_hdr(r) && written_now(gva) && g_dl.chosen && gva != g_dl.chosen) {
         g_aamb.seen = 1; /* the frame's first read of a full-size HDR target drawn this frame: the ambient light */
         Surf* z = g_dl.chosen_z ? vk_rt_find(g_dl.chosen_z) : NULL;
         if (z && z->f.depth && r->sw == z->sw && r->sh == z->sh) {
             vk_feature_wait();
             vk_render_end();
-            vk_gpuprof_span(vk_cmd(), GP_AO, 0);
-            evaluate_ao(r, z);
-            vk_gpuprof_span(vk_cmd(), GP_AO, 1);
-            g_aamb.done = 1;
+            if (ao) {
+                vk_gpuprof_span(vk_cmd(), GP_AO, 0);
+                evaluate_ao(r, z);
+                vk_gpuprof_span(vk_cmd(), GP_AO, 1);
+                g_aamb.done = 1;
+            }
+            if (dl_gi()) { vk_gpuprof_span(vk_cmd(), GP_GI, 0); evaluate_gi(r, z); vk_gpuprof_span(vk_cmd(), GP_GI, 1); }
             static int said;
-            if (!said) { said = 1; LOG("ao (Vulkan): on the ambient light (target %llx, read by the lighting pass)\n", (unsigned long long)gva); }
+            if (ao && !said) { said = 1; LOG("ao (Vulkan): on the ambient light (target %llx, read by the lighting pass)\n", (unsigned long long)gva); }
         }
     }
     if (g_dl.done || !g_dl.chosen || gva != g_dl.chosen || !written_now(gva)) return crop && r->wgen != wgen;

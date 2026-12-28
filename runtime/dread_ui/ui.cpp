@@ -1065,6 +1065,8 @@ static std::vector<Opt> build_options() {
     B("taa", "Graphics", "Graphics", "Temporal anti-aliasing (TAA)", LIVE_RESTART, "0", "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA runs.");
     C("ambient_occlusion", "Graphics", "Graphics", "Ambient occlusion (XeGTAO)", LIVE_YES, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
       "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL and Native Vulkan.");
+    C("ssgi", "Graphics", "Graphics", "Bounced light (SSGI)", LIVE_YES, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
+      "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan.");
 #ifdef _WIN32
     C("ray_traced_ao", "Graphics", "Graphics", "Ray-traced ambient occlusion", LIVE_RESTART, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
       "Native Vulkan on graphics cards with ray tracing (RTX, Radeon RX 6000 and newer). Traces rays against the frame's own "

@@ -396,6 +396,14 @@ msgstr "높음"
 msgid "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL and Native Vulkan."
 msgstr "Intel XeGTAO: 모서리, 틈, 물체가 맞닿는 곳에 부드러운 그림자를 넣습니다. OpenGL과 네이티브 Vulkan에서 사용할 수 있습니다."
 
+#: ui.cpp:1068
+msgid "Bounced light (SSGI)"
+msgstr "반사광 (SSGI)"
+
+#: ui.cpp:1068
+msgid "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan."
+msgstr "화면 공간 전역 조명: 화면에 보이는 밝은 표면, 조명, 빛나는 물체가 주변을 물들입니다. OpenGL과 네이티브 Vulkan에서 사용할 수 있습니다."
+
 #: ui.cpp:1064
 msgid "Ray-traced ambient occlusion"
 msgstr "레이 트레이싱 앰비언트 오클루전"

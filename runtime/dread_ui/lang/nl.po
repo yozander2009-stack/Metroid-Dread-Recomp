@@ -396,6 +396,14 @@ msgstr "Hoog"
 msgid "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL and Native Vulkan."
 msgstr "Intel XeGTAO: zachte schaduwen in hoeken, kieren en waar dingen elkaar raken. OpenGL en native Vulkan."
 
+#: ui.cpp:1068
+msgid "Bounced light (SSGI)"
+msgstr "Weerkaatst licht (SSGI)"
+
+#: ui.cpp:1068
+msgid "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan."
+msgstr "Globale belichting op basis van het beeld: verlichte oppervlakken, lampen en gloeiende dingen in beeld kleuren wat dichtbij is. OpenGL en native Vulkan."
+
 #: ui.cpp:1064
 msgid "Ray-traced ambient occlusion"
 msgstr "Ambient occlusion met raytracing"

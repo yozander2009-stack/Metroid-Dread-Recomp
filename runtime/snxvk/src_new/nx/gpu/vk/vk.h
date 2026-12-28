@@ -1170,7 +1170,7 @@ extern u64 g_vk_fb_draws, g_vk_fb_barriers, g_vk_fb_restarts, g_vk_rt_copies;
 #define VK_GPU_CTX_COMPUTE  2
 void vk_gpuprof_pass_begin(VkCommandBuffer cb, const Surf* rt, const Surf* zt);
 void vk_gpuprof_pass_end(VkCommandBuffer cb);
-enum { GP_DLSS_MV, GP_DLSS_NET, GP_DLSS_COPY, GP_TAA, GP_AO, GP_SPANS }; /* SWR: work outside the passes, by name */
+enum { GP_DLSS_MV, GP_DLSS_NET, GP_DLSS_COPY, GP_TAA, GP_AO, GP_GI, GP_GI_CAPTURE, GP_SPANS }; /* SWR: work outside the passes, by name */
 void vk_gpuprof_span(VkCommandBuffer cb, u32 id, int end);
 void vk_gpuprof_frame_done(u32 slot);
 /* the device's timestamps next to the client's clock (VK_EXT_calibrated_timestamps with a host time domain) */

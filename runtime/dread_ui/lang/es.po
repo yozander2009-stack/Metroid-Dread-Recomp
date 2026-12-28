@@ -396,6 +396,14 @@ msgstr "Alta"
 msgid "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL and Native Vulkan."
 msgstr "Intel XeGTAO: sombras suaves en esquinas, pliegues y donde las cosas se tocan. OpenGL y Vulkan nativo."
 
+#: ui.cpp:1068
+msgid "Bounced light (SSGI)"
+msgstr "Luz reflejada (SSGI)"
+
+#: ui.cpp:1068
+msgid "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan."
+msgstr "Iluminación global en espacio de pantalla: las superficies iluminadas, las lámparas y lo que brilla en la pantalla dan color a lo que tienen cerca. OpenGL y Vulkan nativo."
+
 #: ui.cpp:1064
 msgid "Ray-traced ambient occlusion"
 msgstr "Oclusión ambiental con trazado de rayos"

@@ -160,7 +160,7 @@ void vk_gpuprof_pass_end(VkCommandBuffer cb) {
 /* SWR: work outside the passes by name (DLSS and what is recorded around it: dlss.c). Each stretch once a frame, outside
    any pass; ALL_COMMANDS on both ends: it starts when the work before it is done */
 static const char* const g_span_name[GP_SPANS] = {"DLSS: motion vectors", "DLSS: NVIDIA's network", "DLSS: the result into the scene",
-                                                  "TAA", "ambient occlusion"};
+                                                  "TAA", "ambient occlusion", "SSGI", "SSGI: the scene for the next frame"};
 static u64 g_sp_ns[GP_SPANS], g_sp_n[GP_SPANS];
 static GpSlot* g_sp_open[GP_SPANS]; /* the slot its begin went to: a vk_finish in between starts another one */
 void vk_gpuprof_span(VkCommandBuffer cb, u32 id, int end) {

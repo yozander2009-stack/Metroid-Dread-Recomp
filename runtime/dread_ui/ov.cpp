@@ -742,7 +742,7 @@ void tab_content(int t) {
                     ImGui::GetCurrentContext()->NavCursorVisible = true; ImGui::SetScrollHereY(0.3f); } }   // true: without the cursor Enter does nothing until an arrow key
 #endif
             section("ANTI-ALIASING AND SHARPNESS"); opt_row("taa"); opt_row("antialiasing"); opt_row("sharpening");
-            section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion");
+            section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion"); opt_row("ssgi");
 #ifdef _WIN32
             if (g_rt_supported) opt_row("ray_traced_ao");   // the running Native Vulkan device can ray-trace
 #endif
