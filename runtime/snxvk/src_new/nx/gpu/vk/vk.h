@@ -277,7 +277,8 @@ VkDescriptorSet vk_desc_alloc(VkDescriptorSetLayout layout);
 VkDescriptorPool vk_desc_pool_new(void); /* a pool for 1024 sets of the stage layouts */
 u32 vk_frame_slot(void);                 /* the frame slot being recorded */
 /* a descriptor pool's sizes (VK_POOL_TYPES entries) for `sets` sets of the stage layouts (gpu/vk/pipeline.c) */
-#define VK_POOL_TYPES 5 /* descriptor types in a set: uniform, storage buffers, textures, images, texel buffers */
+#define VK_POOL_TYPES 7 /* descriptor types in a set: uniform, storage buffers, textures, images, texel buffers;
+                           SWR: and FSR 3's sampled images and samplers (gpu/vk/fsr3.c) */
 void vk_pool_sizes(VkDescriptorPoolSize* sz, u32 sets);
 extern u32 g_vk_buffer_image_slots; /* storage texel buffer bindings in the compute set, from SNX_VKB_IMGBUF */
 /* the staging alignment that suits every use: uniform, storage, vertex and index buffers */

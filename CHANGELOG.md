@@ -41,6 +41,10 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   message now also has what the GPU was doing and the graphics settings, so a report is useful even without its zip.
 - **AMD's OpenGL driver crash** ([#12]), not fixed yet: the crash log now lists the shaders that were drawn for the first time
   just before it. Native Vulkan is still the renderer to use on AMD cards.
+- **Native Vulkan: three spots where the driver was used outside the rules** ([#168]), found while looking for a lost graphics card
+  after loading a save; none of them is known to be its cause. FSR 3 cleared a picture twice without waiting in between on its
+  first frame and took its descriptors from a pool not made for them, and very large pictures (more than 256 MB, from about 6x
+  resolution) got their memory on the graphics queue while another thread could be using it.
 
 ## 0.8.0 (2026-12-25)
 
@@ -740,6 +744,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#164]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/164
 [#165]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/165
 [#166]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/166
+[#168]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/168
 [#156]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/156
 [#157]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/157
 [#158]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/158

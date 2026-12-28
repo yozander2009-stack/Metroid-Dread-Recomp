@@ -281,9 +281,9 @@ VkImage vk_fsr3_run(VkCommandBuffer cb, const Fsr3In* in, VkFormat* fmt) {
         memset(&g_c, 0, sizeof g_c);
         g_frame = 0;
         g_fresh = 0;
-    } else
-        barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    } /* the clears below come after the first frame's too */
+    barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     int odd = (int)(g_frame & 1);
     if (reset) {
         clear(cb, odd ? ACC2 : ACC1, 0, 0);

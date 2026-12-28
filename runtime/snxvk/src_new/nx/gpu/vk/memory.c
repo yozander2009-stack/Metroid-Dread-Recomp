@@ -88,8 +88,15 @@ static int pieces_bind(VkImage img, const VkMemoryRequirements* req, Pieces* p, 
         VkFence fence;
         ok = VK_OK(vkCreateFence(g_vk.dev, &fi, NULL, &fence));
         if (ok) {
-            ok = VK_OK(vkQueueBindSparse(g_vk.gfx, 1, &bi, fence)) &&
-                 VK_OK(vkWaitForFences(g_vk.dev, 1, &fence, VK_TRUE, UINT64_MAX));
+            /* SWR: a queue takes calls from one thread at a time, and the recording thread submits and presents on this
+               one: its ring is drained first, and the lock keeps it empty until the bind is made */
+            vk_lock();
+            vk_rec_queue(g_vk.gfx);
+            VkResult r = vkQueueBindSparse(g_vk.gfx, 1, &bi, fence);
+            vk_unlock();
+            if (r == VK_SUCCESS) r = vkWaitForFences(g_vk.dev, 1, &fence, VK_TRUE, UINT64_MAX);
+            if (r == VK_ERROR_DEVICE_LOST) vk_device_lost();
+            ok = VK_OK(r);
             vkDestroyFence(g_vk.dev, fence, NULL);
         }
     }

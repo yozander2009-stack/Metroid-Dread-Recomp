@@ -546,14 +546,15 @@ static VkDescriptorType binding_type(u32 i) {
 void vk_pool_sizes(VkDescriptorPoolSize* sz, u32 sets) {
     static const VkDescriptorType ty[VK_POOL_TYPES] = {
         VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER};
+        VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER,
+        VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLER};
     int k;
     for (k = 0; k < VK_POOL_TYPES; k++) {
         u32 n = 0;
         u32 i;
         for (i = 0; i < SNX_VKB_END; i++)
             if (binding_type(i) == ty[k]) n += (i == SNX_VKB_TEXARRAY || i == SNX_VKB_TEXDEPTH) ? SNX_TEX_ARRAY : 1;
-        sz[k] = (VkDescriptorPoolSize){ty[k], n * sets};
+        sz[k] = (VkDescriptorPoolSize){ty[k], n ? n * sets : sets}; /* SWR: a stage set has none of FSR 3's: one a set */
     }
 }
 
