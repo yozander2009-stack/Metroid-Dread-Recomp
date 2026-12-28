@@ -411,6 +411,8 @@ void snxvk_exit(void){ if(g_snxvk_on) SNXR_SAVE(1); }
 extern void snxv_swr_vk_res_recap(void);
 void snxvk_res_recap(void){ if(g_snxvk_on) snxv_swr_vk_res_recap(); }
 void snxvk_crash_note(void){ extern void snxv_vk_rec_crash_note(void); if(g_snxvk_on) snxv_vk_rec_crash_note(); }   /* main.c crash_report: the recording thread's last Vulkan calls (#131) */
+/* main.c watchdog_thread: what the GPU thread waits for and how many submissions the GPU has finished (gpu.c) */
+void snxvk_stall_note(void){ extern void snxv_gpu_report_stall(void); if(g_snxvk_on) snxv_gpu_report_stall(); }
 
 #else   /* built without the library: the option is ignored */
 void snxvk_ini_dyn_vi(const char* v){ (void)v; }
@@ -434,6 +436,7 @@ float snxvk_render_scale(void){ return 1.0f; }
 void snxvk_tick(int t){ (void)t; }
 void snxvk_exit(void){}
 void snxvk_crash_note(void){}
+void snxvk_stall_note(void){}
 #endif
 
 /* ---- also without the library: OpenGL shows HDR through vk_present.inc */

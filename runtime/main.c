@@ -507,7 +507,8 @@ static void watchdog_thread(void* a){ (void)a;
     if(in) for(int k=0;k<8&&fp;k++){ MemBlock b; mem_query(fp,&b); if(!(b.perm&PERM_R)||fp<b.addr||fp+16>b.addr+b.size) break;
         u64 next=gr64(fp),ret=gr64(fp+8); logf_(0,"  main thread stack[%d]=%llx\n",k,(unsigned long long)ret); if(next<=fp) break; fp=next; }
     { extern void glq_crash_note(void); glq_crash_note(); }
-    { extern void snxvk_crash_note(void); snxvk_crash_note(); } } }
+    { extern void snxvk_crash_note(void); snxvk_crash_note(); }
+    { extern void snxvk_stall_note(void); snxvk_stall_note(); } } }   /* last: it asks the driver, which may be stuck too */
 static void watchdog_start(void){ if(!getenv("SWR_NO_WATCHDOG")) plat_thread(watchdog_thread,NULL,256*1024); }
 
 void crash_report(void* host_pc, void* fault, int sig){

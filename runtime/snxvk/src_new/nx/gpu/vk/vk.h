@@ -125,7 +125,7 @@ void vk_note_dispatch(const char* what, u64 id, u32 gx, u32 gy, u32 gz);
    6b28a5fd). Every rendering pass, dispatch, deswizzle and submission end leaves a marker, an index into a ring of
    what it was. AMD (VK_AMD_buffer_marker, on by default there): the newest marker each queue started and the newest
    whose earlier work had all finished, written into a host buffer; after a loss the work between the two is what the
-   GPU was still busy with. NVIDIA (VK_NV_device_diagnostic_checkpoints) with SWR_VK_CHECKPOINTS=1; SWR_VK_MARKERS=1
+   GPU was still busy with. NVIDIA (VK_NV_device_diagnostic_checkpoints): on by default there too; SWR_VK_MARKERS=1
    asks for AMD's markers on another vendor that has them; SWR_VK_NO_MARKERS=1: none. vk_device_fault_log prints them */
 enum { VK_CK_DESWIZZLE, VK_CK_DISPATCH, VK_CK_PASS, VK_CK_SUBMIT, VK_CK_DRAW, VK_CK_CAPTURE, VK_CK_NAMED, VK_CK_KINDS };
 /* a marker per draw. 1: SWR_VK_CK_DRAWS=1 (tests), the first draws' vertex bindings logged too; 2: the starts after a

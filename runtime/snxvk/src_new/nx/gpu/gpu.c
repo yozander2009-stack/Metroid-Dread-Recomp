@@ -949,6 +949,13 @@ void gpu_wait_note(const char* what, u64 value) {
     }
     __atomic_store_n(&g_wait_what, what, __ATOMIC_RELEASE);
 }
+/* SWR: a guest word as it is now, for the report below: gmem_r32 lands pending results first and gmem_read_raw takes GPU-owned
+   memory back, and both can wait for the very GPU or lock that is stuck */
+static u32 stall_peek(u64 gva) {
+    u64 cpu = 0;
+    if (__atomic_load_n(&g_own_any, __ATOMIC_ACQUIRE) || gmmu_run(gva, 4, &cpu) < 4) return 0;
+    return __atomic_load_n((const u32*)GP(cpu), __ATOMIC_RELAXED);
+}
 /* read unlocked from the watchdog's thread: each value on its own, which is enough to say where the GPU thread is */
 void gpu_report_stall(void) {
     u64 now = plat_ns();
@@ -993,7 +1000,7 @@ void gpu_report_stall(void) {
             WARN("gpu: channel %u has %u jobs queued, and waits for %s %llx to %s %u (it is %u)\n", c, jobs,
                  park_name(park), (unsigned long long)addr,
                  sp || __atomic_load_n(&ch->park_geq, __ATOMIC_RELAXED) ? "reach" : "be", val,
-                 sp ? syncpt_read((u32)addr) : gmem_r32(addr));
+                 sp ? syncpt_read((u32)addr) : stall_peek(addr));
         }
     }
     if (g_renderer && g_renderer->report_stall) g_renderer->report_stall();

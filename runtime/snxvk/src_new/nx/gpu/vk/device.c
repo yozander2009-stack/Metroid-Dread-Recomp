@@ -257,11 +257,11 @@ static void ck_put(VkCommandBuffer cb, u32 kind, const char* what, u32 a, u32 b,
 }
 void vk_ck_(VkCommandBuffer cb, u32 kind, u32 a, u32 b, u32 c, u32 d) { ck_put(cb, kind, NULL, a, b, c, d); }
 void vk_ck_named_(VkCommandBuffer cb, const char* what, u32 a, u32 b, u32 c) { ck_put(cb, VK_CK_NAMED, what, a, b, c, 0); }
+static int g_ck_lost; /* snxvk_lost_starts' answer: it uses up one of the marked starts, so it is asked once (create_device) */
 static void ck_init(void) {
-    int snxvk_lost_starts(u32 vendor, u32 device, u32 driver); /* SWR: snxvk_glue.c */
     g_vk_ck_draws = getenv("SWR_VK_CK_DRAWS") != NULL;
     if (!g_vk_markers) return;
-    if (!g_vk_ck_draws && snxvk_lost_starts(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion)) g_vk_ck_draws = 2;
+    if (!g_vk_ck_draws && g_ck_lost) g_vk_ck_draws = 2;
     g_ck = calloc(CK_RING, sizeof *g_ck);
     if (!g_ck) {
         g_vk_markers = 0;
@@ -322,10 +322,15 @@ static void ck_entry(const char* state, u32 m) {
    each queue's stages reached */
 void vk_ck_report(const char* why) {
     static int said;
-    if (!g_vk_markers || !g_ck || said++) return;
+    if (said++) return;
     u32 newest = __atomic_load_n(&g_ck_next, __ATOMIC_RELAXED);
     u64 submitted = 0, done = 0;
     vk_submit_progress(&submitted, &done);
+    if (!g_vk_markers || !g_ck) { /* the crash form starts at this line (fe_mods.cpp): the driver's fault lines follow it */
+        LOG("vulkan: GPU markers, %s: none in this start; graphics submissions done %llu of %llu\n", why,
+            (unsigned long long)done, (unsigned long long)submitted);
+        return;
+    }
     LOG("vulkan: GPU markers, %s: %u recorded; graphics submissions done %llu of %llu\n", why, newest,
         (unsigned long long)done, (unsigned long long)submitted);
     if (g_vk_markers == 1) {
@@ -956,17 +961,20 @@ static int create_device(void) {
         chain = &ffault;
         ext[next++] = VK_EXT_DEVICE_FAULT_EXTENSION_NAME;
     }
-    /* SWR: the GPU markers (vk_ck): AMD's by default on AMD (two small writes per pass, dispatch and submission),
-       NVIDIA's only when asked (upstream keeps them off by default) */
+    /* SWR: the GPU markers (vk_ck): AMD's by default on AMD (two small writes per pass, dispatch and submission), NVIDIA's
+       checkpoints on NVIDIA (upstream leaves them off; a loss there said nothing about where, #168. MEASURED on an RTX 5070
+       at about 460 FPS, 4 pairs: no cost, per draw neither) */
     if (!getenv("SWR_VK_NO_MARKERS")) {
+        int snxvk_lost_starts(u32 vendor, u32 device, u32 driver); /* snxvk_glue.c */
         SnxVkExtensions ck;
         snx_vk_device_extensions(g_vk.phys, &ck);
         if (snx_vk_extensions_has(&ck, VK_AMD_BUFFER_MARKER_EXTENSION_NAME) &&
             (g_vk.props.vendorID == 0x1002 || getenv("SWR_VK_MARKERS"))) {
             g_vk_markers = 1;
+            g_ck_lost = snxvk_lost_starts(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion);
             ext[next++] = VK_AMD_BUFFER_MARKER_EXTENSION_NAME;
-        } else if (getenv("SWR_VK_CHECKPOINTS") &&
-                   snx_vk_extensions_has(&ck, VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME)) {
+        } else if (snx_vk_extensions_has(&ck, VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME)) {
+            g_ck_lost = snxvk_lost_starts(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion);
             g_vk_markers = 2;
             ext[next++] = VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME;
         }

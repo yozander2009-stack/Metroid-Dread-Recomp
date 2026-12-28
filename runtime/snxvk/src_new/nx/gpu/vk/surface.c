@@ -990,6 +990,7 @@ static Surf* rt_create_(u64 gva, u32 w, u32 h, u32 fmt, u32 tile, int depth, u32
     /* the one parked here, whose freshness is asked while it holds the address (not when only the size changes, as
        dynamic resolution does every frame in some games) */
     Surf* cur = depth ? NULL : vk_rt_find(gva);
+    if (cur) vk_surf_touch(cur); /* SWR: used now: making the new one may evict what wasn't, and rt_take_pixels reads it */
     int cur_fresh = cur && cur->w == w && cur->h == h && cur->layers == layers && !volume && vk_rt_drawn_fresh(cur);
     for (Surf* s = g_surfh[hkey(gva)]; s; s = s->next)
         if (s->gva == (gva | 1ull << 63) && s->is_rt && s->w == w && s->h == h && s->fkey == fkey && s->bl == bl &&

@@ -341,7 +341,9 @@ static void cs_wait(u64 value) {
     SNX_ZONE_C(z, "vk compute wait", 0xb05252);
     SNX_ZONE_VALUE(z, value);
     gpu_wait_note("a compute batch", value);
-    VK_OK(vkWaitSemaphores(g_vk.dev, &wi, UINT64_MAX));
+    VkResult waited = vkWaitSemaphores(g_vk.dev, &wi, UINT64_MAX);
+    if (waited == VK_ERROR_DEVICE_LOST) vk_device_lost(); /* SWR: as the graphics timeline's wait (cmd.c) */
+    VK_OK(waited);
     gpu_wait_note(NULL, 0);
     __atomic_add_fetch(&g_vk_cs_wait_ns, plat_ns() - t0, __ATOMIC_RELAXED);
 }

@@ -47,6 +47,10 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   after loading a save; none of them is known to be its cause. FSR 3 cleared a picture twice without waiting in between on its
   first frame and took its descriptors from a pool not made for them, and very large pictures (more than 256 MB, from about 6x
   resolution) got their memory on the graphics queue while another thread could be using it.
+- **A lost graphics card on NVIDIA now leaves a trace** ([#168]): after "the GPU device was lost", the log and the GitHub
+  form name the pass the card was busy with, and in the next 5 starts the exact draw (AMD cards had this already). No measurable
+  cost on an RTX 5070; `vk_gpu_markers=0` turns it off. And when the picture stands still for 10 seconds, the log says what the
+  graphics thread waits for and how far the card got.
 
 ## 0.8.0 (2026-12-25)
 
