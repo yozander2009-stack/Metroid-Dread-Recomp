@@ -404,6 +404,14 @@ msgstr "Reflektiertes Licht (SSGI)"
 msgid "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan."
 msgstr "Globale Beleuchtung im Bildraum: Beleuchtete Flächen, Lampen und leuchtende Dinge im Bild färben ihre Umgebung. OpenGL und natives Vulkan."
 
+#: ui.cpp:1070
+msgid "Reflections on rough surfaces"
+msgstr "Spiegelungen auf rauen Flächen"
+
+#: ui.cpp:1070
+msgid "Screen-space reflections on metal and floors that are not mirror-smooth: lights, doors and glowing things show in them, blurrier the rougher the surface. OpenGL and Native Vulkan."
+msgstr "Spiegelungen im Bildraum auf Metall und Böden, die nicht spiegelglatt sind: Lichter, Türen und leuchtende Dinge zeigen sich darin, umso unschärfer, je rauer die Fläche ist. OpenGL und natives Vulkan."
+
 #: ui.cpp:1064
 msgid "Ray-traced ambient occlusion"
 msgstr "Umgebungsverdeckung mit Raytracing"

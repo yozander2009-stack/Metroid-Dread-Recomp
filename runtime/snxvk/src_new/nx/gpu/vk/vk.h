@@ -966,6 +966,8 @@ typedef struct VkSh {
     u64 qh, qh_a;
     struct VkSh* next;
     int hud; /* SWR: 0 not checked, 1 not a HUD program, 2 a HUD program (photo.c swr_hud_code) */
+    VkShaderModule ssr; /* SWR: its form for the rough reflections (ssr_vk.inc), looked up at its first draw (ssr_known) */
+    int ssr_known;
     int hudi; /* SWR mirror mode: 0 not checked, else which HUD program + 2 (photo.c swr_hud_index; 1 = none) */
 } VkSh;
 /* the pipeline layout whose sets have no texture array bindings: compute's, and the one push constants go through
@@ -993,6 +995,13 @@ extern u32 g_vk_stage_sets; /* sets in the pipeline layout: 5, or 2 without the 
 #define VK_PUSH_STAGES                                                                                                 \
     (VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT |                                           \
      VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT | VK_SHADER_STAGE_GEOMETRY_BIT | VK_SHADER_STAGE_FRAGMENT_BIT)
+/* SWR: reflections on rough surfaces (runtime/ssr/ssr_vk.inc, in dlss.c) */
+int vk_ssr_on(void);
+u32* vk_ssr_patch(const u32* spv, size_t nw, size_t* out_nw);
+void vk_ssr_pair(VkShaderModule m, VkShaderModule s);
+VkShaderModule vk_ssr_of(VkShaderModule m);
+int vk_ssr_draw(Surf** rt, u32 n, const Surf* zt, VkShaderModule s, int blend, int* again);
+void vk_ssr_slots(Surf** rt, u32 mask);
 void vk_pipeline_init(void);
 /* the shader at gva (after a VertexA program at gva_a, or 0). The masks key integer inputs: attributes for the
    vertex stage, textures and render target outputs for the fragment stage. rt_int keys the primitives of the
@@ -1033,6 +1042,9 @@ typedef struct {
     u32 logic_op;       /* 0, or the VkLogicOp the color targets take in place of blending, plus 1 */
     u32 arrays;   /* the sets with texture arrays: its layout, vk_playout(arrays) */
 } PipeKey;
+void vk_ssr_key(PipeKey* k, VkShaderModule s);
+int vk_ssr_twin(PipeKey* k);
+int vk_ssr_strip(PipeKey* k);
 /* the pipeline for k, made when new and waited for while a worker makes it: NULL only when it can't be made */
 VkPipeline vk_pipeline_get(const PipeKey* k);
 /* SWR: k as pipelines are made with dynamic vertex input (g_vk.has_dyn_vi): its vertex layout taken out */
@@ -1171,7 +1183,7 @@ extern u64 g_vk_fb_draws, g_vk_fb_barriers, g_vk_fb_restarts, g_vk_rt_copies;
 #define VK_GPU_CTX_COMPUTE  2
 void vk_gpuprof_pass_begin(VkCommandBuffer cb, const Surf* rt, const Surf* zt);
 void vk_gpuprof_pass_end(VkCommandBuffer cb);
-enum { GP_DLSS_MV, GP_DLSS_NET, GP_DLSS_COPY, GP_TAA, GP_AO, GP_GI, GP_GI_CAPTURE, GP_SPANS }; /* SWR: work outside the passes, by name */
+enum { GP_DLSS_MV, GP_DLSS_NET, GP_DLSS_COPY, GP_TAA, GP_AO, GP_GI, GP_GI_CAPTURE, GP_SR, GP_SR_CAPTURE, GP_SPANS }; /* SWR: work outside the passes, by name */
 void vk_gpuprof_span(VkCommandBuffer cb, u32 id, int end);
 void vk_gpuprof_frame_done(u32 slot);
 /* the device's timestamps next to the client's clock (VK_EXT_calibrated_timestamps with a host time domain) */

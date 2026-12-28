@@ -331,7 +331,7 @@ static struct {
     int* flag;
     const char* what;
     u32 w, h, n;
-} g_memfail[5];
+} g_memfail[6];
 static int g_memwait; /* features off with flag 2: the scene target is still looked for */
 static void mem_fail(int i, int* flag, const char* what, const char* where, u32 w, u32 h) {
     int more = ++g_memfail[i].n < 8;
@@ -345,7 +345,7 @@ static void mem_fail(int i, int* flag, const char* what, const char* where, u32 
 }
 static void mem_retry(u32 w, u32 h) {
     if (!g_memwait) return;
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 6; i++)
         if (g_memfail[i].flag && *g_memfail[i].flag == 2 && (g_memfail[i].w != w || g_memfail[i].h != h)) {
             *g_memfail[i].flag = 0;
             g_memwait--;
@@ -381,9 +381,11 @@ static int dl_reshade(void) { return !vk_rec_threaded() && reshade_vk_on(); }
 static int dl_ao(void); /* XeGTAO, below */
 static int dl_gi(void); /* SSGI, runtime/ssgi */
 static void gi_frame(void);
+static int dl_sr(void); /* rough reflections, runtime/ssr */
+static void sr_frame(void);
 static int g_ao_depth_done; /* the view depth MIPs are this frame's */
 static int dl_rf(void); /* SWR: the scene fades to black past the room's edges, below */
-static int dl_active(void) { return dl_aa() || dl_reshade() || dl_ao() || dl_gi() || dl_rf() || g_memwait; } /* finding the scene target */
+static int dl_active(void) { return dl_aa() || dl_reshade() || dl_ao() || dl_gi() || dl_sr() || dl_rf() || g_memwait; } /* finding the scene target */
 
 static int full_hdr(const Surf* s) {
     return s && (s->fkey & 0xFFFF) == DL_FMT_R11G11B10F && g_dl.scene_w && s->w == g_dl.scene_w && s->h == g_dl.scene_h;
@@ -439,6 +441,7 @@ void vk_dlss_frame(void) {
     g_f3_done = 0;
     g_ao_fog_seen = g_ao_depth_done = 0;
     gi_frame();
+    sr_frame();
     if (!dl_active()) return;
     if (g_dl.small_seen && g_dl.frame_best) {
         g_dl.missing = 0;
@@ -809,7 +812,7 @@ int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int pla
     int rt = rt_capture(); /* SWR: ray-traced AO takes the captures without anti-aliasing too */
     if (!depth_write || !plain_tris || verts < 3) return 0;
     if (predicated) return 0; /* the GPU may skip the draw: its part of the buffer would keep old or never written positions */
-    if (!scene_draw(zt) && !((rt || dl_ao() || dl_gi() || dl_rf()) && g_dl.chosen && !g_dl.done && zt && zt->gva == g_dl.chosen_z)) return 0; /* SWR: AO alone needs the camera too (its background fade) */
+    if (!scene_draw(zt) && !((rt || dl_ao() || dl_gi() || dl_sr() || dl_rf()) && g_dl.chosen && !g_dl.done && zt && zt->gva == g_dl.chosen_z)) return 0; /* SWR: AO alone needs the camera too (its background fade) */
     u32 c = g_mv.cur, bytes = verts / 3 * 3 * 16;
     if (!g_mv.camok[c] && g_mv.cb3 && g_mv.cb3_size >= 128) { /* SWR: this frame's camera, from its first depth-writing scene draw */
         float m[32];
@@ -1620,7 +1623,7 @@ static float g_ao_fog[2][3]; /* the two fog layers' colours: the G-buffer shader
 static int g_ao_fog_ok;
 void vk_ao_gbuf(u32 n, Surf** rt, u64 fs3, u32 fs3_size);
 void vk_ao_gbuf(u32 n, Surf** rt, u64 fs3, u32 fs3_size) {
-    if ((!ao_strength() && !dl_gi()) || n < 5 || !rt[0] || !rt[2] || !rt[4]) return;
+    if ((!ao_strength() && !dl_gi() && !dl_sr()) || n < 5 || !rt[0] || !rt[2] || !rt[4]) return;
     if ((rt[2]->fkey & 0xFFFF) == 0xD5 /* A8B8G8R8 unorm */ && (rt[4]->fkey & 0xFFFF) == DL_FMT_R11G11B10F && rt[0]->w >= 640 &&
         rt[2]->w == rt[0]->w && rt[2]->h == rt[0]->h && rt[4]->w == rt[0]->w && rt[4]->h == rt[0]->h) {
         g_ao_nrm = rt[2]->gva;
@@ -1640,7 +1643,7 @@ void vk_ao_note(Surf* zt, u64 cb3, u32 cb3_size, u32 clip) {
     g_mv.cb3 = cb3; /* for the camera of the motion vectors (vk_dlss_capture_begin, later in the same draw) */
     g_mv.cb3_size = cb3_size;
     g_mv.cb3clip = clip & 1;
-    if ((!ao_strength() && !dl_gi()) || !zt || !g_dl.chosen_z || zt->gva != g_dl.chosen_z || !cb3 || cb3_size < 64) return;
+    if ((!ao_strength() && !dl_gi() && !dl_sr()) || !zt || !g_dl.chosen_z || zt->gva != g_dl.chosen_z || !cb3 || cb3_size < 64) return;
     float m[16];
     gmem_read(cb3, m, 64);
     for (int tr = 0; tr < 2; tr++) {
@@ -1771,6 +1774,7 @@ static int ao_apply_pipeline(VkFormat fmt) {
 }
 static void rt_forget_ao(void);
 static void gi_forget(const Surf* s);
+static void sr_forget(const Surf* s);
 static void ao_free(void) {
     VkImageView* vs[8] = {&g_aov.vz_all, &g_aov.vz_lv[0], &g_aov.vz_lv[1], &g_aov.vz_lv[2], &g_aov.vz_lv[3], &g_aov.vz_lv[4], &g_aov.ao_v, &g_aov.ed_v};
     for (int i = 0; i < 8; i++) if (*vs[i]) { vkDestroyImageView(g_vk.dev, *vs[i], NULL); *vs[i] = VK_NULL_HANDLE; }
@@ -1786,6 +1790,7 @@ static void ao_free(void) {
     g_aov.ready = 0;
     rt_forget_ao();
     gi_forget(NULL);
+    sr_forget(NULL);
 }
 static void sets_forget(int mv) {
     if (mv) {
@@ -1794,6 +1799,7 @@ static void sets_forget(int mv) {
     } else {
         g_mv.ckey_z = g_aov.key_z = VK_NULL_HANDLE;
         gi_forget(NULL);
+        sr_forget(NULL);
     }
 }
 /* surface.c: this surface's image and views are about to go (evicted, or a new resolution scale): the sets naming them
@@ -1805,6 +1811,7 @@ void vk_dlss_surf_gone(const Surf* s) {
     for (int i = 0; i < 2; i++)
         if (g_taa.set_key[i][0] == s->att) memset(g_taa.set_key[i], 0, sizeof g_taa.set_key[i]);
     gi_forget(s);
+    sr_forget(s);
     if (g_aov.key_t == s->att) g_aov.key_t = VK_NULL_HANDLE;
     if (g_aov.key_n == s->att || g_aov.key_a == s->att) g_aov.key_t = VK_NULL_HANDLE; /* no normals is NULL too: the scene's key makes the write */
 }
@@ -2498,6 +2505,7 @@ static void evaluate_ao(Surf* t, Surf* z) {
 }
 
 #include "../../../../../ssgi/ssgi_vk.inc"
+#include "../../../../../ssr/ssr_vk.inc"
 
 /* AO on the ambient light (as the OpenGL renderer, gpu_gl.c ao_point): Dread's G-buffer pass accumulates the ambient /
    probe light in a full-size HDR target that the lighting pass then reads; AO multiplies that target before the read,
@@ -2666,6 +2674,7 @@ static void feature_make(void) {
         else if (rt_active() && !rt_setup()) rt_fail("setup");
     }
     if (dl_gi() && (!gi_setup() || !gi_apply_pipeline(hdr))) { g_gi_failed = 1; LOG("ssgi (vulkan): setup failed: off\n"); }
+    if (dl_sr() && (!sr_setup() || !sr_apply_pipeline(hdr))) { g_sr_failed = 1; LOG("rough_ssr (vulkan): setup failed: off\n"); }
     if (dl_taa()) {
         if (!taa_layout()) taa_fail("layout");
         else if (!taa_pipeline(hdr)) taa_fail("pipeline");
@@ -2721,6 +2730,7 @@ static void evaluate(Surf* t, Surf* z, u32 vis_w, u32 vis_h) {
     if (dl_reshade()) reshade_depth(z, vis_w, vis_h); /* the picture's part: ReShade stretches it over the picture */
     if (dl_ao() && !g_aamb.done) { vk_gpuprof_span(vk_cmd(), GP_AO, 0); evaluate_ao(t, z); vk_gpuprof_span(vk_cmd(), GP_AO, 1); } /* before TAA: its noise is resolved over frames */
     if (dl_gi()) { vk_gpuprof_span(vk_cmd(), GP_GI_CAPTURE, 0); gi_capture(t); vk_gpuprof_span(vk_cmd(), GP_GI_CAPTURE, 1); }
+    if (dl_sr()) { vk_gpuprof_span(vk_cmd(), GP_SR_CAPTURE, 0); sr_capture(t); vk_gpuprof_span(vk_cmd(), GP_SR_CAPTURE, 1); }
     if (vk_fsr3_wanted()) evaluate_fsr3(t, z);
     else
 #ifndef SWR_NO_NGX
@@ -2751,12 +2761,13 @@ int vk_dlss_before_read(Surf* t) {
         if (!dup) g_dl.reads[g_dl.nreads++] = gva;
     }
     int ao = dl_ao() && !ao_at_scene();
-    if ((ao || dl_gi()) && !g_aamb.seen && full_hdr(r) && written_now(gva) && g_dl.chosen && gva != g_dl.chosen) {
+    if ((ao || dl_gi() || dl_sr()) && !g_aamb.seen && full_hdr(r) && written_now(gva) && g_dl.chosen && gva != g_dl.chosen) {
         g_aamb.seen = 1; /* the frame's first read of a full-size HDR target drawn this frame: the ambient light */
         Surf* z = g_dl.chosen_z ? vk_rt_find(g_dl.chosen_z) : NULL;
         if (z && z->f.depth && r->sw == z->sw && r->sh == z->sh) {
             vk_feature_wait();
             vk_render_end();
+            if (dl_sr()) { vk_gpuprof_span(vk_cmd(), GP_SR, 0); evaluate_sr(r, z); vk_gpuprof_span(vk_cmd(), GP_SR, 1); } /* first: AO darkens it, SSGI adds to it */
             if (ao) {
                 vk_gpuprof_span(vk_cmd(), GP_AO, 0);
                 evaluate_ao(r, z);

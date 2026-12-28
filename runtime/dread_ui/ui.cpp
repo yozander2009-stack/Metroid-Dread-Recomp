@@ -1067,6 +1067,8 @@ static std::vector<Opt> build_options() {
       "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL and Native Vulkan.");
     C("ssgi", "Graphics", "Graphics", "Bounced light (SSGI)", LIVE_YES, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
       "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan.");
+    C("rough_ssr", "Graphics", "Graphics", "Reflections on rough surfaces", LIVE_YES, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
+      "Screen-space reflections on metal and floors that are not mirror-smooth: lights, doors and glowing things show in them, blurrier the rougher the surface. OpenGL and Native Vulkan.");
 #ifdef _WIN32
     C("ray_traced_ao", "Graphics", "Graphics", "Ray-traced ambient occlusion", LIVE_RESTART, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
       "Native Vulkan on graphics cards with ray tracing (RTX, Radeon RX 6000 and newer). Traces rays against the frame's own "

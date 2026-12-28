@@ -100,6 +100,7 @@ Current release: **0.8.0** (2026-12-25).
 | ⬜ | HDR out of experimental ([#8]) |
 | ✅ | Ray-traced ambient occlusion (Native Vulkan on Windows, cards with ray tracing) |
 | ✅ | Bounced light: screen-space global illumination, behind the game's fog ([#9]) |
+| ✅ | Reflections on rough surfaces: screen-space, in place of the game's cube-map highlight ([#9]) |
 | ✅ | TAA and ambient occlusion cheap enough for the Steam Deck at 1x |
 | ✅ | AMD FSR upscaling, as an option (off by default) |
 | ✅ | Internal resolution changes at once on Native Vulkan |

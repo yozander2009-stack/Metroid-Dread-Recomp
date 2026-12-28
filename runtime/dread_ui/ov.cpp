@@ -128,6 +128,7 @@ void opt_row(const char* key, const char* label = nullptr);   // label: shown in
 const char* live_tag(const Opt& o) {
     bool native = g_q.renderer == "vulkan_native";
     if (o.live == LIVE_RESTART || (o.live == LIVE_GL && native)) return "NEXT START";
+    if (!strcmp(o.key, "rough_ssr") && val("rough_ssr") != "0") { auto it = g_start.find("rough_ssr"); if (it == g_start.end() || atoi(it->second.c_str()) <= 0) return "NEXT START"; }   // the shaders are changed for it at the start
     if (!strcmp(o.key, "upscaler") && native && val("upscaler") == "fsr3") { auto it = g_start.find("upscaler"); if (it != g_start.end() && it->second != "fsr3") return "NEXT START"; }   // FSR 3 records motion from the start
     if (!strcmp(o.key, "upscaler") && native && val("upscaler") == "dlss") {   // NGX comes up at the start, with DLAA or DLSS chosen
         auto u = g_start.find("upscaler"), d = g_start.find("dlss");
@@ -744,7 +745,7 @@ void tab_content(int t) {
                     ImGui::GetCurrentContext()->NavCursorVisible = true; ImGui::SetScrollHereY(0.3f); } }   // true: without the cursor Enter does nothing until an arrow key
 #endif
             section("ANTI-ALIASING AND SHARPNESS"); opt_row("taa"); opt_row("antialiasing"); opt_row("sharpening");
-            section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion"); opt_row("ssgi");
+            section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion"); opt_row("ssgi"); opt_row("rough_ssr");
 #ifdef _WIN32
             if (g_rt_supported) opt_row("ray_traced_ao");   // the running Native Vulkan device can ray-trace
 #endif

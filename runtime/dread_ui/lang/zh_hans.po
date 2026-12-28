@@ -404,6 +404,14 @@ msgstr "反射光 (SSGI)"
 msgid "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan."
 msgstr "屏幕空间全局光照：画面中被照亮的表面、灯光和发光物体会为附近的物体染上颜色。适用于 OpenGL 和原生 Vulkan。"
 
+#: ui.cpp:1070
+msgid "Reflections on rough surfaces"
+msgstr "粗糙表面的反射"
+
+#: ui.cpp:1070
+msgid "Screen-space reflections on metal and floors that are not mirror-smooth: lights, doors and glowing things show in them, blurrier the rougher the surface. OpenGL and Native Vulkan."
+msgstr "在并非镜面般光滑的金属和地面上的屏幕空间反射：灯光、门和发光物体会映在上面，表面越粗糙越模糊。适用于 OpenGL 和原生 Vulkan。"
+
 #: ui.cpp:1064
 msgid "Ray-traced ambient occlusion"
 msgstr "光线追踪环境光遮蔽"

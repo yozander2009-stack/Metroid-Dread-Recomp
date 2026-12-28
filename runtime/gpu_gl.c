@@ -150,6 +150,25 @@ static char* dlg_vs_xfb(char* src){
   memcpy(o,src,a); o[a]=0; strcat(o,ext); strcat(o,src+a); strcat(o,tail);
   free(src); return o; }
 
+/* rough_ssr (off by default): the shaders that add the cube map's reflection to the ambient light write that part and its
+   factor to targets 6 and 7 as well (ssr/ssr_gl.inc). The reflection is the one cube sample with a roughness level; the light is
+   output 4 in the G-buffer materials, 0 in the deferred pass. Off = the shader text, and so the caches, as they were */
+#include "ssr/ssr.h"
+extern int g_opt_ssr;
+static char* sr_fs_spec(char* src){
+  if(!ssr_started() || g_gles || !src || !strstr(src,"samplerCube") || (strstr(src,"out vec4 frag_color1;") && !strstr(src,"out vec4 frag_color4;"))) return src;   /* two outputs: drawn into the lit scene, never the ambient light */
+  char *at=NULL, *en=NULL; int n=0;
+  for(char* q=src;(q=strstr(q,"textureLod(tex"))!=NULL;q+=10){ int i=atoi(q+14); char nm[40]; snprintf(nm,sizeof nm,"samplerCube S4_tex%d;",i); if(!strstr(src,nm)) continue;
+    char* e=strstr(q,");\n"); if(!e || (e-q>5 && !memcmp(e-5,", 0.0",5))) continue; at=q; en=e+1; n++; }
+  char* nl=strchr(src,'\n'); if(n!=1 || !nl || at<nl) return src;
+  static const char* ext="layout(location=6) out vec4 swr_s6; layout(location=7) out vec4 swr_s7; vec2 swr_spk=vec2(1.0,0.0);\nvec4 swr_spc(vec4 c){ return vec4(c.rgb*swr_spk.x+swr_spk.y,c.a); }\n#define main swr_fs_main\n";
+  const char* o= strstr(src,"out vec4 frag_color4;")? "frag_color4" : "frag_color0"; char tail[600];
+  snprintf(tail,sizeof tail,"\n#undef main\nvoid main(){ swr_spk=vec2(0.0); swr_fs_main(); vec3 a=%s.rgb; swr_spk=vec2(0.0,1.0); swr_fs_main(); vec3 b=%s.rgb; swr_spk=vec2(1.0,0.0); swr_fs_main(); swr_s6=vec4(max(%s.rgb-a,vec3(0.0)),1.0); swr_s7=vec4(max(b-a,vec3(0.0)),1.0); }\n",o,o,o);
+  size_t L=strlen(src)+strlen(ext)+strlen(tail)+16; char* r=malloc(L); if(!r) return src; size_t h=(size_t)(nl+1-src), a=(size_t)(at-src), b=(size_t)(en-src);
+  snprintf(r,L,"%.*s%s%.*sswr_spc(%.*s)%s%s",(int)h,src,ext,(int)(a-h),src+h,(int)(b-a),src+a,src+b,tail); free(src); return r; }
+/* its targets and state (ssr/ssr_gl.inc) */
+static struct { GLuint p[8], smp[2], vao, fbo, s[2], hist, rad, r[2], d, add, cal; GLint u[8]; u32 w, h, lv, sw, sh; u64 amb, rgh; int age, captured, ran, over, drawn, calok; float cam[32]; } g_sr;
+
 /* ============================================================ formats */
 typedef struct { GLenum ifmt, fmt, type; u8 bpp, bw, bh, compressed, depth, is_int, astc, dec; } GlFmt;
 /* GLES: anything the hw can't sample gets decoded on the CPU */
@@ -887,7 +906,7 @@ static GLuint sampler_get(const u32* tsc){
 extern int g_glsl_version;
 struct WJob;
 typedef struct Sh { u64 hash; u32 key2; int stage; GLuint gl; ShaderInfo si; struct Sh* next; int failed; char* src;
-  GLuint sp; GLint uloc; int sps; struct WJob* sj; u32 clen; u64 qh; float lu[4]; int lu_ok; u64 skey; int xfb; int hud, hudi; } Sh;   /* sp: this shader's own separable program */
+  GLuint sp; GLint uloc; int sps; struct WJob* sj; u32 clen; u64 qh; float lu[4]; int lu_ok; u64 skey; int xfb; int hud, hudi, spc; } Sh;   /* sp: this shader's own separable program */
 static Sh* shh[1024];
 /* per-address cache. shader_hash walks the whole program (~50us per stage per draw on big shaders),
    within a submit a quick hash of the same range is enough */
@@ -1069,13 +1088,13 @@ static Sh* shader_get(u64 gva_code, int stage, u32 attr_int, u32 attr_sint){
   GLenum ty= stage==ST_VS? GL_VERTEX_SHADER : stage==ST_FS? GL_FRAGMENT_SHADER : stage==ST_GS? GL_GEOMETRY_SHADER : stage==ST_CS? GL_COMPUTE_SHADER : stage==ST_TCS? GL_TESS_CONTROL_SHADER : GL_TESS_EVALUATION_SHADER;
   (void)ty; if(!src) s->failed=1;
   if(stage==ST_VS) src=dlg_vs_xfb(src);   /* DLAA: positions captured for motion vectors */
-  else if(stage==ST_FS) src=sh_loop_exit(src);
+  else if(stage==ST_FS) src=sr_fs_spec(sh_loop_exit(src));
   src=sh_no_opt(src);
   { const char* rd=getenv("SWR_GLSL_REPLACE_DIR");   /* test: <dir>/shader_<hash>_<stage>.glsl replaces the translation */
     if(rd && src){ char pth[1024]; snprintf(pth,sizeof pth,"%s/shader_%016llx_%d.glsl",rd,(unsigned long long)h,stage); FILE* f=fopen(pth,"rb");
       if(f){ fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET); char* t=malloc(n+1); n=(long)fread(t,1,n,f); t[n]=0; fclose(f); free(src); src=t; LOG("shader %016llx: GLSL replaced from %s\n",(unsigned long long)h,pth); } } }
   s->src=src; src=NULL;   /* only compiled if it isn't in the disk cache */
-  s->xfb= stage==ST_VS && s->src && strstr(s->src,"xfb_offset")!=NULL;
+  s->xfb= stage==ST_VS && s->src && strstr(s->src,"xfb_offset")!=NULL; s->spc= stage==ST_FS && ssr_started() && s->src && strstr(s->src,"swr_spc(")!=NULL;
   { static int dump=-1; if(dump<0){ dump=getenv("SWR_DUMP_SHADERS")!=NULL; } if(dump && s->src){ char pth[256]; snprintf(pth,sizeof pth,"shader_%016llx_%d_%06llx.glsl",(unsigned long long)h,stage,(unsigned long long)(gva_code&0xffffff)); FILE* f=fopen(pth,"w"); if(f){ fputs(s->src,f); fclose(f);} } }
   free(src); free(tmp);
   s->next=shh[h&1023]; shh[h&1023]=s; return s; }
@@ -1151,19 +1170,19 @@ static void pcache_init(void){
    the program binaries carry the driver's tag: what an update of the game or of the graphics driver leaves behind is
    never read again (each set ~30-100 MB). Only exact names are touched */
 static int hex_run(const char* s, int n){ for(int i=0;i<n;i++) if(!((s[i]>='0' && s[i]<='9') || (s[i]>='a' && s[i]<='f'))) return 0; return 1; }
-static int cache_old_version(const char* n){   /* translated_v5175.bin, shader_pack_v4.bin, shader_pack_v5175.bin, prebuilt_<tag>.txt, prebuilt_<tag>_5175.txt */
+static int cache_old_version(const char* n){   /* translated_v5175.bin, shader_pack_v4.bin, shader_pack_v5175.bin, prebuilt_<tag>.txt, prebuilt_<tag>_5175.txt (or _5175_ssr) */
   size_t l=strlen(n); const char* v=NULL;
   if(l==20 && !strncmp(n,"translated_v",12) && hex_run(n+12,4) && !strcmp(n+16,".bin")) v=n+12;
   else if(l==18 && !strncmp(n,"shader_pack_v",13) && n[13]>='1' && n[13]<='9' && !strcmp(n+14,".bin")) return 1;
   else if(l==21 && !strncmp(n,"shader_pack_v",13) && hex_run(n+13,4) && !strcmp(n+17,".bin")) v=n+13;
   else if(l==21 && !strncmp(n,"prebuilt_",9) && hex_run(n+9,8) && !strcmp(n+17,".txt")) return 1;
-  else if(l==26 && !strncmp(n,"prebuilt_",9) && hex_run(n+9,8) && n[17]=='_' && hex_run(n+18,4) && !strcmp(n+22,".txt")) v=n+18;
+  else if(!strncmp(n,"prebuilt_",9) && hex_run(n+9,8) && n[17]=='_' && hex_run(n+18,4) && (!strcmp(n+22,".txt") || !strcmp(n+22,"_ssr.txt"))) v=n+18;
   return v && strtoul(v,NULL,16)<TR_VERSION; }
 static const char* cache_tag_of(const char* n){   /* <tag>_<key>.bin, <tag>_s<key>.bin, prebuilt_<tag>_<version>.txt: where the 8 digits of the tag start, else NULL */
   size_t l=strlen(n);
   if(l==29 && hex_run(n,8) && n[8]=='_' && hex_run(n+9,16) && !strcmp(n+25,".bin")) return n;
   if(l==30 && hex_run(n,8) && n[8]=='_' && n[9]=='s' && hex_run(n+10,16) && !strcmp(n+26,".bin")) return n;
-  if(l==26 && !strncmp(n,"prebuilt_",9) && hex_run(n+9,8) && n[17]=='_' && hex_run(n+18,4) && !strcmp(n+22,".txt")) return n+9;
+  if(!strncmp(n,"prebuilt_",9) && hex_run(n+9,8) && n[17]=='_' && hex_run(n+18,4) && (!strcmp(n+22,".txt") || !strcmp(n+22,"_ssr.txt"))) return n+9;
   return NULL; }
 /* gl_driver.txt = a line "<tag> <GPU>" per driver whose binaries are kept. A new tag drops the last driver of the same
    GPU and binaries no line knows; another GPU of this PC (a laptop's two) keeps its own. Without the file (first start of
@@ -1414,6 +1433,15 @@ static void fsr_targets(const u32* r, GLuint* sig, const int* lay);
 static GLuint g_fb_sig[10]; static int g_fb_lay[8]; static int g_fb_sig_ok; static u64 st_fb_skip; static int g_clear_layer=-1;
 static void gp_mark_rt(void); static void gp_mark(const char* what);   /* GPU time per pass (SWR_GL_GPU_PROF=1) */
 
+/* rough_ssr: the two extra targets, in the G-buffer draws and those into the ambient light alone, up to the lighting pass */
+static void ao_tex(GLuint* t, GLenum f, u32 w, u32 h, int levels);
+static void sr_targets(GLuint* sig, int* lay){
+  Tex *a=g_rt[0], *m= g_nrt>=5 && g_nrt<=6? g_rt[4] : NULL; if(!a || !g_zt || g_sr.over || a->target!=GL_TEXTURE_2D || a->w<640) return;
+  if(m && m->f.ifmt==GL_R11F_G11F_B10F && a->f.ifmt==GL_RGBA8 && m->w==a->w && m->h==a->h && g_rt[1] && g_rt[1]->f.ifmt==GL_RGBA8){ g_sr.amb=m->gva; g_sr.rgh=g_rt[1]->gva; }
+  else if(!(g_nrt==1 && a->gva==g_sr.amb && g_sr.s[0])) return;
+  u32 w=RW(a), h=RH(a);
+  if(!g_sr.s[0] || g_sr.sw!=w || g_sr.sh!=h){ if(g_nrt==1) return; for(int i=0;i<2;i++) ao_tex(&g_sr.s[i],GL_R11F_G11F_B10F,w,h,1); g_sr.sw=w; g_sr.sh=h; g_fb_sig_ok=0; }
+  for(int i=0;i<2;i++){ sig[6+i]=g_sr.s[i]; lay[6+i]=-2; } }
 static void bind_framebuffer(GpuChannel* ch){
   u32* r=ch->r3d;
   u32 ctl=r[0x487]; u32 count=ctl&15; if(count>8) count=8;
@@ -1440,6 +1468,7 @@ static void bind_framebuffer(GpuChannel* ch){
   if(r[0x54E]){ u64 za=((u64)r[0x3F8]<<32)|r[0x3F9]; u32 zw=r[0x48A], zh=r[0x48B];
     if(za && zw && zh) g_zt=rt_texture(za,zw,zh,r[0x3FA],r[0x3FB],1); }
   if(g_lo!=1.0f) fsr_targets(r,sig,lay);
+  if(g_opt_ssr>0 && ssr_started()) sr_targets(sig,lay);
   if(anylay && g_zt){ g_zt=NULL; static int said; if(!said){ said=1; LOG("gpu: layered draw with depth: drawn without depth\n"); } }
   if(g_zt) g_zt->wgen++;
   GLenum att= g_zt? (g_zt->f.fmt==GL_DEPTH_STENCIL? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT) : GL_DEPTH_STENCIL_ATTACHMENT;
@@ -2080,10 +2109,12 @@ extern int g_opt_ao; static int g_ao_failed;   /* [Graphics] ambient_occlusion 0
 static int dlg_ao(void){ return g_opt_ao>0 && !g_gles && !g_ao_failed; }
 extern int g_opt_gi; static int g_gi_failed;   /* [Graphics] ssgi 0..100 (ssgi/ssgi_gl.inc) */
 static int dlg_gi(void){ return g_opt_gi>0 && !g_gles && !g_gi_failed; }
+extern int g_opt_ssr; static int g_sr_failed;   /* [Graphics] rough_ssr 0..100: reflections on rough surfaces (ssr/ssr_gl.inc) */
+static int dlg_ssr(void){ return g_opt_ssr>0 && ssr_started() && !g_gles && !g_sr_failed; }
 #include "roomfade.h"
 static int g_rf_failed;   /* [Display] room_blackout (roomfade.c): the scene past the room's edges fades to black */
 static int dlg_rf(void){ return !g_rf_failed && !g_gles && roomfade_on(); }
-static int dlg_on(void){ return dlg_aa() || dlg_ao() || dlg_gi() || dlg_rf() || reshade_gl_on() || (snxvk_dlss_mode>0 && dlgl_waiting()); }   /* finding the scene target */
+static int dlg_on(void){ return dlg_aa() || dlg_ao() || dlg_gi() || dlg_ssr() || dlg_rf() || reshade_gl_on() || (snxvk_dlss_mode>0 && dlgl_waiting()); }   /* finding the scene target */
 static int dlg_full_hdr(const Tex* t){ return t && t->f.ifmt==GL_R11F_G11F_B10F && g_dlg.scene_w && t->w==g_dlg.scene_w && t->h==g_dlg.scene_h; }
 static int dlg_written(u64 a){ for(int i=0;i<g_dlg.nwritten;i++) if(g_dlg.written[i]==a) return 1; return 0; }
 static Tex* dlg_find(u64 gva, int depth){ for(Tex* t=texh[hkey(gva)];t;t=t->next) if(t->gva==gva && t->is_rt && !!t->f.depth==depth) return t; return NULL; }
@@ -2304,7 +2335,7 @@ static void dlg_read(Tex* t){
   u32 vw=RW(t), vh=RH(t); { Tex* p=dlg_find(t->gva,t->f.depth); if(p && p->crop==t) t=p; }
   /* the frame's first full-size HDR -> full-size HDR read (Dread: the lighting pass reading the ambient/probe light the
      G-buffer pass accumulated): AO and SSGI go there */
-  if((dlg_gi() || dlg_ao() && ao_point()==0) && !g_dlg.amb_seen && dlg_full_hdr(t) && dlg_written(t->gva) && g_nrt && g_rt[0] && g_rt[0]!=t && dlg_full_hdr(g_rt[0])){ g_dlg.amb_seen=1; g_dlg.amb=t; }
+  if((dlg_gi() || dlg_ssr() || dlg_ao() && ao_point()==0) && !g_dlg.amb_seen && dlg_full_hdr(t) && dlg_written(t->gva) && g_nrt && g_rt[0] && g_rt[0]!=t && dlg_full_hdr(g_rt[0])){ g_dlg.amb_seen=1; g_dlg.amb=t; }
   if(sd_trace()) LOG("scenedraw:   reads %llx %ux%u fmt %x%s\n",(unsigned long long)t->gva,t->w,t->h,t->f.ifmt,t->f.depth? " depth" : "");
   if(dlg_full_hdr(t) && dlgl_waiting()) dlgl_size(RW(t),RH(t));   /* DLAA had no memory at another size: again */
   if(dlg_full_hdr(t) && g_dlg.nreads<16){ int dup=0; for(int i=0;i<g_dlg.nreads;i++) dup|=g_dlg.reads[i]==t->gva; if(!dup) g_dlg.reads[g_dlg.nreads++]=t->gva; }
@@ -2349,7 +2380,7 @@ static int dlg_scene_draw(void);
 static void dlg_cam_note(u32* r){
   u32 c=g_dmv.cur;
   /* also with AO alone (its background fade, ao_pass, needs the view matrix) */
-  if(g_dmv.camok[c] || !(dlg_aa() || dlg_ao() || dlg_gi() || dlg_rf()) || !g_dlg.chosen || g_dlg.done || !g_zt || g_zt->gva!=g_dlg.chosen_z || !(r[0x4BA] && r[0x4B3]) || ((r[0x820]|r[0x830]|r[0x840])&1)) return;
+  if(g_dmv.camok[c] || !(dlg_aa() || dlg_ao() || dlg_gi() || dlg_ssr() || dlg_rf()) || !g_dlg.chosen || g_dlg.done || !g_zt || g_zt->gva!=g_dlg.chosen_z || !(r[0x4BA] && r[0x4B3]) || ((r[0x820]|r[0x830]|r[0x840])&1)) return;
   u64 ca=g_cb.cb[0][3]; u32 sz=g_cb.cbsize[0][3]; float m[32];
   if(!ca || sz<128) return;
   gmem_read(ca,m,128);
@@ -3090,6 +3121,8 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
 
 #include "ssgi/ssgi_glsl.h"
 #include "ssgi/ssgi_gl.inc"
+#include "ssr/ssr_glsl.h"
+#include "ssr/ssr_gl.inc"
 /* test: SWR_SCENE_DUMP=F0-F1:prefix writes the scene target after AO/TAA (before the game's post effects), tone-mapped,
    half size, as prefix<frame>.ppm; with SWR_SCENE_DUMP_PRE=1 also before TAA, as prefix pre<frame>.ppm */
 static void scene_dump(Tex* t, u32 w, u32 h, const char* sfx){
@@ -3139,6 +3172,7 @@ static int dlg_eval(void){
   if(reshade_gl_on()) rs_depth_copy(z,g_dlg.vis_w,g_dlg.vis_h);   /* ReShade stretches it over the picture */
   if(dlg_ao() && !g_taa.ao_done) ao_pass(t,z,w,h);   /* before TAA: its noise is resolved over frames (normally done at the opaque point) */
   if(dlg_gi()) gi_capture(t,w,h);
+  if(dlg_ssr()) sr_capture(t,w,h);
   { static int sp=-1; if(sp<0) sp=getenv("SWR_SCENE_DUMP_PRE")!=NULL; if(sp) scene_dump(t,w,h,"pre"); }
   if(dlg_aa()){
     GLuint mv=dlg_mv_pass(z,w,h);
@@ -3163,6 +3197,7 @@ static float taa_jamp(void){ if(dlg_dlss()) return 1.f;
 
 /* each present */
 static void dlg_frame(void){
+  sr_frame();   /* also while it is off: switched on again it starts afresh */
   if(!dlg_on()) return;
   if(dlg_dlss()){ static int started; if(!started){ started=1; dlgl_queue(0,0,0,0,0,0,0.0f,0.0f,0); } }   /* NGX up now, not at the first DLAA frame */
   if(g_dlg.small_seen && g_dlg.frame_best){ g_dlg.missing=0;
@@ -3778,7 +3813,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
     state_dirty(); apply_state(ch); mb_reset(); TM(TM_TEX,(bind_textures(ch,0,vs), bind_textures(ch,4,fs))); g_up_drawn=0; }
   hdg_draw();
   dlg_draw();
-  if((dlg_ao() || dlg_gi()) && g_nrt>=5 && g_rt[0] && g_rt[2] && g_rt[4] && g_rt[2]->f.ifmt==GL_RGBA8 && g_rt[4]->f.ifmt==GL_R11F_G11F_B10F
+  if((dlg_ao() || dlg_gi() || dlg_ssr()) && g_nrt>=5 && g_rt[0] && g_rt[2] && g_rt[4] && g_rt[2]->f.ifmt==GL_RGBA8 && g_rt[4]->f.ifmt==GL_R11F_G11F_B10F
      && g_rt[2]->w==g_rt[0]->w && g_rt[2]->h==g_rt[0]->h && g_rt[4]->w==g_rt[0]->w && g_rt[0]->w>=640){ g_ao_nrm=g_rt[2]->gva; g_ao_alb= g_rt[0]->f.ifmt==GL_RGBA8? g_rt[0]->gva : 0; ao_fog_note();   /* a G-buffer draw */ }
   { extern int g_frames;
     if(sd_trace() && ((g_nrt && g_rt[0]) || g_zt)){ if(!g_nrt || !g_rt[0]){ LOG("scenedraw: f%d depth-only %llx %ux%u\n",g_frames,(unsigned long long)g_zt->gva,g_zt->w,g_zt->h); } else { int bl= r[0x4B9]? (int)(r[0x4D8]&1) : (int)(r[0x4D8]&1);
@@ -3787,11 +3822,12 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
         (unsigned long long)g_dlg.chosen,g_dlg.need!=0,g_dlg.done,(unsigned long long)vs->hash,(unsigned long long)fs->hash,fs->hudi-2,
         ((float*)&r[0x280])[0],((float*)&r[0x280])[1],((float*)&r[0x280])[3],((float*)&r[0x280])[4],r[0x380]&1,r[0x381],r[0x382]);
       for(int i=1;i<g_nrt && i<8;i++) if(g_rt[i]) LOG("scenedraw:   rt%d %llx %ux%u fmt %x\n",i,(unsigned long long)g_rt[i]->gva,g_rt[i]->w,g_rt[i]->h,g_rt[i]->f.ifmt); } } }
-  if(g_zt && g_dlg.chosen_z && g_zt->gva==g_dlg.chosen_z && (dlg_ao() || dlg_gi())) ao_proj_note(r);
+  if(g_zt && g_dlg.chosen_z && g_zt->gva==g_dlg.chosen_z && (dlg_ao() || dlg_gi() || dlg_ssr())) ao_proj_note(r);
   if(g_dlg.amb){ Tex* a=g_dlg.amb; g_dlg.amb=NULL;   /* AO and SSGI on the ambient light, before the lighting pass reads it */
     Tex* z= g_dlg.chosen_z? dlg_find(g_dlg.chosen_z,1) : NULL;
     int ao= dlg_ao() && ao_point()==0 && !g_taa.ao_done;
-    if(!r[0x4B3] && (ao || dlg_gi()) && z && z->w==a->w && z->h==a->h && z->target==GL_TEXTURE_2D && a->target==GL_TEXTURE_2D){
+    if(!r[0x4B3] && (ao || dlg_gi() || dlg_ssr()) && z && z->w==a->w && z->h==a->h && z->target==GL_TEXTURE_2D && a->target==GL_TEXTURE_2D){
+      if(dlg_ssr()) sr_pass(a,z,RW(a),RH(a));   /* first: AO darkens it like the cube map's */
       if(ao){ ao_pass(a,z,RW(a),RH(a)); g_taa.ao_done=1; }
       if(dlg_gi()) gi_pass(a,z,RW(a),RH(a));
       { static int said; if(ao && !said){ said=1; LOG("ao: on the ambient light (target %llx, read by the lighting pass)\n",(unsigned long long)a->gva); } }
@@ -3827,6 +3863,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
       u64 tb=((u64)r[0x55D]<<32)|r[0x55E]; u32 tic[8]; gmem_read(tb+(hd&0xFFFFF)*32ull,tic,32);
       LOG("   fs tex%d: handle=%x tic fmt=%x %ux%u type=%u addr=%llx\n",k,hd,tic[0]&0x7FFFF,(tic[4]&0xFFFF)+1,(tic[5]&0xFFFF)+1,(tic[4]>>23)&0xF,(unsigned long long)(((u64)(tic[2]&0xFFFF)<<32)|tic[1])); }
   }
+  if(g_opt_ssr>0 && g_sr.s[0] && g_fb_sig[6]==g_sr.s[0]){ int on=fs->spc && !(r[0x4D8]&1); g_sr.drawn|=on; for(int i=6;i<8;i++){ glColorMaski(i,on,on,on,on); glDisablei(GL_BLEND,i); } }   /* its targets: only by shaders that write them */
   /* vertex attribs */
   u64 tb0_=plat_ns();
   glBindVertexArray(g_vao);
@@ -4856,7 +4893,7 @@ static void prebuild_shaders(void){
   while(plat_dir_next(&d)){ size_t l=strlen(d.name); if(d.is_dir || l<7 || l>=256 || strcmp(d.name+l-7,".bshdat")) continue;
     if(nf==cap){ cap= cap? cap*2 : 512; fl=realloc(fl,cap*sizeof *fl); } snprintf(fl[nf].name,256,"%s",d.name); fl[nf].size=d.size; nf++; }
   plat_dir_close(&d);
-  char donep[400]; snprintf(donep,sizeof donep,"%sshader_cache/prebuilt_%s_%x.txt",path_cwd(SP_CACHE),g_pc_tag,TR_VERSION);   /* a new translation pre-builds again */
+  char donep[400]; snprintf(donep,sizeof donep,"%sshader_cache/prebuilt_%s_%x%s.txt",path_cwd(SP_CACHE),g_pc_tag,TR_VERSION,ssr_started()? "_ssr" : "");   /* a new translation pre-builds again, and so do the shaders changed for rough_ssr */
   char* done=NULL; { FILE* f= translated_count? fopen(donep,"rb") : NULL; if(f){ fseek(f,0,SEEK_END); long n=ftell(f); fseek(f,0,SEEK_SET); done=calloc(1,(size_t)n+2); done[0]='\n'; if(fread(done+1,1,(size_t)n,f)){} fclose(f); } }
   u32 todo=0; for(u32 i=0;i<nf;i++){ char ln[300]; snprintf(ln,sizeof ln,"\n%s %llu\n",fl[i].name,(unsigned long long)fl[i].size);
     if(done && strstr(done,ln)) fl[i].size=~0ull; else todo++; }   /* size ~0: already built */
@@ -4887,7 +4924,7 @@ static void prebuild_shaders(void){
       else { trans_ndep=0; trans_overflow=0; g_shader_cb_read=pb_no_cb; src=shader_to_glsl(buf+o,avail,stage,&si); g_shader_cb_read=sh_cb_read;
         if(!src || si.unsupported){ free(src); failed++; continue; }
         src=sh_post(src,stage); translated_save(tk,&si,src); }   /* translated_save skips one that needed constant buffers */
-      if(stage==ST_VS) src=dlg_vs_xfb(src); else src=sh_loop_exit(src);
+      if(stage==ST_VS) src=dlg_vs_xfb(src); else src=sr_fs_spec(sh_loop_exit(src));
       src=sh_no_opt(src);
       Sh* s=calloc(1,sizeof *s); s->stage=stage; s->hash=h; s->src=src; u64 key=sh_key(s);
       char bp[400]; snprintf(bp,sizeof bp,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);

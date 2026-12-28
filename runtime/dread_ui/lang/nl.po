@@ -404,6 +404,14 @@ msgstr "Weerkaatst licht (SSGI)"
 msgid "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan."
 msgstr "Globale belichting op basis van het beeld: verlichte oppervlakken, lampen en gloeiende dingen in beeld kleuren wat dichtbij is. OpenGL en native Vulkan."
 
+#: ui.cpp:1070
+msgid "Reflections on rough surfaces"
+msgstr "Reflecties op ruwe oppervlakken"
+
+#: ui.cpp:1070
+msgid "Screen-space reflections on metal and floors that are not mirror-smooth: lights, doors and glowing things show in them, blurrier the rougher the surface. OpenGL and Native Vulkan."
+msgstr "Reflecties op basis van het beeld op metaal en vloeren die niet spiegelglad zijn: lampen, deuren en gloeiende dingen zijn erin te zien, waziger naarmate het oppervlak ruwer is. OpenGL en native Vulkan."
+
 #: ui.cpp:1064
 msgid "Ray-traced ambient occlusion"
 msgstr "Ambient occlusion met raytracing"

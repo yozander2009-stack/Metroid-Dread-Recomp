@@ -8,6 +8,10 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   near them: the save station warms its own underside, an energy fall tints the wall beside it blue. Low, Medium or High, on
   OpenGL and Native Vulkan, and it changes at once in the in-game menu. The light goes in before the game's fog, so foggy backgrounds
   stay as they are. It only knows what is on the screen: light from outside the picture is not there.
+- **Reflections on rough surfaces** (Graphics > Reflections on rough surfaces, off by default, [#9]): the game reflects only in
+  mirror-smooth surfaces; now metal and floors with some roughness show the lights, doors and glowing things around them, blurrier the
+  rougher they are. The game's own highlight is taken out where a reflection replaces it, so nothing shines twice. Low, Medium or
+  High, on OpenGL and Native Vulkan; turning it on needs a restart. Only what is on the screen can be reflected.
 - **Ambient occlusion no longer darkens fog** ([#9]): in foggy rooms, such as the E.M.M.I. zones, distant objects had dark
   outlines. AO now shades only the surface behind the fog, on both renderers and with ray-traced AO.
 - **Ray-traced AO without grain** ([#9]): each ray-traced pixel is now averaged with its neighbours on the same surface. Standing

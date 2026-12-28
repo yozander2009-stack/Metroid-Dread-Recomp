@@ -223,6 +223,8 @@ char g_opt_mouse_buttons[64]="y,l,r,-,-";   /* left, right, middle, back, forwar
 int g_opt_diag=0;
 int g_opt_docked=0, g_opt_lang=1, g_opt_res=1, g_opt_fps=1, g_opt_vsync=0, g_opt_drs=0;
 int g_opt_ao=0;           /* ambient_occlusion 0..100, read by gpu_gl.c / snxvk dlss.c (XeGTAO) */
+int g_opt_ssr=0;          /* rough_ssr 0..100: reflections on rough surfaces (ssr/ssr.glsl) */
+int ssr_started(void){ static int on=-1; if(on<0) on= g_opt_ssr>0; return on; }   /* asked first by the renderer, after the .ini: turning it on later needs a restart */
 int g_opt_gi=0;           /* ssgi 0..100, screen-space global illumination (ssgi/ssgi.glsl) */
 int g_opt_rtao=0;         /* ray_traced_ao 0..100, read by snxvk dlss.c (native Vulkan, ray queries; Windows only; restart) */
 int g_rt_supported=0;     /* the native Vulkan device can ray-trace (snxvk_glue.c, after the device starts): the F1 menu's row */
@@ -687,6 +689,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"upscaler")){ extern int g_opt_upscaler; g_opt_upscaler= !strcmp(v,"fsr1")? 1 : !strcmp(v,"fsr3")? 2 : !strcmp(v,"dlss")? 3 : 0; }   /* gpu_gl.c, snxvk fsr.c */
     else if(!strcmp(k,"upscale_quality")){ extern float g_opt_upscale; g_opt_upscale= !strcmp(v,"native")? 1.0f : !strcmp(v,"ultra")? 1.3f : !strcmp(v,"balanced")? 1.7f : !strcmp(v,"performance")? 2.0f : 1.5f; }
     else if(!strcmp(k,"ambient_occlusion")){ g_opt_ao=atoi(v); if(g_opt_ao<0) g_opt_ao=0; if(g_opt_ao>100) g_opt_ao=100; }
+    else if(!strcmp(k,"rough_ssr")){ g_opt_ssr=atoi(v); if(g_opt_ssr<0) g_opt_ssr=0; if(g_opt_ssr>100) g_opt_ssr=100; }
     else if(!strcmp(k,"ssgi")){ g_opt_gi=atoi(v); if(g_opt_gi<0) g_opt_gi=0; if(g_opt_gi>100) g_opt_gi=100; }
     else if(!strcmp(k,"ray_traced_ao")){ g_opt_rtao=atoi(v); if(g_opt_rtao<0) g_opt_rtao=0; if(g_opt_rtao>100) g_opt_rtao=100;
 #ifndef _WIN32
@@ -821,6 +824,7 @@ static const IniOpt INI_GRAPHICS[]={
   {"taa","0","1 = temporal anti-aliasing (OpenGL and native Vulkan): smooths edges and shimmer with the previous frames; restart to apply.\n;   Not used while DLAA runs"},
   {"ambient_occlusion","0","0 = off, 1..100 = ambient occlusion strength (Intel XeGTAO; darkens creases and contact areas;\n;   OpenGL and native Vulkan)"},
   {"ssgi","0","0 = off, 1..100 = strength of bounced light (screen-space global illumination): lit surfaces and lamps on\n;   the screen colour what is near them; OpenGL and native Vulkan"},
+  {"rough_ssr","0","0 = off, 1..100 = strength of reflections on metal and floors that are not mirror-smooth (screen-space, in place\n;   of the game's cube-map highlight where they are brighter); OpenGL and native Vulkan. Turning it on needs a restart"},
   {"ray_traced_ao","0","0 = off, 1..100 = ray-traced ambient occlusion strength (native Vulkan on Windows, graphics cards with\n;   ray queries: RTX, Radeon RX 6000 and newer; replaces ambient_occlusion while it runs; restart to apply)"},
   {"sharpening","0","0 = off, 1..100 = sharpen the final picture (contrast-adaptive, like AMD CAS; OpenGL and native Vulkan)"},
   {"colour_filter","off","off, protanopia, deuteranopia or tritanopia: a colour filter for colour-blind players on the final picture\n;   (daltonize: colours this eye confuses are shifted to ones it tells apart; OpenGL and native Vulkan; menus stay as they are)"},

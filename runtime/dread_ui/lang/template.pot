@@ -402,6 +402,14 @@ msgstr ""
 msgid "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan."
 msgstr ""
 
+#: ui.cpp:1070
+msgid "Reflections on rough surfaces"
+msgstr ""
+
+#: ui.cpp:1070
+msgid "Screen-space reflections on metal and floors that are not mirror-smooth: lights, doors and glowing things show in them, blurrier the rougher the surface. OpenGL and Native Vulkan."
+msgstr ""
+
 #: ui.cpp:1064
 msgid "Ray-traced ambient occlusion"
 msgstr ""

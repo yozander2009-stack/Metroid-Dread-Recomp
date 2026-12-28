@@ -2731,6 +2731,13 @@ retry:
         int vk_dlss_lod_add(void);
         if ((n && rt[0] && rt[0]->lo) || (zt && zt->lo)) g_vk_lod_add = vk_dlss_lod_add();
     }
+    int ssr = 0; /* SWR: the draw also writes the rough reflections' two targets (ssr_vk.inc) */
+    if (fs && n && vk_ssr_on()) {
+        int again = 0;
+        if (!fs->ssr_known) { fs->ssr = vk_ssr_of(fs->mod); fs->ssr_known = 1; }
+        ssr = vk_ssr_draw(rt, n, zt, fs->ssr, r[0x4D8] & 1, &again);
+        if (again) goto retry;
+    }
     for (u32 i = 0; i < n; i++)
         if (trace_target(rt[i]))
             LOG_LIMIT(64,
@@ -2791,6 +2798,7 @@ retry:
        same too */
     TargetFormats tf;
     target_formats(rt, zt, n, &tf);
+    tf.n |= (u32)ssr << 8;
     if (kept && (memcmp(&tf, &g_draw.tf, sizeof tf) || attributes_empty(r, vs->si.in_mask) != g_draw.plan.empty))
         kept = 0;
     PipeKey made_k;
@@ -2806,6 +2814,7 @@ retry:
             g_vk_skipped++;
             return;
         }
+        if (ssr) vk_ssr_key(&made_k, fs->ssr);
         if (kept && memcmp(&made_pl, pl, sizeof made_pl)) {
             draw_differs("vertex bindings");
             kept = 0;
@@ -3210,6 +3219,7 @@ retry:
         rec_CmdPipelineBarrier2(vk_cmd(), &di);
     }
     int zt_undefined = zt && zt->layout == VK_IMAGE_LAYOUT_UNDEFINED;
+    if (ssr) { vk_ssr_slots(rt, k->blend[6].mask); n = 8; }
     if (!n && !zt ? !render_begin_empty()
                   : !render_begin(rt, zt, n, zt_ro, r[0x56E] & 1, fb) || !feedback_order(fb, writes)) {
         draw_images_discard(&images);

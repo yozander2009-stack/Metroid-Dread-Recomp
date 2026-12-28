@@ -65,22 +65,22 @@ def fsr_glsl():   # runtime/fsr/fsr1.glsl as the C string the OpenGL renderer co
             + ' \\\n'.join('  "%s\\n"' % l.rstrip() for l in src.splitlines() if l.strip()) + '\n')
 
 
-def ssgi_glsl():   # runtime/ssgi/ssgi.glsl for the OpenGL renderer, the same way
-    src = re.sub(r'/\*.*?\*/', '', open(os.path.join(ROOT, 'runtime', 'ssgi', 'ssgi.glsl')).read(), flags=re.S)
-    return ('/* generated from ssgi.glsl; see work-profiler/gen_spv_headers.py */\n#define SSGI_GLSL \\\n'
+def ssgi_glsl(n='ssgi'):   # runtime/ssgi/ssgi.glsl (and ssr/ssr.glsl) for the OpenGL renderer, the same way
+    src = re.sub(r'/\*.*?\*/', '', open(os.path.join(ROOT, 'runtime', n, n + '.glsl')).read(), flags=re.S)
+    return ('/* generated from %s.glsl; see work-profiler/gen_spv_headers.py */\n#define %s_GLSL \\\n' % (n, n.upper())
             + ' \\\n'.join('  "%s\\n"' % l.rstrip() for l in src.splitlines() if l.strip()) + '\n')
 
 
-def ssgi_header():   # vk/ssgi_spv.h: its six passes for the Vulkan renderer
-    src, out = open(os.path.join(ROOT, 'runtime', 'ssgi', 'ssgi.glsl')).read(), ['/* generated from runtime/ssgi/ssgi.glsl by glslang 16.6.0; see work-profiler/gen_spv_headers.py */']
-    n = []
+def ssgi_header(name='ssgi', passes=(1, 2, 3, 4, 5, 6), frag=5):   # vk/ssgi_spv.h: its six passes for the Vulkan renderer; ssr_spv.h the same way
+    src, out = open(os.path.join(ROOT, 'runtime', name, name + '.glsl')).read(), ['/* generated from runtime/%s/%s.glsl by glslang 16.6.0; see work-profiler/gen_spv_headers.py */' % (name, name)]
+    n = {}
     with tempfile.TemporaryDirectory() as t:
-        for i in range(1, 7):
-            f = os.path.join(t, 'p.' + ('frag' if i == 5 else 'comp'))
-            open(f, 'w').write('#version 450\n#define SSGI_PASS %d\n' % i + src)
-            w = words(f); n.append(len(w))
-            out += ['static const unsigned int g_ssgi_%d[%d] = {' % (i, len(w))] + ['    ' + ','.join('0x%x' % x for x in w[j:j + 16]) + ',' for j in range(0, len(w), 16)] + ['};']
-    out.append('static const struct { const unsigned int* code; unsigned int words; } g_ssgi_pass[7] = {{0, 0}, %s};' % ', '.join('{g_ssgi_%d, %d}' % (i + 1, c) for i, c in enumerate(n)))
+        for i in passes:
+            f = os.path.join(t, 'p.' + ('frag' if i == frag else 'comp'))
+            open(f, 'w').write('#version 450\n#define %s_PASS %d\n' % (name.upper(), i) + src)
+            w = words(f); n[i] = len(w)
+            out += ['static const unsigned int g_%s_%d[%d] = {' % (name, i, len(w))] + ['    ' + ','.join('0x%x' % x for x in w[j:j + 16]) + ',' for j in range(0, len(w), 16)] + ['};']
+    out.append('static const struct { const unsigned int* code; unsigned int words; } g_%s_pass[%d] = {%s};' % (name, max(n) + 1, ', '.join('{g_%s_%d, %d}' % (name, i, n[i]) if i in n else '{0, 0}' for i in range(max(n) + 1))))
     return '\n'.join(out) + '\n'
 
 
@@ -155,7 +155,8 @@ if check:
     print('%-14s %s' % ('fsr1_glsl.h', 'identical' if same else 'DIFFERENT'))
 else:
     open(fh, 'w', newline='\n').write(fsr_glsl())
-for gh, made in ((os.path.join(ROOT, 'runtime', 'ssgi', 'ssgi_glsl.h'), ssgi_glsl()), (os.path.join(VK, 'ssgi_spv.h'), ssgi_header())):
+for gh, made in ((os.path.join(ROOT, 'runtime', 'ssgi', 'ssgi_glsl.h'), ssgi_glsl()), (os.path.join(VK, 'ssgi_spv.h'), ssgi_header()),
+                 (os.path.join(ROOT, 'runtime', 'ssr', 'ssr_glsl.h'), ssgi_glsl('ssr')), (os.path.join(VK, 'ssr_spv.h'), ssgi_header('ssr', (1, 2, 3, 4, 7), 3))):
     if check:
         same = open(gh).read() == made; ok &= same
         print('%-14s %s' % (os.path.basename(gh), 'identical' if same else 'DIFFERENT'))

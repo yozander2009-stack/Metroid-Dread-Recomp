@@ -1015,6 +1015,16 @@ VkShaderModule vk_module_spv(const u32* spv, size_t nw) {
     VkShaderModule m = VK_NULL_HANDLE;
     VK_OK(vk_create_module(g_vk.dev, &mi, NULL, &m));
     if (tm) vk_tm_module(m);
+    if (m && !tm && vk_ssr_on()) { /* SWR: a shader with the cube-map reflection, in the form the rough reflections need too */
+        size_t sn;
+        u32* ss = vk_ssr_patch(spv, nw, &sn);
+        if (ss) {
+            VkShaderModuleCreateInfo si = {.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sn * 4, .pCode = ss};
+            VkShaderModule sm = VK_NULL_HANDLE;
+            if (vk_create_module(g_vk.dev, &si, NULL, &sm) == VK_SUCCESS && sm) vk_ssr_pair(m, sm);
+            free(ss);
+        }
+    }
     return m;
 }
 VkShaderModule vk_module_spv_location(const u32* source, size_t nw, u32 location) {
@@ -1695,12 +1705,14 @@ static void pf_pipe_record(const PipeKey* k) {
     PipeKey c;
     u64 m[5];
     if (!g_pf.on) return;
+    memcpy(&c, k, sizeof c);
+    if (vk_ssr_strip(&c)) k = &c; /* SWR: the file holds the game's own pipelines (vk_ssr_twin at the next start) */
     m[0] = mod_bits(k->vs);
     m[1] = mod_bits(k->tcs);
     m[2] = mod_bits(k->tes);
     m[3] = mod_bits(k->gs);
     m[4] = mod_bits(k->fs);
-    memcpy(&c, k, sizeof c);
+    if (k != &c) memcpy(&c, k, sizeof c);
     c.vs = c.tcs = c.tes = c.gs = c.fs = VK_NULL_HANDLE;
     pf_pipe(&g_pf.file, m, &c, sizeof c);
 }
@@ -1823,6 +1835,7 @@ static int pf_key_holds(const PipeKey* k) {
 }
 /* on the reading thread: a pipeline of the file, whose shaders were made, queued to the workers behind the draws'. In
    a file being rebuilt it is recorded in the new one, whose shader records its modules have */
+static void pf_load_key(const PipeKey* k, int record);
 static void pf_load_pipe(void* ctx, const u64 m[5], const void* key, u32 keylen) {
     Pipe* p;
     if (keylen != sizeof p->k || !m[0]) return;
@@ -1842,6 +1855,15 @@ static void pf_load_pipe(void* ctx, const u64 m[5], const void* key, u32 keylen)
         free(p);
         return;
     }
+    PipeKey k = p->k;
+    free(p);
+    pf_load_key(&k, ((const PfLoad*)ctx)->rebuild);
+    if (vk_ssr_twin(&k)) pf_load_key(&k, 0); /* SWR: and with the rough reflections' targets */
+}
+static void pf_load_key(const PipeKey* k, int record) {
+    Pipe* p = calloc(1, sizeof *p);
+    if (!p) return;
+    p->k = *k;
     p->h = vk_hash(&p->k, sizeof p->k);
     for (Pipe* q = g_pf.pipes; q; q = q->next) /* the file has it twice */
         if (q->h == p->h && !memcmp(&q->k, &p->k, sizeof p->k)) {
@@ -1851,7 +1873,7 @@ static void pf_load_pipe(void* ctx, const u64 m[5], const void* key, u32 keylen)
     p->layout = vk_playout(p->k.arrays);
     p->fs = p->k.fs ? p->k.fs : null_fs();
     p->prewarm = 1;
-    if (((const PfLoad*)ctx)->rebuild) pf_pipe_record(&p->k);
+    if (record) pf_pipe_record(&p->k);
     pm_lock(&g_pj_lock);
     if (!pipe_workers()) { /* made when a draw asks for it, then */
         pm_unlock(&g_pj_lock);
@@ -2630,12 +2652,17 @@ static void rc_merge(void) {
             hdr_at = 4;
         int hdr_twin = hdr_at >= 0;
         Pipe* p = NULL;
-        for (int t = 0; t <= hdr_twin; t++) {
+        PipeKey plain = k;
+        for (int v = 0; v < 4; v++) { /* bit 0: HDR's twin, bit 1: with the rough reflections' targets (ssr_vk.inc) */
+            int t = v & 1;
+            if (t > hdr_twin) continue;
+            k = plain;
             if (t) k.color[hdr_at] = VK_FORMAT_R16G16B16A16_SFLOAT;
+            if ((v & 2) && !vk_ssr_twin(&k)) continue;
             p = pipe_entry_in(&k, &found);
             if (!p) break;
             if (found) {
-                known += !t;
+                known += !v;
                 continue;
             }
             g_pipes_new--; /* counted as a draw's by pipe_entry_in */
@@ -2644,7 +2671,7 @@ static void rc_merge(void) {
             if (pipe_workers()) {
                 pipe_queue(p, 2);
                 queued++;
-                twins += t;
+                twins += t && !(v & 2);
             } else
                 p->prewarm = 0; /* made when a draw asks for it, then */
             pm_unlock(&g_pj_lock);
@@ -2751,7 +2778,8 @@ static void rc_record(void) {
         for (Pipe* p = g_pipeh[b]; p; p = p->next) {
             Recipe c;
             VkShaderModule mod[5] = {p->k.vs, p->k.tcs, p->k.tes, p->k.gs, p->k.fs};
-            int ok = __atomic_load_n(&p->ready, __ATOMIC_ACQUIRE) && p->p && mod[0];
+            PipeKey ours = p->k;
+            int ok = __atomic_load_n(&p->ready, __ATOMIC_ACQUIRE) && p->p && mod[0] && !vk_ssr_strip(&ours); /* SWR: not our own forms */
             memset(&c, 0, sizeof c);
             for (int s = 0; s < 5 && ok; s++) {
                 VkSh* f = NULL;

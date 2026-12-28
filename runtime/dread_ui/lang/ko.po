@@ -404,6 +404,14 @@ msgstr "반사광 (SSGI)"
 msgid "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan."
 msgstr "화면 공간 전역 조명: 화면에 보이는 밝은 표면, 조명, 빛나는 물체가 주변을 물들입니다. OpenGL과 네이티브 Vulkan에서 사용할 수 있습니다."
 
+#: ui.cpp:1070
+msgid "Reflections on rough surfaces"
+msgstr "거친 표면의 반사"
+
+#: ui.cpp:1070
+msgid "Screen-space reflections on metal and floors that are not mirror-smooth: lights, doors and glowing things show in them, blurrier the rougher the surface. OpenGL and Native Vulkan."
+msgstr "거울처럼 매끄럽지 않은 금속과 바닥에 적용되는 화면 공간 반사: 조명, 문, 빛나는 물체가 비치며 표면이 거칠수록 흐려집니다. OpenGL과 네이티브 Vulkan에서 사용할 수 있습니다."
+
 #: ui.cpp:1064
 msgid "Ray-traced ambient occlusion"
 msgstr "레이 트레이싱 앰비언트 오클루전"

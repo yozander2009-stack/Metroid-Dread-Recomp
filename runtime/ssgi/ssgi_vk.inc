@@ -26,9 +26,9 @@ static void gi_forget(const Surf* s) { /* NULL: the depth's or AO's views are go
     else if (s->att == g_gi.key_n || s->att == g_gi.key_a) g_gi.key_z = VK_NULL_HANDLE;
     else if (s->att == g_gi.key_s) g_gi.key_s = VK_NULL_HANDLE;
 }
-static int gi_setup(void) {
+static int gi_base(void) { /* the layout, the sampler and passes 1 and 6 (last frame's light): the rough reflections' too (ssr_vk.inc) */
     if (g_gi.p[1]) return 1;
-    if (!ao_setup()) return 0;
+    if (g_gi.lin || !ao_setup()) return 0;
     VkDescriptorSetLayoutBinding b[8];
     for (u32 i = 0; i < 8; i++)
         b[i] = (VkDescriptorSetLayoutBinding){.binding = i, .descriptorType = i < 4 ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
@@ -39,6 +39,17 @@ static int gi_setup(void) {
     VkPipelineLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &g_gi.dsl,
                                      .pushConstantRangeCount = 1, .pPushConstantRanges = &pr};
     if (vkCreatePipelineLayout(g_vk.dev, &li, NULL, &g_gi.pl) != VK_SUCCESS) return 0;
+    VkSamplerCreateInfo sci = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_LINEAR, .minFilter = VK_FILTER_LINEAR,
+                               .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR, .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+                               .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .maxLod = 3.0f};
+    if (vkCreateSampler(g_vk.dev, &sci, NULL, &g_gi.lin) != VK_SUCCESS) return 0;
+    for (int i = 6; i >= 1; i -= 5)
+        if (!(g_gi.p[i] = ao_compute(g_ssgi_pass[i].code, g_ssgi_pass[i].words, g_gi.pl))) { g_gi.p[1] = VK_NULL_HANDLE; return 0; }
+    return 1;
+}
+static int gi_setup(void) {
+    if (g_gi.p[2]) return 1;
+    if (g_gi.pool || !gi_base()) return 0;
     VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7 * 4 + 1}, {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 7 * 4 + 5}};
     VkDescriptorPoolCreateInfo pci = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 8, .poolSizeCount = 2, .pPoolSizes = ps};
     if (vkCreateDescriptorPool(g_vk.dev, &pci, NULL, &g_gi.pool) != VK_SUCCESS) return 0;
@@ -47,12 +58,8 @@ static int gi_setup(void) {
     lay[7] = g_aov.dsl[0];
     VkDescriptorSetAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = g_gi.pool, .descriptorSetCount = 8, .pSetLayouts = lay};
     if (vkAllocateDescriptorSets(g_vk.dev, &ai, g_gi.set + 1) != VK_SUCCESS) return 0;
-    VkSamplerCreateInfo sci = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_LINEAR, .minFilter = VK_FILTER_LINEAR,
-                               .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR, .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-                               .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .maxLod = 3.0f};
-    if (vkCreateSampler(g_vk.dev, &sci, NULL, &g_gi.lin) != VK_SUCCESS) return 0;
-    for (int i = 6; i >= 1; i--)
-        if (i != 5 && !(g_gi.p[i] = ao_compute(g_ssgi_pass[i].code, g_ssgi_pass[i].words, g_gi.pl))) { g_gi.p[1] = VK_NULL_HANDLE; return 0; }
+    for (int i = 4; i >= 2; i--)
+        if (!(g_gi.p[i] = ao_compute(g_ssgi_pass[i].code, g_ssgi_pass[i].words, g_gi.pl))) { g_gi.p[2] = VK_NULL_HANDLE; return 0; }
     LOG("ssgi: on (vulkan)\n");
     return 1;
 }

@@ -404,6 +404,14 @@ msgstr "Отражённый свет (SSGI)"
 msgid "Screen-space global illumination: lit surfaces, lamps and glowing things on the screen colour what is near them. OpenGL and Native Vulkan."
 msgstr "Глобальное освещение в экранном пространстве: освещённые поверхности, лампы и светящиеся предметы на экране окрашивают всё рядом. OpenGL и нативный Vulkan."
 
+#: ui.cpp:1070
+msgid "Reflections on rough surfaces"
+msgstr "Отражения на шероховатых поверхностях"
+
+#: ui.cpp:1070
+msgid "Screen-space reflections on metal and floors that are not mirror-smooth: lights, doors and glowing things show in them, blurrier the rougher the surface. OpenGL and Native Vulkan."
+msgstr "Отражения в экранном пространстве на металле и полу, которые не гладки как зеркало: в них видны огни, двери и светящиеся предметы, тем размытее, чем грубее поверхность. OpenGL и нативный Vulkan."
+
 #: ui.cpp:1064
 msgid "Ray-traced ambient occlusion"
 msgstr "Фоновое затенение с трассировкой лучей"
