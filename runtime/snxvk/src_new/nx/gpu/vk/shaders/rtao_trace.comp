@@ -11,7 +11,7 @@ layout(set = 0, binding = 0) uniform sampler2D vz;                   // view dis
 layout(set = 0, binding = 1) uniform accelerationStructureEXT tlas;
 layout(std430, set = 0, binding = 2) readonly buffer V { vec4 v[]; }; // camera-space vertices, 3 per triangle
 layout(set = 0, binding = 3, r32f) writeonly uniform image2D oAO;    // trace-size visibility
-layout(set = 0, binding = 4, r32f) writeonly uniform image2D oZ;     // trace-size view distance it is for
+layout(set = 0, binding = 4, rgba32f) writeonly uniform image2D oZ;  // trace-size view distance it is for, and the surface's normal
 layout(push_constant) uniform PC {
     vec4 vp;    // the scene draws' viewport x y w h (render pixels)
     vec4 cam;   // 1/P00, 1/P11, radius, rays
@@ -24,18 +24,6 @@ vec3 ray_dir(vec2 px) {
     return vec3(ndc * pc.cam.xy, 1.0);
 }
 float fz(ivec2 p) { return texelFetch(vz, clamp(p, ivec2(0), ivec2(pc.sz.xy) - 1), 0).r; }
-uint hilbert(uint x, uint y) {
-    uint i = 0u;
-    for (uint c = 32u; c > 0u; c /= 2u) {
-        uint rx = (x & c) > 0u ? 1u : 0u, ry = (y & c) > 0u ? 1u : 0u;
-        i += c * c * ((3u * rx) ^ ry);
-        if (ry == 0u) {
-            if (rx == 1u) { x = 63u - x; y = 63u - y; }
-            uint tt = x; x = y; y = tt;
-        }
-    }
-    return i;
-}
 // a ray with a NaN or infinite part is undefined: AMD's hardware traversal can hang on one
 bool fin(vec3 a) { return all(lessThan(floatBitsToUint(a) & 0x7FFFFFFFu, uvec3(0x7F800000u))); }
 bool ray_ok(vec3 o, vec3 d, float tmax) { return fin(o) && fin(d) && fin(vec3(tmax)) && tmax > 0.0 && any(notEqual(d, vec3(0.0))); }
@@ -64,8 +52,7 @@ void main() {
     if (any(greaterThanEqual(tp, tsz))) return;
     ivec2 p = min(tp * step + ((tp.x + tp.y) & 1) * (step - 1) * ivec2(1, 0), ivec2(pc.sz.xy) - 1);
     float d = fz(p);
-    imageStore(oZ, tp, vec4(d < 1.0e7 ? d : 0.0));
-    if (!(d < 1.0e7)) { imageStore(oAO, tp, vec4(1.0)); return; } // the void beyond the room: no AO
+    if (!(d < 1.0e7)) { imageStore(oZ, tp, vec4(0.0)); imageStore(oAO, tp, vec4(1.0)); return; } // the void beyond the room: no AO
     vec3 rd = ray_dir(vec2(p) + 0.5);
     vec3 P = rd * d;
     // the surface from the scene's triangles, when it is the one the depth shows
@@ -91,6 +78,7 @@ void main() {
         how = 2;
     }
     if (dot(N, P) > 0.0) N = -N; // toward the camera
+    imageStore(oZ, tp, vec4(d, N));
     if (pc.sz.w > 1.5) { // debug 2: red = surface from the triangles, green = from the depth
         imageStore(oAO, tp, vec4(how == 1 ? 1.0 : 0.25));
         return;
@@ -98,15 +86,19 @@ void main() {
     float R = pc.cam.z, bias = max(0.25, d * 0.0015);
     vec3 O = P + N * bias;
     vec3 T = normalize(abs(N.z) < 0.9 ? cross(N, vec3(0, 0, 1)) : cross(N, vec3(1, 0, 0))), B = cross(N, T);
-    uint h = hilbert(uint(p.x) & 63u, uint(p.y) & 63u); // the same pattern every frame: the AO stays still
+    // every 4x4 pixels share one set of 16 n directions spread evenly over the hemisphere, n of them each: the filter after
+    // this (rtao_blur.comp) averages exactly one such set per pixel. The same pattern every frame: the AO stays still
+    const uint bayer[16] = uint[](0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u);
+    uint tile = bayer[(tp.y & 3) * 4 + (tp.x & 3)];
     int n = int(pc.cam.w);
     float occ = 0.0;
     for (int i = 0; i < n; i++) {
-        vec2 u = fract(0.5 + float(h * uint(n) + uint(i)) * vec2(0.75487766624669276, 0.569840290998053266));
+        float k = float(uint(i) * 16u + tile) + 0.5;
+        vec2 u = vec2(fract(k * 0.61803398875), k / float(16 * n));
         float r = sqrt(u.x), ph = 2.0 * PI * u.y;
         vec3 dir = T * (r * cos(ph)) + B * (r * sin(ph)) + N * sqrt(max(1.0 - u.x, 0.0));
         float t = trace(O, dir, 0.0, R, prim);
-        if (t >= 0.0) { float k = t / R; occ += 1.0 - k * k; }
+        if (t >= 0.0) { float q = t / R; occ += 1.0 - q * q; }
     }
     float vis = 1.0 - occ / float(max(n, 1));
     if (pc.light.w > 0.0 && dot(N, pc.light.xyz) > 0.0 && hit_any(O, pc.light.xyz, pc.light.w)) vis *= 0.6;

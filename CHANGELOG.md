@@ -4,6 +4,10 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 ## Unreleased
 
+- **Ambient occlusion no longer darkens fog** ([#9]): in foggy rooms, such as the E.M.M.I. zones, distant objects had dark
+  outlines. AO now shades only the surface behind the fog, on both renderers and with ray-traced AO.
+- **Ray-traced AO without grain** ([#9]): each ray-traced pixel is now averaged with its neighbours on the same surface. Shaded areas
+  are as smooth as with normal AO, standing still and moving. It keeps nothing from earlier frames, so nothing can trail.
 - **Adjust HDR** ([#8]): in the in-game menu, Graphics > Adjust HDR opens a panel beside the paused game, so changes show
   on the picture right away. Paper white, peak and UI brightness are there now, and on Native Vulkan five new sliders:
   exposure, highlights, shadows, contrast and saturation. "Reset grading" brings back the original picture. In a
@@ -615,6 +619,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#5]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/5
 [#7]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/7
 [#8]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/8
+[#9]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/9
 [#11]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/11
 [#12]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/12
 [#13]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/13

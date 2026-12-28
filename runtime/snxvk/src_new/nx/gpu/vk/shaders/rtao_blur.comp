@@ -1,0 +1,38 @@
+#version 460
+// SWR ray-traced AO (dlss.c): the traced visibility averaged over 4x4 pixels, one whole set of rtao_trace.comp's ray
+// directions: 5x5 taps with half weight on the outer ones, so each of the 16 pixel positions counts once and a surface
+// comes out free of the pattern. Only pixels of the same surface count: those close to this pixel's plane that face the
+// same way. Trace size.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D tAO;
+layout(set = 0, binding = 1) uniform sampler2D tZ; // view distance, normal
+layout(set = 0, binding = 2, r32f) writeonly uniform image2D oAO;
+layout(push_constant) uniform PC {
+    vec4 vp;  // as rtao_trace.comp
+    vec4 cam; // 1/P00, 1/P11, radius, rays
+    vec4 sz;  // full w h, trace step, taps' spacing
+} pc;
+vec3 pos(ivec2 t, float d) { // where rtao_trace.comp traced it
+    int step = int(pc.sz.z);
+    vec2 p = vec2(min(t * step + ((t.x + t.y) & 1) * (step - 1) * ivec2(1, 0), ivec2(pc.sz.xy) - 1)) + 0.5;
+    return vec3(((p - pc.vp.xy) / pc.vp.zw * 2.0 - 1.0) * pc.cam.xy, 1.0) * d;
+}
+void main() {
+    ivec2 t = ivec2(gl_GlobalInvocationID.xy), tsz = textureSize(tAO, 0);
+    if (any(greaterThanEqual(t, tsz))) return;
+    vec4 c = texelFetch(tZ, t, 0);
+    if (!(c.x > 0.0)) { imageStore(oAO, t, vec4(1.0)); return; }
+    vec3 P = pos(t, c.x);
+    float tol = 1.0 / (0.05 * pc.cam.z + 0.002 * c.x), sum = 0.0, sw = 0.0; // game units off the plane
+    for (int j = -2; j <= 2; j++)
+        for (int i = -2; i <= 2; i++) {
+            ivec2 q = t + ivec2(i, j) * int(pc.sz.w);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, tsz))) continue;
+            vec4 s = texelFetch(tZ, q, 0);
+            if (!(s.x > 0.0)) continue;
+            float off = abs(dot(c.yzw, pos(q, s.x) - P)) * tol, f = clamp(dot(c.yzw, s.yzw), 0.0, 1.0);
+            float w = (abs(i) == 2 ? 0.5 : 1.0) * (abs(j) == 2 ? 0.5 : 1.0) * exp(-off * off) * f * f * f * f;
+            sum += texelFetch(tAO, q, 0).r * w; sw += w;
+        }
+    imageStore(oAO, t, vec4(sw > 0.0 ? sum / sw : texelFetch(tAO, t, 0).r));
+}

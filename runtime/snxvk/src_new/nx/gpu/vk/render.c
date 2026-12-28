@@ -3432,8 +3432,8 @@ retry:
       vk_tm_draw(g_draw.fs ? g_draw.fs->mod : VK_NULL_HANDLE, n ? rt[0] : NULL); }
     { void vk_ao_note(Surf * zt, u64 cb3, u32 cb3_size, u32 clip); /* SwitchRecomp: the camera projection for XeGTAO (dlss.c) */
       vk_ao_note(zt, ch->cbind[0][3], ch->cbind_size[0][3], r[0x35F]);
-      void vk_ao_gbuf(u32 n, Surf** rt); /* SwitchRecomp: the G-buffer's normal target for XeGTAO (dlss.c) */
-      vk_ao_gbuf(n, rt); }
+      void vk_ao_gbuf(u32 n, Surf** rt, u64 fs3, u32 fs3_size); /* SwitchRecomp: the G-buffer's normal target and fog for XeGTAO (dlss.c) */
+      vk_ao_gbuf(n, rt, ch->cbind[4][3], ch->cbind_size[4][3]); }
     int stencil = zt && zt->f.stencil && r[0x4E0];
     DYN(st, (u32)stencil, rec_CmdSetStencilTestEnable(cb, stencil));
     /* GL order in the registers: fail, depth fail, pass */

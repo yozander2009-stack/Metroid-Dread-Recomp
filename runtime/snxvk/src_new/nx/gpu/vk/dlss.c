@@ -361,6 +361,7 @@ static int g_taa_failed;
 /* FSR 3 (upscaler=fsr3, fsr3.c): instead of DLAA and TAA. Chosen at start, as it changes the vertex shaders (vk_dlss_xfb_wanted);
    picked while the game runs, FSR 1 stands in until the next start (fsr.c) */
 extern int g_opt_upscaler;
+static int g_ao_fog_seen; /* the fog colours (vk_ao_gbuf) were read in this frame */
 static int g_f3_on = -1, g_f3_failed, g_f3_done;
 int vk_fsr3_wanted(void) {
     if (g_f3_on < 0) g_f3_on = g_opt_upscaler == 2;
@@ -433,6 +434,7 @@ void vk_dlss_pass(Surf** rt, u32 n) {
 void vk_dlss_frame(void);
 void vk_dlss_frame(void) {
     g_f3_done = 0;
+    g_ao_fog_seen = 0;
     if (!dl_active()) return;
     if (g_dl.small_seen && g_dl.frame_best) {
         g_dl.missing = 0;
@@ -1598,13 +1600,24 @@ static int dl_ao(void) { return ao_strength() > 0 && !g_ao_failed; }
 /* the G-buffer's normal target (as OpenGL, gpu_gl.c g_ao_nrm): Dread's G-buffer draws write 5 targets, rt2 the normals
    (RGBA8, n*0.5+0.5, view space) and rt4 the ambient light (R11G11B10F) that AO darkens. render.c reports each draw's
    targets; 0 = none seen: normals from depth */
-static u64 g_ao_nrm;
-void vk_ao_gbuf(u32 n, Surf** rt);
-void vk_ao_gbuf(u32 n, Surf** rt) {
+static u64 g_ao_nrm, g_ao_alb; /* g_ao_alb: rt0, the albedo; its alpha and rt2's hold the game's fog amounts */
+static float g_ao_fog[2][3]; /* the two fog layers' colours: the G-buffer shaders' constants bank 3, [6] and [4] */
+static int g_ao_fog_ok;
+void vk_ao_gbuf(u32 n, Surf** rt, u64 fs3, u32 fs3_size);
+void vk_ao_gbuf(u32 n, Surf** rt, u64 fs3, u32 fs3_size) {
     if (!ao_strength() || n < 5 || !rt[0] || !rt[2] || !rt[4]) return;
     if ((rt[2]->fkey & 0xFFFF) == 0xD5 /* A8B8G8R8 unorm */ && (rt[4]->fkey & 0xFFFF) == DL_FMT_R11G11B10F && rt[0]->w >= 640 &&
-        rt[2]->w == rt[0]->w && rt[2]->h == rt[0]->h && rt[4]->w == rt[0]->w && rt[4]->h == rt[0]->h)
+        rt[2]->w == rt[0]->w && rt[2]->h == rt[0]->h && rt[4]->w == rt[0]->w && rt[4]->h == rt[0]->h) {
         g_ao_nrm = rt[2]->gva;
+        g_ao_alb = (rt[0]->fkey & 0xFFFF) == 0xD5 ? rt[0]->gva : 0;
+        if (g_ao_fog_seen || !fs3 || fs3_size < 112) return;
+        float c[12];
+        gmem_read(fs3 + 64, c, sizeof c);
+        for (int i = 0; i < 12; i++) if ((i & 3) < 3 && i / 4 != 1 && !(c[i] >= 0.f && c[i] < 65536.f)) return;
+        memcpy(g_ao_fog[0], c + 8, 12);
+        memcpy(g_ao_fog[1], c, 12);
+        g_ao_fog_ok = g_ao_fog_seen = 1;
+    }
 }
 
 void vk_ao_note(Surf* zt, u64 cb3, u32 cb3_size, u32 clip);
@@ -1642,7 +1655,7 @@ static struct {
     VkDescriptorSet set[5]; /* pre, main, denoise 1 (ao -> mid), apply, denoise 2 (mid -> fin) */
     VkPipeline pre, mainp, den, app;
     VkFormat app_fmt;
-    VkImageView key_z, key_t, key_n;
+    VkImageView key_z, key_t, key_n, key_a;
     int ready;
 } g_aov;
 
@@ -1671,9 +1684,9 @@ static VkPipeline ao_compute(const u32* words, size_t n, VkPipelineLayout pl) {
 static int ao_setup(void) {
     if (g_aov.pre) return 1;
     const VkDescriptorType S = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, I = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-    VkDescriptorType t0[6] = {S, I, I, I, I, I}, t1[4] = {S, I, I, S}, t2[4] = {S, S, I, S}, t3[2] = {S, S};
-    g_aov.dsl[0] = ao_dsl(t0, 6); g_aov.dsl[1] = ao_dsl(t1, 4); g_aov.dsl[2] = ao_dsl(t2, 4); g_aov.dsl[3] = ao_dsl(t3, 2);
-    u32 pcs[4] = {16, 64, 16, 48};
+    VkDescriptorType t0[6] = {S, I, I, I, I, I}, t1[4] = {S, I, I, S}, t2[4] = {S, S, I, S}, t3[4] = {S, S, S, S};
+    g_aov.dsl[0] = ao_dsl(t0, 6); g_aov.dsl[1] = ao_dsl(t1, 4); g_aov.dsl[2] = ao_dsl(t2, 4); g_aov.dsl[3] = ao_dsl(t3, 4);
+    u32 pcs[4] = {16, 64, 16, 80};
     for (int i = 0; i < 4; i++) {
         if (!g_aov.dsl[i]) return 0;
         VkPushConstantRange pr = {VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, pcs[i]};
@@ -1681,7 +1694,7 @@ static int ao_setup(void) {
                                          .pSetLayouts = &g_aov.dsl[i], .pushConstantRangeCount = 1, .pPushConstantRanges = &pr};
         if (vkCreatePipelineLayout(g_vk.dev, &li, NULL, &g_aov.pl[i]) != VK_SUCCESS) return 0;
     }
-    VkDescriptorPoolSize sizes[2] = {{S, 12}, {I, 12}};
+    VkDescriptorPoolSize sizes[2] = {{S, 14}, {I, 12}};
     VkDescriptorPoolCreateInfo pci = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 5, .poolSizeCount = 2, .pPoolSizes = sizes};
     if (vkCreateDescriptorPool(g_vk.dev, &pci, NULL, &g_aov.pool) != VK_SUCCESS) return 0;
     VkDescriptorSetLayout lay[5] = {g_aov.dsl[0], g_aov.dsl[1], g_aov.dsl[2], g_aov.dsl[3], g_aov.dsl[2]};
@@ -1700,7 +1713,7 @@ static int ao_setup(void) {
     LOG("ao: XeGTAO on (vulkan)\n");
     return 1;
 }
-/* a full-screen pass blended dst * src (AO, the room fade) */
+/* a full-screen pass blended dst * src (blend 1: the room fade) or src + dst * src alpha (2: AO) */
 static VkPipeline mul_pipeline(VkFormat fmt, const u32* words, size_t n, VkPipelineLayout pl, int blend) {
     VkShaderModule vs = vk_module_spv(g_hdr_out_vert, sizeof g_hdr_out_vert / 4), fs = vk_module_spv(words, n);
     VkPipelineShaderStageCreateInfo st[2] = {
@@ -1713,7 +1726,8 @@ static VkPipeline mul_pipeline(VkFormat fmt, const u32* words, size_t n, VkPipel
                                                  .polygonMode = VK_POLYGON_MODE_FILL, .cullMode = VK_CULL_MODE_NONE, .lineWidth = 1};
     VkPipelineMultisampleStateCreateInfo ms = {.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT};
     VkPipelineColorBlendAttachmentState ba = {.blendEnable = blend ? VK_TRUE : VK_FALSE,
-                                              .srcColorBlendFactor = VK_BLEND_FACTOR_ZERO, .dstColorBlendFactor = VK_BLEND_FACTOR_SRC_COLOR,
+                                              .srcColorBlendFactor = blend == 2 ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ZERO,
+                                              .dstColorBlendFactor = blend == 2 ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_SRC_COLOR,
                                               .colorBlendOp = VK_BLEND_OP_ADD, .srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
                                               .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE, .alphaBlendOp = VK_BLEND_OP_ADD,
                                               .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT};
@@ -1736,7 +1750,7 @@ static int ao_apply_pipeline(VkFormat fmt) {
     if (g_aov.app) { vk_finish(); vkDestroyPipeline(g_vk.dev, g_aov.app, NULL); g_aov.app = VK_NULL_HANDLE; }
     static int dbg = -1;
     if (dbg < 0) dbg = getenv("SWR_AO_DEBUG") != NULL; /* test: the AO term alone in place of the scene */
-    g_aov.app = mul_pipeline(fmt, g_ao_apply_frag, sizeof g_ao_apply_frag / 4, g_aov.pl[3], !dbg);
+    g_aov.app = mul_pipeline(fmt, g_ao_apply_frag, sizeof g_ao_apply_frag / 4, g_aov.pl[3], dbg ? 0 : 2);
     g_aov.app_fmt = fmt;
     return g_aov.app != VK_NULL_HANDLE;
 }
@@ -1752,7 +1766,7 @@ static void ao_free(void) {
     if (g_aov.fin) vmaDestroyImage(g_vk.vma, g_aov.fin, g_aov.fin_mem);
     if (g_aov.mid) vmaDestroyImage(g_vk.vma, g_aov.mid, g_aov.mid_mem);
     g_aov.vz = g_aov.ao = g_aov.ed = g_aov.fin = g_aov.mid = VK_NULL_HANDLE;
-    g_aov.key_z = g_aov.key_t = g_aov.key_n = VK_NULL_HANDLE;
+    g_aov.key_z = g_aov.key_t = g_aov.key_n = g_aov.key_a = VK_NULL_HANDLE;
     g_aov.ready = 0;
     rt_forget_ao();
 }
@@ -1772,23 +1786,25 @@ void vk_dlss_surf_gone(const Surf* s) {
     for (int i = 0; i < 2; i++)
         if (g_taa.set_key[i][0] == s->att) memset(g_taa.set_key[i], 0, sizeof g_taa.set_key[i]);
     if (g_aov.key_t == s->att) g_aov.key_t = VK_NULL_HANDLE;
-    if (g_aov.key_n == s->att) g_aov.key_t = VK_NULL_HANDLE; /* no normals is NULL too: the scene's key makes the write */
+    if (g_aov.key_n == s->att || g_aov.key_a == s->att) g_aov.key_t = VK_NULL_HANDLE; /* no normals is NULL too: the scene's key makes the write */
 }
-static int ao_image(u32 w, u32 h, u32 levels, VkImage* img, VmaAllocation* mem) {
-    VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_R32_SFLOAT,
+static int ao_image_f(u32 w, u32 h, u32 levels, VkFormat f, VkImage* img, VmaAllocation* mem) {
+    VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = f,
                             .extent = {w, h, 1}, .mipLevels = levels, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT,
                             .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
     return !test_img_fail() && vmaCreateImage(g_vk.vma, &ii, &ai, img, mem, NULL) == VK_SUCCESS;
 }
-static VkImageView ao_view(VkImage img, u32 level, u32 count) {
+static int ao_image(u32 w, u32 h, u32 levels, VkImage* img, VmaAllocation* mem) { return ao_image_f(w, h, levels, VK_FORMAT_R32_SFLOAT, img, mem); }
+static VkImageView ao_view_f(VkImage img, u32 level, u32 count, VkFormat f) {
     VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = img, .viewType = VK_IMAGE_VIEW_TYPE_2D,
-                                .format = VK_FORMAT_R32_SFLOAT, .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, level, count, 0, 1}};
+                                .format = f, .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, level, count, 0, 1}};
     VkImageView v = VK_NULL_HANDLE;
     vkCreateImageView(g_vk.dev, &vi, NULL, &v);
     return v;
 }
+static VkImageView ao_view(VkImage img, u32 level, u32 count) { return ao_view_f(img, level, count, VK_FORMAT_R32_SFLOAT); }
 static int ao_images(u32 w, u32 h, u32 lv) {
     if (g_aov.vz && g_aov.w == w && g_aov.h == h && g_aov.lv == lv) return 1;
     vk_finish();
@@ -1821,8 +1837,8 @@ static u32 ao_level(u32 w, u32 h, int rt) {
     if (rt || full) return 0;
     return half || low || ((g_opt_fps >= 120 || g_opt_fps == 0) && (u64)w * h >= 2560ull * 1440ull) ? 1 : 0;
 }
-static void ao_sets(VkImageView zv, VkImageView tv, VkImageView nv) {
-    VkDescriptorImageInfo d[20] = {
+static void ao_sets(VkImageView zv, VkImageView tv, VkImageView nv, VkImageView av) {
+    VkDescriptorImageInfo d[22] = {
         {g_aov.samp, zv, VK_IMAGE_LAYOUT_GENERAL},
         {VK_NULL_HANDLE, g_aov.vz_lv[0], VK_IMAGE_LAYOUT_GENERAL}, {VK_NULL_HANDLE, g_aov.vz_lv[1], VK_IMAGE_LAYOUT_GENERAL},
         {VK_NULL_HANDLE, g_aov.vz_lv[2], VK_IMAGE_LAYOUT_GENERAL}, {VK_NULL_HANDLE, g_aov.vz_lv[3], VK_IMAGE_LAYOUT_GENERAL},
@@ -1834,16 +1850,17 @@ static void ao_sets(VkImageView zv, VkImageView tv, VkImageView nv) {
         {g_aov.samp, g_aov.fin_v, VK_IMAGE_LAYOUT_GENERAL},
         {g_aov.samp, g_aov.mid_v, VK_IMAGE_LAYOUT_GENERAL}, {g_aov.samp, g_aov.ed_v, VK_IMAGE_LAYOUT_GENERAL},
         {VK_NULL_HANDLE, g_aov.fin_v, VK_IMAGE_LAYOUT_GENERAL}, {g_aov.samp, tv, VK_IMAGE_LAYOUT_GENERAL},
-        {g_aov.samp, g_aov.vz_all, VK_IMAGE_LAYOUT_GENERAL}}; /* SWR: the apply pass's view depth (background fade) */
-    const int setof[20] = {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4, 4, 4, 3};
-    const int bind[20] = {0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 0, 1, 2, 3, 0, 0, 1, 2, 3, 1};
-    VkWriteDescriptorSet wr[20];
-    for (int i = 0; i < 20; i++)
+        {g_aov.samp, g_aov.vz_all, VK_IMAGE_LAYOUT_GENERAL}, /* SWR: the apply pass's view depth (background fade), the fog amounts */
+        {g_aov.samp, av ? av : g_aov.fin_v, VK_IMAGE_LAYOUT_GENERAL}, {g_aov.samp, nv ? nv : g_aov.fin_v, VK_IMAGE_LAYOUT_GENERAL}};
+    const int setof[22] = {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4, 4, 4, 3, 3, 3};
+    const int bind[22] = {0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 0, 1, 2, 3, 0, 0, 1, 2, 3, 1, 2, 3};
+    VkWriteDescriptorSet wr[22];
+    for (int i = 0; i < 22; i++)
         wr[i] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_aov.set[setof[i]], .dstBinding = (u32)bind[i],
                                        .descriptorCount = 1,
                                        .descriptorType = d[i].sampler ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                                        .pImageInfo = &d[i]};
-    vkUpdateDescriptorSets(g_vk.dev, 20, wr, 0, NULL);
+    vkUpdateDescriptorSets(g_vk.dev, 22, wr, 0, NULL);
 }
 static void ao_barrier(VkCommandBuffer cb, VkPipelineStageFlags2 dst) {
     VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
@@ -1883,12 +1900,14 @@ static void ao_plane(float* ap) {
    as DLSS's motion vectors, vk_dlss_capture_begin), turned from clip space into camera space (rtao_cvt.comp) and built
    into one bottom-level acceleration structure per frame under a one-instance top level. So only what the frame drew is
    there: nothing off screen, behind the camera or culled occludes, alpha cut-outs are solid, effects and glass are not
-   in it. Rays are traced at half size (rtao_trace.comp; SWR_RTAO_STEP=1 full size), brought to full size along depth
+   in it. Rays are traced at half size (rtao_trace.comp; SWR_RTAO_STEP=1 full size), averaged over 4x4 pixels of one
+   surface (rtao_blur.comp: each pixel gets its neighbours' directions too, 64 in all), brought to full size along depth
    (rtao_up.comp). No light directions are known here (Dread's lights are many and come through its own deferred
    passes), so there are no shadows from lights: AO only. The acceleration structure builds are recorded directly into
    the frame, so the recording thread is off while it runs (snxvk_glue.c); toggling needs a restart (device features). */
 #include "nx/gpu/vk/rtao_cvt_spv.h"
 #include "nx/gpu/vk/rtao_trace_spv.h"
+#include "nx/gpu/vk/rtao_blur_spv.h"
 #include "nx/gpu/vk/rtao_up_spv.h"
 static struct {
     int supported, dev, failed;
@@ -1897,14 +1916,14 @@ static struct {
     VkDeviceAddress vb_addr, inst_addr, blas_addr, scratch_addr;
     VkAccelerationStructureKHR blas, tlas;
     u32 cap; /* triangles the bottom level is sized for */
-    VkDescriptorSetLayout dsl[3];
-    VkPipelineLayout pl[3];
+    VkDescriptorSetLayout dsl[4];
+    VkPipelineLayout pl[4];
     VkDescriptorPool pool;
-    VkDescriptorSet set[4]; /* cvt (buffer 0), cvt (buffer 1), trace, up */
-    VkPipeline cvt, trace, up;
-    VkImage tao, tz;
-    VmaAllocation tao_mem, tz_mem;
-    VkImageView tao_v, tz_v;
+    VkDescriptorSet set[5]; /* cvt (buffer 0), cvt (buffer 1), trace, up, blur */
+    VkPipeline cvt, trace, up, blur;
+    VkImage tao, tz, tbl; /* trace size: visibility, distance + normal, filtered visibility */
+    VmaAllocation tao_mem, tz_mem, tbl_mem;
+    VkImageView tao_v, tz_v, tbl_v;
     u32 w, h, tw, th, step;
     VkBuffer key_src;
     VkImageView key_vz, key_ao;
@@ -2086,22 +2105,22 @@ static int rt_setup(void) {
     if (g_rt.trace) return 1;
     const VkDescriptorType B = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, S = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                            I = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, A = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
-    VkDescriptorType t0[3] = {B, B, B}, t1[5] = {S, A, B, I, I}, t2[5] = {S, S, S, I, I};
-    g_rt.dsl[0] = rt_dsl(t0, 3); g_rt.dsl[1] = rt_dsl(t1, 5); g_rt.dsl[2] = rt_dsl(t2, 5);
-    u32 pcs[3] = {32, 64, 16};
-    for (int i = 0; i < 3; i++) {
+    VkDescriptorType t0[3] = {B, B, B}, t1[5] = {S, A, B, I, I}, t2[5] = {S, S, S, I, I}, t3[3] = {S, S, I};
+    g_rt.dsl[0] = rt_dsl(t0, 3); g_rt.dsl[1] = rt_dsl(t1, 5); g_rt.dsl[2] = rt_dsl(t2, 5); g_rt.dsl[3] = rt_dsl(t3, 3);
+    u32 pcs[4] = {32, 64, 16, 48};
+    for (int i = 0; i < 4; i++) {
         if (!g_rt.dsl[i]) return 0;
         VkPushConstantRange pr = {VK_SHADER_STAGE_COMPUTE_BIT, 0, pcs[i]};
         VkPipelineLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1,
                                          .pSetLayouts = &g_rt.dsl[i], .pushConstantRangeCount = 1, .pPushConstantRanges = &pr};
         if (vkCreatePipelineLayout(g_vk.dev, &li, NULL, &g_rt.pl[i]) != VK_SUCCESS) return 0;
     }
-    VkDescriptorPoolSize sizes[4] = {{B, 7}, {S, 4}, {I, 4}, {A, 1}};
-    VkDescriptorPoolCreateInfo pci = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 4, .poolSizeCount = 4, .pPoolSizes = sizes};
+    VkDescriptorPoolSize sizes[4] = {{B, 7}, {S, 6}, {I, 5}, {A, 1}};
+    VkDescriptorPoolCreateInfo pci = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 5, .poolSizeCount = 4, .pPoolSizes = sizes};
     if (vkCreateDescriptorPool(g_vk.dev, &pci, NULL, &g_rt.pool) != VK_SUCCESS) return 0;
-    VkDescriptorSetLayout lay[4] = {g_rt.dsl[0], g_rt.dsl[0], g_rt.dsl[1], g_rt.dsl[2]};
+    VkDescriptorSetLayout lay[5] = {g_rt.dsl[0], g_rt.dsl[0], g_rt.dsl[1], g_rt.dsl[2], g_rt.dsl[3]};
     VkDescriptorSetAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = g_rt.pool,
-                                      .descriptorSetCount = 4, .pSetLayouts = lay};
+                                      .descriptorSetCount = 5, .pSetLayouts = lay};
     if (vkAllocateDescriptorSets(g_vk.dev, &ai, g_rt.set) != VK_SUCCESS) return 0;
     if (!rt_buffer(XFB_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
                    &g_rt.vb, &g_rt.vb_mem, &g_rt.vb_addr) ||
@@ -2113,7 +2132,8 @@ static int rt_setup(void) {
     g_rt.cvt = rt_compute(g_rtao_cvt_comp, sizeof g_rtao_cvt_comp / 4, g_rt.pl[0]);
     g_rt.up = rt_compute(g_rtao_up_comp, sizeof g_rtao_up_comp / 4, g_rt.pl[2]);
     g_rt.trace = rt_compute(g_rtao_trace_comp, sizeof g_rtao_trace_comp / 4, g_rt.pl[1]);
-    if (!g_rt.cvt || !g_rt.up || !g_rt.trace) return 0;
+    g_rt.blur = rt_compute(g_rtao_blur_comp, sizeof g_rtao_blur_comp / 4, g_rt.pl[3]);
+    if (!g_rt.cvt || !g_rt.up || !g_rt.trace || !g_rt.blur) return 0;
     const char* e;
     g_rt.step = (e = getenv("SWR_RTAO_STEP")) && atoi(e) == 1 ? 1 : 2;
     g_rt.rays = (e = getenv("SWR_RTAO_RAYS")) && atoi(e) > 0 ? atoi(e) : 4;
@@ -2129,10 +2149,12 @@ static int rt_setup(void) {
 static void rt_free_images(void) {
     if (g_rt.tao_v) vkDestroyImageView(g_vk.dev, g_rt.tao_v, NULL);
     if (g_rt.tz_v) vkDestroyImageView(g_vk.dev, g_rt.tz_v, NULL);
+    if (g_rt.tbl_v) vkDestroyImageView(g_vk.dev, g_rt.tbl_v, NULL);
     if (g_rt.tao) vmaDestroyImage(g_vk.vma, g_rt.tao, g_rt.tao_mem);
+    if (g_rt.tbl) vmaDestroyImage(g_vk.vma, g_rt.tbl, g_rt.tbl_mem);
     if (g_rt.tz) vmaDestroyImage(g_vk.vma, g_rt.tz, g_rt.tz_mem);
-    g_rt.tao_v = g_rt.tz_v = VK_NULL_HANDLE;
-    g_rt.tao = g_rt.tz = VK_NULL_HANDLE;
+    g_rt.tao_v = g_rt.tz_v = g_rt.tbl_v = VK_NULL_HANDLE;
+    g_rt.tao = g_rt.tz = g_rt.tbl = VK_NULL_HANDLE;
     g_rt.ready = 0;
 }
 /* before the frame's command buffer is taken (each may wait for the GPU): pipelines, images, sizes, descriptor sets */
@@ -2145,9 +2167,11 @@ static int rt_prepare(u32 w, u32 h) {
     if (!g_rt.tao || g_rt.w != w || g_rt.h != h) {
         if (g_rt.tao) vk_finish();
         rt_free_images();
-        if (!ao_image(tw, th, 1, &g_rt.tao, &g_rt.tao_mem) || !ao_image(tw, th, 1, &g_rt.tz, &g_rt.tz_mem)) { rt_free_images(); mem_fail(3, &g_rt.failed, "ray-traced AO", "its images (XeGTAO instead)", w, h); return 0; }
+        if (!ao_image(tw, th, 1, &g_rt.tao, &g_rt.tao_mem) || !ao_image(tw, th, 1, &g_rt.tbl, &g_rt.tbl_mem) ||
+            !ao_image_f(tw, th, 1, VK_FORMAT_R32G32B32A32_SFLOAT, &g_rt.tz, &g_rt.tz_mem)) { rt_free_images(); mem_fail(3, &g_rt.failed, "ray-traced AO", "its images (XeGTAO instead)", w, h); return 0; }
         g_rt.tao_v = ao_view(g_rt.tao, 0, 1);
-        g_rt.tz_v = ao_view(g_rt.tz, 0, 1);
+        g_rt.tz_v = ao_view_f(g_rt.tz, 0, 1, VK_FORMAT_R32G32B32A32_SFLOAT);
+        g_rt.tbl_v = ao_view(g_rt.tbl, 0, 1);
         g_rt.w = w; g_rt.h = h; g_rt.tw = tw; g_rt.th = th;
         g_rt.key_vz = VK_NULL_HANDLE;
     }
@@ -2158,24 +2182,26 @@ static int rt_prepare(u32 w, u32 h) {
         VkDescriptorImageInfo iz = {g_aov.samp, g_aov.vz_all, VK_IMAGE_LAYOUT_GENERAL}, ita = {VK_NULL_HANDLE, g_rt.tao_v, VK_IMAGE_LAYOUT_GENERAL},
                               itz = {VK_NULL_HANDLE, g_rt.tz_v, VK_IMAGE_LAYOUT_GENERAL}, sta = {g_aov.samp, g_rt.tao_v, VK_IMAGE_LAYOUT_GENERAL},
                               stz = {g_aov.samp, g_rt.tz_v, VK_IMAGE_LAYOUT_GENERAL}, oao = {VK_NULL_HANDLE, g_aov.ao_v, VK_IMAGE_LAYOUT_GENERAL},
-                              oed = {VK_NULL_HANDLE, g_aov.ed_v, VK_IMAGE_LAYOUT_GENERAL};
+                              oed = {VK_NULL_HANDLE, g_aov.ed_v, VK_IMAGE_LAYOUT_GENERAL},
+                              itb = {VK_NULL_HANDLE, g_rt.tbl_v, VK_IMAGE_LAYOUT_GENERAL}, stb = {g_aov.samp, g_rt.tbl_v, VK_IMAGE_LAYOUT_GENERAL};
         VkWriteDescriptorSetAccelerationStructureKHR wa = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
                                                            .accelerationStructureCount = 1, .pAccelerationStructures = &g_rt.tlas};
         const VkDescriptorType B = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, S = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                                I = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 #define WB(s, b, t, info) {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_rt.set[s], .dstBinding = b, .descriptorCount = 1, .descriptorType = t, .pBufferInfo = info}
 #define WI(s, b, t, info) {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_rt.set[s], .dstBinding = b, .descriptorCount = 1, .descriptorType = t, .pImageInfo = info}
-        VkWriteDescriptorSet wr[16] = {
+        VkWriteDescriptorSet wr[] = {
             WB(0, 0, B, &bs[0]), WB(0, 1, B, &bv), WB(0, 2, B, &bt),
             WB(1, 0, B, &bs[1]), WB(1, 1, B, &bv), WB(1, 2, B, &bt),
             WI(2, 0, S, &iz),
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = &wa, .dstSet = g_rt.set[2], .dstBinding = 1, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR},
             WB(2, 2, B, &bv), WI(2, 3, I, &ita), WI(2, 4, I, &itz),
-            WI(3, 0, S, &iz), WI(3, 1, S, &sta), WI(3, 2, S, &stz), WI(3, 3, I, &oao), WI(3, 4, I, &oed)};
+            WI(3, 0, S, &iz), WI(3, 1, S, &stb), WI(3, 2, S, &stz), WI(3, 3, I, &oao), WI(3, 4, I, &oed),
+            WI(4, 0, S, &sta), WI(4, 1, S, &stz), WI(4, 2, I, &itb)};
 #undef WB
 #undef WI
-        vkUpdateDescriptorSets(g_vk.dev, 16, wr, 0, NULL);
+        vkUpdateDescriptorSets(g_vk.dev, sizeof wr / sizeof *wr, wr, 0, NULL);
         g_rt.key_src = g_mv.buf[0]; g_rt.key_vz = g_aov.vz_all; g_rt.key_ao = g_aov.ao_v; g_rt.key_tlas = g_rt.tlas;
     }
     return 1;
@@ -2201,8 +2227,8 @@ static int rt_record(VkCommandBuffer cb, u32 w, u32 h) {
     if (!first || tris > g_rt.cap) return 0;
     const float* cam = g_mv.cam[c];
     if (!g_rt.ready) { /* first use: the trace-size images to GENERAL */
-        VkImage im[2] = {g_rt.tao, g_rt.tz};
-        for (int i = 0; i < 2; i++)
+        VkImage im[3] = {g_rt.tao, g_rt.tz, g_rt.tbl};
+        for (int i = 0; i < 3; i++)
             vk_barrier(cb, im[i], VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_IMAGE_LAYOUT_UNDEFINED,
                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL);
         g_rt.ready = 1;
@@ -2271,7 +2297,16 @@ static int rt_record(VkCommandBuffer cb, u32 w, u32 h) {
     vkCmdDispatch(cb, (g_rt.tw + 7) / 8, (g_rt.th + 7) / 8, 1);
     rt_mem_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-    /* 5: to full size along depth, with the depth edges */
+    /* 5: filtered over one whole set of directions */
+    float pb[12] = {pt[0], pt[1], pt[2], pt[3], pt[4], pt[5], pt[6], pt[7], pt[8], pt[9], pt[10], 1};
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_rt.blur);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_rt.pl[3], 0, 1, &g_rt.set[4], 0, NULL);
+    vkCmdPushConstants(cb, g_rt.pl[3], VK_SHADER_STAGE_COMPUTE_BIT, 0, 48, pb);
+    vk_ck_named(cb, "ray-traced AO: filter (width, height)", g_rt.tw, g_rt.th, 0);
+    vkCmdDispatch(cb, (g_rt.tw + 7) / 8, (g_rt.th + 7) / 8, 1);
+    rt_mem_barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    /* 6: to full size along depth, with the depth edges */
     float pu[4] = {(float)w, (float)h, (float)g_rt.step, 0};
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_rt.up);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_rt.pl[2], 0, 1, &g_rt.set[3], 0, NULL);
@@ -2317,9 +2352,19 @@ static void evaluate_ao(Surf* t, Surf* z) {
     if (ns && (ns->sw != w || ns->sh != h)) ns = NULL;
     VkImageView nv = ns ? ns->att : VK_NULL_HANDLE;
     { static int said = -1; if (said != (nv != 0)) { said = nv != 0; LOG("ao (vulkan): normals from %s\n", nv ? "the G-buffer" : "the depth"); } }
-    if (g_aov.key_z != zv || g_aov.key_t != t->att || g_aov.key_n != nv || !g_aov.ready) {
-        vk_finish(); ao_sets(zv, t->att, nv); g_aov.key_z = zv; g_aov.key_t = t->att; g_aov.key_n = nv;
+    /* the game fogs the ambient light in its G-buffer shaders (two layers, lerps toward fog colours) and keeps the amounts
+       in the albedo (rt0) and normal (rt2) targets' alpha: AO leaves the fog alone (ao_apply.frag).
+       SWR_AO_NO_FOG=1 (tests): on the whole ambient light, as before */
+    static int nofog = -1;
+    if (nofog < 0) nofog = getenv("SWR_AO_NO_FOG") != NULL;
+    Surf* as = nv && g_ao_alb ? vk_rt_find(g_ao_alb) : NULL;
+    if (as && (as->sw != w || as->sh != h)) as = NULL;
+    VkImageView av = as ? as->att : VK_NULL_HANDLE;
+    if (g_aov.key_z != zv || g_aov.key_t != t->att || g_aov.key_n != nv || g_aov.key_a != av || !g_aov.ready) {
+        vk_finish(); ao_sets(zv, t->att, nv, av); g_aov.key_z = zv; g_aov.key_t = t->att; g_aov.key_n = nv; g_aov.key_a = av;
     }
+    int fog = av && g_ao_fog_ok && !nofog;
+    { static int said = -1; if (said != fog) { said = fog; LOG("ao (vulkan): %s\n", fog ? "behind the game's fog" : "the game's fog is not known: AO on all of the ambient light"); } }
     int rt = rt_active() && rt_prepare(w, h); /* SWR: ray-traced AO term (may wait for the GPU: before vk_cmd) */
     if (rt) rt_timing(); /* SWR_RTAO_TIMING: the AO work's GPU time, from 3 frames ago */
     VkCommandBuffer cb = vk_cmd();
@@ -2352,7 +2397,9 @@ static void evaluate_ao(Surf* t, Surf* z) {
     }
     float mp[16] = {(float)aw, (float)ah, 1.f / (float)aw, 1.f / (float)ah, tx * 2.f, ty * -2.f, -tx, ty, radius, (float)asl, (float)ast, nv ? 1.f : 0.f,
                     (float)lv, 0, 0, 0};
-    float ap[12] = {(float)ao_strength() / 100.f, (float)lv, 0, 0};
+    float ap[20] = {(float)ao_strength() / 100.f, (float)lv, (float)fog, 0};
+    memcpy(ap + 12, g_ao_fog[0], 12);
+    memcpy(ap + 16, g_ao_fog[1], 12);
     ao_plane(ap);
     /* 1: view depth MIPs from the scene depth */
     vk_surf_use(cb, z, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
@@ -2385,6 +2432,10 @@ static void evaluate_ao(Surf* t, Surf* z) {
         ao_barrier(cb, pass ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
     }
     /* 4: scene colour *= AO */
+    if (fog) { /* the fog amounts, read by the apply pass */
+        vk_surf_use(cb, as, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        vk_surf_use(cb, ns, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    }
     vk_surf_use(cb, t, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                 VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     VkRenderingAttachmentInfo ca = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = t->att,
@@ -2400,7 +2451,7 @@ static void evaluate_ao(Surf* t, Surf* z) {
     vkCmdSetViewport(cb, 0, 1, &v);
     vkCmdSetScissor(cb, 0, 1, &sc);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_aov.pl[3], 0, 1, &g_aov.set[3], 0, NULL);
-    vkCmdPushConstants(cb, g_aov.pl[3], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48, ap);
+    vkCmdPushConstants(cb, g_aov.pl[3], VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 80, ap);
     vkCmdDraw(cb, 3, 1, 0, 0);
     vkCmdEndRendering(cb);
     t->wgen++;

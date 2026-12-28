@@ -2863,6 +2863,7 @@ static const char* AO_DEN_CS="#version 430 core\nlayout(local_size_x=8,local_siz
      textures into the AO) */
   "  imageStore(oF,p,vec4(u_last>0? clamp(sum/sw*1.5,0.0,1.0) : sum/sw)); }\n";
 static const char* AO_APPLY_FS="#version 430 core\nlayout(binding=0) uniform sampler2D aoF; layout(binding=1) uniform sampler2D vzT; uniform vec4 u_a; out vec4 o;\n"
+  "layout(binding=2) uniform sampler2D albT; layout(binding=3) uniform sampler2D nrmT; uniform vec4 u_f1, u_f2;\n"
   "uniform int u_lv;\n"
   "uniform vec4 u_pl; uniform vec4 u_pp;   /* background fade (ao_plane): the plane in view space; P00 P11, fade start, end */\n"
   "void main(){ ivec2 f=ivec2(gl_FragCoord.xy); float a;\n"
@@ -2877,12 +2878,21 @@ static const char* AO_APPLY_FS="#version 430 core\nlayout(binding=0) uniform sam
   "    a= ws>1e-4? s/ws : ba; }\n"
   "  if(u_pp.w>u_pp.z){ float d=texelFetch(vzT,f,0).r; vec2 sp=(vec2(f)+0.5)/vec2(textureSize(vzT,0));\n"
   "    vec3 v=vec3((2.0*sp.x-1.0)*d/u_pp.x,(1.0-2.0*sp.y)*d/u_pp.y,-d); a=mix(1.0,a,1.0-smoothstep(u_pp.z,u_pp.w,dot(u_pl.xyz,v)+u_pl.w)); }\n"
-  "  o=vec4(vec3(mix(1.0,a,u_a.x)),1.0); }\n";
-static struct { GLuint pre, mainp, den, app, vao, fbo, vz, ao, ed, fin, mid; u32 w, h, n, lv; GLint pre_dep, main_vp, main_ndc, main_p, den_vp, app_a, main_lv, den_lv, app_lv, main_nrm, den_last; } g_ao;
+  /* the ambient light is already fogged: the G-buffer shaders end with light=mix(mix(light,u_f1,n),u_f2,m), n and m kept in
+     the normal and albedo targets' alpha. AO darkens the light and leaves the fog in front of it as it is:
+     result = light*a + fog*(1-a), the blend being ONE, SRC_ALPHA */
+  "  a=mix(1.0,a,u_a.x); vec3 fog=vec3(0.0);\n"
+  "  if(u_a.y>0.5){ float m=texelFetch(albT,f,0).a, n=texelFetch(nrmT,f,0).a; fog=u_f1.rgb*n*(1.0-m)+u_f2.rgb*m; }\n"
+  "  o=vec4(fog*(1.0-a),a); }\n";
+static struct { GLuint pre, mainp, den, app, vao, fbo, vz, ao, ed, fin, mid; u32 w, h, n, lv; GLint pre_dep, main_vp, main_ndc, main_p, den_vp, app_a, app_f1, app_f2, main_lv, den_lv, app_lv, main_nrm, den_last; } g_ao;
 /* the G-buffer's normal target: Dread's G-buffer draws write 5 targets, rt2 the normals (RGBA8, n*0.5+0.5, unit length,
    view space: a wall facing the camera is 127,127,255; MEASURED 2026-11-19 by dumping the targets) and rt4 the ambient
    light (R11G11B10F) that AO darkens. Found by address each frame (r3d_draw_gl), 0 = none: depth normals instead */
-static u64 g_ao_nrm;
+static u64 g_ao_nrm, g_ao_alb;   /* g_ao_alb: rt0, the albedo; its alpha and rt2's hold the game's fog amounts */
+static float g_ao_fog[2][4]; static int g_ao_fog_ok; static u32 g_ao_fog_frame;   /* the two fog layers' colours: the G-buffer shaders' constants bank 3, [6] and [4] */
+static void ao_fog_note(void){ if(g_ao_fog_ok && g_ao_fog_frame==g_frame) return; u64 ca=g_cb.cb[4][3]; if(!ca || g_cb.cbsize[4][3]<112) return;
+  float c[12]; gmem_read(ca+64,c,sizeof c); for(int i=0;i<12;i++) if((i&3)<3 && i/4!=1 && !(c[i]>=0.f && c[i]<65536.f)) return;
+  memcpy(g_ao_fog[0],c+8,12); memcpy(g_ao_fog[1],c,12); g_ao_fog_ok=1; g_ao_fog_frame=g_frame; }
 static GLuint ao_cs(const char* src){ char err[1024]; err[0]=0; GLuint s=compile(GL_COMPUTE_SHADER,src,err,sizeof err); GLuint p= s? link2(s,0,0) : 0;
   if(!p) LOG("ao: compute program failed: %s\n",err); return p; }
 static void ao_tex(GLuint* t, GLenum f, u32 w, u32 h, int levels){
@@ -2932,7 +2942,7 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
     { char err[512]; GLuint a=compile(GL_VERTEX_SHADER,TAA_VS,err,sizeof err), b= a? compile(GL_FRAGMENT_SHADER,AO_APPLY_FS,err,sizeof err) : 0; g_ao.app= a&&b? link2(a,b,0) : 0; }
     if(!g_ao.pre || !g_ao.mainp || !g_ao.den || !g_ao.app){ g_ao_failed=1; LOG("ao: programs failed: AO off\n"); return 0; }
     g_ao.pre_dep=glGetUniformLocation(g_ao.pre,"u_dep"); g_ao.main_vp=glGetUniformLocation(g_ao.mainp,"u_vp"); g_ao.main_ndc=glGetUniformLocation(g_ao.mainp,"u_ndc");
-    g_ao.main_p=glGetUniformLocation(g_ao.mainp,"u_p"); g_ao.den_vp=glGetUniformLocation(g_ao.den,"u_vp"); g_ao.app_a=glGetUniformLocation(g_ao.app,"u_a");
+    g_ao.main_p=glGetUniformLocation(g_ao.mainp,"u_p"); g_ao.den_vp=glGetUniformLocation(g_ao.den,"u_vp"); g_ao.app_a=glGetUniformLocation(g_ao.app,"u_a"); g_ao.app_f1=glGetUniformLocation(g_ao.app,"u_f1"); g_ao.app_f2=glGetUniformLocation(g_ao.app,"u_f2");
     g_ao.main_lv=glGetUniformLocation(g_ao.mainp,"u_lv"); g_ao.den_lv=glGetUniformLocation(g_ao.den,"u_lv"); g_ao.app_lv=glGetUniformLocation(g_ao.app,"u_lv");
     g_ao.main_nrm=glGetUniformLocation(g_ao.mainp,"u_nrm"); g_ao.den_last=glGetUniformLocation(g_ao.den,"u_last");
     glGenVertexArrays(1,&g_ao.vao); glGenFramebuffers(1,&g_ao.fbo);
@@ -3001,9 +3011,18 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
   glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE); glDisable(GL_DEPTH_TEST); glDisable(GL_FRAMEBUFFER_SRGB);
   glDisable(GL_POLYGON_OFFSET_FILL); glColorMaski(0,1,1,1,0); glViewportIndexedf(0,0,0,(float)w,(float)h);
   { static int dbg=-1; if(dbg<0) dbg=getenv("SWR_AO_DEBUG")!=NULL;   /* test: the AO term alone in place of the scene */
-    if(!dbg){ glEnablei(GL_BLEND,0); glBlendEquationSeparatei(0,GL_FUNC_ADD,GL_FUNC_ADD); glBlendFuncSeparatei(0,GL_ZERO,GL_SRC_COLOR,GL_ZERO,GL_ONE); } else glDisablei(GL_BLEND,0); }
+    if(!dbg){ glEnablei(GL_BLEND,0); glBlendEquationSeparatei(0,GL_FUNC_ADD,GL_FUNC_ADD); glBlendFuncSeparatei(0,GL_ONE,GL_SRC_ALPHA,GL_ZERO,GL_ONE); } else glDisablei(GL_BLEND,0); }
   gp_mark("ours: XeGTAO apply");
-  glUseProgram(g_ao.app); { float a[4]={(float)g_opt_ao/100.f,0,(float)w,(float)h}; glUniform4fv(g_ao.app_a,1,a); } glUniform1i(g_ao.app_lv,(GLint)lv);
+  { /* the G-buffer's fog amounts (SWR_AO_NO_FOG=1, tests: AO on the whole ambient light, as before) */
+    static int nofog=-1; if(nofog<0) nofog=getenv("SWR_AO_NO_FOG")!=NULL;
+    int on=!nofog;
+    Tex* al= on && g_ao_alb? dlg_find(g_ao_alb,0) : NULL; Tex* nr= al && g_ao_nrm? dlg_find(g_ao_nrm,0) : NULL;
+    int ok= al && nr && g_ao_fog_ok && al->target==GL_TEXTURE_2D && nr->target==GL_TEXTURE_2D && RW(al)==w && RH(al)==h && RW(nr)==w && RH(nr)==h;
+    glActiveTexture(GL_TEXTURE0+2); glBindTexture(GL_TEXTURE_2D,ok? al->id : g_ao.vz); glActiveTexture(GL_TEXTURE0+3); glBindTexture(GL_TEXTURE_2D,ok? nr->id : g_ao.vz);
+    glUseProgram(g_ao.app); float a[4]={(float)g_opt_ao/100.f,(float)ok,(float)w,(float)h};
+    glUniform4fv(g_ao.app_a,1,a); glUniform1i(g_ao.app_lv,(GLint)lv);
+    glUniform4fv(g_ao.app_f1,1,g_ao_fog[0]); glUniform4fv(g_ao.app_f2,1,g_ao_fog[1]);
+    static int said=-1; if(said!=ok){ said=ok; LOG("ao: %s\n",ok? "behind the game's fog" : "the game's fog is not known: AO on all of the ambient light"); } }
   { float pl[4], pp[4]; ao_plane(pl,pp); glUniform4fv(glGetUniformLocation(g_ao.app,"u_pl"),1,pl); glUniform4fv(glGetUniformLocation(g_ao.app,"u_pp"),1,pp); }
   glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,g_ao.fin); glActiveTexture(GL_TEXTURE0+1); glBindTexture(GL_TEXTURE_2D,g_ao.vz);
   glActiveTexture(GL_TEXTURE0); glBindVertexArray(g_ao.vao);
@@ -3718,7 +3737,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
   hdg_draw();
   dlg_draw();
   if(dlg_ao() && g_nrt>=5 && g_rt[0] && g_rt[2] && g_rt[4] && g_rt[2]->f.ifmt==GL_RGBA8 && g_rt[4]->f.ifmt==GL_R11F_G11F_B10F
-     && g_rt[2]->w==g_rt[0]->w && g_rt[2]->h==g_rt[0]->h && g_rt[4]->w==g_rt[0]->w && g_rt[0]->w>=640) g_ao_nrm=g_rt[2]->gva;   /* a G-buffer draw */
+     && g_rt[2]->w==g_rt[0]->w && g_rt[2]->h==g_rt[0]->h && g_rt[4]->w==g_rt[0]->w && g_rt[0]->w>=640){ g_ao_nrm=g_rt[2]->gva; g_ao_alb= g_rt[0]->f.ifmt==GL_RGBA8? g_rt[0]->gva : 0; ao_fog_note();   /* a G-buffer draw */ }
   { extern int g_frames;
     if(sd_trace() && ((g_nrt && g_rt[0]) || g_zt)){ if(!g_nrt || !g_rt[0]){ LOG("scenedraw: f%d depth-only %llx %ux%u\n",g_frames,(unsigned long long)g_zt->gva,g_zt->w,g_zt->h); } else { int bl= r[0x4B9]? (int)(r[0x4D8]&1) : (int)(r[0x4D8]&1);
       LOG("scenedraw: f%d rt0 %llx %ux%u fmt %x n%d zt %llx ztest %u zfunc %x zwrite %u blend %d chosen %llx need %d done %d vs %016llx fs %016llx hud %d vp %.1f %.1f %.1f %.1f sc %u %x %x\n",g_frames,
