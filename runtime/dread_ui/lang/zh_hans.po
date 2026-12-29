@@ -1197,8 +1197,8 @@ msgid "Swapped (A = bottom)"
 msgstr "交换（A = 下侧）"
 
 #: ui.cpp:1201
-msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
-msgstr "交换：在游戏菜单中（暂停、地图、选项、对话框、标题画面）以及与 ADAM 等的对话中，A 和 B 互换位置，像 Xbox 和 PlayStation 一样用下侧键确认。游戏操作的按键保持不变。"
+msgid "Swapped: in the game's menus (pause, map, options, dialogs, title, Boss Rush's screens) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
+msgstr "交换：在游戏菜单中（暂停、地图、选项、对话框、标题画面、头目连战的画面）以及与 ADAM 等的对话中，A 和 B 互换位置，像 Xbox 和 PlayStation 一样用下侧键确认。游戏操作的按键保持不变。"
 
 #: ui.cpp:1202
 msgid "Remapped buttons in menus too"
@@ -5642,7 +5642,7 @@ msgstr "正在拍摄 %dx 截图..."
 
 #: photo.c:237
 msgid "Photo mode works while playing, not in a menu or a loading screen"
-msgstr ""
+msgstr "拍照模式只能在游戏过程中使用，不能在菜单或加载画面中使用"
 
 #: gpu_gl.c:3863
 msgid "Screenshot not taken: the picture is larger than 8192 pixels (lower the resolution)"

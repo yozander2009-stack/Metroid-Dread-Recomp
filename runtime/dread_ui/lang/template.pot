@@ -1195,7 +1195,7 @@ msgid "Swapped (A = bottom)"
 msgstr ""
 
 #: ui.cpp:1201
-msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
+msgid "Swapped: in the game's menus (pause, map, options, dialogs, title, Boss Rush's screens) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
 msgstr ""
 
 #: ui.cpp:1202

@@ -1197,8 +1197,8 @@ msgid "Swapped (A = bottom)"
 msgstr "入れ替え（A = 下）"
 
 #: ui.cpp:1201
-msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
-msgstr "入れ替え：ゲームのメニュー（ポーズ、マップ、オプション、ダイアログ、タイトル）と、ADAMなどとの会話でAとBが入れ替わり、XboxやPlayStationのように下のボタンで決定します。プレイ中のボタンは変わりません。"
+msgid "Swapped: in the game's menus (pause, map, options, dialogs, title, Boss Rush's screens) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
+msgstr "入れ替え：ゲームのメニュー（ポーズ、マップ、オプション、ダイアログ、タイトル、ボスラッシュの画面）と、ADAMなどとの会話でAとBが入れ替わり、XboxやPlayStationのように下のボタンで決定します。プレイ中のボタンは変わりません。"
 
 #: ui.cpp:1202
 msgid "Remapped buttons in menus too"
@@ -5642,7 +5642,7 @@ msgstr "%dxのスクリーンショットを撮影中..."
 
 #: photo.c:237
 msgid "Photo mode works while playing, not in a menu or a loading screen"
-msgstr ""
+msgstr "フォトモードはプレイ中に使えます。メニューやロード画面では使えません"
 
 #: gpu_gl.c:3863
 msgid "Screenshot not taken: the picture is larger than 8192 pixels (lower the resolution)"

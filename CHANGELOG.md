@@ -55,6 +55,7 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   (exefs and romfs, version 2.1.0) in it, and the files are checked and the game is compiled without opening the game's own
   setup window; a wrong folder is refused with the reason. Play then goes straight into the game, with settings picked for the
   PC at the first start. The same setup works from a command line: `--setup --setup-base=FOLDER` (`--help`).
+- **Two texts are translated again**: the help for Confirm / back in menus, and the message that photo mode only works while playing.
 
 ## 0.8.0 (2026-12-25)
 

@@ -1197,8 +1197,8 @@ msgid "Swapped (A = bottom)"
 msgstr "Trocados (A = embaixo)"
 
 #: ui.cpp:1201
-msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
-msgstr "Trocados: nos menus do jogo (pausa, mapa, opções, diálogos, título) e em conversas como as com ADAM, A e B trocam de lugar, então o botão de baixo confirma, como no Xbox e no PlayStation. Os botões durante o jogo continuam iguais."
+msgid "Swapped: in the game's menus (pause, map, options, dialogs, title, Boss Rush's screens) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
+msgstr "Trocados: nos menus do jogo (pausa, mapa, opções, diálogos, título, telas do Boss Rush) e em conversas como as com ADAM, A e B trocam de lugar, então o botão de baixo confirma, como no Xbox e no PlayStation. Os botões durante o jogo continuam iguais."
 
 #: ui.cpp:1202
 msgid "Remapped buttons in menus too"
@@ -5642,7 +5642,7 @@ msgstr "Tirando uma captura em %dx..."
 
 #: photo.c:237
 msgid "Photo mode works while playing, not in a menu or a loading screen"
-msgstr ""
+msgstr "O modo foto funciona durante o jogo, não em um menu ou tela de carregamento"
 
 #: gpu_gl.c:3863
 msgid "Screenshot not taken: the picture is larger than 8192 pixels (lower the resolution)"

@@ -1197,8 +1197,8 @@ msgid "Swapped (A = bottom)"
 msgstr "바꾸기(A = 아래)"
 
 #: ui.cpp:1201
-msgid "Swapped: in the game's menus (pause, map, options, dialogs, title) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
-msgstr "바꾸기: 게임 메뉴(일시 정지, 맵, 옵션, 대화 상자, 타이틀)와 ADAM 등과의 대화에서 A와 B가 자리를 바꿔, Xbox와 PlayStation처럼 아래쪽 버튼으로 확인합니다. 게임 플레이 버튼은 그대로입니다."
+msgid "Swapped: in the game's menus (pause, map, options, dialogs, title, Boss Rush's screens) and in conversations such as ADAM's, A and B change places, so the bottom button confirms like on Xbox and PlayStation. Gameplay buttons stay the same."
+msgstr "바꾸기: 게임 메뉴(일시 정지, 맵, 옵션, 대화 상자, 타이틀, 보스 러시 화면)와 ADAM 등과의 대화에서 A와 B가 자리를 바꿔, Xbox와 PlayStation처럼 아래쪽 버튼으로 확인합니다. 게임 플레이 버튼은 그대로입니다."
 
 #: ui.cpp:1202
 msgid "Remapped buttons in menus too"
@@ -5642,7 +5642,7 @@ msgstr "%dx 스크린샷 찍는 중..."
 
 #: photo.c:237
 msgid "Photo mode works while playing, not in a menu or a loading screen"
-msgstr ""
+msgstr "사진 모드는 플레이 중에만 사용할 수 있으며, 메뉴나 로딩 화면에서는 사용할 수 없습니다"
 
 #: gpu_gl.c:3863
 msgid "Screenshot not taken: the picture is larger than 8192 pixels (lower the resolution)"
