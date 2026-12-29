@@ -2645,31 +2645,12 @@ extern "C" int fe_setup_cli(int argc, char** argv, const char* exedir, const cha
 
 // ---------------------------------------------------------------- entry points (backend_win32.c)
 #ifdef _WIN32
-// AMD test mode's report (main.c starts this EXE again with --amd-report once the game has exited): the logs packed,
-// the zip shown in Explorer, the issue page opened
-extern "C" int fe_amd_report(const char* exedir) {
-    Sleep(1500);   // the game's process finishes and closes its log
-    P.init(exedir, "Metroid Dread");
+// the AMD test (main.c, "... AMD test.exe"): fe_amdtest.inc runs the game many times and packs the results
+namespace fe { int amd_selftest(const std::string& info); }
+extern "C" int fe_amd_selftest(const char* exedir, const char* exename) {
+    P.init(exedir, exename);
     g_hw = detect_hardware(); g_hw_done = true;
-    const char* mode = getenv("SWR_AMD_TEST_MODE"); if (!mode) mode = "?";   // main.c: "test 1 of 8: ..."
-    std::string info = fmt("version %s\r\nAMD test build, %s\r\ngpu %s\r\ncpu %s\r\n%s\r\n", installed_version().c_str(), mode,
-                           g_hw.gpu.c_str(), cpu_name().c_str(), hw_line().c_str());
-    std::string zip, err;
-    bool ok = make_report(info, &zip, &err);
-    if (getenv("SWR_FE_TEST") || getenv("SWR_AMD_REPORT_QUIET")) {   // tests: the zip's path (or the error) into SWR_FE_RESULT, no windows
-        const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
-        if (f) { fprintf(f, "amd report ok=%d zip=%s err=%s\n", ok, zip.c_str(), err.c_str()); fclose(f); }
-        return ok ? 0 : 1;
-    }
-    if (!ok) { MessageBoxW(nullptr, wide(err).c_str(), L"Metroid Dread - AMD test", MB_OK | MB_ICONWARNING); return 1; }
-    std::wstring sel = L"/select,\"" + wide(zip) + L"\"";
-    ShellExecuteW(nullptr, L"open", L"explorer.exe", sel.c_str(), nullptr, SW_SHOWNORMAL);
-    open_in_explorer("https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/12");
-    std::wstring m = L"Thank you for testing!\n\nThis was " + wide(mode) + L".\n\nThe report is saved here:\n" + wide(zip) +
-                     L"\n\nThe GitHub page for this problem is now open in your browser. Drag the zip file into a comment there.\n\n"
-                     L"Each start of the AMD test runs the next test. The first four help most.";
-    MessageBoxW(nullptr, m.c_str(), L"Metroid Dread - AMD test", MB_OK | MB_ICONINFORMATION);
-    return 0;
+    return amd_selftest(fmt("version %s\r\n%scpu %s\r\n%s\r\n", installed_version().c_str(), gpu_info("\r\n").c_str(), cpu_name().c_str(), hw_line(false).c_str()));
 }
 
 // the game crashed and the player chose to report it (main.c crash_report_launch): the logs packed, the zip shown in

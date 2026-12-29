@@ -9,6 +9,7 @@
 #include <ctype.h>
 #include "pad_remap.h"
 #include <windows.h>
+#include <tlhelp32.h>   /* gl_driver_threads */
 #include <mmsystem.h>  /* timeBeginPeriod (windows.h leaves it out with WIN32_LEAN_AND_MEAN) */
 
 static HWND g_hwnd; static HDC g_hdc; static HGLRC g_ctx, g_wctx;
@@ -524,6 +525,7 @@ void video_init(const char* title){
   { extern void (*g_backend_status)(const char*); g_backend_status=backend_status_win; }
   test_tap_sample=getenv("SWR_AUTOMATION_INPUT")!=NULL;
   snprintf(g_title,sizeof g_title,"%s",title);
+  { extern int g_amd_test; const char* m= g_amd_test? getenv("SWR_AMD_TEST_MODE") : NULL; if(m) snprintf(g_title,sizeof g_title,"%s",m); }   /* the AMD test's window says which run this is */
   xinput_load(); sdl_load(); timeBeginPeriod(1);
   { const char* d=getenv("SWR_TEST_PLAY_DELAY_MS"); if(d && g_win_started) Sleep((DWORD)atoi(d)); }   /* test: a slow start after PLAY (the Play screen window must keep answering) */
   if(!g_win_started){ g_ready=CreateEventA(NULL,TRUE,FALSE,NULL); _beginthread(win_thread,1<<20,NULL); }
@@ -574,7 +576,24 @@ typedef BOOL (WINAPI *SWI)(int);
 static void* backend_gl_proc_raw(const char* n);
 #include "vk_present.inc"
 
+/* The AMD test (issue #12), SWR_GL_DRIVER_ONE_CPU=1: the threads the OpenGL driver starts all run on one CPU, so no two of
+   them run at the same time (AMD's crash is in code its own compile threads share). The process has one CPU while the
+   context is made, for a driver that counts them there; its threads are looked for again as it starts more */
+static int gl_one_cpu(void){ static int on=-1; if(on<0) on=getenv("SWR_GL_DRIVER_ONE_CPU")!=NULL; return on; }
+static void gl_driver_threads(void* a){ (void)a; extern int plat_module_of(const void*,char*,int,u64*);
+  typedef LONG (WINAPI*QIT)(HANDLE,int,void*,ULONG,ULONG*); QIT q=(QIT)(void*)GetProcAddress(GetModuleHandleA("ntdll.dll"),"NtQueryInformationThread");
+  static DWORD done[256]; int n=0, said=-1;
+  for(;q && !g_quit;Sleep(n? 50 : 10)){ HANDLE s=CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD,0); if(s==INVALID_HANDLE_VALUE) continue;
+    THREADENTRY32 e; memset(&e,0,sizeof e); e.dwSize=sizeof e;
+    for(BOOL ok=Thread32First(s,&e);ok;ok=Thread32Next(s,&e)){ if(e.th32OwnerProcessID!=GetCurrentProcessId() || n>=256) continue;
+      int k=0; while(k<n && done[k]!=e.th32ThreadID) k++; if(k<n) continue;
+      HANDLE t=OpenThread(THREAD_QUERY_INFORMATION|THREAD_SET_INFORMATION,FALSE,e.th32ThreadID); if(!t) continue;
+      void* sa=NULL; char m[260]; u64 off=0;
+      if(q(t,9 /* ThreadQuerySetWin32StartAddress */,&sa,sizeof sa,NULL)>=0 && plat_module_of(sa,m,sizeof m,&off) && (!_strnicmp(m,"ati",3) || !_strnicmp(m,"amd",3) || !_strnicmp(m,"nvogl",5) || !_strnicmp(m,"ig",2)) && SetThreadAffinityMask(t,1)) done[n++]=e.th32ThreadID;
+      CloseHandle(t); }
+    CloseHandle(s); if(n!=said){ said=n; LOG("OpenGL: %d of the driver's own threads share one CPU (SWR_GL_DRIVER_ONE_CPU)\n",n); } } }
 int backend_gl_create(void){
+  DWORD_PTR cpus=0, sys=0; if(gl_one_cpu() && GetProcessAffinityMask(GetCurrentProcess(),&cpus,&sys)) SetProcessAffinityMask(GetCurrentProcess(),cpus&(~cpus+1)); else cpus=0;
   /* Right after the Play screen hands over to the new window, context creation sometimes failed on a GPU that has
      OpenGL 4.6 (3 of 12 fullscreen starts on an RTX 5070, MEASURED 2026-10-30; v0.4.0 0 of 6): log why and try again
      a few times before giving up */
@@ -592,6 +611,7 @@ int backend_gl_create(void){
       WARN("OpenGL: no 4.3+ context (attempt %d, pixel format %d, %s, renderer %s, error %lu)\n",attempt+1,GetPixelFormat(g_hdc),
            cca? "attribs entry found" : "no attribs entry",rn? rn : "?",GetLastError()); }
     wglMakeCurrent(NULL,NULL); wglDeleteContext(tmp); }
+  if(cpus){ SetProcessAffinityMask(GetCurrentProcess(),cpus); _beginthread(gl_driver_threads,256*1024,NULL); }
   if(!g_ctx){ fatal("Could not start OpenGL 4.3 on the game window.\nUpdate your GPU driver, or pick Native Vulkan in the settings.\nMetroid Dread.log says why."); return 0; }
   wglMakeCurrent(g_hdc,g_ctx);
   if(g_glwnd && !vkp_init()){

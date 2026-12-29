@@ -1005,10 +1005,27 @@ static char* sh_loop_exit(char* src){   /* after the translation cache, so its e
   free(src); static int said; if(!said++) LOG("gpu: fragment programs with a loop: %severy lane leaves it after 1024 rounds (SWR_GL_LOOP_EXIT=0 turns this off)\n",help? "helper lanes leave it after 64 rounds, " : "");
   return o; }
 
-/* SWR_GL_NO_OPT=1 (AMD test build): every shader asks the driver to compile it without optimizing. A crash that goes away
-   with it is the driver's optimizer's. The program cache is keyed by the text, so these binaries stay apart */
+/* The AMD test's other ways to write the shaders (issue #12, dread_ui/fe_amdtest.inc): each takes one thing out that all of
+   ours have in common. The program cache is keyed by the text, so these binaries stay apart */
+static char* sh_swap(char* s, const char* a, const char* b){   /* every a in s becomes b */
+  size_t la=strlen(a), lb=strlen(b), n=0; for(const char* p=s;(p=strstr(p,a));p+=la) n++; if(!n) return s;
+  char* o=malloc(strlen(s)+n*(lb>la? lb-la : 0)+1); if(!o) return s; char* q=o; const char* p=s;
+  for(const char* e;(e=strstr(p,a));p=e+la){ memcpy(q,p,(size_t)(e-p)); q+=e-p; memcpy(q,b,lb); q+=lb; } strcpy(q,p); free(s); return o; }
+static char* sh_amd_test(char* src){
+  static int ubo=-1, inv, uni; if(ubo<0){ inv=getenv("SWR_GL_NO_INVARIANT")!=NULL; uni=getenv("SWR_GL_NO_UNIFORMS")!=NULL; ubo=getenv("SWR_GL_SMALL_UBO")!=NULL;
+    if(ubo) LOG("shaders: uniform blocks of 16 KB instead of 64 (SWR_GL_SMALL_UBO)\n");
+    if(inv) LOG("shaders: no invariant or precise (SWR_GL_NO_INVARIANT)\n");
+    if(uni) LOG("shaders: no plain uniforms, constants instead: no alpha test, one way up (SWR_GL_NO_UNIFORMS)\n"); }
+  if(!src) return src;
+  if(ubo) src=sh_swap(src,"{ vec4 d[4096]; }","{ vec4 d[1024]; }");
+  if(inv){ src=sh_swap(src,"invariant gl_Position;\n",""); src=sh_swap(src,"invariant ",""); src=sh_swap(src,"precise ",""); }
+  if(uni){ src=sh_swap(src,"uniform vec4 swr_vp;","const vec4 swr_vp=vec4(1.0,0.0,0.0,0.0);"); src=sh_swap(src,"uniform vec4 swr_at;","const vec4 swr_at=vec4(0.0);"); }
+  return src; }
+/* SWR_GL_NO_OPT=1 (AMD test): every shader asks the driver to compile it without optimizing. A crash that goes away
+   with it is the driver's optimizer's */
 static char* sh_no_opt(char* src){
   static int on=-1; if(on<0){ on=getenv("SWR_GL_NO_OPT")!=NULL; if(on) LOG("shaders: the driver is asked not to optimize them (SWR_GL_NO_OPT)\n"); }
+  src=sh_amd_test(src);
   char* p= on && src? strchr(src,'\n') : NULL; if(!p) return src;
   static const char g[]="#pragma optimize(off)\n"; size_t pre=(size_t)(p+1-src); char* o=malloc(strlen(src)+sizeof g);
   memcpy(o,src,pre); strcpy(o+pre,g); strcat(o+pre,p+1); free(src); return o; }
@@ -1124,7 +1141,9 @@ static u64 sh_key(Sh* s){ return src_key(s)*0x9E3779B97F4A7C15ull ^ 0x5E9A0000ul
 static int g_par=-1;
 
 static void pcache_init(void){
-  if(g_pcache<0){ g_pcache= p_glProgramBinary && p_glGetProgramBinary && p_glProgramParameteri; if(g_pcache){ path_mkdir(SP_CACHE,"shader_cache");
+  if(g_pcache<0){ g_pcache= p_glProgramBinary && p_glGetProgramBinary && p_glProgramParameteri;
+    if(getenv("SWR_GL_NO_BINARIES")){ g_pcache=0; LOG("shaders: every program compiled from its text, no stored binaries (SWR_GL_NO_BINARIES)\n"); }   /* the AMD test */
+    if(g_pcache){ path_mkdir(SP_CACHE,"shader_cache");
       const char* rn=(const char*)glGetString(GL_RENDERER); const char* vv=(const char*)glGetString(GL_VERSION); u64 h=1469598103934665603ull;
       for(const char* q=rn;q&&*q;q++){ h^=(u8)*q; h*=1099511628211ull; } for(const char* q=vv;q&&*q;q++){ h^=(u8)*q; h*=1099511628211ull; }
       snprintf(g_pc_tag,sizeof g_pc_tag,"%08x",(u32)(h^(h>>32))); } } }
@@ -2426,16 +2445,23 @@ static void ps_pass(const char* next){
   snprintf(g_ps.cur,sizeof g_ps.cur,"%s",next); g_ps.draws=0; g_ps.vs=g_ps.fs=0; }
 /* ---- first uses: a pair of shaders with a set of target formats, blending and primitive that was never drawn before is where
    a driver finishes compiling, on a thread of its own (#12: AMD's OpenGL driver crashes on one, in the first gameplay
-   frames). With AMD's Windows driver the last 48 of them go into the crash log, newest first. SWR_GL_FIRST_SYNC=1 (AMD test
-   build) also finishes each before going on: then the first line names the one the driver was working on */
+   frames). With AMD's Windows driver the last 48 of them go into the crash log, newest first. SWR_GL_FIRST_SYNC=1 (AMD test)
+   also finishes each before going on: then the first line names the one the driver was working on. 2 = waits with a fence
+   instead of glFinish */
 typedef struct { u64 vs, fs; u32 vk, fk, mode, nrt, rt[8], z, blend, eq[4]; } FirstUse;
 static char g_fu_log[48][200]; static u64 g_fu_ns[48]; static volatile u32 g_fu_n; static volatile int g_fu_busy;   /* GL thread */
 static int g_fu_on, g_fu_sync;   /* GPU-submit thread */
 static void e_fu(void* p){ u32 i=g_fu_n%48; snprintf(g_fu_log[i],sizeof g_fu_log[0],"%s",(char*)p); g_fu_ns[i]=plat_ns(); g_fu_n++; }
-static void e_fu_sync(void* p){ (void)p; g_fu_busy=1; glFinish(); g_fu_busy=0; }
+static void e_fu_sync(void* p){ (void)p; g_fu_busy=1;
+  static PFNGLFENCESYNCPROC fs; static PFNGLCLIENTWAITSYNCPROC cws; static PFNGLDELETESYNCPROC ds;
+  if(g_fu_sync==2 && !fs){ cws=(PFNGLCLIENTWAITSYNCPROC)backend_gl_proc("glClientWaitSync"); ds=(PFNGLDELETESYNCPROC)backend_gl_proc("glDeleteSync"); fs=(PFNGLFENCESYNCPROC)backend_gl_proc("glFenceSync"); }
+  if(g_fu_sync==2 && fs && cws && ds){ GLsync f=fs(GL_SYNC_GPU_COMMANDS_COMPLETE,0); GLenum r=GL_TIMEOUT_EXPIRED;
+    for(int i=0;f && i<100 && r==GL_TIMEOUT_EXPIRED;i++) r=cws(f,GL_SYNC_FLUSH_COMMANDS_BIT,100000000); if(f) ds(f); }   /* 10 s at most */
+  else glFinish();
+  g_fu_busy=0; }
 static int fu_before(u32* r, Sh* vs, Sh* fs, GLenum mode){   /* 1 = new and to be finished after the draw */
-  if(!g_fu_on){ const char* e=getenv("SWR_GL_FIRST_SYNC"); g_fu_sync= e && e[0]=='1'; g_fu_on= g_fu_sync || (!g_gles && gl_vendor_ati())? 1 : -1;
-    if(g_fu_sync) LOG("gpu: the first draw with each new pair of shaders and target formats is finished before going on (SWR_GL_FIRST_SYNC)\n"); }
+  if(!g_fu_on){ const char* e=getenv("SWR_GL_FIRST_SYNC"); g_fu_sync= e && (e[0]=='1' || e[0]=='2')? e[0]-'0' : 0; g_fu_on= g_fu_sync || (!g_gles && gl_vendor_ati())? 1 : -1;
+    if(g_fu_sync) LOG("gpu: the first draw with each new pair of shaders and target formats is finished before going on%s (SWR_GL_FIRST_SYNC)\n",g_fu_sync==2? ", waiting with a fence" : ""); }
   if(g_fu_on<0) return 0;
   FirstUse k; memset(&k,0,sizeof k); k.vs=vs->hash; k.fs=fs->hash; k.vk=vs->key2; k.fk=fs->key2; k.mode=mode; k.nrt=(u32)g_nrt;
   for(int i=0;i<g_nrt && i<8;i++) if(g_rt[i]) k.rt[i]=g_rt[i]->fkey&0xFFFF;
@@ -2449,7 +2475,7 @@ static int fu_before(u32* r, Sh* vs, Sh* fs, GLenum mode){   /* 1 = new and to b
   char s[200]; int n=snprintf(s,sizeof s,"vs %016llx fs %016llx, primitive %x, blending %02x, depth %x, targets",(unsigned long long)k.vs,(unsigned long long)k.fs,k.mode,k.blend,k.z);
   for(int i=0;i<g_nrt && i<8 && n<(int)sizeof s-10;i++) n+=snprintf(s+n,sizeof s-(size_t)n," %x",k.rt[i]);
   if(glq_active()){ char* q=(char*)glq_alloc(sizeof s,0,e_fu); memcpy(q,s,sizeof s); glq_commit(); } else e_fu(s);
-  return g_fu_sync; }
+  return g_fu_sync!=0; }
 static void fu_after(void){ if(glq_active()){ glq_alloc(16,0,e_fu_sync); glq_commit(); } else e_fu_sync(NULL); }
 static void fu_crash_note(void){ u32 n=g_fu_n; if(!n) return; u64 now=plat_ns();
   logf_(0,"  OpenGL shaders first drawn lately, newest first (%u so far)%s:\n",n,

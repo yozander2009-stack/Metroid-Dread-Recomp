@@ -1649,10 +1649,15 @@ void services_init(void){
 }
 
 /* AMD test mode (issue #68): the game's program copied next to it as "<anything> AMD test.exe" (Windows) or
-   "Metroid Dread AMD test" (Linux: the AMD-test AppImage puts it in the installed game's folder) uses the game's own
-   files (ini, saves, game code), skips the Play screen, runs the next test of k_amd_tests, and at exit (crash and errors included)
-   starts itself again with --amd-report, which packs the logs, shows the zip and opens the issue page */
+   "Metroid Dread AMD test" (Linux: the AMD-test AppImage puts it in the installed game's folder) uses the installed game.
+   Windows: it runs the game many times by itself, on copies of the saves and settings (dread_ui/fe_amdtest.inc; its runs
+   are this program too, with SWR_AMD_RUN set). Linux: it uses the game's own files, skips the Play screen, runs the next
+   test of k_amd_tests, and at exit (crash and errors included) starts itself again with --amd-report, which packs the
+   logs, shows the zip and opens the issue page */
 int g_amd_test;
+#ifdef _WIN32
+const char* g_amd_test_renderer = "opengl";
+#else
 const char* g_amd_test_renderer = "vulkan_native";   /* this launch's renderer (k_amd_tests) */
 /* one test per launch, in this order, then from the start again (amd_test_next.txt has the next one's number). 0.8.0's two
    OpenGL precautions were on in #12's crash and didn't help, and AMD's driver has no setting for its own compile threads: those
@@ -1666,13 +1671,9 @@ static const struct { const char* renderer; const char* what; const char* env; }
   {"vulkan_native","Native Vulkan",""},
 };
 #define N_AMD_TESTS ((int)(sizeof k_amd_tests/sizeof *k_amd_tests))
+#endif
 void amd_test_report(void){
-#if defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
-  static int done; if(!g_amd_test || done++) return;
-  wchar_t self[1024], cmd[1100]; GetModuleFileNameW(NULL,self,1024); _snwprintf(cmd,1100,L"\"%ls\" --amd-report",self); cmd[1099]=0;
-  STARTUPINFOW si={sizeof si}; PROCESS_INFORMATION pi;
-  if(CreateProcessW(self,cmd,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi)){ CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
-#elif defined(SWR_HAVE_FRONTEND)
+#if !defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
   /* may run in the crash handler: only fork, setsid, open, dup2 and exec until the new program runs */
   static int done; if(!g_amd_test || done++) return;
   static char self[1024]; ssize_t n=readlink("/proc/self/exe",self,sizeof self-1); if(n<=0) return; self[n]=0;
@@ -1691,13 +1692,9 @@ void crash_report_launch(void){
   if(CreateProcessW(self,cmd,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi)){ CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
 #endif
 }
-static void amd_env(const char* k, const char* v){
-#ifdef _WIN32
-  char b[200]; snprintf(b,sizeof b,"%s=%s",k,v); _putenv(b); SetEnvironmentVariableA(k,v);
-#else
-  setenv(k,v,1);
+#ifndef _WIN32
+static void amd_env(const char* k, const char* v){ setenv(k,v,1); }
 #endif
-}
 
 static char g_renamed_from[256];   /* split_path: this program's own name when it uses the game's files */
 static void split_path(const char* argv0){
@@ -1742,7 +1739,7 @@ static BOOL CALLBACK other_copy_window(HWND w, LPARAM out){
 static void already_running(void){
   static const char* const TESTS[]={"SWR_TEST_SCRIPT","SWR_TEST_EXIT_FRAME","SWR_TEST_LAUNCHER","SWR_FE_TEST","SWR_NO_FATAL_BOX",NULL};
   for(int i=0;TESTS[i];i++) if(getenv(TESTS[i])) return;
-  if(g_amd_test) return;
+  if(getenv("SWR_AMD_REPORT_QUIET")) return;
   char m[300]; snprintf(m,sizeof m,"%s is already running.",g_exename); MessageBoxA(NULL,m,g_exename,MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);
   HWND w=NULL; EnumWindows(other_copy_window,(LPARAM)&w);
   if(w){ if(IsIconic(w)) ShowWindowAsync(w,SW_RESTORE); SetForegroundWindow(w); } }
@@ -1771,20 +1768,19 @@ int swr_main(int argc, char** argv){
   { int rc=paths_init(argc,argv); if(rc) _exit(rc<0? 0 : rc); }   /* --paths prints them and exits */
 #if defined(SWR_HAVE_FRONTEND)
   if(g_amd_test){
-    for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--amd-report")){ extern int fe_amd_report(const char*); fe_amd_report(g_exedir); _exit(0); }
 #ifdef _WIN32
     char ok[1300]; snprintf(ok,sizeof ok,"%sMetroid Dread_data\\setup.ok",g_exedir);
     if(GetFileAttributesA(ok)==INVALID_FILE_ATTRIBUTES){
       MessageBoxA(NULL,"Put this file in your Metroid Dread folder, next to Metroid Dread.exe, and run it from there.\n\n"
                   "(The game must have been set up once with Metroid Dread.exe.)","Metroid Dread - AMD test",MB_OK|MB_ICONINFORMATION);
       _exit(0); }
+    if(getenv("SWR_AMD_RUN")){ const char* m=getenv("SWR_AMD_TEST_MODE"); LOG("%s\n",m? m : "AMD test"); }   /* one of the test's runs */
 #else
+    for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--amd-report")){ extern int fe_amd_report(const char*); fe_amd_report(g_exedir); _exit(0); }
     char ok[1300]; snprintf(ok,sizeof ok,"%sMetroid Dread_data/setup.ok",g_exedir);
     if(access(ok,F_OK)!=0){
       plat_message("Set up Metroid Dread once with its AppImage, then start this test again.",0,1);
       _exit(0); }
-#endif
-    amd_env("SWR_VK_BL_LOG","1");   /* the first deswizzles, logged */
     { /* which test this launch runs; a file an older test build left ("opengl") counts as the first */
       char st[1300]; snprintf(st,sizeof st,"%samd_test_next.txt",g_exedir);
       int t=1; FILE* f=fopen(st,"r"); if(f){ char b[32]={0}; if(fgets(b,sizeof b,f)) t=atoi(b); fclose(f); }
@@ -1797,6 +1793,7 @@ int swr_main(int argc, char** argv){
       char mode[200]; snprintf(mode,sizeof mode,"test %d of %d: %s",t,N_AMD_TESTS,k_amd_tests[t-1].what);
       amd_env("SWR_AMD_TEST_MODE",mode);   /* the report process says which */
       LOG("AMD test build: %s%s%s\n",mode,k_amd_tests[t-1].env[0]? ": " : "",k_amd_tests[t-1].env); }
+#endif
   }
 #endif
   if(g_renamed_from[0]) LOG("files: this program (%s) uses Metroid Dread's settings, saves and game code\n",g_renamed_from);
@@ -1820,6 +1817,11 @@ int swr_main(int argc, char** argv){
       already_running();
 #endif
       _exit(0); } }
+#if defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
+  /* the AMD test itself: it holds the game's lock above while its runs go (they have folders, and so locks, of their own),
+     and writes no log, which would replace the player's */
+  if(g_amd_test && !getenv("SWR_AMD_RUN")){ extern int fe_amd_selftest(const char*, const char*); _exit(fe_amd_selftest(g_exedir,g_exename)); }
+#endif
   if(!setup) paths_log();   /* the log's first lines: where each kind of file is, and why */
   pm_init(&g_setq_lock); g_setq_init=1;
 #if defined(SWR_HAVE_FRONTEND)

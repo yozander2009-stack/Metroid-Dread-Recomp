@@ -813,3 +813,4 @@ static std::string backup_time(const std::string& p) {
 
 } // namespace fe
 #include "fe_saves.inc"
+#include "fe_amdtest.inc"
