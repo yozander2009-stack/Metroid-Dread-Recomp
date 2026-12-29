@@ -731,6 +731,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"aspect") && *v){ extern int g_opt_ultrawide;   /* aspect=16:9|21:9|16:10|32:9|window; overrides ultrawide= in any order */
       aspect_given=1; g_opt_ultrawide= !strcmp(v,"21:9")? 1 : !strcmp(v,"16:10")? 2 : !strcmp(v,"window")? 3 : !strcmp(v,"32:9")? 4 : 0; }
     else if(!strcmp(k,"vk_dynamic_vertex_input")){ extern void snxvk_ini_dyn_vi(const char*); snxvk_ini_dyn_vi(v); }   /* auto|0|1, snxvk_glue.c */
+    else if(!strcmp(k,"vk_vertex_capture")){ extern void snxvk_ini_vertex_capture(const char*); snxvk_ini_vertex_capture(v); }   /* auto|0|1, snxvk_glue.c (#170) */
     else if(!strcmp(k,"vk_recording_thread") || !strcmp(k,"vk_gpu_markers")){ extern void snxvk_ini_switch(const char*,const char*); snxvk_ini_switch(k,v); }   /* 1 (default) | 0, snxvk_glue.c (#131 tests) */
     else if(!strcmp(k,"dlss")){ extern int snxvk_dlss_mode; snxvk_dlss_mode=atoi(v); }   /* native Vulkan: snxvk dlss.c; OpenGL: dlss_gl.c + gpu_gl.c dlg_* */
     else if(!strcmp(k,"texture_threads")){ g_opt_tex_threads=atoi(v); if(g_opt_tex_threads<0) g_opt_tex_threads=0; if(g_opt_tex_threads>16) g_opt_tex_threads=16; }

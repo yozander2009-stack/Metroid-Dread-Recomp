@@ -36,6 +36,11 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   longer reach the GPU's ray tracing: on an AMD GPU, putting such vertices in on purpose crashed the driver before, and no
   longer does. Draws that the GPU may skip are left out of the ray tracing. After a lost device the log now names the pass
   or draw the GPU was busy with, and the next 5 starts note every draw.
+- **RX 9000 cards on Windows: a possible cause of "the GPU device was lost" is avoided** ([#170], [#165]). Both reports with a log
+  came from sessions where Native Vulkan recorded the vertices of the scene on the GPU, for FSR 3 or ray-traced AO; without that,
+  one of these cards ran for 29 minutes. It is not proven, as no such card was here to test on. On these cards FSR 3 now uses only
+  the camera's motion, so the edges of moving characters are a little rougher, and ray-traced AO is normal AO. `vk_vertex_capture=1`
+  under `[Graphics]` in `Metroid Dread.ini` brings both back.
 - **Confirm / back swap in all of Boss Rush** ([#12]): with Controls > Confirm / back in menus set to Swapped, the bottom button
   now also confirms on the results of Survival Rush, practice and a finished run, and on the Start / Quit screen when another
   run follows. The button icons on those screens follow.
@@ -756,6 +761,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#165]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/165
 [#166]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/166
 [#168]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/168
+[#170]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/170
 [#169]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/169
 [#156]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/156
 [#157]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/157

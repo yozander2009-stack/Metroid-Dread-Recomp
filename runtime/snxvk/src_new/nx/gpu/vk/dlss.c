@@ -704,9 +704,17 @@ static struct {
    DLAA keeps the per-draw motion. SWR_TAA_DRAWMV=1 (tests): TAA with the per-draw motion too */
 static int taa_draw_mv(void) { static int v = -1; if (v < 0) v = getenv("SWR_TAA_DRAWMV") ? atoi(getenv("SWR_TAA_DRAWMV")) : 0; return v; }
 static int fsr3_draw_mv(void) { static int v = -1; if (v < 0) v = getenv("SWR_FSR3_DRAWMV") ? atoi(getenv("SWR_FSR3_DRAWMV")) : 1; return v; }
-static int per_draw_mv(void) { return vk_fsr3_wanted() ? fsr3_draw_mv() : dl_dlss() || (g_opt_taa && taa_draw_mv()); }
+/* SWR (#165, #170): 1 = no draw's vertices are captured. RX 9000 cards with AMD's Windows driver (vk_rtao_probe): both logs
+   of a lost GPU on them had draws captured by transform feedback in every frame (3.1 and 1.9 million captures until then),
+   no fault record, and the GPU stood still in the scene's geometry passes; one of the two players had 29 minutes with
+   TAA, which captures nothing, without a loss. INFERRED, no such card here: in that generation's transform feedback the
+   vertex shader groups wait for each other inside the shader (Mesa's GFX12 code), so a step going wrong stops the GPU.
+   Without captures FSR 3 has the camera's motion, as TAA, and ray-traced AO, built from them, is XeGTAO.
+   The .ini's vk_vertex_capture=0 / 1 decides instead (SWR_VK_VERTEX_CAPTURE, snxvk_glue.c) */
+static int g_no_capture;
+static int per_draw_mv(void) { return g_no_capture ? 0 : vk_fsr3_wanted() ? fsr3_draw_mv() : dl_dlss() || (g_opt_taa && taa_draw_mv()); }
 int vk_dlss_xfb_wanted(void);
-int vk_dlss_xfb_wanted(void) { return g_mv.on && (per_draw_mv() || g_ngx.available || rt_capture()); } /* DLSS can be switched to while the game runs */
+int vk_dlss_xfb_wanted(void) { return g_mv.on && !g_no_capture && (per_draw_mv() || g_ngx.available || rt_capture()); } /* DLSS can be switched to while the game runs */
 
 static VkPhysicalDeviceTransformFeedbackFeaturesEXT g_xfb_feat;
 const void* vk_dlss_device_chain(const void* next);
@@ -1963,6 +1971,15 @@ static const char* const g_rt_exts[3] = {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION
 int vk_rtao_probe(VkPhysicalDevice pd);
 int vk_rtao_probe(VkPhysicalDevice pd) {
     g_rt.supported = g_rt.dev = 0;
+    {
+        const char* e = getenv("SWR_VK_VERTEX_CAPTURE");
+        u32 id = g_vk.props.deviceID; /* Navi 48 0x7550.., Navi 44 0x7590.. */
+        int rx9000 = g_vk.amd_proprietary && id >= 0x7550 && id <= 0x759F;
+        g_no_capture = e && (*e == '0' || *e == '1') ? *e == '0' : rx9000;
+        if (g_no_capture)
+            LOG("vulkan: no vertex capture on this GPU (%s): FSR 3 uses the camera's motion, ray-traced AO is XeGTAO\n",
+                rx9000 ? "RX 9000: possible cause of a lost GPU, vk_vertex_capture=1 turns it on" : "vk_vertex_capture=0");
+    }
 #ifdef _WIN32
     u32 n = 0;
     vkEnumerateDeviceExtensionProperties(pd, NULL, &n, NULL);
@@ -1975,7 +1992,7 @@ int vk_rtao_probe(VkPhysicalDevice pd) {
         xfb |= !strcmp(have[k].extensionName, VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME);
     }
     free(have);
-    if (got == 7 && xfb) {
+    if (got == 7 && xfb && !g_no_capture) {
         VkPhysicalDeviceRayQueryFeaturesKHR rq = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
         VkPhysicalDeviceAccelerationStructureFeaturesKHR as = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR, .pNext = &rq};
         VkPhysicalDeviceVulkan12Features v12 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, .pNext = &as};
@@ -1986,7 +2003,7 @@ int vk_rtao_probe(VkPhysicalDevice pd) {
     g_rt.dev = g_rt.supported && g_opt_rtao > 0 && !getenv("SWR_RTAO_OFF");
     if (g_opt_rtao > 0)
         LOG("ray-traced AO: %s\n", g_rt.dev ? "on (acceleration structures and ray queries)"
-                                    : g_rt.supported ? "off (SWR_RTAO_OFF)" : "this GPU has no ray queries: XeGTAO at that strength instead");
+                                    : g_rt.supported ? "off (SWR_RTAO_OFF)" : g_no_capture ? "off (no vertex capture): XeGTAO at that strength instead" : "this GPU has no ray queries: XeGTAO at that strength instead");
 #else
     (void)pd;
 #endif

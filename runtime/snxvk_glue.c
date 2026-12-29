@@ -219,6 +219,10 @@ void snxvk_ini(const char* v){
    (set there, after the Play screen, which drops SWR_* variables) */
 static char g_dyn_vi[8];
 void snxvk_ini_dyn_vi(const char* v){ snprintf(g_dyn_vi,sizeof g_dyn_vi,"%s",v? v : ""); }
+/* [Graphics] vk_vertex_capture = auto (default) | 0 | 1: the vertices FSR 3's motion vectors and ray-traced AO take from the
+   game's draws; dlss.c vk_rtao_probe reads it as SWR_VK_VERTEX_CAPTURE. Auto: off on RX 9000 with AMD's Windows driver (#170) */
+static char g_vcap[8];
+void snxvk_ini_vertex_capture(const char* v){ snprintf(g_vcap,sizeof g_vcap,"%s",v? v : ""); }
 /* [Graphics] vk_recording_thread = 1 (default) | 0: the frame's commands made on the GPU thread itself, and vk_gpu_markers =
    1 (default) | 0: no AMD buffer markers / NVIDIA checkpoints. Both for tests of a driver crash (#131, #45), restart */
 static int g_ini_rec=1, g_ini_markers=1;
@@ -282,6 +286,7 @@ int snxvk_start(void){
   snprintf(g_shipdir,sizeof g_shipdir,"%svulkan_native/",g_exedir);   /* the program's own lists stay next to it */
   { extern int g_opt_vsync; snxvk_opt_vsync=g_opt_vsync; }
   if((g_dyn_vi[0]=='0' || g_dyn_vi[0]=='1') && !getenv("SWR_VK_DYN_VI")) plat_setenv("SWR_VK_DYN_VI",g_dyn_vi[0]=='1'? "1" : "0");   /* else auto: device.c, with snxvk_dyn_vi_file */
+  if((g_vcap[0]=='0' || g_vcap[0]=='1') && !getenv("SWR_VK_VERTEX_CAPTURE")) plat_setenv("SWR_VK_VERTEX_CAPTURE",g_vcap[0]=='1'? "1" : "0");
   { /* our .ini into their g_settings (swr_settings.c). Their recording thread records the frame's commands. HDR
        output's present pass goes through the thread's ring like FXAA's (hdr.c), and NVIDIA's DLSS calls too (dlss.c
        vk_rec_call), so it stays on with them */
@@ -416,6 +421,7 @@ void snxvk_stall_note(void){ extern void snxv_gpu_report_stall(void); if(g_snxvk
 
 #else   /* built without the library: the option is ignored */
 void snxvk_ini_dyn_vi(const char* v){ (void)v; }
+void snxvk_ini_vertex_capture(const char* v){ (void)v; }
 void snxvk_ini_switch(const char* k, const char* v){ (void)k; (void)v; }
 void snxvk_ini(const char* v){ if(!strcmp(v,"vulkan_native")) WARN("renderer=vulkan_native: this build has no native Vulkan renderer (runtime/snxvk/libsnxvk.a): using OpenGL\n"); }
 void snxvk_gpu_init(void){}
