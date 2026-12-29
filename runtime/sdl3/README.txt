@@ -6,6 +6,12 @@ runs without them (Windows: XInput pads only; Linux: no controllers, no sound). 
 controllers over USB (GitHub #64): they have no HID interface until a USB init sequence is sent. SDL loads libusb
 itself (SDL_HIDAPI_LIBUSB_SHARED), so no program links it.
 
+The public SDL3 3.4.22 headers are vendored unchanged under runtime/sdl3/include/SDL3 (from the same tarball, zlib
+licence) so the runtime builds without SDL3 development headers on the machine: switchrecomp.py adds
+runtime/sdl3/include to the compiler's include path. runtime/sdl3.c uses them for the dynamic video loader (window,
+Vulkan surface, events, HDR properties; loaded on first use apart from the gamepad symbols, so a missing video symbol
+does not take controllers or audio down) and backend_sdl.c will use them for the Linux window.
+
 Sources (SHA-256):
   SDL3-3.4.22.tar.gz        60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
     https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz

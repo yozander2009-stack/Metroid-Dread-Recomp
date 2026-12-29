@@ -55,6 +55,45 @@ unsigned long long sdl3_paddle_positions(unsigned paddles);
    switch2; none = unplug) and SECONDS:press=HEX holds those SDL buttons on it (bit n = SDL_GamepadButton n, so
    10000 = the right paddle); called by the backends' polls */
 void sdl3_vpad_test(void);
+/* ---- SDL video (Linux window and Vulkan surface: backend_sdl.c, upcoming HDR path). Resolved apart from the
+   gamepad symbols above, so a missing video symbol never takes controllers or audio down. Window handles are
+   SDL_Window*; events are SDL_Event* (runtime/sdl3/include/SDL3/SDL_events.h). Call sdl3_video_init() first, then
+   sdl3_app_metadata() and sdl3_window_create(), and sdl3_vk_extensions()/vk_surface() only after a Vulkan window was
+   made. Setters return 1 on success, 0 on failure (SDL's error is logged). A window icon is not wrapped (backend_x11.c
+   does not set one either; the desktop entry has the icon). Events from sdl3_poll_event(): SDL_EVENT_QUIT and
+   SDL_EVENT_WINDOW_CLOSE_REQUESTED (SDL can send both on close), SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED (resize),
+   SDL_EVENT_WINDOW_HDR_STATE_CHANGED (HDR), focus/move/key/mouse/text events. sdl3_pads_init() disables gamepad and
+   joystick events: keep polling the pads through it. */
+int  sdl3_video_init(const char* drivers);   /* SDL_InitSubSystem(VIDEO), once; drivers e.g. "wayland,x11" or NULL; 1 = ready */
+int  sdl3_video_ok(void);
+const char* sdl3_video_driver(void);         /* "wayland", "x11", ... or NULL */
+const char* sdl3_error(void);                /* SDL_GetError() */
+void sdl3_video_quit(void);
+int  sdl3_app_metadata(const char* appname, const char* appversion, const char* appid);   /* Wayland app_id = appid */
+void* sdl3_window_create(const char* title, int w, int h, int vulkan, int hidden, int resizable);   /* SDL_Window* */
+void sdl3_window_destroy(void* window);
+int  sdl3_window_size(void* window, int* w, int* h);   /* drawable pixels (SDL_GetWindowSizeInPixels) */
+unsigned sdl3_window_id(void* window);       /* SDL_WindowID, to match its events */
+int  sdl3_window_show(void* window);
+int  sdl3_window_set_title(void* window, const char* title);
+int  sdl3_window_set_position(void* window, int x, int y);
+int  sdl3_window_set_min_size(void* window, int w, int h);
+int  sdl3_window_set_resizable(void* window, int on);
+int  sdl3_window_set_fullscreen(void* window, int on);
+int  sdl3_window_relative_mouse(void* window, int on);   /* raw movement, cursor hidden/locked (SDL_SetWindowRelativeMouseMode) */
+int  sdl3_window_mouse_grab(void* window, int on);
+int  sdl3_cursor_show(int on);               /* SDL_ShowCursor / SDL_HideCursor */
+void sdl3_mouse_warp(void* window, float x, float y);
+int  sdl3_text_input(void* window, int on);  /* Start/StopTextInput for the menu's and plugins' text fields */
+int  sdl3_display_bounds(void* window, int* x, int* y, int* w, int* h);   /* the window's display, desktop coordinates */
+int  sdl3_window_display_hdr(void* window);  /* display-level HDR enabled; 0 if off or unknown */
+double sdl3_display_refresh(void* window);   /* current mode refresh rate in Hz, 0 if unknown */
+const char* sdl3_display_name(void* window);
+int  sdl3_vk_extensions(const char* const** names);   /* count; SDL_Vulkan_GetInstanceExtensions (needs a vulkan window) */
+int  sdl3_vk_surface(void* window, void* instance, unsigned long long* surface);   /* SDL_Vulkan_CreateSurface */
+void sdl3_vk_destroy_surface(void* instance, unsigned long long surface);
+int  sdl3_poll_event(void* event);           /* SDL_Event*; 1 = an event was taken */
+int  sdl3_window_hdr(void* window, int* on, float* sdr_white, float* headroom);   /* window HDR properties; 1 = read */
 #ifdef __cplusplus
 }
 #endif

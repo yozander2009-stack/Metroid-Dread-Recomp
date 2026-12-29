@@ -3,25 +3,29 @@
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
 /* SDL3, loaded at run time, for everything that used SDL2: controllers (backend_win32.c / backend_x11.c and the Play
    screen's dread_ui/fe_sys*.cpp), HD rumble's raw HID access (rumble_hd.c), the DualSense's USB audio device and the
-   Linux sound output (audio.c). SDL3 3.4 drives the Switch 2 controllers (Pro, Joy-Con, GameCube), which SDL2 does not
-   know (#64: on Linux the Switch 2 Pro sent nothing until Steam re-initialised it on a re-plug): they send no input
-   until an init sequence goes to their USB bulk interface, which SDL3 does through libusb. So the bundled SDL3 is built
-   with libusb, loaded by SDL3 itself when such a controller is plugged in (libusb-1.0.dll / libusb-1.0.so.0 next to
-   it; without it, or without the permission to open the USB device, the Switch 2 pad is just not listed and everything
-   else works). Windows: SDL3.dll next to the game. Linux: lib/libSDL3.so.0 next to the game (the AppImage's AppRun
-   puts it there), else the system's. */
+   Linux sound output (audio.c), and on Linux the SDL window and Vulkan surface for the upcoming HDR path (backend_sdl.c).
+   SDL3 3.4 drives the Switch 2 controllers (Pro, Joy-Con, GameCube), which SDL2 does not know (#64: on Linux the Switch
+   2 Pro sent nothing until Steam re-initialised it on a re-plug): they send no input until an init sequence goes to
+   their USB bulk interface, which SDL3 does through libusb. So the bundled SDL3 is built with libusb, loaded by SDL3
+   itself when such a controller is plugged in (libusb-1.0.dll / libusb-1.0.so.0 next to it; without it, or without the
+   permission to open the USB device, the Switch 2 pad is just not listed and everything else works). Windows: SDL3.dll
+   next to the game. Linux: lib/libSDL3.so.0 next to the game (the AppImage's AppRun puts it there), else the system's.
+   The public SDL3 3.4.22 headers are vendored under runtime/sdl3/include/SDL3 (switchrecomp.py adds that include path). */
 #include "rt.h"
 #include "sdl3.h"
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <stdio.h>
 #ifdef _WIN32
 #include <windows.h>
 #else
 #include <dlfcn.h>
 #include <dirent.h>
 #include <unistd.h>
-#include <stdio.h>
 #include <time.h>
 #endif
 
@@ -89,6 +93,171 @@ int sdl3_load(void){
   { int v=s_GetVersion(); LOG("input: SDL %d.%d.%d from %s\n",v/1000000,v/1000%1000,v%1000,g_where); }
   return 1; }
 
+/* ---------------------------------------------------------------- SDL video (window + Vulkan surface; backend_sdl.c)
+   Its symbols are looked up on first use, apart from the gamepad ones above: an SDL3 without them (not the bundled
+   3.4.22) just has no SDL window, and controllers and audio still work. The vendored headers (runtime/sdl3/include) are
+   upstream's 3.4.22. Order: sdl3_video_init(), then sdl3_app_metadata() and sdl3_window_create(), then sdl3_vk_*
+   (only after a Vulkan window was made; SDL_Vulkan_GetInstanceExtensions would crash on an SDL3 built without Vulkan
+   otherwise), and the backend's video_poll() uses sdl3_poll_event() with an SDL_Event. A window icon is not wrapped:
+   backend_x11.c does not set one either (metroid-dread.desktop has the icon). */
+static int g_video;   /* 0 not started, 1 ready, -1 failed */
+static int g_video_hint;   /* SDL_HINT_VIDEO_DRIVER was set here; clear it on quit */
+static char g_vdriver[32];
+static void* g_vk_window;   /* the Vulkan window: sdl3_vk_extensions/surface only work once one exists */
+#define FV(ret, name, args) static ret (*v_##name) args;
+FV(bool, InitSubSystem, (SDL_InitFlags)) FV(void, QuitSubSystem, (SDL_InitFlags))
+FV(SDL_InitFlags, WasInit, (SDL_InitFlags)) FV(bool, ResetHint, (const char*))
+FV(bool, SetAppMetadata, (const char*, const char*, const char*)) FV(const char*, GetCurrentVideoDriver, (void))
+FV(SDL_Window*, CreateWindow, (const char*, int, int, SDL_WindowFlags)) FV(void, DestroyWindow, (SDL_Window*))
+FV(bool, GetWindowSizeInPixels, (SDL_Window*, int*, int*)) FV(SDL_WindowID, GetWindowID, (SDL_Window*))
+FV(bool, ShowWindow, (SDL_Window*)) FV(bool, SetWindowTitle, (SDL_Window*, const char*))
+FV(bool, SetWindowPosition, (SDL_Window*, int, int)) FV(bool, SetWindowMinimumSize, (SDL_Window*, int, int))
+FV(bool, SetWindowResizable, (SDL_Window*, bool)) FV(bool, SetWindowFullscreen, (SDL_Window*, bool))
+FV(bool, SetWindowRelativeMouseMode, (SDL_Window*, bool)) FV(bool, SetWindowMouseGrab, (SDL_Window*, bool))
+FV(bool, ShowCursor, (void)) FV(bool, HideCursor, (void)) FV(void, WarpMouseInWindow, (SDL_Window*, float, float))
+FV(bool, StartTextInput, (SDL_Window*)) FV(bool, StopTextInput, (SDL_Window*))
+FV(SDL_PropertiesID, GetWindowProperties, (SDL_Window*))
+FV(bool, GetBooleanProperty, (SDL_PropertiesID, const char*, bool)) FV(float, GetFloatProperty, (SDL_PropertiesID, const char*, float))
+FV(SDL_DisplayID, GetDisplayForWindow, (SDL_Window*)) FV(SDL_PropertiesID, GetDisplayProperties, (SDL_DisplayID))
+FV(bool, GetDisplayBounds, (SDL_DisplayID, SDL_Rect*)) FV(const SDL_DisplayMode*, GetCurrentDisplayMode, (SDL_DisplayID))
+FV(const char*, GetDisplayName, (SDL_DisplayID))
+FV(char const* const*, Vulkan_GetInstanceExtensions, (Uint32*))
+FV(bool, Vulkan_CreateSurface, (SDL_Window*, VkInstance, const struct VkAllocationCallbacks*, VkSurfaceKHR*))
+FV(void, Vulkan_DestroySurface, (VkInstance, VkSurfaceKHR, const struct VkAllocationCallbacks*))
+FV(bool, PollEvent, (SDL_Event*))
+#undef FV
+
+int sdl3_video_ok(void){ return g_video==1; }
+const char* sdl3_video_driver(void){ return g_video==1? g_vdriver : NULL; }
+const char* sdl3_error(void){ return s_GetError? s_GetError() : "SDL3 not loaded"; }
+static int vbool(bool ok, const char* what){ if(ok) return 1; LOG("display: SDL %s failed: %s\n", what, sdl3_error()); return 0; }
+static void video_hint_clear(void){
+  if(!g_video_hint) return;
+  if(v_ResetHint) v_ResetHint(SDL_HINT_VIDEO_DRIVER); else s_SetHint(SDL_HINT_VIDEO_DRIVER, "");
+  g_video_hint=0; }
+static int drv_listed(const char* drv, const char* list){
+  for(const char* p=list; p && *p; ){ const char* e=strchr(p,','); size_t n=e? (size_t)(e-p) : strlen(p);
+    if(strlen(drv)==n && !strncmp(drv,p,n)) return 1; p=e? e+1 : NULL; }
+  return 0; }
+
+int sdl3_video_init(const char* drivers){
+  if(g_video) return g_video==1;
+  if(!sdl3_load()){ g_video=-1; return 0; }
+#define LV(v,n) *(void**)&v=sdl3_sym(n); if(!v){ LOG("display: %s lacks %s: SDL window unavailable\n",g_where,n); g_video=-1; return 0; }
+  LV(v_InitSubSystem,"SDL_InitSubSystem") LV(v_QuitSubSystem,"SDL_QuitSubSystem") LV(v_WasInit,"SDL_WasInit")
+  LV(v_SetAppMetadata,"SDL_SetAppMetadata") LV(v_GetCurrentVideoDriver,"SDL_GetCurrentVideoDriver")
+  LV(v_CreateWindow,"SDL_CreateWindow") LV(v_DestroyWindow,"SDL_DestroyWindow") LV(v_GetWindowSizeInPixels,"SDL_GetWindowSizeInPixels")
+  LV(v_GetWindowID,"SDL_GetWindowID") LV(v_ShowWindow,"SDL_ShowWindow") LV(v_SetWindowTitle,"SDL_SetWindowTitle")
+  LV(v_SetWindowPosition,"SDL_SetWindowPosition") LV(v_SetWindowMinimumSize,"SDL_SetWindowMinimumSize") LV(v_SetWindowResizable,"SDL_SetWindowResizable")
+  LV(v_SetWindowFullscreen,"SDL_SetWindowFullscreen") LV(v_SetWindowRelativeMouseMode,"SDL_SetWindowRelativeMouseMode")
+  LV(v_SetWindowMouseGrab,"SDL_SetWindowMouseGrab") LV(v_ShowCursor,"SDL_ShowCursor") LV(v_HideCursor,"SDL_HideCursor")
+  LV(v_WarpMouseInWindow,"SDL_WarpMouseInWindow") LV(v_StartTextInput,"SDL_StartTextInput") LV(v_StopTextInput,"SDL_StopTextInput")
+  LV(v_GetWindowProperties,"SDL_GetWindowProperties") LV(v_GetBooleanProperty,"SDL_GetBooleanProperty") LV(v_GetFloatProperty,"SDL_GetFloatProperty")
+  LV(v_GetDisplayForWindow,"SDL_GetDisplayForWindow") LV(v_GetDisplayProperties,"SDL_GetDisplayProperties")
+  LV(v_GetDisplayBounds,"SDL_GetDisplayBounds") LV(v_GetCurrentDisplayMode,"SDL_GetCurrentDisplayMode") LV(v_GetDisplayName,"SDL_GetDisplayName")
+  LV(v_Vulkan_GetInstanceExtensions,"SDL_Vulkan_GetInstanceExtensions") LV(v_Vulkan_CreateSurface,"SDL_Vulkan_CreateSurface")
+  LV(v_Vulkan_DestroySurface,"SDL_Vulkan_DestroySurface") LV(v_PollEvent,"SDL_PollEvent")
+#undef LV
+  *(void**)&v_ResetHint=sdl3_sym("SDL_ResetHint");   /* optional: only to clear the hint on quit */
+  int was_video= v_WasInit(SDL_INIT_VIDEO)!=0;
+  if(drivers && *drivers){
+    if(!was_video){ s_SetHint(SDL_HINT_VIDEO_DRIVER, drivers); g_video_hint=1; }
+    else LOG("display: SDL video was already started before the driver hint (%s)\n", drivers); }
+  if(!v_InitSubSystem(SDL_INIT_VIDEO)){ LOG("display: SDL video could not start: %s\n", sdl3_error()); video_hint_clear(); g_video=-1; return 0; }
+  { const char* drv=v_GetCurrentVideoDriver(); snprintf(g_vdriver,sizeof g_vdriver,"%s",drv? drv : "?"); }
+  if(drivers && *drivers && !drv_listed(g_vdriver,drivers)) LOG("display: SDL video is on %s, not the requested driver list (%s)\n", g_vdriver, drivers);
+  g_video=1;
+  LOG("display: SDL video on %s (%s)\n", g_vdriver, g_where);
+  return 1; }
+
+void sdl3_video_quit(void){
+  if(g_video==1) v_QuitSubSystem(SDL_INIT_VIDEO);
+  video_hint_clear();
+  g_video=0; g_vdriver[0]=0; g_vk_window=NULL; }
+
+int sdl3_app_metadata(const char* appname, const char* appversion, const char* appid){
+  if(g_video!=1) return 0;
+  return vbool(v_SetAppMetadata(appname,appversion,appid), "SDL_SetAppMetadata"); }
+
+void* sdl3_window_create(const char* title, int w, int h, int vulkan, int hidden, int resizable){
+  if(g_video!=1) return NULL;
+  SDL_WindowFlags fl=0;
+  if(vulkan) fl|=SDL_WINDOW_VULKAN;
+  if(hidden) fl|=SDL_WINDOW_HIDDEN;
+  if(resizable) fl|=SDL_WINDOW_RESIZABLE;
+  SDL_Window* win=v_CreateWindow(title? title : "", w>0? w : 1280, h>0? h : 720, fl);
+  if(!win){ LOG("display: SDL window could not be made: %s\n", sdl3_error()); return NULL; }
+  if(vulkan) g_vk_window=win;
+  return win; }
+void sdl3_window_destroy(void* window){ if(g_video==1 && window){ if(window==g_vk_window) g_vk_window=NULL; v_DestroyWindow((SDL_Window*)window); } }
+int sdl3_window_size(void* window, int* w, int* h){ if(g_video!=1 || !window) return 0; return v_GetWindowSizeInPixels((SDL_Window*)window,w,h)?1:0; }
+unsigned sdl3_window_id(void* window){ if(g_video!=1 || !window) return 0; return (unsigned)v_GetWindowID((SDL_Window*)window); }
+int sdl3_window_show(void* window){ if(g_video!=1 || !window) return 0; return vbool(v_ShowWindow((SDL_Window*)window), "SDL_ShowWindow"); }
+int sdl3_window_set_title(void* window, const char* title){ if(g_video!=1 || !window) return 0; return vbool(v_SetWindowTitle((SDL_Window*)window,title? title : ""), "SDL_SetWindowTitle"); }
+int sdl3_window_set_position(void* window, int x, int y){ if(g_video!=1 || !window) return 0; return vbool(v_SetWindowPosition((SDL_Window*)window,x,y), "SDL_SetWindowPosition"); }
+int sdl3_window_set_min_size(void* window, int w, int h){ if(g_video!=1 || !window) return 0; return vbool(v_SetWindowMinimumSize((SDL_Window*)window,w,h), "SDL_SetWindowMinimumSize"); }
+int sdl3_window_set_resizable(void* window, int on){ if(g_video!=1 || !window) return 0; return vbool(v_SetWindowResizable((SDL_Window*)window,on!=0), "SDL_SetWindowResizable"); }
+int sdl3_window_set_fullscreen(void* window, int on){ if(g_video!=1 || !window) return 0; return vbool(v_SetWindowFullscreen((SDL_Window*)window,on!=0), "SDL_SetWindowFullscreen"); }
+int sdl3_window_relative_mouse(void* window, int on){ if(g_video!=1 || !window) return 0; return vbool(v_SetWindowRelativeMouseMode((SDL_Window*)window,on!=0), "SDL_SetWindowRelativeMouseMode"); }
+int sdl3_window_mouse_grab(void* window, int on){ if(g_video!=1 || !window) return 0; return vbool(v_SetWindowMouseGrab((SDL_Window*)window,on!=0), "SDL_SetWindowMouseGrab"); }
+int sdl3_cursor_show(int on){
+  if(g_video!=1) return 0;
+  return on? vbool(v_ShowCursor(), "SDL_ShowCursor") : vbool(v_HideCursor(), "SDL_HideCursor"); }
+void sdl3_mouse_warp(void* window, float x, float y){ if(g_video==1 && window) v_WarpMouseInWindow((SDL_Window*)window,x,y); }
+int sdl3_text_input(void* window, int on){
+  if(g_video!=1 || !window) return 0;
+  return on? vbool(v_StartTextInput((SDL_Window*)window), "SDL_StartTextInput")
+           : vbool(v_StopTextInput((SDL_Window*)window), "SDL_StopTextInput"); }
+
+int sdl3_display_bounds(void* window, int* x, int* y, int* w, int* h){
+  if(g_video!=1 || !window) return 0;
+  SDL_DisplayID d=v_GetDisplayForWindow((SDL_Window*)window); if(!d) return 0;
+  SDL_Rect r={0,0,0,0};
+  if(!v_GetDisplayBounds(d,&r)){ LOG("display: SDL_GetDisplayBounds failed: %s\n", sdl3_error()); return 0; }
+  if(x) *x=r.x; if(y) *y=r.y; if(w) *w=r.w; if(h) *h=r.h; return 1; }
+int sdl3_window_display_hdr(void* window){
+  if(g_video!=1 || !window) return 0;
+  SDL_DisplayID d=v_GetDisplayForWindow((SDL_Window*)window); if(!d) return 0;
+  SDL_PropertiesID p=v_GetDisplayProperties(d); if(!p) return 0;
+  return v_GetBooleanProperty(p,SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN,false)?1:0; }
+double sdl3_display_refresh(void* window){
+  if(g_video!=1 || !window) return 0.0;
+  SDL_DisplayID d=v_GetDisplayForWindow((SDL_Window*)window); if(!d) return 0.0;
+  const SDL_DisplayMode* m=v_GetCurrentDisplayMode(d); if(!m) return 0.0;
+  if(m->refresh_rate_numerator>0 && m->refresh_rate_denominator>0) return (double)m->refresh_rate_numerator/(double)m->refresh_rate_denominator;
+  return (double)m->refresh_rate; }
+const char* sdl3_display_name(void* window){
+  if(g_video!=1 || !window) return NULL;
+  SDL_DisplayID d=v_GetDisplayForWindow((SDL_Window*)window); if(!d) return NULL;
+  return v_GetDisplayName(d); }
+
+int sdl3_vk_extensions(const char* const** names){
+  if(g_video!=1 || !g_vk_window){ if(g_video==1) LOG("display: SDL Vulkan extensions asked before a Vulkan window was made\n"); return 0; }
+  Uint32 n=0; char const* const* e=v_Vulkan_GetInstanceExtensions(&n);
+  if(!e){ LOG("display: SDL has no Vulkan instance extensions: %s\n", sdl3_error()); return 0; }
+  if(names) *names=e;
+  return (int)n; }
+int sdl3_vk_surface(void* window, void* instance, unsigned long long* surface){
+  if(g_video!=1 || !window || !surface) return 0;
+  if(window!=g_vk_window){ LOG("display: SDL Vulkan surface asked for a window not made with Vulkan\n"); return 0; }
+  VkSurfaceKHR s=(VkSurfaceKHR)0;
+  if(!v_Vulkan_CreateSurface((SDL_Window*)window,(VkInstance)instance,NULL,&s)){ LOG("display: SDL could not make a Vulkan surface: %s\n", sdl3_error()); return 0; }
+  *surface=(unsigned long long)s; return 1; }
+void sdl3_vk_destroy_surface(void* instance, unsigned long long surface){
+  if(g_video==1 && surface) v_Vulkan_DestroySurface((VkInstance)instance,(VkSurfaceKHR)surface,NULL); }
+
+int sdl3_poll_event(void* event){ if(g_video!=1 || !event) return 0; return v_PollEvent((SDL_Event*)event)?1:0; }
+
+int sdl3_window_hdr(void* window, int* on, float* sdr_white, float* headroom){
+  if(on) *on=0; if(sdr_white) *sdr_white=1.0f; if(headroom) *headroom=1.0f;
+  if(g_video!=1 || !window) return 0;
+  SDL_PropertiesID p=v_GetWindowProperties((SDL_Window*)window); if(!p) return 0;
+  int hdr=v_GetBooleanProperty(p,SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN,false)?1:0;
+  float sw=v_GetFloatProperty(p,SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT,1.0f);
+  float hd=v_GetFloatProperty(p,SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT,1.0f);
+  if(on) *on=hdr; if(sdr_white) *sdr_white=sw; if(headroom) *headroom=hd;
+  return 1; }
+
 int sdl3_pads_ok(void){ return g_pads==1; }
 /* SWR_NO_S2_FACE_FIX=1: none of the #139 Switch 2 handling below (no added mappings, no swap) = old behaviour */
 static int s2_fix_off(void){ static int v=-1; if(v<0){ const char* e=getenv("SWR_NO_S2_FACE_FIX"); v= e && *e=='1'; } return v; }
@@ -128,7 +297,7 @@ int sdl3_pads_init(void){
   g_pads=1; return 1; }
 void sdl3_pads_quit(void){ if(g_pads==1) s_QuitSubSystem(0x00002000u); g_pads=0; }
 
-void sdl3_pump(void){ if(g_pads==1) s_PumpEvents(); }
+void sdl3_pump(void){ if(g_pads==1 || g_video==1) s_PumpEvents(); }
 void sdl3_update(void){ if(g_pads==1) s_UpdateGamepads(); }
 #ifndef _WIN32
 /* Linux: SDL3 reaches a Switch 2 controller through libusb, which needs write access to its /dev/bus/usb node. Distros
