@@ -40,7 +40,8 @@ tests on a copy of the game folder (`SWR_SOFTGL=1` for Mesa's software OpenGL).
 
 `VERSION=x.y.z bash linux/make_appimage.sh` builds `linux/dist/Metroid_Dread-x86_64.AppImage` and
 `linux/dist/update-linux.txt` (publish both with a release; with a signing key also `update-linux.txt.sig`, see
-[UPDATER.md](UPDATER.md#signed-updates)). Build it on Ubuntu 22.04 or in a container of it: a program needs the glibc it was
+[UPDATER.md](UPDATER.md#signed-updates)). Run `bash linux/install_deps.sh` first: it installs the compiler and the
+Wayland/X11 and audio development packages that build the bundled SDL3. Build it on Ubuntu 22.04 or in a container of it: a program needs the glibc it was
 built with, and `linux/check_deps.sh` stops the build when that is newer than 2.35. It bundles Clang / LLVM with the C
 library's headers and GNU ld of a [Bootlin](https://toolchains.bootlin.com) toolchain, the libstdc++ of the system it is
 built on, and Python 3.12

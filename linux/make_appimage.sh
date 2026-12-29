@@ -24,8 +24,9 @@ PY_URL=https://github.com/astral-sh/python-build-standalone/releases/download/20
 PY_SHA=ffa8f85f1b56e88b687f08d743d817015524b86a9365fd921243132b80f1a36d
 LLVM_URL=https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/LLVM-23.1.4-Linux-X64.tar.xz   # 1.9 GB, kept in the cache
 LLVM_SHA=25d814fda50d5fb0084b42be09605d8b1595d49d5e2e03a3345d7e112ff6f9f3
-# SDL3 (controllers, sound) with libusb (Switch 2 controllers over USB, GitHub #64), built here: the systems' SDL is
-# often older than 3.4 or built without libusb
+# SDL3 (controllers, sound; video support built in for the upcoming Linux window on Wayland/X11 with HDR) with libusb
+# (Switch 2 controllers over USB, GitHub #64), built here: the systems' SDL is often older than 3.4, built without
+# libusb or without video
 SDL_URL=https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
 SDL_SHA=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
 USB_URL=https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2
@@ -46,20 +47,50 @@ SWR_RELEASE=1 bash "$W/linux/setup_and_build_runtime.sh" > /dev/null
 grep -qa "FIRST-TIME SETUP" "$RUNTIME" || { echo "error: the runtime was built without the front end (SWR_NO_LINUX_FRONTEND?)" >&2; exit 1; }
 
 # libusb 1.0.30 (LGPL-2.1, no udev: hotplug by netlink) and SDL3 3.4.22 (zlib) using it, built once into the cache.
-# SDL loads libusb itself (SDL_HIDAPI_LIBUSB_SHARED); the runtime loads both from the game's lib/ folder (sdl3.c)
-need cmake "cmake"; need ninja "ninja-build"
-SL="$C/sdl3-3.4.22-usb1.0.30"
+# SDL loads libusb itself (SDL_HIDAPI_LIBUSB_SHARED); the runtime loads both from the game's lib/ folder (sdl3.c).
+# SDL video is built in for the upcoming Linux game window on Wayland (X11 fallback) and its Vulkan surface with HDR
+# display info: Wayland, X11, EGL/GL, xkbcommon and libdecor are loaded at run time, so libSDL3.so.0 links only
+# libc/libm. Optional backends that depend on host packages are pinned off for the same SDL everywhere; the ones the
+# runtime needs are checked in SDL_build_config.h below. The cache directory has -video: an older cached build has
+# SDL_VIDEO off.
+need pkg-config "pkg-config (pkgconf)"; need cmake "cmake"; need ninja "ninja-build"; need readelf "binutils"
+SL="$C/sdl3-3.4.22-usb1.0.30-video"
 if [ ! -f "$SL/lib/libSDL3.so.0" ] || [ ! -f "$SL/lib/libusb-1.0.so.0" ]; then
   rm -rf "$C/sdlb"; mkdir -p "$C/sdlb"
   tar -xjf "$C/libusb-1.0.30.tar.bz2" -C "$C/sdlb"; tar -xzf "$C/SDL3-3.4.22.tar.gz" -C "$C/sdlb"
   ( cd "$C/sdlb/libusb-1.0.30" && ./configure --prefix="$SL" --disable-static --disable-udev -q && make -s -j"$(nproc)" && make -s install )
   PKG_CONFIG_PATH="$SL/lib/pkgconfig" cmake -S "$C/sdlb/SDL3-3.4.22" -B "$C/sdlb/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$SL" -DCMAKE_INSTALL_LIBDIR=lib -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF \
-    -DSDL_EXAMPLES=OFF -DSDL_HIDAPI=ON -DSDL_HIDAPI_LIBUSB=ON -DSDL_HIDAPI_LIBUSB_SHARED=ON -DSDL_VIDEO=OFF -DSDL_RENDER=OFF -DSDL_GPU=OFF \
+    -DSDL_EXAMPLES=OFF -DSDL_HIDAPI=ON -DSDL_HIDAPI_LIBUSB=ON -DSDL_HIDAPI_LIBUSB_SHARED=ON -DSDL_VIDEO=ON -DSDL_RENDER=OFF -DSDL_GPU=OFF \
+    -DSDL_VULKAN=ON -DSDL_WAYLAND=ON -DSDL_WAYLAND_SHARED=ON -DSDL_WAYLAND_LIBDECOR=ON -DSDL_WAYLAND_LIBDECOR_SHARED=ON \
+    -DSDL_X11=ON -DSDL_X11_SHARED=ON -DSDL_OPENGL=ON -DSDL_OPENGLES=OFF \
+    -DSDL_KMSDRM=OFF -DSDL_DBUS=OFF -DSDL_IBUS=OFF -DSDL_FRIBIDI=OFF -DSDL_LIBTHAI=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF \
     -DSDL_CAMERA=OFF -DSDL_DIALOG=OFF -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_ALSA=ON -DSDL_PULSEAUDIO=ON -DSDL_PIPEWIRE=ON > "$C/sdlb/cmake.txt"
-  grep -q "HIDAPI_LIBUSB.*ON" "$C/sdlb/build/CMakeCache.txt" || { echo "error: SDL3 configured without libusb" >&2; exit 1; }
-  cmake --build "$C/sdlb/build" > /dev/null && cmake --install "$C/sdlb/build" > /dev/null
+  CFG=$(find "$C/sdlb/build" -name SDL_build_config.h | head -n 1)
+  for d in SDL_VIDEO_DRIVER_WAYLAND SDL_VIDEO_DRIVER_X11 SDL_VIDEO_VULKAN; do
+    grep -q "^#define $d 1$" "$CFG" || { echo "error: SDL3 was configured without $d: install the Wayland/X11 build packages (bash linux/install_deps.sh)" >&2; exit 1; }
+  done
+  for d in SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_EGL SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_CURSOR \
+           SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_XKBCOMMON SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_LIBDECOR SDL_VIDEO_DRIVER_X11_DYNAMIC; do
+    grep -q "^#define $d \"" "$CFG" || { echo "error: SDL3 was built without $d: install the Wayland/X11/libdecor build packages (bash linux/install_deps.sh)" >&2; exit 1; }
+  done
+  for d in SDL_VIDEO_DRIVER_X11_XCURSOR SDL_VIDEO_DRIVER_X11_XDBE SDL_VIDEO_DRIVER_X11_XFIXES SDL_VIDEO_DRIVER_X11_XINPUT2 \
+           SDL_VIDEO_DRIVER_X11_XRANDR SDL_VIDEO_DRIVER_X11_XSCRNSAVER SDL_VIDEO_DRIVER_X11_XSHAPE SDL_VIDEO_DRIVER_X11_XSYNC \
+           SDL_VIDEO_DRIVER_X11_XTEST; do
+    grep -q "^#define $d 1$" "$CFG" || { echo "error: SDL3 was built without $d: install the X11 extension build packages (bash linux/install_deps.sh)" >&2; exit 1; }
+  done
+  grep -q "^#define HAVE_LIBUSB 1$" "$CFG" && grep -q "^#define SDL_LIBUSB_DYNAMIC \"" "$CFG" || { echo "error: SDL3 was built without libusb (Switch 2 controllers over USB)" >&2; exit 1; }
+  for d in SDL_AUDIO_DRIVER_ALSA SDL_AUDIO_DRIVER_PULSEAUDIO SDL_AUDIO_DRIVER_PIPEWIRE; do
+    grep -q "^#define $d 1$" "$CFG" || { echo "error: SDL3 was built without $d: install the audio build packages (bash linux/install_deps.sh)" >&2; exit 1; }
+  done
+  for d in SDL_AUDIO_DRIVER_ALSA_DYNAMIC SDL_AUDIO_DRIVER_PULSEAUDIO_DYNAMIC SDL_AUDIO_DRIVER_PIPEWIRE_DYNAMIC; do
+    grep -q "^#define $d \"" "$CFG" || { echo "error: SDL3 was built without $d (static audio libraries)" >&2; exit 1; }
+  done
+  cmake --build "$C/sdlb/build" > /dev/null
+  cmake --install "$C/sdlb/build" > /dev/null
   strip --strip-unneeded "$SL/lib/libSDL3.so.0" "$SL/lib/libusb-1.0.so.0"
+  NEED=$(readelf -dW "$SL/lib/libSDL3.so.0" | grep '(NEEDED)' | grep -vE '\[(libc|libm)\.so\.6\]' || true)
+  [ -z "$NEED" ] || { echo "error: libSDL3.so.0 links system libraries at build time instead of loading them at run time: $NEED" >&2; exit 1; }
   cp "$C/sdlb/SDL3-3.4.22/LICENSE.txt" "$SL/LICENSE-SDL3.txt"; cp "$C/sdlb/libusb-1.0.30/COPYING" "$SL/LICENSE-libusb.txt"
   rm -rf "$C/sdlb"
 fi

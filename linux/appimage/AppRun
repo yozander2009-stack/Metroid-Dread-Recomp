@@ -30,7 +30,7 @@ mkdir -p "$GAME/licenses"
 for f in "$HERE/usr/share/metroid-dread/licenses"/*; do
   cmp -s "$f" "$GAME/licenses/${f##*/}" || cp -f "$f" "$GAME/licenses/" 2>/dev/null
 done
-# SDL3 and libusb (controllers, sound), loaded by the runtime from lib/ next to it (sdl3.c)
+# SDL3 and libusb (controllers, sound; SDL3 is also built with Wayland/X11 video for the upcoming game window), loaded by the runtime from lib/ next to it (sdl3.c)
 for f in libSDL3.so.0 libusb-1.0.so.0; do
   if [ -f "$HERE/usr/lib/$f" ] && ! cmp -s "$HERE/usr/lib/$f" "$GAME/lib/$f"; then
     mkdir -p "$GAME/lib" && cp -f "$HERE/usr/lib/$f" "$GAME/lib/$f.new" && mv -f "$GAME/lib/$f.new" "$GAME/lib/$f"

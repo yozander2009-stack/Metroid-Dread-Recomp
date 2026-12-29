@@ -1,8 +1,10 @@
 SDL3 3.4.22 (zlib licence, LICENSE-SDL3.txt) with libusb 1.0.30 (LGPL-2.1, LICENSE-libusb.txt): controllers on
-Windows and Linux, and sound on Linux. Loaded at run time by runtime/sdl3.c; the game runs without them (Windows:
-XInput pads only; Linux: no controllers, no sound). libusb lets SDL3 talk to Switch 2 controllers over USB
-(GitHub #64): they have no HID interface until a USB init sequence is sent. SDL loads libusb itself
-(SDL_HIDAPI_LIBUSB_SHARED), so no program links it.
+Windows and Linux, and sound on Linux. SDL3 is also built with its video subsystem on Linux (Wayland window with X11
+fallback, Vulkan surface and the compositor's HDR display information) for the upcoming game window; the runtime does
+not use SDL video yet (backend_x11.c still opens its own X11 window). Loaded at run time by runtime/sdl3.c; the game
+runs without them (Windows: XInput pads only; Linux: no controllers, no sound). libusb lets SDL3 talk to Switch 2
+controllers over USB (GitHub #64): they have no HID interface until a USB init sequence is sent. SDL loads libusb
+itself (SDL_HIDAPI_LIBUSB_SHARED), so no program links it.
 
 Sources (SHA-256):
   SDL3-3.4.22.tar.gz        60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
@@ -22,9 +24,15 @@ w64devkit GCC in gcc\bin (cmake, ninja, dlltool):
   cmake --build build; strip build/SDL3.dll
   Check: SDL3.dll does NOT import libusb-1.0.dll (objdump -p) and contains the string "libusb-1.0.dll".
 
-Linux: linux/make_appimage.sh downloads both (hashes above), builds libusb (--disable-udev) and SDL3 the same way,
-and puts libSDL3.so.0 and libusb-1.0.so.0 in the AppImage; AppRun copies them to the game's lib/ folder.
-libusb's source tarball ships in licenses (LGPL).
+Linux: linux/make_appimage.sh downloads both (hashes above), builds libusb (--disable-udev) and SDL3 (with
+SDL_VIDEO=ON, Wayland and X11 shared, Vulkan, libdecor, libusb, ALSA/PulseAudio/PipeWire) into the cached
+sdl3-3.4.22-usb1.0.30-video, and puts libSDL3.so.0 and libusb-1.0.so.0 in the AppImage; AppRun copies them to the
+game's lib/ folder. libusb's source tarball ships in licenses (LGPL). SDL loads Wayland (libwayland-client,
+wayland-egl, wayland-cursor), X11, xkbcommon, EGL/GL, libdecor and the audio libraries from the system at run time.
+SDL's configure skips missing optional backends with a warning instead of failing, so make_appimage.sh checks the
+generated SDL_build_config.h for the Wayland/X11/Vulkan, libusb and audio macros and checks with readelf that
+libSDL3.so.0 links only libc and libm; a build that silently lost a backend cannot be cached. Building it needs the
+development packages listed in linux/install_deps.sh.
 
 Raw USB on Linux needs write access to the controller's /dev/bus/usb node (a udev rule such as SteamOS's
 60-steam-input.rules or systemd's uaccess for game controllers). Without it SDL falls back to its other drivers and
