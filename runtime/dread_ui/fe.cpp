@@ -19,6 +19,7 @@
 #include <dlfcn.h>
 #include <time.h>
 #include <unistd.h>
+#include <signal.h>
 #endif
 #include <cstdio>
 #include <cmath>
@@ -364,6 +365,15 @@ static void apply_rec(const Rec& r) {
     set("docked", "1"); set("fullscreen", "1"); set("resolution", fmt("%g", r.res)); set("fps_limit", r.fps); set("renderer", r.renderer); set("aspect", r.asp);
     set("anisotropy", r.af); set("sharpening", r.sharp); set("sleep_waits", "1"); set("texture_threads", "0"); set("prebuild_shaders", "1"); set("loading_60fps", "1");
     set("auto_set", "1");
+}
+// set up without a window (--setup): what the setup page picks for this PC is picked now, at the first start with one. A
+// setting that is in the file by then (chosen in RecompLauncher) stays
+static void auto_pending() {
+    if (g_ini.get("auto_set", "") != "pending" || g_page == PG_SETUP) return;
+    IniFile had = g_ini; apply_rec(recommend());
+    for (const char* k : {"docked", "fullscreen", "resolution", "fps_limit", "renderer", "aspect", "anisotropy", "sharpening", "sleep_waits", "texture_threads", "prebuild_shaders", "loading_60fps"})
+        if (had.has(k)) set(k, had.get(k));
+    g_ini.save(); g_ini_dirty = false;
 }
 // for problem reports: every graphics card (laptops have two) and the one the last run's log says the game drew with. The
 // form and the report named only the best card, while #155's game ran on the other one
@@ -2133,6 +2143,7 @@ static void sidebar(ImVec2 a, ImVec2 b) {
 
 static void frame() {
     ImGuiIO& io = ImGui::GetIO(); float W = io.DisplaySize.x, H = io.DisplaySize.y;
+    auto_pending();
     lang_set(get("ui_language").c_str(), get("language").c_str());   // changes at once with Display > Language / Menu language
     if (g_rebuild_on_start && g_page != PG_SETUP) { g_rebuild_on_start = false; g_auto_rebuild_tried = true; play_or_rebuild(); }
     update_auto();
@@ -2563,6 +2574,74 @@ static void fe_prepare() {
 } // namespace fe
 
 using namespace fe;
+
+// ---------------------------------------------------------------- setup without a window (--setup, for RecompLauncher's Easy Setup)
+//   --setup --setup-base=DIR [--setup-update=DIR] [--setup-done=FILE]
+// The same setup as the page, reported on stdout in RecompLauncher's format: "progress <0-1> <text>" lines, then exit
+// code 0, or the reason as the last line ("wrong-input game|update <reason>" when a chosen folder is at fault) and another
+// code. Without --setup-base the installed game files are used (a rebuild). --setup-done: a copy of setup.ok is left there
+// too; RecompLauncher sees the game is set up by a file in its own folder, and on Linux the game's folder is elsewhere.
+#ifndef _WIN32
+static volatile sig_atomic_t g_cli_stop;
+#endif
+static std::string one_line(std::string s) { for (auto& c : s) if (c == '\n' || c == '\r') c = ' '; return s; }
+extern "C" int fe_setup_cli(int argc, char** argv, const char* exedir, const char* exename) {
+    P.init(exedir, exename);
+    std::vector<std::string> args;
+#ifdef _WIN32
+    (void)argc; (void)argv; int n = 0; LPWSTR* w = CommandLineToArgvW(GetCommandLineW(), &n);   // argv has lost what the ANSI code page can't spell
+    for (int i = 1; w && i < n; i++) { int k = WideCharToMultiByte(CP_UTF8, 0, w[i], -1, nullptr, 0, nullptr, nullptr); std::string u(k > 0 ? k : 1, 0);
+        WideCharToMultiByte(CP_UTF8, 0, w[i], -1, &u[0], k, nullptr, nullptr); u.resize(strlen(u.c_str())); args.push_back(u); }
+    if (w) LocalFree(w);
+#else
+    for (int i = 1; i < argc; i++) args.push_back(argv[i]);
+    signal(SIGPIPE, SIG_IGN); for (int s : {SIGTERM, SIGINT, SIGHUP}) signal(s, [](int) { g_cli_stop = 1; });   // stopped: the compilers too, they have their own process group
+#endif
+    SetupJob j; std::string done;
+    for (auto& a : args) { if (a.rfind("--setup-base=", 0) == 0) j.base = a.substr(13); else if (a.rfind("--setup-update=", 0) == 0) j.update = a.substr(15); else if (a.rfind("--setup-done=", 0) == 0) done = a.substr(13); }
+    g_ini.load(P.ini); if (g_ini.path.empty()) g_ini.path = P.ini;
+    if (!g_ini.has("language") && !g_ini.has("ui_language")) { UiLang l; int gl; if (language_from_locale(system_locale(), &l, &gl)) language_pick(l, gl); }   // as fe_prepare does for a first start
+    lang_set(get("ui_language").c_str(), get("language").c_str());
+    GameCheck before = check_installed();
+    bool rebuild = j.base.empty();
+    if (rebuild) { if (!before.data_ok) { printf("wrong-input game %s\n", T("Choose your extracted Metroid Dread folder")); return 2; } j.base = P.data; }
+    float pct = -1; std::string text; bool ok = setup_start(j);
+    while (ok) {
+        setup_lock(); bool running = j.running; float p = j.pct; std::string t = std::string(T(j.stage)) + (j.message.empty() ? "" : ": " + std::string(T(j.message))); setup_unlock();
+        if (!running) break;
+        if (p != pct || t != text) {
+            pct = p; text = t; printf("progress %.3f %s\n", pct / 100, one_line(text).c_str()); bool lost = fflush(stdout) != 0; (void)lost;
+#ifndef _WIN32
+            if (lost) g_cli_stop = 1;   // whoever started it is gone
+#endif
+        }
+#ifdef _WIN32
+        Sleep(200);
+#else
+        if (g_cli_stop) setup_cancel(j);
+        usleep(200000);
+#endif
+    }
+    if (!j.done || j.failed) {
+        printf("setup.log: %s\n", join(P.logs, "setup.log").c_str());
+        std::string why = one_line(T(j.error));
+        if (j.wrong == "game" || (j.wrong == "update" && !j.update.empty())) printf("wrong-input %s %s\n", j.wrong.c_str(), why.c_str()); else printf("%s\n", why.c_str());
+        fflush(stdout); return 1;
+    }
+#ifdef _WIN32
+    update_rebuilt();
+#endif
+    if (!rebuild) { set("setup_base", j.base); set("setup_update", j.update); }
+    // the settings for this PC are picked at the first start with a window (auto_pending): Linux knows the graphics card only then
+    if (!before.code_ok && get("auto_set").empty()) set("auto_set", "pending");
+    if (g_ini_dirty) g_ini.save();
+    if (!done.empty()) {
+        std::string s = read_text(P.setup_ok);
+        if (read_text(done) != s) { size_t k = done.find_last_of("/\\"); if (k != std::string::npos) make_dirs(done.substr(0, k));
+            if (!write_text(done, s)) { printf("Not writable: %s\n", done.c_str()); fflush(stdout); return 1; } }
+    }
+    printf("progress 1 %s\n", T("Done")); fflush(stdout); return 0;
+}
 
 // ---------------------------------------------------------------- entry points (backend_win32.c)
 #ifdef _WIN32

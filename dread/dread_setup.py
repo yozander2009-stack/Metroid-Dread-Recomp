@@ -5,6 +5,7 @@ against the 2.1.0 manifest), translates the ExeFS to C with SwitchRecomp, applie
 with the bundled Clang (else GCC) and links Metroid Dread_code.dll next to the EXE.
 
 Output protocol on stdout (one line each): '@@P <percent> <stage>|<detail>' progress, '@@E <message>' failure,
+'@@W game' or '@@W update' just before it when the folder chosen for that is at fault,
 '@@D' done; everything else is log. Every stage leaves a marker so a stopped or failed setup continues where it was.
 
 Usage: dread_setup.py --out DIR --name "Metroid Dread" --base DIR [--update DIR] [--verify]
@@ -80,7 +81,9 @@ def log(s):
 
 
 class Fail(Exception):
-    pass
+    def __init__(self, msg, folder=None):   # folder: 'game' or 'update' when choosing another one can fix it
+        super().__init__(msg)
+        self.folder = folder
 
 
 def again(fn, *a):
@@ -203,7 +206,7 @@ def exefs_problem(ex):
 
 def pick_exefs(base, update):
     cands = [(update, 'update'), (base, 'game folder')] if update else [(base, 'game folder')]
-    seen = []; problem = None
+    seen = []; problem = None; at = None
     for folder, what in cands:
         ex = exefs_in(folder)
         if not ex:
@@ -213,25 +216,26 @@ def pick_exefs(base, update):
         log('ExeFS in the %s: %s (program %s, build %s)' % (what, ex, ('%016X' % pid) if pid else '?', bid or 'not an NSO'))
         if pid is not None and pid != TITLE_ID:
             raise Fail('The %s is not Metroid Dread: its program ID is %016X (Metroid Dread is 010093801237C000). '
-                       'This build compiles Metroid Dread only.' % (what, pid))
+                       'This build compiles Metroid Dread only.' % (what, pid), 'update' if what == 'update' else 'game')
         if bid == BUILD_ID:
             p = exefs_problem(ex)
             if not p:
                 return ex
-            problem = problem or p
+            if not problem:
+                problem, at = p, 'update' if what == 'update' else 'game'
             continue
         seen.append((what, bid))
     if problem:
-        raise Fail(problem)
+        raise Fail(problem, at)
     if not seen:
         raise Fail('No ExeFS found (the files main and main.npdm, looked for up to 3 folders deep). A RomFS dump alone is not '
                    'enough: the game code is in the ExeFS, which is extracted separately. Extract both the ExeFS and the RomFS of '
-                   'your copy with the 2.1.0 update applied, then choose the folder that holds them.')
+                   'your copy with the 2.1.0 update applied, then choose the folder that holds them.', 'game')
     what, bid = seen[0]
     raise Fail('The %s has Metroid Dread, but not version %s (its main has build ID %s). '
                'Most likely this is the base game: also choose the extracted 2.1.0 update as "Update folder", or extract the game '
                'with the update applied, which gives the 2.1.0 ExeFS.'
-               % (what, VERSION, (bid or 'unknown')[:16] + '...'))
+               % (what, VERSION, (bid or 'unknown')[:16] + '...'), 'game')
 
 
 EXEFS_FILES = {'main', 'main.npdm', 'rtld', 'sdk'} | {'subsdk%d' % i for i in range(10)}
@@ -370,12 +374,12 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1, verify=False):
         bad = verify_installed(rows, dst, pct0, pct1) if verify else [p for p, s, h in rows if not os.path.isfile(os.path.join(dst, p)) or os.path.getsize(os.path.join(dst, p)) != s]
         if bad:
             raise Fail('%d of %d installed RomFS files are missing, damaged or changed: %s. Run setup again with the folder of your own '
-                       'copy of the game: it puts them right.' % (len(bad), len(rows), some_of(bad)))
+                       'copy of the game: it puts them right.' % (len(bad), len(rows), some_of(bad)), 'game')
         toc = toc_problem(dst, rows)
         if toc:
             raise Fail('The installed RomFS file system/files.toc %s, so the game would crash at start. Copy the RomFS of your '
                        'own copy of the game again and run setup with that folder. If the folder came from another drive or '
-                       'PC, check that your user account may read it (on Windows: the folder\'s Properties > Security).' % toc)
+                       'PC, check that your user account may read it (on Windows: the folder\'s Properties > Security).' % toc, 'game')
         with open(marker, 'w') as f:
             f.write(mhash)
         P(pct1, 'Game data', 'checked')
@@ -400,7 +404,7 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1, verify=False):
             hint = (' Files only the 2.1.0 update adds are missing: choose the extracted update as "Update folder", or extract a RomFS with the '
                     'update applied (an emulator\'s "Extract RomFS" with the update installed does this).')
         raise Fail('The RomFS is incomplete: %d of %d files of version %s are missing (for example %s).%s'
-                   % (len(missing), len(rows), VERSION, ', '.join(missing[:3]), hint))
+                   % (len(missing), len(rows), VERSION, ', '.join(missing[:3]), hint), 'game')
     if upd_romfs:
         log('RomFS: %d files from the update, %d from the base game' % (len(from_update), len(rows) - len(from_update)))
     total = sum(s for p, s, h in rows) or 1
@@ -453,7 +457,7 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1, verify=False):
     if bad:
         raise Fail('%d RomFS files are not the %s versions: %s. The RomFS may be modified, damaged, from another version, '
                    'or an update RomFS extracted without its base game (an unmerged patch). Extract it again with the update merged '
-                   '(an emulator\'s "Extract RomFS" with the update installed does this).' % (len(bad), VERSION, some_of(bad)))
+                   '(an emulator\'s "Extract RomFS" with the update installed does this).' % (len(bad), VERSION, some_of(bad)), 'game')
     with open(marker, 'w') as f:
         f.write(mhash)
     log('RomFS: all %d files match version %s (%.0f s)' % (len(rows), VERSION, time.time() - t0))
@@ -534,16 +538,16 @@ def main():
     try:
         P(0.5, 'Checking game files', 'ExeFS')
         if not os.path.isdir(a.base):
-            raise Fail('The game folder does not exist: %s' % a.base)
+            raise Fail('The game folder does not exist: %s' % a.base, 'game')
         if a.update and not os.path.isdir(a.update):
-            raise Fail('The update folder does not exist: %s' % a.update)
+            raise Fail('The update folder does not exist: %s' % a.update, 'update')
         exefs = pick_exefs(a.base, a.update)
         base_romfs = romfs_in(a.base)
         upd_romfs = romfs_in(a.update) if a.update else None
         if upd_romfs and base_romfs and os.path.samefile(upd_romfs, base_romfs):
             upd_romfs = None
         if not base_romfs and not upd_romfs:
-            raise Fail('No RomFS found. The game folder should contain a "romfs" folder (with system, packs, textures...).')
+            raise Fail('No RomFS found. The game folder should contain a "romfs" folder (with system, packs, textures...).', 'game')
         log('RomFS: base %s, update %s' % (base_romfs or '-', upd_romfs or '-'))
         check_space(out, CODE_SPACE)   # assemble_romfs asks for more when RomFS files have to be copied
         check_free(dll)
@@ -722,6 +726,8 @@ def main():
         log('Setup complete.')
         print('@@D', flush=True)
     except Fail as e:
+        if e.folder:
+            print('@@W ' + e.folder, flush=True)
         print('@@E ' + str(e), flush=True); sys.exit(2)
     except SystemExit as e:   # switchrecomp reports compiler and linker errors this way
         if e.code not in (None, 0):

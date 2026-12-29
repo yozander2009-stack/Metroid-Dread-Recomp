@@ -3,6 +3,48 @@
   "format": 1,
   "name": "Metroid Dread",
   "repo": "yozander2009-stack/Metroid-Dread-Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Metroid Dread 2.1.0: the folder with exefs and romfs",
+      "help": "The extracted game folder, dumped from your own Switch with the 2.1.0 update applied. No XCI or NSP files.",
+      "formats": [
+        {
+          "type": "folder"
+        }
+      ]
+    },
+    {
+      "id": "update",
+      "role": "update",
+      "optional": true,
+      "label": "Update folder",
+      "help": "Only if the 2.1.0 update was extracted separately from the base game.",
+      "formats": [
+        {
+          "type": "folder"
+        }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": [
+      "Metroid Dread.exe",
+      "Metroid_Dread-x86_64.AppImage"
+    ],
+    "args": [
+      "--setup",
+      "--setup-base={input:game}",
+      "--setup-update={input:update}",
+      "--setup-done={install}/Metroid Dread_data/setup.ok"
+    ],
+    "label": "Checking the game files and compiling the game (a few minutes)",
+    "done": [
+      "{install}/Metroid Dread_data/setup.ok"
+    ],
+    "keeps_copy": true
+  },
   "start": {
     "program": [
       "Metroid Dread.exe",
@@ -261,6 +303,15 @@
     "in": "main"
   },
   "folders": {
+    "game": [
+      {
+        "path": "{install}/Metroid Dread_data",
+        "if": "{install}/Metroid Dread.exe"
+      },
+      {
+        "path": "{local}/MetroidDreadRecomp/Metroid Dread_data"
+      }
+    ],
     "logs": [
       {
         "path": "{install}",

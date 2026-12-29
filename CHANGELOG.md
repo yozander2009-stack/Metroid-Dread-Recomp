@@ -51,6 +51,10 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   form name the pass the card was busy with, and in the next 5 starts the exact draw (AMD cards had this already). No measurable
   cost on an RTX 5070; `vk_gpu_markers=0` turns it off. And when the picture stands still for 10 seconds, the log says what the
   graphics thread waits for and how far the card got.
+- **RecompLauncher: Easy Setup** ([#169]): the launcher can now do the whole first-time setup. Pick the extracted game folder
+  (exefs and romfs, version 2.1.0) in it, and the files are checked and the game is compiled without opening the game's own
+  setup window; a wrong folder is refused with the reason. Play then goes straight into the game, with settings picked for the
+  PC at the first start. The same setup works from a command line: `--setup --setup-base=FOLDER` (`--help`).
 
 ## 0.8.0 (2026-12-25)
 
@@ -751,6 +755,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#165]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/165
 [#166]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/166
 [#168]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/168
+[#169]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/169
 [#156]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/156
 [#157]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/157
 [#158]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/158

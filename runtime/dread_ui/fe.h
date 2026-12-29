@@ -83,6 +83,7 @@ struct SetupJob {
     // progress, written by the reader thread
     volatile float pct = 0; volatile bool running = false, done = false, failed = false, cancelled = false;
     std::string stage, message, error; std::vector<std::string> log; double t0 = 0;
+    std::string wrong;                        // the chosen folder at fault: "game" or "update" (@@W, for --setup)
     void* proc = nullptr;
 };
 bool setup_start(SetupJob& j);

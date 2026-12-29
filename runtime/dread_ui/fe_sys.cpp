@@ -240,6 +240,7 @@ static DWORD WINAPI reader(void* p) {
                 float pc = (float)atof(l.c_str() + 4); size_t s = l.find(' ', 4), bar = l.find('|');
                 j.pct = pc; if (s != std::string::npos) { j.stage = l.substr(s + 1, bar == std::string::npos ? std::string::npos : bar - s - 1); if (bar != std::string::npos) j.message = l.substr(bar + 1); }
             } else if (l.rfind("@@E ", 0) == 0) { j.error = l.substr(4); j.failed = true; }
+            else if (l.rfind("@@W ", 0) == 0) { j.wrong = l.substr(4); }
             else if (l == "@@D") { j.done = true; }
             else { j.log.push_back(l); if (j.log.size() > 5000) j.log.erase(j.log.begin(), j.log.begin() + 1000); }
             setup_unlock();
@@ -272,7 +273,7 @@ bool setup_start(SetupJob& j) {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION li = {}; li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li);
     std::vector<wchar_t> c(cmd.begin(), cmd.end()); c.push_back(0);
-    j.log.clear(); j.error.clear(); j.pct = 0; j.done = j.failed = j.cancelled = false; j.running = true; j.stage = "Starting"; j.message = "";
+    j.log.clear(); j.error.clear(); j.wrong.clear(); j.pct = 0; j.done = j.failed = j.cancelled = false; j.running = true; j.stage = "Starting"; j.message = "";
     { std::string lp = join(P.logs, "setup.log"); FILE* f = _wfopen(wide(lp).c_str(), L"ab"); if (f) { fprintf(f, "\r\n===== setup %s =====\r\n", now_stamp().c_str()); fclose(f); } }
     if (!CreateProcessW(nullptr, c.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED | BELOW_NORMAL_PRIORITY_CLASS, nullptr, wide(P.recompiler).c_str(), &si, &pi)) {
         CloseHandle(rd); CloseHandle(wr); CloseHandle(job); j.running = false; j.failed = true; j.error = trf("Could not start the recompiler (error %lu).", GetLastError()); return false;

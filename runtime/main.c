@@ -993,7 +993,10 @@ static void cli_help(void){
          "  --launcher      show the Play screen even with skip_launcher=1\n"
          "  -v              log everything (as log=2)\n"
          "  --help          this list\n"
-         "  --paths         print the folder of each kind of file, and why, then exit\n\n"
+         "  --paths         print the folder of each kind of file, and why, then exit\n"
+         "  --setup --setup-base=DIR [--setup-update=DIR]\n"
+         "                  set the game up from your own copy without a window, then exit: progress and errors are\n"
+         "                  printed, the exit code is 0 when it worked. Without --setup-base: rebuild the installed game\n\n"
          "Folders, for this launch (each also as a variable: SWR_GAME_DIR, SWR_SAVES_DIR, ...; a flag wins):\n"
          "  --game-dir=DIR      the game files: %s_code and %s_data/ (setup writes them there)\n"
          "  --saves-dir=DIR     the saves, in the game's own layout (what %s_data/save holds)\n"
@@ -1016,7 +1019,7 @@ static void cli_help(void){
 static int cli_parse(int argc, char** argv){
   for(int i=1;i<argc;i++){
     if(!strcmp(argv[i],"--help") || !strcmp(argv[i],"-h")){ cli_help(); return -1; }
-    if(strncmp(argv[i],"--",2) || !strchr(argv[i],'=') || path_flag(argv[i])) continue;
+    if(strncmp(argv[i],"--",2) || !strchr(argv[i],'=') || path_flag(argv[i]) || !strncmp(argv[i],"--setup-",8)) continue;   /* --setup-base= ...: fe_setup_cli */
     char k[64]; const char* opt=argv[i]+2; const char* e=strchr(opt,'='); size_t n=(size_t)(e-opt); if(n>=sizeof k) n=sizeof k-1;
     memcpy(k,opt,n); k[n]=0; const char* v=e+1; const char* kn=ini_norm(k);
     if(!cli_flag(kn)){ if(!cli_listed(CLI_TEST,kn)) fprintf(stderr,"%s: --%s is not a setting (--help lists them); ignored\n",g_exename,k); continue; }
@@ -1798,6 +1801,7 @@ int swr_main(int argc, char** argv){
   if(g_renamed_from[0]) LOG("files: this program (%s) uses Metroid Dread's settings, saves and game code\n",g_renamed_from);
   char ini[1400];
   path_in(ini,sizeof ini,SP_SETTINGS,g_exedir,"%s.ini",g_exename);
+  int setup=0; for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--setup")) setup=1;   /* set up without a window (dread_ui/fe.cpp fe_setup_cli) */
   { /* one copy per install: two would share the saves (a double click on a Linux desktop icon starts two). An update's
        restart overlaps the old process for a moment, so the lock is tried for 3 s. The system frees it at exit, crash included */
     int got=0;
@@ -1809,14 +1813,23 @@ int swr_main(int argc, char** argv){
     for(int k=0;k<30 && !got && fd>=0;k++){ if(!flock(fd,LOCK_EX|LOCK_NB)) got=1; else plat_sleep_ns(100000000); }
     if(fd<0) got=1;
 #endif
+    if(!got && setup){ printf("%s is already running. Close it, then try again.\n",g_exename); fflush(NULL); _exit(1); }
     if(!got){ fprintf(stderr,"%s is already running.\n",g_exename);   /* no log: it would replace the running copy's */
 #ifdef _WIN32
       already_running();
 #endif
       _exit(0); } }
-  paths_log();   /* the log's first lines: where each kind of file is, and why */
+  if(!setup) paths_log();   /* the log's first lines: where each kind of file is, and why */
   pm_init(&g_setq_lock); g_setq_init=1;
 #if defined(SWR_HAVE_FRONTEND)
+  if(setup){ extern int fe_setup_cli(int argc, char** argv, const char* exedir, const char* exename);
+    int rc=fe_setup_cli(argc,argv,g_exedir,g_exename); log_flush(); fflush(NULL);
+#ifdef _WIN32
+    TerminateProcess(GetCurrentProcess(),(UINT)rc);
+#else
+    _exit(rc);
+#endif
+  }
   { /* Play screen / first-run setup in the game window (dread_ui/fe.cpp; on Linux its own window); returns 0 = start the game, 1 = quit */
     extern int backend_frontend(int argc, char** argv, const char* exedir, const char* exename);
 #ifdef _WIN32

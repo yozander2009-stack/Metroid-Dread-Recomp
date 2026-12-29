@@ -281,6 +281,7 @@ static void reader(SetupJob* jp, int rd, pid_t pid) {
                 float pc = (float)atof(l.c_str() + 4); size_t s = l.find(' ', 4), bar = l.find('|');
                 j.pct = pc; if (s != std::string::npos) { j.stage = l.substr(s + 1, bar == std::string::npos ? std::string::npos : bar - s - 1); if (bar != std::string::npos) j.message = l.substr(bar + 1); }
             } else if (l.rfind("@@E ", 0) == 0) { j.error = l.substr(4); j.failed = true; }
+            else if (l.rfind("@@W ", 0) == 0) { j.wrong = l.substr(4); }
             else if (l == "@@D") { j.done = true; }
             else { j.log.push_back(l); if (j.log.size() > 5000) j.log.erase(j.log.begin(), j.log.begin() + 1000); }
             setup_unlock();
@@ -299,7 +300,7 @@ static void reader(SetupJob* jp, int rd, pid_t pid) {
 // runs a recompiler script with its output read as setup's (@@P / @@E / @@D lines, all into setup.log)
 static bool job_start(SetupJob& j, const std::vector<std::string>& argv, const char* what) {
     int fd[2]; if (pipe(fd)) return false;
-    j.log.clear(); j.error.clear(); j.pct = 0; j.done = j.failed = j.cancelled = false; j.running = true; j.stage = "Starting"; j.message = "";
+    j.log.clear(); j.error.clear(); j.wrong.clear(); j.pct = 0; j.done = j.failed = j.cancelled = false; j.running = true; j.stage = "Starting"; j.message = "";
     { FILE* f = fopen(join(P.logs, "setup.log").c_str(), "ab"); if (f) { fprintf(f, "\n===== %s %s =====\n", what, now_stamp().c_str()); fclose(f); } }
     pid_t pid = fork();
     if (pid == 0) {

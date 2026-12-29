@@ -16,6 +16,11 @@ The game is made of two parts and setup needs both, dumped from your own Switch 
 Choose the folder that holds both; they can be a few folders down. If the base game and the update are separate dumps,
 choose the update as the update folder. This project doesn't explain how to dump or decrypt a game.
 
+**Can RecompLauncher set the game up?**
+Yes. Its Easy Setup asks for the same folder (ExeFS and RomFS, version 2.1.0), and for the update folder if yours is
+separate, then runs the setup by itself. XCI and NSP files don't work there either: extract them first. After setup,
+starting the game from the launcher skips the Play screen; start `Metroid Dread.exe` yourself to see it.
+
 **Setup says some RomFS files don't match.**
 Every file is checked against the 2.1.0 list. A mismatch means a different version, a dump without the update merged,
 or a damaged file: dump again.
