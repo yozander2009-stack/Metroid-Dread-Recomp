@@ -430,7 +430,7 @@ void snxvk_present(u64 a, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt)
       if(st_n==600){ LOG("vulkan_native: per frame: game work %.2f ms, deadline wait %.2f ms, present call %.2f ms\n",st_gap/6e8,st_wait/6e8,st_pres/6e8); st_n=st_wait=st_pres=st_gap=0; } }
     last_out=t1; last_in=t1; } }
 u64 snxvk_screenshot(const char* path){ return g_snxvk_on? SNXR_SCREENSHOT(path) : 0; }
-/* F8 (backend_win32.c, backend_x11.c) and F7, which only the OpenGL path answered (gpu_gl.c): the frame is read back and
+/* F8 (backend_win32.c, backend_linux.c) and F7, which only the OpenGL path answered (gpu_gl.c): the frame is read back and
    its PNG written on a thread of their own */
 static volatile int g_vk_shot_busy;
 static void vk_shot_thread(void* a){ (void)a; extern u8* snxv_swr_vk_shot(u32*,u32*); extern void shot8_png(u8*,int,int);
@@ -499,7 +499,9 @@ void snxvk_stall_note(void){}
    (what other SDR programs show white at). 0 = unknown. Returns 0 when nothing could be read (then the swapchain
    formats decide). dxgi.dll is loaded here, so the EXE doesn't import it */
 #if !defined(_WIN32)
-int backend_hdr_display(int* on, int* peak, int* sdr){ *on=*peak=*sdr=0; return 0; }
+#if !defined(__linux__)
+int backend_hdr_display(int* on, int* peak, int* sdr){ *on=*peak=*sdr=0; return 0; }   /* backend_linux.c has the Linux one */
+#endif
 #else
 #if !defined(__TINYC__)
 #define COBJMACROS

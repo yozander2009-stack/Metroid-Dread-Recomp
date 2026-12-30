@@ -24,7 +24,7 @@ PY_URL=https://github.com/astral-sh/python-build-standalone/releases/download/20
 PY_SHA=ffa8f85f1b56e88b687f08d743d817015524b86a9365fd921243132b80f1a36d
 LLVM_URL=https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/LLVM-23.1.4-Linux-X64.tar.xz   # 1.9 GB, kept in the cache
 LLVM_SHA=25d814fda50d5fb0084b42be09605d8b1595d49d5e2e03a3345d7e112ff6f9f3
-# SDL3 (controllers, sound; video support built in for the upcoming Linux window on Wayland/X11 with HDR) with libusb
+# SDL3 (controllers, sound; video support built in for the Linux native Vulkan window on Wayland/X11 with HDR) with libusb
 # (Switch 2 controllers over USB, GitHub #64), built here: the systems' SDL is often older than 3.4, built without
 # libusb or without video
 SDL_URL=https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
@@ -48,8 +48,8 @@ grep -qa "FIRST-TIME SETUP" "$RUNTIME" || { echo "error: the runtime was built w
 
 # libusb 1.0.30 (LGPL-2.1, no udev: hotplug by netlink) and SDL3 3.4.22 (zlib) using it, built once into the cache.
 # SDL loads libusb itself (SDL_HIDAPI_LIBUSB_SHARED); the runtime loads both from the game's lib/ folder (sdl3.c).
-# SDL video is built in for the upcoming Linux game window on Wayland (X11 fallback) and its Vulkan surface with HDR
-# display info: Wayland, X11, EGL/GL, xkbcommon and libdecor are loaded at run time, so libSDL3.so.0 links only
+# SDL video is built in for the Linux game window on Wayland (X11 fallback) and its Vulkan surface with HDR display
+# info: Wayland, X11, EGL/GL, xkbcommon and libdecor are loaded at run time, so libSDL3.so.0 links only
 # libc/libm. Optional backends that depend on host packages are pinned off for the same SDL everywhere; the ones the
 # runtime needs are checked in SDL_build_config.h below. The cache directory has -video: an older cached build has
 # SDL_VIDEO off.

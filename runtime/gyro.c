@@ -2,7 +2,7 @@
    Licensed under the Apache License 2.0. See LICENSE.txt and NOTICE.txt;
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
 /* Gyro aim: a controller's gyro (DualSense, DualShock 4, Switch Pro / Joy-Con / Switch 2, Steam Deck with Steam Input
-   off) aims Samus's 360-degree free aim, the same way mouse free aim does (backend_win32.c / backend_x11.c
+   off) aims Samus's 360-degree free aim, the same way mouse free aim does (backend_win32.c / backend_linux.c
    mouse_apply): the game only ever sees its left stick. Dread has no motion controls; svc_hid.c's six-axis state stays
    neutral. The gyro is read through SDL3 (sdl3.c), from the pads the backends poll.
    [Input] gyro_aim: 0 off, 1 on while free aim (the game's L) is held. Nothing holds L for the player: holding L plants

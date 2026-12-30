@@ -89,7 +89,7 @@ int prompts_position(int btn, const int map[16], int menu_swap){
   if(menu_swap && btn<2) btn^=1;   /* the swap turns physical A into the game's B in menus, and back */
   for(int p=0;p<16;p++) if(map[p]==btn) return p;
   return -1; }
-/* keyboard_map as the backends read it (backend_win32.c / backend_x11.c keymap): 24 entries of up to two Windows key
+/* keyboard_map as the backends read it (backend_win32.c / backend_linux.c keymap): 24 entries of up to two Windows key
    codes joined by '+'; key[i] = the first key of button i (0 = none), alt[i] its second one. Empty or malformed: the default keys */
 static const char KB_DEF[]="88,32+90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";   /* = their KB_DEFAULT */
 static void parse_kb(const char* s, int key[16], int alt[16]){

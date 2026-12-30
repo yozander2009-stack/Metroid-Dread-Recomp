@@ -1,8 +1,10 @@
 /* SwitchRecomp - Copyright 2026 MZ Labs
    Licensed under the Apache License 2.0. See LICENSE.txt and NOTICE.txt;
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
-/* X11 + GLX 4.3 backend, the Linux counterpart of backend_win32.c (Wayland desktops run it through
-   XWayland). Controllers come from SDL3 (sdl3.c), loaded at run time like XInput on Windows.
+/* Linux backend, the counterpart of backend_win32.c: X11 + GLX 4.3 for the OpenGL renderer and the X11 fallback
+   (Wayland desktops run it through XWayland), and an SDL3 window + Vulkan surface for renderer=vulkan_native (Wayland
+   preferred, X11 fallback; this is the path HDR uses). Controllers come from SDL3 (sdl3.c), loaded at run time like
+   XInput on Windows.
    F1 menu  F3 screenshot  F4 fps limit  F5 trace  F8 full-res screenshot  F11/Alt+Enter fullscreen  Tab fast forward
    Esc quit. The keyboard follows keyboard_map and the mouse aims freely, as on Windows
    Also what the Xvfb tests run on (screenshots, scripted input). */
@@ -78,7 +80,12 @@ static void idle_inhibit(unsigned long xwin){
   LOG("display: screen kept on while playing (%s)\n",ok==3? "screensaver + GNOME" : ok==1? "screensaver" : ok==2? "GNOME" : "no desktop service answered"); }
 
 static Display* dpy; static Window win; static Atom wm_delete, a_state, a_fs; static Cursor g_blank;
+static int g_use_sdl; static void* g_sdl_win; static unsigned g_sdl_id; static int g_sdl_rel;   /* renderer=vulkan_native: SDL window (Wayland/X11) instead of X11+GLX; g_sdl_win NULL = X11 */
 static volatile int g_ww=1280, g_wh=720; static int g_fullscreen=0, g_want_fs=1;
+static volatile u32 g_sdl_gen=1;   /* bump when the swapchain must be made again (display HDR state changed) */
+static volatile int g_sdl_size_evt;   /* a pixel-size/resize event arrived since the last check */
+static int g_sdl_text;   /* SDL text input is on (menu or a plugin HUD text field) */
+static int g_hdr_known, g_hdr_on, g_hdr_peak, g_hdr_sdr;   /* cached display HDR properties, read on the event thread */
 static int g_seconds=0, g_maxframes=-1; static char g_shot[1024]; static u64 g_start; static u64 g_press=0, g_press_at=0, g_press_len=300;
 static char g_script[1024]; static char g_title[256]; static volatile int g_shot_req;
 static u64 keys_held;
@@ -107,6 +114,7 @@ int video_has_gl(void){ return 1; }
 /* ---------------------------------------------------------------- SDL3 game controllers (sdl3.c, loaded at run time)
    The AppImage brings libSDL3 with libusb (Switch 2 controllers over USB); else the system's libSDL3.so.0. */
 #include "sdl3.h"
+#include <SDL3/SDL.h>
 #include "gyro.h"
 static SdlPad* g_gc[8]; static unsigned g_gc_model[8]; static int g_ngc; static u64 g_pad_scan;   /* the open pads in connection order; vendor<<16 | product */
 static SdlPad* g_live;   /* the pad that last sent input (live button icons) */
@@ -207,6 +215,7 @@ void rumble_stop_all(void){
 /* ---------------------------------------------------------------- window */
 static void set_fullscreen(int on){
   if(on==g_fullscreen) return;
+  if(g_use_sdl){ if(sdl3_window_set_fullscreen(g_sdl_win,on)) g_fullscreen=on; return; }   /* the cursor follows in cursor_sync */
   XEvent e; memset(&e,0,sizeof e); e.xclient.type=ClientMessage; e.xclient.window=win; e.xclient.message_type=a_state; e.xclient.format=32;
   e.xclient.data.l[0]=on? 1 : 0; e.xclient.data.l[1]=(long)a_fs; e.xclient.data.l[3]=1;
   XSendEvent(dpy,DefaultRootWindow(dpy),False,SubstructureRedirectMask|SubstructureNotifyMask,&e);
@@ -216,16 +225,31 @@ static void set_fullscreen(int on){
 static void fullscreen_key(void){ extern void settings_queue(const char*,const char*); set_fullscreen(!g_fullscreen); settings_queue("fullscreen",g_fullscreen? "1" : "0"); }
 /* the cursor is hidden in fullscreen and with mouse free aim, but shown while the in-game menu is open (its mouse /
    touch), as backend_win32.c does with WM_SETCURSOR; checked on every poll */
-extern int ov_is_open(void);
+extern int ov_is_open(void); extern int ov_wants_cursor(void);
+static void sdl_capture(int on){
+  if(!g_use_sdl || !g_sdl_win) return;
+  on=on!=0; if(g_sdl_rel==on) return;
+  if(!sdl3_window_relative_mouse(g_sdl_win,on)){
+    static int said; if(!said){ said=1; LOG("input: SDL relative mouse mode failed: %s\n", sdl3_error()); }
+    return; }
+  g_sdl_rel=on;
+}
+static void sdl_text_sync(void){
+  if(!g_use_sdl || !g_sdl_win) return;
+  int want=ov_wants_cursor()? 1 : 0;
+  if(want==g_sdl_text) return;
+  if(sdl3_text_input(g_sdl_win,want)) g_sdl_text=want; }
 static void cursor_sync(void){
   extern int g_opt_mouse_aim;
-  static int hidden=-1; int want= (g_fullscreen || g_opt_mouse_aim) && !ov_is_open();
+  static int hidden=-1; int want= (g_fullscreen || g_opt_mouse_aim) && !ov_wants_cursor();
   if(want==hidden) return;
-  hidden=want; if(want) XDefineCursor(dpy,win,g_blank); else XUndefineCursor(dpy,win); XFlush(dpy); }
+  hidden=want;
+  if(g_use_sdl){ sdl3_cursor_show(!want); return; }
+  if(want) XDefineCursor(dpy,win,g_blank); else XUndefineCursor(dpy,win); XFlush(dpy); }
 
-static void set_title(const char* t){ XStoreName(dpy,win,t); XFlush(dpy); }
+static void set_title(const char* t){ if(g_use_sdl){ if(g_sdl_win) sdl3_window_set_title(g_sdl_win,t); return; } XStoreName(dpy,win,t); XFlush(dpy); }
 /* fast forward on/off in the title, as backend_win32.c does it (main.c ff_*) */
-void backend_ff_status(int on, int speed){ if(!dpy || !win) return; char t[320];
+void backend_ff_status(int on, int speed){ if(g_use_sdl? !g_sdl_win : (!dpy || !win)) return; char t[320];
   if(on) snprintf(t,sizeof t,"%s  |  FAST FORWARD x%d (Tab or L3+R3)",g_title,speed); else snprintf(t,sizeof t,"%s",g_title); set_title(t); }
 
 static const char* HELP=
@@ -274,15 +298,15 @@ static void mouse_button(unsigned bt, int down){
   int bit= bt==1? 1 : bt==3? 2 : bt==2? 4 : bt==8? 8 : bt==9? 16 : 0; if(!bit) return;
   g_mbtn= down? g_mbtn|bit : g_mbtn&~bit; if(down) g_mtap|=bit;
   { int vk= MB_VK[bit==1?0:bit==2?1:bit==4?2:bit==8?3:4];   /* a mouse button set in keyboard_map acts like that key */
-    if(down){ if(!ov_is_open()){ keys_held|=keymap_vk(vk); g_kb_mtap|=keymap_vk(vk); } } else keys_held&=~keymap_vk(vk); }
+    if(down){ if(!ov_wants_cursor()){ keys_held|=keymap_vk(vk); g_kb_mtap|=keymap_vk(vk); } } else keys_held&=~keymap_vk(vk); }
   extern int g_opt_mouse_aim, g_opt_mouse_toggle;
-  if(!(bit&mouse_aim_button()) || !g_opt_mouse_aim || ov_is_open()) return;
+  if(!(bit&mouse_aim_button()) || !g_opt_mouse_aim || ov_wants_cursor()) return;
   if(g_opt_mouse_toggle){ if(!down) return; g_aim_on=!g_aim_on; }
+  if(g_use_sdl){ sdl_capture(g_opt_mouse_toggle? g_aim_on : (g_mbtn & mouse_aim_button())!=0); return; }
   if(g_opt_mouse_toggle? g_aim_on : down) XGrabPointer(dpy,win,False,ButtonPressMask|ButtonReleaseMask|PointerMotionMask,GrabModeAsync,GrabModeAsync,win,None,CurrentTime);
   else XUngrabPointer(dpy,CurrentTime); }
 
-void video_init(const char* title){
-  snprintf(g_title,sizeof g_title,"%s",title);   /* same window name as on Windows */
+static void x11_window_init(void){
   XInitThreads();
   /* let Mesa run its own glthread so driver work isn't on our GPU thread (Deck, AMD/Intel on Linux) */
   if(!getenv("SWR_NO_GLTHREAD")) setenv("mesa_glthread","true",0);
@@ -309,10 +333,41 @@ void video_init(const char* title){
   idle_inhibit((unsigned long)win);
   disp_rate(dpy,RootWindow(dpy,DefaultScreen(dpy)));
   xi_init();
-  sdl_load();
-  g_start=plat_ns();
-  { extern int snxvk_start(void); extern int g_snxvk_want;
-    if(g_snxvk_want && snxvk_start()) return; }   /* renderer=vulkan_native: the ScarletNX Vulkan renderer draws, no GL */
+}
+
+void video_init(const char* title){
+  snprintf(g_title,sizeof g_title,"%s",title);   /* same window name as on Windows */
+  extern int snxvk_start(void);
+  { extern int g_snxvk_want;
+    /* renderer=vulkan_native: the SDL window, on Wayland when there is one (HDR, no XWayland), else X11. The GL
+       renderer stays on X11/GLX in backend_linux.c; SWR_NO_SDL_WINDOW=1 keeps native Vulkan on X11 too (tests) */
+    if(g_snxvk_want && !getenv("SWR_NO_SDL_WINDOW") && sdl3_video_init("wayland,x11")){
+      sdl3_app_metadata(g_title,"0.0.0","metroid-dread");   /* Wayland app_id metroid-dread, like the desktop entry */
+      void* sw=sdl3_window_create(g_title,(int)g_ww,(int)g_wh,1,1,1);   /* Vulkan, shown below, resizable */
+      if(sw){
+        g_sdl_win=sw; g_use_sdl=1; g_sdl_id=sdl3_window_id(sw);
+        { int w=0, h=0; if(sdl3_window_size(sw,&w,&h)){ if(w>0) g_ww=w; if(h>0) g_wh=h; } }
+        if(g_want_fs && sdl3_window_set_fullscreen(sw,1)) g_fullscreen=1;
+        sdl3_window_show(sw);
+        g_sdl_text=0; g_sdl_rel=0; g_sdl_gen=1;
+        { double hz=sdl3_display_refresh(sw); if(hz>1){ extern volatile double g_disp_hz; g_disp_hz=hz; LOG("display: %.3f Hz\n",hz); } }
+        { const char* d=sdl3_video_driver(); const char* n=sdl3_display_name(sw);
+          LOG("display: SDL window on %s, %dx%d, fullscreen=%d%s%s\n", d? d : "?", (int)g_ww, (int)g_wh, g_fullscreen,
+              n? ", display " : "", n? n : ""); }
+        { extern void sdl_hdr_refresh(void); sdl_hdr_refresh(); }
+        sdl_load();
+        g_start=plat_ns();
+        if(snxvk_start()){ idle_inhibit(0); return; }   /* the ScarletNX Vulkan renderer draws, no GL */
+        g_use_sdl=0; g_sdl_rel=0; g_sdl_id=0; g_sdl_text=0; __atomic_store_n(&g_hdr_known,0,__ATOMIC_RELAXED);   /* Vulkan could not start: back to X11 and OpenGL */
+        sdl3_window_destroy(sw); g_sdl_win=NULL;
+        sdl3_video_quit();
+      } else sdl3_video_quit();
+    }
+    x11_window_init();
+    sdl_load();
+    g_start=plat_ns();
+    if(g_snxvk_want && snxvk_start()) return;   /* renderer=vulkan_native on X11 (no SDL window): the ScarletNX renderer draws */
+  }
   extern void gpu_gl_start(void); gpu_gl_start();
 }
 /* GPU thread */
@@ -341,16 +396,41 @@ int backend_gl_create(void){
   return 1; }
 
 /* the window side of renderer=vulkan_native (snxvk_glue.c): the loader, the instance extensions and a surface on win */
-u32 backend_window_generation(void){ return 1; }   /* the swapchain follows the window size by itself */
+u32 backend_window_generation(void){ return g_use_sdl? __atomic_load_n(&g_sdl_gen,__ATOMIC_RELAXED) : 1; }   /* the swapchain follows the window size by itself */
 void backend_window_safe(int* x, int* y, int* w, int* h){ *x=0; *y=0; *w=g_ww; *h=g_wh; }
-int backend_window_shown(void){ return win!=0; }
+int backend_window_shown(void){ return g_use_sdl? g_sdl_win!=NULL : win!=0; }
 void* backend_vk_loader(void){ static void* m; if(!m) m=dlopen("libvulkan.so.1",RTLD_NOW|RTLD_LOCAL); return m? dlsym(m,"vkGetInstanceProcAddr") : NULL; }
-const char* const* backend_vk_extensions(u32* n){ static const char* const e[2]={"VK_KHR_surface","VK_KHR_xlib_surface"}; *n=2; return e; }
+const char* const* backend_vk_extensions(u32* n){
+  if(g_use_sdl){ const char* const* e=NULL; int c=sdl3_vk_extensions(&e); *n=c>0? (u32)c : 0; return e; }
+  static const char* const e[2]={"VK_KHR_surface","VK_KHR_xlib_surface"}; *n=2; return e; }
 int backend_vk_surface(void* instance, u64* surface){
+  if(g_use_sdl){ unsigned long long s=0; if(!sdl3_vk_surface(g_sdl_win,instance,&s)) return 0; if(surface) *surface=(u64)s; return 1; }
   typedef struct { u32 type; const void* next; u32 flags; Display* dpy; Window window; } Info;   /* VkXlibSurfaceCreateInfoKHR */
   typedef void* (*GIPA)(void*,const char*); typedef int (*CXS)(void*,const Info*,const void*,u64*);
   GIPA gipa=(GIPA)backend_vk_loader(); CXS cxs= gipa? (CXS)gipa(instance,"vkCreateXlibSurfaceKHR") : NULL; if(!cxs) return 0;
   Info i={1000004000u,NULL,0,dpy,win}; return cxs(instance,&i,NULL,surface)==0; }
+/* HDR output (snxvk hdr.c): the SDL window's display HDR properties on Linux (Wayland color management), read on the
+   event thread and cached here so the GPU thread never touches SDL. *peak is the display's SDR white times its
+   headroom, capped at 4000 nits: compositors can report a 10,000-nit mastering target (hdr_peak in the .ini overrides
+   it). 0 = unknown / no SDL window (the swapchain formats decide). */
+void sdl_hdr_refresh(void){
+  if(!g_use_sdl || !g_sdl_win){ __atomic_store_n(&g_hdr_known,0,__ATOMIC_RELAXED); return; }
+  int hdr=0; float sw=1.0f, hd=1.0f;
+  if(!sdl3_window_hdr(g_sdl_win,&hdr,&sw,&hd)){ __atomic_store_n(&g_hdr_known,0,__ATOMIC_RELAXED); return; }
+  int white=(int)lrintf(sw*80.0f);
+  int sdr=(white>=40 && white<=1600)? white : 0;
+  int peak=0;
+  if(sdr){ double pk=(double)sdr*(hd>1.0f? (double)hd : 1.0); if(pk>4000.0) pk=4000.0; if(pk>=200.0) peak=(int)lrint(pk); }
+  __atomic_store_n(&g_hdr_on,hdr,__ATOMIC_RELAXED); __atomic_store_n(&g_hdr_sdr,sdr,__ATOMIC_RELAXED);
+  __atomic_store_n(&g_hdr_peak,peak,__ATOMIC_RELAXED); __atomic_store_n(&g_hdr_known,1,__ATOMIC_RELAXED);
+}
+int backend_hdr_display(int* on, int* peak, int* sdr){
+  if(on) *on=0; if(peak) *peak=0; if(sdr) *sdr=0;
+  if(!__atomic_load_n(&g_hdr_known,__ATOMIC_RELAXED)) return 0;
+  if(on) *on=__atomic_load_n(&g_hdr_on,__ATOMIC_RELAXED);
+  if(peak) *peak=__atomic_load_n(&g_hdr_peak,__ATOMIC_RELAXED);
+  if(sdr) *sdr=__atomic_load_n(&g_hdr_sdr,__ATOMIC_RELAXED);
+  return 1; }
 
 void* backend_gl_proc(const char* n){ return (void*)glXGetProcAddressARB((const GLubyte*)n); }
 
@@ -376,7 +456,24 @@ int backend_gl_worker_current(void){
 void backend_window_size(int* w, int* h){ *w=g_ww; *h=g_wh; }
 /* the window's size once the window manager has placed it (aspect=window sizes the game's picture from it before the
    game starts, loader.c): the window is mapped and no configure has come for 200 ms; at most 2 s */
+static void sdl_poll_events(void);
 void backend_window_settle(void){
+  if(g_use_sdl){
+    if(!g_sdl_win) return;
+    u64 t0=plat_ns(), last=t0; int saw=0;
+    __atomic_store_n(&g_sdl_size_evt,0,__ATOMIC_RELAXED);
+    while(plat_ns()-t0<2000000000ull){
+      sdl_poll_events();
+      if(__atomic_exchange_n(&g_sdl_size_evt,0,__ATOMIC_RELAXED)){ saw=1; last=plat_ns(); }
+      { int w=0, h=0; if(sdl3_window_size(g_sdl_win,&w,&h)){
+          if(w>0 && w!=g_ww){ g_ww=w; saw=1; last=plat_ns(); } if(h>0 && h!=g_wh){ g_wh=h; saw=1; last=plat_ns(); } } }
+      if(saw && plat_ns()-last>=200000000ull) break;
+      if(!g_fullscreen && !saw && plat_ns()-t0>=200000000ull) break;
+      plat_sleep_ns(5000000); }
+    { int w=0, h=0; if(sdl3_window_size(g_sdl_win,&w,&h)){ if(w>0) g_ww=w; if(h>0) g_wh=h; } }
+    if(!saw && g_fullscreen){ int dw=0, dh=0;   /* fullscreen configure not seen yet: use the display's mode */
+      if(sdl3_display_mode_size(g_sdl_win,&dw,&dh) && dw>0 && dh>0){ g_ww=dw; g_wh=dh; } }
+    LOG("window: %dx%d (SDL%s)\n",g_ww,g_wh, !saw && g_fullscreen? ", fullscreen configure not seen yet" : ""); return; }
   if(!dpy || !win) return;
   u64 t0=plat_ns(), last=t0; int mapped=0; XEvent e; XSync(dpy,False);
   while(plat_ns()-t0<2000000000ull){ int got=0;
@@ -421,18 +518,19 @@ static const int MB_VK[5]={1,2,4,5,6};
 static int kb_mouse_mask(void){ int m=0; for(int i=0;i<5;i++) if(keymap_vk(MB_VK[i])) m|=1<<i; return m; }
 
 /* one-shot keys act on the first press only, not on auto-repeat */
-static KeySym g_once[8];
-static int key_once(KeySym k, int down){
-  KeySym* held=g_once; int i;
+static long g_once[8];
+static int key_once_i(long k, int down){
+  long* held=g_once; int i;
   for(i=0;i<8;i++) if(held[i]==k) break;
   if(!down){ if(i<8) held[i]=0; return 0; }
   if(i<8) return 0;
   for(i=0;i<8;i++) if(!held[i]){ held[i]=k; break; }
   return 1; }
+static int key_once(KeySym k, int down){ return key_once_i((long)k,down); }
 /* the window has the focus again: a key let go while another window had it would have its next press ignored */
 static void key_once_sync(void){
   char km[32]; XQueryKeymap(dpy,km);
-  for(int i=0;i<8;i++) if(g_once[i]){ unsigned c=XKeysymToKeycode(dpy,g_once[i])&255; if(!(km[c>>3]>>(c&7)&1)) g_once[i]=0; } }
+  for(int i=0;i<8;i++) if(g_once[i]){ unsigned c=XKeysymToKeycode(dpy,(KeySym)g_once[i])&255; if(!(km[c>>3]>>(c&7)&1)) g_once[i]=0; } }
 
 /* the in-game menu (dread_ui/ov.cpp): F1 toggles it; while it is open it takes the keyboard and the mouse */
 extern void ov_input_toggle(void); extern void ov_input_key(int ovk, int down); extern void ov_input_char(unsigned c);
@@ -442,12 +540,79 @@ static int ovk_from_keysym(KeySym k){
   switch(k){ case XK_Up: return 1; case XK_Down: return 2; case XK_Left: return 3; case XK_Right: return 4; case XK_Return: case XK_KP_Enter: return 5;
     case XK_Escape: return 6; case XK_Tab: return 7; case XK_Prior: return 8; case XK_Next: return 9; case XK_space: return 10; case XK_Home: return 11; case XK_End: return 12; }
   return 0; }
+/* SDL key (physical scancode -> Windows key code for keyboard_map; keycode -> the menu's key numbers) */
+static int sdl_vk(SDL_Scancode sc, SDL_Keycode key){
+  /* letters and digits follow the layout (keycode), as Windows key codes do: AZERTY A is A, QWERTZ Z is Z */
+  if(key){ if(key>='a' && key<='z') return 'A'+(int)(key-'a');
+    if(key>='A' && key<='Z') return (int)key;
+    if(key>='0' && key<='9') return (int)key; }
+  if(sc>=SDL_SCANCODE_A && sc<=SDL_SCANCODE_Z) return 'A'+(int)(sc-SDL_SCANCODE_A);
+  if(sc>=SDL_SCANCODE_1 && sc<=SDL_SCANCODE_9) return '1'+(int)(sc-SDL_SCANCODE_1);
+  if(sc==SDL_SCANCODE_0) return '0';
+  if(sc>=SDL_SCANCODE_F1 && sc<=SDL_SCANCODE_F12) return 0x70+(int)(sc-SDL_SCANCODE_F1);
+  if(sc>=SDL_SCANCODE_F13 && sc<=SDL_SCANCODE_F24) return 0x7C+(int)(sc-SDL_SCANCODE_F13);
+  switch(sc){
+    case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: return 13;
+    case SDL_SCANCODE_ESCAPE: return 27;
+    case SDL_SCANCODE_BACKSPACE: return 8;
+    case SDL_SCANCODE_TAB: return 9;
+    case SDL_SCANCODE_SPACE: return 32;
+    case SDL_SCANCODE_MINUS: return 0xBD;
+    case SDL_SCANCODE_EQUALS: return 0xBB;
+    case SDL_SCANCODE_LEFTBRACKET: return 0xDB;
+    case SDL_SCANCODE_RIGHTBRACKET: return 0xDD;
+    case SDL_SCANCODE_BACKSLASH: case SDL_SCANCODE_NONUSHASH: return 0xDC;
+    case SDL_SCANCODE_SEMICOLON: return 0xBA;
+    case SDL_SCANCODE_APOSTROPHE: return 0xDE;
+    case SDL_SCANCODE_GRAVE: return 0xC0;
+    case SDL_SCANCODE_COMMA: return 0xBC;
+    case SDL_SCANCODE_PERIOD: return 0xBE;
+    case SDL_SCANCODE_SLASH: return 0xBF;
+    case SDL_SCANCODE_CAPSLOCK: return 0x14;
+    case SDL_SCANCODE_PRINTSCREEN: return 0x2C;
+    case SDL_SCANCODE_SCROLLLOCK: return 0x91;
+    case SDL_SCANCODE_PAUSE: return 0x13;
+    case SDL_SCANCODE_INSERT: return 0x2D;
+    case SDL_SCANCODE_HOME: return 0x24;
+    case SDL_SCANCODE_PAGEUP: return 0x21;
+    case SDL_SCANCODE_DELETE: return 0x2E;
+    case SDL_SCANCODE_END: return 0x23;
+    case SDL_SCANCODE_PAGEDOWN: return 0x22;
+    case SDL_SCANCODE_RIGHT: return 0x27;
+    case SDL_SCANCODE_LEFT: return 0x25;
+    case SDL_SCANCODE_DOWN: return 0x28;
+    case SDL_SCANCODE_UP: return 0x26;
+    case SDL_SCANCODE_NUMLOCKCLEAR: return 0x90;
+    case SDL_SCANCODE_KP_DIVIDE: return 0x6F;
+    case SDL_SCANCODE_KP_MULTIPLY: return 0x6A;
+    case SDL_SCANCODE_KP_MINUS: return 0x6D;
+    case SDL_SCANCODE_KP_PLUS: return 0x6B;
+    case SDL_SCANCODE_KP_1: return 0x61; case SDL_SCANCODE_KP_2: return 0x62; case SDL_SCANCODE_KP_3: return 0x63;
+    case SDL_SCANCODE_KP_4: return 0x64; case SDL_SCANCODE_KP_5: return 0x65; case SDL_SCANCODE_KP_6: return 0x66;
+    case SDL_SCANCODE_KP_7: return 0x67; case SDL_SCANCODE_KP_8: return 0x68; case SDL_SCANCODE_KP_9: return 0x69;
+    case SDL_SCANCODE_KP_0: return 0x60; case SDL_SCANCODE_KP_PERIOD: case SDL_SCANCODE_KP_DECIMAL: return 0x6E;
+    case SDL_SCANCODE_APPLICATION: return 0x5D;
+    case SDL_SCANCODE_LCTRL: case SDL_SCANCODE_RCTRL: return 0x11;
+    case SDL_SCANCODE_LSHIFT: case SDL_SCANCODE_RSHIFT: return 0x10;
+    case SDL_SCANCODE_LALT: case SDL_SCANCODE_RALT: return 0x12;
+    case SDL_SCANCODE_LGUI: return 0x5B;
+    case SDL_SCANCODE_RGUI: return 0x5C;
+    case SDL_SCANCODE_MUTE: return 0xAD;
+    case SDL_SCANCODE_VOLUMEUP: return 0xAF;
+    case SDL_SCANCODE_VOLUMEDOWN: return 0xAE;
+    default: return 0; }
+}
+static int ovk_from_sdl(SDL_Keycode k){
+  switch(k){ case SDLK_UP: return 1; case SDLK_DOWN: return 2; case SDLK_LEFT: return 3; case SDLK_RIGHT: return 4; case SDLK_RETURN: case SDLK_KP_ENTER: return 5;
+    case SDLK_ESCAPE: return 6; case SDLK_TAB: return 7; case SDLK_PAGEUP: return 8; case SDLK_PAGEDOWN: return 9; case SDLK_SPACE: return 10;
+    case SDLK_HOME: return 11; case SDLK_END: return 12; case SDLK_BACKSPACE: return 13; case SDLK_DELETE: return 14; }
+  return 0; }
 void backend_request_quit(void){ g_quit=1; }
 static void key_down(XKeyEvent* e){
   KeySym k=x11_key_sym(e);
   int once=key_once(k,1);
   if(k==XK_F1){ if(once) ov_input_toggle(); return; }
-  if(ov_is_open() && k!=XK_F11){ ov_input_key(ovk_from_keysym(k),1);
+  if(ov_wants_cursor() && k!=XK_F11){ ov_input_key(ovk_from_keysym(k),1);
     { char c[8]; KeySym ks; int n=XLookupString(e,c,sizeof c,&ks,NULL); if(n==1 && (unsigned char)c[0]>=32) ov_input_char((unsigned char)c[0]); }
     return; }
   if(k==XK_Return && (e->state&Mod1Mask)){ if(once) fullscreen_key(); return; }
@@ -555,7 +720,9 @@ static void mouse_apply(u64* b, i32* lx, i32* ly){
   static float vx, vy; static int was;
   mouse_test(&dx,&dy,&btn);
   btn&=~kb_mouse_mask();   /* those act as keys (mouse_button) */
-  if(!g_opt_mouse_aim){ was=0; return; }
+  if(!g_opt_mouse_aim){
+    if(was){ g_aim_on=0; if(g_use_sdl) sdl_capture(0); else if(dpy) XUngrabPointer(dpy,CurrentTime); }
+    was=0; return; }
   mouse_map();
   if(g_opt_mouse_toggle){ btn&=~mouse_aim_button(); if(g_aim_on) btn|=mouse_aim_button(); }   /* l held while aiming is on */
   for(int i=0;i<5;i++) if((btn>>i&1) && g_mb_bit[i]>=0) *b|=1ull<<g_mb_bit[i];
@@ -569,12 +736,117 @@ static void mouse_apply(u64* b, i32* lx, i32* ly){
     { static int said; if(!said){ said=1; LOG("input: mouse free aim in use\n"); } } }
   was=aiming; }
 
+/* ---------------------------------------------------------------- SDL window events (renderer=vulkan_native, Wayland/X11) */
+static void sdl_key_down(const SDL_KeyboardEvent* e){
+  SDL_Keycode k=e->key; int vk=sdl_vk(e->scancode,k), once=key_once_i((long)k,1);
+  if(k==SDLK_F1){ if(once) ov_input_toggle(); return; }
+  if(ov_wants_cursor() && k!=SDLK_F11){ ov_input_key(ovk_from_sdl(k),1); return; }
+  if((k==SDLK_RETURN || k==SDLK_KP_ENTER) && (e->mod & SDL_KMOD_LALT)){ if(once) fullscreen_key(); return; }
+  { extern int g_opt_freeze_key; extern void swr_freeze_toggle(const char*);
+    if(g_opt_freeze_key>7 && vk==g_opt_freeze_key){ if(once) swr_freeze_toggle("key"); return; } }
+  { extern int g_opt_photo_key, g_opt_photo_mode; extern int photo_active(void); extern void photo_toggle(const char*);
+    if(g_opt_photo_key>7 && vk==g_opt_photo_key && (g_opt_photo_mode || photo_active())){ if(once) photo_toggle("key"); return; } }
+  switch(k){
+    case SDLK_ESCAPE: if(once){ extern int photo_active(void); extern void photo_toggle(const char*);
+        if(photo_active()) photo_toggle("Esc"); else { extern void ov_escape(void); ov_escape(); } } return;
+    case SDLK_F11: if(once) fullscreen_key(); return;
+    case SDLK_TAB: { extern volatile int g_ff_key_held; g_ff_key_held=1; } if(once){ extern volatile int g_ff_presses; g_ff_presses++; } return;
+    case SDLK_F3: if(once) g_shot_req=1; return;
+    case SDLK_F7: if(once) LOG("F7 video recording is only available on Windows\n"); return;
+    case SDLK_F8: if(once){ extern volatile int g_shot8_req; g_shot8_req=1; } return;
+    case SDLK_F5: if(once){ extern void gpu_gl_dump_rts(void); extern void kernel_dump_threads(void); extern __thread FILE* g_log_redirect;
+        path_mkdir(SP_LOGS,"captures"); char tp[400]; snprintf(tp,sizeof tp,"%scaptures/threads.txt",path_cwd(SP_LOGS)); FILE* f=fopen(tp,"w");
+        if(f){ g_log_redirect=f; kernel_dump_threads(); g_log_redirect=NULL; fclose(f); }
+        kernel_dump_threads(); gpu_gl_dump_rts(); } return;
+    case SDLK_F4: if(once){ static int cap=-1; if(cap<0) cap= g_opt_fps==1? 0 : g_opt_fps;
+        if(g_opt_fps==1) g_opt_fps=cap; else { cap=g_opt_fps; g_opt_fps=1; }
+        char t[300]; if(g_opt_fps==0) snprintf(t,sizeof t,"%s  |  FPS limit: unlimited",g_title); else snprintf(t,sizeof t,"%s  |  FPS limit: %d",g_title,g_opt_fps==1? 60 : g_opt_fps);
+        set_title(t); LOG("settings: F4 fps_limit=%d (not saved)\n",g_opt_fps); } return;
+  }
+  if(g_opt_fps>0 && g_opt_fps<=60) g_kb_mtap|=keymap_vk(vk)&~keys_held&(0xFFull<<40);
+  keys_held|=keymap_vk(vk); }
+static void sdl_key_up(const SDL_KeyboardEvent* e){
+  SDL_Keycode k=e->key; int vk=sdl_vk(e->scancode,k);
+  key_once_i((long)k,0);
+  if(k==SDLK_TAB){ extern volatile int g_ff_key_held; g_ff_key_held=0; }
+  keys_held&=~keymap_vk(vk);
+  if(ov_wants_cursor()) ov_input_key(ovk_from_sdl(k),0); }
+static void ov_text_utf8(const char* t){
+  const unsigned char* p=(const unsigned char*)t;
+  while(p && *p){ unsigned c, n=0;
+    if(*p<0x80){ c=*p++; }
+    else if((*p&0xE0)==0xC0){ c=p[0]&0x1F; n=2; }
+    else if((*p&0xF0)==0xE0){ c=p[0]&0x0F; n=3; }
+    else if((*p&0xF8)==0xF0){ c=p[0]&0x07; n=4; }
+    else { p++; continue; }
+    if(n){ int ok=1;
+      for(unsigned i=1;i<n;i++){ if((p[i]&0xC0)!=0x80){ ok=0; break; } c=(c<<6)|(p[i]&0x3F); }
+      if(!ok){ p++; continue; }
+      if((n==2 && c<0x80) || (n==3 && c<0x800) || (n==4 && c<0x10000) || c>0x10FFFF || (c>=0xD800 && c<=0xDFFF)){ p+=n; continue; }
+      p+=n; }
+    ov_input_char(c); } }
+static void sdl_poll_events(void){
+  if(!g_use_sdl || !g_sdl_win) return;
+  SDL_Event e;
+  while(sdl3_poll_event(&e)){
+    switch(e.type){
+      case SDL_EVENT_QUIT: LOG("window: quit requested\n"); g_quit=1; break;
+      case SDL_EVENT_WINDOW_CLOSE_REQUESTED: if(!g_sdl_id || e.window.windowID==g_sdl_id){ LOG("window: closed by the user\n"); g_quit=1; } break;
+      case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_RESIZED:
+        if(g_sdl_id && e.window.windowID && e.window.windowID!=g_sdl_id) break;
+        __atomic_store_n(&g_sdl_size_evt,1,__ATOMIC_RELAXED);   /* fall through to update the size */
+      case SDL_EVENT_WINDOW_SHOWN:
+        if(g_sdl_id && e.window.windowID && e.window.windowID!=g_sdl_id) break;
+        { int w=0, h=0; if(sdl3_window_size(g_sdl_win,&w,&h)){ if(w>0) g_ww=w; if(h>0) g_wh=h; } } break;
+      case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: if(g_sdl_id && e.window.windowID && e.window.windowID!=g_sdl_id) break;
+        g_fullscreen=1; break;
+      case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN: if(g_sdl_id && e.window.windowID && e.window.windowID!=g_sdl_id) break;
+        g_fullscreen=0; break;
+      case SDL_EVENT_WINDOW_FOCUS_GAINED: if(g_sdl_id && e.window.windowID && e.window.windowID!=g_sdl_id) break;
+        g_focus=1; g_focus_fz=1; { static int n; if(n++<40) LOG("window: focus in (SDL)\n"); } break;
+      case SDL_EVENT_WINDOW_FOCUS_LOST: if(g_sdl_id && e.window.windowID && e.window.windowID!=g_sdl_id) break;
+        { static int n; if(n++<40) LOG("window: focus out (SDL)\n"); }
+        { extern volatile int g_ff_key_held; g_ff_key_held=0; }
+        keys_held=g_kb_mtap=0; g_mbtn=g_mtap=g_aim_on=0; g_mdx=g_mdy=0; g_focus=0; g_focus_fz=0; g_mlast=0; memset(g_once,0,sizeof g_once); sdl_capture(0); break;
+      case SDL_EVENT_WINDOW_HDR_STATE_CHANGED: if(!g_sdl_id || !e.window.windowID || e.window.windowID==g_sdl_id){
+          sdl_hdr_refresh();
+          int on=0, pk=0, sw=0; backend_hdr_display(&on,&pk,&sw);
+          LOG("window: HDR state %s (peak %d nits, SDR white %d nits)\n", on? "on" : "off", pk, sw);
+          __atomic_add_fetch(&g_sdl_gen,1,__ATOMIC_RELAXED); } break;
+      case SDL_EVENT_WINDOW_DISPLAY_CHANGED: if(!g_sdl_id || !e.window.windowID || e.window.windowID==g_sdl_id){
+          sdl_hdr_refresh(); __atomic_add_fetch(&g_sdl_gen,1,__ATOMIC_RELAXED); } break;
+      case SDL_EVENT_KEY_DOWN: if(g_sdl_id && e.key.windowID && e.key.windowID!=g_sdl_id) break;
+        g_kbm_press=1; sdl_key_down(&e.key); break;
+      case SDL_EVENT_KEY_UP: if(g_sdl_id && e.key.windowID && e.key.windowID!=g_sdl_id) break; sdl_key_up(&e.key); break;
+      case SDL_EVENT_TEXT_INPUT: if(e.text.windowID && g_sdl_id && e.text.windowID!=g_sdl_id) break; ov_text_utf8(e.text.text); break;
+      case SDL_EVENT_MOUSE_MOTION: if(g_sdl_id && e.motion.windowID && e.motion.windowID!=g_sdl_id) break;
+        ov_input_mouse(e.motion.x,e.motion.y);
+        if(g_focus){ g_mdx+=e.motion.xrel; g_mdy+=e.motion.yrel;
+          { static int said; if(!said && (g_mdx || g_mdy)){ said=1; LOG("input: first mouse movement seen (SDL)\n"); } } }
+        break;
+      case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP:
+        if(g_sdl_id && e.button.windowID && e.button.windowID!=g_sdl_id) break;
+        { unsigned bt= e.button.button==SDL_BUTTON_LEFT? 1 : e.button.button==SDL_BUTTON_MIDDLE? 2 : e.button.button==SDL_BUTTON_RIGHT? 3 :
+                       e.button.button==SDL_BUTTON_X1? 8 : e.button.button==SDL_BUTTON_X2? 9 : 0;
+          ov_input_mouse(e.button.x,e.button.y);
+          if(bt){ mouse_button(bt,e.button.down); if(e.button.down) g_kbm_press=1;
+            if(bt==1 || bt==3) ov_input_button(bt==1? 0 : 1, e.button.down); } }
+        break;
+      case SDL_EVENT_MOUSE_WHEEL: if(g_sdl_id && e.wheel.windowID && e.wheel.windowID!=g_sdl_id) break;
+        { float dy=e.wheel.y; if(e.wheel.direction==SDL_MOUSEWHEEL_FLIPPED) dy=-dy;
+          if(dy!=0) ov_input_wheel(dy); } break;
+      default: break;
+    }
+  }
+}
+
 /* focus events in the log (the first 40): gamescope / Game Mode and window managers differ in what they send */
 static void focus_log(XFocusChangeEvent* f){ static int n; if(n++<40) LOG("window: focus %s (mode %d, detail %d)\n",f->type==FocusIn? "in" : "out",f->mode,f->detail); }
 void video_poll(void){
   { int r=g_fs_req; if(r>=0){ g_fs_req=-1; set_fullscreen(r); } }
   cursor_sync();
-  while(XPending(dpy)){ XEvent e; XNextEvent(dpy,&e);
+  if(g_use_sdl){ sdl_poll_events(); sdl_text_sync(); }
+  else while(XPending(dpy)){ XEvent e; XNextEvent(dpy,&e);
     if(e.type==KeyPress){ g_kbm_press=1; key_down(&e.xkey); }
     else if(e.type==KeyRelease){ KeySym k=x11_key_sym(&e.xkey); key_once(k,0);
       if(k==XK_Tab || k==XK_ISO_Left_Tab){ extern volatile int g_ff_key_held; g_ff_key_held=0; } keys_held&=~keymap(k); if(ov_is_open()) ov_input_key(ovk_from_keysym(k),0); }
@@ -624,11 +896,16 @@ void video_poll(void){
   int photo_on=0;
   { extern int photo_input(u64,int,int,int,int);   /* photo.c: photo mode takes the controls (the game gets none) */
     if(photo_input(ov_is_open()? 0 : b|(phys&(1ull<<30)),lx,ly,rx,ry)){ b=0; lx=ly=rx=ry=0; photo_on=1; } }
-  if(!ov_is_open()) mouse_apply(&b,&lx,&ly); else { g_mtap=0; g_mdx=g_mdy=0; }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
+  if(!ov_wants_cursor()) mouse_apply(&b,&lx,&ly); else { g_mtap=0; g_mdx=g_mdy=0; }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
   gyro_apply(&b,&lx,&ly,ov_is_open() || photo_on);   /* gyro aim (gyro.c), after the mouse */
-  { static int was; int o=ov_is_open(); if(o!=was){ was=o; extern int g_opt_mouse_aim, g_opt_mouse_toggle;   /* the pointer is free for the menu (#99), then aims again */
-      if(o) XUngrabPointer(dpy,CurrentTime);
-      else if(g_opt_mouse_aim && g_opt_mouse_toggle && g_aim_on && g_focus) XGrabPointer(dpy,win,False,ButtonPressMask|ButtonReleaseMask|PointerMotionMask,GrabModeAsync,GrabModeAsync,win,None,CurrentTime);
+  { static int was; int o=ov_wants_cursor(); if(o!=was){ was=o; extern int g_opt_mouse_aim, g_opt_mouse_toggle;   /* the pointer is free for the menu (#99), then aims again */
+      if(g_use_sdl){
+        if(o) sdl_capture(0);
+        else if(g_opt_mouse_aim && g_opt_mouse_toggle && g_aim_on && g_focus) sdl_capture(1);
+      } else {
+        if(o) XUngrabPointer(dpy,CurrentTime);
+        else if(g_opt_mouse_aim && g_opt_mouse_toggle && g_aim_on && g_focus) XGrabPointer(dpy,win,False,ButtonPressMask|ButtonReleaseMask|PointerMotionMask,GrabModeAsync,GrabModeAsync,win,None,CurrentTime);
+      }
       cursor_sync(); } }
   { extern u64 skip_hold_filter(u64); if(!ov_is_open()) b=skip_hold_filter(b); }   /* main.c: hold - to skip a cutscene */
   { extern unsigned long long ov_hold_filter(unsigned long long); b=ov_hold_filter(b); }   /* dread_ui/ov.cpp: a plugin's "hold (-) to accept" takes its button */

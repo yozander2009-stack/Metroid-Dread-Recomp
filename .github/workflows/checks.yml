@@ -47,5 +47,5 @@ jobs:
         run: |
           test -f runtime/snxvk/libsnxvk_new_nodlss_linux.a
           SWR_RELEASE=1 bash linux/setup_and_build_runtime.sh
-          grep -qa "FIRST-TIME SETUP" bin/runtime_linux_x11   # with the Play screen, not without it
-          bash linux/check_deps.sh bin/runtime_linux_x11
+          grep -qa "FIRST-TIME SETUP" bin/runtime_linux   # with the Play screen, not without it
+          bash linux/check_deps.sh bin/runtime_linux

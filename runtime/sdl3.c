@@ -1,9 +1,9 @@
 /* SwitchRecomp - Copyright 2026 MZ Labs
    Licensed under the Apache License 2.0. See LICENSE.txt and NOTICE.txt;
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
-/* SDL3, loaded at run time, for everything that used SDL2: controllers (backend_win32.c / backend_x11.c and the Play
+/* SDL3, loaded at run time, for everything that used SDL2: controllers (backend_win32.c / backend_linux.c and the Play
    screen's dread_ui/fe_sys*.cpp), HD rumble's raw HID access (rumble_hd.c), the DualSense's USB audio device and the
-   Linux sound output (audio.c), and on Linux the SDL window and Vulkan surface for the upcoming HDR path (backend_sdl.c).
+   Linux sound output (audio.c), and on Linux the SDL window and Vulkan surface for renderer=vulkan_native (backend_linux.c).
    SDL3 3.4 drives the Switch 2 controllers (Pro, Joy-Con, GameCube), which SDL2 does not know (#64: on Linux the Switch
    2 Pro sent nothing until Steam re-initialised it on a re-plug): they send no input until an init sequence goes to
    their USB bulk interface, which SDL3 does through libusb. So the bundled SDL3 is built with libusb, loaded by SDL3
@@ -93,13 +93,13 @@ int sdl3_load(void){
   { int v=s_GetVersion(); LOG("input: SDL %d.%d.%d from %s\n",v/1000000,v/1000%1000,v%1000,g_where); }
   return 1; }
 
-/* ---------------------------------------------------------------- SDL video (window + Vulkan surface; backend_sdl.c)
+/* ---------------------------------------------------------------- SDL video (window + Vulkan surface; backend_linux.c)
    Its symbols are looked up on first use, apart from the gamepad ones above: an SDL3 without them (not the bundled
    3.4.22) just has no SDL window, and controllers and audio still work. The vendored headers (runtime/sdl3/include) are
    upstream's 3.4.22. Order: sdl3_video_init(), then sdl3_app_metadata() and sdl3_window_create(), then sdl3_vk_*
    (only after a Vulkan window was made; SDL_Vulkan_GetInstanceExtensions would crash on an SDL3 built without Vulkan
-   otherwise), and the backend's video_poll() uses sdl3_poll_event() with an SDL_Event. A window icon is not wrapped:
-   backend_x11.c does not set one either (metroid-dread.desktop has the icon). */
+   otherwise), and backend_linux.c's video_poll() uses sdl3_poll_event() with an SDL_Event. A window icon is not wrapped:
+   backend_linux.c's X11 path does not set one either (metroid-dread.desktop has the icon). */
 static int g_video;   /* 0 not started, 1 ready, -1 failed */
 static int g_video_hint;   /* SDL_HINT_VIDEO_DRIVER was set here; clear it on quit */
 static char g_vdriver[32];
@@ -226,6 +226,11 @@ double sdl3_display_refresh(void* window){
   const SDL_DisplayMode* m=v_GetCurrentDisplayMode(d); if(!m) return 0.0;
   if(m->refresh_rate_numerator>0 && m->refresh_rate_denominator>0) return (double)m->refresh_rate_numerator/(double)m->refresh_rate_denominator;
   return (double)m->refresh_rate; }
+int sdl3_display_mode_size(void* window, int* w, int* h){
+  if(g_video!=1 || !window) return 0;
+  SDL_DisplayID d=v_GetDisplayForWindow((SDL_Window*)window); if(!d) return 0;
+  const SDL_DisplayMode* m=v_GetCurrentDisplayMode(d); if(!m) return 0;
+  if(w) *w=m->w; if(h) *h=m->h; return 1; }
 const char* sdl3_display_name(void* window){
   if(g_video!=1 || !window) return NULL;
   SDL_DisplayID d=v_GetDisplayForWindow((SDL_Window*)window); if(!d) return NULL;

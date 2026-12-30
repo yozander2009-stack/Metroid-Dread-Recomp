@@ -1,16 +1,16 @@
 SDL3 3.4.22 (zlib licence, LICENSE-SDL3.txt) with libusb 1.0.30 (LGPL-2.1, LICENSE-libusb.txt): controllers on
-Windows and Linux, and sound on Linux. SDL3 is also built with its video subsystem on Linux (Wayland window with X11
-fallback, Vulkan surface and the compositor's HDR display information) for the upcoming game window; the runtime does
-not use SDL video yet (backend_x11.c still opens its own X11 window). Loaded at run time by runtime/sdl3.c; the game
-runs without them (Windows: XInput pads only; Linux: no controllers, no sound). libusb lets SDL3 talk to Switch 2
-controllers over USB (GitHub #64): they have no HID interface until a USB init sequence is sent. SDL loads libusb
-itself (SDL_HIDAPI_LIBUSB_SHARED), so no program links it.
+Windows and Linux, sound on Linux, and the Linux game window with its Vulkan surface when renderer=vulkan_native
+(Wayland preferred, X11 fallback; the OpenGL renderer stays on X11/GLX). SDL3 is built with video on Linux for this,
+including the compositor's HDR display information. Loaded at run time by runtime/sdl3.c; the game runs without them
+(Windows: XInput pads only; Linux: no controllers, no sound). libusb lets SDL3 talk to Switch 2 controllers over USB
+(GitHub #64): they have no HID interface until a USB init sequence is sent. SDL loads libusb itself
+(SDL_HIDAPI_LIBUSB_SHARED), so no program links it.
 
 The public SDL3 3.4.22 headers are vendored unchanged under runtime/sdl3/include/SDL3 (from the same tarball, zlib
 licence) so the runtime builds without SDL3 development headers on the machine: switchrecomp.py adds
 runtime/sdl3/include to the compiler's include path. runtime/sdl3.c uses them for the dynamic video loader (window,
 Vulkan surface, events, HDR properties; loaded on first use apart from the gamepad symbols, so a missing video symbol
-does not take controllers or audio down) and backend_sdl.c will use them for the Linux window.
+does not take controllers or audio down) and backend_linux.c uses them for the Linux window.
 
 Sources (SHA-256):
   SDL3-3.4.22.tar.gz        60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427

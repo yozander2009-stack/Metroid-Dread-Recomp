@@ -55,11 +55,11 @@ unsigned long long sdl3_paddle_positions(unsigned paddles);
    switch2; none = unplug) and SECONDS:press=HEX holds those SDL buttons on it (bit n = SDL_GamepadButton n, so
    10000 = the right paddle); called by the backends' polls */
 void sdl3_vpad_test(void);
-/* ---- SDL video (Linux window and Vulkan surface: backend_sdl.c, upcoming HDR path). Resolved apart from the
+/* ---- SDL video (Linux window and Vulkan surface for renderer=vulkan_native; backend_linux.c). Resolved apart from the
    gamepad symbols above, so a missing video symbol never takes controllers or audio down. Window handles are
    SDL_Window*; events are SDL_Event* (runtime/sdl3/include/SDL3/SDL_events.h). Call sdl3_video_init() first, then
    sdl3_app_metadata() and sdl3_window_create(), and sdl3_vk_extensions()/vk_surface() only after a Vulkan window was
-   made. Setters return 1 on success, 0 on failure (SDL's error is logged). A window icon is not wrapped (backend_x11.c
+   made. Setters return 1 on success, 0 on failure (SDL's error is logged). A window icon is not wrapped (backend_linux.c
    does not set one either; the desktop entry has the icon). Events from sdl3_poll_event(): SDL_EVENT_QUIT and
    SDL_EVENT_WINDOW_CLOSE_REQUESTED (SDL can send both on close), SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED (resize),
    SDL_EVENT_WINDOW_HDR_STATE_CHANGED (HDR), focus/move/key/mouse/text events. sdl3_pads_init() disables gamepad and
@@ -88,6 +88,7 @@ int  sdl3_text_input(void* window, int on);  /* Start/StopTextInput for the menu
 int  sdl3_display_bounds(void* window, int* x, int* y, int* w, int* h);   /* the window's display, desktop coordinates */
 int  sdl3_window_display_hdr(void* window);  /* display-level HDR enabled; 0 if off or unknown */
 double sdl3_display_refresh(void* window);   /* current mode refresh rate in Hz, 0 if unknown */
+int  sdl3_display_mode_size(void* window, int* w, int* h);   /* current display mode size in pixels */
 const char* sdl3_display_name(void* window);
 int  sdl3_vk_extensions(const char* const** names);   /* count; SDL_Vulkan_GetInstanceExtensions (needs a vulkan window) */
 int  sdl3_vk_surface(void* window, void* instance, unsigned long long* surface);   /* SDL_Vulkan_CreateSurface */

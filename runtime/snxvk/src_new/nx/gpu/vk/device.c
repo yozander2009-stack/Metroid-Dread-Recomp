@@ -97,7 +97,7 @@ static int create_instance(void) {
     vk_dlss_instance_exts(ext, &next, 16); /* SWR: DLSS (dlss.c) */
     {   /* SWR: HDR output (hdr.c) needs the HDR colour spaces; only asked for when hdr=1 and the loader has it */
         extern int g_opt_hdr, g_vk_hdr_ext;
-#ifdef _WIN32 /* HDR output is Windows-only (hdr.c vk_hdr_wanted) */
+#if defined(_WIN32) || defined(__linux__) /* HDR output: Windows DXGI, Linux SDL/Wayland (hdr.c vk_hdr_wanted) */
         if (g_opt_hdr && !g_opt_headless && next < 16 && snx_vk_has_instance_extension("VK_EXT_swapchain_colorspace")) {
             ext[next++] = "VK_EXT_swapchain_colorspace";
             g_vk_hdr_ext = 1;
@@ -632,7 +632,7 @@ static int create_device(void) {
     g_shader_tessellation = want->tessellationShader != 0;
     const char** ext = g_vk.dev_ext;
     int has_pipeline_robustness = 0, has_robustness2 = 0;
-    int has_budget = 0;
+    int has_budget = 0, has_hdr_metadata = 0;
     u32 next = 0;
     int has_shader_clock = 0, has_feedback_dynamic = 0, has_cond = 0, has_provoking = 0, video_exts = 0;
     int has_portability = 0, has_reconvergence = 0;
@@ -681,6 +681,9 @@ static int create_device(void) {
         has_budget = snx_vk_extensions_has(&e, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
         /* the GPU's clock next to the client's, for the profiler's GPU track (gpuprof.c's calibration) */
         has_calibrated = snx_vk_extensions_has(&e, VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
+        /* SWR: the HDR swapchain metadata (Wayland color management uses it to classify the surface as HDR) */
+        { extern int g_opt_hdr;
+          has_hdr_metadata = g_opt_hdr && !g_opt_headless && snx_vk_extensions_has(&e, VK_EXT_HDR_METADATA_EXTENSION_NAME); }
         /* a portability driver's subset must be enabled when it has one (MoltenVK) */
         has_portability = snx_vk_extensions_has(&e, "VK_KHR_portability_subset");
         if (has_portability) ext[next++] = "VK_KHR_portability_subset";
@@ -690,6 +693,8 @@ static int create_device(void) {
         snx_vk_extensions_free(&e);
     }
     if (has_budget) ext[next++] = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME;
+    g_vk.has_hdr_metadata = has_hdr_metadata;
+    if (has_hdr_metadata) ext[next++] = VK_EXT_HDR_METADATA_EXTENSION_NAME;
     /* the extension only with a host time domain among the calibrateable ones: CLOCK_MONOTONIC_RAW is the clock
        the Tracy client keeps its own time in, so the two domains' pair maps the GPU's timestamps onto it */
     if (has_calibrated) {
@@ -1210,13 +1215,13 @@ int vk_swapchain_create(int srgb) {
     VkSurfaceFormatKHR fmt;
     if (!(srgb && snx_vk_surface_format(g_vk.phys, g_vk.surface, srgb_formats, 2, &fmt)))
         snx_vk_surface_format(g_vk.phys, g_vk.surface, unorm_formats, 2, &fmt);
-    {   /* SWR: HDR output (hdr.c): scRGB FP16, else HDR10 PQ, when hdr=1 and the display (Windows HDR on) offers it */
+    {   /* SWR: HDR output (hdr.c): scRGB FP16, else HDR10 PQ, when hdr=1 and the display (HDR on) offers it */
         extern int g_vk_sc_hdr;
         int vk_hdr_wanted(void), vk_hdr_display_ok(void);
         int was = g_vk_sc_hdr;
         g_vk_sc_hdr = 0;
         if (vk_hdr_wanted() && !vk_hdr_display_ok()) {
-            LOG_LIMIT(4, "vulkan: hdr=1 but Windows HDR (\"Use HDR\") is off for this display: SDR output\n");
+            LOG_LIMIT(4, "vulkan: hdr=1 but display HDR is off for this display: SDR output\n");
         } else if (vk_hdr_wanted()) {
             u32 nf = 0;
             vkGetPhysicalDeviceSurfaceFormatsKHR(g_vk.phys, g_vk.surface, &nf, NULL);
@@ -1238,7 +1243,7 @@ int vk_swapchain_create(int srgb) {
                     }
             free(fs);
             if (!g_vk_sc_hdr && !was)
-                LOG_LIMIT(1, "vulkan: hdr=1 but the display offers no HDR format (is Windows HDR on?): SDR output\n");
+                LOG_LIMIT(1, "vulkan: hdr=1 but the display offers no HDR format (is display HDR on?): SDR output\n");
         }
         if (g_vk_sc_hdr) srgb = 0; /* the HDR pass writes the swapchain; the frame goes to its own SDR image */
     }
@@ -1326,6 +1331,24 @@ int vk_swapchain_create(int srgb) {
     g_vk.sc_turned = transform != caps.currentTransform;
     g_vk.sc_vsync = vsync;
     { int vk_hdr_wanted(void); g_vk.sc_hdr_opt = vk_hdr_wanted(); } /* SWR: HDR on or off in the menu remakes it (show()) */
+    extern int g_vk_sc_hdr;
+    if (g_vk_sc_hdr && g_vk.has_hdr_metadata && vkSetHdrMetadataEXT) {
+        /* SWR: Wayland color management (Umbriel and others) only sees a client as HDR when its image description carries
+           an HDR luminance range or mastering metadata: give the scRGB/HDR10 swapchain the display's peak and sRGB primaries */
+        extern void vk_hdr_nits(int* paper, int* peak);
+        int paper = 0, peak = 400;
+        vk_hdr_nits(&paper, &peak);
+        VkHdrMetadataEXT md = {.sType = VK_STRUCTURE_TYPE_HDR_METADATA_EXT,
+                               .displayPrimaryRed = {0.64f, 0.33f},
+                               .displayPrimaryGreen = {0.30f, 0.60f},
+                               .displayPrimaryBlue = {0.15f, 0.06f},
+                               .whitePoint = {0.3127f, 0.3290f},
+                               .maxLuminance = (float)peak,
+                               .minLuminance = 0.005f,
+                               .maxContentLightLevel = (float)peak,
+                               .maxFrameAverageLightLevel = (float)peak};
+        vkSetHdrMetadataEXT(g_vk.dev, 1, &sc, &md);
+    }
     g_vk.sc_count = nimg;
     vkGetSwapchainImagesKHR(g_vk.dev, sc, &g_vk.sc_count, g_vk.sc_images);
     memcpy(g_vk.sc_done, done, sizeof done[0] * nimg);

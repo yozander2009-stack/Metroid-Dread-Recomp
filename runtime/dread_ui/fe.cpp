@@ -1,7 +1,7 @@
 // Metroid Dread front end: first-run setup and the Play / settings screens, drawn with Dear ImGui + Direct3D 11
 // in the game's own window before the game starts (backend_win32.c). Direct3D leaves no pixel format on the window,
 // so OpenGL or Vulkan can take it over afterwards: one process, one window.
-// Linux (backend_x11.c): the same screens in their own X11 window with OpenGL 3 (the host at the end of this file); it
+// Linux (backend_linux.c): the same screens in their own X11 window with OpenGL 3 (the host at the end of this file); it
 // closes on Play and the game opens its window. The system side is fe_sys_linux.cpp.
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -985,10 +985,19 @@ static void page_graphics() {
         if (get("renderer") != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output, which draws with OpenGL) crashes in AMD's driver on many PCs. Native Vulkan is recommended.");
     }
 #endif
-#ifdef _WIN32   // HDR output: Windows only (Linux has no HDR path); OpenGL shows it through Vulkan (vk_present.inc)
-    draw_opt("hdr", "EXPERIMENTAL");
-    if (getb("hdr")) { draw_opt("hdr_paper_white"); draw_opt("hdr_peak");
-        if (get("renderer") == "vulkan_native") for (const char* k : {"hdr_ui_brightness", "hdr_exposure", "hdr_highlights", "hdr_shadows", "hdr_contrast", "hdr_saturation"}) draw_opt(k); }   // HDR from the game's tone map (snxvk tonemap.c)
+#if defined(_WIN32) || defined(__linux__)
+    // HDR output: Windows (OpenGL through Vulkan, Native Vulkan) and Linux Native Vulkan (SDL/Wayland)
+    if (
+#ifdef _WIN32
+        true
+#else
+        get("renderer") == "vulkan_native"
+#endif
+    ) {
+        draw_opt("hdr", "EXPERIMENTAL");
+        if (getb("hdr")) { draw_opt("hdr_paper_white"); draw_opt("hdr_peak");
+            if (get("renderer") == "vulkan_native") for (const char* k : {"hdr_ui_brightness", "hdr_exposure", "hdr_highlights", "hdr_shadows", "hdr_contrast", "hdr_saturation"}) draw_opt(k); }   // HDR from the game's tone map (snxvk tonemap.c)
+    }
 #endif
     section("ANTI-ALIASING AND SHARPNESS");
     draw_opt("taa"); draw_opt("antialiasing");
@@ -1167,7 +1176,7 @@ static void page_audio() {
 static const char* const BUTTON_ACTIONS[16] = {"A (Flash Shift)", "B (Jump)", "X (Melee Counter)", "Y (Shoot)", "L3 (Speed Booster)",
     "R3 (Phantom Cloak)", "L (Free Aim)", "R (Missile Mode)", "ZL (Slide / Morph Ball)", "ZR (Grapple Beam)", "+ (Map)", "- (Options)",
     "D-pad left (bigger minimap)", "D-pad up", "D-pad right (Pulse Radar)", "D-pad down"};
-// keyboard_map (main.c, backend_win32.c / backend_x11.c keymap): 24 actions, each up to two Windows key codes (X11 keys
+// keyboard_map (main.c, backend_win32.c / backend_linux.c keymap): 24 actions, each up to two Windows key codes (X11 keys
 // are turned into them by x11_vk.h); the first 16 are the game's buttons
 static const char KB_DEFAULT[] = "88,32+90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";
 static const char* const KB_ACTIONS[24] = {BUTTON_ACTIONS[0], BUTTON_ACTIONS[1], BUTTON_ACTIONS[2], BUTTON_ACTIONS[3], BUTTON_ACTIONS[4], BUTTON_ACTIONS[5],
@@ -1249,7 +1258,7 @@ static bool kb_reserved(int vk) { return vk == VK_ESCAPE || vk == VK_TAB || (vk 
 static std::string key_name(int vk) { if (const char* mn = mouse_name(vk)) return mn; char b[32]; return x11_vk_name(vk, b, sizeof b); }
 static bool kb_reserved(int vk) { return vk == 27 || vk == 9 || (vk >= 0x70 && vk <= 0x87) || vk == 0x5B || vk == 0x5C; }   // Esc, Tab, F keys, Super
 #endif
-// freeze_key (#129, main.c, backend_win32.c / backend_x11.c): capture row 24; empty = 19 (Pause), 0 = none
+// freeze_key (#129, main.c, backend_win32.c / backend_linux.c): capture row 24; empty = 19 (Pause), 0 = none
 static const int KB_FREEZE = 24;
 static int freeze_key() { std::string v = get("freeze_key"); return v.empty() ? 19 : atoi(v.c_str()); }
 // photo_key (photo.c): capture row 25; empty = 120 (F9), 0 = none. F9 may be picked although F keys are otherwise kept
@@ -2816,7 +2825,7 @@ extern "C" int fe_run(void* hwnd) {
 #endif
 
 #ifndef _WIN32
-// ---------------------------------------------------------------- Linux host (backend_x11.c backend_frontend)
+// ---------------------------------------------------------------- Linux host (backend_linux.c backend_frontend)
 // An X11 window with an OpenGL 3 context for ImGui's OpenGL3 renderer, input fed to ImGui here. On Play it closes and
 // fe_run returns: the game then opens its own window and GL context (video_init), as on Windows after Direct3D.
 bool osk_open();   // osk.cpp (global)

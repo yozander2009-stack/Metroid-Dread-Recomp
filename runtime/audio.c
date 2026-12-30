@@ -330,7 +330,7 @@ static void aoutput(const i16*pcm){
   ReleaseSRWLockExclusive(&lock);
 #elif !defined(__ANDROID__)
   /* Linux / Steam Deck: an SDL3 audio stream (PipeWire, PulseAudio or ALSA, whichever the system has), loaded at run
-     time like the controllers (backend_x11.c). Same format and the same cap as the Windows path: 32 chunks of
+     time like the controllers (backend_linux.c). Same format and the same cap as the Windows path: 32 chunks of
      5 ms queued at most, a chunk past that is dropped rather than letting latency grow. The queue has no reserve of
      its own: chunks arrive every 5 ms, PipeWire takes them in larger periods, and whatever it finds short it fills
      with silence. So at the start and whenever the queue ran dry it gets 40 ms of silence first, and from then on it

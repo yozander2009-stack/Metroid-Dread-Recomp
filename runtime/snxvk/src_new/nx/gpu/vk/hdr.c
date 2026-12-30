@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
    Copyright 2026 SwitchRecomp (this file is part of the GPL-3.0 ScarletNX fork) */
-/* HDR output (ini hdr=1, Windows HDR on): the swapchain is FP16 scRGB (else HDR10 PQ). The frame is letterboxed into
+/* HDR output (ini hdr=1, display HDR on: Windows or Linux Wayland): the swapchain is FP16 scRGB (else HDR10 PQ). The frame is letterboxed into
    an SDR image as before, then one fullscreen pass (shaders/hdr_out.frag) writes it to the swapchain: normal content
    at paper white (ini hdr_paper_white, 0 = Windows' "SDR content brightness"), the brightest tones of the game's 3D
    picture expanded smoothly toward the peak (hdr_peak, 0 = the display's own). The HUD, menus, text and videos stay at
@@ -22,7 +22,7 @@
 int g_vk_hdr_ext;   /* VK_EXT_swapchain_colorspace enabled on the instance (device.c) */
 int g_vk_sc_hdr;    /* the swapchain: 0 SDR, 1 scRGB FP16, 2 HDR10 PQ (device.c) */
 extern int g_opt_hdr, g_opt_hdr_paper, g_opt_hdr_peak, g_opt_aa, g_opt_sharp;   /* the runtime's .ini (g_opt_aa: FXAA, gpu_gl.c) */
-extern int backend_hdr_display(int* on, int* peak, int* sdr); /* snxvk_glue.c: Windows HDR on, peak and SDR white (nits) */
+extern int backend_hdr_display(int* on, int* peak, int* sdr); /* snxvk_glue.c / backend_linux.c: display HDR on, peak and SDR white (nits) */
 extern int ov_is_open(void);                                   /* the runtime's in-game menu (ui.c vk_ov_draw) */
 static int g_disp_peak, g_disp_sdr;                            /* the display's, from the last swapchain creation */
 static int g_hdr_peak = 400, g_hdr_paper = 200;                /* nits in use (hdr_nits: the settings are live) */
@@ -49,15 +49,8 @@ int vk_hdr_ui_nits(void) {
    the speedrun timer (below). With HDR from the game's tone map the UI brightness, as the game's own HUD and menus */
 float vk_hdr_paper(void) { return vk_tm_hdr_frame() ? (float)vk_hdr_ui_nits() : (float)g_hdr_paper; }
 
-/* Windows only: Linux has no tested HDR path (its Play screen and menu don't offer it); hdr=1 there is ignored */
-#ifdef _WIN32
+/* HDR output (Windows DXGI, Linux SDL/Wayland): the instance extension must have been enabled (device.c) */
 int vk_hdr_wanted(void) { return g_opt_hdr && g_vk_hdr_ext; }
-#else
-int vk_hdr_wanted(void) {
-    if (g_opt_hdr) LOG_LIMIT(1, "vulkan: hdr=1 ignored: HDR output is Windows-only\n");
-    return 0;
-}
-#endif
 /* where the expansion starts, in linear light 0..1 (0.75 = 88% in the display encoding): below it the picture is as in
    SDR. SWR_HDR_KNEE=x for tuning */
 static float hdr_knee(void) {
@@ -65,20 +58,20 @@ static float hdr_knee(void) {
     if (k < 0) { const char* e = getenv("SWR_HDR_KNEE"); k = e ? (float)atof(e) : 0.75f; if (k < 0 || k > 0.95f) k = 0.75f; }
     return k;
 }
-/* SWR: device.c, at every swapchain creation with hdr=1: the display as Windows sees it now (the window may have moved
-   to another display). 0 = Windows HDR is off there: SDR output, whatever formats the driver lists */
+/* SWR: device.c, at every swapchain creation with hdr=1: the display as the OS sees it now (the window may have moved
+   to another display). 0 = display HDR is off there: SDR output, whatever formats the driver lists */
 int vk_hdr_display_ok(void);
 int vk_hdr_display_ok(void) {
     int on = 0, peak = 0, sdr = 0;
     int known = backend_hdr_display(&on, &peak, &sdr);
-    if (getenv("SWR_TEST_HDR_OFF")) { known = 1; on = 0; } /* tests: as if Windows HDR were off for this display */
-    if (getenv("SWR_TEST_HDR_ON")) { known = 1; on = 1; }  /* tests: the HDR path (dumps) while Windows HDR is off */
+    if (getenv("SWR_TEST_HDR_OFF")) { known = 1; on = 0; } /* tests: as if display HDR were off for this display */
+    if (getenv("SWR_TEST_HDR_ON")) { known = 1; on = 1; }  /* tests: the HDR path (dumps) while display HDR is off */
     static int last_on = -1, last_peak = -1, last_sdr = -1;
     g_disp_peak = peak;
     g_disp_sdr = sdr;
     hdr_nits();
     if (on != last_on || peak != last_peak || sdr != last_sdr)
-        LOG("vulkan: display: Windows HDR %s, peak %d nits, SDR content brightness %d nits%s\n",
+        LOG("vulkan: display: HDR %s, peak %d nits, SDR white %d nits%s\n",
             !known ? "unknown" : on ? "on" : "off", peak, sdr, known ? "" : " (not readable: the swapchain formats decide)");
     last_on = on; last_peak = peak; last_sdr = sdr;
     return !known || on;

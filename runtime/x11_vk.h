@@ -1,7 +1,7 @@
 /* SwitchRecomp - Copyright 2026 MZ Labs
    Licensed under the Apache License 2.0. See LICENSE.txt and NOTICE.txt;
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
-/* X11 keys as Windows key codes, so keyboard_map (main.c) means the same keys on both systems: backend_x11.c's keymap
+/* X11 keys as Windows key codes, so keyboard_map (main.c) means the same keys on both systems: backend_linux.c's keymap
    and the Play screen's Controls > Keyboard page on Linux (dread_ui/fe.cpp). Keys go by the layout's symbol, as Windows
    key codes do (an AZERTY A is A). Needs <X11/keysym.h> first */
 #ifndef X11_VK_H

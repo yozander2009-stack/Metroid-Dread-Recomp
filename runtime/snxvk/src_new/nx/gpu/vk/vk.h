@@ -111,6 +111,8 @@ typedef struct {
     int has_provoking_last;
     /* SWR: VK_EXT_device_fault: after a device loss, what the GPU faulted on (vk_device_fault_log) */
     int has_fault;
+    /* SWR: VK_EXT_hdr_metadata: HDR swapchain metadata (Wayland color management needs it to see the surface as HDR) */
+    int has_hdr_metadata;
 } VkState;
 void vk_device_fault_log(void);
 void vk_device_lost(void); /* SWR: the report above, then fatal(): does not return */

@@ -611,7 +611,7 @@ bool mod_remove(const std::string& name) {
 }
 // Add to Steam: fe_steam.cpp; updates: fe_update_linux.cpp
 
-// ---------------------------------------------------------------- controllers: SDL3 as the game loads it (runtime sdl3.c, backend_x11.c)
+// ---------------------------------------------------------------- controllers: SDL3 as the game loads it (runtime sdl3.c, backend_linux.c)
 static bool s_ok; static SdlPad* s_pad[8]; static int s_n; static long long s_scan;
 static long long now_ms() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 void pads_init() { s_ok = sdl3_pads_init() != 0; }   // the hints the game sets (sdl3.c)

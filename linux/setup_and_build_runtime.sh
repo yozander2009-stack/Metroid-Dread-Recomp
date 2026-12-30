@@ -1,5 +1,5 @@
 #!/bin/bash
-# Linux build, step 1: build the X11/OpenGL runtime in place (bin/runtime_linux_x11), with the in-game menu (Dear ImGui
+# Linux build, step 1: build the Linux runtime in place (bin/runtime_linux), with the in-game menu (Dear ImGui
 # from third_party, compiled into the runtime) and the system's static libvpx for the .webm videos.
 # Run as your normal user: bash linux/setup_and_build_runtime.sh
 set -e -o pipefail
@@ -17,6 +17,6 @@ mkdir -p runtime/vp9/lin
 VPX=$(gcc -print-file-name=libvpx.a)
 if [ -f "$VPX" ]; then cp -f "$VPX" runtime/vp9/lin/libvpx.a
 else rm -f runtime/vp9/lin/libvpx.a; echo "warning: no static libvpx.a (package libvpx-dev): building without the VP9 videos" >&2; fi
-"$PY" switchrecomp.py --build-runtime --cc gcc --target linux --backend x11 2>&1 | tail -60
+"$PY" switchrecomp.py --build-runtime --cc gcc --target linux --backend linux 2>&1 | tail -60
 [ -x "$RUNTIME" ] || { echo "runtime build failed" >&2; exit 1; }
 ls -la "$RUNTIME"

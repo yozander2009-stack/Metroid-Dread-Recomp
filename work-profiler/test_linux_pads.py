@@ -1,5 +1,5 @@
 # Copyright 2026 SwitchRecomp contributors. Apache-2.0; see LICENSE.txt.
-"""Several controllers on Linux: exercise the production code (backend_x11.c, from its SDL3 part to the window part) with
+"""Several controllers on Linux: exercise the production code (backend_linux.c, from its SDL3 part to the window part) with
 stand-in controllers. Checked: every pad plays with controller_index 0, only the chosen one otherwise, the others keep
 their order when one is unplugged, the chosen one is player 1 again after a dropout (sdl3.c sdl3_player1) and every pad
 plays until then, a pad plugged in later is found within a second, rumble and gyro follow, and the Steam
@@ -17,7 +17,7 @@ ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('--cc', default=os.environ.get('CC', 'gcc'))
 ap.add_argument('--src', type=Path, default=ROOT / 'runtime')   # another version of the two files
 a = ap.parse_args()
-s = (a.src / 'backend_x11.c').read_text(encoding='utf-8')
+s = (a.src / 'backend_linux.c').read_text(encoding='utf-8')
 i = s.index('#include "gyro.h"') + len('#include "gyro.h"')
 code = s[i:s.index('/* ---------------------------------------------------------------- window */', i)]
 sd = (a.src / 'sdl3.c').read_text(encoding='utf-8'); sh = (a.src / 'sdl3.h').read_text(encoding='utf-8')

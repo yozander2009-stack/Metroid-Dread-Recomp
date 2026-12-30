@@ -1,5 +1,5 @@
 # Copyright 2026 SwitchRecomp contributors. Apache-2.0; see LICENSE.txt.
-"""The right stick's own dead zone and sensitivity: exercise the production code (backend_x11.c stick_dz, svc_hid.c
+"""The right stick's own dead zone and sensitivity: exercise the production code (backend_linux.c stick_dz, svc_hid.c
 stick_post and hid_ini) in a small C harness. No game files, window or controller needed.
 Run: python -B work-profiler/test_stick_zones.py --cc /path/to/gcc
 """
@@ -19,7 +19,7 @@ def cut(path, start, end):
     i = s.index(start)
     return s[i:s.index(end, i)]
 
-dz = cut('runtime/backend_x11.c', 'static void stick_dz(', '\n/* unplugged pads out')
+dz = cut('runtime/backend_linux.c', 'static void stick_dz(', '\n/* unplugged pads out')
 hid = cut('runtime/svc_hid.c', 'int g_opt_stick_sens=100', '/* [Input] dpad_movement')
 def controls_block(s):
     """svc_hid.c's controller-option code (the button names, the toggle and repeat handlers, hid_ini), whichever of

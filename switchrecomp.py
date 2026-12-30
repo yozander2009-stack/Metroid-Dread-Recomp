@@ -262,6 +262,8 @@ def elf_stack_not_exec(path):
 
 def runtime_path(target_win, backend):
     if os.environ.get('SWR_RUNTIME_OUT'): return os.path.abspath(os.environ['SWR_RUNTIME_OUT'])   # test builds beside bin's
+    if not target_win and backend in ('linux', 'x11'):
+        return os.path.join(HERE, 'bin', 'runtime_linux')
     return os.path.join(HERE, 'bin', 'runtime_%s_%s%s' % ('win64' if target_win else 'linux', backend,
                                                            '.exe' if target_win else ''))
 
@@ -276,6 +278,7 @@ def crt_has(cc, sym):
 
 
 def build_runtime(cc, out, target_win, backend, say, opt='2'):
+    if backend == 'x11' and not target_win: backend = 'linux'   # old name of the Linux backend (backend_linux.c)
     if is_tcc(cc):
         # bcn and SPIRV-Cross are C++
         raise SystemExit('TCC cannot build the runtime: build it once with GCC (--build-runtime --cc gcc), '
@@ -290,7 +293,7 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     spvc = None
     # SWR_RELEASE=1 (the public Metroid Dread release): no frame generation. DLSS code stays in (NVIDIA's DLL is fetched by the player)
     release = bool(os.environ.get('SWR_RELEASE'))
-    if gl and backend in ('win32', 'x11') and not release:
+    if gl and backend in ('win32', 'linux') and not release:
         spvc = os.path.join(RT, 'spvc', 'win' if target_win else 'lin', 'libspvc.a')
         if os.path.isfile(spvc): srcs += [os.path.join(RT, 'lsfg.c'), os.path.join(RT, 'lsfg_spvc.cpp')]
         else: spvc = None
@@ -308,14 +311,14 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
             if release: raise SystemExit(why)
             say('WARNING: ' + why)
     vp = os.path.join(RT, 'vp9', 'win' if target_win else 'lin')   # libvpx (VP9 .webm videos); optional
-    vp9 = os.path.isfile(os.path.join(vp, 'libvpx.a')) and backend in ('win32', 'x11', 'headless')
+    vp9 = os.path.isfile(os.path.join(vp, 'libvpx.a')) and backend in ('win32', 'linux', 'headless')
     srcs += [os.path.join(RT, 'host1x.c'), os.path.join(RT, 'snxvk_glue.c')]
     # Metroid Dread front end + in-game menu (Dear ImGui, runtime/dread_ui); prebuilt by work-profiler/build_imgui.py
     imgui = os.path.join(RT, 'imgui', 'libimgui.a')
     frontend = os.path.isfile(imgui) and target_win and backend == 'win32' and not os.environ.get('SWR_NO_FRONTEND')
     if frontend: srcs += [os.path.join(RT, 'dread_ui', f) for f in ('ui.cpp', 'fe.cpp', 'fe_sys.cpp', 'fe_steam.cpp', 'fe_update.cpp', 'fe_mods.cpp', 'fe_store.cpp', 'ov.cpp', 'osk.cpp')]
     # Linux (X11): the in-game menu from ImGui's sources (runtime/imgui/src, copied there by build_imgui.py), no Play screen
-    overlay = not frontend and backend == 'x11' and os.path.isfile(os.path.join(RT, 'imgui', 'src', 'imgui.cpp')) and not os.environ.get('SWR_NO_FRONTEND')
+    overlay = not frontend and backend == 'linux' and os.path.isfile(os.path.join(RT, 'imgui', 'src', 'imgui.cpp')) and not os.environ.get('SWR_NO_FRONTEND')
     # and the Play screen / setup in its own X11 window (fe.cpp + fe_sys_linux.cpp); SWR_NO_LINUX_FRONTEND=1 leaves it out
     lx_frontend = overlay and not os.environ.get('SWR_NO_LINUX_FRONTEND')
     if overlay: srcs += [os.path.join(RT, 'dread_ui', f) for f in ('ui.cpp', 'ov.cpp', 'osk.cpp') + (('fe.cpp', 'fe_sys_linux.cpp', 'fe_steam.cpp', 'fe_update_linux.cpp', 'fe_mods.cpp', 'fe_store.cpp') if lx_frontend else ('stub_fe.c',))] + [os.path.join(RT, 'imgui', 'src', f) for f in ('imgui.cpp', 'imgui_draw.cpp', 'imgui_tables.cpp', 'imgui_widgets.cpp', 'imgui_impl_opengl3.cpp')]
@@ -323,8 +326,8 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     # renderer=vulkan_native: ScarletNX's GPU front end + Vulkan renderer (GPL-3.0), prebuilt by work-profiler/build_snxvk.py
     snxvk = os.path.join(RT, 'snxvk', 'libsnxvk_new.a')   # ScarletNX main 112db409 (work-profiler/build_snxvk2.py)
     if os.environ.get('SWR_SNXVK_LIB'): snxvk = os.path.join(RT, 'snxvk', os.environ['SWR_SNXVK_LIB'])   # e.g. libsnxvk_new.a (re-vendor tests)
-    if backend == 'x11': snxvk = os.path.join(RT, 'snxvk', 'libsnxvk_new_nodlss_linux.a')   # Linux: always without DLSS
-    snxvk = snxvk if os.path.isfile(snxvk) and (backend == 'x11' or (target_win and backend == 'win32')) and not os.environ.get('SWR_NO_SNXVK') else None
+    if backend in ('linux', 'x11'): snxvk = os.path.join(RT, 'snxvk', 'libsnxvk_new_nodlss_linux.a')   # Linux: always without DLSS
+    snxvk = snxvk if os.path.isfile(snxvk) and (backend in ('linux', 'x11') or (target_win and backend == 'win32')) and not os.environ.get('SWR_NO_SNXVK') else None
     cmd = [cc, '-O' + opt, '-w', '-fno-strict-aliasing', '-Wl,-S', '-I', RT, '-I', os.path.join(RT, 'sdl3', 'include'), '-I', os.path.join(RT, 'bcn'), '-I', os.path.join(RT, 'spvc'), '-I', os.path.join(RT, 'vp9', 'include'), '-I', os.path.join(RT, 'snxvk', 'deps', 'Vulkan-Headers-1.4.365', 'include')] + srcs + ['-o', out]
     if vp9: cmd += ['-DSWR_HAVE_VP9']
     if release: cmd += ['-DSWR_RELEASE']
@@ -354,7 +357,7 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
         if frontend: cmd += ['-ld3d11', '-ldxgi', '-ld3dcompiler', '-ldwmapi', '-luuid', '-loleaut32', '-lurlmon', '-lwinhttp', '-lbcrypt']
     else:
         cmd += ['-lpthread', '-ldl', '-lm', '-rdynamic']
-        if backend == 'x11': cmd += ['-lX11', '-lGL']
+        if backend in ('linux', 'x11'): cmd += ['-lX11', '-lGL']
         if backend == 'x11es': cmd += ['-lX11', '-lEGL']
     err = run_cc(cmd, cc)
     if err: raise SystemExit('Runtime build failed:\n' + err[-4000:])
@@ -438,18 +441,21 @@ def main():
     ap.add_argument('--jobs', type=int, default=os.cpu_count() or 4)
     ap.add_argument('--chunk', type=int, default=30000, help='instructions per C file')
     ap.add_argument('--target', choices=['auto', 'win64', 'linux'], default='auto')
-    ap.add_argument('--backend', choices=['auto', 'win32', 'x11', 'x11es', 'headless', 'android'], default='auto')
+    ap.add_argument('--backend', choices=['auto', 'win32', 'linux', 'x11', 'x11es', 'headless', 'android'], default='auto')
     ap.add_argument('--native', action='store_true', help='optimize for THIS processor (-march=native)')
     ap.add_argument('--no-build', action='store_true', help='only generate the C code and copy the game data')
     ap.add_argument('--keep-c', action='store_true', help=argparse.SUPPRESS)   # the C is always kept, for rebuilds
     ap.add_argument('--interp-only', action='store_true', help='(diagnostics) no recompilation, everything interpreted')
     ap.add_argument('--runtime', help='use an already built runtime (.exe) instead of building it')
-    ap.add_argument('--build-runtime', action='store_true', help='build bin/runtime_<target>_<backend> with GCC and exit')
+    ap.add_argument('--build-runtime', action='store_true', help='build the runtime (bin/runtime_<target>) with GCC and exit')
     ap.add_argument('-q', '--quiet', action='store_true')
     a = ap.parse_args()
     say = (lambda m: None) if a.quiet else (lambda m: print(m, flush=True))
     target_win = a.target == 'win64' or (a.target == 'auto' and sys.platform.startswith('win'))
-    backend = a.backend if a.backend != 'auto' else ('win32' if target_win else 'x11')
+    backend = a.backend if a.backend != 'auto' else ('win32' if target_win else 'linux')
+    if a.backend == 'x11' and target_win:
+        ap.error('--backend x11 is the old Linux name; use --backend win32 for Windows')
+    if backend == 'x11' and not target_win: backend = 'linux'   # old name of the Linux backend (backend_linux.c)
     if a.build_runtime:
         cc = find_cc(a.cc, target_win)
         if not cc: raise SystemExit('C compiler not found: %s' % (a.cc or 'gcc'))

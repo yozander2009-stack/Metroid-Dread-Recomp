@@ -16,17 +16,18 @@ program, the recompiler, a compiler (Clang) and Python. No game files are inside
 - Native Vulkan needs Linux 6.7 or later; OpenGL is used otherwise.
 - The AppImage updates itself from the Play screen.
 - **Steam Deck:** set it up in Desktop Mode, then **Add to Steam** on the Play screen to play from Game Mode.
-- Not on Linux: NVIDIA DLAA and DLSS, HDR, ray-traced AO, Vulkan output, F7 recording.
+- Native Vulkan HDR output works on Wayland when the desktop has HDR enabled for the display (Graphics > HDR output, or `hdr=1`); OpenGL output is SDR only.
+- Not on Linux: NVIDIA DLAA and DLSS, OpenGL HDR, ray-traced AO, Vulkan output, F7 recording.
 
 ## Building from source
 
-Native Linux (X11, or Wayland through XWayland), built from this repository with the system's GCC. The scripts in
+Native Linux: OpenGL on X11 (Wayland desktops through XWayland), and Native Vulkan in an SDL window on Wayland (X11 as fallback), built from this repository with the system's GCC. The scripts in
 `linux/` keep everything inside the repository: the runtime in `bin/`, the installed game in `games/`. You need your
 own Metroid Dread 2.1.0 extracted to an ExeFS and a RomFS folder, as for Windows.
 
 ```
 bash linux/install_deps.sh                    # gcc, X11/OpenGL headers, static libvpx, SDL3 (asks for sudo)
-bash linux/setup_and_build_runtime.sh         # bin/runtime_linux_x11, with the in-game menu
+bash linux/setup_and_build_runtime.sh         # bin/runtime_linux, with the in-game menu
 bash linux/setup_game.sh GAME_FOLDER [UPDATE_FOLDER]   # checks the files, compiles games/Metroid Dread_code.so
 bash linux/run.sh                             # play; settings in games/Metroid Dread.ini, log in games/Metroid Dread.log
 ```

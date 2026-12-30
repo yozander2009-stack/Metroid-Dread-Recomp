@@ -81,9 +81,9 @@ Raise **Resolution** and turn on **Sharpening** (Graphics).
 some rooms end at the edge of the screen, where the extra width is black ([#19]).
 
 **HDR?**
-Experimental, Windows only, OpenGL and Native Vulkan (Graphics > HDR output). Turn on "Use HDR" in Windows display
-settings first; without it the picture stays SDR. While playing, adjust it in
-the in-game menu under Graphics > Adjust HDR.
+Experimental: OpenGL and Native Vulkan on Windows, Native Vulkan on Linux (SDL/Wayland). Turn on HDR in your
+display settings first (Windows "Use HDR", or the Wayland compositor's HDR option); without it the picture stays
+SDR. While playing, adjust it in the in-game menu under Graphics > Adjust HDR.
 
 ## Controls
 

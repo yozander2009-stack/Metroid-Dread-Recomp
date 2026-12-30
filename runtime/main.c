@@ -219,7 +219,7 @@ char g_opt_pad_map[128]="";   /* physical-position button remapping, empty = ide
 char g_opt_kb_map[256]="";    /* keyboard keys per game button (backend_win32.c keymap), empty = default */
 int g_opt_ctrl_api=0, g_opt_ctrl_index=0, g_opt_deadzone=7000;
 char g_opt_button_icons[16]="auto";
-int g_opt_mouse_aim=1, g_opt_mouse_sens=100, g_opt_mouse_toggle=0;   /* [Input] mouse free aim (backend_win32.c / backend_x11.c mouse_apply) */
+int g_opt_mouse_aim=1, g_opt_mouse_sens=100, g_opt_mouse_toggle=0;   /* [Input] mouse free aim (backend_win32.c / backend_linux.c mouse_apply) */
 int g_opt_paddle[4]={-1,-1,-1,-1};   /* [Input] paddle_*: back buttons (sdl3.c) */
 char g_opt_mouse_buttons[64]="y,l,r,-,-";   /* left, right, middle, back, forward -> Switch buttons */   /* [Input] button_icons: auto, switch, xbox, ps4, ps5 (svc_fs.c romfs_apply_mods) */   /* [Input]: api 0 auto, 1 SDL2, 2 XInput */
 int g_opt_diag=0;
@@ -855,7 +855,7 @@ static const IniOpt INI_GRAPHICS[]={
   {"flash_damping","0","1 = limit full-screen flashes and fast brightness rises of the final picture (the mean brightness\n;   rises gradually: black to white takes at least 2 s; darker pictures show at once; OpenGL and native Vulkan)"},
   {"screen_shake","on","Camera shake from explosions, boss slams and hits: on, reduced (about a third) or off. Only the\n;   view shakes less; the game itself is unchanged"},
   {"anisotropy","0","Texture filtering at an angle: 0 = as the game asks, 2/4/8/16 = at least that much\n;   (sharper floors and walls seen at an angle; samplers are made at first use, so a change applies on the next start)"},
-  {"hdr","0","1 = HDR output (Windows with \"Use HDR\" on; every renderer, OpenGL is then shown through Vulkan): the game's picture on an\n;   HDR swapchain. With the native Vulkan renderer, HDR made from the game's own tone mapping: its light carried past SDR\n;   white up to hdr_peak, the game's picture exactly as it is up to half its white, bright colours the same on any display. Otherwise (OpenGL) its brightest tones are expanded toward the\n;   display's peak (like Windows Auto HDR). HUD, menus and videos stay at paper white. SDR output when the display or driver has no HDR"},
+  {"hdr","0","1 = HDR output (Windows with \"Use HDR\" on; every renderer, OpenGL is then shown through Vulkan. Linux: Native Vulkan with the desktop's HDR on for the display): the game's picture on an\n;   HDR swapchain. With the native Vulkan renderer, HDR made from the game's own tone mapping: its light carried past SDR\n;   white up to hdr_peak, the game's picture exactly as it is up to half its white, bright colours the same on any display. Otherwise (OpenGL) its brightest tones are expanded toward the\n;   display's peak (like Windows Auto HDR). HUD, menus and videos stay at paper white. SDR output when the display or driver has no HDR"},
   {"hdr_paper_white","0","HDR output: brightness of white HUD, menus, videos and normal scenes, in nits (80-1000; with\n;   native Vulkan the HUD and menus can have their own, hdr_ui_brightness);\n;   0 = Windows' \"SDR content brightness\" for that display, so the game matches the desktop"},
   {"hdr_peak","0","HDR output: brightest highlight in nits (200-10000); 0 = what the display reports"},
   {"hdr_ui_brightness","0","HDR made from the game's tone mapping (native Vulkan only): brightness of white HUD and menus in\n;   nits (80-1000, at most hdr_peak); 0 = hdr_paper_white"},
@@ -1208,7 +1208,7 @@ void vi_convert_cpu(u64 a, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt
 volatile int g_pace_fps=1;
 /* The pacers' period for a cap (30 for cinematics, 60..240). Pacing 60 FPS to a 59.93 Hz panel's own rate (Steam Deck)
    measured no better (2026-11-07: more late frames), so 60 stays 60. g_disp_hz: the screen's rate where the backend
-   knows it (backend_x11.c, logged) */
+   knows it (backend_linux.c, logged) */
 volatile double g_disp_hz;
 u64 pace_period_ns(int pf){ if(pf<30 || pf>240) pf=60; return 1000000000ull/(u64)pf; }
 void* g_code_mod;   /* the loaded game code module */

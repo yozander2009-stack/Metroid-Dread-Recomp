@@ -668,13 +668,20 @@ static int g_hdr_last;           // the group it showed last: it opens there aga
 static bool g_hdr_focus_next;    // the panel's first row takes the focus when it next draws
 static bool g_hdr_refocus;       // back from it: GRAPHICS' Adjust HDR row takes the focus again (not the tab's first row)
 static const char* const HDR_GROUP[2] = {"HDR BRIGHTNESS", "GRADING"};
+extern "C" int snxvk_hdr_on(void);   // snxvk_glue.c
 #ifdef _WIN32
-extern "C" { int snxvk_hdr_on(void); int backend_gl_hdr(float* paper, float* peak); }   // snxvk_glue.c, vk_present.inc
-// HDR output in effect: hdr=1 and an HDR swapchain (Windows HDR on). Without it the panel's settings change nothing on screen
-static bool hdr_out_on() { return val("hdr") == "1" && (g_snxvk_on ? snxvk_hdr_on() != 0 : backend_gl_hdr(nullptr, nullptr) != 0); }
-#else
-static bool hdr_out_on() { return false; }
+extern "C" int backend_gl_hdr(float* paper, float* peak);   // vk_present.inc
 #endif
+// HDR output in effect: hdr=1 and an HDR swapchain (display HDR on). Without it the panel's settings change nothing on screen
+static bool hdr_out_on() {
+    if (val("hdr") != "1") return false;
+    if (g_snxvk_on) return snxvk_hdr_on() != 0;
+#ifdef _WIN32
+    return backend_gl_hdr(nullptr, nullptr) != 0;
+#else
+    return false;
+#endif
+}
 static int hdr_groups() { return g_snxvk_on ? 2 : 1; }   // the running renderer, not the one set for the next start. Grading: HDR from the game's tone map (snxvk tonemap.c)
 static void hdr_panel_open() { g_hdr_panel = std::min(g_hdr_last, hdr_groups() - 1); g_hdr_focus_next = true; logf_(1, "menu: Adjust HDR (%s)\n", HDR_GROUP[g_hdr_panel]); }
 static void hdr_panel_close() { g_hdr_panel = -1; g_hdr_refocus = true; }
@@ -738,13 +745,20 @@ void tab_content(int t) {
     case 1: section("RENDERER"); { std::string was = val("renderer"); opt_row("renderer");
                 if (backend_gpu_amd()) { std::string now = val("renderer"); if (now != was) change("amd_opengl", now == "vulkan_native" ? "0" : "1");
                     if (now != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output) crashes in AMD's driver on many PCs. Native Vulkan is recommended."); } }
-#ifdef _WIN32   // HDR output: Windows only
-            opt_row("hdr");
-            if (hdr_out_on()) {   // its settings in the Adjust HDR panel, over the game held still (only with HDR output: on SDR they show nothing)
-                if (row_button("##ovhdr", "Adjust HDR", "OPEN") && !g_rev.active) hdr_panel_open();   // not while "Keep these display settings?" waits
-                if (g_hdr_refocus) { g_hdr_refocus = false; g_focus_first = false; ImGuiWindow* w = ImGui::GetCurrentWindow(); ImGui::FocusWindow(w); ImGui::SetFocusID(ImGui::GetItemID(), w);
-                    ImGui::GetCurrentContext()->NavCursorVisible = true; ImGui::SetScrollHereY(0.3f); } }   // true: without the cursor Enter does nothing until an arrow key
+            {   // HDR output: Windows (OpenGL and Native Vulkan) and Linux Native Vulkan (SDL/Wayland)
+#ifdef _WIN32
+                bool hdr_row = true;
+#else
+                bool hdr_row = g_snxvk_on != 0;
 #endif
+                if (hdr_row) {
+                    opt_row("hdr");
+                    if (hdr_out_on()) {   // its settings in the Adjust HDR panel, over the game held still (only with HDR output: on SDR they show nothing)
+                        if (row_button("##ovhdr", "Adjust HDR", "OPEN") && !g_rev.active) hdr_panel_open();   // not while "Keep these display settings?" waits
+                        if (g_hdr_refocus) { g_hdr_refocus = false; g_focus_first = false; ImGuiWindow* w = ImGui::GetCurrentWindow(); ImGui::FocusWindow(w); ImGui::SetFocusID(ImGui::GetItemID(), w);
+                            ImGui::GetCurrentContext()->NavCursorVisible = true; ImGui::SetScrollHereY(0.3f); } }   // true: without the cursor Enter does nothing until an arrow key
+                }
+            }
             section("ANTI-ALIASING AND SHARPNESS"); opt_row("taa"); opt_row("antialiasing"); opt_row("sharpening");
             section("LIGHTING AND SHADOWS"); opt_row("shadows"); opt_row("shadow_resolution"); opt_row("ambient_occlusion"); opt_row("ssgi"); opt_row("rough_ssr");
 #ifdef _WIN32
