@@ -21,7 +21,7 @@ program, the recompiler, a compiler (Clang) and Python. No game files are inside
 
 ## Building from source
 
-Native Linux: OpenGL on X11 (Wayland desktops through XWayland), and Native Vulkan in an SDL window on Wayland (X11 as fallback), built from this repository with the system's GCC. The scripts in
+Native Linux: OpenGL and Native Vulkan in an SDL window on Wayland (X11 fallback; X11/GLX if SDL video or its OpenGL setup fails), built from this repository with the system's GCC. The scripts in
 `linux/` keep everything inside the repository: the runtime in `bin/`, the installed game in `games/`. You need your
 own Metroid Dread 2.1.0 extracted to an ExeFS and a RomFS folder, as for Windows.
 

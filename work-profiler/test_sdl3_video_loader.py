@@ -1,10 +1,11 @@
 # Copyright 2026 SwitchRecomp contributors. Apache-2.0; see LICENSE.txt.
-"""SDL video dynamic loader (runtime/sdl3.c): window, Vulkan surface, events, HDR and display info, fallbacks.
+"""SDL video dynamic loader (runtime/sdl3.c): window, Vulkan surface, OpenGL contexts, events, HDR and display info, fallbacks.
 
 Extracts the production video block from runtime/sdl3.c and compiles it against the vendored SDL3 headers with stub SDL
 functions: no SDL3 library is needed. Checks the wrappers' flags/calls, that every function pointer matches the SDL3
-header signature, the surface handle conversion, HDR/display properties, event polling, quit/re-init, hint ordering and
-clearing, all failure paths and that a missing video symbol disables SDL video without touching the library handle.
+header signature, the surface handle conversion, OpenGL windows and context sharing calls, HDR/display properties, event
+polling, quit/re-init, hint ordering and clearing, all failure paths and that a missing video symbol disables SDL video
+(or a missing GL symbol only OpenGL) without touching the library handle.
 Also checks the vendored headers' version and switchrecomp.py's include path, and syntax-checks the whole sdl3.c.
 Run: python3 work-profiler/test_sdl3_video_loader.py [--cc gcc]
 """
@@ -112,6 +113,22 @@ static void stub_vkdestroy(VkInstance i, VkSurfaceKHR s, const struct VkAllocati
 static int polls;
 static bool stub_poll(SDL_Event* e){ if(polls++ == 0){ memset(e,0,sizeof *e); e->type=SDL_EVENT_QUIT; return true; } return false; }
 
+/* SDL_GL_* stubs */
+static int gl_attr_calls, gl_last_attr, gl_last_val, gl_create_calls, gl_make_calls, gl_release_calls, gl_swap_calls;
+static int gl_interval_calls, gl_interval, gl_destroy_calls;
+static SDL_Window* gl_make_win; static SDL_GLContext gl_make_ctx;
+static bool gl_set_ok = 1, gl_create_ok = 1;
+static bool stub_gl_set_attr(SDL_GLAttr a, int v){ gl_attr_calls++; gl_last_attr=(int)a; gl_last_val=v; return gl_set_ok; }
+static SDL_GLContext stub_gl_create(SDL_Window* w){ if(!w || !gl_create_ok) return NULL; gl_create_calls++; return (SDL_GLContext)(uintptr_t)(0xC0 + gl_create_calls); }
+static bool stub_gl_make(SDL_Window* w, SDL_GLContext c){
+  if(!w && !c){ gl_release_calls++; return gl_set_ok; }
+  if(!w || !c) return false;
+  gl_make_calls++; gl_make_win=w; gl_make_ctx=c; return gl_set_ok; }
+static bool stub_gl_swap(SDL_Window* w){ if(!w) return false; gl_swap_calls++; return gl_set_ok; }
+static bool stub_gl_interval(int i){ gl_interval_calls++; gl_interval=i; return gl_set_ok; }
+static SDL_FunctionPointer stub_gl_proc(const char* n){ return (n && !strcmp(n,"glProbe")) ? (SDL_FunctionPointer)(uintptr_t)0x7777 : NULL; }
+static bool stub_gl_destroy(SDL_GLContext c){ if(!c || !gl_set_ok) return false; gl_destroy_calls++; return true; }
+
 static const char* t_fail_name;
 void* sdl3_sym(const char* n){
   if(t_fail_name && !strcmp(n,t_fail_name)) return NULL;
@@ -150,6 +167,13 @@ void* sdl3_sym(const char* n){
   if(!strcmp(n,"SDL_Vulkan_CreateSurface")) return (void*)stub_vkcreate;
   if(!strcmp(n,"SDL_Vulkan_DestroySurface")) return (void*)stub_vkdestroy;
   if(!strcmp(n,"SDL_PollEvent")) return (void*)stub_poll;
+  if(!strcmp(n,"SDL_GL_SetAttribute")) return (void*)stub_gl_set_attr;
+  if(!strcmp(n,"SDL_GL_CreateContext")) return (void*)stub_gl_create;
+  if(!strcmp(n,"SDL_GL_MakeCurrent")) return (void*)stub_gl_make;
+  if(!strcmp(n,"SDL_GL_SwapWindow")) return (void*)stub_gl_swap;
+  if(!strcmp(n,"SDL_GL_SetSwapInterval")) return (void*)stub_gl_interval;
+  if(!strcmp(n,"SDL_GL_GetProcAddress")) return (void*)stub_gl_proc;
+  if(!strcmp(n,"SDL_GL_DestroyContext")) return (void*)stub_gl_destroy;
   return NULL;
 }
 
@@ -173,6 +197,10 @@ SIG_CHECK(v_GetDisplayProperties, SDL_GetDisplayProperties); SIG_CHECK(v_GetDisp
 SIG_CHECK(v_GetCurrentDisplayMode, SDL_GetCurrentDisplayMode); SIG_CHECK(v_GetDisplayName, SDL_GetDisplayName);
 SIG_CHECK(v_Vulkan_GetInstanceExtensions, SDL_Vulkan_GetInstanceExtensions); SIG_CHECK(v_Vulkan_CreateSurface, SDL_Vulkan_CreateSurface);
 SIG_CHECK(v_Vulkan_DestroySurface, SDL_Vulkan_DestroySurface); SIG_CHECK(v_PollEvent, SDL_PollEvent);
+SIG_CHECK(v_GL_SetAttribute, SDL_GL_SetAttribute); SIG_CHECK(v_GL_CreateContext, SDL_GL_CreateContext);
+SIG_CHECK(v_GL_MakeCurrent, SDL_GL_MakeCurrent); SIG_CHECK(v_GL_SwapWindow, SDL_GL_SwapWindow);
+SIG_CHECK(v_GL_SetSwapInterval, SDL_GL_SetSwapInterval); SIG_CHECK(v_GL_GetProcAddress, SDL_GL_GetProcAddress);
+SIG_CHECK(v_GL_DestroyContext, SDL_GL_DestroyContext);
 
 static int fails;
 #define CHECK(c) do{ if(!(c)){ fails++; printf("FAIL line %d: %s\n",__LINE__,#c); } }while(0)
@@ -182,9 +210,12 @@ int main(void){
   /* before video init: everything is safely off */
   CHECK(!sdl3_video_ok() && sdl3_video_driver() == NULL);
   { int on=1; float sw=9, hd=9; CHECK(!sdl3_window_hdr(NULL,&on,&sw,&hd) && on==0 && sw==1.0f && hd==1.0f); }
-  CHECK(!sdl3_window_create("x",1,1,1,1,1)); CHECK(!sdl3_vk_extensions(&e));
+  CHECK(!sdl3_window_create("x",1,1,1,0,1,1)); CHECK(!sdl3_vk_extensions(&e));
   CHECK(!sdl3_vk_surface(t_window(),(void*)0x99,&surface)); CHECK(!sdl3_poll_event(&ev));
   CHECK(!sdl3_window_show(NULL) && !sdl3_cursor_show(1) && !sdl3_text_input(NULL,1));
+  CHECK(!sdl3_gl_load() && !sdl3_gl_create_context(NULL) && !sdl3_gl_make_current(NULL,NULL));
+  CHECK(!sdl3_gl_swap_window(NULL) && !sdl3_gl_set_swap_interval(1) && sdl3_gl_get_proc_address("glProbe") == NULL);
+  CHECK(!sdl3_gl_destroy_context((void*)1));
   int x=0,y=0,w=0,h=0;
   CHECK(!sdl3_display_bounds(NULL,&x,&y,&w,&h) && sdl3_display_refresh(NULL)==0.0 && sdl3_display_name(NULL)==NULL);
   CHECK(!sdl3_app_metadata("A","1","a"));
@@ -202,15 +233,21 @@ int main(void){
   CHECK(sdl3_app_metadata("Metroid Dread", "1.0", "metroid-dread") && !strcmp(t_hint_name,"1.0") && !strcmp(t_hint_val,"metroid-dread"));
 
   /* a resizable Vulkan hidden window */
-  void* win = sdl3_window_create("Test", 640, 360, 1, 1, 1);
+  void* win = sdl3_window_create("Test", 640, 360, 1, 0, 1, 1);
   CHECK(win == (void*)t_window());
   CHECK(!strcmp(created_title, "Test") && created_w == 640 && created_h == 360);
   CHECK((created_flags & SDL_WINDOW_VULKAN) && (created_flags & SDL_WINDOW_HIDDEN) && (created_flags & SDL_WINDOW_RESIZABLE));
-  /* a non-resizable, non-Vulkan window has neither flag and doesn't replace the Vulkan window */
+  /* a non-resizable, non-GL, non-Vulkan window has neither flag and doesn't replace the Vulkan window */
   t_create_ret = (SDL_Window*)(uintptr_t)0x52;
-  void* win2 = sdl3_window_create("Other", 10, 10, 0, 0, 0);
-  CHECK(win2 == (void*)0x52u && !(created_flags & SDL_WINDOW_VULKAN) && !(created_flags & SDL_WINDOW_HIDDEN) && !(created_flags & SDL_WINDOW_RESIZABLE));
+  void* win2 = sdl3_window_create("Other", 10, 10, 0, 0, 0, 0);
+  CHECK(win2 == (void*)0x52u && !(created_flags & SDL_WINDOW_VULKAN) && !(created_flags & SDL_WINDOW_OPENGL) && !(created_flags & SDL_WINDOW_HIDDEN) && !(created_flags & SDL_WINDOW_RESIZABLE));
   sdl3_window_destroy(win2);
+  /* an OpenGL window has SDL_WINDOW_OPENGL and not Vulkan */
+  t_create_ret = (SDL_Window*)(uintptr_t)0x53;
+  void* win3 = sdl3_window_create("GL", 320, 240, 0, 1, 1, 1);
+  CHECK(win3 == (void*)0x53u && (created_flags & SDL_WINDOW_OPENGL) && !(created_flags & SDL_WINDOW_VULKAN) && (created_flags & SDL_WINDOW_HIDDEN) && (created_flags & SDL_WINDOW_RESIZABLE));
+  sdl3_window_destroy(win3);
+  t_create_ret = t_window();
   CHECK(!sdl3_vk_surface(win2, (void*)0x99, &surface));   /* not the Vulkan window */
   t_create_ret = t_window();
   int ww=0, wh=0; CHECK(sdl3_window_size(win, &ww, &wh) && ww == 1920 && wh == 1080);
@@ -242,6 +279,25 @@ int main(void){
   CHECK(!sdl3_cursor_show(1) && !sdl3_text_input(win, 1) && !sdl3_app_metadata("a","b","c"));
   setter_ok = 1;
 
+  /* OpenGL contexts: attributes, context create/make current/release, swap, interval, proc lookup and destroy */
+  CHECK(sdl3_gl_load() && sdl3_gl_load());
+  CHECK(sdl3_gl_set_attribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4) && gl_attr_calls == 1 && gl_last_attr == (int)SDL_GL_CONTEXT_MAJOR_VERSION && gl_last_val == 4);
+  CHECK(sdl3_gl_set_attribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1) && gl_attr_calls == 2 && gl_last_attr == (int)SDL_GL_SHARE_WITH_CURRENT_CONTEXT && gl_last_val == 1);
+  void* gctx = sdl3_gl_create_context(win);
+  CHECK(gctx != NULL && gl_create_calls == 1);
+  CHECK(sdl3_gl_make_current(win, gctx) && gl_make_calls == 1 && gl_make_win == win && gl_make_ctx == (SDL_GLContext)gctx);
+  CHECK(sdl3_gl_make_current(NULL, NULL) && gl_release_calls == 1);
+  CHECK(!sdl3_gl_make_current(NULL, gctx) && !sdl3_gl_make_current(win, NULL));
+  CHECK(sdl3_gl_swap_window(win) && gl_swap_calls == 1);
+  CHECK(sdl3_gl_set_swap_interval(1) && gl_interval_calls == 1 && gl_interval == 1);
+  CHECK(sdl3_gl_get_proc_address("glProbe") == (void*)(uintptr_t)0x7777 && sdl3_gl_get_proc_address("nope") == NULL);
+  gl_set_ok = 0;
+  CHECK(!sdl3_gl_set_attribute(SDL_GL_DEPTH_SIZE, 24) && !sdl3_gl_make_current(win, gctx) && !sdl3_gl_make_current(NULL, NULL));
+  CHECK(!sdl3_gl_swap_window(win) && !sdl3_gl_set_swap_interval(0) && !sdl3_gl_destroy_context(gctx));
+  gl_set_ok = 1;
+  gl_create_ok = 0; CHECK(!sdl3_gl_create_context(win)); gl_create_ok = 1;
+  CHECK(sdl3_gl_destroy_context(gctx) && gl_destroy_calls == 1);
+
   /* display geometry, HDR and refresh */
   CHECK(sdl3_display_bounds(win, &x, &y, &w, &h) && x == 1 && y == 2 && w == 1920 && h == 1080);
   CHECK(sdl3_window_display_hdr(win) == 1);
@@ -258,9 +314,18 @@ int main(void){
   s_GetError = NULL; CHECK(!strcmp(sdl3_error(), "SDL3 not loaded")); s_GetError = t_error_fn;
 
   /* destroy the Vulkan window: its extensions go away; quit clears the hint */
-  sdl3_window_destroy(win); CHECK(destroyed == 2); CHECK(!sdl3_vk_extensions(&e));
+  sdl3_window_destroy(win); CHECK(destroyed == 3); CHECK(!sdl3_vk_extensions(&e));
   sdl3_video_quit(); CHECK(quit_calls == 1 && t_hint_reset_calls == 1 && !sdl3_video_ok());
   CHECK(!sdl3_window_show(win) && !sdl3_window_size(win, &ww, &wh) && sdl3_window_id(win) == 0);
+
+  /* a missing GL symbol disables OpenGL only; the failure is sticky until quit and video still starts */
+  t_fail_name = "SDL_GL_SwapWindow";
+  CHECK(sdl3_video_init("wayland,x11") && sdl3_video_ok());
+  CHECK(!sdl3_gl_load() && !sdl3_gl_load());
+  CHECK(!sdl3_gl_create_context(win) && !sdl3_gl_swap_window(win) && !sdl3_gl_set_swap_interval(1));
+  sdl3_video_quit(); t_fail_name = NULL;
+  CHECK(sdl3_video_init("wayland,x11") && sdl3_gl_load());
+  sdl3_video_quit();
 
   /* sticky failure when SDL3 or SDL video cannot load, cleared by quit */
   t_load_ok = 0; t_load_calls = 0; hc = t_hint_calls;

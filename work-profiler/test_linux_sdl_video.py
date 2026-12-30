@@ -1,8 +1,8 @@
 # Copyright 2026 SwitchRecomp contributors. Apache-2.0; see LICENSE.txt.
-"""The AppImage's bundled SDL3 has video on (Wayland/X11/Vulkan), not just controllers and sound.
+"""The AppImage's bundled SDL3 has video on (Wayland/X11/Vulkan/OpenGL), not just controllers and sound.
 
 linux/make_appimage.sh must configure SDL3 with SDL_VIDEO=ON, the Wayland and X11 drivers (dynamically loaded) and
-Vulkan, pin host-dependent optional backends off, keep the video-less cache directory from being reused, and stop the
+Vulkan and OpenGL, pin host-dependent optional backends off, keep the video-less cache directory from being reused, and stop the
 build when SDL3's generated config lacks those backends, libusb or the dynamic ALSA/PulseAudio/PipeWire audio drivers.
 linux/install_deps.sh installs the packages that build needs, including pkg-config and libdecor.
 Run: python3 work-profiler/test_linux_sdl_video.py
@@ -20,7 +20,7 @@ readme = (ROOT / 'runtime/sdl3/README.txt').read_text(encoding='utf-8')
 # SDL3 video is requested, with the dynamic Wayland/X11 backends and Vulkan; no silent video-less flags left
 for flag in ('-DSDL_VIDEO=ON', '-DSDL_VULKAN=ON', '-DSDL_WAYLAND=ON', '-DSDL_WAYLAND_SHARED=ON',
              '-DSDL_WAYLAND_LIBDECOR=ON', '-DSDL_WAYLAND_LIBDECOR_SHARED=ON',
-             '-DSDL_X11=ON', '-DSDL_X11_SHARED=ON'):
+             '-DSDL_X11=ON', '-DSDL_X11_SHARED=ON', '-DSDL_OPENGL=ON'):
     assert flag in app, 'make_appimage.sh does not configure SDL3 with ' + flag
 assert '-DSDL_VIDEO=OFF' not in app, 'make_appimage.sh still turns SDL3 video off'
 
@@ -35,6 +35,7 @@ assert 'SL="$C/sdl3-3.4.22-usb1.0.30-video"' in app, 'keep a separate SDL3 cache
 # the configure checks fail loudly when Wayland/X11/Vulkan, libusb or dynamic audio did not make it into SDL_build_config.h
 one_macros = (
     'SDL_VIDEO_DRIVER_WAYLAND', 'SDL_VIDEO_DRIVER_X11', 'SDL_VIDEO_VULKAN',
+    'SDL_VIDEO_OPENGL', 'SDL_VIDEO_OPENGL_EGL', 'SDL_VIDEO_OPENGL_GLX',
     'SDL_VIDEO_DRIVER_X11_XCURSOR', 'SDL_VIDEO_DRIVER_X11_XDBE', 'SDL_VIDEO_DRIVER_X11_XFIXES',
     'SDL_VIDEO_DRIVER_X11_XINPUT2', 'SDL_VIDEO_DRIVER_X11_XRANDR', 'SDL_VIDEO_DRIVER_X11_XSCRNSAVER',
     'SDL_VIDEO_DRIVER_X11_XSHAPE', 'SDL_VIDEO_DRIVER_X11_XSYNC', 'SDL_VIDEO_DRIVER_X11_XTEST',
@@ -68,6 +69,7 @@ with tempfile.TemporaryDirectory() as td:
     r = subprocess.run(['bash', '-c', check_block], env=env, capture_output=True, text=True)
     assert r.returncode == 0, 'good SDL_build_config.h rejected: ' + r.stderr
     for missing in ('SDL_VIDEO_DRIVER_WAYLAND', 'SDL_VIDEO_DRIVER_X11', 'SDL_VIDEO_VULKAN',
+                    'SDL_VIDEO_OPENGL', 'SDL_VIDEO_OPENGL_EGL', 'SDL_VIDEO_OPENGL_GLX',
                     'HAVE_LIBUSB', 'SDL_LIBUSB_DYNAMIC', 'SDL_AUDIO_DRIVER_ALSA_DYNAMIC',
                     'SDL_VIDEO_DRIVER_X11_XINPUT2', 'SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_LIBDECOR'):
         bad = ''.join(l for l in good.splitlines(True) if (' %s 1\n' % missing) not in l and (' %s "' % missing) not in l)

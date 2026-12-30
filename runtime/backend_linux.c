@@ -1,10 +1,10 @@
 /* SwitchRecomp - Copyright 2026 MZ Labs
    Licensed under the Apache License 2.0. See LICENSE.txt and NOTICE.txt;
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
-/* Linux backend, the counterpart of backend_win32.c: X11 + GLX 4.3 for the OpenGL renderer and the X11 fallback
-   (Wayland desktops run it through XWayland), and an SDL3 window + Vulkan surface for renderer=vulkan_native (Wayland
-   preferred, X11 fallback; this is the path HDR uses). Controllers come from SDL3 (sdl3.c), loaded at run time like
-   XInput on Windows.
+/* Linux backend, the counterpart of backend_win32.c: an SDL3 window for both renderers (Wayland preferred, X11
+   fallback), with a Vulkan surface for renderer=vulkan_native (HDR's path) or an SDL OpenGL context for renderer=opengl;
+   X11 + GLX remains the fallback when SDL video or the SDL OpenGL setup fails. Controllers come from SDL3 (sdl3.c),
+   loaded at run time like XInput on Windows.
    F1 menu  F3 screenshot  F4 fps limit  F5 trace  F8 full-res screenshot  F11/Alt+Enter fullscreen  Tab fast forward
    Esc quit. The keyboard follows keyboard_map and the mouse aims freely, as on Windows
    Also what the Xvfb tests run on (screenshots, scripted input). */
@@ -80,7 +80,13 @@ static void idle_inhibit(unsigned long xwin){
   LOG("display: screen kept on while playing (%s)\n",ok==3? "screensaver + GNOME" : ok==1? "screensaver" : ok==2? "GNOME" : "no desktop service answered"); }
 
 static Display* dpy; static Window win; static Atom wm_delete, a_state, a_fs; static Cursor g_blank;
-static int g_use_sdl; static void* g_sdl_win; static unsigned g_sdl_id; static int g_sdl_rel;   /* renderer=vulkan_native: SDL window (Wayland/X11) instead of X11+GLX; g_sdl_win NULL = X11 */
+static int g_use_sdl; static void* g_sdl_win; static unsigned g_sdl_id; static int g_sdl_rel;   /* SDL window (Wayland/X11) for both renderers; g_sdl_win NULL = X11+GLX fallback */
+static void* g_sdl_gl_win2, *g_sdl_gl_ctx, *g_sdl_gl_wctx;   /* SDL OpenGL: main window's context and the shader thread's shared context on its own worker window */
+static int g_sdl_gl_major, g_sdl_gl_minor;   /* the SDL OpenGL context version accepted (4.6 down to 4.3 core) */
+static volatile int g_sdl_swap_iv, g_sdl_swap_iv_applied=-2;   /* requested swap interval; SDL applies it on the main thread with the context current */
+static PMutex g_sdl_pres_m; static PCond g_sdl_pres_cv; static int g_sdl_pres_init;   /* SDL_GL_SwapWindow is main-thread-only: the GL thread hands presents over */
+static int g_sdl_pres_req, g_sdl_pres_done;   /* present sequence handed to the SDL main thread */
+static pthread_t g_sdl_main_thread; static int g_sdl_main_thread_ok;
 static volatile int g_ww=1280, g_wh=720; static int g_fullscreen=0, g_want_fs=1;
 static volatile u32 g_sdl_gen=1;   /* bump when the swapchain must be made again (display HDR state changed) */
 static volatile int g_sdl_size_evt;   /* a pixel-size/resize event arrived since the last check */
@@ -335,40 +341,132 @@ static void x11_window_init(void){
   xi_init();
 }
 
+static int sdl_on_main_thread(void){ return g_sdl_main_thread_ok && pthread_equal(pthread_self(),g_sdl_main_thread); }
+static void sdl_pres_init(void){
+  if(g_sdl_pres_init) return;
+  pm_init(&g_sdl_pres_m); pc_init(&g_sdl_pres_cv);
+  g_sdl_pres_req=g_sdl_pres_done=0;
+  g_sdl_main_thread=pthread_self(); g_sdl_main_thread_ok=1;
+  g_sdl_swap_iv_applied=-2;
+  g_sdl_pres_init=1; }
+static int sdl_gl_set_attr(int attr, int val){
+  if(!sdl3_gl_set_attribute(attr,val)){ LOG("display: SDL_GL_SetAttribute(%d, %d) failed: %s\n",attr,val,sdl3_error()); return 0; }
+  return 1; }
+static int sdl_gl_setup_attrs(int major, int minor, int share){
+  return sdl_gl_set_attr(SDL_GL_CONTEXT_MAJOR_VERSION,major) && sdl_gl_set_attr(SDL_GL_CONTEXT_MINOR_VERSION,minor)
+      && sdl_gl_set_attr(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE)
+      && sdl_gl_set_attr(SDL_GL_DEPTH_SIZE,24) && sdl_gl_set_attr(SDL_GL_ALPHA_SIZE,8)
+      && sdl_gl_set_attr(SDL_GL_DOUBLEBUFFER,1) && sdl_gl_set_attr(SDL_GL_SHARE_WITH_CURRENT_CONTEXT,share); }
+static int sdl_gl_context_version(int* major, int* minor){
+  GLint mj=0, mn=0, prof=0;
+  glGetIntegerv(GL_MAJOR_VERSION,&mj); glGetIntegerv(GL_MINOR_VERSION,&mn); glGetIntegerv(GL_CONTEXT_PROFILE_MASK,&prof);
+  if(!((mj>4 || (mj==4 && mn>=3)) && (prof & GL_CONTEXT_CORE_PROFILE_BIT))){
+    LOG("display: SDL OpenGL context is not 4.3 core (%d.%d, profile mask 0x%x)\n",(int)mj,(int)mn,(unsigned)prof); return 0; }
+  if(major) *major=(int)mj; if(minor) *minor=(int)mn; return 1; }
+typedef struct { int main_ok, worker_ok; } SdlGlProbe;
+static void* sdl_gl_probe_fn(void* arg){
+  SdlGlProbe* p=(SdlGlProbe*)arg;
+  if(sdl3_gl_make_current(g_sdl_win,g_sdl_gl_ctx) && sdl3_gl_make_current(NULL,NULL)) p->main_ok=1;
+  if(sdl3_gl_make_current(g_sdl_gl_win2,g_sdl_gl_wctx) && sdl3_gl_make_current(NULL,NULL)) p->worker_ok=1;
+  return NULL; }
+/* before the window is shown: GL and shader threads must be able to make their contexts current */
+static int sdl_gl_probe_threads(void){
+  SdlGlProbe p={0,0}; pthread_t t;
+  if(pthread_create(&t,NULL,sdl_gl_probe_fn,&p)!=0){ LOG("display: could not start the SDL OpenGL thread check\n"); return 0; }
+  pthread_join(t,NULL);
+  if(!p.main_ok){ LOG("display: SDL OpenGL context could not be made current on another thread\n"); return 0; }
+  if(!p.worker_ok){ LOG("display: SDL shared OpenGL context could not be made current on another thread\n"); return 0; }
+  return 1; }
+
+/* close the SDL windows and contexts (the GL contexts must go before their windows) */
+static void sdl_window_close(void){
+  if(g_sdl_gl_ctx) sdl3_gl_make_current(NULL,NULL);
+  if(g_sdl_gl_ctx){ sdl3_gl_destroy_context(g_sdl_gl_ctx); g_sdl_gl_ctx=NULL; }
+  if(g_sdl_gl_wctx){ sdl3_gl_destroy_context(g_sdl_gl_wctx); g_sdl_gl_wctx=NULL; }
+  if(g_sdl_gl_win2){ sdl3_window_destroy(g_sdl_gl_win2); g_sdl_gl_win2=NULL; }
+  if(g_sdl_win){ sdl3_window_destroy(g_sdl_win); g_sdl_win=NULL; }
+  if(g_sdl_pres_init){ pm_lock(&g_sdl_pres_m); g_sdl_pres_req=g_sdl_pres_done=0; pm_unlock(&g_sdl_pres_m); }
+  g_use_sdl=0; g_sdl_rel=0; g_sdl_id=0; g_sdl_text=0; g_fullscreen=0; g_sdl_swap_iv_applied=-2;
+  __atomic_store_n(&g_hdr_known,0,__ATOMIC_RELAXED); }
+/* the SDL window for one renderer (vulkan or opengl), created on the main thread; OpenGL makes its contexts here too
+   (SDL_GL_CreateContext is main-thread) and leaves them for the GL and shader threads to make current */
+static int sdl_window_open(int vulkan, int opengl){
+  static const int vers[4][2]={{4,6},{4,5},{4,4},{4,3}};
+  if(opengl){
+    if(!sdl3_gl_load()) return 0;
+    sdl_pres_init();
+    if(!sdl_gl_setup_attrs(vers[0][0],vers[0][1],0)) return 0;
+  }
+  void* sw=sdl3_window_create(g_title,(int)g_ww,(int)g_wh,vulkan,opengl,1,1);   /* hidden, shown below, resizable */
+  if(!sw) return 0;
+  g_sdl_win=sw; g_use_sdl=1; g_sdl_id=sdl3_window_id(sw); g_fullscreen=0;
+  if(opengl){
+    int got_maj=0, got_minor=0;
+    for(int i=0;i<4 && !g_sdl_gl_ctx;i++){
+      if(i>0 && (!sdl_gl_set_attr(SDL_GL_CONTEXT_MAJOR_VERSION,vers[i][0]) || !sdl_gl_set_attr(SDL_GL_CONTEXT_MINOR_VERSION,vers[i][1]))) break;
+      void* c=sdl3_gl_create_context(sw);
+      if(!c) continue;
+      if(sdl_gl_context_version(&got_maj,&got_minor)){ g_sdl_gl_ctx=c; break; }
+      sdl3_gl_destroy_context(c);
+    }
+    if(!g_sdl_gl_ctx){ LOG("display: SDL OpenGL 4.3 core context could not be made: %s\n", sdl3_error()); sdl_window_close(); return 0; }
+    g_sdl_gl_major=got_maj; g_sdl_gl_minor=got_minor;
+    /* the shader compiler thread needs a context current with a window of its own (SDL has no surfaceless current) */
+    if(!sdl_gl_setup_attrs(got_maj,got_minor,0)){ sdl_window_close(); return 0; }
+    g_sdl_gl_win2=sdl3_window_create("Metroid Dread shader worker",64,64,0,1,1,0);
+    if(!g_sdl_gl_win2){ LOG("display: SDL shader-worker window could not be made: %s\n", sdl3_error()); sdl_window_close(); return 0; }
+    if(!sdl_gl_set_attr(SDL_GL_SHARE_WITH_CURRENT_CONTEXT,1) || !(g_sdl_gl_wctx=sdl3_gl_create_context(g_sdl_gl_win2))){
+      sdl3_gl_set_attribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT,0);
+      LOG("display: SDL shared OpenGL context could not be made: %s\n", sdl3_error()); sdl_window_close(); return 0; }
+    if(!sdl_gl_set_attr(SDL_GL_SHARE_WITH_CURRENT_CONTEXT,0)){ sdl_window_close(); return 0; }
+    /* the main thread does not draw: release the context for the GL thread */
+    if(!sdl3_gl_make_current(NULL,NULL)){ LOG("display: SDL_GL_MakeCurrent release failed: %s\n", sdl3_error()); sdl_window_close(); return 0; }
+    if(!sdl_gl_probe_threads()){ sdl_window_close(); return 0; }
+    LOG("display: SDL OpenGL %d.%d core context\n",got_maj,got_minor);
+  }
+  { int w=0, h=0; if(sdl3_window_size(sw,&w,&h)){ if(w>0) g_ww=w; if(h>0) g_wh=h; } }
+  if(g_want_fs && sdl3_window_set_fullscreen(sw,1)) g_fullscreen=1;
+  sdl3_window_show(sw);
+  g_sdl_text=0; g_sdl_rel=0; g_sdl_gen=1;
+  { double hz=sdl3_display_refresh(sw); if(hz>1){ extern volatile double g_disp_hz; g_disp_hz=hz; LOG("display: %.3f Hz\n",hz); } }
+  { const char* d=sdl3_video_driver(); const char* n=sdl3_display_name(sw);
+    LOG("display: SDL window on %s, %dx%d, fullscreen=%d%s%s\n", d? d : "?", (int)g_ww, (int)g_wh, g_fullscreen,
+        n? ", display " : "", n? n : ""); }
+  { extern void sdl_hdr_refresh(void); sdl_hdr_refresh(); }
+  return 1;
+}
+
 void video_init(const char* title){
   snprintf(g_title,sizeof g_title,"%s",title);   /* same window name as on Windows */
-  extern int snxvk_start(void);
-  { extern int g_snxvk_want;
-    /* renderer=vulkan_native: the SDL window, on Wayland when there is one (HDR, no XWayland), else X11. The GL
-       renderer stays on X11/GLX in backend_linux.c; SWR_NO_SDL_WINDOW=1 keeps native Vulkan on X11 too (tests) */
-    if(g_snxvk_want && !getenv("SWR_NO_SDL_WINDOW") && sdl3_video_init("wayland,x11")){
+  extern int snxvk_start(void); extern void gpu_gl_start(void);
+  { extern int g_snxvk_want; const int want_vk=g_snxvk_want;
+    /* Both renderers use the SDL window: Wayland when there is one, else X11. Native Vulkan gets a Vulkan surface (HDR's
+       path); OpenGL gets SDL OpenGL contexts. SWR_NO_SDL_WINDOW=1 keeps both on X11/GLX (tests); if SDL video or its
+       OpenGL setup fails, X11/GLX is the fallback too */
+    if(!getenv("SWR_NO_SDL_WINDOW") && sdl3_video_init("wayland,x11")){
       sdl3_app_metadata(g_title,"0.0.0","metroid-dread");   /* Wayland app_id metroid-dread, like the desktop entry */
-      void* sw=sdl3_window_create(g_title,(int)g_ww,(int)g_wh,1,1,1);   /* Vulkan, shown below, resizable */
-      if(sw){
-        g_sdl_win=sw; g_use_sdl=1; g_sdl_id=sdl3_window_id(sw);
-        { int w=0, h=0; if(sdl3_window_size(sw,&w,&h)){ if(w>0) g_ww=w; if(h>0) g_wh=h; } }
-        if(g_want_fs && sdl3_window_set_fullscreen(sw,1)) g_fullscreen=1;
-        sdl3_window_show(sw);
-        g_sdl_text=0; g_sdl_rel=0; g_sdl_gen=1;
-        { double hz=sdl3_display_refresh(sw); if(hz>1){ extern volatile double g_disp_hz; g_disp_hz=hz; LOG("display: %.3f Hz\n",hz); } }
-        { const char* d=sdl3_video_driver(); const char* n=sdl3_display_name(sw);
-          LOG("display: SDL window on %s, %dx%d, fullscreen=%d%s%s\n", d? d : "?", (int)g_ww, (int)g_wh, g_fullscreen,
-              n? ", display " : "", n? n : ""); }
-        { extern void sdl_hdr_refresh(void); sdl_hdr_refresh(); }
+      if(want_vk && sdl_window_open(1,0)){
         sdl_load();
         g_start=plat_ns();
         if(snxvk_start()){ idle_inhibit(0); return; }   /* the ScarletNX Vulkan renderer draws, no GL */
-        g_use_sdl=0; g_sdl_rel=0; g_sdl_id=0; g_sdl_text=0; __atomic_store_n(&g_hdr_known,0,__ATOMIC_RELAXED);   /* Vulkan could not start: back to X11 and OpenGL */
-        sdl3_window_destroy(sw); g_sdl_win=NULL;
-        sdl3_video_quit();
-      } else sdl3_video_quit();
+        WARN("renderer: Native Vulkan could not start in the SDL window: using SDL OpenGL instead\n");
+        sdl_window_close();
+      }
+      if(sdl_window_open(0,1)){
+        sdl_load();
+        g_start=plat_ns();
+        idle_inhibit(0);
+        gpu_gl_start();
+        return;
+      }
+      sdl3_video_quit();
     }
     x11_window_init();
     sdl_load();
     g_start=plat_ns();
-    if(g_snxvk_want && snxvk_start()) return;   /* renderer=vulkan_native on X11 (no SDL window): the ScarletNX renderer draws */
+    if(want_vk && snxvk_start()) return;   /* renderer=vulkan_native on X11 (no SDL window): the ScarletNX renderer draws */
+    gpu_gl_start();
   }
-  extern void gpu_gl_start(void); gpu_gl_start();
 }
 /* GPU thread */
 static GLXContext ctx, wctx; static GLXFBConfig wfc;
@@ -376,6 +474,11 @@ static GLXContext ctx, wctx; static GLXFBConfig wfc;
 static int xerr_ignore(Display* d, XErrorEvent* e){ (void)d;(void)e; return 0; }
 
 int backend_gl_create(void){
+  extern int g_opt_vsync;
+  if(g_use_sdl){
+    if(!g_sdl_gl_ctx || !sdl3_gl_make_current(g_sdl_win,g_sdl_gl_ctx)) return 0;
+    __atomic_store_n(&g_sdl_swap_iv,g_opt_vsync?1:0,__ATOMIC_RELAXED);
+    return 1; }
   int scr=DefaultScreen(dpy);
   static int att[]={GLX_X_RENDERABLE,True,GLX_DRAWABLE_TYPE,GLX_WINDOW_BIT,GLX_RENDER_TYPE,GLX_RGBA_BIT,GLX_RED_SIZE,8,GLX_GREEN_SIZE,8,GLX_BLUE_SIZE,8,GLX_ALPHA_SIZE,8,GLX_DOUBLEBUFFER,True,None};
   int n=0; GLXFBConfig* fc=glXChooseFBConfig(dpy,scr,att,&n); if(!fc||!n) return 0;
@@ -389,7 +492,6 @@ int backend_gl_create(void){
   XSetErrorHandler(old);
   if(!ctx){ fatal("Your graphics driver does not support OpenGL 4.3.\nPlease update Mesa or your GPU driver."); return 0; }
   glXMakeCurrent(dpy,win,ctx);
-  extern int g_opt_vsync;
   typedef void (*SIE)(Display*,GLXDrawable,int); typedef int (*SIM)(unsigned);
   SIE sie=(SIE)glXGetProcAddressARB((const GLubyte*)"glXSwapIntervalEXT"); SIM sim=(SIM)glXGetProcAddressARB((const GLubyte*)"glXSwapIntervalMESA");
   if(sie) sie(dpy,win,g_opt_vsync? 1 : 0); else if(sim) sim(g_opt_vsync? 1 : 0);
@@ -432,11 +534,74 @@ int backend_hdr_display(int* on, int* peak, int* sdr){
   if(sdr) *sdr=__atomic_load_n(&g_hdr_sdr,__ATOMIC_RELAXED);
   return 1; }
 
-void* backend_gl_proc(const char* n){ return (void*)glXGetProcAddressARB((const GLubyte*)n); }
+/* SDL_GL_SwapWindow is main-thread-only: the GL thread releases its context and waits; the SDL main thread makes the
+   main context current, swaps and releases it again for the GL thread (backend_present_pump / backend_present_wait run
+   it from video_poll and the main loop's sleeps; gpu_gl_start and gpu_gl_screenshot pump while they wait on the GPU) */
+static void sdl_gl_swap_interval_apply(void){
+  int want=__atomic_load_n(&g_sdl_swap_iv,__ATOMIC_RELAXED);
+  if(want==g_sdl_swap_iv_applied) return;
+  sdl3_gl_set_swap_interval(want);   /* SDL logs a failure */
+  g_sdl_swap_iv_applied=want; }
+static void sdl_gl_present_service(void){
+  for(;;){
+    int seq;
+    pm_lock(&g_sdl_pres_m);
+    seq=g_sdl_pres_req;
+    if(!seq || g_sdl_pres_done>=seq){ pm_unlock(&g_sdl_pres_m); return; }
+    pm_unlock(&g_sdl_pres_m);
+    if(sdl3_gl_make_current(g_sdl_win,g_sdl_gl_ctx)){
+      sdl_gl_swap_interval_apply();
+      sdl3_gl_swap_window(g_sdl_win);
+      sdl3_gl_make_current(NULL,NULL);
+    } else {
+      static int said; if(!said++){ said=1; LOG("display: SDL_GL_MakeCurrent on the SDL main thread failed: %s\n", sdl3_error()); }
+    }
+    pm_lock(&g_sdl_pres_m);
+    g_sdl_pres_done=seq;
+    pc_broadcast(&g_sdl_pres_cv);
+    pm_unlock(&g_sdl_pres_m);
+  } }
+void backend_present_pump(void){
+  if(!g_use_sdl || !g_sdl_gl_ctx || !g_sdl_pres_init || !sdl_on_main_thread()) return;
+  pm_lock(&g_sdl_pres_m); int pending=g_sdl_pres_req>g_sdl_pres_done; pm_unlock(&g_sdl_pres_m);
+  if(pending) sdl_gl_present_service(); }
+void backend_present_wait(i64 ns){
+  if(ns<=0) return;
+  if(!g_use_sdl || !g_sdl_gl_ctx || !g_sdl_pres_init || !sdl_on_main_thread()){ plat_sleep_ns(ns); return; }
+  u64 deadline=plat_ns()+(u64)ns;
+  pm_lock(&g_sdl_pres_m);
+  if(g_sdl_pres_req>g_sdl_pres_done){ pm_unlock(&g_sdl_pres_m); sdl_gl_present_service(); return; }
+  for(;;){
+    u64 now=plat_ns(); if(now>=deadline) break;
+    pc_wait(&g_sdl_pres_cv,&g_sdl_pres_m,(i64)(deadline-now));
+    if(g_sdl_pres_req>g_sdl_pres_done){ pm_unlock(&g_sdl_pres_m); sdl_gl_present_service(); return; }
+  }
+  pm_unlock(&g_sdl_pres_m); }
 
-void backend_gl_swap(void){ glXSwapBuffers(dpy,win); }
+void* backend_gl_proc(const char* n){ return g_use_sdl? sdl3_gl_get_proc_address(n) : (void*)glXGetProcAddressARB((const GLubyte*)n); }
+
+void backend_gl_swap(void){
+  if(g_use_sdl){
+    if(sdl_on_main_thread()){ sdl_gl_swap_interval_apply(); sdl3_gl_swap_window(g_sdl_win); return; }
+    if(!g_sdl_pres_init || !g_sdl_gl_ctx){
+      static int said; if(!said++){ said=1; LOG("display: SDL OpenGL present without the main-thread handoff\n"); }
+      return; }
+    if(!sdl3_gl_make_current(NULL,NULL)){
+      static int said; if(!said++){ said=1; LOG("display: SDL_GL_MakeCurrent release before present failed: %s\n", sdl3_error()); }
+      return; }   /* never call SDL_GL_SwapWindow from the GL thread */
+    int my;
+    pm_lock(&g_sdl_pres_m);
+    my=++g_sdl_pres_req;
+    pc_broadcast(&g_sdl_pres_cv);
+    while(g_sdl_pres_done<my) pc_wait(&g_sdl_pres_cv,&g_sdl_pres_m,-1);
+    pm_unlock(&g_sdl_pres_m);
+    if(!sdl3_gl_make_current(g_sdl_win,g_sdl_gl_ctx)){
+      static int said; if(!said++){ said=1; LOG("display: SDL_GL_MakeCurrent after present failed: %s\n", sdl3_error()); } }
+    return; }
+  glXSwapBuffers(dpy,win); }
 /* forced_vsync applies live (glq.c, the GL thread) */
 void backend_gl_vsync(int on){
+  if(g_use_sdl){ __atomic_store_n(&g_sdl_swap_iv,on?1:0,__ATOMIC_RELAXED); return; }
   typedef void (*SIE)(Display*,GLXDrawable,int); typedef int (*SIM)(unsigned);
   static SIE sie; static SIM sim; static int got;
   if(!got){ got=1; sie=(SIE)glXGetProcAddressARB((const GLubyte*)"glXSwapIntervalEXT"); sim=(SIM)glXGetProcAddressARB((const GLubyte*)"glXSwapIntervalMESA"); }
@@ -448,6 +613,7 @@ int backend_is_fullscreen(void){ return g_fullscreen; }
 void backend_release_keys(void){}   /* the menu opened: nothing to do, every release still comes through video_poll (on Windows the menu took them) */
 
 int backend_gl_worker_current(void){
+  if(g_use_sdl) return g_sdl_gl_wctx && g_sdl_gl_win2 && sdl3_gl_make_current(g_sdl_gl_win2,g_sdl_gl_wctx);
   if(!wctx) return 0; int pa[]={GLX_PBUFFER_WIDTH,4,GLX_PBUFFER_HEIGHT,4,None};
   int (*old)(Display*,XErrorEvent*)=XSetErrorHandler(xerr_ignore); GLXPbuffer pb=glXCreatePbuffer(dpy,wfc,pa); XSync(dpy,False); XSetErrorHandler(old);
   if(pb && glXMakeContextCurrent(dpy,pb,pb,wctx)) return 1;
@@ -736,7 +902,7 @@ static void mouse_apply(u64* b, i32* lx, i32* ly){
     { static int said; if(!said){ said=1; LOG("input: mouse free aim in use\n"); } } }
   was=aiming; }
 
-/* ---------------------------------------------------------------- SDL window events (renderer=vulkan_native, Wayland/X11) */
+/* ---------------------------------------------------------------- SDL window events (Wayland/X11, both renderers) */
 static void sdl_key_down(const SDL_KeyboardEvent* e){
   SDL_Keycode k=e->key; int vk=sdl_vk(e->scancode,k), once=key_once_i((long)k,1);
   if(k==SDLK_F1){ if(once) ov_input_toggle(); return; }
@@ -845,7 +1011,7 @@ static void focus_log(XFocusChangeEvent* f){ static int n; if(n++<40) LOG("windo
 void video_poll(void){
   { int r=g_fs_req; if(r>=0){ g_fs_req=-1; set_fullscreen(r); } }
   cursor_sync();
-  if(g_use_sdl){ sdl_poll_events(); sdl_text_sync(); }
+  if(g_use_sdl){ sdl_poll_events(); sdl_text_sync(); backend_present_pump(); }
   else while(XPending(dpy)){ XEvent e; XNextEvent(dpy,&e);
     if(e.type==KeyPress){ g_kbm_press=1; key_down(&e.xkey); }
     else if(e.type==KeyRelease){ KeySym k=x11_key_sym(&e.xkey); key_once(k,0);

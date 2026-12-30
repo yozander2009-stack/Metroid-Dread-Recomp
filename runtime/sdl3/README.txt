@@ -1,7 +1,8 @@
 SDL3 3.4.22 (zlib licence, LICENSE-SDL3.txt) with libusb 1.0.30 (LGPL-2.1, LICENSE-libusb.txt): controllers on
-Windows and Linux, sound on Linux, and the Linux game window with its Vulkan surface when renderer=vulkan_native
-(Wayland preferred, X11 fallback; the OpenGL renderer stays on X11/GLX). SDL3 is built with video on Linux for this,
-including the compositor's HDR display information. Loaded at run time by runtime/sdl3.c; the game runs without them
+Windows and Linux, sound on Linux, and the Linux game window for both renderers: Vulkan for renderer=vulkan_native,
+OpenGL contexts for renderer=opengl (Wayland preferred, X11 fallback; X11/GLX remains the fallback if SDL video or its
+OpenGL setup fails). SDL3 is built with video and OpenGL on Linux for this, including the compositor's HDR display
+information. Loaded at run time by runtime/sdl3.c; the game runs without them
 (Windows: XInput pads only; Linux: no controllers, no sound). libusb lets SDL3 talk to Switch 2 controllers over USB
 (GitHub #64): they have no HID interface until a USB init sequence is sent. SDL loads libusb itself
 (SDL_HIDAPI_LIBUSB_SHARED), so no program links it.
@@ -9,8 +10,9 @@ including the compositor's HDR display information. Loaded at run time by runtim
 The public SDL3 3.4.22 headers are vendored unchanged under runtime/sdl3/include/SDL3 (from the same tarball, zlib
 licence) so the runtime builds without SDL3 development headers on the machine: switchrecomp.py adds
 runtime/sdl3/include to the compiler's include path. runtime/sdl3.c uses them for the dynamic video loader (window,
-Vulkan surface, events, HDR properties; loaded on first use apart from the gamepad symbols, so a missing video symbol
-does not take controllers or audio down) and backend_linux.c uses them for the Linux window.
+Vulkan surface, OpenGL contexts, events, HDR properties; loaded on first use apart from the gamepad symbols, so a
+missing video or OpenGL symbol does not take controllers, audio or the other renderer down) and backend_linux.c uses
+them for the Linux window.
 
 Sources (SHA-256):
   SDL3-3.4.22.tar.gz        60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
@@ -31,12 +33,12 @@ w64devkit GCC in gcc\bin (cmake, ninja, dlltool):
   Check: SDL3.dll does NOT import libusb-1.0.dll (objdump -p) and contains the string "libusb-1.0.dll".
 
 Linux: linux/make_appimage.sh downloads both (hashes above), builds libusb (--disable-udev) and SDL3 (with
-SDL_VIDEO=ON, Wayland and X11 shared, Vulkan, libdecor, libusb, ALSA/PulseAudio/PipeWire) into the cached
+SDL_VIDEO=ON, Wayland and X11 shared, Vulkan, OpenGL/EGL/GLX, libdecor, libusb, ALSA/PulseAudio/PipeWire) into the cached
 sdl3-3.4.22-usb1.0.30-video, and puts libSDL3.so.0 and libusb-1.0.so.0 in the AppImage; AppRun copies them to the
 game's lib/ folder. libusb's source tarball ships in licenses (LGPL). SDL loads Wayland (libwayland-client,
 wayland-egl, wayland-cursor), X11, xkbcommon, EGL/GL, libdecor and the audio libraries from the system at run time.
 SDL's configure skips missing optional backends with a warning instead of failing, so make_appimage.sh checks the
-generated SDL_build_config.h for the Wayland/X11/Vulkan, libusb and audio macros and checks with readelf that
+generated SDL_build_config.h for the Wayland/X11/Vulkan/OpenGL, libusb and audio macros and checks with readelf that
 libSDL3.so.0 links only libc and libm; a build that silently lost a backend cannot be cached. Building it needs the
 development packages listed in linux/install_deps.sh.
 

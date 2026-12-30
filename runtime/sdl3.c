@@ -3,7 +3,8 @@
    any copy or derived work must keep the credit to SwitchRecomp by MZ Labs. */
 /* SDL3, loaded at run time, for everything that used SDL2: controllers (backend_win32.c / backend_linux.c and the Play
    screen's dread_ui/fe_sys*.cpp), HD rumble's raw HID access (rumble_hd.c), the DualSense's USB audio device and the
-   Linux sound output (audio.c), and on Linux the SDL window and Vulkan surface for renderer=vulkan_native (backend_linux.c).
+   Linux sound output (audio.c), and on Linux the SDL window for both renderers: the Vulkan surface for
+   renderer=vulkan_native and OpenGL contexts for renderer=opengl (backend_linux.c).
    SDL3 3.4 drives the Switch 2 controllers (Pro, Joy-Con, GameCube), which SDL2 does not know (#64: on Linux the Switch
    2 Pro sent nothing until Steam re-initialised it on a re-plug): they send no input until an init sequence goes to
    their USB bulk interface, which SDL3 does through libusb. So the bundled SDL3 is built with libusb, loaded by SDL3
@@ -93,17 +94,19 @@ int sdl3_load(void){
   { int v=s_GetVersion(); LOG("input: SDL %d.%d.%d from %s\n",v/1000000,v/1000%1000,v%1000,g_where); }
   return 1; }
 
-/* ---------------------------------------------------------------- SDL video (window + Vulkan surface; backend_linux.c)
+/* ---------------------------------------------------------------- SDL video (window, Vulkan surface, OpenGL; backend_linux.c)
    Its symbols are looked up on first use, apart from the gamepad ones above: an SDL3 without them (not the bundled
    3.4.22) just has no SDL window, and controllers and audio still work. The vendored headers (runtime/sdl3/include) are
    upstream's 3.4.22. Order: sdl3_video_init(), then sdl3_app_metadata() and sdl3_window_create(), then sdl3_vk_*
    (only after a Vulkan window was made; SDL_Vulkan_GetInstanceExtensions would crash on an SDL3 built without Vulkan
-   otherwise), and backend_linux.c's video_poll() uses sdl3_poll_event() with an SDL_Event. A window icon is not wrapped:
-   backend_linux.c's X11 path does not set one either (metroid-dread.desktop has the icon). */
+   otherwise), or sdl3_gl_load() and the sdl3_gl_* wrappers for an OpenGL window. backend_linux.c's video_poll() uses
+   sdl3_poll_event() with an SDL_Event. A window icon is not wrapped: backend_linux.c's X11 path does not set one either
+   (metroid-dread.desktop has the icon). */
 static int g_video;   /* 0 not started, 1 ready, -1 failed */
 static int g_video_hint;   /* SDL_HINT_VIDEO_DRIVER was set here; clear it on quit */
 static char g_vdriver[32];
 static void* g_vk_window;   /* the Vulkan window: sdl3_vk_extensions/surface only work once one exists */
+static int g_gl_tried, g_gl_ok;   /* SDL_GL_* symbols resolved */
 #define FV(ret, name, args) static ret (*v_##name) args;
 FV(bool, InitSubSystem, (SDL_InitFlags)) FV(void, QuitSubSystem, (SDL_InitFlags))
 FV(SDL_InitFlags, WasInit, (SDL_InitFlags)) FV(bool, ResetHint, (const char*))
@@ -125,6 +128,10 @@ FV(char const* const*, Vulkan_GetInstanceExtensions, (Uint32*))
 FV(bool, Vulkan_CreateSurface, (SDL_Window*, VkInstance, const struct VkAllocationCallbacks*, VkSurfaceKHR*))
 FV(void, Vulkan_DestroySurface, (VkInstance, VkSurfaceKHR, const struct VkAllocationCallbacks*))
 FV(bool, PollEvent, (SDL_Event*))
+FV(bool, GL_SetAttribute, (SDL_GLAttr, int)) FV(SDL_GLContext, GL_CreateContext, (SDL_Window*))
+FV(bool, GL_MakeCurrent, (SDL_Window*, SDL_GLContext)) FV(bool, GL_SwapWindow, (SDL_Window*))
+FV(bool, GL_SetSwapInterval, (int)) FV(SDL_FunctionPointer, GL_GetProcAddress, (const char*))
+FV(bool, GL_DestroyContext, (SDL_GLContext))
 #undef FV
 
 int sdl3_video_ok(void){ return g_video==1; }
@@ -173,16 +180,17 @@ int sdl3_video_init(const char* drivers){
 void sdl3_video_quit(void){
   if(g_video==1) v_QuitSubSystem(SDL_INIT_VIDEO);
   video_hint_clear();
-  g_video=0; g_vdriver[0]=0; g_vk_window=NULL; }
+  g_video=0; g_vdriver[0]=0; g_vk_window=NULL; g_gl_tried=g_gl_ok=0; }
 
 int sdl3_app_metadata(const char* appname, const char* appversion, const char* appid){
   if(g_video!=1) return 0;
   return vbool(v_SetAppMetadata(appname,appversion,appid), "SDL_SetAppMetadata"); }
 
-void* sdl3_window_create(const char* title, int w, int h, int vulkan, int hidden, int resizable){
+void* sdl3_window_create(const char* title, int w, int h, int vulkan, int opengl, int hidden, int resizable){
   if(g_video!=1) return NULL;
   SDL_WindowFlags fl=0;
   if(vulkan) fl|=SDL_WINDOW_VULKAN;
+  if(opengl) fl|=SDL_WINDOW_OPENGL;
   if(hidden) fl|=SDL_WINDOW_HIDDEN;
   if(resizable) fl|=SDL_WINDOW_RESIZABLE;
   SDL_Window* win=v_CreateWindow(title? title : "", w>0? w : 1280, h>0? h : 720, fl);
@@ -262,6 +270,44 @@ int sdl3_window_hdr(void* window, int* on, float* sdr_white, float* headroom){
   float hd=v_GetFloatProperty(p,SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT,1.0f);
   if(on) *on=hdr; if(sdr_white) *sdr_white=sw; if(headroom) *headroom=hd;
   return 1; }
+
+/* OpenGL contexts: optional symbols, loaded only when renderer=opengl asks for a window. */
+int sdl3_gl_load(void){
+  if(g_video!=1) return 0;
+  if(g_gl_tried) return g_gl_ok;
+  g_gl_tried=1;
+#define LG(v,n) *(void**)&v=sdl3_sym(n); if(!v){ LOG("display: %s lacks %s: SDL OpenGL unavailable\n",g_where,n); return 0; }
+  LG(v_GL_SetAttribute,"SDL_GL_SetAttribute") LG(v_GL_CreateContext,"SDL_GL_CreateContext")
+  LG(v_GL_MakeCurrent,"SDL_GL_MakeCurrent") LG(v_GL_SwapWindow,"SDL_GL_SwapWindow")
+  LG(v_GL_SetSwapInterval,"SDL_GL_SetSwapInterval") LG(v_GL_GetProcAddress,"SDL_GL_GetProcAddress")
+  LG(v_GL_DestroyContext,"SDL_GL_DestroyContext")
+#undef LG
+  g_gl_ok=1; return 1; }
+int sdl3_gl_set_attribute(int attr, int value){
+  if(g_video!=1 || !g_gl_ok || !v_GL_SetAttribute) return 0;
+  return vbool(v_GL_SetAttribute((SDL_GLAttr)attr,value),"SDL_GL_SetAttribute"); }
+void* sdl3_gl_create_context(void* window){
+  if(g_video!=1 || !g_gl_ok || !window || !v_GL_CreateContext) return NULL;
+  SDL_GLContext c=v_GL_CreateContext((SDL_Window*)window);
+  if(!c) LOG("display: SDL_GL_CreateContext failed: %s\n", sdl3_error());
+  return (void*)c; }
+int sdl3_gl_make_current(void* window, void* context){
+  if(g_video!=1 || !g_gl_ok || !v_GL_MakeCurrent) return 0;
+  if(!window && !context) return vbool(v_GL_MakeCurrent(NULL,NULL),"SDL_GL_MakeCurrent");
+  if(!window || !context) return 0;
+  return vbool(v_GL_MakeCurrent((SDL_Window*)window,(SDL_GLContext)context),"SDL_GL_MakeCurrent"); }
+int sdl3_gl_swap_window(void* window){
+  if(g_video!=1 || !g_gl_ok || !window || !v_GL_SwapWindow) return 0;
+  return vbool(v_GL_SwapWindow((SDL_Window*)window),"SDL_GL_SwapWindow"); }
+int sdl3_gl_set_swap_interval(int interval){
+  if(g_video!=1 || !g_gl_ok || !v_GL_SetSwapInterval) return 0;
+  return vbool(v_GL_SetSwapInterval(interval),"SDL_GL_SetSwapInterval"); }
+void* sdl3_gl_get_proc_address(const char* name){
+  if(g_video!=1 || !g_gl_ok || !name || !v_GL_GetProcAddress) return NULL;
+  return (void*)v_GL_GetProcAddress(name); }
+int sdl3_gl_destroy_context(void* context){
+  if(g_video!=1 || !g_gl_ok || !context || !v_GL_DestroyContext) return 0;
+  return vbool(v_GL_DestroyContext((SDL_GLContext)context),"SDL_GL_DestroyContext"); }
 
 int sdl3_pads_ok(void){ return g_pads==1; }
 /* SWR_NO_S2_FACE_FIX=1: none of the #139 Switch 2 handling below (no added mappings, no swap) = old behaviour */

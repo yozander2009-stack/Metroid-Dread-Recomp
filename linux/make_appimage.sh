@@ -24,7 +24,7 @@ PY_URL=https://github.com/astral-sh/python-build-standalone/releases/download/20
 PY_SHA=ffa8f85f1b56e88b687f08d743d817015524b86a9365fd921243132b80f1a36d
 LLVM_URL=https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/LLVM-23.1.4-Linux-X64.tar.xz   # 1.9 GB, kept in the cache
 LLVM_SHA=25d814fda50d5fb0084b42be09605d8b1595d49d5e2e03a3345d7e112ff6f9f3
-# SDL3 (controllers, sound; video support built in for the Linux native Vulkan window on Wayland/X11 with HDR) with libusb
+# SDL3 (controllers, sound; video/OpenGL support built in for the Linux game window on Wayland/X11 with HDR) with libusb
 # (Switch 2 controllers over USB, GitHub #64), built here: the systems' SDL is often older than 3.4, built without
 # libusb or without video
 SDL_URL=https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
@@ -48,7 +48,7 @@ grep -qa "FIRST-TIME SETUP" "$RUNTIME" || { echo "error: the runtime was built w
 
 # libusb 1.0.30 (LGPL-2.1, no udev: hotplug by netlink) and SDL3 3.4.22 (zlib) using it, built once into the cache.
 # SDL loads libusb itself (SDL_HIDAPI_LIBUSB_SHARED); the runtime loads both from the game's lib/ folder (sdl3.c).
-# SDL video is built in for the Linux game window on Wayland (X11 fallback) and its Vulkan surface with HDR display
+# SDL video is built in for the Linux game window of both renderers on Wayland (X11 fallback): its Vulkan surface with HDR display
 # info: Wayland, X11, EGL/GL, xkbcommon and libdecor are loaded at run time, so libSDL3.so.0 links only
 # libc/libm. Optional backends that depend on host packages are pinned off for the same SDL everywhere; the ones the
 # runtime needs are checked in SDL_build_config.h below. The cache directory has -video: an older cached build has
@@ -67,8 +67,8 @@ if [ ! -f "$SL/lib/libSDL3.so.0" ] || [ ! -f "$SL/lib/libusb-1.0.so.0" ]; then
     -DSDL_KMSDRM=OFF -DSDL_DBUS=OFF -DSDL_IBUS=OFF -DSDL_FRIBIDI=OFF -DSDL_LIBTHAI=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF \
     -DSDL_CAMERA=OFF -DSDL_DIALOG=OFF -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_ALSA=ON -DSDL_PULSEAUDIO=ON -DSDL_PIPEWIRE=ON > "$C/sdlb/cmake.txt"
   CFG=$(find "$C/sdlb/build" -name SDL_build_config.h | head -n 1)
-  for d in SDL_VIDEO_DRIVER_WAYLAND SDL_VIDEO_DRIVER_X11 SDL_VIDEO_VULKAN; do
-    grep -q "^#define $d 1$" "$CFG" || { echo "error: SDL3 was configured without $d: install the Wayland/X11 build packages (bash linux/install_deps.sh)" >&2; exit 1; }
+  for d in SDL_VIDEO_DRIVER_WAYLAND SDL_VIDEO_DRIVER_X11 SDL_VIDEO_VULKAN SDL_VIDEO_OPENGL SDL_VIDEO_OPENGL_EGL SDL_VIDEO_OPENGL_GLX; do
+    grep -q "^#define $d 1$" "$CFG" || { echo "error: SDL3 was configured without $d: install the Wayland/X11/EGL build packages (bash linux/install_deps.sh)" >&2; exit 1; }
   done
   for d in SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_EGL SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_CURSOR \
            SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_XKBCOMMON SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_LIBDECOR SDL_VIDEO_DRIVER_X11_DYNAMIC; do

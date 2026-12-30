@@ -1998,8 +1998,13 @@ int swr_main(int argc, char** argv){
     next+=16666667ull; u64 now=plat_ns();
     /* The controls are also read every ~4 ms in between (input_read): read at 60 Hz only, a 240 FPS game saw the same
        input for four frames (GitHub #20) */
+#if defined(__linux__)
+    if(!input_60hz()) while(next>now+4500000ull){ backend_present_wait(4000000); input_read(); now=plat_ns(); }
+    if(next>now) backend_present_wait((i64)(next-now)); else if(now-next>100000000ull) next=now;
+#else
     if(!input_60hz()) while(next>now+4500000ull){ plat_sleep_ns(4000000); input_read(); now=plat_ns(); }
     if(next>now) plat_sleep_ns((i64)(next-now)); else if(now-next>100000000ull) next=now;
+#endif
   }
   settings_save_now();   /* ini_poll writes once a second: a change just before quitting */
   { extern void plugins_exit(void); plugins_exit(); }   /* plugin/plugin.c: on_exit callbacks */
