@@ -53,7 +53,11 @@ int sdl3_load(void){ t_load_calls++; return t_load_ok; }
 static const char* t_error_fn(void){ return "stub error"; }
 static const char* (*s_GetError)(void) = t_error_fn;
 static char t_hint_name[64], t_hint_val[64]; static int t_hint_calls, t_hint_reset_calls, t_seq, t_hint_seq, t_init_seq;
-static bool t_set_hint(const char* n, const char* v){ t_hint_calls++; t_hint_seq=++t_seq;
+static int t_scale_hint, t_osk_hint;   /* the other two hints of sdl3_video_init: pixels on scaled Wayland desktops, no Steam keyboard */
+static bool t_set_hint(const char* n, const char* v){
+  if(!strcmp(n,"SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY")){ t_scale_hint=!strcmp(v,"1"); return true; }
+  if(!strcmp(n,"SDL_ENABLE_SCREEN_KEYBOARD")){ t_osk_hint=!strcmp(v,"0"); return true; }
+  t_hint_calls++; t_hint_seq=++t_seq;
   snprintf(t_hint_name,sizeof t_hint_name,"%s",n); snprintf(t_hint_val,sizeof t_hint_val,"%s",v); return true; }
 static bool (*s_SetHint)(const char*, const char*) = t_set_hint;
 
@@ -224,6 +228,7 @@ int main(void){
   t_create_ret = t_window();
   CHECK(sdl3_video_init("wayland,x11"));
   CHECK(t_load_calls == 1 && init_calls == 1 && t_hint_calls == 1 && t_hint_seq > 0 && t_init_seq > t_hint_seq);
+  CHECK(t_scale_hint && t_osk_hint);
   CHECK(!strcmp(t_hint_name, "SDL_VIDEO_DRIVER") && !strcmp(t_hint_val, "wayland,x11"));
   CHECK(sdl3_video_ok() && !strcmp(sdl3_video_driver(), "wayland"));
   int hc = t_hint_calls, ic = init_calls;

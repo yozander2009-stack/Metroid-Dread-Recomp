@@ -170,6 +170,12 @@ int sdl3_video_init(const char* drivers){
   if(drivers && *drivers){
     if(!was_video){ s_SetHint(SDL_HINT_VIDEO_DRIVER, drivers); g_video_hint=1; }
     else LOG("display: SDL video was already started before the driver hint (%s)\n", drivers); }
+  /* a scaled Wayland desktop: the window's size, the mouse and the picture in real pixels, not a smaller picture the
+     compositor enlarges. SDL turns it off by itself where the compositor can't do it; the variable of the same name wins */
+  if(!getenv(SDL_HINT_VIDEO_WAYLAND_SCALE_TO_DISPLAY)) s_SetHint(SDL_HINT_VIDEO_WAYLAND_SCALE_TO_DISPLAY,"1");
+  /* text input is on while the in-game menu is open (its own on-screen keyboard is osk.cpp): without this SDL's X11
+     driver opens Steam's keyboard over it when no real one is attached, as in a Steam Deck's Game Mode */
+  if(!getenv(SDL_HINT_ENABLE_SCREEN_KEYBOARD)) s_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD,"0");
   if(!v_InitSubSystem(SDL_INIT_VIDEO)){ LOG("display: SDL video could not start: %s\n", sdl3_error()); video_hint_clear(); g_video=-1; return 0; }
   { const char* drv=v_GetCurrentVideoDriver(); snprintf(g_vdriver,sizeof g_vdriver,"%s",drv? drv : "?"); }
   if(drivers && *drivers && !drv_listed(g_vdriver,drivers)) LOG("display: SDL video is on %s, not the requested driver list (%s)\n", g_vdriver, drivers);

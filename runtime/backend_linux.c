@@ -314,8 +314,6 @@ static void mouse_button(unsigned bt, int down){
 
 static void x11_window_init(void){
   XInitThreads();
-  /* let Mesa run its own glthread so driver work isn't on our GPU thread (Deck, AMD/Intel on Linux) */
-  if(!getenv("SWR_NO_GLTHREAD")) setenv("mesa_glthread","true",0);
   dpy=XOpenDisplay(NULL); if(!dpy) fatal("No X11 display (DISPLAY is not set). Start the game from a desktop session.");
   int scr=DefaultScreen(dpy);
   static int att[]={GLX_X_RENDERABLE,True,GLX_DRAWABLE_TYPE,GLX_WINDOW_BIT,GLX_RENDER_TYPE,GLX_RGBA_BIT,GLX_RED_SIZE,8,GLX_GREEN_SIZE,8,GLX_BLUE_SIZE,8,GLX_ALPHA_SIZE,8,GLX_DEPTH_SIZE,24,GLX_DOUBLEBUFFER,True,None};
@@ -439,6 +437,9 @@ static int sdl_window_open(int vulkan, int opengl){
 void video_init(const char* title){
   snprintf(g_title,sizeof g_title,"%s",title);   /* same window name as on Windows */
   extern int snxvk_start(void); extern void gpu_gl_start(void);
+  /* let Mesa run its own glthread so driver work isn't on our GPU thread (Deck, AMD/Intel on Linux); before any GL
+     context, the SDL ones and the X11 ones */
+  if(!getenv("SWR_NO_GLTHREAD")) setenv("mesa_glthread","true",0);
   { extern int g_snxvk_want; const int want_vk=g_snxvk_want;
     /* Both renderers use the SDL window: Wayland when there is one, else X11. Native Vulkan gets a Vulkan surface (HDR's
        path); OpenGL gets SDL OpenGL contexts. SWR_NO_SDL_WINDOW=1 keeps both on X11/GLX (tests); if SDL video or its
@@ -519,10 +520,15 @@ void sdl_hdr_refresh(void){
   if(!g_use_sdl || !g_sdl_win){ __atomic_store_n(&g_hdr_known,0,__ATOMIC_RELAXED); return; }
   int hdr=0; float sw=1.0f, hd=1.0f;
   if(!sdl3_window_hdr(g_sdl_win,&hdr,&sw,&hd)){ __atomic_store_n(&g_hdr_known,0,__ATOMIC_RELAXED); return; }
-  int white=(int)lrintf(sw*80.0f);
-  int sdr=(white>=40 && white<=1600)? white : 0;
-  int peak=0;
-  if(sdr){ double pk=(double)sdr*(hd>1.0f? (double)hd : 1.0); if(pk>4000.0) pk=4000.0; if(pk>=200.0) peak=(int)lrint(pk); }
+  /* SDL's X11 driver knows nothing about HDR and always says off: not an answer. Under gamescope (Steam Deck OLED) its
+     Vulkan layer lists HDR formats only while the display is in HDR, so there the swapchain formats decide */
+  { const char* d=sdl3_video_driver(); if(!hdr && d && !strcmp(d,"x11")){ __atomic_store_n(&g_hdr_known,0,__ATOMIC_RELAXED); return; } }
+  /* the nits of our own swapchain, not the display's: a compositor puts the reference white of an scRGB or HDR10 surface,
+     203 nits (color-management-v1, BT.2408), at the brightness the desktop's SDR white has. So 203 matches the desktop
+     whatever its brightness slider says, and the display's peak is the headroom times that */
+  int sdr= hdr? 203 : 0, peak=0;
+  if(hdr && hd>1.0f){ double pk=203.0*(double)hd; peak= pk>4000.0? 4000 : (int)lrint(pk); }
+  if(hdr){ static float lw, lh; if(sw!=lw || hd!=lh){ lw=sw; lh=hd; LOG("display: HDR on, desktop SDR white %.0f nits, headroom %.2f\n",sw*80.0f,hd); } }
   __atomic_store_n(&g_hdr_on,hdr,__ATOMIC_RELAXED); __atomic_store_n(&g_hdr_sdr,sdr,__ATOMIC_RELAXED);
   __atomic_store_n(&g_hdr_peak,peak,__ATOMIC_RELAXED); __atomic_store_n(&g_hdr_known,1,__ATOMIC_RELAXED);
 }
@@ -708,13 +714,22 @@ static int ovk_from_keysym(KeySym k){
   return 0; }
 /* SDL key (physical scancode -> Windows key code for keyboard_map; keycode -> the menu's key numbers) */
 static int sdl_vk(SDL_Scancode sc, SDL_Keycode key){
-  /* letters and digits follow the layout (keycode), as Windows key codes do: AZERTY A is A, QWERTZ Z is Z */
+  /* letters, digits and punctuation follow the layout (keycode), as Windows key codes and x11_vk.h (the Play screen's
+     keyboard page) do: AZERTY A is A, QWERTZ Z is Z, and AZERTY's comma is the comma, not the M whose place it has */
   if(key){ if(key>='a' && key<='z') return 'A'+(int)(key-'a');
     if(key>='A' && key<='Z') return (int)key;
-    if(key>='0' && key<='9') return (int)key; }
-  if(sc>=SDL_SCANCODE_A && sc<=SDL_SCANCODE_Z) return 'A'+(int)(sc-SDL_SCANCODE_A);
+    if(key>='0' && key<='9') return (int)key;
+    switch(key){
+      case ';': case 0xE7: case 0xC7: return 0xBA;   /* and c-cedilla */
+      case '=': return 0xBB; case ',': return 0xBC; case '-': return 0xBD; case '.': return 0xBE; case '/': return 0xBF;
+      case '`': return 0xC0; case '[': return 0xDB; case '\\': return 0xDC; case ']': return 0xDD;
+      case '\'': case 0xB4: return 0xDE;             /* and the dead acute */
+      case '<': return 0xE2; } }
   if(sc>=SDL_SCANCODE_1 && sc<=SDL_SCANCODE_9) return '1'+(int)(sc-SDL_SCANCODE_1);
   if(sc==SDL_SCANCODE_0) return '0';
+  /* another printable character: a key x11_vk.h has no code for, never the key that sits there on a US keyboard */
+  if(key>32 && key<0x100 && key!=0x7F) return 0;
+  if(sc>=SDL_SCANCODE_A && sc<=SDL_SCANCODE_Z) return 'A'+(int)(sc-SDL_SCANCODE_A);
   if(sc>=SDL_SCANCODE_F1 && sc<=SDL_SCANCODE_F12) return 0x70+(int)(sc-SDL_SCANCODE_F1);
   if(sc>=SDL_SCANCODE_F13 && sc<=SDL_SCANCODE_F24) return 0x7C+(int)(sc-SDL_SCANCODE_F13);
   switch(sc){
@@ -734,6 +749,7 @@ static int sdl_vk(SDL_Scancode sc, SDL_Keycode key){
     case SDL_SCANCODE_COMMA: return 0xBC;
     case SDL_SCANCODE_PERIOD: return 0xBE;
     case SDL_SCANCODE_SLASH: return 0xBF;
+    case SDL_SCANCODE_NONUSBACKSLASH: return 0xE2;
     case SDL_SCANCODE_CAPSLOCK: return 0x14;
     case SDL_SCANCODE_PRINTSCREEN: return 0x2C;
     case SDL_SCANCODE_SCROLLLOCK: return 0x91;

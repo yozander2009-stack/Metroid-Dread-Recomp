@@ -19,6 +19,11 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 - **Mouse aim with more mice** ([#176]): mice that report a position instead of a movement (virtual machines, remote desktop, some
   tablets) now aim too, and so does the mouse when another program takes over Windows' raw mouse input. The log names the mice Windows
   has (without serial numbers) and says whether they reach the setup screen and the game.
+- **Linux: a native Wayland window, and HDR on Native Vulkan** ([#173]): the game's window is made by SDL3 now, on Wayland where the
+  desktop has it and on X11 otherwise. On a scaled desktop the picture keeps the screen's full resolution. With HDR turned on in
+  the desktop's display settings, Graphics > HDR output works with Native Vulkan as it does on Windows. `SDL_VIDEO_DRIVER=x11` puts the
+  window on X11 (Steam's overlay needs that), `SWR_NO_SDL_WINDOW=1` brings back the old window. By
+  [@ReillyBrogan](https://github.com/ReillyBrogan).
 - **Bounced light (SSGI)** (Graphics > Bounced light, off by default, [#9]): lit surfaces, lamps and glowing things now colour what is
   near them: the save station warms its own underside, an energy fall tints the wall beside it blue. Low, Medium or High, on
   OpenGL and Native Vulkan, and it changes at once in the in-game menu. The light goes in before the game's fog, so foggy backgrounds
@@ -849,3 +854,4 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#172]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/172
 [#174]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/174
 [#176]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/176
+[#173]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/173

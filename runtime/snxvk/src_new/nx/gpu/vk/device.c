@@ -1332,6 +1332,7 @@ int vk_swapchain_create(int srgb) {
     g_vk.sc_vsync = vsync;
     { int vk_hdr_wanted(void); g_vk.sc_hdr_opt = vk_hdr_wanted(); } /* SWR: HDR on or off in the menu remakes it (show()) */
     extern int g_vk_sc_hdr;
+#ifdef __linux__ /* Windows takes the display's values by itself: nothing is sent there, as before */
     if (g_vk_sc_hdr && g_vk.has_hdr_metadata && vkSetHdrMetadataEXT) {
         /* SWR: Wayland color management (Umbriel and others) only sees a client as HDR when its image description carries
            an HDR luminance range or mastering metadata: give the scRGB/HDR10 swapchain the display's peak and sRGB primaries */
@@ -1349,6 +1350,7 @@ int vk_swapchain_create(int srgb) {
                                .maxFrameAverageLightLevel = (float)peak};
         vkSetHdrMetadataEXT(g_vk.dev, 1, &sc, &md);
     }
+#endif
     g_vk.sc_count = nimg;
     vkGetSwapchainImagesKHR(g_vk.dev, sc, &g_vk.sc_count, g_vk.sc_images);
     memcpy(g_vk.sc_done, done, sizeof done[0] * nimg);

@@ -61,6 +61,12 @@ int main(void){
   CHECK(sdl_vk(SDL_SCANCODE_Y, SDLK_Z)==0x5A); CHECK(sdl_vk(SDL_SCANCODE_Z, SDLK_Y)==0x59);
   CHECK(sdl_vk(SDL_SCANCODE_A, SDLK_A)==0x41); CHECK(sdl_vk(SDL_SCANCODE_1, SDLK_1)==0x31);
   CHECK(sdl_vk(SDL_SCANCODE_1, SDLK_AMPERSAND)==0x31);   /* non-letter keycode: fall back to the scancode */
+  /* punctuation by the layout's symbol, as x11_vk.h: AZERTY comma on the US M, semicolon on the US comma, M on the US semicolon */
+  CHECK(sdl_vk(SDL_SCANCODE_M, SDLK_COMMA)==0xBC); CHECK(sdl_vk(SDL_SCANCODE_COMMA, SDLK_SEMICOLON)==0xBA); CHECK(sdl_vk(SDL_SCANCODE_SEMICOLON, SDLK_M)==0x4D);
+  CHECK(sdl_vk(SDL_SCANCODE_Q, SDLK_APOSTROPHE)==0xDE); CHECK(sdl_vk(SDL_SCANCODE_Z, SDLK_SEMICOLON)==0xBA);   /* Dvorak */
+  CHECK(sdl_vk(SDL_SCANCODE_MINUS, 0xDF)==0); CHECK(sdl_vk(SDL_SCANCODE_SLASH, SDLK_MINUS)==0xBD);   /* German sharp s is no minus */
+  CHECK(sdl_vk(SDL_SCANCODE_A, 0x444)==0x41);   /* Cyrillic: the key's place */
+  CHECK(sdl_vk(SDL_SCANCODE_NONUSBACKSLASH, SDLK_LESS)==0xE2); CHECK(VK(SDL_SCANCODE_NONUSBACKSLASH)==0xE2);
   CHECK(VK(SDL_SCANCODE_F1)==0x70); CHECK(VK(SDL_SCANCODE_F12)==0x7B); CHECK(VK(SDL_SCANCODE_F13)==0x7C); CHECK(VK(SDL_SCANCODE_F24)==0x87);
   CHECK(VK(SDL_SCANCODE_RETURN)==13); CHECK(VK(SDL_SCANCODE_KP_ENTER)==13); CHECK(VK(SDL_SCANCODE_ESCAPE)==27);
   CHECK(VK(SDL_SCANCODE_BACKSPACE)==8); CHECK(VK(SDL_SCANCODE_TAB)==9); CHECK(VK(SDL_SCANCODE_SPACE)==32);
@@ -231,10 +237,13 @@ h_end = src.index('/* SDL_GL_SwapWindow is main-thread-only', h_start)
 hdr_code = src[h_start:h_end]
 hdr_harness = r'''
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
+#define LOG(...) ((void)0)
 static int g_use_sdl=1; static void* g_sdl_win=(void*)1;
 static int g_hdr_known, g_hdr_on, g_hdr_peak, g_hdr_sdr;
-static int stub_ok=1, stub_on=0; static float stub_sw=1.0f, stub_hd=1.0f;
+static int stub_ok=1, stub_on=0; static float stub_sw=1.0f, stub_hd=1.0f; static const char* stub_drv="wayland";
+static const char* sdl3_video_driver(void){ return stub_drv; }
 static int sdl3_window_hdr(void* w,int* on,float* sw,float* hd){
   (void)w; if(!stub_ok) return 0; if(on)*on=stub_on; if(sw)*sw=stub_sw; if(hd)*hd=stub_hd; return 1; }
 @CODE@
@@ -243,17 +252,20 @@ static int fails;
 int main(void){
   int on,peak,sdr;
   stub_ok=1; stub_on=1; stub_sw=1.25f; stub_hd=8.0f; sdl_hdr_refresh();
-  CHECK(backend_hdr_display(&on,&peak,&sdr)==1); CHECK(on==1); CHECK(peak==800); CHECK(sdr==100);
+  CHECK(backend_hdr_display(&on,&peak,&sdr)==1); CHECK(on==1); CHECK(peak==1624); CHECK(sdr==203);   /* the surface's own nits: reference white 203 */
   stub_sw=1.25f; stub_hd=100.0f; sdl_hdr_refresh();
-  CHECK(backend_hdr_display(&on,&peak,&sdr)==1); CHECK(peak==4000); CHECK(sdr==100);
+  CHECK(backend_hdr_display(&on,&peak,&sdr)==1); CHECK(peak==4000); CHECK(sdr==203);
   stub_sw=0.5f; stub_hd=1.0f; sdl_hdr_refresh();
-  CHECK(backend_hdr_display(&on,&peak,&sdr)==1); CHECK(sdr==40); CHECK(peak==0);   /* below 200 nits is not a peak */
-  stub_sw=100.0f; stub_hd=8.0f; sdl_hdr_refresh();   /* invalid SDR white: neither value is taken */
-  CHECK(backend_hdr_display(&on,&peak,&sdr)==1); CHECK(on==1); CHECK(sdr==0); CHECK(peak==0);
+  CHECK(backend_hdr_display(&on,&peak,&sdr)==1); CHECK(sdr==203); CHECK(peak==0);   /* no headroom told: the peak is unknown */
+  stub_hd=NAN; sdl_hdr_refresh();
+  CHECK(backend_hdr_display(&on,&peak,&sdr)==1); CHECK(on==1); CHECK(sdr==203); CHECK(peak==0);
   stub_ok=0; sdl_hdr_refresh();
   CHECK(backend_hdr_display(&on,&peak,&sdr)==0); CHECK(on==0 && peak==0 && sdr==0);
   stub_ok=1; stub_on=0; stub_sw=1.0f; stub_hd=1.0f; sdl_hdr_refresh();
-  CHECK(backend_hdr_display(&on,&peak,&sdr)==1); CHECK(on==0); CHECK(sdr==80); CHECK(peak==0);
+  CHECK(backend_hdr_display(&on,&peak,&sdr)==1); CHECK(on==0); CHECK(sdr==0); CHECK(peak==0);
+  stub_drv="x11"; sdl_hdr_refresh();   /* SDL's X11 driver can't tell: the swapchain formats decide */
+  CHECK(backend_hdr_display(&on,&peak,&sdr)==0);
+  stub_drv="wayland";
   g_use_sdl=0; sdl_hdr_refresh();
   CHECK(backend_hdr_display(&on,&peak,&sdr)==0);
   if(!fails) puts("Linux backend HDR properties: PASS");
