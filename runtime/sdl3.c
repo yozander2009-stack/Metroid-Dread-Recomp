@@ -206,7 +206,12 @@ void* sdl3_window_create(const char* title, int w, int h, int vulkan, int opengl
 void sdl3_window_destroy(void* window){ if(g_video==1 && window){ if(window==g_vk_window) g_vk_window=NULL; v_DestroyWindow((SDL_Window*)window); } }
 int sdl3_window_size(void* window, int* w, int* h){ if(g_video!=1 || !window) return 0; return v_GetWindowSizeInPixels((SDL_Window*)window,w,h)?1:0; }
 unsigned sdl3_window_id(void* window){ if(g_video!=1 || !window) return 0; return (unsigned)v_GetWindowID((SDL_Window*)window); }
-int sdl3_window_show(void* window){ if(g_video!=1 || !window) return 0; return vbool(v_ShowWindow((SDL_Window*)window), "SDL_ShowWindow"); }
+/* shown, and the compositor's answer (fullscreen, its size) taken in before the first picture: Wayland keeps the window small
+   and windowed until its events are read, and the first event read comes after the shader warm-up, seconds later */
+int sdl3_window_show(void* window){ if(g_video!=1 || !window) return 0;
+  if(!vbool(v_ShowWindow((SDL_Window*)window), "SDL_ShowWindow")) return 0;
+  bool (*sync)(SDL_Window*); *(void**)&sync=sdl3_sym("SDL_SyncWindow"); if(sync) sync((SDL_Window*)window);
+  return 1; }
 int sdl3_window_set_title(void* window, const char* title){ if(g_video!=1 || !window) return 0; return vbool(v_SetWindowTitle((SDL_Window*)window,title? title : ""), "SDL_SetWindowTitle"); }
 int sdl3_window_set_position(void* window, int x, int y){ if(g_video!=1 || !window) return 0; return vbool(v_SetWindowPosition((SDL_Window*)window,x,y), "SDL_SetWindowPosition"); }
 int sdl3_window_set_min_size(void* window, int w, int h){ if(g_video!=1 || !window) return 0; return vbool(v_SetWindowMinimumSize((SDL_Window*)window,w,h), "SDL_SetWindowMinimumSize"); }

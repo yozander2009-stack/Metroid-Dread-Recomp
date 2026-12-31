@@ -425,6 +425,7 @@ static int sdl_window_open(int vulkan, int opengl){
   { int w=0, h=0; if(sdl3_window_size(sw,&w,&h)){ if(w>0) g_ww=w; if(h>0) g_wh=h; } }
   if(g_want_fs && sdl3_window_set_fullscreen(sw,1)) g_fullscreen=1;
   sdl3_window_show(sw);
+  { int w=0, h=0; if(sdl3_window_size(sw,&w,&h)){ if(w>0) g_ww=w; if(h>0) g_wh=h; } }   /* fullscreen's size */
   g_sdl_text=0; g_sdl_rel=0; g_sdl_gen=1;
   { double hz=sdl3_display_refresh(sw); if(hz>1){ extern volatile double g_disp_hz; g_disp_hz=hz; LOG("display: %.3f Hz\n",hz); } }
   { const char* d=sdl3_video_driver(); const char* n=sdl3_display_name(sw);
