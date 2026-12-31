@@ -24,6 +24,9 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   the desktop's display settings, Graphics > HDR output works with Native Vulkan as it does on Windows. `SDL_VIDEO_DRIVER=x11` puts the
   window on X11 (Steam's overlay needs that), `SWR_NO_SDL_WINDOW=1` brings back the old window. By
   [@ReillyBrogan](https://github.com/ReillyBrogan).
+- **Gyro aim is free from the start** ([#177]): with only L held, small turns jumped between straight up, down, left and right until the
+  left stick was pushed once. The aim now starts on the side Samus faces and glides from there. Turning the controller sideways still
+  aims that way at once.
 - **Bounced light (SSGI)** (Graphics > Bounced light, off by default, [#9]): lit surfaces, lamps and glowing things now colour what is
   near them: the save station warms its own underside, an energy fall tints the wall beside it blue. Low, Medium or High, on
   OpenGL and Native Vulkan, and it changes at once in the in-game menu. The light goes in before the game's fog, so foggy backgrounds
@@ -855,3 +858,4 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#174]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/174
 [#176]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/176
 [#173]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/173
+[#177]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/177

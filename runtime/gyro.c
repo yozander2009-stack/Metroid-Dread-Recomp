@@ -118,19 +118,24 @@ static int g_trace=-1;
 void gyro_reset(void){ g_best=0; g_rate[0]=g_rate[1]=0; g_have=0; }
 
 void gyro_apply(u64* b, i32* lx, i32* ly, int blocked){
-  static GyroPoint p; static int was_manual; static u64 last;
+  extern int swr_samus_facing(void), swr_mirror_input(void);
+  static GyroPoint p; static int was_manual, aims; static u64 last;   /* aims: this hold of L has aimed (gyro_point_begin) */
   u64 now=plat_ns(); float dt= last? (float)((double)(now-last)*1e-9) : 0.0f; last=now;
   float pitch=g_rate[0], yaw=g_rate[1]; int have=g_have; gyro_reset();
   if(gyro_test(&pitch,&yaw)) have=1;
   if(g_trace<0){ const char* e=getenv("SWR_TRACE_GYRO"); g_trace= e && *e=='1'; }
   if(g_trace && have){ static u64 t; if(now-t>1000000000ull){ t=now; LOG("gyro: pitch %.3f yaw %.3f rad/s, point %.2f,%.2f\n",pitch,yaw,p.vx,p.vy); } }
-  if(!g_opt_gyro_aim || blocked || !have){ p.vx=p.vy=0; was_manual=0; return; }
+  if(!g_opt_gyro_aim || blocked || !have){ p.vx=p.vy=0; was_manual=aims=0; return; }
   int manual=(*b>>6)&1;   /* the game's L: free aim (after controller_map, keyboard and mouse) */
-  if(manual && !was_manual) p.vx=p.vy=0;   /* free aim starts where the controller points now */
+  if(manual && !was_manual) p.vx=p.vy=0, aims=0;   /* free aim starts where the controller points now */
   was_manual=manual;
   if(!manual){ p.vx=p.vy=0; return; }
   gyro_point_step(&p,pitch,yaw,dt,g_opt_gyro_sens,g_opt_gyro_inv_x,g_opt_gyro_inv_y);
-  if(gyro_point_follow_stick(&p,*lx,*ly)) return;   /* the stick, pushed past half, aims; the gyro goes on from there */
+  if(gyro_point_follow_stick(&p,*lx,*ly)){ aims=1; return; }   /* the stick, pushed past half, aims; the gyro goes on from there */
+  if(!aims && gyro_point_mag(&p)>=GYRO_AIM_MIN){ aims=1;
+    int face=swr_samus_facing(); if(swr_mirror_input()) face=-face;   /* on the screen, as the stick is here (svc_hid.c swaps it later) */
+    float x=p.vx, y=p.vy; gyro_point_begin(&p,face);
+    if(g_trace) LOG("gyro: aim starts, turned %.2f,%.2f, facing %d -> point %.2f,%.2f\n",x,y,face,p.vx,p.vy); }
   int sx, sy;
   if(gyro_point_stick(&p,&sx,&sy)){ *lx=sx; *ly=sy;
     { static int said; if(!said){ said=1; LOG("input: gyro aim in use\n"); } } } }

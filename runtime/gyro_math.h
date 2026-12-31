@@ -3,7 +3,7 @@
    The controller works like a pointer, the same way mouse free aim does: turning it (yaw) moves an aim point left and
    right, tilting it (pitch) up and down. The point lives in a circle of radius 1; once it is a quarter of the way out
    the game's left stick is pushed fully that way, so Samus's 360-degree free aim points where the controller points
-   (relative to where it was when free aim started). */
+   (relative to where it was when free aim started). An aim starts at the circle's edge: gyro_point_begin. */
 #ifndef SWR_GYRO_MATH_H
 #define SWR_GYRO_MATH_H
 #include <math.h>
@@ -34,6 +34,18 @@ static inline void gyro_point_step(GyroPoint* p, float pitch_rad, float yaw_rad,
   if(m>1.0f){ p->vx/=m; p->vy/=m; } }
 
 static inline float gyro_point_mag(const GyroPoint* p){ return sqrtf(p->vx*p->vx+p->vy*p->vy); }
+
+/* the start of an aim (#177), once the controller has turned GYRO_AIM_MIN away from where it was when free aim started: the
+   point moves out to the circle's edge, so from the first moment turning glides the aim round, as it does after a push of the
+   stick. Near the centre small turns carried it through the middle, and the aim jumped between left, right, up and down. The
+   side: the way the controller turned, or, for a turn within 22.5 degrees of straight up or down, where Samus faces (face:
+   -1 left, 1 right; 0 unknown, the point stays) */
+static inline void gyro_point_begin(GyroPoint* p, int face){
+  float side= fabsf(p->vx)>0.41421356f*fabsf(p->vy)? (p->vx<0.0f? -1.0f : 1.0f) : (float)face;
+  if(side==0.0f) return;
+  p->vx+=side;
+  float m=gyro_point_mag(p);
+  if(m>1.0f){ p->vx/=m; p->vy/=m; } }
 
 /* the stick the game gets from the point: full tilt its way, or 0 (nothing) when it is still near the centre */
 static inline int gyro_point_stick(const GyroPoint* p, int* sx, int* sy){

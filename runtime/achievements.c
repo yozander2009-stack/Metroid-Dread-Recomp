@@ -252,6 +252,10 @@ static void one(int i, int early){
   unlock(i,early,save); }
 /* a cutscene plays (the player main.c cutscene_skippable_now reads: 2 playing, 6 skipping). The game changes what Samus has
    for some: in the opening she wears the Varia Suit */
+/* the way Samus faces, for the start of a gyro aim (gyro.c): 1 right, -1 left, 0 neither (towards the camera) or unknown. Her
+   movement component's view direction, x (dread-decomp: CCharClassRotateToViewDirEvent) */
+int swr_samus_facing(void){ u64 g=game_obj(), p= g? gp(gp(g+10680)+16) : 0, m= gptr(p)? gp(p+0x1F0) : 0;
+  float x= gptr(m)? val_of(m+0x58,'f') : 0; return x>0.3f? 1 : x<-0.3f? -1 : 0; }
 static int in_cutscene(void){ u64 p=gp(gp(MAINB+0x1CBA0F0)), pl= gptr(p)? gp(p+88) : 0; if(!gptr(pl)) return 0; u32 s=gu(pl+1200); return s==2 || s==6; }
 static void ach_trace(void);
 void ach_frame(void){   /* main.c vi_show_buffer */
