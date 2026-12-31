@@ -3000,10 +3000,14 @@ extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const c
     return 1;
 }
 
+// asked to close (Steam, a logout, kill): as with the window's own close. Without this SDL took the signal and nothing
+// read it; its handlers are only put in where there are none. plat.c puts in the game's own after Play
+static volatile sig_atomic_t g_sig_close;
 extern "C" int fe_run(void*) {
     g_test = getenv("SWR_FE_TEST") != nullptr;
     fe_prepare();
     if (!x_open()) { fprintf(stderr, "front end: no X11 display with OpenGL 3: the game starts directly\n"); x_close(); apply_env(g_ini); return check_installed().code_ok ? 0 : 1; }
+    for (int s : {SIGTERM, SIGINT, SIGHUP}) if (signal(s, [](int) { g_sig_close = 1; }) == SIG_IGN) signal(s, SIG_IGN);
     IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGuiIO& io = ImGui::GetIO(); io.ConfigDebugHighlightIdConflicts = false;   /* no programmer popups for players */
     io.IniFilename = nullptr; io.LogFilename = nullptr; io.BackendPlatformName = "fe_x11";
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad; io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
@@ -3014,6 +3018,7 @@ extern "C" int fe_run(void*) {
     double last = x_now();
     while (!leaving()) {
         x_events();
+        if (g_sig_close && !g_quit) { if (g_job.running) setup_cancel(g_job); g_quit = true; }
         if (leaving()) break;
         double now = x_now(); io.DeltaTime = (float)std::max(1e-4, now - last); last = now;
         io.DisplaySize = ImVec2((float)x_w, (float)x_h); io.DisplayFramebufferScale = ImVec2(1, 1);
@@ -3038,7 +3043,8 @@ extern "C" int fe_run(void*) {
     ImGui_ImplOpenGL3_Shutdown(); ImGui::DestroyContext();
     x_close();
     if (g_do_restart) update_restart();   // an update replaced the AppImage: the new one takes over
-    if (g_quit) return 1;
+    for (int s : {SIGTERM, SIGINT, SIGHUP}) if (signal(s, SIG_DFL) == SIG_IGN) signal(s, SIG_IGN);
+    if (g_quit || g_sig_close) return 1;
     apply_env(g_ini);
     return 0;
 }
