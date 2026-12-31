@@ -284,6 +284,7 @@ u32 vk_frame_slot(void);                 /* the frame slot being recorded */
 #define VK_POOL_TYPES 7 /* descriptor types in a set: uniform, storage buffers, textures, images, texel buffers;
                            SWR: and FSR 3's sampled images and samplers (gpu/vk/fsr3.c) */
 void vk_pool_sizes(VkDescriptorPoolSize* sz, u32 sets);
+VkDescriptorType vk_cbuf_type(u32 slot); /* SWR: a constant buffer slot's descriptor type (pipeline.c) */
 extern u32 g_vk_buffer_image_slots; /* storage texel buffer bindings in the compute set, from SNX_VKB_IMGBUF */
 /* the staging alignment that suits every use: uniform, storage, vertex and index buffers */
 u64 vk_stage_align(void);

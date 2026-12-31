@@ -531,13 +531,36 @@ int vk_cb_reads_hold(const VkCbReads* reads, VkCbReader read) {
 
 u32 g_vk_buffer_image_slots;
 
+/* SWR backport of upstream 4cacf417: each stage sees one set, with the 18 constant buffer slots and the renderer's own
+   uniform buffers in it, 20 or 22 in all, and GeForce cards up to the GTX 10 series give a stage 15. The slots past what
+   the limits hold are storage buffers over the same memory. Dread's programs read slots 1 to 7 only, so their SPIR-V and
+   the shipped lists stay the same. SWR_VK_MAX_UBO=N: as if the device gave a stage N (tests) */
+VkDescriptorType vk_cbuf_type(u32 slot) {
+    return slot < g_shader_uniform_cbufs ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+}
+static void cbufs_fit_limits(void) {
+    const VkPhysicalDeviceLimits* l = &g_vk.props.limits;
+    u32 fit = l->maxPerStageDescriptorUniformBuffers, set = l->maxDescriptorSetUniformBuffers / g_vk_stage_sets;
+    u32 own = g_shader_texture_arrays ? 4 : 2; /* RS and FMT, and TEXFUNCS and TEXMAP with the texture arrays */
+    const char* e = getenv("SWR_VK_MAX_UBO");
+    if (e && (u32)atoi(e) < fit) fit = (u32)atoi(e);
+    if (set < fit) fit = set;
+    fit = fit > own ? fit - own : 0;
+    if (fit >= 18) return;
+    if (l->minUniformBufferOffsetAlignment % l->minStorageBufferOffsetAlignment) return; /* the offsets meet the first */
+    g_shader_uniform_cbufs = fit;
+    LOG("vulkan: this GPU's limits hold %u of the 18 constant buffers as uniform buffers, the others are storage "
+        "buffers\n",
+        fit);
+}
+
 /* descriptors of each type in one set: the binding ranges in shader.h */
 static VkDescriptorType binding_type(u32 i) {
     if (i == SNX_VKB_SMAP) return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     if (i == SNX_VKB_TEXARRAY || i == SNX_VKB_TEXDEPTH) return VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     if (i == SNX_VKB_TEXFUNCS || i == SNX_VKB_TEXMAP) return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     if (i >= SNX_VKB_IMGBUF) return VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER;
-    return i < SNX_VKB_SSBO  ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+    return i < SNX_VKB_SSBO  ? vk_cbuf_type(i - SNX_VKB_CB)
            : i < SNX_VKB_TEX ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
            : i < SNX_VKB_IMG ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
            : i < SNX_VKB_RS  ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
@@ -593,6 +616,13 @@ void vk_pipeline_init(void) {
                                               VK_SHADER_STAGE_GEOMETRY_BIT};
     /* the tessellation and geometry stages' sets come after the first two, where the device binds that many */
     g_vk_stage_sets = g_vk.props.limits.maxBoundDescriptorSets >= 5 ? 5 : 2;
+    /* A compact array holds the unique handles selected by all indexed tables. */
+    if (g_vk.props.limits.maxPerStageDescriptorSamplers < SH_MAXTEX + 2 * SNX_TEX_ARRAY ||
+        g_vk.props.limits.maxPerStageDescriptorSampledImages < SH_MAXTEX + 2 * SNX_TEX_ARRAY ||
+        g_vk.props.limits.maxDescriptorSetSamplers < 5 * (SH_MAXTEX + 2 * SNX_TEX_ARRAY) ||
+        g_vk.props.limits.maxDescriptorSetSampledImages < 5 * (SH_MAXTEX + 2 * SNX_TEX_ARRAY))
+        g_shader_texture_arrays = 0;
+    cbufs_fit_limits(); /* SWR */
     for (int s = 0; s < 5; s++) {
         VkDescriptorSetLayoutBinding b[SNX_VKB_END];
         u32 count = 0;
@@ -607,12 +637,6 @@ void vk_pipeline_init(void) {
         buffer_slots -= image_slots;
         if (buffer_slots > SNX_VKB_TEXARRAY - SNX_VKB_IMGBUF) buffer_slots = SNX_VKB_TEXARRAY - SNX_VKB_IMGBUF;
         g_vk_buffer_image_slots = buffer_slots;
-        /* A compact array holds the unique handles selected by all indexed tables. */
-        if (g_vk.props.limits.maxPerStageDescriptorSamplers < SH_MAXTEX + 2 * SNX_TEX_ARRAY ||
-            g_vk.props.limits.maxPerStageDescriptorSampledImages < SH_MAXTEX + 2 * SNX_TEX_ARRAY ||
-            g_vk.props.limits.maxDescriptorSetSamplers < 5 * (SH_MAXTEX + 2 * SNX_TEX_ARRAY) ||
-            g_vk.props.limits.maxDescriptorSetSampledImages < 5 * (SH_MAXTEX + 2 * SNX_TEX_ARRAY))
-            g_shader_texture_arrays = 0;
         for (i = 0; i < SNX_VKB_END; i++) {
             int image = i >= SNX_VKB_IMG && i < SNX_VKB_RS;
             if (image && (s >= 2 || i - SNX_VKB_IMG >= image_slots)) continue; /* compute, vertex and fragment */
@@ -1923,7 +1947,7 @@ static void pf_key(char* out, size_t n, size_t* guest) {
                   (u32)g_vk_preserve_infnan64,
                   (u32)g_vk_subgroup_stages,
                   (u32)g_vk.has_provoking_last,
-                  g_vk_stage_sets,
+                  g_vk_stage_sets + 16u * (18u - g_shader_uniform_cbufs), /* SWR: the key is as before with all 18 */
                   g_vk_buffer_image_slots,
                   d->limits.maxPerStageDescriptorStorageImages,
                   d->limits.maxDescriptorSetStorageImages,
