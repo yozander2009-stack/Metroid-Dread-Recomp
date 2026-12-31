@@ -299,15 +299,18 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
         else: spvc = None
     if gl and not spvc: srcs += [os.path.join(RT, 'lsfg_stub.c')]
     if target_win and backend == 'win32': srcs += [os.path.join(RT, 'rec_win32.c')]   # F7 recorder, Media Foundation
-    if target_win and backend == 'win32' and os.path.isfile(os.path.join(RT, 'app.rc')):   # the EXE's icon (runtime/app.ico) and manifest (app.manifest: UTF-8 paths)
+    if target_win and backend == 'win32' and os.path.isfile(os.path.join(RT, 'app.rc')):   # the EXE's icon (runtime/app.ico), manifest (app.manifest: UTF-8 paths) and version info
+        ver = os.environ.get('SWR_VERSION', '')   # a release's X.Y.Z (build.bat release X.Y.Z sets it); without it "development build"
+        if ver and not re.fullmatch(r'(0|[1-9]\d{0,3})(\.(0|[1-9]\d{0,3})){2,3}', ver): raise SystemExit('SWR_VERSION=%s: write it as X.Y.Z' % ver)
+        vdef = ['-DSWR_VER_NUM=' + ','.join((ver.split('.') + ['0'])[:4]), '-DSWR_VER_STR=' + ver] if ver else []
         wr = os.path.join(os.path.dirname(cc) if os.path.dirname(cc) else '', 'windres.exe')
         if not os.path.isfile(wr): wr = shutil.which('windres') or shutil.which('x86_64-w64-mingw32-windres') or ''
         res = os.path.join(HERE, 'bin', 'app_res.o')
         os.makedirs(os.path.dirname(res), exist_ok=True)
-        r = subprocess.run([wr, '-i', os.path.join(RT, 'app.rc'), '-o', res, '-O', 'coff', '--include-dir', RT], capture_output=True, text=True, errors='replace') if wr else None
+        r = subprocess.run([wr, '-i', os.path.join(RT, 'app.rc'), '-o', res, '-O', 'coff', '--include-dir', RT] + vdef, capture_output=True, text=True, errors='replace') if wr else None
         if r and r.returncode == 0: srcs += [res]
         else:   # without it the game can't start from a folder whose name needs another code page
-            why = 'windres %s: the EXE has no icon and no UTF-8 manifest' % (('failed (%s)' % (r.stderr or '').strip()[-300:]) if r else 'was not found')
+            why = 'windres %s: the EXE has no icon, no version and no UTF-8 manifest' % (('failed (%s)' % (r.stderr or '').strip()[-300:]) if r else 'was not found')
             if release: raise SystemExit(why)
             say('WARNING: ' + why)
     vp = os.path.join(RT, 'vp9', 'win' if target_win else 'lin')   # libvpx (VP9 .webm videos); optional
@@ -331,6 +334,7 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     cmd = [cc, '-O' + opt, '-w', '-fno-strict-aliasing', '-Wl,-S', '-I', RT, '-I', os.path.join(RT, 'sdl3', 'include'), '-I', os.path.join(RT, 'bcn'), '-I', os.path.join(RT, 'spvc'), '-I', os.path.join(RT, 'vp9', 'include'), '-I', os.path.join(RT, 'snxvk', 'deps', 'Vulkan-Headers-1.4.365', 'include')] + srcs + ['-o', out]
     if vp9: cmd += ['-DSWR_HAVE_VP9']
     if release: cmd += ['-DSWR_RELEASE']
+    if target_win: cmd += ['-Wl,--insert-timestamp']   # the build date in the EXE's header (else 1970); SOURCE_DATE_EPOCH sets a fixed one
     if os.environ.get('SWR_RUNTIME_DEFS'): cmd += os.environ['SWR_RUNTIME_DEFS'].split()   # e.g. -DSWR_NO_SKIPCUT for a test build
     if snxvk: cmd += ['-DSWR_HAVE_SNXVK', snxvk]
     if snxvk:   # libsnxvk_<tag>[_nodlss].a is built from src_<tag>: its renderer entries through swr_settings.c's accessors -> snxvk_glue.c's V2

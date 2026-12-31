@@ -1,2 +1,41 @@
 1 ICON "app.ico"
 1 24 "app.manifest"
+
+/* The EXE's Properties > Details. The version comes from the build (switchrecomp.py: SWR_VERSION=X.Y.Z), and
+   dread/make_release.py refuses an EXE whose version is not the release's: never write a number here. */
+#define SWR_S2(x) #x
+#define SWR_S(x) SWR_S2(x)
+#ifdef SWR_VER_STR
+#define VER_TEXT SWR_S(SWR_VER_STR)
+#else
+#define SWR_VER_NUM 0,0,0,0
+#define VER_TEXT "development build"
+#endif
+1 VERSIONINFO
+FILEVERSION SWR_VER_NUM
+PRODUCTVERSION SWR_VER_NUM
+FILEFLAGSMASK 0x3f
+FILEFLAGS 0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "Metroid Dread Recomp project"
+      VALUE "FileDescription", "Metroid Dread Recomp (unofficial PC recompilation)"
+      VALUE "ProductName", "Metroid Dread Recomp"
+      VALUE "FileVersion", VER_TEXT
+      VALUE "ProductVersion", VER_TEXT
+      VALUE "InternalName", "Metroid Dread Recomp"
+      VALUE "OriginalFilename", "Metroid Dread.exe"
+      VALUE "LegalCopyright", "Open source: see the licenses folder"
+      VALUE "Comments", "Unofficial fan project, not made, signed or endorsed by Nintendo. Needs your own copy of the game."
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

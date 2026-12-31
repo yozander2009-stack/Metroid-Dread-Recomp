@@ -4,6 +4,15 @@ rem   build.bat                  the release EXE in bin\runtime_win64_win32.exe
 rem   build.bat release 0.2.2    also packs a release folder in release\ (needs clang\ and redist\: see docs\BUILD-windows.md)
 setlocal
 cd /d "%~dp0"
+set SWR_VERSION=
+if /i "%1"=="release" (
+  if "%2"=="" (
+    echo usage: build.bat release X.Y.Z
+    exit /b 1
+  )
+  rem the version in the EXE's Properties; make_release.py checks it
+  set SWR_VERSION=%2
+)
 
 if not exist "gcc\Library\bin\gcc.exe" (
   echo gcc\ is missing: put winlibs GCC 14.2.0 ^(UCRT, POSIX threads, x64^) in gcc\ so that gcc\Library\bin\gcc.exe exists.
@@ -38,10 +47,6 @@ set SWR_RELEASE=
 if /i not "%1"=="release" (
   echo Done: bin\runtime_win64_win32.exe
   exit /b 0
-)
-if "%2"=="" (
-  echo usage: build.bat release X.Y.Z
-  exit /b 1
 )
 echo [4/4] Release %2
 python\python.exe dread\make_release.py release release\%2 --version %2 --exe bin\runtime_win64_win32.exe || goto :fail

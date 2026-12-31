@@ -6,11 +6,11 @@ Both write update.txt.sig too once runtime/dread_ui/fe_sign.h holds a public key
 (dread/sign_update.py; docs/UPDATER.md, Signed updates).
 
 The release EXE is built with SWR_RELEASE=1 (no frame generation; DLSS code in, NVIDIA's DLL fetched by the player from NVIDIA):
-python\\python.exe switchrecomp.py --build-runtime --cc gcc with SWR_RELEASE=1 set, after work-profiler\\build_imgui.py and
+python\\python.exe switchrecomp.py --build-runtime --cc gcc with SWR_RELEASE=1 and SWR_VERSION=X.Y.Z set, after work-profiler\\build_imgui.py and
 work-profiler\\build_snxvk2.py.
 Nothing from Nintendo is copied: setup compiles the player's own files on their PC.
 """
-import os, sys, shutil, zipfile, hashlib, fnmatch, time, subprocess
+import os, sys, shutil, struct, zipfile, hashlib, fnmatch, time, subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'dread'))
@@ -216,6 +216,21 @@ def update_files(out, version):
     print('update: %s (%.1f MB, %d files) + update.txt' % (pz, os.path.getsize(pz) / 2**20, len(own)))
 
 
+def exe_version(exe):
+    """'X.Y.Z' (or W.X.Y.Z) from the EXE's version info (runtime/app.rc), None without one"""
+    d = open(exe, 'rb').read(); i = d.find('VS_VERSION_INFO'.encode('utf-16-le')); i = d.find(b'\xbd\x04\xef\xfe', i, i + 64) if i >= 0 else -1
+    if i < 0: return None
+    v = struct.unpack_from('<8H', d, i + 8); f, p = (v[1], v[0], v[3], v[2]), (v[5], v[4], v[7], v[6])
+    return '.'.join(map(str, f if f[3] else f[:3])) if f == p else 'file %d.%d.%d.%d, product %d.%d.%d.%d' % (f + p)
+
+
+def check_version(exe, version):
+    """the number in the EXE's Properties is the release's: a new release can't ship with an old one"""
+    v = exe_version(exe)
+    if v != version:
+        raise SystemExit('%s says version %s, not %s: build it with SWR_VERSION=%s set' % (exe, v or '(none)', version, version))
+
+
 def release(out, exe, version):
     dst = os.path.join(out, 'Metroid Dread')
     if os.path.exists(dst):
@@ -313,11 +328,13 @@ if __name__ == '__main__':
             raise SystemExit('%s is not a release build: build it with SWR_RELEASE=1 (and the front end)' % exe)
         if not version or not all(p.isdigit() for p in version.split('.')):
             raise SystemExit('--version X.Y.Z is required (it names the zips and the update manifest, e.g. --version 0.2.2)')
+        check_version(exe, version)
         release(os.path.abspath(sys.argv[2]), exe, version)
     elif sys.argv[1] == 'update':   # remake the update files for an existing release folder: update OUT_DIR --version X.Y.Z
         args = sys.argv[3:]; version = args[1] if len(args) == 2 and args[0] == '--version' else (args[0][10:] if args and args[0].startswith('--version=') else None)
         if not version or not all(p.isdigit() for p in version.split('.')):
             raise SystemExit('usage: make_release.py update OUT_DIR --version X.Y.Z')
+        check_version(os.path.join(os.path.abspath(sys.argv[2]), 'Metroid Dread', 'Metroid Dread.exe'), version)
         update_files(os.path.abspath(sys.argv[2]), version)
     else:
         raise SystemExit(__doc__)

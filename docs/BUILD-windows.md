@@ -43,9 +43,12 @@ the game code, on the player's PC too: the release zip bundles Clang and Python 
 ```
 python\python.exe work-profiler\build_imgui.py
 set GLSLANG=<path to glslang.exe 16.6.0> && python\python.exe work-profiler\build_snxvk2.py
-set SWR_RELEASE=1 && python\python.exe switchrecomp.py --build-runtime --cc gcc
+set SWR_RELEASE=1&& set SWR_VERSION=X.Y.Z&& python\python.exe switchrecomp.py --build-runtime --cc gcc
 python\python.exe dread\make_release.py release <empty folder> --version X.Y.Z --exe bin\runtime_win64_win32.exe
 ```
+
+`SWR_VERSION` is the number in the EXE's Properties; `make_release.py` stops when it isn't the release's. Without it
+the EXE says "development build".
 
 The release step also needs `redist\zlib1.dll` (zlib 1.3.1, x64), `redist\SDL3.dll` and `redist\libusb-1.0.dll` (the
 DLLs the game ships beside it) and `redist\libusb-1.0.30.tar.bz2` (libusb's source, shipped for its LGPL). They are not
