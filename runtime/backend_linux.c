@@ -733,10 +733,8 @@ static int ovk_from_keysym(KeySym k){
     case XK_Escape: return 6; case XK_Tab: return 7; case XK_Prior: return 8; case XK_Next: return 9; case XK_space: return 10; case XK_Home: return 11; case XK_End: return 12; }
   return 0; }
 /* SDL key (physical scancode -> Windows key code for keyboard_map; keycode -> the menu's key numbers) */
-static int sdl_vk(SDL_Scancode sc, SDL_Keycode key){
-  /* letters, digits and punctuation follow the layout (keycode), as Windows key codes and x11_vk.h (the Play screen's
-     keyboard page) do: AZERTY A is A, QWERTZ Z is Z, and AZERTY's comma is the comma, not the M whose place it has */
-  if(key){ if(key>='a' && key<='z') return 'A'+(int)(key-'a');
+static int sdl_char_vk(SDL_Keycode key){   /* a character's Windows key code, 0 = none; as X11_VK in x11_vk.h */
+    if(key>='a' && key<='z') return 'A'+(int)(key-'a');
     if(key>='A' && key<='Z') return (int)key;
     if(key>='0' && key<='9') return (int)key;
     switch(key){
@@ -744,11 +742,17 @@ static int sdl_vk(SDL_Scancode sc, SDL_Keycode key){
       case '=': return 0xBB; case ',': return 0xBC; case '-': return 0xBD; case '.': return 0xBE; case '/': return 0xBF;
       case '`': return 0xC0; case '[': return 0xDB; case '\\': return 0xDC; case ']': return 0xDD;
       case '\'': case 0xB4: return 0xDE;             /* and the dead acute */
-      case '<': return 0xE2; } }
+      case '<': return 0xE2; }
+    return 0; }
+static int sdl_vk(SDL_Scancode sc, SDL_Keycode key){
+  /* letters, digits and punctuation follow the layout (keycode), as Windows key codes and x11_vk.h (the Play screen's
+     keyboard page) do: AZERTY A is A, QWERTZ Z is Z, and AZERTY's comma is the comma, not the M whose place it has */
+  { int vk=sdl_char_vk(key); if(vk) return vk; }
   if(sc>=SDL_SCANCODE_1 && sc<=SDL_SCANCODE_9) return '1'+(int)(sc-SDL_SCANCODE_1);
   if(sc==SDL_SCANCODE_0) return '0';
-  /* another printable character: a key x11_vk.h has no code for, never the key that sits there on a US keyboard */
-  if(key>32 && key<0x100 && key!=0x7F) return 0;
+  /* another printable character: the one it has with Shift (German # is '), as x11_key_sym; without a code for that
+     either 0, never the key that sits there on a US keyboard */
+  if(key>32 && key<0x100 && key!=0x7F) return sdl_char_vk(sdl3_shift_key(sc));
   if(sc>=SDL_SCANCODE_A && sc<=SDL_SCANCODE_Z) return 'A'+(int)(sc-SDL_SCANCODE_A);
   if(sc>=SDL_SCANCODE_F1 && sc<=SDL_SCANCODE_F12) return 0x70+(int)(sc-SDL_SCANCODE_F1);
   if(sc>=SDL_SCANCODE_F13 && sc<=SDL_SCANCODE_F24) return 0x7C+(int)(sc-SDL_SCANCODE_F13);
@@ -1049,7 +1053,7 @@ void video_poll(void){
   else while(XPending(dpy)){ XEvent e; XNextEvent(dpy,&e);
     if(e.type==KeyPress){ g_kbm_press=1; key_down(&e.xkey); }
     else if(e.type==KeyRelease){ KeySym k=x11_key_sym(&e.xkey); key_once(k,0);
-      if(k==XK_Tab || k==XK_ISO_Left_Tab){ extern volatile int g_ff_key_held; g_ff_key_held=0; } keys_held&=~keymap(k); if(ov_is_open()) ov_input_key(ovk_from_keysym(k),0); }
+      if(k==XK_Tab || k==XK_ISO_Left_Tab){ extern volatile int g_ff_key_held; g_ff_key_held=0; } keys_held&=~keymap(k); if(ov_wants_cursor()) ov_input_key(ovk_from_keysym(k),0); }
     else if(e.type==MotionNotify){ ov_input_mouse((float)e.xmotion.x,(float)e.xmotion.y);
       if(!xi_opcode){ if(g_mlast){ g_mdx+=e.xmotion.x-g_mlx; g_mdy+=e.xmotion.y-g_mly; } g_mlx=e.xmotion.x; g_mly=e.xmotion.y; g_mlast=1;
         { static int said; if(!said && (g_mdx || g_mdy)){ said=1; LOG("input: first mouse movement seen (cursor)\n"); } } } }

@@ -17,7 +17,7 @@ program, the recompiler, a compiler (Clang) and Python. No game files are inside
 - The AppImage updates itself from the Play screen.
 - **Steam Deck:** set it up in Desktop Mode, then **Add to Steam** on the Play screen to play from Game Mode.
 - Native Vulkan HDR output works on Wayland when the desktop has HDR enabled for the display (Graphics > HDR output, or `hdr=1`); OpenGL output is SDR only.
-- Not on Linux: NVIDIA DLAA and DLSS, OpenGL HDR, ray-traced AO, Vulkan output, F7 recording.
+- Not on Linux: NVIDIA DLAA and DLSS, HDR with OpenGL, ray-traced AO, Vulkan output, F7 recording.
 
 ## Building from source
 

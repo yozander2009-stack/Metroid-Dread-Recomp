@@ -95,6 +95,7 @@ int  sdl3_vk_extensions(const char* const** names);   /* count; SDL_Vulkan_GetIn
 int  sdl3_vk_surface(void* window, void* instance, unsigned long long* surface);   /* SDL_Vulkan_CreateSurface */
 void sdl3_vk_destroy_surface(void* instance, unsigned long long surface);
 int  sdl3_poll_event(void* event);           /* SDL_Event*; 1 = an event was taken */
+unsigned sdl3_shift_key(int scancode);       /* the SDL_Keycode a key gives with Shift, 0 = unknown */
 int  sdl3_window_hdr(void* window, int* on, float* sdr_white, float* headroom);   /* window HDR properties; 1 = read */
 /* OpenGL contexts: loaded apart from the video symbols, so an SDL3 without OpenGL does not disable the Window/Vulkan path */
 int  sdl3_gl_load(void);                              /* resolve the SDL_GL_* functions; 1 = ready */

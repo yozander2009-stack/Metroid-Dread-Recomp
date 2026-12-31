@@ -1,6 +1,6 @@
 # Copyright 2026 SwitchRecomp contributors. Apache-2.0; see LICENSE.txt.
 """Space on the keyboard (#172): it jumps in play and confirms in the game's menus, on both backends (backend_win32.c,
-backend_x11.c keymap, main.c swr_kb_space), and the key prompts follow (prompts.c prompts_kb_now). The production code in a
+backend_linux.c keymap, main.c swr_kb_space), and the key prompts follow (prompts.c prompts_kb_now). The production code in a
 small C harness; also that the default keys are the same everywhere. No game files.
 Run: python -B work-profiler/test_space_key.py --cc /path/to/gcc
 """
@@ -16,7 +16,7 @@ ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('--cc', default=os.environ.get('CC', 'gcc'))
 a = ap.parse_args()
 rd = lambda p: (ROOT / 'runtime' / p).read_text(encoding='utf-8', errors='replace').replace('\r\n', '\n')
-win, x11, main, prompts, fe = rd('backend_win32.c'), rd('backend_x11.c'), rd('main.c'), rd('prompts.c'), rd('dread_ui/fe.cpp')
+win, x11, main, prompts, fe = rd('backend_win32.c'), rd('backend_linux.c'), rd('main.c'), rd('prompts.c'), rd('dread_ui/fe.cpp')
 defaults = {n: re.search(r'KB_DEF(?:AULT)?\[\]\s*=\s*"([^"]+)"', s).group(1) for n, s in (('win32', win), ('x11', x11), ('prompts', prompts), ('fe', fe))}
 if len(set(defaults.values())) != 1: raise SystemExit('FAIL the default keys differ: %s' % defaults)
 cut = lambda s, a0, b0: s[s.index(a0):s.index(b0, s.index(a0))]

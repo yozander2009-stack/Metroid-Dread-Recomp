@@ -42,12 +42,13 @@ assert "backend = 'linux'" in sc and "('win32' if target_win else 'linux')" in s
 setup = (ROOT / 'linux/setup_and_build_runtime.sh').read_text(encoding='utf-8')
 assert '--backend linux' in setup
 # 1. Layout-aware key mapping (sdl_vk / ovk_from_sdl)
-start = src.index('static int sdl_vk(SDL_Scancode sc, SDL_Keycode key)')
+start = src.index('static int sdl_char_vk(SDL_Keycode key)')
 end = src.index('void backend_request_quit(void)', start)
 key_code = src[start:end]
 key_harness = r'''
 #include <SDL3/SDL.h>
 #include <stdio.h>
+static unsigned sdl3_shift_key(int sc){ return sc==SDL_SCANCODE_NONUSHASH? '\'' : sc==SDL_SCANCODE_MINUS? '?' : sc==SDL_SCANCODE_PERIOD? '/' : 0; }   /* German #, sharp s; French : */
 @CODE@
 static int fails;
 #define CHECK(c) do{ if(!(c)){ fails++; printf("FAIL line %d: %s\n",__LINE__,#c); } }while(0)
@@ -65,6 +66,7 @@ int main(void){
   CHECK(sdl_vk(SDL_SCANCODE_M, SDLK_COMMA)==0xBC); CHECK(sdl_vk(SDL_SCANCODE_COMMA, SDLK_SEMICOLON)==0xBA); CHECK(sdl_vk(SDL_SCANCODE_SEMICOLON, SDLK_M)==0x4D);
   CHECK(sdl_vk(SDL_SCANCODE_Q, SDLK_APOSTROPHE)==0xDE); CHECK(sdl_vk(SDL_SCANCODE_Z, SDLK_SEMICOLON)==0xBA);   /* Dvorak */
   CHECK(sdl_vk(SDL_SCANCODE_MINUS, 0xDF)==0); CHECK(sdl_vk(SDL_SCANCODE_SLASH, SDLK_MINUS)==0xBD);   /* German sharp s is no minus */
+  CHECK(sdl_vk(SDL_SCANCODE_NONUSHASH, '#')==0xDE); CHECK(sdl_vk(SDL_SCANCODE_PERIOD, ':')==0xBF);   /* by their Shift symbol, as x11_key_sym */
   CHECK(sdl_vk(SDL_SCANCODE_A, 0x444)==0x41);   /* Cyrillic: the key's place */
   CHECK(sdl_vk(SDL_SCANCODE_NONUSBACKSLASH, SDLK_LESS)==0xE2); CHECK(VK(SDL_SCANCODE_NONUSBACKSLASH)==0xE2);
   CHECK(VK(SDL_SCANCODE_F1)==0x70); CHECK(VK(SDL_SCANCODE_F12)==0x7B); CHECK(VK(SDL_SCANCODE_F13)==0x7C); CHECK(VK(SDL_SCANCODE_F24)==0x87);
@@ -100,7 +102,7 @@ def func_slice(a, b):
     i = src.index(a); j = src.index(b, i)
     return src[i:j]
 
-ev_code = (func_slice('static int sdl_vk(SDL_Scancode sc, SDL_Keycode key)', 'void backend_request_quit(void)')
+ev_code = (func_slice('static int sdl_char_vk(SDL_Keycode key)', 'void backend_request_quit(void)')
            + func_slice('static void sdl_key_down(const SDL_KeyboardEvent* e)', 'static void sdl_key_up(')
            + func_slice('static void sdl_key_up(const SDL_KeyboardEvent* e)', 'static void ov_text_utf8(')
            + func_slice('static void ov_text_utf8(const char* t)', 'static void sdl_poll_events(void)')
@@ -157,6 +159,7 @@ static int key_once_i(long k,int down){
   if(i<8) return 0; for(i=0;i<8;i++) if(!once_held[i]){ once_held[i]=k; break; } return 1; }
 static SDL_Event eq[64]; static int eq_n, eq_i;
 static void push(const SDL_Event* e){ if(eq_n<64) eq[eq_n++]=*e; }
+static unsigned sdl3_shift_key(int sc){ (void)sc; return 0; }
 static int sdl3_poll_event(void* e){ if(eq_i>=eq_n) return 0; *(SDL_Event*)e=eq[eq_i++]; return 1; }
 static int sdl3_window_size(void* w,int* ww,int* hh){ (void)w; if(ww)*ww=1280; if(hh)*hh=720; return 1; }
 @CODE@

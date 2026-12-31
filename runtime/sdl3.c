@@ -270,6 +270,11 @@ int sdl3_vk_surface(void* window, void* instance, unsigned long long* surface){
 void sdl3_vk_destroy_surface(void* instance, unsigned long long surface){
   if(g_video==1 && surface) v_Vulkan_DestroySurface((VkInstance)instance,(VkSurfaceKHR)surface,NULL); }
 
+unsigned sdl3_shift_key(int scancode){
+  static SDL_Keycode (*get)(SDL_Scancode, SDL_Keymod, bool); static int tried;
+  if(g_video!=1) return 0;
+  if(!tried){ tried=1; *(void**)&get=sdl3_sym("SDL_GetKeyFromScancode"); }   /* optional */
+  return get? (unsigned)get((SDL_Scancode)scancode,SDL_KMOD_LSHIFT,false) : 0; }
 int sdl3_poll_event(void* event){ if(g_video!=1 || !event) return 0; return v_PollEvent((SDL_Event*)event)?1:0; }
 
 int sdl3_window_hdr(void* window, int* on, float* sdr_white, float* headroom){
