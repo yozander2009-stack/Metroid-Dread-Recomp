@@ -90,18 +90,19 @@ int prompts_position(int btn, const int map[16], int menu_swap){
   for(int p=0;p<16;p++) if(map[p]==btn) return p;
   return -1; }
 /* keyboard_map as the backends read it (backend_win32.c / backend_x11.c keymap): 24 entries of up to two Windows key
-   codes joined by '+'; key[i] = the first key of button i (0 = none). Empty or malformed: the default keys */
-static const char KB_DEF[]="88+32,90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";   /* = their KB_DEFAULT */
-void prompts_parse_kb(const char* s, int key[16]){
+   codes joined by '+'; key[i] = the first key of button i (0 = none), alt[i] its second one. Empty or malformed: the default keys */
+static const char KB_DEF[]="88,32+90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";   /* = their KB_DEFAULT */
+static void parse_kb(const char* s, int key[16], int alt[16]){
   for(int pass=0;pass<2;pass++){
     const char* p= pass? KB_DEF : s; if(!pass && (!p || !*p)) continue;
-    int k[24]={0}, ok=1;
+    int k[24]={0}, k2[24]={0}, ok=1;
     for(int i=0;i<24 && ok;i++){
       for(;;){ char* e; long v=strtol(p,&e,10); if(e==p || v<0 || v>255){ ok=0; break; }
-        if(v && !k[i]) k[i]=(int)v; p=e; if(*p=='+'){ p++; continue; } break; }
+        if(v){ if(!k[i]) k[i]=(int)v; else if(!k2[i]) k2[i]=(int)v; } p=e; if(*p=='+'){ p++; continue; } break; }
       if(ok && i<23){ if(*p!=',') ok=0; else p++; } }
     if(ok && *p) ok=0;
-    if(ok){ for(int i=0;i<16;i++) key[i]=k[i]; return; } } }
+    if(ok){ for(int i=0;i<16;i++){ key[i]=k[i]; alt[i]=k2[i]; } return; } } }
+void prompts_parse_kb(const char* s, int key[16]){ int alt[16]; parse_kb(s,key,alt); }
 /* the key that does console button btn: menu_buttons=swap exchanges A and B for the keyboard too (swr_menu_buttons
    runs on the keys' bits as well) */
 static int kb_key(int btn, const int key[16], int menu_swap){ if(menu_swap && btn<2) btn^=1; return btn>=0 && btn<16? key[btn] : 0; }
@@ -603,6 +604,9 @@ int prompts_game_family(void){
   if(g_opt_live_icons){ int last=g_last_family; return prompts_family(g_opt_button_icons,backend_pad_family_live(),&last); }
   if(g_icon_pack_choice[0]){ int last=FAM_NINTENDO; return prompts_family(g_icon_pack_choice,0,&last); }
   return FAM_NINTENDO; }
+/* prompts_parse_kb for the moment: while Space confirms (main.c swr_kb_space) B, Back there, shows its other key */
+void prompts_kb_now(int key[16]){ extern volatile int g_kb_space_menu; int alt[16]; parse_kb(g_opt_kb_map,key,alt);
+  if(g_kb_space_menu && key[1]==32 && alt[1]) key[1]=alt[1]; }
 static void tick_font(Font* f){
   int map[16]; prompts_parse_map(g_opt_pad_map,map);
   /* changed game buttons (#129): the game's own icons and the packs would show the wrong buttons, so they are drawn live */
@@ -625,7 +629,7 @@ static void tick_font(Font* f){
   if(!f->gva){ if(!f->locating && on && !f->located_said){ f->located_said=1; f->locating=1; plat_thread(locate_thread,f,256*1024); } return; }
   { extern volatile int g_pad_menu_now; extern void swr_pad_menu_map(const int map[16], int out[16]);   /* main.c: a menu's A and B (remap_in_menus=0) */
     if(g_pad_menu_now){ int mm[16]; swr_pad_menu_map(map,mm); memcpy(map,mm,sizeof mm); } }
-  int kbk[16]; prompts_parse_kb(g_opt_kb_map,kbk);
+  int kbk[16]; prompts_kb_now(kbk);
   int fam=prompts_family(g_opt_button_icons,backend_pad_family_live(),&g_last_family), swap=g_opt_menu_swap && g_menu_swap_now;
   if(pk && !live){ int last=FAM_NINTENDO; fam=prompts_family(g_icon_pack_choice,0,&last); }   /* the pack's own */
   else if(swaponly) fam=FAM_NINTENDO;   /* move the atlas's own glyphs (above) */

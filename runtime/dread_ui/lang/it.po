@@ -1644,6 +1644,14 @@ msgstr "Giocatore 1"
 msgid "Controller settings"
 msgstr "Impostazioni del controller"
 
+#: fe.cpp:314 fe.cpp:1310
+msgid "Keyboard and mouse settings"
+msgstr "Impostazioni di tastiera e mouse"
+
+#: ov.cpp:897
+msgid "X  Space / Z  C  V"
+msgstr "X  Spazio / Z  C  V"
+
 #: fe.cpp:311
 msgid "CONFIGURE"
 msgstr "CONFIGURA"
@@ -2910,7 +2918,7 @@ msgstr "Premi ASSEGNA, poi il tasto del controller che deve eseguire quell'azion
 
 #: fe.cpp:1350 fe.cpp:1386
 msgid " or "
-msgstr " o"
+msgstr " o "
 
 #: fe.cpp:1351
 msgid "press a controller button..."
@@ -3021,8 +3029,12 @@ msgid "Photo mode without a key"
 msgstr "Modalità foto senza tasto"
 
 #: fe.cpp:1400
-msgid "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)"
-msgstr "Tasti predefiniti (WASD, X/Spazio, Z, C, V, Maiusc, F, frecce)"
+msgid "Default keys (WASD, Space/Z, X, C, V, Shift, F, arrows)"
+msgstr "Tasti predefiniti (WASD, Spazio/Z, X, C, V, Maiusc, F, frecce)"
+
+#: fe.cpp:1423
+msgid "Space jumps, and in the game's menus it confirms (Z goes back)."
+msgstr "Spazio salta e, nei menu del gioco, conferma (Z torna indietro)."
 
 #: fe.cpp:1400
 msgid "Keyboard reset to the default keys"
@@ -4511,10 +4523,6 @@ msgstr "Attivato: una pressione tiene premuto il tasto, la successiva lo rilasci
 #: ov.cpp:739
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "Attivato: finché lo tieni premuto, il tasto viene premuto di continuo, per le indicazioni che chiedono pressioni rapide. Si ferma mentre è aperto un menu."
-
-#: ov.cpp:741
-msgid "MOUSE"
-msgstr "MOUSE"
 
 #: ov.cpp:742
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."

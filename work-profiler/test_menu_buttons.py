@@ -33,7 +33,7 @@ static u8* gp(u64 a){ static u8 none[0x3000];
   return none; }
 #define GP(a) gp(a)
 static int guest_readable(u64 a, u64 n){ (void)n; return a>=0x1000 && a<(1ull<<40); }
-int g_menu_swap_now;
+int g_menu_swap_now; int photo_active(void){ return 0; }
 ''' + code + r'''
 static int fails, ncase;
 static void w8(u64 a, u64 v){ memcpy(GP(a),&v,8); }

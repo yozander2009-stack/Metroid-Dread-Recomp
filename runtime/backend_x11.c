@@ -233,7 +233,7 @@ static const char* HELP=
   "Controller: same as the Switch controller (buttons by position).\n\n"
   "Keyboard:\n"
   "  Arrows = D-Pad     W A S D = Left stick    I J K L = Right stick\n"
-  "  X / Space = A    Z = B    C = X    V = Y\n"
+  "  Space / Z = B (jump)    X = A    C = X    V = Y    (Space confirms in menus)\n"
   "  Q = L   E = R   1 = ZL   3 = ZR   Enter = +   Backspace = -\n"
   "  Shift = L3 (left stick click)   F = R3 (right stick click)\n\n"
   "F1 = this help   F3 = screenshot   F4 = FPS limit 60 / your limit   F5 = diagnostic dump (trace)\n"
@@ -392,7 +392,7 @@ void video_present_rgba(const u32* px, int w, int h, int stride){ extern void gp
    two Windows key codes joined by '+', 0 = none, as backend_win32.c; X11 keys become those codes in x11_vk.h. Esc, Tab
    and the F keys are handled before this table. The default is backend_win32.c's (KP Enter is Enter there too) */
 extern char g_opt_kb_map[256];
-static const char KB_DEFAULT[]="88+32,90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";
+static const char KB_DEFAULT[]="88,32+90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";
 static u64 keymap_vk(int vk){   /* by Windows key code: the mouse buttons are 1, 2, 4, 5, 6 there too (#95) */
   static u64 t[256]; static char built[256]; static int ready;
   if(!ready || strcmp(built,g_opt_kb_map)){
@@ -410,6 +410,7 @@ static u64 keymap_vk(int vk){   /* by Windows key code: the mouse buttons are 1,
       if(ok) break;
       if(!pass){ static int said; if(!said){ said=1; LOG("input: keyboard_map is not valid, using the default keys\n"); } }
     }
+    { extern void swr_kb_space_rule(u64*); swr_kb_space_rule(n); }   /* Space: jump in play, confirm in menus */
     memcpy(t,n,sizeof t); snprintf(built,sizeof built,"%s",g_opt_kb_map); ready=1;
   }
   return t[vk&255]; }
@@ -592,6 +593,7 @@ void video_poll(void){
     else if(e.type==ClientMessage && (Atom)e.xclient.data.l[0]==wm_delete){ LOG("window: closed by the user\n"); g_quit=1; } }
   static u64 tap, tap_until;
   u64 k=keys_held|tap_hold(g_kb_mtap,&tap,&tap_until), b=0; g_kb_mtap=0;
+  { extern u64 swr_kb_space(u64); k=swr_kb_space(k); }
   i32 lx=axis(k,40,42), ly=axis(k,43,41), rx=axis(k,44,46), ry=axis(k,47,45);
   pad_poll(&b,&lx,&ly,&rx,&ry);
   u64 phys=b; i32 plx=lx, ply=ly; b&=~(1ull<<30);

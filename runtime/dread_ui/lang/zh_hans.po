@@ -1644,6 +1644,14 @@ msgstr "玩家 1"
 msgid "Controller settings"
 msgstr "手柄设置"
 
+#: fe.cpp:314 fe.cpp:1310
+msgid "Keyboard and mouse settings"
+msgstr "键盘和鼠标设置"
+
+#: ov.cpp:897
+msgid "X  Space / Z  C  V"
+msgstr "X  空格 / Z  C  V"
+
 #: fe.cpp:311
 msgid "CONFIGURE"
 msgstr "设置"
@@ -3021,8 +3029,12 @@ msgid "Photo mode without a key"
 msgstr "拍照模式不使用按键"
 
 #: fe.cpp:1400
-msgid "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)"
-msgstr "默认按键（WASD、X/空格、Z、C、V、Shift、F、方向键）"
+msgid "Default keys (WASD, Space/Z, X, C, V, Shift, F, arrows)"
+msgstr "默认按键（WASD、空格/Z、X、C、V、Shift、F、方向键）"
+
+#: fe.cpp:1423
+msgid "Space jumps, and in the game's menus it confirms (Z goes back)."
+msgstr "空格是跳跃，在游戏菜单中则是确认（Z 返回）。"
 
 #: fe.cpp:1400
 msgid "Keyboard reset to the default keys"
@@ -4511,10 +4523,6 @@ msgstr "开启：按一下会保持按住该按键，再按一下松开。打开
 #: ov.cpp:739
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
 msgstr "开启：按住时会反复按下该按键，用于要求快速连按的提示。菜单打开时停止连发。"
-
-#: ov.cpp:741
-msgid "MOUSE"
-msgstr "鼠标"
 
 #: ov.cpp:742
 msgid "Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."

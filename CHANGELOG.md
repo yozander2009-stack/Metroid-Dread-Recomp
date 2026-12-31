@@ -4,6 +4,14 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 ## Unreleased
 
+- **Space jumps** ([#172]): Space is now the default key for Jump (Z still works too), and X alone is A. In the game's menus,
+  conversations and photo mode Space still confirms and Z goes back, and the key prompts follow. Keys you changed yourself stay as
+  they are. To go back, set the keys on the Play screen under Controls.
+- **Keyboard and mouse settings are easier to find** ([#174]): the Play screen and the top of its Controls page have a button that goes
+  straight to them, and in the in-game menu mouse aim is near the top of Controls.
+- **Mouse aim with more mice** ([#176]): mice that report a position instead of a movement (virtual machines, remote desktop, some
+  tablets) now aim too, and so does the mouse when another program takes over Windows' raw mouse input. The log names the mice Windows
+  has (without serial numbers) and says whether they reach the setup screen and the game.
 - **Bounced light (SSGI)** (Graphics > Bounced light, off by default, [#9]): lit surfaces, lamps and glowing things now colour what is
   near them: the save station warms its own underside, an energy fall tints the wall beside it blue. Low, Medium or High, on
   OpenGL and Native Vulkan, and it changes at once in the in-game menu. The light goes in before the game's fog, so foggy backgrounds
@@ -775,3 +783,6 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#148]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/148
 [#64]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/64
 [#147]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/147
+[#172]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/172
+[#174]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/174
+[#176]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/176

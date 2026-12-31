@@ -94,13 +94,18 @@ Any controller SDL3 knows works. Keyboard defaults (Switch button → key):
 | Button | Key | Button | Key |
 |---|---|---|---|
 | Left stick | W A S D | Right stick | I J K L |
-| A | X or Space | B | Z |
+| A | X | B (jump) | Space or Z |
 | X | C | Y | V |
 | L / R | Q / E | ZL / ZR | 1 / 3 |
 | L3 / R3 | Left Shift / F | + / − | Enter / Backspace |
 | D-pad | Arrow keys | Menu | F1 or Esc |
 
-Every key, and any mouse button, can be rebound on the Play screen (Controls > Keyboard and mouse).
+In the game's menus and conversations Space confirms and Z goes back.
+
+**Mouse:** hold the right button and move the mouse to aim in any direction. The left button shoots, the middle one arms missiles.
+
+Every key, and any mouse button, can be rebound on the Play screen: **Controls > Keyboard and mouse settings**. Mouse aim, its
+sensitivity and a toggle for touchpads are there too, and in the in-game menu under **Controls**.
 
 ## In-game menu
 

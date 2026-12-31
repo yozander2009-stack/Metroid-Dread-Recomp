@@ -1642,6 +1642,14 @@ msgstr ""
 msgid "Controller settings"
 msgstr ""
 
+#: fe.cpp:314 fe.cpp:1310
+msgid "Keyboard and mouse settings"
+msgstr ""
+
+#: ov.cpp:897
+msgid "X  Space / Z  C  V"
+msgstr ""
+
 #: fe.cpp:311
 msgid "CONFIGURE"
 msgstr ""
@@ -3019,7 +3027,11 @@ msgid "Photo mode without a key"
 msgstr ""
 
 #: fe.cpp:1400
-msgid "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)"
+msgid "Default keys (WASD, Space/Z, X, C, V, Shift, F, arrows)"
+msgstr ""
+
+#: fe.cpp:1423
+msgid "Space jumps, and in the game's menus it confirms (Z goes back)."
 msgstr ""
 
 #: fe.cpp:1400
@@ -4508,10 +4520,6 @@ msgstr ""
 
 #: ov.cpp:739
 msgid "On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open."
-msgstr ""
-
-#: ov.cpp:741
-msgid "MOUSE"
 msgstr ""
 
 #: ov.cpp:742

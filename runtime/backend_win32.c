@@ -17,6 +17,7 @@ static volatile LONG g_kbm_press;   /* keys and clicks that went down (wndproc),
 static volatile int g_app_active=1;   /* WM_ACTIVATEAPP: the in-game menu takes the controller only while the window is active */
 static int vkp_hdr_check(void);   /* vk_present.inc: hdr=1 with OpenGL -> Vulkan presentation */
 static HWND g_glwnd; static int g_want_vk;   /* renderer=vulkan: GL renders on the hidden g_glwnd, Vulkan presents on g_hwnd */
+static int g_mraw=1, g_mraw_miss;   /* free aim: relative raw mouse input comes (mouse_cursor_moved) */
 static volatile int g_ww=1280, g_wh=720; static u64 keys_held,keys_tapped;static int test_tap_sample; static int g_fullscreen=0, g_want_fs=1;
 static WINDOWPLACEMENT g_wp={sizeof(WINDOWPLACEMENT)};
 /* test: SWR_TEST_WINDOW_AT=x,y creates the windows at that desktop position, so OpenGL starts on the GPU of that monitor (OpenGL always uses the GPU driving the window's screen) */
@@ -300,7 +301,7 @@ static const char* HELP=
   "XInput (Xbox) controller: same as the Switch controller (A/B swapped by position).\n\n"
   "Keyboard:\n"
   "  Arrows = D-Pad     W A S D = Left stick    I J K L = Right stick\n"
-  "  X / Space = A    Z = B    C = X    V = Y\n"
+  "  Space / Z = B (jump)    X = A    C = X    V = Y    (Space confirms in menus)\n"
   "  Q = L   E = R   1 = ZL   3 = ZR   Enter = +   Backspace = -\n"
   "  Shift = L3 (left stick click)   F = R3 (right stick click)\n\n"
   "F1 = menu   F3 = screenshot   F4 = FPS limit 60 / your limit   F5 = diagnostic dump (trace)\n"
@@ -311,7 +312,7 @@ static const char* HELP=
 /* keyboard_map (main.c): 24 entries, buttons 0..15 then the stick keys 40..47 (turned into axes later), each up to
    two Windows key codes joined by '+', 0 = none. Esc, Tab and the F keys are handled before this table. */
 extern char g_opt_kb_map[256];
-static const char KB_DEFAULT[]="88+32,90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";   /* L3 Shift, R3 F: R3 had no key (GitHub #32, Phantom Cloak) */
+static const char KB_DEFAULT[]="88,32+90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";   /* L3 Shift, R3 F: R3 had no key (GitHub #32, Phantom Cloak) */
 static u64 keymap(WPARAM k){
   static u64 t[256]; static char built[256]; static int ready;
   if(!ready || strcmp(built,g_opt_kb_map)){
@@ -329,6 +330,7 @@ static u64 keymap(WPARAM k){
       if(ok) break;
       if(!pass){ static int said; if(!said){ said=1; LOG("input: keyboard_map is not valid, using the default keys\n"); } }
     }
+    { extern void swr_kb_space_rule(u64*); swr_kb_space_rule(n); }   /* Space: jump in play, confirm in menus */
     memcpy(t,n,sizeof t); snprintf(built,sizeof built,"%s",g_opt_kb_map); ready=1;
   }
   return t[k&255]; }
@@ -340,10 +342,47 @@ static int kb_mouse_mask(void){ int m=0; for(int i=0;i<5;i++) if(keymap(MB_VK[i]
 extern int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l, long long* result);   /* dread_ui/fe.cpp */
 extern int ov_wndproc(void* h, unsigned m, unsigned long long w, long long l);   /* dread_ui/ov.cpp: 1 = the menu took it */
 extern int ov_is_open(void);
+/* The mice Windows has, for the log (#176: "the game does not see my mouse"): USB vendor and product numbers and the
+   button count only, never the rest of the device's name (it can hold a serial number or a Bluetooth address) */
+static void mice_log(void){
+  static char last[600]; char t[600]; int n=0, at=0; UINT nd=0; unsigned seen[16]; t[0]=0;
+  if(GetRawInputDeviceList(NULL,&nd,sizeof(RAWINPUTDEVICELIST))==(UINT)-1){ LOG("input: Windows' list of mice could not be read (error %lu)\n",(unsigned long)GetLastError()); return; }
+  nd+=8; RAWINPUTDEVICELIST* dl=calloc(nd,sizeof *dl); if(!dl) return;
+  UINT got=GetRawInputDeviceList(dl,&nd,sizeof *dl); if(got==(UINT)-1) got=0;
+  for(UINT i=0;i<got;i++){ if(dl[i].dwType!=RIM_TYPEMOUSE) continue;
+    char nm[512]={0}; UINT sz=sizeof nm-1; if((int)GetRawInputDeviceInfoA(dl[i].hDevice,RIDI_DEVICENAME,nm,&sz)<=0) nm[0]=0;
+    RID_DEVICE_INFO di; memset(&di,0,sizeof di); di.cbSize=sizeof di; sz=sizeof di;
+    if((int)GetRawInputDeviceInfoA(dl[i].hDevice,RIDI_DEVICEINFO,&di,&sz)<=0) memset(&di,0,sizeof di);
+    for(char* c=nm;*c;c++) *c=(char)toupper((unsigned char)*c);
+    char* v=strstr(nm,"VID"); char* p=strstr(nm,"PID"); unsigned vid=0, pid=0;   /* USB "VID_046D&PID_C08B", Bluetooth LE "VID&02046D_PID&B023" */
+    if(v && p){ vid=(unsigned)strtoul(v+4,NULL,16)&0xFFFF; pid=(unsigned)strtoul(p+4,NULL,16)&0xFFFF; }
+    unsigned id=vid<<16|pid; int dup=0; for(int j=0;id && j<n && j<16;j++) if(seen[j]==id) dup=1;
+    if(dup) continue;   /* one mouse can be several devices */
+    if(n<16) seen[n]=id;
+    n++; if(at>(int)sizeof t-60) continue;
+    if(id) at+=snprintf(t+at,sizeof t-at,"%s%04X:%04X",at? ", " : "",vid,pid);
+    else at+=snprintf(t+at,sizeof t-at,"%s%s",at? ", " : "",strstr(nm,"RDP")? "remote desktop" : "built in or virtual");
+    at+=snprintf(t+at,sizeof t-at," (%lu buttons)",(unsigned long)di.mouse.dwNumberOfButtons); }
+  free(dl);
+  if(!n) snprintf(t,sizeof t,"none");
+  if(strcmp(t,last)){ snprintf(last,sizeof last,"%s",t); LOG("input: mice Windows has: %s\n",t); } }
+/* The mouse's own movement for free aim comes from raw input. Movement given as a place on the screen instead (virtual
+   machines, remote desktop, some tablets) or no raw input at all (another program took it over) used to do nothing: the
+   cursor's movement counts then */
+static void mouse_cursor_moved(LPARAM l){
+  static int have, px, py; int x=(short)LOWORD(l), y=(short)HIWORD(l), dx=x-px, dy=y-py;
+  int moved= have && (dx || dy); have=1; px=x; py=y; if(!moved) return;
+  if(g_mraw && ++g_mraw_miss>8) g_mraw=0;
+  if(g_mraw) return;
+  InterlockedExchangeAdd(&g_mdx,dx); InterlockedExchangeAdd(&g_mdy,dy);
+  { static int said; if(!said){ said=1; LOG("input: the mouse moves in the game (cursor movement: no relative raw input)\n"); } } }
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
   if(h==g_fe_hwnd){ if(m==WM_CLOSE) return 0; return DefWindowProcA(h,m,w,l); }   /* retired or waiting for the game: closing it would leave the game without a window */
   if(m==WM_SIZE){ g_ww=LOWORD(l); g_wh=HIWORD(l); if(g_ww<1) g_ww=1; if(g_wh<1) g_wh=1; }
-  if(g_fe_mode){ long long r=0; if(fe_wndproc(h,m,w,l,&r)) return (LRESULT)r; return DefWindowProcA(h,m,w,l); }
+  if(g_fe_mode){ if(m==WM_MOUSEMOVE || m==WM_LBUTTONDOWN){   /* the log says whether the setup / Play screen gets the mouse */
+      static int have, said; static LPARAM at; int b= m==WM_LBUTTONDOWN? 2 : have && l!=at? 1 : 0; if(m==WM_MOUSEMOVE){ have=1; at=l; }
+      if(b && !(said&b)){ said|=b; LOG("input: first mouse %s on the setup / Play screen\n",b==2? "click" : "movement"); } }
+    long long r=0; if(fe_wndproc(h,m,w,l,&r)) return (LRESULT)r; return DefWindowProcA(h,m,w,l); }
   if(m==WM_APP+11){ set_fullscreen((int)w); return 0; }
   if(m==WM_APP+12){   /* video_poll: the in-game menu opened (w=1) or closed: free the cursor for it, then aim again */
     extern int g_opt_mouse_aim, g_opt_mouse_toggle;
@@ -352,6 +391,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
     cursor_refresh(h); return 0; }
   if(((m==WM_KEYDOWN || m==WM_SYSKEYDOWN) && !(l&(1<<30))) || m==WM_LBUTTONDOWN || m==WM_RBUTTONDOWN || m==WM_MBUTTONDOWN || m==WM_XBUTTONDOWN)
     InterlockedIncrement(&g_kbm_press);   /* a key or click: ends a controller freeze (main.c swr_autofreeze_poll) */
+  if(m==WM_MOUSEMOVE) mouse_cursor_moved(l);   /* before the menu takes it (video_poll drops movement made in the menu) */
   if(!(m==WM_KEYDOWN && w==VK_F11) && !(m==WM_SYSKEYDOWN && w==VK_RETURN) && ov_wndproc(h,m,w,l) &&
      m!=WM_KEYUP && m!=WM_SYSKEYUP && m!=WM_LBUTTONUP && m!=WM_RBUTTONUP) return 0;   /* a release always counts below: one the menu or a text field also took left its key held */
   switch(m){
@@ -409,8 +449,11 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
   case WM_APP+9: { char t[160]; if(w) snprintf(t,sizeof t,"%s  |  FAST FORWARD x%d (Tab or L3+R3)",g_title,(int)l); else snprintf(t,sizeof t,"%s",g_title); SetWindowTextA(h,t); return 0; }
   case WM_APP+7: { char t[160]; if(w) snprintf(t,sizeof t,"%s  |  LSFG ON x%d (frame generation)",g_title,(int)l); else snprintf(t,sizeof t,"%s  |  LSFG standby",g_title); SetWindowTextA(h,t); return 0; }
   case WM_INPUT: { RAWINPUT ri; UINT sz=sizeof ri;
-      if(GetRawInputData((HRAWINPUT)l,RID_INPUT,&ri,&sz,sizeof(RAWINPUTHEADER))!=(UINT)-1 && ri.header.dwType==RIM_TYPEMOUSE &&
-         !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)){ InterlockedExchangeAdd(&g_mdx,ri.data.mouse.lLastX); InterlockedExchangeAdd(&g_mdy,ri.data.mouse.lLastY); }
+      if(GetRawInputData((HRAWINPUT)l,RID_INPUT,&ri,&sz,sizeof(RAWINPUTHEADER))!=(UINT)-1 && ri.header.dwType==RIM_TYPEMOUSE){
+        LONG x=ri.data.mouse.lLastX, y=ri.data.mouse.lLastY;
+        if(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) g_mraw=0;   /* mouse_cursor_moved */
+        else if(x || y){ g_mraw=1; g_mraw_miss=0; InterlockedExchangeAdd(&g_mdx,x); InterlockedExchangeAdd(&g_mdy,y);
+          static int said; if(!said){ said=1; LOG("input: the mouse moves in the game (raw input)\n"); } } }
       break; }   /* DefWindowProc cleans up after the read */
   case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_XBUTTONDOWN:
   case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: case WM_XBUTTONUP: {
@@ -465,6 +508,7 @@ static void win_thread(void* arg){
   { int wx=CW_USEDEFAULT, wy=CW_USEDEFAULT; test_window_at(&wx,&wy);
   g_hwnd=CreateWindowA("MetroidDreadWnd",g_title,WS_OVERLAPPEDWINDOW|(arg? 0 : WS_VISIBLE),wx,wy,r.right-r.left,r.bottom-r.top,NULL,NULL,hi,NULL); }
   { typedef UINT (WINAPI *GDFW)(HWND); GDFW gd=(GDFW)(void*)GetProcAddress(GetModuleHandleA("user32.dll"),"GetDpiForWindow");
+    mice_log();
     if(gd && g_hwnd) LOG("display: Windows scaling %u%% (the game works in real pixels)\n",gd(g_hwnd)*100/96); }
   { /* players' logs never said which Windows they ran (Windows 10 reports could not be told apart): RtlGetVersion
        gives the real build, GetVersionEx would answer for an unmanifested Windows 8 */
@@ -514,7 +558,8 @@ static void win_thread(void* arg){
   { extern int g_snxvk_want; if(!g_snxvk_want) set_pixel_format(g_hdc); }   /* native Vulkan: no GL pixel format on its window (set later if it falls back) */
   if(g_want_fs) set_fullscreen(1);
   ShowWindow(g_hwnd,SW_SHOW);
-  { RAWINPUTDEVICE d={1,2,0,g_hwnd}; if(!RegisterRawInputDevices(&d,1,sizeof d)) LOG("input: raw mouse input unavailable: no mouse free aim\n"); }   /* generic desktop mouse */
+  { RAWINPUTDEVICE d={1,2,0,g_hwnd}; if(!RegisterRawInputDevices(&d,1,sizeof d)) LOG("input: raw mouse input unavailable (error %lu): free aim follows the cursor\n",(unsigned long)GetLastError()); }
+  mice_log();   /* generic desktop mouse */
   ls_launch();
   SetEvent(g_ready);
   MSG msg; while(GetMessageA(&msg,NULL,0,0)>0){ TranslateMessage(&msg); DispatchMessageA(&msg); }
@@ -784,6 +829,7 @@ static void mouse_apply(u64* b, i32* lx, i32* ly){
 void video_poll(void){
   static u64 tap, tap_until;
   u64 k=keys_held|tap_hold(keys_tapped,&tap,&tap_until), b=0;keys_tapped=0;
+  { extern u64 swr_kb_space(u64); k=swr_kb_space(k); }
   i32 lx=axis(k,40,42), ly=axis(k,43,41), rx=axis(k,44,46), ry=axis(k,47,45);
   int sdl_on=sdl_poll(&b,&lx,&ly,&rx,&ry);
   extern int g_opt_ctrl_api;

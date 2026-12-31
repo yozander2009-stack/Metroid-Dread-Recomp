@@ -50,7 +50,7 @@ static int backend_gpu_amd(void) { return 0; }
 extern "C" { int rando_scan(void); const char* rando_name(int); const char* rando_running(void); const char* rando_chosen(void); int rando_choose(const char*); void rando_restart(void); int rdv_remote_state(void); }   // runtime svc_fs.c / svc_launcher.c / rdv_remote.c
 extern "C" { int plugin_tab_count(void); const char* plugin_tab_title(int); void plugin_tab_draw(int, const SwrUi*); int plugin_hud_count(void);
              void plugin_hud_draw(const SwrUi*); int plugin_hud_keyboard(void); int plugin_key(int); }   // runtime plugin/plugin.c
-extern "C" { int prompts_kb_last(void); void prompts_parse_kb(const char*, int[16]); void prompts_parse_map(const char*, int[16]); int prompts_position(int, const int[16], int);
+extern "C" { int prompts_kb_last(void); void prompts_kb_now(int[16]); void prompts_parse_map(const char*, int[16]); int prompts_position(int, const int[16], int);
              void prompts_key_label(int, char[8]); int backend_pad_family_live(void); int prompts_game_family(void); extern int g_opt_menu_swap, g_opt_remap_in_menus; extern char g_opt_kb_map[]; extern char g_opt_pad_map[]; }   // runtime prompts.c, main.c (hold prompts' glyphs)
 extern "C" { int practice_state(void); int practice_dead(void); int practice_do(int, int, int); void practice_want_readout(void); void practice_status(char*, int); void practice_readout(char*, int);
              int practice_area_count(void); const char* practice_area_name(int); const char* practice_area_id(int); int practice_warp_count(int);
@@ -398,7 +398,7 @@ void hold_expire(double now) { g_holds.erase(std::remove_if(g_holds.begin(), g_h
 // button; returns its width
 float button_glyph(ImDrawList* dl, ImVec2 c, float r, int btn, float alpha) {
     if (prompts_kb_last()) {
-        int key[16]; prompts_parse_kb(g_opt_kb_map, key); int vk = btn >= 0 && btn < 16 ? key[btn] : 0;
+        int key[16]; prompts_kb_now(key); int vk = btn >= 0 && btn < 16 ? key[btn] : 0;
         char lab[8] = ""; if (vk) prompts_key_label(vk, lab);
         if (vk == 37) strcpy(lab, "<"); else if (vk == 38) strcpy(lab, "^"); else if (vk == 39) strcpy(lab, ">"); else if (vk == 40) strcpy(lab, "v");
         if (vk) {
@@ -813,6 +813,8 @@ void tab_content(int t) {
     case 3: section("SOUND"); opt_row("volume"); opt_row("audio_channels"); opt_row("audio_surround_downmix");
             section("MIX"); opt_row("music_volume"); opt_row("fanfare_volume"); opt_row("ambience_volume"); opt_row("effects_volume"); break;
     case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut"); opt_row("freeze_button"); opt_row("photo_button");
+            section("KEYBOARD AND MOUSE"); opt_row("mouse_aim"); if (val("mouse_aim") == "1") { opt_row("mouse_aim_toggle"); opt_row("mouse_sensitivity"); }
+            help_text("Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page.");
             section("STICKS"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_deadzone_right"); opt_row("stick_sensitivity_right"); opt_row("stick_snapback"); opt_row("dpad_movement");
             section("GYRO AIM"); opt_row("gyro_aim"); if (val("gyro_aim") != "0") { opt_row("gyro_sensitivity"); opt_row("gyro_invert_x"); opt_row("gyro_invert_y"); }
             section("BACK BUTTONS"); opt_row("paddle_right"); opt_row("paddle_left"); opt_row("paddle_right2"); opt_row("paddle_left2");
@@ -821,9 +823,7 @@ void tab_content(int t) {
             help_text("On: one press holds the button down, the next lets it go. Opening a menu lets go of it.");
             section("AUTO-REPEAT"); { std::string l = val("auto_repeat_buttons"); if (row_button_list("##o_ar", l)) change("auto_repeat_buttons", l); } opt_row("auto_repeat_rate");
             help_text("On: while held, the button is pressed again and again, for prompts that ask for fast presses. It stops while a menu is open.");
-            opt_row("remap_in_menus");
-            section("MOUSE"); opt_row("mouse_aim"); if (val("mouse_aim") == "1") { opt_row("mouse_aim_toggle"); opt_row("mouse_sensitivity"); }
-            help_text("Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page."); break;
+            opt_row("remap_in_menus"); break;
     case 5: { int nb = 0, nf = 0;   // built-in ones come first in the list
         section("DAMAGE"); opt_row("damage_taken");
         for (int i = 0; i < cheats_count(); i++) { if (cheats_is_master(i)) continue; cheats_is_builtin(i) ? nb++ : nf++; }
@@ -894,8 +894,9 @@ void tab_content(int t) {
 #endif
                                {"Fullscreen", "F11 or Alt+Enter"},
                                {"60 FPS and your own frame rate", "F4 (not saved)"},
-                               {"Fast forward (if on)", "Tab, or L3 + R3"}, {"Freeze game", "Pause (another key: Play screen, Controls)"}, {"Move / aim", "W A S D / I J K L"}, {"A B X Y", "X  Z  C  V"},
+                               {"Fast forward (if on)", "Tab, or L3 + R3"}, {"Freeze game", "Pause (another key: Play screen, Controls)"}, {"Move / aim", "W A S D / I J K L"}, {"A B X Y", "X  Space / Z  C  V"},
                                {"L R ZL ZR", "Q  E  1  3"}, {"L3 / R3", "Shift / F"}, {"+ / -", "Enter / Backspace"},
+                               {"Free aim (L)", "Hold right mouse button, move the mouse"}, {"Shoot (Y)", "Left mouse button"}, {"Missiles (R)", "Middle mouse button"},
                                {"Controller", "Up/Down rows, Left/Right values, ZL/ZR page, L/R tabs, + returns to the game"}};
         for (auto& r : kb) row_text(r[0], r[1]);
         section("ABOUT"); help_text("Metroid Dread recompiled for PC. SwitchRecomp by MZ Labs; Native Vulkan by ScarletNX; 60 FPS cutscenes by theboy181; Dear ImGui; SDL3. Full credits on the Play screen.");

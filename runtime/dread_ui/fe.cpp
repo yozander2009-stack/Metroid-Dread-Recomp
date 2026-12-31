@@ -119,6 +119,7 @@ static int g_frame_no; static bool g_test; static unsigned long long test_input(
 static void flash(const std::string& s) { g_flash = T(s); g_flash_t = ImGui::GetTime(); }   // whole messages are translated here; built ones with T() on their format
 static std::string g_mod_page;   // MODS: the folder whose own page is open (page_mod_options); empty: the list
 static int g_store_view;         // MODS: 0 the mod list, 1 the mod store (GameBanana), 2 one of its mods (g_store_sel)
+static bool g_kb_goto;           // CONTROLS: open at the keyboard and mouse settings, far down the page
 static void go(Page p) { if (p != g_page) { g_page = p; g_page_changed = true; g_mod_page.clear(); g_store_view = 0; } }
 // the import buttons: the work runs on its own thread (fe_mods.cpp), import_frame shows how it went
 static bool g_play_after_import;   // PLAY while a mod is being added: the game starts when it is in
@@ -310,6 +311,7 @@ static void controller_status_card() {
     std::string n = g_pad.name.empty() ? std::string(T("No controller detected (keyboard and mouse work)")) : fmt(T("%s \xE2\x80\x94 connected"), T(g_pad.name).c_str());
     row_text("Player 1", n.c_str(), g_pad.name.empty() ? C_DIM : C_OK);
     if (row_button("##ctlcfg", "Controller settings", "CONFIGURE")) go(PG_CONTROLS);
+    if (row_button("##kbcfg", "Keyboard and mouse settings", "CONFIGURE")) { go(PG_CONTROLS); g_kb_goto = true; }
 }
 
 // ---------------------------------------------------------------- settings picked for this PC (Play screen AUTO-SET, Advanced,
@@ -1179,7 +1181,7 @@ static const char* const BUTTON_ACTIONS[16] = {"A (Flash Shift)", "B (Jump)", "X
     "D-pad left (bigger minimap)", "D-pad up", "D-pad right (Pulse Radar)", "D-pad down"};
 // keyboard_map (main.c, backend_win32.c / backend_x11.c keymap): 24 actions, each up to two Windows key codes (X11 keys
 // are turned into them by x11_vk.h); the first 16 are the game's buttons
-static const char KB_DEFAULT[] = "88+32,90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";
+static const char KB_DEFAULT[] = "88,32+90,67,86,16,70,81,69,49,51,13,8,37,38,39,40,65,87,68,83,74,73,76,75";
 static const char* const KB_ACTIONS[24] = {BUTTON_ACTIONS[0], BUTTON_ACTIONS[1], BUTTON_ACTIONS[2], BUTTON_ACTIONS[3], BUTTON_ACTIONS[4], BUTTON_ACTIONS[5],
     BUTTON_ACTIONS[6], BUTTON_ACTIONS[7], BUTTON_ACTIONS[8], BUTTON_ACTIONS[9], BUTTON_ACTIONS[10], BUTTON_ACTIONS[11], BUTTON_ACTIONS[12], BUTTON_ACTIONS[13],
     BUTTON_ACTIONS[14], BUTTON_ACTIONS[15], "Move left", "Move up", "Move right", "Move down",
@@ -1313,6 +1315,7 @@ static void page_controls() {
     if (sdl3_switch2_blocked())   // sdl3.c: plugged in, no USB access (#64)
         row_text("Switch 2", "Plugged in, but USB access is blocked: the log names the udev rule that allows it", C_WARN);
 #endif
+    if (row_button("##kbgo", "Keyboard and mouse settings", "SHOW")) g_kb_goto = true;
     section("PLAYER 1");
     int cur = atoi(get("controller_index").c_str());
     auto pads = pads_list(); int k = 0;
@@ -1419,9 +1422,13 @@ static void page_controls() {
               else { memcpy(g_nav.bind, b, sizeof b); flash("Two actions share a button: pick a different one (not saved until each action has its own)"); } }
     if (row_button("##nr", "Reset menu buttons", "RESET")) { for (int i = 0; i < NAV_COUNT; i++) g_nav.bind[i] = NAV_DEFAULT[i]; set("launcher_bindings", bindings_to_string(g_nav.bind)); flash("Menu buttons reset"); }
     help_text("Locked out? Hold + and - together for 3 seconds on any screen, or use the keyboard (arrows, Enter, Esc) or the mouse.");
+    const bool kb_goto = g_kb_goto && !g_page_changed; g_kb_goto = g_kb_goto && !kb_goto;
+    if (kb_goto) { ImGui::SetScrollHereY(0); g_focus_first = true; }   // its first row takes the focus
     section("KEYBOARD AND MOUSE");
+    draw_opt("mouse_aim"); if (getb("mouse_aim")) { draw_opt("mouse_aim_toggle"); draw_opt("mouse_sensitivity"); }
     help_text("Press SET, then a key or a mouse button. A key does one thing: giving it to another action takes it from the old one. Esc cancels. "
               "Esc, Tab and the F keys keep their jobs. A mouse button set here does that instead of its free-aim job below.");
+    if (get("keyboard_map").empty()) help_text("Space jumps, and in the game's menus it confirms (Z goes back).");   // main.c swr_kb_space
     { int k[24][2]; kb_parse(get("keyboard_map"), k);
       for (int i = 0; i < 24; i++) {
           std::string keys = g_kb_capture == i ? std::string(T("press a key or mouse button...")) : key_name(k[i][0]) + (k[i][1] ? T(" or ") + key_name(k[i][1]) : "");
@@ -1438,9 +1445,7 @@ static void page_controls() {
         if (row_button("##kbph", fmt("%s:  %s", T("Photo mode"), keys.c_str()).c_str(), g_kb_capture == KB_PHOTO ? "CANCEL" : "SET"))
             g_kb_capture = g_kb_capture == KB_PHOTO ? -1 : KB_PHOTO;
         if (pk && row_button("##kbph0", "Photo mode without a key", "CLEAR")) set("photo_key", "0"); }
-      if (row_button("##kbr", "Default keys (WASD, X/Space, Z, C, V, Shift, F, arrows)", "RESET")) { set("keyboard_map", ""); g_kb_capture = -1; flash("Keyboard reset to the default keys"); } }
-    draw_opt("mouse_aim"); if (getb("mouse_aim")) { draw_opt("mouse_aim_toggle"); draw_opt("mouse_sensitivity"); }
-
+      if (row_button("##kbr", "Default keys (WASD, Space/Z, X, C, V, Shift, F, arrows)", "RESET")) { set("keyboard_map", ""); g_kb_capture = -1; flash("Keyboard reset to the default keys"); } }
     const char* kb[][2] = {{"Menu", "F1 or Esc"}, {"Quit", "QUIT in the menu"}, {"Screenshot", "F3 (F8: full resolution PNG)"},
 #ifdef _WIN32   // the F7 recorder is Media Foundation
                            {"Record video", "F7 (OpenGL only)"},

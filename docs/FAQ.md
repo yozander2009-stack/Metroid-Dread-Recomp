@@ -90,8 +90,15 @@ the in-game menu under Graphics > Adjust HDR.
 Any controller SDL3 knows works (Xbox, Switch 2 over USB, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and more). Check
 **Controls** on the Play screen: pick player 1 there and try the buttons in the live tester.
 
-**Keyboard keys and mouse aim?**
-Every key can be rebound in **Controls > Keyboard and mouse**, and mouse buttons can be given any action there too. Mouse aim is in the same section.
+**Can I change the keys? Can I aim with the mouse?**
+Yes to both. On the Play screen open **Controls > Keyboard and mouse settings**: press **SET** next to an action, then a key or a mouse
+button. To aim, hold the **right mouse button** and move the mouse; the left button shoots and the middle one arms missiles. Without a
+button held the mouse does nothing in the game, and its cursor is hidden. Sensitivity and a toggle for touchpads are in the same place
+and in the in-game menu (**F1**) under **Controls**. Space jumps; in the game's menus it confirms and Z goes back.
+
+**The game doesn't react to my mouse.**
+Hold the right mouse button while you move it (see above) and check that **Mouse free aim** is on. If it still does nothing, send the log
+(`Metroid Dread.log`): it lists the mice Windows has and says whether their movement reached the setup screen and the game.
 
 **How do I quit the game without Alt+F4?**
 Open the in-game menu (**F1**, **Esc**, or **Home / Guide** on a controller) and press **QUIT GAME** twice. See

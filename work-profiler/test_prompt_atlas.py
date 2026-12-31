@@ -128,7 +128,7 @@ WHOLE = r"""
 #include "prompts.c"
 #include <assert.h>
 enum { AT=0x20000, SZ=256*128 };
-u8 g_mem[0x40000]; char g_opt_kb_map[8], g_opt_button_icons[8]="xbox", g_opt_pad_map[80]; int g_opt_menu_swap;
+u8 g_mem[0x40000]; volatile int g_kb_space_menu; char g_opt_kb_map[8], g_opt_button_icons[8]="xbox", g_opt_pad_map[80]; int g_opt_menu_swap;
 void (*g_ww_touch)(u64); volatile int g_pad_menu_now;
 void swr_pad_menu_map(const int m[16], int o[16]){ memcpy(o,m,16*sizeof(int)); }
 int backend_pad_family_live(void){ return 0; }

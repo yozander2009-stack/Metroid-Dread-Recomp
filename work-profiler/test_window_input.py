@@ -33,6 +33,9 @@ static HWND t_cap; static BOOL t_clip(const RECT* r){ (void)r; return TRUE; }
 #define GetCapture() t_cap
 #define ReleaseCapture() (t_cap=NULL, TRUE)
 #define PostMessageA(...) TRUE
+/* raw mouse input: what WM_INPUT's handle would give */
+static RAWINPUT t_ri; static UINT t_raw(HRAWINPUT h, UINT c, void* o, UINT* n, UINT hs){ (void)h;(void)c;(void)hs; memcpy(o,&t_ri,sizeof t_ri); *n=sizeof t_ri; return sizeof t_ri; }
+#define GetRawInputData(h,c,o,n,s) t_raw(h,c,o,n,s)
 #include "backend_win32.c"
 int g_verbose, g_amd_test, g_frames, g_opt_ctrl_api=1, g_opt_ctrl_index, g_opt_deadzone=7000, g_opt_deadzone_r=-1, g_opt_fps=1, g_opt_freeze_key=19, g_opt_hdr, g_opt_hdr_paper, g_opt_hdr_peak, g_opt_mouse_aim, g_opt_mouse_sens=100, g_opt_mouse_toggle, g_opt_photo_key, g_opt_photo_mode, g_opt_remap_in_menus, g_opt_vsync, g_snxvk_want;
 char g_opt_kb_map[256], g_opt_mouse_buttons[256]="y,l,b,zl,zr", g_opt_pad_map[128]; const char* g_amd_test_renderer; void (*g_backend_status)(const char*); void* g_code_mod; __thread FILE* g_log_redirect; PadState g_pad;
@@ -41,7 +44,7 @@ static u64 g_now=1000000000ull; u64 plat_ns(void){ return g_now; } void logf_(in
 int backend_hdr_display(int* a, int* b, int* c){ *a=*b=*c=0; return 0; } int fe_run(void* h){ (void)h; return 0; } int fe_should_show(int c, char** v, const char* a, const char* b){ (void)c;(void)v;(void)a;(void)b; return 0; } int fe_used_flip(void){ return 0; } int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l, long long* r){ (void)h;(void)m;(void)w;(void)l;(void)r; return 0; }
 void save_backup_finish(void){} void gpu_gl_dump_rts(void){} void gpu_gl_hdr_resolve(unsigned a, unsigned b, int w, int h, float p){ (void)a;(void)b;(void)w;(void)h;(void)p; } void gpu_gl_present_cpu(const u32* p, int w, int h, int s){ (void)p;(void)w;(void)h;(void)s; } void gpu_gl_rec_finish(void){} u64 gpu_gl_screenshot(const char* p){ (void)p; return 0; } void gpu_gl_start(void){} void kernel_dump_threads(void){}
 void gyro_apply(u64* b, i32* x, i32* y, int m){ (void)b;(void)x;(void)y;(void)m; } void gyro_pad_closed(void* g){ (void)g; } void gyro_pad_read(SdlPad* g){ (void)g; } int hd_rumble_covers(int t, const char* n){ (void)t;(void)n; return 0; } int hd_rumble_open(void* (*f)(const char*)){ (void)f; return 0; } void hid_rumble_get(float* a, float* b){ *a=*b=0; }
-const char* path_cwd(int k){ (void)k; return ""; } int plat_module_of(const void* p, char* m, int n, u64* o){ (void)p;(void)m;(void)n;(void)o; return 0; } int path_mkdir(int k, const char* d){ (void)k;(void)d; return 0; } int photo_active(void){ return 0; } int photo_input(u64 b, int x, int y, int p, int q){ (void)b;(void)x;(void)y;(void)p;(void)q; return 0; } void photo_toggle(const char* s){ (void)s; } void* plat_dl_sym(void* m, const char* n){ (void)m;(void)n; return NULL; } int plugins_input(PadState* p){ (void)p; return 0; } void prompts_input_seen(int k){ (void)k; } void save_hints(void){} void settings_queue(const char* k, const char* v){ (void)k;(void)v; } u64 skip_hold_filter(u64 b){ return b; } void snxvk_exit(void){} void snxvk_ini(const char* v){ (void)v; } int snxvk_start(void){ return 0; } void swr_freeze_toggle(const char* s){ (void)s; } int swr_game_menu(void){ return 0; } int swr_test_frames(void){ return g_frames; } static int t_here; int swr_autofreeze_poll(int f, int p, int d, int h){ (void)f; t_here=p;(void)d;(void)h; return 0; } u64 swr_menu_buttons(u64 b){ return b; } void swr_pad_menu_map(const int* a, int* b){ memcpy(b,a,16*sizeof *b); }
+const char* path_cwd(int k){ (void)k; return ""; } int plat_module_of(const void* p, char* m, int n, u64* o){ (void)p;(void)m;(void)n;(void)o; return 0; } int path_mkdir(int k, const char* d){ (void)k;(void)d; return 0; } int photo_active(void){ return 0; } void swr_kb_space_rule(u64* n){ (void)n; } u64 swr_kb_space(u64 k){ return k; }  int photo_input(u64 b, int x, int y, int p, int q){ (void)b;(void)x;(void)y;(void)p;(void)q; return 0; } void photo_toggle(const char* s){ (void)s; } void* plat_dl_sym(void* m, const char* n){ (void)m;(void)n; return NULL; } int plugins_input(PadState* p){ (void)p; return 0; } void prompts_input_seen(int k){ (void)k; } void save_hints(void){} void settings_queue(const char* k, const char* v){ (void)k;(void)v; } u64 skip_hold_filter(u64 b){ return b; } void snxvk_exit(void){} void snxvk_ini(const char* v){ (void)v; } int snxvk_start(void){ return 0; } void swr_freeze_toggle(const char* s){ (void)s; } int swr_game_menu(void){ return 0; } int swr_test_frames(void){ return g_frames; } static int t_here; int swr_autofreeze_poll(int f, int p, int d, int h){ (void)f; t_here=p;(void)d;(void)h; return 0; } u64 swr_menu_buttons(u64 b){ return b; } void swr_pad_menu_map(const int* a, int* b){ memcpy(b,a,16*sizeof *b); }
 /* SDL3: up to three pads, pad n holds the button n; t_ord = SDL's list */
 struct SdlPad { int n; unsigned id, model; const char* ser; int on; }; static SdlPad t_pad[4]; static int t_npad, t_ord[3]; static unsigned t_next=1;
 static void plug(int i, unsigned model, const char* ser){ t_pad[i]=(SdlPad){i,t_next++,model,ser,1}; t_ord[t_npad++]=i; }
@@ -85,8 +88,21 @@ static void reconnects(void){ enum { DS4=0x054C09CC, XB=0x045E0B13, PRO=0x057E20
   none(); plug(0,PRO,NULL); plug(1,PRO,NULL); look(); g_opt_ctrl_index=1; idle(); unplug(0); look(); who("equal pads, the first gone",2,0); plug(0,PRO,NULL); look(); who("equal pads, it is back",1,1);
   none(); plug(0,PRO,"a"); plug(1,PRO,"b"); look(); g_opt_ctrl_index=1; idle(); unplug(0); unplug(1); look(); who("both gone",0,0); plug(1,PRO,"b"); look(); who("the other one back first",2,0); plug(0,PRO,"a"); look(); who("known by its serial",1,1);
   none(); plug(0,XB,NULL); look(); g_opt_ctrl_index=2; idle(); who("one pad, the second chosen",1,1); none(); }
+/* free aim (#176): the mouse's own movement, or the cursor's where a mouse gives places on the screen or nothing at all */
+static void raw(int abs_, int dx, int dy){ memset(&t_ri,0,sizeof t_ri); t_ri.header.dwType=RIM_TYPEMOUSE; t_ri.data.mouse.usFlags= abs_? MOUSE_MOVE_ABSOLUTE : 0; t_ri.data.mouse.lLastX=dx; t_ri.data.mouse.lLastY=dy; msg(WM_INPUT,0,0); }
+static int cx=600, cy=400; static void cur(int dx, int dy){ cx+=dx; cy+=dy; msg(WM_MOUSEMOVE,0,MAKELPARAM(cx,cy)); }
+static void aim_from(const char* what, int up){ ms(4); video_poll(); CHECK(up? g_pad.ly>30000 && abs(g_pad.lx)<3000 : !g_pad.lx && !g_pad.ly,"%s: stick %d,%d",what,g_pad.lx,g_pad.ly); }
+static void rmb(int down){ msg(down? WM_RBUTTONDOWN : WM_RBUTTONUP,0,0); ms(4); video_poll(); if(!down) idle(); }
+static void mouse_aim(void){
+  cur(0,0); rmb(1); aim_from("aiming, not moved",0); for(int i=0;i<15;i++){ raw(0,0,-10); cur(0,-10); } aim_from("raw movement",1); rmb(0);
+  rmb(1); raw(0,0,-20); cur(0,-200); aim_from("the cursor's movement is not added to raw movement",0); rmb(0);
+  rmb(1); for(int i=0;i<15;i++){ raw(1,30000,30000-i*10); cur(0,-10); } aim_from("a mouse that gives places on the screen",1); rmb(0);
+  rmb(1); for(int i=0;i<15;i++){ raw(0,0,-10); cur(0,-10); } aim_from("raw movement again",1); rmb(0);
+  rmb(1); for(int i=0;i<30;i++) cur(0,-10); aim_from("no raw input at all",1); rmb(0);
+  cur(300,0); video_poll(); rmb(1); aim_from("movement before the button is held",0); rmb(0);
+  m_open=1; cur(0,-300); video_poll(); m_open=0; rmb(1); aim_from("movement in the menu",0); rmb(0); raw(0,1,0); }
 int main(void){
-  g_opt_mouse_aim=1; video_poll();
+  g_opt_mouse_aim=1; video_poll(); mouse_aim();
   hold(); let_go(); REST("let go");
   hold(); m_open=1; backend_release_keys(); video_poll(); let_go(); video_poll(); m_open=0; REST("let go in the menu");
   hold(); m_open=1; backend_release_keys(); video_poll(); m_open=0; idle(); let_go(); REST("let go after the menu");
@@ -102,7 +118,7 @@ int main(void){
   sdl_ok=1; for(int np=0;np<=3;np++) for(g_opt_ctrl_index=0,np? plug(np-1,np,NULL) : (void)0,g_opt_ctrl_index=0;g_opt_ctrl_index<=4;g_opt_ctrl_index++){ ms(1500); idle(); u64 all=0; for(int i=0;i<t_npad;i++) all|=bit[i];
     u64 want= g_opt_ctrl_index>0 && g_opt_ctrl_index<=t_npad? bit[g_opt_ctrl_index-1] : all; CHECK(g_pad.buttons==want,"%d pads, player 1 = %d: %llx, not %llx",t_npad,g_opt_ctrl_index,(unsigned long long)g_pad.buttons,(unsigned long long)want); }
   reconnects();
-  if(fails) return 1; printf("Window input: %d checks PASS (nothing stays held, short taps move, the player 1 pad)\n",n); return 0; }
+  if(fails) return 1; printf("Window input: %d checks PASS (nothing stays held, short taps move, mouse aim with and without raw input, the player 1 pad)\n",n); return 0; }
 '''
 with tempfile.TemporaryDirectory() as tmp:
     c = Path(tmp) / 'w.c'; exe = Path(tmp) / 'w.exe'; c.write_text(harness.replace('@PLAYER1@', player1), encoding='utf-8')

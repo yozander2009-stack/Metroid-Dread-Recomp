@@ -911,7 +911,7 @@ static const IniOpt INI_INPUT[]={
   {"controller_map","","16 comma-separated button destinations (0..15, -1 disabled); empty = default. Keyboard and sticks unchanged."},
   {"remap_in_menus","","1 = the game's menus use controller_map too; 0 = in menus the right and bottom buttons stay A and B\n;   (menu_buttons decides which is which). Empty = 1, as for installs that remapped buttons before this setting"},
   {"menu_buttons","game","game = the buttons as the game has them; swap = A and B exchanged while a menu is open\n;   (pause, map, options, dialogs, Game Over, title, file select and Boss Rush's screens)\n;   and while a dialogue box is open (ADAM, other conversations): confirm on the bottom button like on Xbox and\n;   PlayStation, gameplay unchanged"},
-  {"keyboard_map","","keyboard keys for A B X Y L3 R3 L R ZL ZR + - D-pad left up right down, then left stick left up right\n;   down and right stick left up right down: 24 comma-separated Windows key codes, two keys joined by + (88+32),\n;   0 = none. Empty = default (the Play screen's Controls page sets it)"},
+  {"keyboard_map","","keyboard keys for A B X Y L3 R3 L R ZL ZR + - D-pad left up right down, then left stick left up right\n;   down and right stick left up right down: 24 comma-separated Windows key codes, two keys joined by + (32+90),\n;   0 = none. Empty = default (the Play screen's Controls page sets it)"},
   {"freeze_key","19","keyboard key that freezes the game in place (no pause menu; the sound stops too) and lets it run\n;   again: a Windows key code, 19 = Pause, 0 = none. The in-game menu's FREEZE button does the same"},
   {"photo_key","120","keyboard key for photo mode (with photo_mode=1): a Windows key code, 120 = F9, 0 = none"},
   {"photo_button","l3_r3","controller buttons for photo mode (with photo_mode=1): none, home, minus_plus, l3_r3"},
@@ -1642,6 +1642,23 @@ static int swr_game_dialog(void){
   u64 r=*(volatile u64*)GP(o+0x2260); if(!guest_readable(r+0x10,8)) return 0;
   u64 d=*(volatile u64*)GP(r+0x10); if(!guest_readable(d,0xb8) || *(volatile u64*)GP(d)!=0x9A9EF28ull) return 0;
   return *(volatile u8*)GP(d+0xb4)!=0; }
+/* Space on the keyboard (#172): it jumps (B), but B is Back in the game's menus, where Space confirms everywhere else.
+   While Space does B and nothing else, and B has another key too (Z), Space presses A in the game's menus, dialogues and
+   photo mode. With Space as B's only key it stays B, so Back keeps a key. The key map (both backends' keymap) marks Space
+   with a bit of its own; what it means is decided when it goes down, so a press never changes halfway */
+#define KB_SPACE (1ull<<32)
+static volatile int g_kb_space_on;
+volatile int g_kb_space_menu;   /* prompts.c: Space confirms now, so Back shows B's other key */
+void swr_kb_space_rule(u64 n[256]){
+  int other=0; for(int i=0;i<256;i++) if(i!=32 && (n[i]&2)) other=1;
+  g_kb_space_on= n[32]==2 && other; if(g_kb_space_on) n[32]=KB_SPACE; else g_kb_space_menu=0; }
+u64 swr_kb_space(u64 k){   /* the keys held -> the same with Space as A or B; both backends, before anything reads them */
+  static u64 as;
+  if(!(k&KB_SPACE) || !as){ extern int photo_active(void);
+    int menu= g_kb_space_on && (swr_game_menu() || swr_game_dialog() || photo_active());
+    g_kb_space_menu= menu && !g_opt_menu_swap;   /* with menu_buttons=swap B already confirms (swr_menu_buttons) */
+    as= !(k&KB_SPACE)? 0 : g_kb_space_menu? 1 : 2; }
+  return (k&~KB_SPACE)|as; }
 u64 swr_menu_buttons(u64 b){
   static int active;
   if(!g_opt_menu_swap){ active=0; return b; }
