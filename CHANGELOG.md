@@ -105,6 +105,15 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   an antivirus took away, are downloaded again the same way; without internet or space setup says what to do. On Linux the
   compiler brings the libraries it needs, so it no longer depends on how new the system's are.
 - **Two texts are translated again**: the help for Confirm / back in menus, and the message that photo mode only works while playing.
+- **Lights stay within their depth range**, as on the console: the game gives each light a near and a far depth, and the renderers
+  shaded pixels outside of it too. Now the GPU skips them, on Native Vulkan and on OpenGL where the driver offers it.
+- **Native Vulkan: lighter pixel shaders.** Each one carried a transparency test the game has switched off. Shaders are made again
+  once after the update.
+- **Native Vulkan on GeForce cards up to the GTX 10 series**: the renderer asked for more uniform buffers than these cards allow.
+- **Native Vulkan: large upload buffers stay out of video memory** on PCs with resizable BAR too: some NVIDIA drivers make writing to
+  them very slow.
+- **Native Vulkan: a lost GPU is noticed at once**, and the report in the log shows how full the memory was.
+  These five come from or follow [ScarletNX](https://github.com/scarletnx/ScarletNX), by AO55, AF52, Maty, fuddlesworth and gidoly.
 
 ## 0.8.0 (2026-12-25)
 

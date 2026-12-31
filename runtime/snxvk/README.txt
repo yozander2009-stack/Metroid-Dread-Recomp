@@ -52,3 +52,14 @@ changes as one commit), then a merge of upstream main; dread\make_release.py's s
                         the console; translator revision 0x53570003; SWR_VK_NO_SHFL_QUAD=1 = off (tests)
   gpu/vk/render.c       with dynamic vertex input the layout is set before the vertex buffers are bound, and the
                         binding gets the same strides (upstream's order); SWR_VK_VI_OLD_ORDER=1 = old (tests)
+  Backports of 2026-12-31, from upstream main e1ceb819:
+  gpu/vk/cmd.c          ced4bd8a3 (fuddlesworth): staging rings over 32 MiB stay out of the BAR with resizable BAR too;
+                        d89a14f2a (gidoly): a lost device's counter (2^64-1) is a loss, not "all done"
+  gpu/vk/device.c       each memory heap's use and budget in the loss report (after 946ba01c, fuddlesworth)
+  gpu/vk/render.c       e26f41f44 (AO55): the depth bounds test; SWR_NO_DEPTH_BOUNDS=1 = off (tests; OpenGL too)
+  gpu/shader/spirv_translate.c  39a661333 (AO55) IPA.MUL by w is Vulkan's input; 0dcf5185c (AO55) .SAT of a NaN is 0;
+                        the alpha test only in programs drawn with it on (the aim of 5983f0cf2, AF52, but through the
+                        fragment key's word 11, so PipeKey and the shipped lists stay as they are); translator revision
+                        0x53570005
+  gpu/vk/pipeline.c, spirv_emit.c: 4cacf4171 (Maty): constant buffers past the device's uniform buffer limits are
+                        read-only storage buffers; SWR_VK_MAX_UBO=N = as if a stage could have N (tests)
