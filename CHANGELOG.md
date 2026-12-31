@@ -73,6 +73,12 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   (exefs and romfs, version 2.1.0) in it, and the files are checked and the game is compiled without opening the game's own
   setup window; a wrong folder is refused with the reason. Play then goes straight into the game, with settings picked for the
   PC at the first start. The same setup works from a command line: `--setup --setup-base=FOLDER` (`--help`).
+- **Crash after a long time in an E.M.M.I. zone** ([#171]): an enemy's route to its goal is kept in a list of 250 steps, and the game
+  never checks that it fits. A longer route, possible in Artaria from one end of the map to the other, wrote past the
+  end of the list and the game crashed. Such a route now counts as "no route", an answer the enemies already
+  know: the E.M.M.I. waits and goes on as soon as a shorter one exists. Routes of up to 250 steps are the same as before. The game code
+  is compiled again once.
+- **Crash reports: the calls before the crash** even when the game has overwritten its own call chain ([#171]).
 - **Two texts are translated again**: the help for Confirm / back in menus, and the message that photo mode only works while playing.
 
 ## 0.8.0 (2026-12-25)
@@ -776,6 +782,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#168]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/168
 [#170]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/170
 [#169]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/169
+[#171]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/171
 [#156]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/156
 [#157]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/157
 [#158]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/158

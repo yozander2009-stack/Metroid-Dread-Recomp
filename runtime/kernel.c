@@ -661,10 +661,21 @@ static void guest_backtrace(CPU* c){
     u64 x16=c->x[16]; MemBlock xb; mem_query(x16,&xb);
     int x16ok= x16>=0x10000 && x16<AS_SIZE-8 && xb.state!=MS_FREE && xb.state!=MS_INACCESSIBLE && x16+8<=xb.addr+xb.size;
     WARN("  pc%s  lr%s  x16->%s  x17%s\n",gsym(c->pc),gsym(c->x[30]),x16ok? gsym(gr64(x16)) : "",gsym(c->x[17])); }
-  u64 fp=c->x[29];
+  u64 fp=c->x[29]; int n=0;
   for(int i=0;i<24 && fp>=AS_BASE && fp<AS_SIZE && !(fp&7);i++){
     MemBlock b; mem_query(fp,&b); if(b.state==MS_FREE || b.state==MS_INACCESSIBLE) break;
-    u64 lr=gr64(fp+8); WARN("   #%d %llx%s\n",i,(unsigned long long)lr,gsym(lr)); fp=gr64(fp); }
+    u64 lr=gr64(fp+8); WARN("   #%d %llx%s\n",i,(unsigned long long)lr,gsym(lr)); n+= lr>=g_code_lo && lr<g_code_hi; fp=gr64(fp); }
+  if(n>=3) return;
+  /* the game wrote over its own stack frame, so the chain ends at once (#171: only "#0 0"): list every word further up the
+     stack that is the address after a call. Old calls can be among them, the order is right */
+  u64 sp=c->x[31]&~7ull; MemBlock b; mem_query(sp,&b); if(b.state==MS_FREE || b.state==MS_INACCESSIBLE) return;
+  u64 end=b.addr+b.size; if(end-sp>0x200000) end=sp+0x200000;
+  u64 from= c->x[29]>sp && c->x[29]<end && !(c->x[29]&7)? c->x[29] : sp;   /* past the crashed function's own frame: only leftovers there */
+  WARN("  the call chain is broken; return addresses found on the stack:\n"); n=0;
+  for(u64 a=from; a+8<=end && n<48; a+=8){ u64 lr=gr64(a); if((lr&3) || lr<g_code_lo+4 || lr>=g_code_hi) continue;
+    MemBlock cb; mem_query(lr-4,&cb); if(cb.state==MS_FREE || cb.state==MS_INACCESSIBLE) continue;
+    u32 w=gr32(lr-4); if((w&0xFC000000u)!=0x94000000u && (w&0xFFFFFC1Fu)!=0xD63F0000u) continue;   /* BL / BLR */
+    WARN("   sp+%llx %llx%s\n",(unsigned long long)(a-sp),(unsigned long long)lr,gsym(lr)); n++; }
 }
 
 /* imports rtld couldn't resolve (left at 0) */

@@ -994,6 +994,47 @@
     ]
    ]
   },
+  "code_021.c": {
+   "pristine": "48164e4cc34cc892b760568e3b393457b4f158c8e447b80e83f8c2bf8cfb03a1",
+   "result": "7414b29dbf7fee71b6e41f51830037b9c0996f2ad9d1a9deeac367c915eb747a",
+   "hunks": [
+    [
+     11547,
+     11548,
+     [
+      " c->x[31]=(u64)(c->x[31]-1072-1184);   /* room for 4 more path entries: they are counted before they are used (issue #171) */"
+     ]
+    ],
+    [
+     11802,
+     11802,
+     [
+      " if(RD32((c->x[31]+784))>250) goto L_8287ADC;   /* the game's list holds 250 path entries and never checked: a longer path is \"no path\", like a search that gives up */"
+     ]
+    ],
+    [
+     12537,
+     12537,
+     [
+      " if((u32)c->x[8]>250) goto L_8287AD4;"
+     ]
+    ],
+    [
+     12727,
+     12728,
+     [
+      " c->x[21]=(u64)((u32)(RD32((c->x[31]+784))<=250));"
+     ]
+    ],
+    [
+     12731,
+     12732,
+     [
+      " c->x[31]=(u64)(c->x[31]+1072+1184);"
+     ]
+    ]
+   ]
+  },
   "code_027.c": {
    "pristine": "64deff73fb423325caedfd3dca0e9fbdd30f3fff0bc427635a6d0b96441cff52",
    "result": "739bb1d8256536a1b31327948ca20f170c32c7b513260ad26503d6e5116643c7",
