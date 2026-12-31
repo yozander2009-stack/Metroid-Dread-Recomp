@@ -922,7 +922,7 @@ static int sh_cb_read(u32 idx, u32 off, u32* out);
 static void sh_dump_cbs(u64 h);
 static u64 shader_hash_ns,shader_translate_ns,shader_reuse_ns,shader_uniform_ns;
 static u32 g_fs_rtk, g_fs_rtm, g_fs_rts;   /* FS integer output key */
-static void aw_write(const char* path, const void* d, size_t n, int append); static void aw_drain(void);
+static void aw_write(const char* path, const void* d, size_t n, int append); static void aw_init(void); static void aw_drain(void);
 
 /* common epilogue stuff: alpha test for FS, Y flip for VS */
 
@@ -1449,13 +1449,15 @@ static GLuint g_fb_sig[10]; static int g_fb_lay[8]; static int g_fb_sig_ok; stat
 static void gp_mark_rt(void); static void gp_mark(const char* what);   /* GPU time per pass (SWR_GL_GPU_PROF=1) */
 
 /* rough_ssr: the two extra targets, in the G-buffer draws and those into the ambient light alone, up to the lighting pass */
-static void ao_tex(GLuint* t, GLenum f, u32 w, u32 h, int levels);
+static void ao_tex(GLuint* t, GLenum f, u32 w, u32 h, int levels); static int g_sr_failed;
 static void sr_targets(GLuint* sig, int* lay){
   Tex *a=g_rt[0], *m= g_nrt>=5 && g_nrt<=6? g_rt[4] : NULL; if(!a || !g_zt || g_sr.over || a->target!=GL_TEXTURE_2D || a->w<640) return;
   if(m && m->f.ifmt==g_e0 && a->f.ifmt==GL_RGBA8 && m->w==a->w && m->h==a->h && g_rt[1] && g_rt[1]->f.ifmt==GL_RGBA8){ g_sr.amb=m->gva; g_sr.rgh=g_rt[1]->gva; }
   else if(!(g_nrt==1 && a->gva==g_sr.amb && g_sr.s[0])) return;
   u32 w=RW(a), h=RH(a);
-  if(!g_sr.s[0] || g_sr.sw!=w || g_sr.sh!=h){ if(g_nrt==1) return; for(int i=0;i<2;i++) ao_tex(&g_sr.s[i],GL_R11F_G11F_B10F,w,h,1); g_sr.sw=w; g_sr.sh=h; g_fb_sig_ok=0; }
+  if(!g_sr.s[0] || g_sr.sw!=w || g_sr.sh!=h){ if(g_nrt==1) return; for(int i=0;i<2;i++) ao_tex(&g_sr.s[i],GL_R11F_G11F_B10F,w,h,1); g_sr.sw=w; g_sr.sh=h; g_fb_sig_ok=0;
+    static PFNGLCLEARTEXIMAGEPROC p_cz; if(!p_cz) p_cz=(PFNGLCLEARTEXIMAGEPROC)backend_gl_proc("glClearTexImage");   /* sr_pass clears them from the next frame on */
+    if(p_cz) for(int i=0;i<2;i++) p_cz(g_sr.s[i],0,GL_RGB,GL_FLOAT,NULL); }
   for(int i=0;i<2;i++){ sig[6+i]=g_sr.s[i]; lay[6+i]=-2; } }
 /* SWR_GL_FBO_PER_SET: g_fbo becomes the framebuffer that has these targets; 1 = it had them already. A texture deleted since
    (its name can come back as another one) or attachments changed elsewhere (g_fb_sig_ok=0) start over */
@@ -1494,7 +1496,7 @@ static void bind_framebuffer(GpuChannel* ch){
   if(r[0x54E]){ u64 za=((u64)r[0x3F8]<<32)|r[0x3F9]; u32 zw=r[0x48A], zh=r[0x48B];
     if(za && zw && zh) g_zt=rt_texture(za,zw,zh,r[0x3FA],r[0x3FB],1); }
   if(g_lo!=1.0f) fsr_targets(r,sig,lay);
-  if(g_opt_ssr>0 && ssr_started()) sr_targets(sig,lay);
+  if(g_opt_ssr>0 && !g_sr_failed && ssr_started()) sr_targets(sig,lay);
   if(anylay && g_zt){ g_zt=NULL; static int said; if(!said){ said=1; LOG("gpu: layered draw with depth: drawn without depth\n"); } }
   if(g_zt) g_zt->wgen++;
   GLenum att= g_zt? (g_zt->f.fmt==GL_DEPTH_STENCIL? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT) : GL_DEPTH_STENCIL_ATTACHMENT;
@@ -2139,7 +2141,7 @@ extern int g_opt_ao; static int g_ao_failed;   /* [Graphics] ambient_occlusion 0
 static int dlg_ao(void){ return g_opt_ao>0 && !g_gles && !g_ao_failed; }
 extern int g_opt_gi; static int g_gi_failed;   /* [Graphics] ssgi 0..100 (ssgi/ssgi_gl.inc) */
 static int dlg_gi(void){ return g_opt_gi>0 && !g_gles && !g_gi_failed; }
-extern int g_opt_ssr; static int g_sr_failed;   /* [Graphics] rough_ssr 0..100: reflections on rough surfaces (ssr/ssr_gl.inc) */
+extern int g_opt_ssr;   /* [Graphics] rough_ssr 0..100: reflections on rough surfaces (ssr/ssr_gl.inc) */
 static int dlg_ssr(void){ return g_opt_ssr>0 && ssr_started() && !g_gles && !g_sr_failed; }
 #include "roomfade.h"
 static int g_rf_failed;   /* [Display] room_blackout (roomfade.c): the scene past the room's edges fades to black */
@@ -3007,7 +3009,7 @@ static const char* AO_APPLY_FS="#version 430 core\nlayout(binding=0) uniform sam
   "  a=mix(1.0,a,u_a.x); vec3 fog=vec3(0.0);\n"
   "  if(u_a.y>0.5){ float m=texelFetch(albT,f,0).a, n=texelFetch(nrmT,f,0).a; fog=u_f1.rgb*n*(1.0-m)+u_f2.rgb*m; }\n"
   "  o=vec4(fog*(1.0-a),a); }\n";
-static struct { GLuint pre, mainp, den, app, vao, fbo, vz, ao, ed, fin, mid; u32 w, h, n, lv, vw, vh, vz_frame; u64 vz_for; GLint pre_dep, main_vp, main_ndc, main_p, den_vp, app_a, app_f1, app_f2, main_lv, den_lv, app_lv, main_nrm, den_last; } g_ao;
+static struct { GLuint pre, mainp, den, app, vao, fbo, vz, ao, ed, fin, mid; u32 w, h, n, lv, vw, vh, vz_frame; u64 vz_for; GLint pre_dep, main_vp, main_ndc, main_p, den_vp, app_a, app_f1, app_f2, main_lv, den_lv, app_lv, app_pl, app_pp, main_nrm, main_x, den_last; } g_ao;
 /* the G-buffer's normal target: Dread's G-buffer draws write 5 targets, rt2 the normals (RGBA8, n*0.5+0.5, unit length,
    view space: a wall facing the camera is 127,127,255; MEASURED 2026-11-19 by dumping the targets) and rt4 the ambient
    light (R11G11B10F) that AO darkens. Found by address each frame (r3d_draw_gl), 0 = none: depth normals instead */
@@ -3088,7 +3090,8 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
     g_ao.main_vp=glGetUniformLocation(g_ao.mainp,"u_vp"); g_ao.main_ndc=glGetUniformLocation(g_ao.mainp,"u_ndc");
     g_ao.main_p=glGetUniformLocation(g_ao.mainp,"u_p"); g_ao.den_vp=glGetUniformLocation(g_ao.den,"u_vp"); g_ao.app_a=glGetUniformLocation(g_ao.app,"u_a"); g_ao.app_f1=glGetUniformLocation(g_ao.app,"u_f1"); g_ao.app_f2=glGetUniformLocation(g_ao.app,"u_f2");
     g_ao.main_lv=glGetUniformLocation(g_ao.mainp,"u_lv"); g_ao.den_lv=glGetUniformLocation(g_ao.den,"u_lv"); g_ao.app_lv=glGetUniformLocation(g_ao.app,"u_lv");
-    g_ao.main_nrm=glGetUniformLocation(g_ao.mainp,"u_nrm"); g_ao.den_last=glGetUniformLocation(g_ao.den,"u_last");
+    g_ao.main_nrm=glGetUniformLocation(g_ao.mainp,"u_nrm"); g_ao.main_x=glGetUniformLocation(g_ao.mainp,"u_x");
+    g_ao.app_pl=glGetUniformLocation(g_ao.app,"u_pl"); g_ao.app_pp=glGetUniformLocation(g_ao.app,"u_pp"); g_ao.den_last=glGetUniformLocation(g_ao.den,"u_last");
     glGenVertexArrays(1,&g_ao.vao); glGenFramebuffers(1,&g_ao.fbo);
     LOG("ao: XeGTAO on (OpenGL)\n"); }
   /* at a frame cap of 120+ and 2560x1440 and above the AO term is computed at half resolution (on the view-depth level
@@ -3116,7 +3119,7 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
   gp_mark("ours: XeGTAO main");
   glUseProgram(g_ao.mainp); glUniform4fv(g_ao.main_vp,1,vp); glUniform4fv(g_ao.main_ndc,1,ndc); glUniform4fv(g_ao.main_p,1,pp); glUniform1i(g_ao.main_lv,(GLint)lv);
   { static float x[4]={-1,0,0,0}; if(x[0]<0){ const char* e=getenv("SWR_AO_THIN"); x[0]=getenv("SWR_AO_MIP0")? 1.f : 0.f; x[1]= e? (float)atof(e) : 0.f; }
-    glUniform4fv(glGetUniformLocation(g_ao.mainp,"u_x"),1,x); }
+    glUniform4fv(g_ao.main_x,1,x); }
   glBindTexture(GL_TEXTURE_2D,g_ao.vz);
   { Tex* n= g_ao_nrm && !getenv("SWR_AO_DEPTH_NORMALS")? dlg_find(g_ao_nrm,0) : NULL;   /* SWR_AO_DEPTH_NORMALS=1 (tests): the old depth normals */
     int ok= n && n->target==GL_TEXTURE_2D && RW(n)==w && RH(n)==h;
@@ -3156,7 +3159,7 @@ static int ao_pass(Tex* t, Tex* z, u32 w, u32 h){ gp_mark("ours: XeGTAO");
     glUniform4fv(g_ao.app_a,1,a); glUniform1i(g_ao.app_lv,(GLint)lv);
     glUniform4fv(g_ao.app_f1,1,g_ao_fog[0]); glUniform4fv(g_ao.app_f2,1,g_ao_fog[1]);
     static int said=-1; if(said!=ok){ said=ok; LOG("ao: %s\n",ok? "behind the game's fog" : "the game's fog is not known: AO on all of the ambient light"); } }
-  { float pl[4], pp[4]; ao_plane(pl,pp); glUniform4fv(glGetUniformLocation(g_ao.app,"u_pl"),1,pl); glUniform4fv(glGetUniformLocation(g_ao.app,"u_pp"),1,pp); }
+  { float pl[4], pp[4]; ao_plane(pl,pp); glUniform4fv(g_ao.app_pl,1,pl); glUniform4fv(g_ao.app_pp,1,pp); }
   glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,g_ao.fin); glActiveTexture(GL_TEXTURE0+1); glBindTexture(GL_TEXTURE_2D,g_ao.vz);
   glActiveTexture(GL_TEXTURE0); glBindVertexArray(g_ao.vao);
   glDrawArrays(GL_TRIANGLES,0,3);
@@ -3261,7 +3264,7 @@ static float taa_jamp(void){ if(dlg_dlss()) return 1.f;
 
 /* each present */
 static void dlg_frame(void){
-  sr_frame();   /* also while it is off: switched on again it starts afresh */
+  sr_frame(); gi_frame();   /* also while they are off: switched on again they start afresh */
   if(!dlg_on()) return;
   if(dlg_dlss()){ static int started; if(!started){ started=1; dlgl_queue(0,0,0,0,0,0,0.0f,0.0f,0); } }   /* NGX up now, not at the first DLAA frame */
   if(g_dlg.small_seen && g_dlg.frame_best){ g_dlg.missing=0;
@@ -3272,7 +3275,6 @@ static void dlg_frame(void){
     else if(!g_dlg.stable || ++g_dlg.streak>=30){ g_dlg.stable=g_dlg.frame_best; g_dlg.stable_z=g_dlg.frame_best_z; g_dlg.streak=0; g_dlg.reset=1; } }
   else if(++g_dlg.missing>=30) g_dlg.stable=0;
   g_dlg.chosen=g_dlg.stable; g_dlg.chosen_z=g_dlg.stable_z;
-  if(dlg_gi()) gi_frame();
   g_dmv.cur^=1; g_dmv.nrec[g_dmv.cur]=0; g_dmv.used[g_dmv.cur]=0; g_dmv.camok[g_dmv.cur]=0;
   { u32 i=(g_dmv.jframe++%8)+1; float a=taa_jamp(); g_dmv.jx=(halton(i,2)-0.5f)*a; g_dmv.jy=(halton(i,3)-0.5f)*a; }
   if(g_dmv.jit_used && !g_dlg.evaluated){ g_dmv.hold=60; g_dmv.misses++; } else if(g_dmv.hold) g_dmv.hold--;   /* jittered without DLSS: that frame shook */
@@ -4827,9 +4829,9 @@ static void aw_thread(void* arg){ plat_diag_role("cache-writer"); (void)arg; pla
     FILE* f=fopen(j->path,j->append? "ab" : "wb"); if(f){ fwrite(j->data,1,j->n,f); fclose(f); } free(j->data); free(j);
     pm_lock(&g_aw_m); g_aw_left--; pm_unlock(&g_aw_m); } }
 
+static void aw_init(void){ pm_init(&g_aw_m); g_aw_on= plat_thread(aw_thread,NULL,256*1024)? -1 : 1; }   /* at start, before the compile threads write */
 static void aw_write(const char* path, const void* d, size_t n, int append){
-  if(!g_aw_on){ pm_init(&g_aw_m); g_aw_on= plat_thread(aw_thread,NULL,256*1024)? -1 : 1; }
-  if(g_aw_on<0){ FILE* f=fopen(path,append? "ab" : "wb"); if(f){ fwrite(d,1,n,f); fclose(f); } return; }
+  if(g_aw_on<=0){ FILE* f=fopen(path,append? "ab" : "wb"); if(f){ fwrite(d,1,n,f); fclose(f); } return; }
   AwJob* j=calloc(1,sizeof *j); snprintf(j->path,sizeof j->path,"%s",path); j->data=malloc(n?n:1); memcpy(j->data,d,n); j->n=n; j->append=append;
   pm_lock(&g_aw_m); if(g_aw_tail) g_aw_tail->next=j; else g_aw_head=j; g_aw_tail=j; g_aw_left++; pm_unlock(&g_aw_m); }
 
@@ -5045,7 +5047,7 @@ static GLenum wd_bf(u32 v){ static const GLenum t[]={GL_ZERO,GL_ONE,GL_SRC_COLOR
 static GLenum wd_be(u32 v){ static const GLenum t[]={GL_FUNC_ADD,GL_FUNC_SUBTRACT,GL_FUNC_REVERSE_SUBTRACT,GL_MIN,GL_MAX}; return v<5? t[v] : GL_FUNC_ADD; }
 static GLuint wd_prog(u64 h, int stage){ Sh s; memset(&s,0,sizeof s); s.stage=stage; s.hash=h; char nul[64];   /* the program warm_load or the pre-build has ready; 0 = none */
   if(!h){ snprintf(nul,sizeof nul,"#version %d core\nvoid main(){}\n",g_glsl_version); s.hash=0x4E554C4C46530001ull; s.src=nul; }
-  else { u64 tk=translated_key(h,stage,0,&s.si); Translated* c=translated_get(tk); if(!c) return 0; s.si=c->si; s.src=malloc(strlen(c->src)+1); strcpy(s.src,c->src); if(stage==ST_VS) s.src=dlg_vs_xfb(s.src); }
+  else { u64 tk=translated_key(h,stage,0,&s.si); Translated* c=translated_get(tk); if(!c) return 0; s.si=c->si; s.src=malloc(strlen(c->src)+1); strcpy(s.src,c->src); if(stage==ST_VS) s.src=dlg_vs_xfb(s.src); else s.src=sr_fs_spec(sh_loop_exit(s.src)); s.src=sh_no_opt(s.src,h); }
   u64 key=sh_key(&s); if(h) free(s.src);
   for(WarmStage* w=warm_stages[(u32)(key^(key>>32))&511];w;w=w->next) if(w->key==key) return w->program;
   char path[400]; snprintf(path,sizeof path,"%sshader_cache/%s_s%016llx.bin",path_cwd(SP_CACHE),g_pc_tag,(unsigned long long)key);   /* warm_load's start budget ran out before it (slow disk) */
@@ -5258,7 +5260,7 @@ static void gpu_thread(void* arg){ plat_diag_role("GPU-submit"); t_gpu_thread=1;
   { extern float g_opt_resf; g_scale=gl_res_cap(g_opt_resf); g_ds=g_scale; if(g_scale!=1.0f) LOG("internal resolution x%.2f\n",g_scale);
     g_lo=fsr_lo(); if(g_lo<1.0f) LOG("FSR 1: the 3D picture is drawn at x%.2f and upscaled to x%.2f\n",g_scale*g_lo,g_scale); }
   rs_update();
-  worker_start();
+  aw_init(); worker_start();
   sep_init();
   mb_init(); ur_init();
   if(!g_gles && !getenv("SWR_NO_CLIPCONTROL")) p_clip=(PFNGLCLIPCONTROLPROC)backend_gl_proc("glClipControl");

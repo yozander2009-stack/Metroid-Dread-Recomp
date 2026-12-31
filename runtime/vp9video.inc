@@ -256,10 +256,11 @@ static int v9_show(V9Vid* V, u32 n){
   if(V->dec_cur>=0 && (u32)V->dec_cur<n && V->ctx_ok) from=(u32)V->dec_cur+1;
   else { from=n; while(from>0 && !v9_is_key(V->data+V->fr[from].off,V->fr[from].size)) from--; if(!v9_dec_reset(V)) return 0; }
   if(!V->ctx_ok && !v9_dec_reset(V)) return 0;
-  const vpx_image_t* img=NULL;int visible=0;
+  const vpx_image_t* img=NULL;int visible=0;static int said;
   for(u32 i=from;i<=n;i++){
     img=v9_feed(V,i);
-    if(img){u64 t0=plat_ns();v9_keep(img);u64 t1=plat_ns();v9_t_keep+=t1-t0;visible=1;if(img->fmt==VPX_IMG_FMT_I420&&img->d_w&&img->d_h&&img->d_w<=4096&&img->d_h<=4096){V->last_visible=(int)i;v9_cache_store(V,i,g_fy,g_fuv,g_fw,g_fh);v9_t_store+=plat_ns()-t1;v9_pic_hash(V,i);}else V->last_visible=-1;}
+    if(img){u64 t0=plat_ns();v9_keep(img);u64 t1=plat_ns();v9_t_keep+=t1-t0;if(img->fmt==VPX_IMG_FMT_I420&&img->d_w&&img->d_h&&img->d_w<=4096&&img->d_h<=4096){visible=1;V->last_visible=(int)i;v9_cache_store(V,i,g_fy,g_fuv,g_fw,g_fh);v9_t_store+=plat_ns()-t1;v9_pic_hash(V,i);}
+      else{V->last_visible=-1;if(!said){said=1;WARN("vp9: %s: this picture format can't be shown (%ux%u, format %d): the video needs 8-bit 4:2:0 (VP9 profile 0) and at most 4096x4096\n",V->path?V->path:"a video",img->d_w,img->d_h,(int)img->fmt);}}}
     else if(V->ctx.err==VPX_CODEC_OK&&V->last_visible>=0){V9F*last=&V->fr[V->last_visible];if(last->pixels)v9_cache_store(V,i,last->pixels,last->pixels+last->w*last->hgt,last->w,last->hgt);}
   }
   if(!visible&&v9_cache_enabled()&&v9_cache_restore(&V->fr[n]))visible=1;

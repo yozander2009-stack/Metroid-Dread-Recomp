@@ -99,6 +99,11 @@ static void rec_thread(void* arg) {
 static int rec_enabled(void) {
     if (g_rec < 0) {
         g_rec = g_settings.vulkan_recording_thread;
+        int vk_rtao_dev(void);
+        if (g_rec && vk_rtao_dev()) { /* SWR: decided here, once the device says whether ray tracing runs */
+            g_rec = 0;
+            LOG("vulkan: command recording thread off (ray-traced AO records directly)\n");
+        }
         if (g_rec) {
             g_ring = malloc(REC_CAP);
             pm_init(&g_m);

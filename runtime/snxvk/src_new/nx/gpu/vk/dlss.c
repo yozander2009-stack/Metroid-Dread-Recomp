@@ -1280,6 +1280,7 @@ static void evaluate_dlss(Surf* t, Surf* z) {
     vk_gpuprof_span(cb, GP_DLSS_NET, 0);
     vk_rec_call(cb, ngx_eval_run, &e, sizeof e);
     if (fresh) vk_rec_sync(); /* one that never works shows now, before its empty picture is used. Later on it shows at the next frame */
+    vk_render_forget_state(); /* also when one of the next steps gives up */
     if (fresh && (r = ngx_err())) return dl_fail("evaluation", r);
     vk_gpuprof_span(cb, GP_DLSS_NET, 1);
     if (up && !vk_rt_lo(t, 0, 0)) return mem_fail(0, &g_dl.failed, "dlss", "the full-size scene", w, h);
@@ -2004,6 +2005,8 @@ static int rt_capture(void) { return g_rt.dev && g_opt_rtao > 0; }
 static int rt_active(void) { return rt_capture() && !g_rt.failed && !vk_rec_threaded(); }
 int vk_rtao_running(void);
 int vk_rtao_running(void) { return g_rt.frames && rt_active(); } /* device.c: a lost device's message */
+int vk_rtao_dev(void);
+int vk_rtao_dev(void) { return g_rt.dev; } /* record.c: its structures are built directly into the frame, without the recording thread */
 int vk_rtao_supported(void);
 int vk_rtao_supported(void) { return g_rt.supported; }
 static const char* const g_rt_exts[3] = {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME,
@@ -2660,6 +2663,7 @@ static void evaluate_fsr3(Surf* t, Surf* z) {
     }
     VkFormat of;
     VkImage out = vk_fsr3_run(cb, &in, &of);
+    vk_render_forget_state(); /* also when one of the next steps gives up */
     if (!out) return fsr3_fail("its passes can't be recorded");
     g_dl.reset = 0;
     if (t->lo && !vk_rt_lo(t, 0, 0)) return fsr3_fail("no memory for the full-size scene");

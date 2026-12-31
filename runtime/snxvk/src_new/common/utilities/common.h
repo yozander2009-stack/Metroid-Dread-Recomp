@@ -11,12 +11,12 @@
 typedef uint32_t SnxU32;
 typedef uint64_t SnxU64;
 typedef struct {
-    const char* repo; /* the data folder: games/, work/, the keys */
+    const char* repo; /* the data folder: games/, work/ */
     const char* build;
     const char* executable;
     const char* source; /* the checkout the build came from (snx_checkout), to build tools in; NULL without one */
-    const char* keys; /* optional prod.keys path supplied with --keys */
-    const char* title_keys; /* optional title.keys path supplied with --title-keys */
+    const char* keys; /* not used by this build */
+    const char* title_keys; /* not used by this build */
 } SnxPaths;
 
 void* snx_alloc(size_t size);

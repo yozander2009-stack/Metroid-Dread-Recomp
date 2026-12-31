@@ -17,7 +17,7 @@ Local changes to upstream (marked "SWR" in the code):
                         records through the recording thread's ring
   gpu/vk/renderer.c     the present pass, DLSS frame hook, "slow present" step timing (logs over 250 ms)
   gpu/vk/render.c, texture.c, device.c, spirv_translate.c, common/utilities/spirv_emit.c: DLSS hooks (dlss.c;
-                        the public build compiles it with -DSWR_NO_NGX: no NGX code, scene point / motion vectors / TAA
+                        Linux builds compile it with -DSWR_NO_NGX: no NGX code there, scene point / motion vectors / TAA
                         (shaders/taa.frag) / ReShade depth stay), the jitter on every viewport, motion-vector draws paired by
                         guest address; vk_rt_prefiltered (glow passes read an averaged copy); ShTex.use
   gpu/vk/pipeline.c     pipeline recipes (pipeline_recipes.bin) for the shipped-shader pass
@@ -40,7 +40,7 @@ Local changes to upstream (marked "SWR" in the code):
                         (pipeline creation compiles shaders on them)
 
 Build: set GLSLANG=<glslang.exe 16.6.0> and run python\python.exe work-profiler\build_snxvk2.py
-(SWR_NO_DLSS=1: runtime\snxvk\libsnxvk_new_nodlss.a, the public build), then the normal --build-runtime links it and
+(SWR_NO_DLSS=1: runtime\snxvk\libsnxvk_new_nodlss.a, without the NGX code, as on Linux), then the normal --build-runtime links it and
 compiles runtime\snxvk_glue.c (the adapter between this renderer and our runtime; SWR_SNXVK_V2 is defined for it when
 src_new is main 112db409 or later). Check for the build's "symbols renamed" line: without it nothing was rebuilt.
 Every global symbol of the ScarletNX objects is renamed with the prefix snxv_ so its GPU front end can sit next to ours.

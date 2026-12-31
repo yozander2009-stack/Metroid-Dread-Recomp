@@ -23,7 +23,7 @@ static void sr_go(int pass, const float* u, int vecs, GLuint out){
   u32 g= pass==5? 16 : 8; glDispatchCompute((g_sr.w+g-1)/g,(g_sr.h+g-1)/g,1);
   glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT|GL_FRAMEBUFFER_BARRIER_BIT); }
 static void sr_done(void){ for(u32 i=0;i<6;i++) glBindSampler(i,0); state_dirty(); g_fb_sig_ok=0; g_clip_mode=-1; g_pipe_on=0; mb_reset(); }
-static void sr_clear(void){   /* the two targets, for the next frame */
+static void sr_clear(void){ if(!g_sr.fbo) return;   /* the two targets, for the next frame */
   static const float zero[4]; glBindFramebuffer(GL_FRAMEBUFFER,g_sr.fbo); GLenum b[2]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT0+1};
   for(int i=0;i<2;i++) glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0+i,GL_TEXTURE_2D,g_sr.s[i],0);
   glDrawBuffers(2,b); glDisable(GL_SCISSOR_TEST); for(int i=0;i<2;i++){ glColorMaski(i,1,1,1,1); glClearBufferfv(GL_COLOR,i,zero); }

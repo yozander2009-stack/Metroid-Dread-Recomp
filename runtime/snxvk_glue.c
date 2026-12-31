@@ -336,11 +336,11 @@ int snxvk_start(void){
     extern float g_opt_resf; extern int g_opt_shadows, g_opt_aniso;
     extern int reshade_vk_layer_installed(void);   /* TAA and AO go through the thread's ring (dlss.c); ReShade's layer keeps it off */
     int rs= reshade_vk_layer_installed();
-    extern int g_opt_rtao;   /* ray-traced AO (dlss.c) builds its acceleration structures directly into the frame */
-    int rec= !(rs || g_opt_rtao>0) && !getenv("SWR_SNXVK_NO_RECORD_THREAD") && g_ini_rec;
+    int rec= !rs &&   /* ray-traced AO turns it off too, once the device says it runs (record.c) */
+      !getenv("SWR_SNXVK_NO_RECORD_THREAD") && g_ini_rec;
     snxv_swr_settings_set(g_opt_resf,g_opt_shadows,snxvk_opt_vsync,g_opt_aniso,rec);
     { extern void snxv_swr_settings_quality(int,int); extern int g_opt_shadow_res, g_opt_bloom_hq; snxv_swr_settings_quality(g_opt_shadow_res,g_opt_bloom_hq); }
-    LOG("vulkan_native: command recording thread %s\n",rec? "on" : !g_ini_rec? "off (vk_recording_thread=0)" : rs? "off (ReShade's Vulkan layer is installed: the depth copy records directly)" : g_opt_rtao>0? "off (ray-traced AO records directly)" : "off");
+    LOG("vulkan_native: command recording thread %s\n",rec? "on" : !g_ini_rec? "off (vk_recording_thread=0)" : rs? "off (ReShade's Vulkan layer is installed: the depth copy records directly)" : "off");
     if(!g_ini_markers && !getenv("SWR_VK_NO_MARKERS")){ plat_setenv("SWR_VK_NO_MARKERS","1"); LOG("vulkan_native: GPU markers off (vk_gpu_markers=0)\n"); }   /* device.c reads it */
     /* prebuild_shaders: the game's shaders translated in the background at start, and the pipeline recipes made from
        them (pipeline.c rc_merge); SWR_VK_NO_PREPARE=1 = off (tests) */
