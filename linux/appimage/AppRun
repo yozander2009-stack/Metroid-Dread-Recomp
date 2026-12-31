@@ -38,7 +38,8 @@ for f in libSDL3.so.0 libusb-1.0.so.0; do
 done
 # what this AppImage is (version, recompiler hash) for the updater (dread_ui/fe_update_linux.cpp), and the icon Add to
 # Steam gives the shortcut (fe_steam.cpp)
-if [ -f "$HERE/usr/share/metroid-dread/update.txt" ] && ! cmp -s "$HERE/usr/share/metroid-dread/update.txt" "$GAME/update.txt"; then
+if [ -f "$HERE/usr/share/metroid-dread/update.txt" ] && ! cmp -s "$HERE/usr/share/metroid-dread/update.txt" "$GAME/update.txt" &&
+   cmp -s "$HERE/usr/bin/metroid-dread" "$GAME/Metroid Dread"; then   # not when the program could not be copied (full disk)
   cp -f "$HERE/usr/share/metroid-dread/update.txt" "$GAME/update.txt"
 fi
 # Native Vulkan's pipeline list (no game code: shader hashes and pipeline state), refreshed like the program

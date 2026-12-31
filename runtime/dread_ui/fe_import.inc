@@ -119,3 +119,26 @@ bool lang_pack_import(int lang, const std::string& src, std::string* err) {
     if (err) *err = "That isn't the Metroid Dread translation: no system/localization/us_english.txt inside.";
     return false;
 }
+
+// the home folder in a text that goes into a public report: %USERPROFILE% (~ on Linux), so the user name isn't in it
+std::string no_home(const std::string& s) {
+#ifdef _WIN32
+    const wchar_t* w = _wgetenv(L"USERPROFILE"); const std::string home = w ? utf8(w) : "", to = "%USERPROFILE%";
+    std::string fwd = home, esc; for (char& c : fwd) if (c == '\\') c = '/';
+    for (char c : home) esc += c == '\\' ? "\\\\" : std::string(1, c);
+    const std::string forms[] = {home, fwd, esc};   // as is, with /, and with \\ (Python's messages)
+    auto same = [](char a, char b) { return tolower((unsigned char)a) == tolower((unsigned char)b); };
+#else
+    const char* h = getenv("HOME"); const std::string home = h ? h : "", to = "~"; const std::string forms[] = {home};
+    auto same = [](char a, char b) { return a == b; };
+#endif
+    if (home.size() < 5) return s;   // none, or as short as "/" or "C:\\"
+    std::string o; o.reserve(s.size());
+    for (size_t i = 0; i < s.size();) {
+        size_t n = 0;
+        for (auto& f : forms) { size_t k = 0; while (k < f.size() && i + k < s.size() && same(s[i + k], f[k])) k++;
+            if (k == f.size() && !(i + k < s.size() && (isalnum((unsigned char)s[i + k]) || (s[i + k] & 0x80)))) { n = k; break; } }   // not a longer name
+        if (n) { o += to; i += n; } else o += s[i++];
+    }
+    return o;
+}

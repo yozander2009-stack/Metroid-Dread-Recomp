@@ -147,6 +147,7 @@ std::string utf8(const std::wstring& w) { return std::string(w.begin(), w.end())
 bool make_dirs(const std::string& p) { for (size_t i = 1; i <= p.size(); i++) if (i == p.size() || p[i] == '/') mkdir(p.substr(0, i).c_str(), 0755); return true; }
 #endif
 std::string now_stamp() { return "now"; }
+bool zip_extract(const std::string& z, const std::string& d, std::string*) { make_dirs(d); return !system(("%SystemRoot%\\System32\\tar.exe -xf \"" + z + "\" -C \"" + d + "\"").c_str()); }
 std::string read_text(const std::string& p) { FILE* f = fopen(p.c_str(), "rb"); if (!f) return ""; std::string s; int c; while ((c = fgetc(f)) != EOF) s += (char)c; fclose(f); return s; }
 bool write_text(const std::string& p, const std::string& s) { FILE* f = fopen(p.c_str(), "wb"); if (!f) return false; fwrite(s.data(), 1, s.size(), f); fclose(f); return true; } }
 int main(int, char** v) { using namespace fe; P.exedir = v[1]; P.exename = "Game"; UpStage a;

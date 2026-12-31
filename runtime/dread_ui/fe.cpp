@@ -955,7 +955,7 @@ static void page_display() {
     if (get("upscaler") == "dlss") { help_text(DLSS_UP_HELP); if (get("renderer") == "vulkan_native") dlss_get_rows(true); }
 #endif
     if (get("upscaler") != "off") draw_opt("upscale_quality");
-    draw_opt("dynamic_resolution"); if (getb("dynamic_resolution")) draw_opt("dynamic_resolution_min");
+    if (get("renderer") != "vulkan_native") { draw_opt("dynamic_resolution"); if (getb("dynamic_resolution")) draw_opt("dynamic_resolution_min"); }   // OpenGL only
     draw_opt("game_dynamic_resolution");
     section("LANGUAGE"); draw_opt("language"); draw_opt("ui_language");
     if (const LangTexts* x = lang_texts_of(lang_pack_of(atoi(get("language").c_str())))) {   // a fan translation, installed by the player (svc_fs.c applies it)
@@ -1159,7 +1159,7 @@ static void page_achievements() {
 
 static void page_audio() {
     page_title("AUDIO", "");
-    section("SOUND"); draw_opt("volume"); draw_opt("audio_channels"); draw_opt("audio_surround_downmix");
+    section("SOUND"); draw_opt("volume"); draw_opt("audio_channels"); if (get("audio_channels") != "5.1") draw_opt("audio_surround_downmix");
     section("MIX"); draw_opt("music_volume"); draw_opt("fanfare_volume"); draw_opt("ambience_volume"); draw_opt("effects_volume");
 }
 
@@ -1433,7 +1433,7 @@ static void page_controls() {
         if (row_button("##kbph", fmt("%s:  %s", T("Photo mode"), keys.c_str()).c_str(), g_kb_capture == KB_PHOTO ? "CANCEL" : "SET"))
             g_kb_capture = g_kb_capture == KB_PHOTO ? -1 : KB_PHOTO;
         if (pk && row_button("##kbph0", "Photo mode without a key", "CLEAR")) set("photo_key", "0"); }
-      if (row_button("##kbr", "Default keys (WASD, Space/Z, X, C, V, Shift, F, arrows)", "RESET")) { set("keyboard_map", ""); g_kb_capture = -1; flash("Keyboard reset to the default keys"); } }
+      if (row_button("##kbr", "Default keys (WASD, Space/Z, X, C, V, Shift, F, arrows)", "RESET")) { set("keyboard_map", ""); set("freeze_key", "19"); set("photo_key", "120"); g_kb_capture = -1; flash("Keyboard reset to the default keys"); } }
     const char* kb[][2] = {{"Menu", "F1 or Esc"}, {"Quit", "QUIT in the menu"}, {"Screenshot", "F3 (F8: full resolution PNG)"},
 #ifdef _WIN32   // the F7 recorder is Media Foundation
                            {"Record video", "F7 (OpenGL only)"},
@@ -2016,7 +2016,8 @@ static void page_advanced() {
         if (row_button("##rec", "Apply the recommended settings", "APPLY", true)) { apply_rec(r); flash("Recommended settings applied"); }
         if (!r.note.empty()) help_text(r.note.c_str());
     }
-    section("SHADERS"); draw_opt("wait_for_shaders"); draw_opt("prebuild_shaders"); draw_opt("low_priority_shader_compiler");
+    bool gl = get("renderer") != "vulkan_native";   // rows that only OpenGL reads
+    section("SHADERS"); if (gl) draw_opt("wait_for_shaders"); draw_opt("prebuild_shaders"); if (gl) draw_opt("low_priority_shader_compiler");
     help_text("Native Vulkan comes with the game's pipelines listed, and builds them in the background at start. "
               "You can add your own pipeline cache from yuzu (vulkan.bin in its shader folder for Metroid Dread): only "
               "the list is used, the shaders always come from your game files.");
@@ -2024,7 +2025,7 @@ static void page_advanced() {
         std::string f = pick_file(g_hwnd, T("Choose a yuzu pipeline cache (vulkan.bin)"), L"Pipeline cache", L"*.bin");
         if (!f.empty()) { std::string m; vk_cache_import(f, &m); flash(m); }
     }
-    section("CPU"); draw_opt("sleep_waits"); draw_opt("texture_threads");
+    if (gl) { section("CPU"); draw_opt("sleep_waits"); draw_opt("texture_threads"); }
     section("MEMORY"); draw_opt("memory_gb");
 #ifdef _WIN32   // the F7 recorder is Media Foundation
     section("RECORDING (F7)"); draw_opt("smooth_recording"); draw_opt("recording_fps");
@@ -2574,6 +2575,8 @@ static void fe_prepare() {
     // HDR paper white used to default to 200 nits (the old front end wrote it out): it now follows Windows' SDR content
     // brightness unless chosen. Once, so a later choice of 200 stays
     if (g_ini.get("hdr_defaults", "") == "") { if (g_ini.get("hdr_paper_white", "") == "200") set("hdr_paper_white", "0"); set("hdr_defaults", "1"); g_ini.save(); g_ini_dirty = false; }
+    // the game takes a missing line as off; the Play screen shows both as on (an .ini deleted or renamed after setup)
+    for (const char* k : {"docked", "prebuild_shaders"}) if (g_ini.get(k, "") == "") { set(k, "1"); g_ini.save(); g_ini_dirty = false; }
     if (g_ini.get("scene_defaults", "") == "") { set("cutscenes_60fps", "1"); set("scene_defaults", "1"); g_ini.save(); g_ini_dirty = false; }
     // #129: menus keep A and B where they are (remap_in_menus=0), except for installs that already remapped buttons,
     // which keep what they had (the runtime reads a missing key as 1)
@@ -2880,7 +2883,7 @@ static void x_events() {
             bool down = e.type == KeyPress; unsigned st = e.xkey.state;
             if (g_kb_capture >= 0) {   // Controls > Keyboard: SET waits for a key (fe_wndproc on Windows)
                 if (!down) break;
-                int vk = x11_vk(XLookupKeysym(&e.xkey, 0));
+                int vk = x11_vk(x11_key_sym(&e.xkey));
                 if (vk == 27) { g_kb_capture = -1; flash("Not changed"); }
                 else if (!vk) flash("This key can't be used: pick another key");
                 else if (kb_reserved_now(vk)) flash(fmt(T("%s is reserved: pick another key"), key_name(vk).c_str()));

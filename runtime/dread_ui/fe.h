@@ -115,6 +115,7 @@ MigrateResult migrate(const OldInstall& o, bool settings, bool saves, bool mods,
 bool backup_saves(std::string* out_zip, std::string* err);
 std::string cpu_name();
 std::string reports_dir();
+std::string no_home(const std::string& s);   // fe_import.inc: the home folder in a text masked, for reports
 bool make_report(const std::string& info, std::string* out_zip, std::string* err);   // reports\\Metroid-Dread-report-<time>.zip: logs + settings
 std::string backups_dir();
 bool backup_elsewhere(const std::string& name);   // an automatic backup (auto-<time>-<install>) that another installation made

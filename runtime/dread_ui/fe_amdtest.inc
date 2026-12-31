@@ -107,7 +107,7 @@ static bool amd_zip(const std::string& out, const std::string& info, std::string
     std::vector<ZipEntry> es; auto add = [&](const std::string& name, std::string data) {
         const size_t CAP = 1500000;   // GitHub takes zips up to 25 MB
         if (data.size() > CAP) data = data.substr(0, 400000) + amd_fmt("\n[... %u bytes left out ...]\n", (unsigned)(data.size() - CAP)) + data.substr(data.size() - (CAP - 400000));
-        ZipEntry e; e.name = name; e.data = data; es.push_back(e); };
+        ZipEntry e; e.name = name; e.data = no_home(data); es.push_back(e); };
     add("results.txt", read_text(join(out, "results.txt"))); add("system.txt", info);
     if (file_exists(P.ini)) add(P.exename + ".ini", read_text(P.ini));
     for (int i = 1; i <= AMD_N; i++) { std::string d = amd_fmt("%02d", i), l = join(join(out, d), P.exename + ".log"); if (file_exists(l)) add(d + "/" + P.exename + ".log", read_text(l));

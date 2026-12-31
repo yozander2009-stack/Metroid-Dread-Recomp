@@ -53,7 +53,8 @@ def gb(n):
 
 
 def is_install(d):
-    return os.path.isdir(os.path.join(d, DATA)) or os.path.isfile(os.path.join(d, PROGRAM))
+    # RecompLauncher's setup leaves <DATA>/setup.ok beside the AppImage: that folder is no installation
+    return os.path.isfile(os.path.join(d, DATA, 'exefs', 'main')) or os.path.isfile(os.path.join(d, PROGRAM))
 
 
 def inside(a, b):
@@ -256,14 +257,18 @@ def move(src, dest, conf, keep, skip):
         # the same drive: each top-level entry renamed, nothing copied
         top = {r.split(os.sep)[0] for r, _, _ in items}
         names = sorted(n for n in os.listdir(src) if n in top)
+        moved = []
         for i, n in enumerate(names):
             s, d = os.path.join(src, n), os.path.join(dest, n)
-            if os.path.lexists(d):                      # left by a copy that was stopped
-                if os.path.isdir(d) and not os.path.islink(d):
-                    shutil.rmtree(d)
-                else:
-                    os.remove(d)
-            os.rename(s, d)
+            try:
+                if os.path.lexists(d):   # left by a move that was stopped: kept, it can be the only copy of the saves
+                    os.rename(d, '%s.old-%d' % (d, time.time_ns()))
+                os.rename(s, d)
+            except OSError:
+                for m in reversed(moved):               # all of it back, so the game stays whole in its old folder
+                    os.rename(os.path.join(dest, m), os.path.join(src, m))
+                raise
+            moved.append(n)
             P(1 + 98 * (i + 1) / max(1, len(names)), 'Moving the game', n)
         log('Moved by renaming %d entries (same drive)' % len(names))
     else:

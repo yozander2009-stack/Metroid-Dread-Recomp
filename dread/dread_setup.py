@@ -319,6 +319,12 @@ def can_link(src, dst):
     return True
 
 
+def writable(path):
+    """Windows can't replace a read-only file: an installed one linked to a read-only dump"""
+    if os.name == 'nt' and os.path.lexists(path) and not os.access(path, os.W_OK):
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+
+
 def own_copy(path, size):
     """a file of an earlier, stopped setup that a new copy only replaces (a link's space isn't freed)"""
     try:
@@ -428,6 +434,8 @@ def assemble_romfs(base_romfs, upd_romfs, dst, pct0, pct1, verify=False):
         sh = hashlib.sha1()
         os.makedirs(os.path.dirname(d_path), exist_ok=True)
         here = same_file(s_path, d_path)   # the chosen file is the installed one (or already linked): only checked
+        if not here:
+            writable(d_path); writable(d_path + '.part')
         tmp = d_path + '.part'
         if not here and os.path.lexists(tmp):
             os.remove(tmp)   # left by a stopped setup; it can be a link to the player's file, so never written into
@@ -676,8 +684,8 @@ def main():
               # and the hook points themselves (only these: a mod's other mod.json changes need no rebuild)
               'hooks': plugin_hooks.fingerprint(hooks)}
         tmp = os.path.join(data, 'setup.ok.tmp')
-        with open(tmp, 'w') as f:
-            json.dump(ok, f, indent=1)
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(ok, f, indent=1, ensure_ascii=False)   # the launcher compares the mods' names as they are
         again(os.replace, tmp, os.path.join(data, 'setup.ok'))
         if WIN and PACKAGED:   # after everything else: Clang has built this game
             from dread import get_clang

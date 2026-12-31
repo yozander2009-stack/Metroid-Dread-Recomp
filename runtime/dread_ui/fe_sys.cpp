@@ -393,10 +393,22 @@ bool zip_write(const std::string& path, const std::vector<std::pair<std::string,
 }
 bool zip_extract(const std::string& zip, const std::string& dir, std::string* err) {
     make_dirs(dir);
+    // Windows' bsdtar: refuses paths that leave -C. It can't open a path with letters outside the system's code page, so then
+    // the archive is its input and the folder its current one
     wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);
-    std::wstring cmd = L"\"" + std::wstring(sys) + L"\\tar.exe\" -xf \"" + wide(zip) + L"\" -C \"" + wide(dir) + L"\"";   // Windows' bsdtar: refuses paths that leave -C
-    STARTUPINFOW si = {sizeof si}; PROCESS_INFORMATION pi; std::vector<wchar_t> c(cmd.begin(), cmd.end()); c.push_back(0);
-    if (!CreateProcessW(nullptr, c.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) { if (err) *err = "tar.exe could not start"; return false; }
+    std::wstring wz = wide(zip), wd = wide(dir), cmd = L"\"" + std::wstring(sys) + L"\\tar.exe\" -xf ";
+    bool plain = true; for (wchar_t ch : wz + wd) plain = plain && ch < 128;
+    STARTUPINFOW si = {sizeof si}; PROCESS_INFORMATION pi; HANDLE in = INVALID_HANDLE_VALUE;
+    if (!plain) {
+        SECURITY_ATTRIBUTES sa = {sizeof sa, nullptr, TRUE};
+        in = CreateFileW(wz.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, &sa, OPEN_EXISTING, 0, nullptr);
+        if (in == INVALID_HANDLE_VALUE) { if (err) *err = "The zip could not be extracted."; return false; }
+        si.dwFlags = STARTF_USESTDHANDLES; si.hStdInput = in; si.hStdOutput = si.hStdError = INVALID_HANDLE_VALUE; cmd += L"-";
+    } else cmd += L"\"" + wz + L"\" -C \"" + wd + L"\"";
+    std::vector<wchar_t> c(cmd.begin(), cmd.end()); c.push_back(0);
+    BOOL up = CreateProcessW(nullptr, c.data(), nullptr, nullptr, !plain, CREATE_NO_WINDOW, nullptr, plain ? nullptr : wd.c_str(), &si, &pi);
+    if (in != INVALID_HANDLE_VALUE) CloseHandle(in);
+    if (!up) { if (err) *err = "tar.exe could not start"; return false; }
     WaitForSingleObject(pi.hProcess, INFINITE); DWORD code = 1; GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
     if (code != 0 && err) *err = "The zip could not be extracted.";
     return code == 0;
@@ -467,6 +479,7 @@ bool make_report(const std::string& info, std::string* out, std::string* err) {
     for (auto& f : files) { std::string p = f == n + ".ini" ? P.ini : f == "update.txt" ? join(P.exedir, f) : join(P.logs, f); if (!file_exists(p)) continue; ZipEntry e; e.name = f; e.data = read_text(p);
         if (f == n + ".crash.log" && e.data == es.back().data) continue;   // the last run is the one that crashed: already in as .previous.log
         es.push_back(e); }
+    for (auto& e : es) e.data = no_home(e.data);
     if (es.size() < 2) { if (err) *err = "There are no logs yet. Start the game once, then try again."; return false; }
     make_dirs(reports_dir());
     std::string path = join(reports_dir(), "Metroid-Dread-report-" + now_stamp() + ".zip");
@@ -497,13 +510,14 @@ void walk_files(const std::string& root, const std::function<void(const std::str
     walk(root, "", [&](const std::string& r, bool dir, long long) { if (!dir) f(r); });
 }
 void randovania_adopt(const std::string& mod);  // fe_randovania.inc
+static bool g_order_unread;   // the list is there but another program holds it: not written, or every mod would be on in A-Z order
 std::vector<Mod> mods_list() {
     std::vector<Mod> out; std::string d = mods_dir(); if (!dir_exists(d)) return out;
     std::vector<std::string> present;
     WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(wide(join(d, "*")).c_str(), &fd);
     if (h != INVALID_HANDLE_VALUE) { do { std::string n = utf8(fd.cFileName); if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && n != "." && n != "..") present.push_back(n); } while (FindNextFileW(h, &fd)); FindClose(h); }
     std::sort(present.begin(), present.end());
-    std::string lo = read_text(join(d, "load_order.txt")); size_t i = 0;
+    std::string lo = read_text(join(d, "load_order.txt")); size_t i = 0; g_order_unread = lo.empty() && file_size(join(d, "load_order.txt")) > 0;
     while (i < lo.size()) { size_t e = lo.find('\n', i); if (e == std::string::npos) e = lo.size(); std::string l = lo.substr(i, e - i); i = e + 1;
         while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back(); if (l.empty() || l[0] == '#') continue;
         bool en = l[0] != '-'; std::string n = en ? l : l.substr(1); while (!n.empty() && n[0] == ' ') n.erase(0, 1);
@@ -514,6 +528,7 @@ std::vector<Mod> mods_list() {
     return out;
 }
 void mods_write(const std::vector<Mod>& m) {
+    if (g_order_unread) return;
     make_dirs(mods_dir()); std::string s = "# Mod load order: first line = lowest priority. '-' disables a mod.\r\n";
     for (auto& x : m) s += (x.enabled ? "" : "-") + x.name + "\r\n";
     write_text(join(mods_dir(), "load_order.txt"), s);

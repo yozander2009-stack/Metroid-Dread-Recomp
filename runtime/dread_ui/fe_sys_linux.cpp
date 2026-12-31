@@ -458,6 +458,7 @@ bool make_report(const std::string& info, std::string* out, std::string* err) {
     for (auto& f : files) { std::string p = f == n + ".ini" ? P.ini : join(P.logs, f); if (!file_exists(p)) continue; ZipEntry e; e.name = f; e.data = read_text(p);
         if (f == n + ".crash.log" && e.data == es.back().data) continue;   // the last run is the one that crashed: already in as .previous.log
         es.push_back(e); }
+    for (auto& e : es) e.data = no_home(e.data);
     if (es.size() < 2) { if (err) *err = "There are no logs yet. Start the game once, then try again."; return false; }
     make_dirs(reports_dir());
     std::string path = join(reports_dir(), "Metroid-Dread-report-" + now_stamp() + ".zip");
@@ -468,12 +469,13 @@ bool make_report(const std::string& info, std::string* out, std::string* err) {
 // ---------------------------------------------------------------- mods
 std::string mods_dir() { return join(P.data, "mods"); }
 void randovania_adopt(const std::string& mod);  // fe_randovania.inc
+static bool g_order_unread;   // the list is there but another program holds it: not written, or every mod would be on in A-Z order
 std::vector<Mod> mods_list() {
     std::vector<Mod> out; std::string d = mods_dir(); if (!dir_exists(d)) return out;
     std::vector<std::string> present;
     if (DIR* dd = opendir(d.c_str())) { while (dirent* e = readdir(dd)) { std::string n = e->d_name; if (n != "." && n != ".." && dir_exists(join(d, n))) present.push_back(n); } closedir(dd); }
     std::sort(present.begin(), present.end());
-    std::string lo = read_text(join(d, "load_order.txt")); size_t i = 0;
+    std::string lo = read_text(join(d, "load_order.txt")); size_t i = 0; g_order_unread = lo.empty() && file_size(join(d, "load_order.txt")) > 0;
     while (i < lo.size()) { size_t e = lo.find('\n', i); if (e == std::string::npos) e = lo.size(); std::string l = lo.substr(i, e - i); i = e + 1;
         while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back(); if (l.empty() || l[0] == '#') continue;
         bool en = l[0] != '-'; std::string n = en ? l : l.substr(1); while (!n.empty() && n[0] == ' ') n.erase(0, 1);
@@ -484,6 +486,7 @@ std::vector<Mod> mods_list() {
     return out;
 }
 void mods_write(const std::vector<Mod>& m) {
+    if (g_order_unread) return;
     make_dirs(mods_dir()); std::string s = "# Mod load order: first line = lowest priority. '-' disables a mod.\n";
     for (auto& x : m) s += (x.enabled ? "" : "-") + x.name + "\n";
     write_text(join(mods_dir(), "load_order.txt"), s);
@@ -678,7 +681,7 @@ Hardware detect_hardware() {
     std::string u = gpu; for (auto& c : u) c = (char)toupper((unsigned char)c);
     auto has = [&](const char* s) { return u.find(s) != std::string::npos; };
     igpu = igpu || (vram && vram < 1024) || has("780M") || has("760M") || has("680M") || has("890M") || has("880M") || has("VANGOGH") || has("RENOIR") || has("CEZANNE") || has("REMBRANDT") || has("PHOENIX")
-           || has("RADEON(TM) GRAPHICS") || has("RADEON GRAPHICS") || has("INTEL(R) UHD") || has("INTEL(R) IRIS") || has("MESA INTEL") || (has("VEGA") && !has("RX VEGA"));
+           || has("RADEON(TM) GRAPHICS") || has("RADEON GRAPHICS") || has("INTEL(R) UHD") || has("INTEL(R) IRIS") || (has("MESA INTEL") && !has("ARC")) || (has("VEGA") && !has("RX VEGA"));
     int rank = igpu ? 1
              : (has("RX 64") || has("RX 65")) ? 2
              : (has("RTX 50") || has("RTX 40") || has("RTX 30") || has("RX 9") || has("RX 7") || has("RX 6")) ? 3

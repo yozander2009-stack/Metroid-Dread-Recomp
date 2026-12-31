@@ -247,14 +247,10 @@ static bool move_in(const std::vector<ManFile>& files, const std::string& x, con
     return true;
 }
 static bool unpack(const std::string& zip, const std::string& x, std::string* err) {
-    remove_tree(x); make_dirs(x);
-    wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);   // Windows' own tar (10 1803+), never one from PATH
-    std::wstring tar = std::wstring(sys) + L"\\tar.exe", cmd = L"\"" + tar + L"\" -xf \"" + wide(zip) + L"\" -C \"" + wide(x) + L"\"";
-    std::vector<wchar_t> c(cmd.begin(), cmd.end()); c.push_back(0);
-    STARTUPINFOW si = {sizeof si}; PROCESS_INFORMATION pi; DWORD code = 1;
-    if (!CreateProcessW(tar.c_str(), c.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) { *err = "could not unpack (tar.exe is missing)"; return false; }
-    WaitForSingleObject(pi.hProcess, 600000); GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
-    if (code != 0) { *err = "could not unpack the update (disk full?): nothing was changed"; return false; }
+    remove_tree(x);   // zip_extract: Windows' own tar (10 1803+), never one from PATH
+    wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);
+    if (!file_exists(utf8(sys) + "\\tar.exe")) { *err = "could not unpack (tar.exe is missing)"; return false; }
+    if (!zip_extract(zip, x, nullptr)) { *err = "could not unpack the update (disk full?): nothing was changed"; return false; }
     return true;
 }
 // one package: downloaded (a partial download continued, up to 3 tries), unpacked, every listed file checked against
@@ -367,11 +363,18 @@ bool update_rollback(std::string* msg, bool* rebuild, bool* restart) {
           *msg = "The previous version can't be put back: it needs the old compiler (GCC), which is no longer in this installation. Extract that version's package over this folder instead; saves and settings stay."; return false; } }
     std::string aside = join(root, "undone-" + now_stamp());
     *rebuild = false; *restart = false; int n = 0;
+    auto mv = [](const std::string& from, const std::string& to) { return MoveFileExW(wide(from).c_str(), wide(to).c_str(), MOVEFILE_REPLACE_EXISTING) != 0; };
+    std::vector<std::string> done;
     for (auto& r : rels) {
-        std::string cur = join(P.exedir, r), b = join(dir, r);
-        if (file_exists(cur)) { std::string a = join(aside, r); parent_dirs(a); MoveFileExW(wide(cur).c_str(), wide(a).c_str(), MOVEFILE_REPLACE_EXISTING); }
-        parent_dirs(cur);
-        if (MoveFileExW(wide(b).c_str(), wide(cur).c_str(), MOVEFILE_REPLACE_EXISTING)) n++;
+        std::string cur = join(P.exedir, r), b = join(dir, r), a = join(aside, r);
+        if (r.size() > 2 && r.compare(r.size() - 2, 2, ".2") == 0 && std::find(rels.begin(), rels.end(), r.substr(0, r.size() - 2)) != rels.end()) {   // install_files' second copy
+            parent_dirs(a); mv(b, a); continue; }
+        parent_dirs(a); parent_dirs(cur);
+        if ((file_exists(cur) && !mv(cur, a)) || !mv(b, cur)) {   // a file in use: all of it back to how it was
+            DWORD e = GetLastError(); if (!file_exists(cur)) mv(a, cur);
+            for (auto it = done.rbegin(); it != done.rend(); ++it) { mv(join(P.exedir, *it), join(dir, *it)); mv(join(aside, *it), join(P.exedir, *it)); }
+            remove_empty_dirs(aside); *rebuild = *restart = false; *msg = trf("could not install %s (error %lu)", r.c_str(), e); return false; }
+        done.push_back(r); n++;
         if (_strnicmp(r.c_str(), "recompiler\\", 11) == 0) *rebuild = true;
         if (_stricmp(r.c_str(), (P.exename + ".exe").c_str()) == 0) *restart = true;
     }

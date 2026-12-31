@@ -139,14 +139,26 @@ static const char* btxt_damage(const char* path, u64* at){
     p=v+2; }
   if(why) *at=p;
   free(b); return why; }
+/* fopen and FindFirstFile stop at 259 characters: a longer path would be listed and then read as zeros */
+static int path_too_long(const char* p, int dir){
+#ifdef _WIN32
+  int n=0; for(const char* s=p;*s;s++) n+= ((u8)*s&0xC0)!=0x80? ((u8)*s>=0xF0? 2 : 1) : 0;   /* UTF-16 units */
+  if(n<(dir? 257 : 260)) return 0;
+  static int said; if(said++<8) WARN("mods: this path is too long for Windows, so the game keeps its own %s. Give the mod a shorter folder name: %s\n",dir? "files" : "file",p);
+  return 1;
+#else
+  (void)p; (void)dir; return 0;
+#endif
+}
 static void overlay_scan(const char* host, int di){
-  PDir d; if(plat_dir_open(&d,host)) return;
+  PDir d; if(path_too_long(host,1) || plat_dir_open(&d,host)) return;
   while(plat_dir_next(&d)){
     if(!strcmp(d.name,".") || !strcmp(d.name,"..")) continue;
     char p[2048]; snprintf(p,sizeof p,"%s/%s",host,d.name);
     if(d.is_dir){ char nm[512]; snprintf(nm,sizeof nm,"%s",d.name);
       int c=find_child_dir(di,nm); if(c<0){ c=add_dir(nm,di); dn[c].next_sib=dn[di].first_child; dn[di].first_child=c; }
       overlay_scan(p,c); }
+    else if(path_too_long(p,0)) continue;
     else { int f=find_file_in(di,d.name);
       if(f>=0){ size_t nl=strlen(d.name); u32 gw=0,gh=0,mw=0,mh=0; extern int vp9_webm_size(const char*,u32*,u32*); extern void vp9_substitute(const char*,const char*);
         const char* bad=NULL; u64 at=0; int pd=dn[di].parent;
@@ -234,6 +246,7 @@ int rando_choose(const char* want){
       if(i>=0){ seen[i]=1; snprintf(buf,sizeof buf,"%s%s",strcmp(name,want)? "-" : "",name); rando_put(&out,&n,&cap,buf); }
       else rando_put(&out,&n,&cap,s); }
     fclose(f); }
+  else if(errno!=ENOENT){ WARN("mods: %s can't be read right now: the seed choice was not changed\n",lo); return -1; }
   else {   /* no list yet: every folder was on; list them, seeds as chosen */
     rando_put(&out,&n,&cap,"# Mod load order: first line = lowest priority. '-' disables a mod.");
     PDir d; char (*names)[256]=NULL; int k=0;
@@ -246,7 +259,8 @@ int rando_choose(const char* want){
   FILE* w=fopen(tmp,"wb"); int ok= w!=NULL;
   if(w){ ok= fwrite(out? out : "",1,n,w)==n; ok= fclose(w)==0 && ok; }
   free(out);
-  if(ok){ remove(lo); ok= rename(tmp,lo)==0; }
+  extern int file_replace(const char*, const char*);   /* main.c */
+  if(ok) ok= file_replace(tmp,lo);
   if(!ok){ remove(tmp); WARN("mods: could not write %s\n",lo); return -1; }
   LOG("mods: Randovania seed for the next start: %s\n",*want? want : "none");
   return 0; }

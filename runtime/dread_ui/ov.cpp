@@ -730,8 +730,9 @@ void tab_content(int t) {
     if (t < NBUILTIN) restart_row();
     switch (t) {
     // one place per topic, related settings next to each other (the Play screen's pages use the same groups)
-    case 0: section("SCREEN"); opt_row("fullscreen"); opt_row("docked"); opt_row("aspect"); if (val("aspect") != "16:9" && !val("aspect").empty()) { opt_row("room_blackout"); opt_row("videos_16x9"); }
-            section("RESOLUTION"); opt_row("resolution"); res_preset_row(); upscaler_rows(); opt_row("dynamic_resolution"); if (val("dynamic_resolution") == "1") opt_row("dynamic_resolution_min");
+    case 0: section("SCREEN"); opt_row("fullscreen"); opt_row("docked"); { std::string was = val("aspect"); opt_row("aspect"); if (val("aspect") != was && val("aspect") != "16:9" && val("docked") != "1") change("docked", "1"); }   // the wide shapes are docked mode's
+            if (val("aspect") != "16:9" && !val("aspect").empty()) { opt_row("room_blackout"); opt_row("videos_16x9"); }
+            section("RESOLUTION"); opt_row("resolution"); res_preset_row(); upscaler_rows(); if (val("renderer") != "vulkan_native") { opt_row("dynamic_resolution"); if (val("dynamic_resolution") == "1") opt_row("dynamic_resolution_min"); }   // OpenGL only
             opt_row("game_dynamic_resolution");
             section("LANGUAGE"); opt_row("language"); opt_row("ui_language"); break;
     case 1: section("RENDERER"); { std::string was = val("renderer"); opt_row("renderer");
@@ -810,9 +811,13 @@ void tab_content(int t) {
                 if (bad) warn_text(fmt(T("The last automatic backup failed: %s"), T(bad)).c_str());
                 else if (last[0]) help_text(fmt(T("Last backup: %.2s:%.2s."), last + 9, last + 11).c_str());
                 help_text("Restore a backup on the Play screen, under Saves."); } break;
-    case 3: section("SOUND"); opt_row("volume"); opt_row("audio_channels"); opt_row("audio_surround_downmix");
+    case 3: section("SOUND"); opt_row("volume"); opt_row("audio_channels"); if (val("audio_channels") != "5.1") opt_row("audio_surround_downmix");
             section("MIX"); opt_row("music_volume"); opt_row("fanfare_volume"); opt_row("ambience_volume"); opt_row("effects_volume"); break;
-    case 4: section("CONTROLLER"); opt_row("controller_api"); opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut"); opt_row("freeze_button"); opt_row("photo_button");
+    case 4: section("CONTROLLER");
+#ifdef _WIN32   // Linux always uses SDL
+            opt_row("controller_api");
+#endif
+            opt_row("button_icons"); opt_row("live_button_icons"); opt_row("keyboard_icons"); opt_row("menu_buttons"); opt_row("menu_shortcut"); opt_row("freeze_button"); opt_row("photo_button");
             section("KEYBOARD AND MOUSE"); opt_row("mouse_aim"); if (val("mouse_aim") == "1") { opt_row("mouse_aim_toggle"); opt_row("mouse_sensitivity"); }
             help_text("Controller buttons, keyboard keys, mouse buttons and menu navigation are set on the Play screen's Controls page.");
             section("STICKS"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_deadzone_right"); opt_row("stick_sensitivity_right"); opt_row("stick_snapback"); opt_row("dpad_movement");
