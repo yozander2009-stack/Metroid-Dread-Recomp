@@ -1890,7 +1890,7 @@ static struct {
     VkViewport vp[GUEST_VIEWPORTS];
     VkRect2D sc[GUEST_VIEWPORTS];
     u32 viewports;
-    float lw, bias[3], bc[4];
+    float lw, bias[3], bc[4], dbv[2];
     u32 sfront[7], sback[7];
     /* SWR: the vertex layout set (dynamic vertex input) */
     u32 vi_nb, vi_na;
@@ -3435,7 +3435,20 @@ retry:
         DYN(dt, dt, rec_CmdSetDepthTestEnable(cb, dt));
         DYN(dw, dw, rec_CmdSetDepthWriteEnable(cb, dw));
         DYN(dcmp, dcmp, rec_CmdSetDepthCompareOp(cb, dcmp));
-        DYN(dbounds, 1, (rec_CmdSetDepthBoundsTestEnable(cb, VK_FALSE), rec_CmdSetDepthBounds(cb, 0.0f, 1.0f)));
+        /* SWR backport of upstream e26f41f4: the depth bounds test (0x66F, near 0x3E7, far 0x3E8): a fragment is drawn
+           only where the depth stored there is within them. Dread's lights set theirs (F_81DA4E0) */
+        static int db_off = -1;
+        if (db_off < 0) db_off = getenv("SWR_NO_DEPTH_BOUNDS") != NULL; /* tests: as before */
+        u32 db = zt && (r[0x66F] & 1) && g_vk.feat.depthBounds && !db_off;
+        float bd[2] = {0.0f, 1.0f};
+        if (db) {
+            memcpy(bd, &r[0x3E7], sizeof bd);
+            for (int i = 0; i < 2; i++) bd[i] = bd[i] > 0.0f ? bd[i] < 1.0f ? bd[i] : 1.0f : 0.0f; /* a NaN too */
+            if (bd[0] > bd[1]) db = 0, bd[0] = 0.0f, bd[1] = 1.0f; /* not valid in Vulkan */
+        }
+        if (db) LOG_LIMIT(1, "vulkan: depth bounds test in use (first: %g to %g)\n", bd[0], bd[1]);
+        DYN(dbounds, db, rec_CmdSetDepthBoundsTestEnable(cb, db));
+        DYNV(dbv, bd, rec_CmdSetDepthBounds(cb, bd[0], bd[1]));
     }
     vk_dlss_draw(n ? rt[0] : NULL, zt, zt && r[0x4B3]); /* SwitchRecomp */
     { void vk_tm_draw(VkShaderModule fm, const Surf* rt0); /* SwitchRecomp: the game's tone map pass (tonemap.c) */

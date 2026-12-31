@@ -2582,6 +2582,27 @@ static void dlg_jitter(u32* r){
     if(old? (!zw && !zeq) : !r[0x4B3]) return; }
   g_dl_jx=g_dmv.jx; g_dl_jy=g_dmv.jy; g_dmv.jit_used=1; }
 /* r3d_draw_gl, around the draw call: capture a prepass draw's positions. 1 = capturing (end it after the draw) */
+/* Depth bounds test (registers 0x66F on, 0x3E7 near, 0x3E8 far; GL_EXT_depth_bounds_test): a fragment is drawn only where the
+   depth stored there is within the bounds. Dread's lights set theirs (F_81DA4E0), so a light shades nothing in front of or behind
+   its reach. On around the one draw, so none of new here passes ever run with it. SWR_NO_DEPTH_BOUNDS=1 = as before (tests) */
+typedef struct { int on; float lo, hi; } DbEnt;
+typedef void (APIENTRY *DBND)(GLclampd,GLclampd); static DBND r_dbnd; static int g_dbnd=-1; static void (APIENTRY*r_dben)(GLenum); static void (APIENTRY*r_dbdis)(GLenum);
+static void e_db(void* p){ DbEnt* q=(DbEnt*)p; static int got; if(!got){ got=1;   /* looked up here: only this thread has the GL context, WGL finds no extension without one */
+    r_dbnd=(DBND)backend_gl_proc("glDepthBoundsEXT"); r_dben=(void (APIENTRY*)(GLenum))backend_gl_proc("glEnable"); r_dbdis=(void (APIENTRY*)(GLenum))backend_gl_proc("glDisable");
+    if(!r_dbnd || !r_dben || !r_dbdis){ r_dbnd=NULL; LOG("OpenGL: no depth bounds functions: the test stays off\n"); } }
+  if(!r_dbnd) return;
+  if(q->on){ r_dbnd(q->lo,q->hi); r_dben(0x8890); } else r_dbdis(0x8890); }
+static void db_put(int on, float lo, float hi){ DbEnt d={on,lo,hi}; if(!glq_active()){ e_db(&d); return; } DbEnt* q=(DbEnt*)glq_alloc(sizeof(DbEnt),0,e_db); *q=d; glq_commit(); }
+static int db_begin(const u32* r){
+  if(!(r[0x66F]&1) || !g_zt) return 0;
+  if(g_dbnd<0){ g_dbnd=0; int ext=0; GLint n=0; glGetIntegerv(GL_NUM_EXTENSIONS,&n); typedef const GLubyte* (APIENTRY*GSI)(GLenum,GLuint); GSI gsi=(GSI)backend_gl_proc("glGetStringi");
+    for(GLint k=0;k<n && gsi && !g_gles;k++){ const char* e=(const char*)gsi(GL_EXTENSIONS,(GLuint)k); if(e && !strcmp(e,"GL_EXT_depth_bounds_test")) ext=1; }
+    g_dbnd= ext && !getenv("SWR_NO_DEPTH_BOUNDS");
+    LOG("OpenGL: depth bounds test %s\n",g_dbnd? "in use" : ext? "off" : "not offered by this driver"); }
+  if(!g_dbnd) return 0;
+  float b[2]; memcpy(b,&r[0x3E7],8); for(int i=0;i<2;i++) b[i]= b[i]>0.0f? b[i]<1.0f? b[i] : 1.0f : 0.0f;   /* a NaN too */
+  if(b[0]>b[1]) return 0;   /* an error in OpenGL */
+  db_put(1,b[0],b[1]); return 1; }
 static int dlg_capture_begin(u32* r, Sh* vs, GLenum mode, int topology, int indexed, u32 first, u32 count, u32 base_vertex, u32 instances){
   if(g_tf_missing && !g_dmv.failed){ g_dmv.failed=1; LOG("dlaa (OpenGL): no transform feedback: no motion vectors\n"); }
   dlg_cam_note(r);
@@ -3978,6 +3999,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
   GLenum mode=topo(topology);
   if(g_dc_on) dc_draw(r,vs,fs,topology);
   int fu_=fu_before(r,vs,fs,mode); if(st_) st_step(4,vs,fs);
+  int db_=db_begin(r);
   if(topology==7 || topology==8 || topology==9){ mode=GL_TRIANGLE_FAN; if(topology==7) mode=GL_TRIANGLES; if(topology==8) mode=GL_TRIANGLE_STRIP; }   /* quad strip = tri strip */
   if(indexed){
     u32 fmt=r[0x5F6]; u32 isz= fmt==0? 1 : fmt==1? 2 : 4; u64 ia=((u64)r[0x5F2]<<32)|r[0x5F3];
@@ -4008,6 +4030,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
         glEnable(GL_RASTERIZER_DISCARD); glDrawArraysInstancedBaseInstance(mode,first,count,instances,base_instance);
         glDisable(GL_RASTERIZER_DISCARD); dlg_capture_end(); } }
   }
+  if(db_) db_put(0,0,1);
   if(fu_) fu_after();
   if(st_){ st_step(5,vs,fs); st_step(6,vs,fs); }
   if(g_dc_on) dc_post(2,NULL);
