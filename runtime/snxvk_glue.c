@@ -352,6 +352,9 @@ int snxvk_start(void){
   g_snxvk_on=1;
   { extern int g_rt_supported; extern int snxv_vk_rtao_supported(void); g_rt_supported=snxv_vk_rtao_supported(); }   /* the F1 menu's ray-traced AO row */
   LOG("renderer: native Vulkan (ScarletNX renderer; shaders translated to SPIR-V)\n");
+#if defined(SWR_SNXVK_V2) && defined(__linux__) && !defined(__ANDROID__)
+  { extern void snxv_swr_r_refresh(void); snxv_swr_r_refresh(); }   /* a black picture at once: a Wayland window is not on screen before its first one, seconds later */
+#endif
   return 1; }
 
 void snxvk_submit(const void* entries, u32 n, u32 channel, u32 host_incs, u32 wait_id, u32 wait_val, u32 promised){

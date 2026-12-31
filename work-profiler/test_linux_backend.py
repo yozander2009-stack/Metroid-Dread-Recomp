@@ -404,6 +404,10 @@ static void stub_glGetIntegerv(unsigned pname,int* out){
   if(r){ if(pname==(unsigned)GL_MAJOR_VERSION) v=r->act_maj; else if(pname==(unsigned)GL_MINOR_VERSION) v=r->act_min; else if(pname==(unsigned)GL_CONTEXT_PROFILE_MASK) v=r->act_prof; }
   if(out) *out=v; }
 #define glGetIntegerv stub_glGetIntegerv
+static int clear_calls;
+#define glViewport(x,y,w,h) ((void)0)
+#define glClearColor(r,g,b,a) ((void)0)
+#define glClear(m) (clear_calls++)
 int sdl3_gl_make_current(void* window,void* context){
   int is_main=pthread_equal(pthread_self(),t_main);
   if(!window && !context){
@@ -500,6 +504,7 @@ int main(void){
   CHECK(attr_major==4 && attr_minor==4 && attr_profile==SDL_GL_CONTEXT_PROFILE_CORE && attr_share==0);
   CHECK(nonmain_main_ok>=1 && nonmain_worker_ok>=1);   /* preflight thread made both contexts current */
   CHECK(tls_ctx==NULL && g_sdl_pres_init==1);
+  CHECK(clear_calls==1 && swap_calls==1 && last_swap_window==g_sdl_win);   /* one black picture, so that Wayland shows the window */
 
   /* backend_gl_create: GL thread adopts the main context; swap interval is applied later on the main thread */
   reset_ev(); g_opt_vsync=1;
@@ -516,8 +521,14 @@ int main(void){
     CHECK(!backend_gl_worker_current() && make_calls==mc); g_sdl_gl_wctx=saved; }
   sdl3_gl_make_current(NULL,NULL);
 
-  /* present handoff: GL thread releases, main makes current, applies swap interval, swaps, releases; GL thread re-adopts */
-  reset_stub(); g_sdl_swap_iv=1; g_sdl_swap_iv_applied=-2; reset_ev();
+  /* a present: the GL thread applies the swap interval and swaps, its context stays current */
+  reset_stub(); g_sdl_main_swap=0; g_sdl_swap_iv=1; g_sdl_swap_iv_applied=-2; reset_ev();
+  { pthread_t t2; CHECK(pthread_create(&t2,NULL,swap_thread_fn,NULL)==0); pthread_join(t2,NULL); }
+  CHECK(strcmp(evlog,"VS")==0 && swap_calls==1 && !pthread_equal(last_swap_thread,t_main) && last_swap_window==g_sdl_win);
+  CHECK(last_swap_interval==1 && g_sdl_swap_iv_applied==1 && make_calls==0 && release_calls==0);
+
+  /* SWR_SDL_MAIN_SWAP=1, present handoff: GL thread releases, main makes current, applies swap interval, swaps, releases; GL thread re-adopts */
+  reset_stub(); g_sdl_main_swap=1; g_sdl_swap_iv=1; g_sdl_swap_iv_applied=-2; reset_ev();
   pthread_t th; CHECK(pthread_create(&th,NULL,swap_thread_fn,NULL)==0);
   backend_present_wait(500000000ll);
   pthread_join(th,NULL);

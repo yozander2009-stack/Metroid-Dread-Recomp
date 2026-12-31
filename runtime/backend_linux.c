@@ -84,7 +84,7 @@ static int g_use_sdl; static void* g_sdl_win; static unsigned g_sdl_id; static i
 static void* g_sdl_gl_win2, *g_sdl_gl_ctx, *g_sdl_gl_wctx;   /* SDL OpenGL: main window's context and the shader thread's shared context on its own worker window */
 static int g_sdl_gl_major, g_sdl_gl_minor;   /* the SDL OpenGL context version accepted (4.6 down to 4.3 core) */
 static volatile int g_sdl_swap_iv, g_sdl_swap_iv_applied=-2;   /* requested swap interval; SDL applies it on the main thread with the context current */
-static PMutex g_sdl_pres_m; static PCond g_sdl_pres_cv; static int g_sdl_pres_init;   /* SDL_GL_SwapWindow is main-thread-only: the GL thread hands presents over */
+static PMutex g_sdl_pres_m; static PCond g_sdl_pres_cv; static int g_sdl_pres_init;   /* SWR_SDL_MAIN_SWAP=1: the GL thread hands presents over */
 static int g_sdl_pres_req, g_sdl_pres_done;   /* present sequence handed to the SDL main thread */
 static pthread_t g_sdl_main_thread; static int g_sdl_main_thread_ok;
 static volatile int g_ww=1280, g_wh=720; static int g_fullscreen=0, g_want_fs=1;
@@ -426,6 +426,8 @@ static int sdl_window_open(int vulkan, int opengl){
   if(g_want_fs && sdl3_window_set_fullscreen(sw,1)) g_fullscreen=1;
   sdl3_window_show(sw);
   { int w=0, h=0; if(sdl3_window_size(sw,&w,&h)){ if(w>0) g_ww=w; if(h>0) g_wh=h; } }   /* fullscreen's size */
+  if(opengl && sdl3_gl_make_current(sw,g_sdl_gl_ctx)){   /* a black picture at once: a Wayland window is not on screen before its first one, which is seconds away */
+    glViewport(0,0,g_ww,g_wh); glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT); sdl3_gl_swap_window(sw); sdl3_gl_make_current(NULL,NULL); }
   g_sdl_text=0; g_sdl_rel=0; g_sdl_gen=1;
   { double hz=sdl3_display_refresh(sw); if(hz>1){ extern volatile double g_disp_hz; g_disp_hz=hz; LOG("display: %.3f Hz\n",hz); } }
   { const char* d=sdl3_video_driver(); const char* n=sdl3_display_name(sw);
@@ -552,7 +554,11 @@ int sdl_hdr_check(u64 now, int first){
   else if(!first && k && ak && aon) LOG("display: HDR off\n");
   int again= !first && (on || aon); ak=k; aon=on; apk=pk; return again; }
 
-/* SDL_GL_SwapWindow is main-thread-only: the GL thread releases its context and waits; the SDL main thread makes the
+/* The GL thread swaps itself, its context stays current. SDL's documentation wants SDL_GL_SwapWindow on the main thread, but
+   in SDL 3.4.22 both drivers only pass it on: Wayland to eglSwapBuffers, with an event queue of its own for the swap interval;
+   X11 to glXSwapBuffers, with XInitThreads done. The hand-over below costs four context changes and two thread wake-ups per
+   picture: MEASURED on a Steam Deck, 90-91% of the frames on time instead of 93.5-94%. SWR_SDL_MAIN_SWAP=1 brings it back.
+   With it the GL thread releases its context and waits; the SDL main thread makes the
    main context current, swaps and releases it again for the GL thread (backend_present_pump / backend_present_wait run
    it from video_poll and the main loop's sleeps; gpu_gl_start and gpu_gl_screenshot pump while they wait on the GPU) */
 static void sdl_gl_swap_interval_apply(void){
@@ -560,6 +566,8 @@ static void sdl_gl_swap_interval_apply(void){
   if(want==g_sdl_swap_iv_applied) return;
   sdl3_gl_set_swap_interval(want);   /* SDL logs a failure */
   g_sdl_swap_iv_applied=want; }
+static int g_sdl_main_swap=-1;
+static int sdl_main_swap(void){ if(g_sdl_main_swap<0) g_sdl_main_swap=getenv("SWR_SDL_MAIN_SWAP")!=NULL; return g_sdl_main_swap; }
 static void sdl_gl_present_service(void){
   for(;;){
     int seq;
@@ -600,13 +608,13 @@ void* backend_gl_proc(const char* n){ return g_use_sdl? sdl3_gl_get_proc_address
 
 void backend_gl_swap(void){
   if(g_use_sdl){
-    if(sdl_on_main_thread()){ sdl_gl_swap_interval_apply(); sdl3_gl_swap_window(g_sdl_win); return; }
+    if(sdl_on_main_thread() || !sdl_main_swap()){ sdl_gl_swap_interval_apply(); sdl3_gl_swap_window(g_sdl_win); return; }
     if(!g_sdl_pres_init || !g_sdl_gl_ctx){
       static int said; if(!said++){ said=1; LOG("display: SDL OpenGL present without the main-thread handoff\n"); }
       return; }
     if(!sdl3_gl_make_current(NULL,NULL)){
       static int said; if(!said++){ said=1; LOG("display: SDL_GL_MakeCurrent release before present failed: %s\n", sdl3_error()); }
-      return; }   /* never call SDL_GL_SwapWindow from the GL thread */
+      return; }
     int my;
     pm_lock(&g_sdl_pres_m);
     my=++g_sdl_pres_req;

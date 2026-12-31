@@ -33,6 +33,7 @@ int swr_r_start(void) { return vk_renderer.start(); }
 void swr_r_present(u64 a, u32 w, u32 h, u32 pitch, u32 layout, u32 bhl, u32 fmt, const i32 crop[4], u32 transform) {
     vk_renderer.present_buffer(a, w, h, pitch, layout, bhl, fmt, crop, transform);
 }
+void swr_r_refresh(void) { vk_renderer.refresh(); }
 u64 swr_r_screenshot(const char* path) { return vk_renderer.screenshot ? vk_renderer.screenshot(path) : 0; }
 void swr_r_save(int at_exit) {
     if (vk_renderer.save) vk_renderer.save(at_exit);
