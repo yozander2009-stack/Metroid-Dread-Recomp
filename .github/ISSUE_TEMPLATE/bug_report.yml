@@ -34,7 +34,7 @@ body:
     attributes:
       label: Version
       description: Play screen > Updates, or the "version" line of update.txt in the game folder
-      placeholder: "0.8.0"
+      placeholder: "0.8.1"
     validations:
       required: true
   - type: dropdown

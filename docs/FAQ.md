@@ -176,8 +176,8 @@ executing) and run it. Then use **Add to Steam** on the Play screen to play from
 **Recommended Deck settings?**
 AUTO-SET picks them. Since 0.8.0, TAA and ambient occlusion
 cost almost nothing on the Deck at 1x resolution; above 1x, keep them off.
-The same goes for bounced light (SSGI, from the next version): 60 FPS at 1x, about 50 at 1.85x. Reflections on rough
-surfaces (from the next version) on High: 60 FPS at 1x; at 1.85x it falls below 60 at times, more often on Native Vulkan than on
+The same goes for bounced light (SSGI, since 0.8.1): 60 FPS at 1x, about 50 at 1.85x. Reflections on rough
+surfaces (since 0.8.1) on High: 60 FPS at 1x; at 1.85x it falls below 60 at times, more often on Native Vulkan than on
 OpenGL.
 
 **Native Vulkan on Linux?**
@@ -204,7 +204,8 @@ kept as `Metroid Dread.previous.log`, and the last run that crashed as `Metroid 
 ## Known issues
 
 - AMD OpenGL driver crash: use Native Vulkan ([#12], [#39], [#49]).
-- RX 9000 cards can lose the GPU on Native Vulkan with FSR 3 or Ray-traced AO on ([#165], [#170]): turn both off in 0.8.0.
+- RX 9000 cards can lose the GPU on Native Vulkan with FSR 3 or Ray-traced AO on ([#165], [#170]): 0.8.1 avoids a
+  possible cause, not confirmed on such a card. In 0.8.0, turn both off.
 - Flash Shift showed a black block on some Intel UHD and GT 1030 GPUs with OpenGL ([#46]): fixed in 0.8.0, checked on
   Intel graphics but not on a GT 1030.
 - At 21:9 and 32:9 some rooms end before the edge of the screen ([#19]).

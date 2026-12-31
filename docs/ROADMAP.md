@@ -14,7 +14,7 @@ rate, with no known crash.
 
 Legend: ✅ done (released) · 🔧 fixed on `main`, in the next release · ⬜ left to do · 💭 after 1.0, maybe
 
-Current release: **0.8.0** (2026-12-25).
+Current release: **0.8.1** (2027-01-01).
 
 ## Windows and Linux (0.5 – 0.8)
 
@@ -46,11 +46,11 @@ Current release: **0.8.0** (2026-12-25).
 | ✅ | Native Vulkan crash on Mesa RADV 26.3 ([#131]) and AMD picture faults ([#102], [#127]) |
 | ✅ | Linux build with GCC 14 and newer ([#133]) |
 | ✅ | In-game menu crash on Linux systems without the menu's usual fonts, such as Bazzite and Fedora ([#138]) |
-| ⬜ | AMD OpenGL driver crash on RX 7000 / RX 9000 and Radeon 700M / 800M: Native Vulkan works around it, and from the next version the start after such a crash uses it by itself. The workarounds tried for OpenGL so far don't stop the crash ([#12], [#39], [#49], [#55], [#71], [#152]) |
+| ⬜ | AMD OpenGL driver crash on RX 7000 / RX 9000 and Radeon 700M / 800M: Native Vulkan works around it, and since 0.8.1 the start after such a crash uses it by itself. The workarounds tried for OpenGL so far don't stop the crash ([#12], [#39], [#49], [#55], [#71], [#152]) |
 | ⬜ | Native Vulkan on some AMD cards ([#45], [#68], [#69], [#149]): fixes released in 0.6.1 and 0.7.0. A crash on an RX 550X after Continue on the Game Over screen ([#149]) has no log and could not be reproduced |
-| ⬜ | "The GPU device was lost" on RX 9000 cards ([#165], [#166], [#170]): a possible cause is avoided from the next version on, not proven on such a card. In 0.8.0, turn off FSR 3 and Ray-traced AO |
-| ⬜ | "The GPU device was lost" on NVIDIA while a save loads ([#168]): two reports, not reproduced; the next version's log names the pass the card was busy with |
-| 🔧 | Crash on an E.M.M.I.'s long route in Ghavoran ([#171]) |
+| ⬜ | "The GPU device was lost" on RX 9000 cards ([#165], [#166], [#170]): a possible cause is avoided since 0.8.1, not proven on such a card. In 0.8.0, turn off FSR 3 and Ray-traced AO |
+| ⬜ | "The GPU device was lost" on NVIDIA while a save loads ([#168]): two reports, not reproduced; since 0.8.1 the log names the pass the card was busy with |
+| ✅ | Crash on an E.M.M.I.'s long route in Ghavoran ([#171]) |
 | ✅ | Lines and dots on characters on older AMD cards ([#143], [#127]); not confirmed on such a card yet |
 | ✅ | Crash in the E.M.M.I. chase in Ghavoran ([#66]) |
 | ✅ | Memory growth at the Corpius boss ([#65]) |
@@ -85,7 +85,7 @@ Current release: **0.8.0** (2026-12-25).
 | ✅ | Resolution scaling, 16:10, anisotropic filtering, sharpening, shadow resolution, bloom options |
 | ✅ | Resolution presets up to 8K, story videos kept at 16:9 on wide screens ([#88]) |
 | ✅ | NVIDIA DLAA |
-| 🔧 | NVIDIA DLSS upscaling, as an option (off by default), Native Vulkan ([#164]) |
+| ✅ | NVIDIA DLSS upscaling, as an option (off by default), Native Vulkan ([#164]) |
 | ✅ | TAA and ambient occlusion without flicker or lines ([#5]) |
 | ✅ | Flash Shift black block on OpenGL ([#46]); checked on Intel, not on a GT 1030 |
 | ✅ | Background computer screens flickering between two videos ([#74], [#96]) |
@@ -102,8 +102,8 @@ Current release: **0.8.0** (2026-12-25).
 | ✅ | HDR made from the game's own light instead of the finished picture, Native Vulkan ([#8]) |
 | ⬜ | HDR out of experimental ([#8]) |
 | ✅ | Ray-traced ambient occlusion (Native Vulkan on Windows, cards with ray tracing) |
-| 🔧 | Bounced light: screen-space global illumination, behind the game's fog ([#9]) |
-| 🔧 | Reflections on rough surfaces: screen-space, in place of the game's cube-map highlight ([#9]) |
+| ✅ | Bounced light: screen-space global illumination, behind the game's fog ([#9]) |
+| ✅ | Reflections on rough surfaces: screen-space, in place of the game's cube-map highlight ([#9]) |
 | ✅ | TAA and ambient occlusion cheap enough for the Steam Deck at 1x |
 | ✅ | AMD FSR upscaling, as an option (off by default) |
 | ✅ | Internal resolution changes at once on Native Vulkan |
