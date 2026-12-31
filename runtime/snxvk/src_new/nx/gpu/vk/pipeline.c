@@ -742,7 +742,8 @@ static void sh_key_info(ShaderInfo* si, int stage, const u32 mask[20], const ShX
         si->tex_dc_color_mask = mask[7] | (u64)mask[8] << 32;
         si->tex_dc_color_funcs = mask[9];
         si->in_unfed_mask = mask[10];
-        si->early_fragment_tests = mask[11];
+        si->early_fragment_tests = mask[11] & 1;
+        si->alpha_test = mask[11] >> 1 & 1;
     } else {
         si->attr_int_mask = ints;
         si->attr_sint_mask = sints;
@@ -836,7 +837,8 @@ VkSh* vk_shader_get(const GpuChannel* ch, u64 gva, u64 gva_a, int stage, u64 int
                     (u32)(dc_color >> 32),
                     dc_funcs,
                     unfed};
-    if (stage == ST_FS && ch) mask[11] = ch->r3d[0x084] & 1; /* MANDATED_EARLY_Z */
+    /* MANDATED_EARLY_Z, and SWR: the alpha test's enable. 0, no test, is the key the shipped lists have */
+    if (stage == ST_FS && ch) mask[11] = (ch->r3d[0x084] & 1) | (ch->r3d[0x4BB] & 1) << 1;
     if (stage == ST_GS && ch) memcpy(mask + 12, ch->r3d + 0x490, 8 * sizeof(u32));
     /* a capture's layout, in the words only the fragment stage's key uses otherwise */
     if (stage != ST_FS && xfb) {
@@ -1925,10 +1927,11 @@ static void pf_key(char* out, size_t n, size_t* guest) {
                   g_vk_buffer_image_slots,
                   d->limits.maxPerStageDescriptorStorageImages,
                   d->limits.maxDescriptorSetStorageImages,
-                  0x53570004u /* SWR translator revision: 1 = FragCoord scale from SNX_RS.y (per-target scales),
+                  0x53570005u /* SWR translator revision: 1 = FragCoord scale from SNX_RS.y (per-target scales),
                                  2 = helper lanes leave fragment loops (upstream d48364cc),
                                  3 = SHFL within a fragment quad as a quad operation (upstream 3963d78b),
-                                 4 = helper lanes follow their quad in the flow loop (#127) */,
+                                 4 = helper lanes follow their quad in the flow loop (#127),
+                                 5 = no alpha test where it is off, IPA.MUL by w as Vulkan's input, .SAT of a NaN 0 */,
                   (u32)g_shader_helper_loop_cap, (u32)g_shader_quad,
                   /* SWR (#143): 4 = derivatives-only programs structured without maximal reconvergence. Only on
                      such a device: elsewhere the translation is the same, and so is the key */

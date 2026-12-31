@@ -61,6 +61,7 @@ typedef struct {
        driver drop a quad's remaining helpers from execution while they still hold the loop open: AMD's Windows
        compiler then repeats the loop with no lane left to end it, until the GPU is reset. */
     u32 discarded;
+    int discards; /* SWR: the program has a KIL or the alpha test, so a lane can be marked discarded */
     /* SWR backport of upstream d48364cc: a fragment program with loops counts the back-edges a lane took in this
        Function variable (0: none); helper_loop_exit reads it */
     u32 helper_rounds;
@@ -170,6 +171,20 @@ static u32 reg_read_as(DirectCtx* c, u32 r, u32 type) {
     return c->reg_alt[r];
 }
 
+/* SWR backport of upstream 39a66133: the IPA at index multiplies its input by the reciprocal of a[0x7c], the
+   interpolated 1 / w, the way the compiler reads a perspective input: MUFU.RCP, without modifiers, of IPA's plain read
+   of a[0x7c], each the one write that reaches its use (direct_reaching_def). Vulkan's input is that value already */
+static int direct_reaching_def(const u64* insn, u32 n, u32 index, u32 reg);
+static int ipa_over_w(const u64* insn, u32 n, u32 index) {
+    u64 w = insn[index], r, v;
+    int k, m;
+    if (B(w, 54, 2) != 1 || B(w, 38, 1) || (k = direct_reaching_def(insn, n, index, B(w, 20, 8))) < 0) return 0;
+    r = insn[k];
+    if (decode(r)->id != O_MUFU || B(r, 20, 4) != 4 || B(r, 46, 1) || B(r, 48, 1) || B(r, 50, 1)) return 0;
+    if ((m = direct_reaching_def(insn, n, (u32)k, B(r, 8, 8))) < 0) return 0;
+    v = insn[m];
+    return decode(v)->id == O_IPA && !B(v, 38, 1) && !B(v, 51, 1) && !B(v, 54, 2) && B(v, 30, 8) * 4 == 0x7c;
+}
 /* How a fragment shader's generic input interpolates (the SPH's imap: 1 constant, 2 perspective, 3 screen
    linear): as its first used component, and perspective when none is marked used, as Eden reads it */
 static u32 ipa_interpolation(const u32* sph, u32 input) {
@@ -1046,7 +1061,7 @@ static u32 half_pair_result(DirectCtx* c, u32 vec2, u32 pair, u32 old, u32 merge
     if (saturate) {
         u32 zero = spv_emit_constant_f32(&c->emit, c->f32_type, 0.0f);
         u32 one = spv_emit_constant_f32(&c->emit, c->f32_type, 1.0f);
-        pair = spv_emit_glsl_ternary(&c->emit, vec2, c->glsl, SPV_GLSL_F_CLAMP, pair,
+        pair = spv_emit_glsl_ternary(&c->emit, vec2, c->glsl, SPV_GLSL_N_CLAMP, pair, /* SWR: float_saturate */
                                      spv_emit_vec2_construct(&c->emit, vec2, zero, zero),
                                      spv_emit_vec2_construct(&c->emit, vec2, one, one));
     }
@@ -1073,7 +1088,8 @@ static u32 float_saturate(DirectCtx* c, u32 value, int saturate) {
     if (!saturate) return value;
     u32 zero = spv_emit_constant_f32(&c->emit, c->f32_type, 0.0f);
     u32 one = spv_emit_constant_f32(&c->emit, c->f32_type, 1.0f);
-    return spv_emit_glsl_ternary(&c->emit, c->f32_type, c->glsl, SPV_GLSL_F_CLAMP, value, zero, one);
+    /* SWR backport of upstream 0dcf5185: the console's .SAT makes a NaN +0; FClamp leaves it undefined */
+    return spv_emit_glsl_ternary(&c->emit, c->f32_type, c->glsl, SPV_GLSL_N_CLAMP, value, zero, one);
 }
 
 static void alpha_test(DirectCtx* c, u32 push, u32 push_pointer, u32 alpha) {
@@ -3566,7 +3582,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
     int needs_fragcoord = 0;
     int needs_frontface = 0;
     int needs_point_coord = 0, needs_sample_id = 0, needs_coverage = 0;
-    int needs_demote = 0;
+    int needs_demote = 0, has_kil = 0;
     int needs_image_query = 0, needs_derivatives = 0, needs_clock = 0;
     int needs_instance = 0;
     int needs_local_id = 0, needs_group_id = 0;
@@ -4562,7 +4578,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
             if (B(insn[i], 54, 2) == 1 && b < 255) used[b] = 1;
         }
         if (op->id == O_EXIT && flow_always(insn[i])) has_exit = 1;
-        if (op->id == O_KIL) needs_demote = 1;
+        if (op->id == O_KIL) needs_demote = has_kil = 1;
         if (stage == ST_FS &&
             (op->id == O_TMML || op->id == O_TMML_B ||
              (op->id == O_TEXS && !texs_explicit(B(insn[i], 53, 4))) ||
@@ -5385,7 +5401,10 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
     if (has_flow && !structure)
         pc = spv_emit_function_variable_init(&c->emit, reg_ptr, spv_emit_constant_u32(&c->emit, c->u32_type, 11));
     if (structure && structure->uses_flag) se.flag = spv_emit_function_variable_init(&c->emit, reg_ptr, c->zero);
-    c->discarded = has_flow && stage == ST_FS ? spv_emit_function_variable_init(&c->emit, pred_ptr, c->false_value) : 0;
+    c->discards = has_kil || si->alpha_test;
+    c->discarded = has_flow && stage == ST_FS && (c->discards || !structure)
+                       ? spv_emit_function_variable_init(&c->emit, pred_ptr, c->false_value)
+                       : 0;
     c->quad_round = 0; /* SWR (#127): quad_lowest's iteration count */
     if (has_flow && !structure && converge && reads_lanes && stage == ST_FS && g_shader_helper_follow && fragcoord) {
         c->quad_round = spv_emit_function_variable_init(&c->emit, reg_ptr, c->zero);
@@ -7557,6 +7576,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
             u32 component = (addr >> 2) & 3;
             u32 value;
             u32 interpolation = 0;
+            int over_w = 0;
             if (addr == 0x64) {
                 value = layer_input ? spv_emit_bitcast(&c->emit, c->f32_type,
                                                        spv_emit_bitcast(&c->emit, c->u32_type,
@@ -7607,6 +7627,8 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
                     value = spv_emit_fmul(&c->emit, c->f32_type, value, scale);
                     spv_emit_no_contraction(&c->emit, value);
                 }
+            } else if (interpolation == 2 && ipa_over_w(insn, n, i)) {
+                over_w = 1; /* attr / w * w: the input as it is */
             } else if (interpolation == 2) {
                 /* The hardware interpolates attr/w for a perspective input, and the shader multiplies by w
                    (IPA.MUL with the reciprocal of a[0x7c]). Vulkan's input is attr itself: times the
@@ -7616,7 +7638,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
                 value = spv_emit_fmul(&c->emit, c->f32_type, value, wcoord);
                 spv_emit_no_contraction(&c->emit, value);
             }
-            if (B(w, 54, 2) == 1) {
+            if (B(w, 54, 2) == 1 && !over_w) {
                 u32 rhs = reg_read_as(c, b, c->f32_type);
                 value = spv_emit_fmul(&c->emit, c->f32_type, value, rhs);
                 spv_emit_no_contraction(&c->emit, value);
@@ -7663,7 +7685,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
                 if (B(w, 50, 1)) {
                     u32 fzero = spv_emit_constant_f32(&c->emit, c->f32_type, 0.0f);
                     u32 fone = spv_emit_constant_f32(&c->emit, c->f32_type, 1.0f);
-                    value = spv_emit_glsl_ternary(&c->emit, c->f32_type, c->glsl, SPV_GLSL_F_CLAMP, value, fzero, fone);
+                    value = spv_emit_glsl_ternary(&c->emit, c->f32_type, c->glsl, SPV_GLSL_N_CLAMP, value, fzero, fone);
                 }
             }
             reg_write_as(c, d, value, c->f32_type);
@@ -8581,7 +8603,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
                 if (depth_output)
                     spv_emit_store(&c->emit, depth_output,
                                    reg_read_as(c, reg + 1, c->f32_type));
-                if (push && (target & 15)) alpha_test(c, push, push_pointer, alpha);
+                if (push && (target & 15) && si->alpha_test) alpha_test(c, push, push_pointer, alpha);
             }
             if (c->discarded && !structure) { /* the lane leaves the flow loop, and a discarded one is discarded after it */
                 spv_emit_store(&c->emit, pc, spv_emit_constant_u32(&c->emit, c->u32_type, UINT32_MAX));
@@ -8633,7 +8655,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
         spv_emit_label(&c->emit, loop_continue);
         spv_emit_branch(&c->emit, loop_header);
         spv_emit_label(&c->emit, loop_merge);
-        if (c->discarded) {
+        if (c->discarded && c->discards) {
             u32 kill_label = spv_emit_id(&c->emit), kept = spv_emit_id(&c->emit);
             u32 discard = spv_emit_load(&c->emit, c->bool_type, c->discarded);
             spv_emit_selection_merge(&c->emit, kept);

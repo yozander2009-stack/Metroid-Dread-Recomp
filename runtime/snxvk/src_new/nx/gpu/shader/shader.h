@@ -105,6 +105,8 @@ typedef struct {
        force_early_z has them: a program that stores to images or buffers then leaves no trace for fragments they
        reject */
     u32 early_fragment_tests;
+    u32 alpha_test; /* SWR, FS key: the alpha test (0x4BB) is on. A program made without it carries no test and, unless
+                       it has a KIL, no discard */
     ShXfb xfb; /* key: transform feedback's capture of this program's outputs */
     int writes_viewport; /* the last vertex stage selects one of the 16 viewport/scissor pairs */
     int position_xfb;    /* SWR: a vertex shader made with the Xfb mode and its position decorated for a vertex capture

@@ -72,7 +72,7 @@ typedef struct { /* Eden's Upload::State */
    when its groups changed. A register may be in several groups. A write that leaves a value as it was sets nothing */
 enum {
     R3D_SHADER = 1u << 0,   /* the programs: code address 0x582-0x583, the slots 0x800-0x85F, early fragment tests
-                               0x084 */
+                               0x084, the alpha test's enable 0x4BB (SWR) */
     R3D_VATTR = 1u << 1,    /* the vertex attributes 0x458-0x477 */
     R3D_VFORMAT = 1u << 2,  /* the vertex streams' stride and enable (0x700 + 4 * i), divisor (0x703 + 4 * i), and
                                whether each is per instance (0x620-0x63F): not their addresses or limits */
