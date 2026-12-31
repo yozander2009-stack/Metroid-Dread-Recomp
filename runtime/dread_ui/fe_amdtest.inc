@@ -2,7 +2,7 @@
 // cards within seconds, on a card nobody here has. One start of "... AMD test.exe" runs the game once per entry of AMD_RUNS,
 // each time with something else changed: a run that survives where the first one crashes names what the driver trips over.
 //   - The game runs in processes of its own (main.c: SWR_AMD_RUN); this one only starts them and waits, so a crash, a hang
-//     or a killed run costs nothing. Every result is in results.txt before the next run starts, and progress.txt lets a
+//     or a killed run costs nothing. Every result is in results.txt before the next run starts, and progress-3.txt lets a
 //     test the PC itself stopped go on where it was.
 //   - The player's saves, settings and shader cache are copied, never written: the runs get folders of their own (paths.inc).
 //   - Closing the game's window stops the whole test. Ending this process ends the run too (a job object).
@@ -13,26 +13,22 @@ __attribute__((format(printf, 1, 2))) static std::string amd_fmt(const char* f, 
     va_end(b); return s;
 }
 
-struct AmdRun { const char* what; const char* env; const char* args; };
+struct AmdRun { const char* what; const char* env; const char* args; int seconds; };
+// The third version. The first twelve runs (2026-12-30) all finished the driver's work at each new pair of shaders, and all
+// crashed at the same pair; the two tests before them did not wait and lived 29 and 40 s. So: one run as everybody plays, and
+// changes the driver has not seen yet. A run without that wait has to last well past 40 s to count.
 #define AMD_SYNC "SWR_GL_FIRST_SYNC=1"
 static const AmdRun AMD_RUNS[] = {
-    {"as in the crash reports (each new pair of shaders finished at its first draw)", AMD_SYNC, ""},
-    {"every change below at once", "SWR_GL_FIRST_SYNC=2 SWR_NO_SEP=1 SWR_GL_NO_BINARIES=1 SWR_GL_NO_OPT=1 SWR_GL_SMALL_UBO=1 SWR_GL_NO_INVARIANT=1 "
-        "SWR_GL_NO_UNIFORMS=1 SWR_NO_GLQ=1 SWR_NO_UBO_RING=1 SWR_NO_MULTIBIND=1 SWR_NO_TEXVIEW=1 SWR_NO_RT_PREFILTER=1 SWR_GL_DRIVER_ONE_CPU=1",
-        "--taa=0 --resolution=1 --anisotropy=0 --shadow_resolution=1"},
-    {"waiting with a fence instead of glFinish", "SWR_GL_FIRST_SYNC=2", ""},
-    {"whole programs instead of separate vertex and fragment programs", AMD_SYNC " SWR_NO_SEP=1", ""},
-    {"every shader compiled fresh, no stored program binaries", AMD_SYNC " SWR_GL_NO_BINARIES=1", ""},
-    {"shaders the driver is asked not to optimize", AMD_SYNC " SWR_GL_NO_OPT=1", ""},
-    {"small uniform blocks (16 KB instead of 64 KB)", AMD_SYNC " SWR_GL_SMALL_UBO=1", ""},
-    {"no invariant or precise in the shaders", AMD_SYNC " SWR_GL_NO_INVARIANT=1", ""},
-    {"no plain uniforms in the shaders (the picture may look wrong)", AMD_SYNC " SWR_GL_NO_UNIFORMS=1", ""},
-    {"simple graphics settings: 1x, no TAA, no anisotropic filtering, normal shadows", AMD_SYNC, "--taa=0 --resolution=1 --anisotropy=0 --shadow_resolution=1"},
-    {"without the less usual OpenGL features and the OpenGL thread", AMD_SYNC " SWR_NO_GLQ=1 SWR_NO_UBO_RING=1 SWR_NO_MULTIBIND=1 SWR_NO_TEXVIEW=1 SWR_NO_RT_PREFILTER=1", ""},
-    {"the driver's own threads on one CPU", AMD_SYNC " SWR_GL_DRIVER_ONE_CPU=1", ""},
+    {"as everybody plays, nothing changed", "", "", 100},
+    {"everything less usual off at once", "SWR_NO_NAME_POOL=1 SWR_NO_SAMPLER_POOL=1 SWR_NO_DRIVER_CHECK=1 SWR_GL_NO_SHARED_CTX=1 SWR_GL_FBO_PER_SET=1 SWR_GL_NO_SPARE=1 "
+        "SWR_NO_SEP=1 SWR_GL_NO_BINARIES=1 SWR_NO_GLQ=1 SWR_NO_UBO_RING=1 SWR_NO_MULTIBIND=1 SWR_NO_TEXVIEW=1 SWR_NO_RT_PREFILTER=1 SWR_NO_DEPTH_BOUNDS=1", "", 100},
+    {"every known pair of shaders drawn once ahead, then normal play", "SWR_WARM_DRAW=2", "--prebuild_shaders=1", 120},
+    {"the same with a pause after each of those draws", "SWR_WARM_DRAW=2 SWR_WARM_DRAW_PAUSE=40", "--prebuild_shaders=1", 140},
+    {"each new pair of shaders drawn step by step", "SWR_GL_STEP_SYNC=60 SWR_NO_GLQ=1", "", 80},
+    {"two vertex shaders without the outputs nothing reads", AMD_SYNC " SWR_GL_TRIM_OUTPUTS=1", "", 80},
+    {"another format for the lit picture (RGBA16F)", AMD_SYNC " SWR_GL_E0_16F=1", "", 80},
 };
 static const int AMD_N = (int)(sizeof AMD_RUNS / sizeof *AMD_RUNS);
-static const int AMD_GAME_MS = 50000;   // how long a run plays: past the title screen and a save's or a new game's first scenes
 
 static void amd_setenv(const std::string& k, const char* v) { SetEnvironmentVariableA(k.c_str(), v); }
 // "A=1 B=2" set (on) or cleared
@@ -54,7 +50,8 @@ static int amd_frames(const std::string& log) {   // the last "test heartbeat: f
 enum AmdEnd { AMD_OK, AMD_CRASH, AMD_HANG, AMD_CLOSED, AMD_NOSTART };
 // one run; *text: its lines for results.txt
 static AmdEnd amd_run(int n, const std::string& out, HANDLE job, std::string* text) {
-    const AmdRun& r = AMD_RUNS[n - 1];
+    const AmdRun& r = AMD_RUNS[n - 1]; int game_ms = r.seconds * 1000;   // past the title screen and a save's or a new game's first scenes
+    if (const char* q = getenv("SWR_AMD_TEST_SECONDS")) game_ms = atoi(q) * 1000;   // tests of this mode
     std::string run = join(out, "run"), logs = join(out, amd_fmt("%02d", n)), log = join(logs, P.exename + ".log"), err;
     remove_tree(run); remove_tree(logs);
     make_dirs(join(run, "settings")); make_dirs(logs);
@@ -62,10 +59,10 @@ static AmdEnd amd_run(int n, const std::string& out, HANDLE job, std::string* te
     if (file_exists(P.ini)) CopyFileW(lp(P.ini).c_str(), lp(join(join(run, "settings"), P.exename + ".ini")).c_str(), FALSE);
     std::string csv = "0,0,0,0,0,0\n"; int t = 4000;   // A every 1.5 s: through the title screen into the first save, or a new game
     for (; t < 26000; t += 1500) csv += amd_fmt("%d,1,0,0,0,0\n%d,0,0,0,0,0\n", t, t + 200);
-    for (int k = 0; t < AMD_GAME_MS; t += 1500, k++) { int x = k & 1 ? -32767 : 32767;   // then left and right, shooting (Y), with an A in between for what still waits for one
+    for (int k = 0; t < game_ms; t += 1500, k++) { int x = k & 1 ? -32767 : 32767;   // then left and right, shooting (Y), with an A in between for what still waits for one
         csv += amd_fmt("%d,8,%d,0,0,0\n%d,0,%d,0,0,0\n%d,8,%d,0,0,0\n%d,0,0,0,0,0\n%d,1,0,0,0,0\n%d,0,0,0,0,0\n", t, x, t + 200, x, t + 600, x, t + 1100, t + 1200, t + 1400); }
     std::string script = join(run, "input.csv"); write_text(script, csv);
-    std::string mode = amd_fmt("AMD test %d of %d (close this window to stop the test): %s", n, AMD_N, r.what), ms = amd_fmt("%d", AMD_GAME_MS);
+    std::string mode = amd_fmt("AMD test %d of %d (close this window to stop the test): %s", n, AMD_N, r.what), ms = amd_fmt("%d", game_ms);
     const std::pair<const char*, std::string> fixed[] = {{"SWR_AMD_RUN", amd_fmt("%d", n)}, {"SWR_AMD_TEST_MODE", mode}, {"SWR_SAVES_DIR", join(run, "saves")},
         {"SWR_SETTINGS_DIR", join(run, "settings")}, {"SWR_CACHE_DIR", join(out, "cache")}, {"SWR_LOGS_DIR", logs}, {"SWR_RUNTIME_DIR", run},
         {"SWR_TEST_SCRIPT", script}, {"SWR_TEST_SCRIPT_MS", "1"}, {"SWR_TEST_EXIT_MS", ms}, {"SWR_TEST_LAUNCHER", "1"}, {"SWR_SYNC_SHADERS", "1"}, {"SWR_SKIP_INTRO", "1"},   // shaders as in the crash reports: made where they are needed, no compile thread of ours
@@ -95,7 +92,8 @@ static AmdEnd amd_run(int n, const std::string& out, HANDLE job, std::string* te
     size_t cr = s.find("*** Crash"); AmdEnd e;
     if (s.find("window: closed by") != std::string::npos) { *text = "stopped: the window was closed " + how + "\r\n"; e = AMD_CLOSED; }
     else if (cr != std::string::npos) { *text = "CRASHED " + how + "\r\n      " + amd_line(s, "  in ", cr) + "\r\n"; e = AMD_CRASH;
-        std::string fu = amd_line(s, " ms before: vs ", cr); if (!fu.empty()) *text += "      newest shaders: " + fu + "\r\n"; }
+        std::string fu = amd_line(s, " ms before: vs ", cr), dg = amd_line(s, "OpenGL was doing: ", cr);
+        if (!dg.empty()) *text += "      " + dg + "\r\n"; if (!fu.empty()) *text += "      newest shaders: " + fu + "\r\n"; }
     else if (hang) { *text = "HUNG " + how + " (ended by the test)\r\n"; e = AMD_HANG; }
     else if (s.find("test complete: ") != std::string::npos) { *text = "OK " + how + "\r\n"; e = AMD_OK; }
     else if (code == 0 && !s.empty()) { *text = "stopped: the game was closed " + how + "\r\n"; e = AMD_CLOSED; }
@@ -112,7 +110,8 @@ static bool amd_zip(const std::string& out, const std::string& info, std::string
         ZipEntry e; e.name = name; e.data = data; es.push_back(e); };
     add("results.txt", read_text(join(out, "results.txt"))); add("system.txt", info);
     if (file_exists(P.ini)) add(P.exename + ".ini", read_text(P.ini));
-    for (int i = 1; i <= AMD_N; i++) { std::string d = amd_fmt("%02d", i), l = join(join(out, d), P.exename + ".log"); if (file_exists(l)) add(d + "/" + P.exename + ".log", read_text(l)); }
+    for (int i = 1; i <= AMD_N; i++) { std::string d = amd_fmt("%02d", i), l = join(join(out, d), P.exename + ".log"); if (file_exists(l)) add(d + "/" + P.exename + ".log", read_text(l));
+        std::string m = join(join(out, d), "crash-memory.txt"); if (file_exists(m)) add(d + "/crash-memory.txt", read_text(m)); }
     std::string path = join(out, "AMD-test-report-" + now_stamp() + ".zip"); if (!write_text(path, stored_zip(es))) return false;
     *zip = path; return true;
 }
@@ -120,11 +119,13 @@ static bool amd_zip(const std::string& out, const std::string& info, std::string
 // the whole test (main.c, once it has the install's lock); info: the PC's lines for the report
 int amd_selftest(const std::string& info) {
     bool quiet = getenv("SWR_AMD_REPORT_QUIET") != nullptr;   // tests: no message boxes, no browser
-    const wchar_t* T = L"Metroid Dread - AMD test"; std::string out = join(P.exedir, "AMD test results"), prog = join(out, "progress.txt"), res = join(out, "results.txt");
+    const wchar_t* T = L"Metroid Dread - AMD test"; std::string out = join(P.exedir, "AMD test results"), prog = join(out, "progress-3.txt"), res = join(out, "results.txt");
     if (!quiet && MessageBoxW(nullptr, wide(amd_fmt("This looks for the cause of the OpenGL crash on AMD Radeon cards (GitHub issue #12).\n\n"
             "The game starts %d times by itself, each time with something else changed. You don't have to press anything. "
             "Many of these starts are expected to crash: that is what this measures.\n\n"
             "It takes about 5 to 15 minutes. Your saves and settings are not changed: the test works on copies.\n\n"
+            "After a crash the report also gets a small piece of the graphics driver's own code around the crash and numbers from its "
+            "memory (crash-memory.txt). Text is left out; you can open every file in the zip before you send it.\n\n"
             "To stop, close the game's window. The next start of this test goes on from there.\n\nStart now?", AMD_N)).c_str(), T, MB_OKCANCEL | MB_ICONINFORMATION | MB_SETFOREGROUND) != IDOK) return 0;
     int first = 1; std::string p = read_text(prog);   // "running N": the PC or this program stopped during run N; "next N": the player stopped before it
     if (p.compare(0, 8, "running ") == 0) first = atoi(p.c_str() + 8) + 1; else if (p.compare(0, 5, "next ") == 0) first = atoi(p.c_str() + 5);

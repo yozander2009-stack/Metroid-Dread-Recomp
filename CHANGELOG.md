@@ -61,6 +61,8 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 - **AMD's OpenGL driver crash** ([#12]), not fixed yet, but it now happens only once: after a crash in AMD's OpenGL driver the
   next start uses Native Vulkan and says so. OpenGL can be chosen again under Graphics > Renderer. The crash log also lists the
   shaders that were drawn for the first time just before the crash, with times counted from the crash itself.
+  For players who want to help find the cause: a new AMD test of 7 runs, among them the game with nothing changed and one that
+  draws every known shader once before the game needs it.
 - **Native Vulkan: three spots where the driver was used outside the rules** ([#168]), found while looking for a lost graphics card
   after loading a save; none of them is known to be its cause. FSR 3 cleared a picture twice without waiting in between on its
   first frame and took its descriptors from a pool not made for them, and very large pictures (more than 256 MB, from about 6x

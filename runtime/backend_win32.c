@@ -650,7 +650,7 @@ int backend_gl_create(void){
     CCA cca=(CCA)wglGetProcAddress("wglCreateContextAttribsARB");
     static const int vers[4][2]={{4,6},{4,5},{4,4},{4,3}};
     for(int i=0;i<4 && !g_ctx && cca;i++){ int ca[]={0x2091,vers[i][0],0x2092,vers[i][1],0x9126,0x00000001,0x2094,getenv("SWR_GL_DRIVER_DEBUG")?1:0,0}; g_ctx=cca(g_hdc,NULL,ca);
-      if(g_ctx) g_wctx=cca(g_hdc,g_ctx,ca); }   /* second shared context for the shader compile thread */
+      if(g_ctx && !getenv("SWR_GL_NO_SHARED_CTX")) g_wctx=cca(g_hdc,g_ctx,ca); }   /* second shared context for the shader compile thread (the variable: AMD test) */
     if(!g_ctx){ typedef const unsigned char* (WINAPI *GGS)(unsigned); GGS ggs=(GGS)backend_gl_proc_raw("glGetString");
       const char* rn= ggs? (const char*)ggs(0x1F01) : NULL;   /* GL_RENDERER */
       WARN("OpenGL: no 4.3+ context (attempt %d, pixel format %d, %s, renderer %s, error %lu)\n",attempt+1,GetPixelFormat(g_hdc),

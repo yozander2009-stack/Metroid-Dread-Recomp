@@ -386,6 +386,34 @@ static DWORD WINAPI crash_walk(LPVOID a){ CONTEXT c=*(CONTEXT*)a; g_crash_walk=G
     if(f){ void* hd=NULL; DWORD64 fr=0; RtlVirtualUnwind(UNW_FLAG_NHANDLER,base,c.Rip,f,&c,&hd,&fr,NULL); }
     else { if(!mem_readable((void*)c.Rsp,8)) break; c.Rip=*(DWORD64*)c.Rsp; c.Rsp+=8; } }   /* a function without unwind data: a leaf */
   return 0; }
+/* The AMD test only (issue #12, dread_ui/fe_amdtest.inc says so to the player): crash-memory.txt beside the log. A crash in the
+   driver can only be read with its code at hand, and that driver is on no PC here: the driver's own code around each call that
+   led there, and what the stack and the registers' memory held. No text gets in: a value is written only as a place in a
+   module, a small number, or "pointer"; anything else is a dot */
+static CONTEXT g_mem_ctx;
+static void mem_class(FILE* f, u64 v){ char m[260]; u64 off=0; u32 lo=(u32)v, hi=(u32)(v>>32);
+  #define SMALL_(x) ((x)<0x10000u || (x)>=0xFFFF0000u)
+  if(v>0x10000 && plat_module_of((void*)v,m,sizeof m,&off)) fprintf(f," %s+%llx",m,(unsigned long long)off);
+  else if(SMALL_(lo) && SMALL_(hi)) fprintf(f," %x:%x",hi,lo);
+  else if(v>0x10000 && v<0x7FFFFFFFFFFFull && mem_readable((void*)v,8)) fputs(" pointer",f);
+  else fprintf(f," %c:%c",SMALL_(hi)? 's' : '.',SMALL_(lo)? 's' : '.');
+  #undef SMALL_
+}
+static void mem_block(FILE* f, const char* name, u64 at, int n){ fprintf(f,"\n[%s]\n",name); for(int i=0;i<n;i++){ u64 a=at+(u64)i*8; if(!mem_readable((void*)a,8)){ fputs(" (not readable)",f); break; }
+    if(!(i&3)) fprintf(f,"\n +%03x",i*8); mem_class(f,*(u64*)a); } fputc('\n',f); }
+static DWORD WINAPI crash_mem(LPVOID a){ (void)a; CONTEXT c=g_mem_ctx; g_crash_walk=GetCurrentThreadId(); char p[1200]; path_in(p,sizeof p,SP_LOGS,g_exedir,"crash-memory.txt"); FILE* f=fopen(p,"w"); if(!f) return 0;
+  fputs("Memory around the crash: the graphics driver's own code, and what its stack held. Values are names of places in program files or small numbers; everything else is left out (a dot).\n",f);
+  int nf=0; for(int i=0;i<28 && c.Rip && nf<10;i++){ char m[260]; u64 off=0; DWORD64 base=0; PRUNTIME_FUNCTION fn=RtlLookupFunctionEntry(c.Rip,&base,NULL);
+    if(plat_module_of((void*)c.Rip,m,sizeof m,&off) && (!_strnicmp(m,"ati",3) || getenv("SWR_TEST_GL_CRASH"))){ nf++;
+      u64 lo=c.Rip-(fn? 768 : 96), hi=c.Rip+(fn? 256 : 64); if(fn){ if(lo<base+fn->BeginAddress) lo=base+fn->BeginAddress; if(hi>base+fn->EndAddress) hi=base+fn->EndAddress; }
+      fprintf(f,"\n[code %d: %s +%llx, from -%llx]\n",i,m,(unsigned long long)off,(unsigned long long)(c.Rip-lo));
+      for(u64 q=lo;q<hi && mem_readable((void*)q,1);q++) fprintf(f,"%02x%s",*(u8*)q,((q-lo)&31)==31? "\n" : ""); fputc('\n',f); }
+    if(fn){ void* hd=NULL; DWORD64 fr=0; RtlVirtualUnwind(UNW_FLAG_NHANDLER,base,c.Rip,fn,&c,&hd,&fr,NULL); }
+    else { if(!mem_readable((void*)c.Rsp,8)) break; c.Rip=*(DWORD64*)c.Rsp; c.Rsp+=8; } }
+  c=g_mem_ctx; fflush(f); mem_block(f,"stack",c.Rsp,320); fflush(f);
+  const struct { const char* n; u64 v; } R[]={{"rax",c.Rax},{"rbx",c.Rbx},{"rcx",c.Rcx},{"rdx",c.Rdx},{"rsi",c.Rsi},{"rdi",c.Rdi},{"rbp",c.Rbp},{"r8",c.R8},{"r10",c.R10},{"r12",c.R12},{"r13",c.R13},{"r14",c.R14},{"r15",c.R15}};
+  for(size_t i=0;i<sizeof R/sizeof *R;i++) if(R[i].v>0x10000 && mem_readable((void*)R[i].v,8)){ char m[260]; u64 off; if(!plat_module_of((void*)R[i].v,m,sizeof m,&off)) mem_block(f,R[i].n,R[i].v,64); }
+  fclose(f); return 0; }
 void plat_crash_details(void){
   if(!g_crash_have) return; CONTEXT c=g_crash_ctx; g_crash_have=0;
   { /* who started this thread: "in atio6axx.dll" = a thread of AMD's driver, so what our threads were doing is only a hint */
@@ -402,7 +430,8 @@ void plat_crash_details(void){
         if((UINT)(s-p)==sn && !_strnicmp(p,sys,sn)) continue;   /* directly in System32: Windows' own */
         if(k<(int)sizeof l-80) k+=snprintf(l+k,sizeof l-(size_t)k," %.60s",s+1); } }   /* names only: a path can hold the user's name */
     if(k) logf_(0,"  modules from outside Windows' system folder:%s\n",l); }
-  HANDLE h=CreateThread(NULL,0,crash_walk,&g_crash_ctx,0,NULL); if(h){ WaitForSingleObject(h,3000); CloseHandle(h); } }
+  HANDLE h=CreateThread(NULL,0,crash_walk,&g_crash_ctx,0,NULL); if(h){ WaitForSingleObject(h,3000); CloseHandle(h); }
+  if(getenv("SWR_AMD_RUN")){ g_mem_ctx=c; h=CreateThread(NULL,0,crash_mem,NULL,0,NULL); if(h){ WaitForSingleObject(h,5000); CloseHandle(h); } } }
 
 extern void crash_freeze(void);   /* glq.c */
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS* e){
