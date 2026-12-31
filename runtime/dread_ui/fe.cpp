@@ -2074,6 +2074,7 @@ static void page_about() {
         {"Vulkan Memory Allocator (AMD)", "Graphics memory for the Native Vulkan renderer (MIT)."},
         {"xxHash (Yann Collet)", "Fast hashing in the Native Vulkan renderer (BSD)."},
         {"FP16 (Marat Dukhan, Facebook)", "Half-precision numbers in the texture decoder (MIT)."},
+        {"Intel XeGTAO, RenoDX, Ryujinx, texture2ddecoder by K0lb3, TweetNaCl", "Built in: ambient occlusion, HDR grading, the reverb, texture decoding (all MIT) and the signature check of updates (public domain)."},
         {"Clang / LLVM (llvm-mingw on Windows)", "The bundled compiler setup builds the game with (Apache-2.0 with LLVM exception)."},
         {"MinGW-w64, GNU C library, Python", "The C headers and libraries Clang builds with (on Windows and on Linux), and the Python that runs setup (ZPL, LGPL, PSF)."},
         {"Ryujinx and yuzu projects", "Public documentation of the Switch audio renderer and services, used as reference."},

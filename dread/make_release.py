@@ -100,7 +100,7 @@ setup compiles it on your PC. No Nintendo files, keys or firmware are included.
    In the game, F1 (or the Home / Guide button) opens the menu; most settings change right away.
 
 Controllers: Xbox controllers work as they are; SDL3.dll (included) adds Switch 2 (USB), Switch Pro, Joy-Con,
-DualShock 4, DualSense and 8BitDo over USB or Bluetooth. Keyboard: arrows = D-pad, WASD = stick, X/Z/C/V = A/B/X/Y, Enter = +, Backspace = -.
+DualShock 4, DualSense and 8BitDo over USB or Bluetooth. Keyboard: arrows = D-pad, WASD = stick, X = A, Space or Z = B, C/V = X/Y, Enter = +, Backspace = -.
 
 Made by yozander2009-stack (project lead) with Claude by Anthropic (AI pair programmer).
 Credits: SwitchRecomp by MZ Labs (recompiler and runtime); ScarletNX (native Vulkan renderer); Open Dread Rando

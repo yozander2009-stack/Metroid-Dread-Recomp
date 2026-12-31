@@ -1062,7 +1062,7 @@ static std::vector<Opt> build_options() {
     C("upscale_quality", "Graphics", "Graphics", "Upscaling quality", LIVE_YES, "quality", {{"native", "Native (FSR 3, DLSS)"}, {"ultra", "Ultra quality (1.3\xC3\x97)"}, {"quality", "Quality (1.5\xC3\x97)"}, {"balanced", "Balanced (1.7\xC3\x97)"}, {"performance", "Performance (2\xC3\x97)"}},
       "How much smaller the 3D picture is drawn, per side. Native: full size, FSR 3 and DLSS only smooth the edges.");
     B("antialiasing", "Graphics", "Graphics", "Anti-aliasing (FXAA)", LIVE_YES, "0", "Smooths jagged edges on the final picture. Not needed above 1\xC3\x97 resolution.");
-    B("taa", "Graphics", "Graphics", "Temporal anti-aliasing (TAA)", LIVE_RESTART, "0", "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA runs.");
+    B("taa", "Graphics", "Graphics", "Temporal anti-aliasing (TAA)", LIVE_RESTART, "0", "Smooths edges and shimmer using the previous frames. OpenGL and Native Vulkan. Not used while DLAA, DLSS or FSR 3 runs.");
     C("ambient_occlusion", "Graphics", "Graphics", "Ambient occlusion (XeGTAO)", LIVE_YES, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},
       "Intel XeGTAO: soft shadows in corners, creases and where things touch. OpenGL and Native Vulkan.");
     C("ssgi", "Graphics", "Graphics", "Bounced light (SSGI)", LIVE_YES, "0", {{"0", "Off"}, {"40", "Low"}, {"70", "Medium"}, {"100", "High"}},

@@ -298,3 +298,7 @@ Saves
 user/profile%d/common.bmss%c
 TotalPlayTime
 ScenarioID
+Intel XeGTAO, RenoDX, Ryujinx, texture2ddecoder by K0lb3, TweetNaCl
+Built in: ambient occlusion, HDR grading, the reverb, texture decoding (all MIT) and the signature check of updates (public domain).
+%USERPROFILE%
+\\tar.exe\" -xf 
