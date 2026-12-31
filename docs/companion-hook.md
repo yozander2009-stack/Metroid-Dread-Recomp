@@ -33,8 +33,8 @@ runtime's functions by dynamic linking, which only the Linux build exports).
 - **`chk_frame(info)`** runs on the game's main thread at the end of its present (`vi_show_buffer`, after the frame
   pacing wait), before the next frame's update. Presents by other threads (Metroid Dread's loading screens) get no
   call. `info` has `frame` (the runtime's count of presented images), `time_ns` (`CLOCK_MONOTONIC`),
-  `presents_since_last` (1 in steady play, more after a load) and `paused` (always 0: this runtime never holds the
-  game). The game waits for it: keep it under 1 ms.
+  `presents_since_last` (1 in steady play, more after a load) and `paused` (always 0 for now, also while
+  photo mode or a menu holds the game). The game waits for it: keep it under 1 ms.
 - **`chk_module_load(info)`** (optional) runs once before the game starts. Return non-zero to unload, for example
   when `abi_version` or the build id does not fit.
 - **`chk_runtime_info()`**: runtime name and version, game title, title id, the main module's build id, the guest

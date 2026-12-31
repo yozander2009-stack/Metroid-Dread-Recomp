@@ -1,4 +1,3 @@
-<!-- DRAFT for yozander2009-stack/Metroid-Dread-Recomp. Banner: docs/images/banner.png (own art only, no Nintendo assets). -->
 <p align="center"><img src="docs/images/banner.png" alt="Metroid Dread Recomp" width="640"></p>
 
 <p align="center">
@@ -31,7 +30,7 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 
 > [!IMPORTANT]
 > **No game files are included.** You need your own copy of Metroid Dread, updated to **version 2.1.0** and dumped
-> from **your own** Nintendo Switch. This project provides no game files, keys, firmware, dumping or decryption tools,
+> from **your own** Nintendo Switch. This project provides no game files, no tools for dumping them
 > and no instructions for obtaining them. The game code is recompiled locally, on your machine, from your files.
 
 > [!NOTE]
@@ -47,7 +46,7 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 ## Features
 
 - The whole game, from your own 2.1.0 copy, on Windows and Linux (Steam Deck included)
-- Frame rates of 30, 40, 60, 90, 120, 144, 240 or unlimited, with cutscenes and loading screens at your frame rate
+- Frame rates of 30, 40, 60, 90, 120, 144, 165, 240 or unlimited, with cutscenes and loading screens at your frame rate
 - Resolution scaling, 16:10, 21:9 and 32:9 with a wider view (Hor+) instead of a stretched one
 - Two renderers: OpenGL and Native Vulkan
 - TAA, FXAA, NVIDIA DLAA and DLSS (RTX, downloaded from NVIDIA when you ask for it), AMD FSR 1 and FSR 3 upscaling, sharpening,
@@ -63,7 +62,7 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 ## Get started
 
 **You need:** your own Metroid Dread 2.1.0 dump (ExeFS **and** RomFS), Windows 10 or later or Linux on x86-64
-(glibc 2.35+), a GPU with OpenGL 4.3 or Vulkan, and 8 GB of RAM.
+(glibc 2.35+), a GPU with OpenGL 4.3 or Vulkan 1.3, and 8 GB of RAM.
 
 1. Download the latest build from [Releases](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases/latest):
    - **Windows:** the `.zip`. Extract it to a folder you can write to (not Program Files).
@@ -147,12 +146,12 @@ See [Building on Windows](docs/BUILD-windows.md) and [Building on Linux](docs/li
 ## Respect copyright
 
 - *Metroid Dread* is © Nintendo. This is a fan project, not affiliated with, endorsed or sponsored by Nintendo.
-- This repository contains no game files, no game code (also not the C the recompiler generates from it), no assets
-  and no keys, and release builds don't either. `dread/dread_v210_patches.json` holds only this project's own edits;
+- This repository contains no game files, no game code (also not the C the recompiler generates from it), and no
+  assets, and release builds don't either. `dread/dread_v210_patches.json` holds only this project's own edits;
   `dread/romfs_v210.manifest` holds file names, sizes and hashes used to check your dump.
 - The code you generate and the build made from it contain Nintendo's code: for your own use only. Don't share or
   upload them.
-- Issues or pull requests with game files, keys, generated code or links to pirated copies are removed.
+- Issues or pull requests with game files, generated code or links to pirated copies are removed.
 
 ## Credits and licenses
 

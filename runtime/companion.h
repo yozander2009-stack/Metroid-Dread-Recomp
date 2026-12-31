@@ -31,7 +31,7 @@ struct chk_runtime_info;
 
 struct chk_frame_info {
   uint32_t struct_size;          /* sizeof(struct chk_frame_info) of the runtime */
-  uint32_t paused;               /* 1 while the runtime holds the game. This runtime never does: always 0. (The game's
+  uint32_t paused;               /* 1 while the runtime holds the game. Always 0 for now, also in photo mode. (The game's
                                     own pause menu is game state, not a runtime fact.) */
   uint64_t frame;                /* the runtime's count of presented images, this one included. Counts every present,
                                     so it jumps where other threads presented (see presents_since_last) */

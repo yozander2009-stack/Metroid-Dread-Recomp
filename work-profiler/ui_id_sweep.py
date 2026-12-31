@@ -1,4 +1,4 @@
-"""ui_id_sweep.py EXE [INSTALL [LISTS]]: every Play-screen page in each update state; fails if any clickable item shares an
+"""ui_id_sweep.py EXE INSTALL [LISTS]: every Play-screen page in each update state; fails if any clickable item shares an
 ID in one frame ("ui duplicate id", runtime/dread_ui/ui.cpp ui_button). States: normal, update available (a local list
 with a newer version), rebuild needed (game code older than its patches), and "dup" (the #72 state, SWR_FE_TEST_DUP=1,
 which must be reported: proves the check works).
@@ -8,8 +8,8 @@ check_updates) itself. Test install only; restores what it changes, and never st
 LISTS: a folder with a release's update.txt and update.txt.sig. Needed once the EXE has a public key (fe_sign.h): it then
 refuses the made-up list used otherwise."""
 import functools, http.server, json, os, re, shutil, subprocess, sys, tempfile, threading
-EXE = sys.argv[1]
-D = sys.argv[2] if len(sys.argv) > 2 else r'C:\Users\yozan\Downloads\MetroidDreadRecomp-test\rel060\Metroid Dread'
+if len(sys.argv) < 3: raise SystemExit(__doc__)
+EXE, D = sys.argv[1:3]
 LISTS = sys.argv[3] if len(sys.argv) > 3 else None
 if 'games' in os.path.normpath(D).lower().split(os.sep): raise SystemExit('refusing a games folder')
 IDLE, AVAILABLE = 0, 3   # fe.h UpStage

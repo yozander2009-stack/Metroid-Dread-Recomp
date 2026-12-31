@@ -22,7 +22,7 @@ Players don't need this: download the release zip instead. This is for building 
 - `.gitignore` keeps out toolchains, build output, EXEs, DLLs, archives and anything from a game folder.
 - `dread/dread_v210_patches.json` holds only this project's own edits: for each patched file, the SHA-256 of the C
   that setup generates from the player's ExeFS, the line range to replace, and the replacement lines (frame pacing,
-  vector growth, zlib, cutscene skip, cheats, ...). It contains no game code, no game data and no decryption.
+  vector growth, zlib, cutscene skip, cheats, ...). It contains no game code and no game data.
 - `dread/romfs_v210.manifest` lists RomFS file names, sizes and SHA-1 hashes, used only to check the player's files.
 
 ## Toolchain

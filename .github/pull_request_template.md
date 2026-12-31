@@ -10,6 +10,6 @@
 
 ## Checklist
 
-- [ ] No game files, keys, generated C or Nintendo assets in this PR
+- [ ] No game files, generated C or Nintendo assets in this PR
 - [ ] Game-code changes go through `dread/dread_v210_patches.json`, not generated files
 - [ ] Guest timing (60 Hz tick, the game's own sleeps and readiness checks) left alone, or explained

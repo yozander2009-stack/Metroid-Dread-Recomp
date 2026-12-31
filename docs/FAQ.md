@@ -14,7 +14,7 @@ The game is made of two parts and setup needs both, dumped from your own Switch 
 - the **RomFS**: the game data, folders `system`, `packs`, ...
 
 Choose the folder that holds both; they can be a few folders down. If the base game and the update are separate dumps,
-choose the update as the update folder. This project doesn't explain how to dump or decrypt a game.
+choose the update as the update folder. This project doesn't explain how to dump a game.
 
 **Can RecompLauncher set the game up?**
 Yes. Its Easy Setup asks for the same folder (ExeFS and RomFS, version 2.1.0), and for the update folder if yours is
@@ -47,8 +47,8 @@ elsewhere. Both are complete renderers; if one misbehaves on your PC, try the ot
 
 **The game crashes on my AMD Radeon card.**
 AMD's OpenGL driver crashes for some players (`atio6axx.dll` in the log; [#12], [#39], [#49]). Use **Native Vulkan**,
-which AMD cards start on by default since 0.5.10. If Native Vulkan crashes too, use **REPORT** on the Play screen and
-attach the zip to [#12].
+which AMD cards start on by default since 0.5.10. If Native Vulkan crashes too, use **REPORT** on the Play screen: it opens a
+form on GitHub, and the zip goes in there.
 
 **My laptop has a GeForce, but the log names a Radeon or Intel graphics.**
 In 0.7.0 and earlier OpenGL ran on the graphics chip that drives the screen, which on many laptops isn't the GeForce
@@ -56,7 +56,7 @@ In 0.7.0 and earlier OpenGL ran on the graphics chip that drives the screen, whi
 GeForce by themselves.
 
 **Can it run above 60 FPS?**
-Yes: 60, 90, 120, 144, 240 or unlimited, with cutscenes and loading screens at your limit. The game uses real frame
+Yes: 30, 40, 60, 90, 120, 144, 165, 240 or unlimited, with cutscenes and loading screens at your limit. The game uses real frame
 times, so gameplay speed doesn't change; slow motion and quick-time events are right at any limit since 0.7.0.
 **F4** switches between 60 and your limit.
 
@@ -128,7 +128,7 @@ first, so you can go back the same way. The backups are in `%APPDATA%\MetroidDre
 
 **Mods and texture packs?**
 **Mods & Texture Packs** on the Play screen imports a zip or a folder (Atmosphere / LayeredFS layout), and sets order
-and on/off. RomFS mods work. General ExeFS (code) mods do not; the supported Randovania patches have a specific
+and on/off. RomFS mods work. Mods made for this port's plugin API do too ([Code mods](CODE-MODS.md)). General ExeFS (code) mods do not; the supported Randovania patches have a specific
 recompiled implementation.
 
 **Randovania randomizers?**
@@ -199,6 +199,7 @@ kept as `Metroid Dread.previous.log`, and the last run that crashed as `Metroid 
 ## Known issues
 
 - AMD OpenGL driver crash: use Native Vulkan ([#12], [#39], [#49]).
+- RX 9000 cards can lose the GPU on Native Vulkan with FSR 3 or Ray-traced AO on ([#165], [#170]): turn both off in 0.8.0.
 - Flash Shift showed a black block on some Intel UHD and GT 1030 GPUs with OpenGL ([#46]): fixed in 0.8.0, checked on
   Intel graphics but not on a GT 1030.
 - At 21:9 and 32:9 some rooms end before the edge of the screen ([#19]).
@@ -213,3 +214,5 @@ kept as `Metroid Dread.previous.log`, and the last run that crashed as `Metroid 
 [#68]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/68
 [#81]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/81
 [#86]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/86
+[#165]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/165
+[#170]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/170

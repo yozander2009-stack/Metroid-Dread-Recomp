@@ -99,6 +99,27 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   know: the E.M.M.I. waits and goes on as soon as a shorter one exists. Routes of up to 250 steps are the same as before. The game code
   is compiled again once.
 - **Crash reports: the calls before the crash** even when the game has overwritten its own call chain ([#171]).
+- **RecompLauncher: Play starts the game directly**, without the Play screen, and its page says what the PC needs (contributed by
+  [@Xarishark](https://github.com/Xarishark), #161).
+- **Updates and mod zips in folders with other letters**: with a Japanese, Cyrillic or other name in the game folder's path that
+  Windows' own language can't spell, UPDATE and adding a mod's zip always failed ("could not unpack").
+- **Mods in very deep folders** (Windows): a mod file whose whole path is 260 characters or longer was read as empty data. Now the game
+  keeps its own file, and the log names the path and says to shorten the mod's folder name.
+- **The mod list is not reset** when another program (OneDrive, a virus scanner) holds `load_order.txt` for a moment: mods that were
+  switched off came back on.
+- **Going back to the previous version** no longer leaves a file missing when one of them is in use: it stops and changes nothing.
+- **Linux: moving the game** to another folder on the same drive puts everything back if it is interrupted, and never deletes what an
+  earlier attempt moved.
+- **Reports have no user name in them**: REPORT and the crash report write `%USERPROFILE%` or `~` in place of the home folder.
+- **Settings that did nothing are hidden** where the renderer doesn't use them (dynamic resolution and the shader and CPU settings on Native
+  Vulkan). A wide picture shape chosen in the in-game menu switches to docked, which it needs. The surround setting takes effect
+  at once.
+- **Controllers and keyboard**: a rumbling pad no longer keeps rumbling when another one takes over; the Steam Deck's trackpad rumble
+  works with HD rumble off; the fast forward buttons (L3 + R3) no longer trigger when the menu, freeze or photo button uses them.
+  Linux: number and letter keys work on keyboards such as French and Russian ones.
+- **Windows**: Alt + F4 works while the in-game menu is open, a fullscreen game follows a change of the screen's resolution, and the
+  mouse is left alone while another window is in front.
+- **Native Vulkan**: ray-traced AO in the settings no longer slows down cards that can't do ray tracing.
 - **One compiler: Clang** ([#67]). Setup now always builds the game with Clang, and GCC is no longer in the download, which is
   smaller for it. Installs that still build with GCC move over by themselves with this update: setup downloads Clang once if it
   isn't there (72 MB), builds the game with it and then removes the old compiler, which frees about 300 MB. Damaged compiler files, or ones
@@ -222,7 +243,7 @@ Requests from [#129]. Installs rebuild their game code once.
   text, by default the same as paper white. Bright colours look the same on every display, whatever its peak, and the
   darker half of the picture is exactly the game's. Flash damping, brightness, contrast and sharpening work on it too.
   Uses parts of RenoDX (MIT). With HDR off nothing changes.
-- **AMD FSR upscaling** (Graphics > Upscaling, off by default): the 3D picture is drawn smaller and enlarged to the internal
+- **AMD FSR upscaling** (Display > Upscaling, off by default): the 3D picture is drawn smaller and enlarged to the internal
   resolution; the HUD, text and menus keep their full size. FSR 1 works with OpenGL and Native Vulkan, on Windows and
   Linux: a boss fight at 2x on an Intel Iris Xe laptop went from 12.5 to 9.6 ms a frame (Quality), or 7.5 ms (Performance).
   Leave it off when the game holds your frame rate: the full-size picture always looks better, and at 1x that laptop and

@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for reporting. Please attach the log files: without them most problems can't be found.
-        Never attach game files, keys or saves from someone else.
+        Never attach game files or saves from someone else.
         **Warning:** fixes for this game never come as a command to paste into PowerShell or a terminal. A reply that asks for that is malware: do not run it.
         To stop spam, issues and comments from GitHub accounts younger than 7 days are closed or removed automatically.
   - type: textarea
@@ -34,7 +34,7 @@ body:
     attributes:
       label: Version
       description: Play screen > Updates, or the "version" line of update.txt in the game folder
-      placeholder: "0.2.1"
+      placeholder: "0.8.0"
     validations:
       required: true
   - type: dropdown

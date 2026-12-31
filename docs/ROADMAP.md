@@ -46,8 +46,11 @@ Current release: **0.8.0** (2026-12-25).
 | ✅ | Native Vulkan crash on Mesa RADV 26.3 ([#131]) and AMD picture faults ([#102], [#127]) |
 | ✅ | Linux build with GCC 14 and newer ([#133]) |
 | ✅ | In-game menu crash on Linux systems without the menu's usual fonts, such as Bazzite and Fedora ([#138]) |
-| ⬜ | AMD OpenGL driver crash on RX 7000 / RX 9000 and Radeon 700M / 800M: Native Vulkan works around it; two possible workarounds for OpenGL are in and wait for a test on such a card ([#12], [#39], [#49], [#55], [#71], [#152]) |
+| ⬜ | AMD OpenGL driver crash on RX 7000 / RX 9000 and Radeon 700M / 800M: Native Vulkan works around it, and from the next version the start after such a crash uses it by itself. The workarounds tried for OpenGL so far don't stop the crash ([#12], [#39], [#49], [#55], [#71], [#152]) |
 | ⬜ | Native Vulkan on some AMD cards ([#45], [#68], [#69], [#149]): fixes released in 0.6.1 and 0.7.0. A crash on an RX 550X after Continue on the Game Over screen ([#149]) has no log and could not be reproduced |
+| ⬜ | "The GPU device was lost" on RX 9000 cards ([#165], [#166], [#170]): a possible cause is avoided from the next version on, not proven on such a card. In 0.8.0, turn off FSR 3 and Ray-traced AO |
+| ⬜ | "The GPU device was lost" on NVIDIA while a save loads ([#168]): two reports, not reproduced; the next version's log names the pass the card was busy with |
+| 🔧 | Crash on an E.M.M.I.'s long route in Ghavoran ([#171]) |
 | ✅ | Lines and dots on characters on older AMD cards ([#143], [#127]); not confirmed on such a card yet |
 | ✅ | Crash in the E.M.M.I. chase in Ghavoran ([#66]) |
 | ✅ | Memory growth at the Corpius boss ([#65]) |
@@ -82,7 +85,7 @@ Current release: **0.8.0** (2026-12-25).
 | ✅ | Resolution scaling, 16:10, anisotropic filtering, sharpening, shadow resolution, bloom options |
 | ✅ | Resolution presets up to 8K, story videos kept at 16:9 on wide screens ([#88]) |
 | ✅ | NVIDIA DLAA |
-| ✅ | NVIDIA DLSS upscaling, as an option (off by default), Native Vulkan ([#164]) |
+| 🔧 | NVIDIA DLSS upscaling, as an option (off by default), Native Vulkan ([#164]) |
 | ✅ | TAA and ambient occlusion without flicker or lines ([#5]) |
 | ✅ | Flash Shift black block on OpenGL ([#46]); checked on Intel, not on a GT 1030 |
 | ✅ | Background computer screens flickering between two videos ([#74], [#96]) |
@@ -90,7 +93,7 @@ Current release: **0.8.0** (2026-12-25).
 | ✅ | Hologram screens flickering in the E.M.M.I. zones ([#96]) |
 | ✅ | Loading icon round at every picture shape |
 | ✅ | Menus, HUD, background videos and gallery pictures in the right shape at 16:10, 21:9, 32:9 and any window |
-| ✅ | E.M.M.I. walking through a closed door above 60 FPS ([#96]) |
+| ✅ | E.M.M.I. walking through a closed door above 60 FPS ([#96]); one report of it at 60 FPS could not be reproduced |
 | ⬜ | Door drawn with stray pieces on OpenGL ([#47]): one report (Radeon 660M, Linux), where Native Vulkan draws it right; OpenGL is correct on NVIDIA, Intel and the Steam Deck |
 | ✅ | Save room glow staying on screen after leaving the room ([#150]) |
 | ✅ | Optional: black out the area beyond the room at wide and tall picture shapes ([#151]) |
@@ -99,8 +102,8 @@ Current release: **0.8.0** (2026-12-25).
 | ✅ | HDR made from the game's own light instead of the finished picture, Native Vulkan ([#8]) |
 | ⬜ | HDR out of experimental ([#8]) |
 | ✅ | Ray-traced ambient occlusion (Native Vulkan on Windows, cards with ray tracing) |
-| ✅ | Bounced light: screen-space global illumination, behind the game's fog ([#9]) |
-| ✅ | Reflections on rough surfaces: screen-space, in place of the game's cube-map highlight ([#9]) |
+| 🔧 | Bounced light: screen-space global illumination, behind the game's fog ([#9]) |
+| 🔧 | Reflections on rough surfaces: screen-space, in place of the game's cube-map highlight ([#9]) |
 | ✅ | TAA and ambient occlusion cheap enough for the Steam Deck at 1x |
 | ✅ | AMD FSR upscaling, as an option (off by default) |
 | ✅ | Internal resolution changes at once on Native Vulkan |
@@ -292,3 +295,8 @@ Something missing? [Open an issue](https://github.com/yozander2009-stack/Metroid
 [#154]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/154
 [#155]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/155
 [#164]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/164
+[#165]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/165
+[#166]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/166
+[#168]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/168
+[#170]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/170
+[#171]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/171

@@ -1,9 +1,9 @@
 # Button prompts: every place the game draws a button
 
 The reviewed list of the places where Metroid Dread 2.1.0 draws a controller button. The last column says what the
-live button icons (`live_button_icons=1`, runtime/prompts.c, a separate change) do with each site.
+live button icons (`live_button_icons=1`, runtime/prompts.c) do with each site.
 `work-profiler/test_button_prompts.py --romfs <romfs>` fails when the game's files have a button site that is not
-listed here, and, once runtime/prompts.c exists, when the table and its list of redrawn glyphs disagree.
+listed here, and when the table and its list of redrawn glyphs disagree.
 
 With the live icons on, each redrawn icon resolves in four steps: the console button the game names, then the
 physical position bound to it (`controller_map`, and A/B exchanged in menus with `menu_buttons=swap`), then that
@@ -100,7 +100,7 @@ in those with a font set of their own, so the runtime redraws both the language'
 
 ## Not covered
 
-- On Linux the runtime reads one controller, the first connected one; Automatic follows that controller and changes
+- On Linux Automatic follows the controller chosen as player 1 (the first connected one by default) and changes
   when it is unplugged and another is read. On Windows it follows the pad that last sent input.
 - A remap in the Switch's system settings does not exist here; `controller_map` is the only remap.
-- The keyboard has no icon set: with a keyboard the icons stay those of the last controller.
+- With a keyboard, key names are drawn instead (`keyboard_icons`).

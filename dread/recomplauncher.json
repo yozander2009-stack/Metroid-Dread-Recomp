@@ -170,6 +170,12 @@
           }
         },
         {
+          "label": "165 FPS",
+          "set": {
+            "Performance/fps_limit": "165"
+          }
+        },
+        {
           "label": "240 FPS",
           "set": {
             "Performance/fps_limit": "240"
@@ -210,7 +216,7 @@
     {
       "id": "aspect",
       "label": "Picture shape",
-      "help": "16:10 suits the Steam Deck. 21:9 is experimental. Window fills any window shape; restart after resizing.",
+      "help": "16:10 suits the Steam Deck. Window fills any window shape; restart after resizing.",
       "choices": [
         {
           "label": "16:9",
@@ -228,6 +234,12 @@
           "label": "21:9",
           "set": {
             "Display/aspect": "21:9"
+          }
+        },
+        {
+          "label": "32:9",
+          "set": {
+            "Display/aspect": "32:9"
           }
         },
         {

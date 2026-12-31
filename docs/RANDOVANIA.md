@@ -79,7 +79,6 @@ are moved aside to `save/randovania/<seed> (earlier seed <date>)`, never deleted
 | "This Randovania seed needs rebuilt game code." | **Advanced** > **Check game files and rebuild**, then PLAY. After an update, PLAY does this once by itself. |
 | The seed doesn't show under **RANDOVANIA** | Update the PC version, then import the seed again. |
 | Export fails reading the RomFS | The input must be the `romfs` folder itself (it holds `packs` and `system`). Dump and extract your own copy if it is missing. |
-
 | Game connection: "Port 6969 is in use" | Ryujinx or a second copy of the game holds Randovania's port. Close it; the game keeps trying every 2 seconds. |
 | Game connection: "Not used by this seed" | The seed was exported without Randovania's game connection (remote Lua). Export it again with it on. |
 | Game connection stays "Waiting for Randovania" | In Randovania choose **Dread**, then **Ryujinx** in the game connection. The address is this PC (`localhost`). |

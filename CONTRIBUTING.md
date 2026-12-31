@@ -16,12 +16,12 @@ GitHub accounts younger than 7 days can't open issues or comment here (spam prot
 
 ## Building
 
-See **Build from source** in the README, or run `build.bat` from the repository root after putting `gcc\` and
-`python\` there. The toolchain is not in the repository.
+See [Building on Windows](docs/BUILD-windows.md) and [Linux](docs/linux.md), or run `build.bat` from the repository root after
+putting `gcc\`, `python\` and glslang in place. The toolchain is not in the repository.
 
 ## Before you open a pull request
 
-- Build both renderer variants (`build.bat` does) and make sure the EXE starts, reaches the title screen and loads a
+- Build with `build.bat` and make sure the EXE starts, reaches the title screen and loads a
   save. For a runtime change, play a few minutes on OpenGL and on Native Vulkan and check the `.log` for new warnings.
 - Say what you tested and on what hardware. For a performance change, say what you measured, before and after:
   frame times (`performance.txt`) beat an FPS counter, and an average hides stutter.
@@ -29,11 +29,11 @@ See **Build from source** in the README, or run `build.bat` from the repository 
 
 ## Rules
 
-- **No Nintendo files.** No game code, RomFS files, keys, generated C, textures or other assets, not even small
+- **No Nintendo files.** No game code, RomFS files, generated C, textures or other assets, not even small
   ones. Edits to the generated code go through `dread/dread_v210_patches.json` (`dread/make_patches.py`), which
   stores only this project's replacement lines and hashes.
 - **Don't change the game's timing.** The 60 Hz tick, physics and the game's own waits and sleeps stay as they are.
-  Higher frame rates and faster loading are opt-in settings, never the default.
+  Faster loading is an opt-in setting, never the default.
 - **The runtime also builds with TCC:** no `unsigned __int128` or `__atomic_*` without the guard used in
   `runtime/cpu.h`.
 - **Keep line endings:** `.gitattributes` stores files as they are; don't convert a file's CRLF/LF.
