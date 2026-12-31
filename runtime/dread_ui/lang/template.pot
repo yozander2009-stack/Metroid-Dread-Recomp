@@ -4166,6 +4166,10 @@ msgstr ""
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr ""
 
+#: fe.cpp:2703
+msgid "Start the game again now?"
+msgstr ""
+
 #: fe.cpp:2627 fe.cpp:2778
 msgid "%s is reserved: pick another key"
 msgstr ""

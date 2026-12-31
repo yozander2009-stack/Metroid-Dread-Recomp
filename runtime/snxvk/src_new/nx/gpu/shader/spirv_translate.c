@@ -4873,7 +4873,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
     u8 xfb_buf[160], attr_private[32] = {0};
     u16 xfb_off[160] = {0};
     u32 xfb_components[32][4] = {{0}};
-    int xfb_on = 0;
+    int xfb_on = 0, position_xfb = 0;
     memset(xfb_buf, 0xFF, sizeof xfb_buf);
     u32 clip_output = 0, clip_count = 0;
     u32 depth_output = 0, interfaces[384], count = 0;
@@ -5219,7 +5219,10 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
     } else { /* SWR: DLSS captures vertex positions for its motion vectors (gpu/vk/dlss.c), when the game doesn't use
                 transform feedback itself */
         int vk_dlss_xfb_wanted(void);
-        if (stage == ST_VS && position && vk_dlss_xfb_wanted()) spv_emit_xfb_position(&c->emit, fn, position);
+        if (stage == ST_VS && position && vk_dlss_xfb_wanted()) {
+            spv_emit_xfb_position(&c->emit, fn, position);
+            position_xfb = 1;
+        }
     }
     if (stage == ST_TCS) spv_emit_execution_mode(&c->emit, fn, 26, 1, out_vertices);    /* OutputVertices */
     if (stage == ST_TES) {
@@ -8669,6 +8672,7 @@ static u32* to_spirv(const u8* code, const u64* insn, u32 max_bytes, int stage, 
     memcpy(next.gp_skip_mask, si->gp_skip_mask, sizeof next.gp_skip_mask);
     next.uses_clip_mask = clip_used;
     next.writes_viewport = viewport_used;
+    next.position_xfb = position_xfb;
     next.rt_int_mask = si->rt_int_mask;
     next.rt_sint_mask = si->rt_sint_mask;
     next.tex_int_mask = si->tex_int_mask;

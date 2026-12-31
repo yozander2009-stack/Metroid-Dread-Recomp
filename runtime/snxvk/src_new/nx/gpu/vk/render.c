@@ -96,7 +96,7 @@ void vk_dlss_pass(Surf** rt, u32 n);
 void vk_dlss_draw_begin(void);
 void vk_dlss_jitter(Surf* zt, int depth_write, int depth_equal, VkViewport* vp);
 int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, int predicated, u64 key, u32 verts,
-                          const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh);
+                          const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh, int has_xfb);
 void vk_dlss_capture_end(VkCommandBuffer cb);
 void vk_dlss_draw(Surf* rt0, Surf* zt, int depth_test);
 /* SNX_FRAME_MAP=N logs every render pass of present N (targets, sizes, formats, draws), to find the scene color and
@@ -3527,9 +3527,9 @@ retry:
            wrong motion vectors, and DLSS held its old picture (2026-10-22) */
         u64 parts[8] = {nvq ? vq[0].gva : 0, nvq ? vq[0].base : 0, ia, first, count, base_vertex, base_instance, instances};
         for (int i = 0; i < 8; i++) key = (key ^ parts[i]) * 0x100000001B3ull;
-        dlss_xfb = !xcount && vk_dlss_capture_begin(cb, zt, zt && r[0x4BA] && r[0x4B3],
+        dlss_xfb = !xcount && vs && vk_dlss_capture_begin(cb, zt, zt && r[0x4BA] && r[0x4B3],
                                          topo == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST && !gs && !tes && !tcs, ch->render_pred != 0, key,
-                                         (indexed ? icount : count) * (instances ? instances : 1), &vp_unjittered, &vp, vsh, fsh);
+                                         (indexed ? icount : count) * (instances ? instances : 1), &vp_unjittered, &vp, vsh, fsh, vs->si.position_xfb);
     }
     pred_begin(cb, ch->render_pred);
     if (indexed) {

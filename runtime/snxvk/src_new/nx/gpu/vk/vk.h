@@ -114,6 +114,10 @@ typedef struct {
 } VkState;
 void vk_device_fault_log(void);
 void vk_device_lost(void); /* SWR: the report above, then fatal(): does not return */
+/* SWR tests (SWR_VK_TEST_LOST, snxvk_glue.c): a made-up loss, reported by this kind of thread at submission n */
+enum { VK_LOST_GPU = 1, VK_LOST_REC, VK_LOST_RELEASE, VK_LOST_GUEST };
+extern int g_vk_test_lost;
+void vk_test_lost(int where, u64 n);
 /* SWR: with dynamic vertex input on, every graphics pipeline lists VK_DYNAMIC_STATE_VERTEX_INPUT_EXT and its draws set
    their own layout (vi NULL: none). AMD's Windows driver draws nothing with a pipeline whose layout is fixed, or fetches
    with the game's last layout (device lost): LASRecomp found the same (peiikai/LASRecomp#335) */

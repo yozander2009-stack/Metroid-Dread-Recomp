@@ -4168,6 +4168,10 @@ msgstr "로그가 저장된 위치:"
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr "브라우저에 새 GitHub 이슈가 열렸습니다(필요하면 GitHub에 로그인하세요). 무엇을 하고 있었는지 적고 zip을 끌어다 놓은 뒤 제출하세요."
 
+#: fe.cpp:2703
+msgid "Start the game again now?"
+msgstr "지금 게임을 다시 시작할까요?"
+
 #: fe.cpp:2627 fe.cpp:2778
 msgid "%s is reserved: pick another key"
 msgstr "%s은(는) 예약된 키입니다: 다른 키를 고르세요"

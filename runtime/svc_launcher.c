@@ -172,21 +172,29 @@ static int g_restart;
 void game_restart(int to_play_screen){ extern void backend_request_quit(void); g_restart= to_play_screen? 2 : 1;
   LOG("restart: the game starts again%s\n",to_play_screen? " on the Play screen" : ""); backend_request_quit(); }
 void rando_restart(void){ LOG("restart: to apply the Randovania choice\n"); game_restart(0); }
-void game_restart_on_exit(void){
-  if(!g_restart) return; int ps= g_restart==2; g_restart=0;
-  { extern void settings_save_now(void); settings_save_now(); }   /* changes still queued by the menu */
+/* this program again. first: an argument of its own (--launcher: the Play screen; --crash-report), or NULL: straight into the game */
+int g_start_quiet;   /* no log line: the crash reporter's would open the log the new copy is just opening */
+int start_self(const char* first){
+  int ps= first && !strcmp(first,"--launcher");
   char exe[1300], dir[1100]; snprintf(exe,sizeof exe,"%s%s" EXE_SUFFIX,g_exedir,g_exename); snprintf(dir,sizeof dir,"%s",g_exedir);
 #if defined(_WIN32)
+  { char me[1300]; DWORD n=GetModuleFileNameA(NULL,me,sizeof me); if(n && n<sizeof me) snprintf(exe,sizeof exe,"%s",me); }   /* also a renamed copy (a test build), which g_exename doesn't name (main.c split_path) */
   _putenv(ps? "RECOMPLAUNCHER=" : "RECOMPLAUNCHER=1"); SetEnvironmentVariableA("RECOMPLAUNCHER",ps? NULL : "1");
 #else
   const char* ai=getenv("APPIMAGE"); if(ai && *ai){ snprintf(exe,sizeof exe,"%s",ai); }   /* the AppImage, not its mount (gone after this exit) */
   if(ps) unsetenv("RECOMPLAUNCHER"); else setenv("RECOMPLAUNCHER","1",1);
 #endif
   /* the settings given for this launch (--key=value) go along; the menu drops the ones changed there (main.c cli_drop) */
-  extern const char* settings_cli_at(int i, const char** v); char* av[70]; int na=0; if(ps) av[na++]=(char*)"--launcher";
+  extern const char* settings_cli_at(int i, const char** v); char* av[70]; int na=0; if(first) av[na++]=(char*)first;
   { const char *k, *v; for(int i=0;na<66 && (k=settings_cli_at(i,&v));i++){ size_t n=strlen(k)+strlen(v)+4; char* a=malloc(n); if(!a) break; snprintf(a,n,"--%s=%s",k,v); av[na++]=a; } }
-  if(spawn_args(exe,dir,av,na)) WARN("restart: could not start %s\n",exe); else LOG("restart: started %s%s\n",exe,ps? " --launcher" : "");
-  log_flush();
+  int bad=spawn_args(exe,dir,av,na);
+  if(g_start_quiet) return !bad;
+  if(bad) WARN("restart: could not start %s\n",exe); else LOG("restart: started %s%s%s\n",exe,first? " " : "",first? first : "");
+  log_flush(); return !bad; }
+void game_restart_on_exit(void){
+  if(!g_restart) return; int ps= g_restart==2; g_restart=0;
+  { extern void settings_save_now(void); settings_save_now(); }   /* changes still queued by the menu */
+  start_self(ps? "--launcher" : NULL);
 #if defined(_WIN32)
   _putenv("SWR_LAUNCHER=");   /* the new copy brings the launcher back when it quits, not this one */
 #else

@@ -2685,6 +2685,7 @@ extern "C" int fe_amd_selftest(const char* exedir, const char* exename) {
 
 // the game crashed and the player chose to report it (main.c crash_report_launch): the logs packed, the zip shown in
 // Explorer, a new issue on this build's repository opened with the crash's lines, the system and the mods filled in
+extern "C" int start_self(const char* first), g_start_quiet;   // svc_launcher.c
 extern "C" int fe_crash_report(const char* exedir, const char* exename) {
     Sleep(1500);   // the crashed process finishes and closes its log
     P.init(exedir, exename);
@@ -2697,15 +2698,17 @@ extern "C" int fe_crash_report(const char* exedir, const char* exename) {
     if (getenv("SWR_FE_TEST") || getenv("SWR_CRASH_REPORT_QUIET")) {   // tests: the result into SWR_FE_RESULT, no windows
         const char* rp = getenv("SWR_FE_RESULT"); FILE* f = rp ? fopen(rp, "a") : nullptr;
         if (f) { fprintf(f, "crash report ok=%d zip=%s summary=%s url=%s err=%s\n", ok, zip.c_str(), summary.c_str(), url.c_str(), err.c_str()); fclose(f); }
-        return ok ? 0 : 1;
+        const char* a = getenv("SWR_TEST_CRASH_ANSWER"); if (!a || strcmp(a, "ask")) return ok ? 0 : 1;   // ask: the message below all the same
     }
     if (!ok) { MessageBoxW(nullptr, wide(fmt(T("The crash report could not be saved: %s"), T(err).c_str())).c_str(), wide(T("Metroid Dread - crash report")).c_str(), MB_OK | MB_ICONWARNING); return 1; }
     std::wstring sel = L"/select,\"" + wide(zip) + L"\"";
-    ShellExecuteW(nullptr, L"open", L"explorer.exe", sel.c_str(), nullptr, SW_SHOWNORMAL);
-    open_url(url);
+    if (!getenv("SWR_FE_TEST")) { ShellExecuteW(nullptr, L"open", L"explorer.exe", sel.c_str(), nullptr, SW_SHOWNORMAL); open_url(url); }
     std::string m = std::string(T("Thank you for reporting it.")) + "\n\n" + T("The logs are saved here:") + "\n" + zip + "\n\n" +
                     T("A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit.");
-    MessageBoxW(nullptr, wide(m).c_str(), wide(T("Metroid Dread - crash report")).c_str(), MB_OK | MB_ICONINFORMATION);
+    const bool again = getenv("RECOMP_START_AGAIN") != nullptr;   // main.c crash_start_again: the crashed game could go on from its last save
+    if (again) m += std::string("\n\n") + T("Start the game again now?");
+    int r = MessageBoxW(nullptr, wide(m).c_str(), wide(T("Metroid Dread - crash report")).c_str(), (again ? MB_YESNO : MB_OK) | MB_ICONINFORMATION);
+    if (again && r == IDYES) { g_start_quiet = 1; start_self(nullptr); }
     return 0;
 }
 

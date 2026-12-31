@@ -64,6 +64,7 @@ u64  plat_file_size(const char* path);
 int  plat_pread(FILE* f, void* buf, u64 size, u64 off);
 void plat_install_crash_handler(void);
 void plat_message(const char* text, int error, int wait);   /* desktop dialog, Linux only */
+int plat_ask(const char* text, const char* yes, const char* no);   /* the same with two buttons: 1 = the first */
 int  plat_ncpu(void);
 u64  plat_mem_free(void);   /* RAM programs can still use without swapping, in bytes; 0 = unknown */
 void plat_battery(int* percent, int* charging);
@@ -80,6 +81,7 @@ void plat_awrite(const char* path, const void* data, size_t n, int append);
 #define LOGV(...) do{ if(g_verbose>=2) logf_(2,__VA_ARGS__); }while(0)
 #define WARN(...) logf_(0,__VA_ARGS__)
 void fatal(const char* fmt, ...);
+void fatal_own(void);   /* plat.c: one thread reports the end of the game, the others wait here */
 
 /* ======================================================= address space */
 #define AS_SIZE        0x2000000000ull

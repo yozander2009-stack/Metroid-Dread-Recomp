@@ -182,6 +182,7 @@ static void release_thread(void* p) {
         SNX_ZONE(z_release, "vk release");
         vk_wait_submit(gate);
         vk_compute_wait(cgate);
+        if (g_vk_test_lost == VK_LOST_RELEASE) vk_test_lost(VK_LOST_RELEASE, gate);
         {
             SNX_ZONE(z, "land and release");
             release_through(gate, cgate);

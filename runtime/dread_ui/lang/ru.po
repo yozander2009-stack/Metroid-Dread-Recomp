@@ -4168,6 +4168,10 @@ msgstr "Журналы сохранены здесь:"
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr "В браузере открыта новая задача на GitHub (войдите в GitHub, если он попросит). Опишите, что вы делали, перетащите туда zip и отправьте."
 
+#: fe.cpp:2703
+msgid "Start the game again now?"
+msgstr "Запустить игру снова?"
+
 #: fe.cpp:2627 fe.cpp:2778
 msgid "%s is reserved: pick another key"
 msgstr "%s зарезервирована: выберите другую клавишу"

@@ -55,15 +55,49 @@ void backend_ff_status(int on, int speed){ if(g_hwnd) PostMessageA(g_hwnd,WM_APP
 int video_has_gl(void){ return 1; }
 
 int g_crash_report_wanted;   /* the player chose to report the crash: fatal() starts --crash-report after the log is written (main.c) */
-void win_fatal_box(const char* msg){ extern int g_amd_test; if(g_amd_test || getenv("SWR_TEST_SCRIPT") || getenv("SWR_NO_FATAL_BOX")) return;   /* test runs: the game closes by itself (the .log has the message) */
+/* the message's buttons named for what they do: a hook of this thread's alone, gone once the box is up */
+static HHOOK g_box_hook;
+static LRESULT CALLBACK box_labels(int code, WPARAM w, LPARAM l){
+  if(code==HCBT_ACTIVATE && GetDlgItem((HWND)w,IDYES)){ SetDlgItemTextA((HWND)w,IDYES,"Report it"); SetDlgItemTextA((HWND)w,IDNO,"Start again"); SetDlgItemTextA((HWND)w,IDCANCEL,"Close");
+    HHOOK h=g_box_hook; g_box_hook=NULL; if(h) UnhookWindowsHookEx(h); return 0; }
+  return CallNextHookEx(NULL,code,w,l); }
+/* Native Vulkan can't start. 1 = go on with OpenGL. Where that is AMD's OpenGL driver, which crashes for many players, only
+   when the player says so; else the game ends here */
+int backend_gpu_amd(void);
+int backend_vk_failed(const char* why){
+  if(!backend_gpu_amd()) return 1;
+  extern int crash_quiet(void), crash_test_answer(void);
+  LOG("vulkan_native: %s. OpenGL would run in AMD's driver, which crashes on many PCs: not used without asking\n",why); log_flush();
+  if(!crash_quiet() && !crash_test_answer()){
+    HWND own=g_hwnd; UINT top=0; if(g_fe_hwnd && g_fe_hwnd==g_hwnd){ ShowWindowAsync(g_fe_hwnd,SW_HIDE); own=NULL; top=MB_TOPMOST; }   /* as win_fatal_box */
+    if(MessageBoxA(own,"Native Vulkan could not start on this graphics card.\n\nRestarting the PC or updating the graphics driver may help. Metroid Dread.log has the details.\n\n"
+        "Start with OpenGL this time? On many Radeon cards the game crashes with it.\n(On the Play screen, Graphics > Renderer sets it for good.)",
+        "Metroid Dread",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING|MB_SETFOREGROUND|top)==IDYES){ LOG("vulkan_native: the player chose OpenGL for this start\n"); return 1; }
+    log_flush(); fflush(NULL); TerminateProcess(GetCurrentProcess(),1); }
+  fatal("Native Vulkan could not start on this graphics card. Update the graphics driver, or choose OpenGL on the Play screen (Graphics > Renderer).");
+  return 0; }
+
+void win_fatal_box(const char* msg){ extern int crash_quiet(void), crash_offer(const char** text), crash_test_answer(void), g_crash_restart_wanted;
+  const char* again=NULL; int offer=crash_offer(&again), ta=crash_test_answer();
+  if(ta){ g_crash_report_wanted= ta==1; g_crash_restart_wanted= offer && ta==2; return; }   /* tests: answered without the box */
+  if(crash_quiet()) return;
   /* before the game's window exists (the Play screen's window waits for it, owned by the window thread): the box gets
      no owner, stays on top and the frozen Play screen goes. Owned by that window from this thread, the two threads
      shared one input queue and the Play screen window could stop answering: Windows then closed the game (#136) */
   HWND own=g_hwnd; UINT top=0; if(g_fe_hwnd && g_fe_hwnd==g_hwnd){ ShowWindowAsync(g_fe_hwnd,SW_HIDE); own=NULL; top=MB_TOPMOST; }
 #ifdef SWR_HAVE_FRONTEND
+  if(offer){
+    char m[4900]; snprintf(m,sizeof m,"%s\n\nPlease report it on GitHub so it can be fixed.\n\nReport it: the logs are packed into a zip, its folder opens, and a new GitHub issue opens in your browser with what is known filled in; drag the zip into it. After that the game can start again.\n%s\nClose: just close the game.",msg,again);
+    g_box_hook=SetWindowsHookExA(WH_CBT,box_labels,NULL,GetCurrentThreadId());
+    if(!g_box_hook) snprintf(m,sizeof m,"%s\n\nPlease report it on GitHub so it can be fixed.\n\nYes: report it (the logs are packed, and a new GitHub issue opens in your browser).\nNo: %s\nCancel: just close the game.",msg,again);
+    int r=MessageBoxA(own,m,"Metroid Dread - the game stopped",MB_YESNOCANCEL|MB_ICONERROR|MB_SETFOREGROUND|top);
+    if(g_box_hook){ UnhookWindowsHookEx(g_box_hook); g_box_hook=NULL; }
+    if(r==IDYES) g_crash_report_wanted=1; else if(r==IDNO) g_crash_restart_wanted=1;
+    return; }
   char m[4700]; snprintf(m,sizeof m,"%s\n\nPlease report it on GitHub so it can be fixed.\n\nYes: the logs are packed into a zip, its folder opens, and a new GitHub issue opens in your browser with what is known filled in; drag the zip into it.\nNo: just close the game.",msg);
   if(MessageBoxA(own,m,"Metroid Dread - the game stopped",MB_YESNO|MB_ICONERROR|MB_SETFOREGROUND|top)==IDYES) g_crash_report_wanted=1;
 #else
+  if(offer){ char m[4700]; snprintf(m,sizeof m,"%s\n\n%s\n\nStart again now?",msg,again); if(MessageBoxA(own,m,"Metroid Dread",MB_YESNO|MB_ICONERROR|MB_SETFOREGROUND|top)==IDYES) g_crash_restart_wanted=1; return; }
   MessageBoxA(own,msg,"Metroid Dread",MB_OK|MB_ICONERROR|top);
 #endif
 }

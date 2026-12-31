@@ -220,6 +220,7 @@ static void submit_run(const void* p) {
     vk_wait_foreground();
     VkResult r = vkQueueSubmit2(g_vk.gfx, 1, &si, VK_NULL_HANDLE);
     if (r == VK_ERROR_DEVICE_LOST) vk_device_lost();
+    if (g_vk_test_lost == VK_LOST_REC) vk_test_lost(VK_LOST_REC, x->value);
     VK_OK(r);
     /* a timeline of FFmpeg's never reaching its value would hang its decoder for good */
     if (r != VK_SUCCESS && x->ns > 1 && x->s[1].value)

@@ -257,6 +257,7 @@ static void ck_put(VkCommandBuffer cb, u32 kind, const char* what, u32 a, u32 b,
 }
 void vk_ck_(VkCommandBuffer cb, u32 kind, u32 a, u32 b, u32 c, u32 d) { ck_put(cb, kind, NULL, a, b, c, d); }
 void vk_ck_named_(VkCommandBuffer cb, const char* what, u32 a, u32 b, u32 c) { ck_put(cb, VK_CK_NAMED, what, a, b, c, 0); }
+static int g_ck_asked; /* a start that is tried again uses up one only */
 static int g_ck_lost; /* snxvk_lost_starts' answer: it uses up one of the marked starts, so it is asked once (create_device) */
 static void ck_init(void) {
     g_vk_ck_draws = getenv("SWR_VK_CK_DRAWS") != NULL;
@@ -320,6 +321,39 @@ static void ck_entry(const char* state, u32 m) {
    was left out: #165's report began one entry too late). After it, each queue's markers up to the newest started one
    and the first few it hadn't started; on NVIDIA, what the driver says
    each queue's stages reached */
+void vk_features_log(void) {
+    void vk_dlss_features(char* s, size_t n, u32 cap[2], int* shaders);
+    char f[256];
+    u32 cap[2] = {0, 0};
+    int shaders = 0;
+    vk_dlss_features(f, sizeof f, cap, &shaders);
+    LOG("vulkan: active: %s\n", f);
+    LOG("vulkan: active: recording thread %s, dynamic vertex input %s, vertex capture: %u draws this frame so far, %u in the "
+        "last one, shaders made for it: %s\n", vk_rec_threaded() ? "on" : "off", g_vk.has_dyn_vi ? "on" : "off", cap[0], cap[1],
+        shaders ? "yes" : "no");
+}
+/* the captured draws in what the GPU had not finished: in the rendering pass of the first suspect (marker from), and among
+   everything it had started (up to marker to) */
+static void ck_captures(u32 from, u32 to, u32 newest) {
+    u32 pass = 0, in_pass = 0, open = 0;
+    if (!from || newest - from >= CK_RING) return;
+    for (u32 m = from; m && newest - m < CK_RING && !pass; m--) {
+        const VkCk* e = &g_ck[(m - 1) % CK_RING];
+        if (e->queue) continue;
+        if (e->kind == VK_CK_PASS) pass = m;
+        else if (e->kind != VK_CK_DRAW && e->kind != VK_CK_CAPTURE) break; /* it ended the pass */
+    }
+    for (u32 m = pass ? pass + 1 : newest + 1; m <= newest; m++) {
+        const VkCk* e = &g_ck[(m - 1) % CK_RING];
+        if (e->queue) continue;
+        if (e->kind != VK_CK_DRAW && e->kind != VK_CK_CAPTURE) break;
+        in_pass += e->kind == VK_CK_CAPTURE;
+    }
+    for (u32 m = from; m <= to; m++)
+        open += !g_ck[(m - 1) % CK_RING].queue && g_ck[(m - 1) % CK_RING].kind == VK_CK_CAPTURE;
+    LOG("vulkan: draws captured: %u in the unfinished rendering pass%s, %u among the started and unfinished work\n", in_pass,
+        pass ? "" : " (the first suspect is not in one)", open);
+}
 void vk_ck_report(const char* why) {
     static int said;
     if (said++) return;
@@ -329,15 +363,18 @@ void vk_ck_report(const char* why) {
     if (!g_vk_markers || !g_ck) { /* the crash form starts at this line (fe_mods.cpp): the driver's fault lines follow it */
         LOG("vulkan: GPU markers, %s: none in this start; graphics submissions done %llu of %llu\n", why,
             (unsigned long long)done, (unsigned long long)submitted);
+        vk_features_log();
         return;
     }
     LOG("vulkan: GPU markers, %s: %u recorded; graphics submissions done %llu of %llu\n", why, newest,
         (unsigned long long)done, (unsigned long long)submitted);
+    vk_features_log();
     if (g_vk_markers == 1) {
         for (u32 q = 0; q < 2; q++) {
             u32 started = g_ck_words[q * 2], finished = g_ck_words[q * 2 + 1], shown = 0, after = 0;
             LOG("vulkan: %s queue: reached marker %u; everything before marker %u has finished\n", q ? "compute" : "graphics",
                 started, finished);
+            if (!q) ck_captures(finished ? finished : 1, started, newest);
             if (finished && newest - finished < CK_RING) ck_entry("reached, its work possibly unfinished (the first suspect):", finished);
             for (u32 m = finished + 1; m <= newest && shown < 24 && after < 3; m++) {
                 if (newest - m >= CK_RING || g_ck[(m - 1) % CK_RING].queue != q) continue;
@@ -358,6 +395,15 @@ void vk_ck_report(const char* why) {
         for (u32 i = 0; i < n; i++) data[i] = (VkCheckpointDataNV){.sType = VK_STRUCTURE_TYPE_CHECKPOINT_DATA_NV};
         vkGetQueueCheckpointDataNV(qs[q], &n, data);
         LOG("vulkan: %s queue: %u stages reached a marker\n", q ? "compute" : "graphics", n);
+        if (!q && n) {
+            u32 lo = ~0u, hi = 0;
+            for (u32 i = 0; i < n; i++) {
+                u32 m = (u32)(uintptr_t)data[i].pCheckpointMarker;
+                if (m && m < lo) lo = m;
+                if (m > hi) hi = m;
+            }
+            if (hi) ck_captures(lo, hi, newest);
+        }
         for (u32 i = 0; i < n; i++) {
             u64 m = (u64)(uintptr_t)data[i].pCheckpointMarker;
             if (!m || newest - (u32)m >= CK_RING) continue;
@@ -368,8 +414,14 @@ void vk_ck_report(const char* why) {
     }
 }
 
+int g_vk_test_lost; /* VK_LOST_*, or 0 (snxvk_glue.c, before the renderer starts) */
+static int g_fake_loss;
 void vk_device_fault_log(void) {
     static int done;
+    if (g_fake_loss) { /* the device is well: no other vertex input at the next start, and the driver has nothing to say */
+        vk_ck_report("the device was lost");
+        return;
+    }
     if (g_dyn_vi_auto_off && g_vk_present < 600) {
         void snxvk_dyn_vi_failed(u32 vendor, u32 device, u32 driver); /* SWR: snxvk_glue.c, the next start uses dynamic vertex input */
         snxvk_dyn_vi_failed(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion);
@@ -418,11 +470,23 @@ void vk_device_fault_log(void) {
 void vk_device_lost(void) {
     int vk_rtao_running(void); /* dlss.c */
     void snxvk_lost_write(u32 vendor, u32 device, u32 driver); /* snxvk_glue.c */
+    void fatal_own(void); /* runtime/plat.c: only one thread reports; the others that find the device lost wait there */
+    extern int g_crash_offer; /* runtime/main.c: the message offers to start the game again */
+    fatal_own();
+    g_crash_offer = 2;
     snxvk_lost_write(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion);
     vk_device_fault_log();
     if (vk_rtao_running())
         fatal("vulkan: the GPU device was lost (driver reset or crash). Ray-traced AO was on: if this happens again, turn it off (Graphics)");
     fatal("vulkan: the GPU device was lost (driver reset or crash)");
+}
+
+void vk_test_lost(int where, u64 n) {
+    int snxvk_test_lost_now(u64 n); /* snxvk_glue.c */
+    if (g_vk_test_lost != where || !snxvk_test_lost_now(n)) return;
+    g_fake_loss = 1;
+    LOG("vulkan: TEST: a made-up loss of the device at submission %llu\n", (unsigned long long)n);
+    vk_device_lost();
 }
 
 static int create_device(void) {
@@ -971,10 +1035,10 @@ static int create_device(void) {
         if (snx_vk_extensions_has(&ck, VK_AMD_BUFFER_MARKER_EXTENSION_NAME) &&
             (g_vk.props.vendorID == 0x1002 || getenv("SWR_VK_MARKERS"))) {
             g_vk_markers = 1;
-            g_ck_lost = snxvk_lost_starts(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion);
+            if (!g_ck_asked++) g_ck_lost = snxvk_lost_starts(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion);
             ext[next++] = VK_AMD_BUFFER_MARKER_EXTENSION_NAME;
         } else if (snx_vk_extensions_has(&ck, VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME)) {
-            g_ck_lost = snxvk_lost_starts(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion);
+            if (!g_ck_asked++) g_ck_lost = snxvk_lost_starts(g_vk.props.vendorID, g_vk.props.deviceID, g_vk.props.driverVersion);
             g_vk_markers = 2;
             ext[next++] = VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME;
         }
@@ -1025,6 +1089,7 @@ static int create_device(void) {
                                            (rtao ? VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT : 0)};
     if (!VK_OK(vmaCreateAllocator(&vai, &g_vk.vma))) return 0;
     vk_dlss_init();
+    { void vk_dlss_xfb_decide(void); vk_dlss_xfb_decide(); } /* SWR: before the first shader is translated */
     ck_init(); /* SWR: the GPU markers' ring and buffer */
     LOG("vulkan: %s, Vulkan %u.%u.%u, driver %08x, graphics queue family %u, compute %u%s\n", g_vk.props.deviceName,
         VK_API_VERSION_MAJOR(g_vk.props.apiVersion), VK_API_VERSION_MINOR(g_vk.props.apiVersion),
@@ -1259,6 +1324,22 @@ int vk_swapchain_create(int srgb) {
     return 1;
 }
 
+/* SWR: after a failed vk_init, so that it can be tried again (snxvk_glue.c: just after a driver reset the driver may still
+   refuse). A device that got as far as existing is left alone with what hangs on it. 0 = the start failed later than that */
+static int g_vk_init_ok;
+int vk_init_undo(void) {
+    if (g_vk_init_ok) return 0;
+    if (g_vk.instance && !g_vk.dev) {
+        if (g_vk.surface) vkDestroySurfaceKHR(g_vk.instance, g_vk.surface, NULL);
+        if (g_vk.debug) vkDestroyDebugUtilsMessengerEXT(g_vk.instance, g_vk.debug, NULL);
+        vkDestroyInstance(g_vk.instance, NULL);
+    } else if (g_vk.surface && !g_vk.swapchain) {
+        vkDestroySurfaceKHR(g_vk.instance, g_vk.surface, NULL); /* a window has one at a time */
+    }
+    memset(&g_vk, 0, sizeof g_vk);
+    return 1;
+}
+
 int vk_init(void) {
     pm_init(&g_vklock);
     if (g_opt_headless) {
@@ -1281,6 +1362,11 @@ int vk_init(void) {
         WARN("vulkan: the window backend could not create a surface\n");
         return 0;
     }
+    {   /* SWR_VK_TEST_NOSTART=N (tests): the first N tries find no device */
+        static int fail = -1;
+        if (fail < 0) fail = getenv("SWR_VK_TEST_NOSTART") ? atoi(getenv("SWR_VK_TEST_NOSTART")) : 0;
+        if (fail > 0) { fail--; WARN("vulkan: TEST: no device\n"); return 0; }
+    }
     if (!create_device()) return 0;
-    return g_opt_headless ? 1 : vk_swapchain_create(0);
+    return g_vk_init_ok = g_opt_headless ? 1 : vk_swapchain_create(0);
 }

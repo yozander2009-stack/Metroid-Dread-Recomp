@@ -220,7 +220,9 @@ void snxvk_ini(const char* v){
 static char g_dyn_vi[8];
 void snxvk_ini_dyn_vi(const char* v){ snprintf(g_dyn_vi,sizeof g_dyn_vi,"%s",v? v : ""); }
 /* [Graphics] vk_vertex_capture = auto (default) | 0 | 1: the vertices FSR 3's motion vectors and ray-traced AO take from the
-   game's draws; dlss.c vk_rtao_probe reads it as SWR_VK_VERTEX_CAPTURE. Auto: off on RX 9000 with AMD's Windows driver (#170) */
+   game's draws; dlss.c vk_rtao_probe reads it as SWR_VK_VERTEX_CAPTURE. Auto: off on RX 9000 with AMD's Windows driver (#170).
+   2 (a test for players, #165): the vertex shaders are made as for captures, but nothing is captured: does the GPU stop
+   because of the shaders' mode alone? */
 static char g_vcap[8];
 void snxvk_ini_vertex_capture(const char* v){ snprintf(g_vcap,sizeof g_vcap,"%s",v? v : ""); }
 /* [Graphics] vk_recording_thread = 1 (default) | 0: the frame's commands made on the GPU thread itself, and vk_gpu_markers =
@@ -277,16 +279,56 @@ void snxvk_lost_write(u32 vendor, u32 device, u32 driver){ char p[1100]; lost_pa
 
 void snxvk_gpu_init(void){ if(g_snxvk_want) snxv_gpu_init(); }
 
+/* tests: SWR_VK_TEST_LOST=N[:gpu|rec|release|guest]: the device is taken as lost at submission N, by that kind of thread, in the
+   first SWR_VK_TEST_LOST_STARTS (1) starts, counted in vulkan_native/test_lost.txt: the start after it then goes on */
+extern int snxv_g_vk_test_lost; extern void snxv_vk_test_lost(int where, u64 n); extern u64 snxv_vk_last_submit(void);
+static u64 g_tl_at; static int g_tl_n; static volatile int g_tl_fired;
+static void test_lost_init(void){
+  const char* e=getenv("SWR_VK_TEST_LOST"); if(!e) return;
+  static const char* const W[]={"gpu","rec","release","guest"}; const char* w=strchr(e,':'); int where=1;
+  for(int i=0;w && i<4;i++) if(!strcmp(w+1,W[i])) where=i+1;
+  char p[1100]; snprintf(p,sizeof p,"%stest_lost.txt",g_cachedir); FILE* f=fopen(p,"rb"); if(f){ if(fscanf(f,"%d",&g_tl_n)!=1) g_tl_n=0; fclose(f); }
+  const char* s=getenv("SWR_VK_TEST_LOST_STARTS"); if(g_tl_n>=(s? atoi(s) : 1)){ LOG("vulkan_native: TEST: no made-up loss in this start (%d before)\n",g_tl_n); return; }
+  g_tl_at=strtoull(e,NULL,10); snxv_g_vk_test_lost=where; }
+int snxvk_test_lost_now(u64 n){
+  if(n<g_tl_at || g_tl_fired) return 0;
+  g_tl_fired=1; char p[1100]; snprintf(p,sizeof p,"%stest_lost.txt",g_cachedir); FILE* f=fopen(p,"wb"); if(f){ fprintf(f,"%d\n",g_tl_n+1); fclose(f); }
+  return 1; }
+
+/* Vulkan can't start: OpenGL instead, but not without a word where that means AMD's OpenGL driver, which crashes for many
+   players: backend_vk_failed asks there, and ends the game unless the player wants OpenGL this time */
+static int use_opengl(const char* why){
+  extern int g_ww_ok;
+#ifdef _WIN32
+  { extern int backend_vk_failed(const char* why); if(!backend_vk_failed(why)) return 0; }
+#endif
+  WARN("vulkan_native: %s: using OpenGL\n",why);
+  /* the guest memory was set up with write tracking for Vulkan; OpenGL would scan it on every submit (measured 19 FPS,
+     GPU thread 98% busy) - it runs without, as when OpenGL is chosen */
+  g_ww_ok=0; return 0; }
+/* the start itself: tried again for some seconds when this copy was started again after a lost device (the driver may still
+   be resetting), and shortly where OpenGL would be AMD's */
+static int vk_try_start(void){
+  extern int g_again, snxv_vk_init_undo(void); u64 lim= g_again==2? 10000000000ull : 0, t0=plat_ns();
+#ifdef _WIN32
+  { extern int backend_gpu_amd(void); if(!lim && backend_gpu_amd()) lim=3000000000ull; }
+#endif
+  for(int n=1;;n++){
+    if(SNXR_START()){ if(n>1) LOG("vulkan_native: started at try %d, after %.1f s\n",n,(plat_ns()-t0)/1e9); return 1; }
+    if(plat_ns()-t0>=lim || !snxv_vk_init_undo()) return 0;
+    if(n==1) WARN("vulkan_native: Vulkan could not start: trying again for %d s\n",(int)(lim/1000000000ull));
+    plat_sleep_ns(500000000); } }
+
 /* the window is up (backend_win32): start Vulkan; 0 = it can't, the caller falls back to OpenGL */
 int snxvk_start(void){
   if(!g_snxvk_want) return 0;
   extern int g_ww_ok;
-  if(!g_ww_ok){ WARN("vulkan_native: guest memory has no write tracking: using OpenGL\n"); return 0; }
+  if(!g_ww_ok) return use_opengl("guest memory has no write tracking");
   path_in(g_cachedir,sizeof g_cachedir,SP_CACHE,g_exedir,"vulkan_native/"); plat_mkdir(g_cachedir);   /* paths.inc */
   snprintf(g_shipdir,sizeof g_shipdir,"%svulkan_native/",g_exedir);   /* the program's own lists stay next to it */
   { extern int g_opt_vsync; snxvk_opt_vsync=g_opt_vsync; }
   if((g_dyn_vi[0]=='0' || g_dyn_vi[0]=='1') && !getenv("SWR_VK_DYN_VI")) plat_setenv("SWR_VK_DYN_VI",g_dyn_vi[0]=='1'? "1" : "0");   /* else auto: device.c, with snxvk_dyn_vi_file */
-  if((g_vcap[0]=='0' || g_vcap[0]=='1') && !getenv("SWR_VK_VERTEX_CAPTURE")) plat_setenv("SWR_VK_VERTEX_CAPTURE",g_vcap[0]=='1'? "1" : "0");
+  if(g_vcap[0]>='0' && g_vcap[0]<='2' && !getenv("SWR_VK_VERTEX_CAPTURE")){ char v[2]={g_vcap[0],0}; plat_setenv("SWR_VK_VERTEX_CAPTURE",v); }
   { /* our .ini into their g_settings (swr_settings.c). Their recording thread records the frame's commands. HDR
        output's present pass goes through the thread's ring like FXAA's (hdr.c), and NVIDIA's DLSS calls too (dlss.c
        vk_rec_call), so it stays on with them */
@@ -305,16 +347,15 @@ int snxvk_start(void){
     { extern void snxv_swr_settings_prepare(int); extern int g_opt_prebuild;
       int prep= g_opt_prebuild && !getenv("SWR_VK_NO_PREPARE"); snxv_swr_settings_prepare(prep);
       if(prep) LOG("vulkan_native: the game's shaders are translated in the background, then the pipeline recipes made\n"); } }   /* FIFO only with forced_vsync=1, like the GL path: otherwise mailbox, paced by snxvk_present (FIFO at 144/240 FPS on a 239 Hz screen lost frames to vblank waits) */
-  if(!SNXR_START()){ WARN("vulkan_native: Vulkan 1.3 renderer could not start (see above): using OpenGL\n");
-    /* the guest memory was set up with write tracking for Vulkan; OpenGL would scan it on every submit (measured 19 FPS,
-       GPU thread 98% busy) - it runs without, as when OpenGL is chosen */
-    g_ww_ok=0; return 0; }
+  test_lost_init();
+  if(!vk_try_start()) return use_opengl("the Vulkan 1.3 renderer could not start (see above)");
   g_snxvk_on=1;
   { extern int g_rt_supported; extern int snxv_vk_rtao_supported(void); g_rt_supported=snxv_vk_rtao_supported(); }   /* the F1 menu's ray-traced AO row */
   LOG("renderer: native Vulkan (ScarletNX renderer; shaders translated to SPIR-V)\n");
   return 1; }
 
 void snxvk_submit(const void* entries, u32 n, u32 channel, u32 host_incs, u32 wait_id, u32 wait_val, u32 promised){
+  if(snxv_g_vk_test_lost==4) snxv_vk_test_lost(4,snxv_vk_last_submit());
   snxv_gpu_submit(entries,n,channel,host_incs,wait_id,wait_val,promised); }
 void snxvk_kick(void){ if(g_snxvk_on) snxv_gpu_kick(); }
 void snxvk_channel_close(u32 id){ if(g_snxvk_on){ snxv_gpu_release_retire(id); snxv_gpu_channel_close(id); } }
@@ -415,7 +456,7 @@ void snxvk_exit(void){ if(g_snxvk_on) SNXR_SAVE(1); }
 /* aspect=window wrote the game's base render size after the renderer started (loader.c): its resolution cap again */
 extern void snxv_swr_vk_res_recap(void);
 void snxvk_res_recap(void){ if(g_snxvk_on) snxv_swr_vk_res_recap(); }
-void snxvk_crash_note(void){ extern void snxv_vk_rec_crash_note(void); if(g_snxvk_on) snxv_vk_rec_crash_note(); }   /* main.c crash_report: the recording thread's last Vulkan calls (#131) */
+void snxvk_crash_note(void){ extern void snxv_vk_rec_crash_note(void), snxv_vk_features_log(void); if(g_snxvk_on){ snxv_vk_features_log(); snxv_vk_rec_crash_note(); } }   /* main.c crash_report: what was on, and the recording thread's last Vulkan calls (#131) */
 /* main.c watchdog_thread: what the GPU thread waits for and how many submissions the GPU has finished (gpu.c) */
 void snxvk_stall_note(void){ extern void snxv_gpu_report_stall(void); if(g_snxvk_on) snxv_gpu_report_stall(); }
 

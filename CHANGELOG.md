@@ -55,7 +55,7 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   longer reach the GPU's ray tracing: on an AMD GPU, putting such vertices in on purpose crashed the driver before, and no
   longer does. Draws that the GPU may skip are left out of the ray tracing. After a lost device the log now names the pass
   or draw the GPU was busy with, and the next 5 starts note every draw.
-- **RX 9000 cards on Windows: a possible cause of "the GPU device was lost" is avoided** ([#170], [#165]). Both reports with a log
+- **RX 9000 cards on Windows: a possible cause of "the GPU device was lost" is avoided** ([#170], [#165]). All three losses with a log
   came from sessions where Native Vulkan recorded the vertices of the scene on the GPU, for FSR 3 or ray-traced AO; without that,
   one of these cards ran for 29 minutes. It is not proven, as no such card was here to test on. On these cards FSR 3 now uses only
   the camera's motion, so the edges of moving characters are a little rougher, and ray-traced AO is normal AO. `vk_vertex_capture=1`
@@ -63,6 +63,14 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 - **Confirm / back swap in all of Boss Rush** ([#12]): with Controls > Confirm / back in menus set to Swapped, the bottom button
   now also confirms on the results of Survival Rush, practice and a finished run, and on the Start / Quit screen when another
   run follows. The button icons on those screens follow.
+- **After a crash or a lost graphics card the game can start again** ([#165], [#166], [#170]): the crash message now has "Start again"
+  next to "Report it" and "Close". It goes straight back into the file you were playing, from its last save. After a report it asks
+  the same. Nothing restarts without asking.
+- **Native Vulkan that can't start on a Radeon no longer turns into OpenGL without a word** (Windows): AMD's OpenGL driver
+  crashes for many players. The game now tries again for a few seconds, then says so and asks before it uses OpenGL.
+- **FSR 3 and ray-traced AO switched on in the in-game menu**: the first shaders made while both were off lacked a mode the recording
+  of vertices needs, which Vulkan does not allow, and a buffer could be written again before the last frame had finished reading
+  it. No crash was traced to either.
 - **Crash reports say more on their own** ([#166]): after "the GPU device was lost", the GitHub form opened by the crash
   message now also has what the GPU was doing and the graphics settings, so a report is useful even without its zip.
 - **AMD's OpenGL driver crash** ([#12]), not fixed yet, but it now happens only once: after a crash in AMD's OpenGL driver the
@@ -78,6 +86,9 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   form name the pass the card was busy with, and in the next 5 starts the exact draw (AMD cards had this already). No measurable
   cost on an RTX 5070; `vk_gpu_markers=0` turns it off. And when the picture stands still for 10 seconds, the log says what the
   graphics thread waits for and how far the card got.
+- **Reports of a lost graphics card name what was on** ([#165], [#170]): upscaling, TAA, AO, reflections, the recording thread and how
+  many draws were being recorded, and how far the card really got (it often said 0). For a test someone asks for in an issue,
+  `vk_vertex_capture=2` in `Metroid Dread.ini` prepares the shaders for the recording without ever recording.
 - **RecompLauncher: Easy Setup** ([#169]): the launcher can now do the whole first-time setup. Pick the extracted game folder
   (exefs and romfs, version 2.1.0) in it, and the files are checked and the game is compiled without opening the game's own
   setup window; a wrong folder is refused with the reason. Play then goes straight into the game, with settings picked for the

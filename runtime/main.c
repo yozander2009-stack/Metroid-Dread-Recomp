@@ -69,6 +69,8 @@ static u64 g_t0;
    when a seed runs), and writes it into the game code's swr_continue_slot. swr_continue_step comes back: 1 profile
    loading, 2 game loading, -1 failed. A file that does not start within 30 s is given up: the title stays as usual */
 int g_opt_continue=0;
+int g_again;                    /* this copy was started again by a crash's message: 1 a crash, 2 a lost GPU device (crash_start_again) */
+static int g_again_slot=-2;     /* with the file that was played: 0..2, -1 unknown, -2 none was loaded */
 static volatile int* g_cont_slot; static volatile int* g_cont_step; static u64 g_cont_t0; static int g_cont_seen;
 static int continue_newest_slot(void){
   int best=-1; long long bt=0; char base[1300]; extern const char* rando_running(void); const char* seed=rando_running();
@@ -83,9 +85,9 @@ static void continue_setup(void){   /* after the game code and the RomFS mods ar
   g_cont_slot= g_code_mod? (volatile int*)plat_dl_sym(g_code_mod,"swr_continue_slot") : NULL;
   g_cont_step= g_code_mod? (volatile int*)plat_dl_sym(g_code_mod,"swr_continue_step") : NULL;
   if(!g_cont_slot || !g_cont_step){ WARN("continue: needs the game code rebuilt (PLAY on the Play screen does it)\n"); return; }
-  int slot=continue_newest_slot();
+  int known= g_again && g_again_slot>=0, slot= known? g_again_slot : continue_newest_slot();
   if(slot<0){ LOG("continue: no save file: the game starts as usual\n"); return; }
-  *g_cont_slot=slot; g_cont_t0=plat_ns(); LOG("continue: file %02d, the newest save\n",slot+1); }
+  *g_cont_slot=slot; g_cont_t0=plat_ns(); LOG("continue: file %02d, %s\n",slot+1,known? "the one played before the restart" : "the newest save"); }
 static void continue_poll(void){   /* 60 Hz loop: what the patch did, and when */
   extern int swr_scenario_seen(void);
   if(!g_cont_slot || *g_cont_slot<0) return;
@@ -527,6 +529,7 @@ static int amd_gl_remember(const void* pc){ extern int plat_module_of(const void
 
 void crash_report(void* host_pc, void* fault, int sig){
   { extern void crash_freeze(void); crash_freeze(); }   /* glq.c; the handler already did, before its own first lines */
+  fatal_own(); { extern int g_crash_offer; if(!g_crash_offer) g_crash_offer=1; }   /* plat.c: one report; its message offers to start again */
   KThread* t=kthread_cur(); int amd_gl=0;   /* in AMD's OpenGL driver; 2 = and the next start uses Native Vulkan */
   u64 ga=(u64)((u8*)fault-g_mem);
   logf_(0,"\n*** Crash (signal %d) at host pc=%p, access to %p (game address %llx) ***\n",sig,host_pc,fault,(unsigned long long)ga);
@@ -751,7 +754,7 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"aspect") && *v){ extern int g_opt_ultrawide;   /* aspect=16:9|21:9|16:10|32:9|window; overrides ultrawide= in any order */
       aspect_given=1; g_opt_ultrawide= !strcmp(v,"21:9")? 1 : !strcmp(v,"16:10")? 2 : !strcmp(v,"window")? 3 : !strcmp(v,"32:9")? 4 : 0; }
     else if(!strcmp(k,"vk_dynamic_vertex_input")){ extern void snxvk_ini_dyn_vi(const char*); snxvk_ini_dyn_vi(v); }   /* auto|0|1, snxvk_glue.c */
-    else if(!strcmp(k,"vk_vertex_capture")){ extern void snxvk_ini_vertex_capture(const char*); snxvk_ini_vertex_capture(v); }   /* auto|0|1, snxvk_glue.c (#170) */
+    else if(!strcmp(k,"vk_vertex_capture")){ extern void snxvk_ini_vertex_capture(const char*); snxvk_ini_vertex_capture(v); }   /* auto|0|1|2, snxvk_glue.c (#170) */
     else if(!strcmp(k,"vk_recording_thread") || !strcmp(k,"vk_gpu_markers")){ extern void snxvk_ini_switch(const char*,const char*); snxvk_ini_switch(k,v); }   /* 1 (default) | 0, snxvk_glue.c (#131 tests) */
     else if(!strcmp(k,"dlss")){ extern int snxvk_dlss_mode; snxvk_dlss_mode=atoi(v); }   /* native Vulkan: snxvk dlss.c; OpenGL: dlss_gl.c + gpu_gl.c dlg_* */
     else if(!strcmp(k,"texture_threads")){ g_opt_tex_threads=atoi(v); if(g_opt_tex_threads<0) g_opt_tex_threads=0; if(g_opt_tex_threads>16) g_opt_tex_threads=16; }
@@ -1720,14 +1723,43 @@ void amd_test_report(void){
     execl(self,self,"--amd-report",(char*)NULL); _exit(127); }
 #endif
 }
+/* ---- start again after a crash or a lost GPU device, when the player wants it (never by itself): this program anew, straight
+   into the file that was played, from its last save. It gets RECOMP_START_AGAIN=<g_crash_offer>:<file>, a name the Play screen's
+   start keeps (it drops SWR_*) */
+int g_crash_offer;               /* set where it makes sense: 1 crash_report, 2 snxvk's vk_device_lost */
+int g_crash_restart_wanted;      /* the player's answer */
+static volatile int g_played=-2; /* the file played, as g_again_slot: a crashed game's memory isn't read for it */
+static u64 crc64_name(const char* s){ u64 h=~0ull; for(;*s;s++){ h^=(u8)*s; for(int i=0;i<8;i++) h= h&1? (h>>1)^0xC96C5795D7870F42ull : h>>1; } return h; }   /* the game's name hash */
+static void played_poll(void){   /* once a second: the current profile's name hash at the game object's +0x7F0+32 (as the continue patch in code_154.c) */
+  static u64 names[3]; if(!names[0]) for(int i=0;i<3;i++){ char n[16]; snprintf(n,sizeof n,"profile%d",i); names[i]=crc64_name(n); }
+  int v=-2; if(swr_in_scenario()){ v=-1; u64 h=gr64(gr64(gr64(0x9CBF088ull))+0x7F0+32); for(int i=0;i<3;i++) if(h==names[i]) v=i;
+    static u64 was; if(h!=was){ was=h; if(v<0) LOG("restart: the file being played is not known (%016llx)\n",(unsigned long long)h); } }
+  g_played=v; }
+/* 1 = the crash's message offers it, *text = the sentence about it. Never in test runs (already_running's list), whose
+   SWR_TEST_CRASH_ANSWER=report|again|close answers without a message, and =ask shows it all the same */
+static int crash_ask(void){ const char* e=getenv("SWR_TEST_CRASH_ANSWER"); return e && !strcmp(e,"ask"); }
+int crash_test_answer(void){ const char* e=getenv("SWR_TEST_CRASH_ANSWER"); return !e || crash_ask()? 0 : !strcmp(e,"report")? 1 : !strcmp(e,"again")? 2 : 3; }
+int crash_quiet(void){ return !crash_ask() && (g_amd_test || getenv("SWR_TEST_SCRIPT") || getenv("SWR_NO_FATAL_BOX")); }   /* test runs and the AMD test: no message, the game closes by itself (the .log has it) */
+int crash_offer(const char** text){
+  static const char* const T[]={"SWR_TEST_SCRIPT","SWR_TEST_EXIT_FRAME","SWR_TEST_LAUNCHER","SWR_FE_TEST","SWR_NO_FATAL_BOX","SWR_AMD_REPORT_QUIET",NULL};
+  if(!g_crash_offer || g_amd_test) return 0;
+  if(!crash_test_answer() && !crash_ask()) for(int i=0;T[i];i++) if(getenv(T[i])) return 0;
+  *text= g_played!=-2? "Start again: the game starts again from your last save." : "Start again: the game starts again.";
+  return 1; }
+static void again_env(void){ char v[32]; snprintf(v,sizeof v,"%d:%d",g_crash_offer,(int)g_played);
+#ifdef _WIN32
+  SetEnvironmentVariableA("RECOMP_START_AGAIN",v); { char b[64]; snprintf(b,sizeof b,"RECOMP_START_AGAIN=%s",v); _putenv(b); } }
+#else
+  setenv("RECOMP_START_AGAIN",v,1); }
+#endif
+void crash_start_again(void){ extern int start_self(const char*); again_env(); start_self(NULL); }
 /* a crash or fatal error the player chose to report (win_fatal_box's Yes): this program again with --crash-report, which
    packs the logs, shows the zip and opens a new issue on this build's GitHub repository (dread_ui/fe_mods.cpp) */
 void crash_report_launch(void){
 #if defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
-  extern int g_crash_report_wanted; static int done; if(!g_crash_report_wanted || g_amd_test || done++) return;
-  wchar_t self[1024], cmd[1100]; GetModuleFileNameW(NULL,self,1024); _snwprintf(cmd,1100,L"\"%ls\" --crash-report",self); cmd[1099]=0;
-  STARTUPINFOW si={sizeof si}; PROCESS_INFORMATION pi;
-  if(CreateProcessW(self,cmd,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi)){ CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
+  extern int g_crash_report_wanted, start_self(const char*); static int done; if(!g_crash_report_wanted || g_amd_test || done++) return;
+  const char* s; if(crash_offer(&s)) again_env();   /* the reporter offers the start then: both at once would put the game over the browser */
+  start_self("--crash-report");
 #endif
 }
 #ifndef _WIN32
@@ -1800,8 +1832,17 @@ int swr_main(int argc, char** argv){
 #if defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
   for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--crash-report")){ extern int fe_crash_report(const char*, const char*);
     { int rc=paths_init(argc,argv); if(rc) _exit(rc<0? 0 : rc); }   /* the crashed run's folders: paths_init set them in the environment it inherited */
+    cli_parse(argc,argv);   /* its settings for this launch, for a start after the report */
     fe_crash_report(g_exedir,g_exename); _exit(0); }
 #endif
+  { const char* a=getenv("RECOMP_START_AGAIN");   /* crash_start_again; for this copy only */
+    if(a){ g_again=atoi(a); const char* c=strchr(a,':'); if(c) g_again_slot=atoi(c+1); if(g_again<1 || g_again>2) g_again=0;
+#ifdef _WIN32
+      _putenv("RECOMP_START_AGAIN="); SetEnvironmentVariableA("RECOMP_START_AGAIN",NULL);
+#else
+      unsetenv("RECOMP_START_AGAIN");
+#endif
+    } }
   { int rc=cli_parse(argc,argv); if(rc) _exit(rc<0? 0 : rc); }
   { int rc=paths_init(argc,argv); if(rc) _exit(rc<0? 0 : rc); }   /* --paths prints them and exits */
 #if defined(SWR_HAVE_FRONTEND)
@@ -1839,14 +1880,15 @@ int swr_main(int argc, char** argv){
   path_in(ini,sizeof ini,SP_SETTINGS,g_exedir,"%s.ini",g_exename);
   int setup=0; for(int i=1;i<argc;i++) if(!strcmp(argv[i],"--setup")) setup=1;   /* set up without a window (dread_ui/fe.cpp fe_setup_cli) */
   { /* one copy per install: two would share the saves (a double click on a Linux desktop icon starts two). An update's
-       restart overlaps the old process for a moment, so the lock is tried for 3 s. The system frees it at exit, crash included */
-    int got=0;
+       restart overlaps the old process for a moment, so the lock is tried for 3 s; after a crash 15 s, as a program whose
+        GPU is stuck can take long to end. The system frees it at exit, crash included */
+    int got=0, tries= g_again? 150 : 30;
 #ifdef _WIN32
     char name[300]="Local\\SwitchRecompGame"; u32 hash=2166136261u; for(const char* c=path_dir(SP_RUNTIME);*c;c++) hash=(hash^(u8)*c)*16777619u; snprintf(name+strlen(name),32,"%08x",hash);
-    for(int k=0;k<30 && !got;k++){ HANDLE h=CreateMutexA(NULL,TRUE,name); if(h && GetLastError()!=ERROR_ALREADY_EXISTS) got=1; else { if(h) CloseHandle(h); plat_sleep_ns(100000000); } }
+    for(int k=0;k<tries && !got;k++){ HANDLE h=CreateMutexA(NULL,TRUE,name); if(h && GetLastError()!=ERROR_ALREADY_EXISTS) got=1; else { if(h) CloseHandle(h); plat_sleep_ns(100000000); } }
 #else
     char lk[1300]; path_in(lk,sizeof lk,SP_RUNTIME,g_exedir,"%s.lock",g_exename); int fd=open(lk,O_CREAT|O_RDWR|O_CLOEXEC,0644);
-    for(int k=0;k<30 && !got && fd>=0;k++){ if(!flock(fd,LOCK_EX|LOCK_NB)) got=1; else plat_sleep_ns(100000000); }
+    for(int k=0;k<tries && !got && fd>=0;k++){ if(!flock(fd,LOCK_EX|LOCK_NB)) got=1; else plat_sleep_ns(100000000); }
     if(fd<0) got=1;
 #endif
     if(!got && setup){ printf("%s is already running. Close it, then try again.\n",g_exename); fflush(NULL); _exit(1); }
@@ -1888,6 +1930,7 @@ int swr_main(int argc, char** argv){
       for(int i=0;i<3;i++) if(!getenv(L[i][1]) && atoi(ini_get(L[i][0],L[i][2]))) env_switch(L[i][1],1); }
   /* settings from the command line were applied with the saved ones (ini_open, cli_apply); the rest are test options */
   for(int i=1;i<argc;i++){ if(!strcmp(argv[i],"-v")) g_verbose=2; else if(!strncmp(argv[i],"--",2) && strchr(argv[i],'=')){ char k[256]; const char* opt=argv[i]+2; const char* e=strchr(opt,'='); size_t key_len=(size_t)(e-opt); if(key_len>=sizeof k) continue; memcpy(k,opt,key_len); k[key_len]=0; const char* value=e+1; if(!cli_flag(ini_norm(k)) && !path_flag(argv[i])) backend_ini(k,value); } else if(!strcmp(argv[i],"--continue")) g_opt_continue=1; }
+  if(g_again && g_again_slot>=-1) g_opt_continue=1;
   for(int i=0;i<g_cli_n;i++) LOG("settings: %s=%s for this launch (saved: %s)\n",g_cli_k[i],g_cli_v[i],ini_saved(g_cli_k[i],"default"));
 #ifdef _WIN32
   { /* AMD graphics: Native Vulkan, unless the player chose OpenGL or Vulkan output anyway (the Play screen and the menu
@@ -1903,6 +1946,7 @@ int swr_main(int argc, char** argv){
   plat_install_crash_handler(); watchdog_start();
   g_t0=plat_ns(); g_t0_ticks=plat_ticks_raw();
   g_present_pacing_candidate=!getenv("SWR_NO_PRESENT_PACING")&&(getenv("SWR_PRESENT_PACING")!=NULL||!strcmp(g_exename,"Metroid Dread"));
+  if(g_again) LOG("restart: started again after %s\n",g_again==2? "a lost GPU device" : "a crash");
   LOG("%s (recompiled; SwitchRecomp runtime by MZ Labs)\n",g_exename); LOG("settings: startup fps_limit=%d, forced_vsync=%d\n",g_opt_fps,g_opt_vsync);
   if(load_code()) fatal("Could not load the game's recompiled code.");
   if(g_mod->abi!=1) fatal("The recompiled code is from another SwitchRecomp version.");
@@ -1929,7 +1973,7 @@ int swr_main(int argc, char** argv){
   u64 next=plat_ns(); int tick=0;
   while(!g_quit){
     input_read(); vsync_tick_vt(); frametimer_poll(); ff_poll(); { extern void photo_tick(void); photo_tick(); } settings_test_hook(); rando_test_hook(); settings_drain(); continue_poll();
-    if(tick%60==0) ini_poll();
+    if(tick%60==0){ ini_poll(); if(!g_fatal_up) played_poll(); }
     { extern void kernel_heal_mutexes(void); kernel_heal_mutexes(); }
     /* bail out of the slow clock if nothing was presented for 3s */
     { static int lf=-1, still; if(g_vt_on){ if(g_frames!=lf){ lf=g_frames; still=0; } else if(++still==180){ vt_set(0); WARN("smooth recording: the game stopped presenting images; back to the normal clock (recording continues)\n"); } } else { lf=-1; still=0; } }

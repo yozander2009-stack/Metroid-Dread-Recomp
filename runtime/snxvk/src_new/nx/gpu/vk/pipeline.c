@@ -1959,11 +1959,12 @@ static void pf_key(char* out, size_t n, size_t* guest) {
                  d->driverVersion, d->apiVersion, uuid, g_vk_ftz, (unsigned)sizeof(ShaderInfo),
                  (unsigned)sizeof(PfShader), g_vk.has_vertex_robustness2);
     /* SWR: vertex shaders that hand their position to transform feedback (dlss.c: DLSS, ray-traced AO) are other
-       SPIR-V; the key is unchanged without */
+       SPIR-V; the key is unchanged without. 2: ShaderInfo's position_xfb says which ones (a file of before could hold
+       vertex shaders without it: made while FSR 3 or ray-traced AO was switched off in the menu) */
     int vk_dlss_xfb_wanted(void);
     if (*guest && vk_dlss_xfb_wanted()) {
         size_t l = strlen(out);
-        if (l < n) snprintf(out + l, n - l, " xfb_position=1");
+        if (l < n) snprintf(out + l, n - l, " xfb_position=2");
     }
 }
 

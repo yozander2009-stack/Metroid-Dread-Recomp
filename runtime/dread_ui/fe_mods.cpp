@@ -690,13 +690,13 @@ bool crash_report_issue(const std::string& system_info, std::string* zip, std::s
         size_t g = log.rfind("vulkan: GPU markers, the device was lost", at);
         if (g != std::string::npos && at - g < 12000) {
             std::string what; int n = 0;
-            for (size_t i = log.rfind('\n', g) + 1; i < at && n < 12;) {   // only its own lines, the first ones: the suspect comes first
+            for (size_t i = log.rfind('\n', g) + 1; i < at && n < 15;) {   // only its own lines, the first ones: the suspect comes first
                 size_t e = log.find('\n', i); if (e == std::string::npos || e > at) e = at;
                 std::string l = log.substr(i, e - i); i = e + 1;
                 if (l.find("vulkan:") == std::string::npos || l.find("not started yet") != std::string::npos || l.find("recent dispatch") != std::string::npos) continue;
                 while (!l.empty() && l.back() == '\r') l.pop_back();
                 what += l.substr(0, 200) + "\n"; n++; }
-            crash = crash.substr(0, crash.find('\n')) + "\n" + what; more = 2000; } }
+            crash = crash.substr(0, crash.find('\n')) + "\n" + what; more = 2400; } }
     std::string first = crash.substr(0, crash.find('\n')); while (!first.empty() && (first.back() == '\r' || first.back() == ' ')) first.pop_back();
     for (const char* t : {"*** ", " ***"}) { size_t i; while ((i = first.find(t)) != std::string::npos) first.erase(i, 4); }
     if (summary) *summary = first.empty() ? "The game closed with an error." : first;

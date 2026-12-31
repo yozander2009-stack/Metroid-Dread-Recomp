@@ -117,17 +117,54 @@ void logf_(int lvl, const char* fmt, ...){
 }
 
 volatile int g_fatal_up;   /* the message below is on screen: main.c's 15 s watchdog stays quiet (#147) */
+/* One thread reports the end of the game: the first that comes to fatal(), crash_report() or snxvk's vk_device_lost(); it may
+   come again (the last two end in fatal()). Any other waits here for good: a lost GPU device is found by several threads,
+   and a second report could end the program while the first one's message is still on screen. Should the first never get to
+   its message (stuck in a driver), the next one takes over after 15 s. A waiting window thread still answers its window, which the
+   message box needs */
+static volatile long long g_fatal_owner;
+void fatal_own(void){
+#ifdef _WIN32
+  long long me=(long long)GetCurrentThreadId();
+#else
+  long long me=(long long)(size_t)pthread_self();
+#endif
+  long long seen=0; u64 since=plat_ns();
+  for(;;){
+#ifdef _WIN32
+    long long o=InterlockedCompareExchange64(&g_fatal_owner,me,0);
+#else
+    long long o=__sync_val_compare_and_swap(&g_fatal_owner,0,me);
+#endif
+    if(!o || o==me) return;
+    if(o!=seen){ seen=o; since=plat_ns(); }
+    if(!g_fatal_up && plat_ns()-since>15000000000ull){
+#ifdef _WIN32
+      if(InterlockedCompareExchange64(&g_fatal_owner,me,o)==o) return;
+#else
+      if(__sync_bool_compare_and_swap(&g_fatal_owner,o,me)) return;
+#endif
+    }
+#ifdef _WIN32
+    { MSG m; MsgWaitForMultipleObjects(0,NULL,FALSE,50,QS_ALLINPUT); for(int i=0;i<100 && PeekMessageA(&m,NULL,0,0,PM_REMOVE);i++){ TranslateMessage(&m); DispatchMessageA(&m); } }
+#else
+    plat_sleep_ns(50000000);
+#endif
+  } }
 void fatal(const char* fmt, ...){
   char buf[4096]; va_list ap; va_start(ap,fmt); vsnprintf(buf,sizeof buf,fmt,ap); va_end(ap);
+  fatal_own();
   logf_(0,"FATAL: %s\n",buf);
   { extern int g_opt_volume; g_opt_volume=0; g_fatal_up=1; }   /* the game's other threads run on behind the message: silent */
   { extern void rumble_stop_all(void); rumble_stop_all(); }   /* before the message box: the pad keeps its last rumble (#93) */
 #if defined(_WIN32)
   { extern void win_fatal_box(const char*); win_fatal_box(buf); }
 #elif !defined(__ANDROID__)
-  { extern int g_amd_test;   /* test runs and the AMD test: no dialog, the game closes by itself (the .log has the message) */
-    if(!g_amd_test && !getenv("SWR_TEST_SCRIPT") && !getenv("SWR_NO_FATAL_BOX")){
-      char m[4400]; snprintf(m,sizeof m,"%s\n\nDetails are in %s.log",buf,g_exename); plat_message(m,1,1); } }
+  { extern int crash_offer(const char** text), crash_test_answer(void), crash_quiet(void), g_crash_restart_wanted; const char* again=NULL; int offer=crash_offer(&again), ta=crash_test_answer();
+    if(ta) g_crash_restart_wanted= offer && ta==2;
+    else if(!crash_quiet()){
+      char m[4700]; snprintf(m,sizeof m,"%s\n\nDetails are in %s.log%s%s",buf,g_exename,offer? "\n\n" : "",offer? again : "");
+      if(offer) g_crash_restart_wanted=plat_ask(m,"Start again","Close"); else plat_message(m,1,1); } }
 #endif
 #if defined(__ANDROID__)
   { extern void overlay_message(const char*); extern void gpu_gl_present_cpu(const u32*,int,int,int); char m[600]; snprintf(m,sizeof m,"Error: %.500s\n(see %s.log)",buf,g_exename); overlay_message(m);
@@ -136,6 +173,10 @@ void fatal(const char* fmt, ...){
   log_flush(); fflush(NULL);
   { extern void amd_test_report(void); amd_test_report(); }   /* AMD test mode: the report (main.c) */
   { extern void crash_report_launch(void); crash_report_launch(); }   /* the player chose to report it (win_fatal_box) */
+  { extern int g_crash_restart_wanted; extern void crash_start_again(void); if(g_crash_restart_wanted) crash_start_again(); }   /* or to start again */
+#if defined(_WIN32)
+  { extern int g_crash_offer; if(g_crash_offer) TerminateProcess(GetCurrentProcess(),1); }   /* no driver code at the exit: it may wait for the stuck GPU, and the new copy for this one */
+#endif
   _exit(1);
 }
 
@@ -863,6 +904,16 @@ void plat_message(const char* text, int error, int wait){
   pid_t pid;
   if(posix_spawnp(&pid,z[0],NULL,NULL,z,environ) && posix_spawnp(&pid,k[0],NULL,NULL,k,environ)) return;
   if(wait) reap((void*)(size_t)pid); else plat_thread(reap,(void*)(size_t)pid,1<<16); }
+/* the same with two buttons: 1 = the first one. 0 also without a dialog program */
+int plat_ask(const char* text, const char* yes, const char* no){
+  if(!getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY")) return 0;
+  char zy[80], zn[80]; snprintf(zy,sizeof zy,"--ok-label=%s",yes); snprintf(zn,sizeof zn,"--cancel-label=%s",no);
+  char* z[]={"zenity","--question","--no-markup","--no-wrap","--title=Metroid Dread",zy,zn,"--text",(char*)text,NULL};
+  char* k[]={"kdialog","--title","Metroid Dread","--yes-label",(char*)yes,"--no-label",(char*)no,"--warningyesno",(char*)text,NULL};
+  pid_t pid; int st=0;
+  if(posix_spawnp(&pid,z[0],NULL,NULL,z,environ) && posix_spawnp(&pid,k[0],NULL,NULL,k,environ)) return 0;
+  while(waitpid(pid,&st,0)<0) if(errno!=EINTR) return 0;
+  return WIFEXITED(st) && WEXITSTATUS(st)==0; }
 #endif
 
 #if defined(__linux__) && !defined(__ANDROID__)

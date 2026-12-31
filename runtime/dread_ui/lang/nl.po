@@ -4168,6 +4168,10 @@ msgstr "De logboeken zijn hier opgeslagen:"
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr "In je browser staat nu een nieuw GitHub-issue open (log in bij GitHub als daarom wordt gevraagd). Beschrijf wat je aan het doen was, sleep de zip erin en verstuur het."
 
+#: fe.cpp:2703
+msgid "Start the game again now?"
+msgstr "Het spel nu opnieuw starten?"
+
 #: fe.cpp:2627 fe.cpp:2778
 msgid "%s is reserved: pick another key"
 msgstr "%s is gereserveerd: kies een andere toets"

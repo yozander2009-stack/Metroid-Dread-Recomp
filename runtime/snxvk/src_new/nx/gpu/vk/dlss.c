@@ -673,12 +673,14 @@ typedef struct {
 /* SWR ray-traced AO (below): it takes the same captures */
 static int rt_active(void);
 static int rt_capture(void);
+static int rt_dev(void); /* it can be switched on in this run */
 static struct {
     int ext, on; /* VK_EXT_transform_feedback asked for, enabled on the device */
     VkBuffer buf[2];
     VmaAllocation mem[2];
     XfbRec rec[2][XFB_MAX];
     u32 nrec[2], used[2], cur;
+    u32 shown; /* the last whole frame's captures (vk_dlss_features) */
     int capturing;
     VkPipeline pipe;
     VkPipelineLayout layout;
@@ -715,9 +717,27 @@ static int fsr3_draw_mv(void) { static int v = -1; if (v < 0) v = getenv("SWR_FS
    Without captures FSR 3 has the camera's motion, as TAA, and ray-traced AO, built from them, is XeGTAO.
    The .ini's vk_vertex_capture=0 / 1 decides instead (SWR_VK_VERTEX_CAPTURE, snxvk_glue.c) */
 static int g_no_capture;
+static int g_xfb_only; /* vk_vertex_capture=2 (a test for players): the vertex shaders as for captures, but no capture */
 static int per_draw_mv(void) { return g_no_capture ? 0 : vk_fsr3_wanted() ? fsr3_draw_mv() : dl_dlss() || (g_opt_taa && taa_draw_mv()); }
+/* are vertex shaders made for captures (the Xfb mode and a decorated position)? One answer for the whole run, taken once the
+   device exists and before the first shader is made: from everything that can capture in this run, also what is only
+   switched on in the menu later. It followed the menu before: shaders first seen while FSR 3 or ray-traced AO was
+   switched off lacked the mode, and once it was on again a capture ran over them, which Vulkan forbids. 0 without
+   captures: RADV's and AMD's open compiler put the capture's ordering code into every shader with the mode, captured
+   or not */
+static int g_xfb_shaders;
+void vk_dlss_xfb_decide(void);
+void vk_dlss_xfb_decide(void) {
+    vk_fsr3_wanted(); /* settles g_f3_on */
+    if (g_no_capture)
+        g_xfb_shaders = g_xfb_only && g_vk.has_xfb;
+    else
+        g_xfb_shaders = g_mv.on && ((g_f3_on > 0 && fsr3_draw_mv()) || g_ngx.available /* DLSS can be switched to while the game runs */ ||
+                                    rt_dev() || (g_opt_taa && taa_draw_mv()));
+    if (g_xfb_shaders) LOG("vulkan: vertex shaders are made for vertex capture%s\n", g_no_capture ? ", but nothing is captured (vk_vertex_capture=2)" : "");
+}
 int vk_dlss_xfb_wanted(void);
-int vk_dlss_xfb_wanted(void) { return g_mv.on && !g_no_capture && (per_draw_mv() || g_ngx.available || rt_capture()); } /* DLSS can be switched to while the game runs */
+int vk_dlss_xfb_wanted(void) { return g_xfb_shaders; }
 
 static VkPhysicalDeviceTransformFeedbackFeaturesEXT g_xfb_feat;
 const void* vk_dlss_device_chain(const void* next);
@@ -759,7 +779,7 @@ static int xfb_buffers(void) {
         VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
                                  .size = XFB_BYTES,
                                  .usage = VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_BUFFER_BIT_EXT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
-                                          (rt_capture() ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT : 0)}; /* SWR: read by rtao_cvt.comp */
+                                          (rt_dev() ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT : 0)}; /* SWR: read by rtao_cvt.comp; also when ray-traced AO is off just now */
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
         if (vmaCreateBuffer(g_vk.vma, &bi, &ai, &g_mv.buf[i], &g_mv.mem[i], NULL) != VK_SUCCESS) {
             LOG("dlss: no memory for the motion-vector capture: no motion vectors\n");
@@ -806,9 +826,9 @@ void vk_dlss_jitter(Surf* zt, int depth_write, int depth_equal, VkViewport* vp) 
 
 /* render.c, right before the draw: capture its positions when it is a prepass draw of the scene */
 int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, int predicated, u64 key, u32 verts,
-                          const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh);
+                          const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh, int has_xfb);
 int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, int predicated, u64 key, u32 verts,
-                          const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh) {
+                          const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh, int has_xfb) {
     int rt = rt_capture(); /* SWR: ray-traced AO takes the captures without anti-aliasing too */
     if (!depth_write || !plain_tris || verts < 3) return 0;
     if (predicated) return 0; /* the GPU may skip the draw: its part of the buffer would keep old or never written positions */
@@ -827,6 +847,7 @@ int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int pla
 #undef AZ
     }
     if (!g_mv.on || !(per_draw_mv() || rt)) return 0;
+    if (!has_xfb) return 0; /* a shader without the Xfb mode can't be captured */
     if (g_mv.nrec[c] >= XFB_MAX || g_mv.used[c] + bytes > XFB_BYTES || !xfb_buffers()) return 0;
     XfbRec* r = &g_mv.rec[c][g_mv.nrec[c]];
     r->rt = 0;
@@ -846,7 +867,7 @@ int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int pla
     r->vp = *vp;
     r->vpj = *vpj;
     VkDeviceSize off = r->off, size = bytes;
-    if (g_vk_ck_draws <= 0) vk_ck(cb, VK_CK_CAPTURE, verts, g_mv.nrec[c], vsh, fsh); /* a lost device's report names the captured draw (#165) */
+    vk_ck(cb, VK_CK_CAPTURE, verts, g_mv.nrec[c], vsh, fsh); /* a lost device's report names the captured draw (#165) */
     vkCmdBindTransformFeedbackBuffersEXT(cb, 0, 1, &g_mv.buf[c], &off, &size);
     vkCmdBeginTransformFeedbackEXT(cb, 0, 0, NULL, NULL);
     g_mv.nrec[c]++;
@@ -1134,6 +1155,18 @@ static u32 mv_pass(VkCommandBuffer cb, Surf* z, u32 w, u32 h) {
 /* each present: the capture buffers swap, the jitter moves on */
 static void mv_frame(int evaluated) {
     g_mv.cur ^= 1;
+    if (g_mv.buf[0] && g_mv.nrec[g_mv.cur]) { /* captured into two frames ago, read by the frame that just ended and the one before: they end first */
+        VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                               .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFORM_FEEDBACK_BIT_EXT | VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT |
+                                               VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                               .srcAccessMask = VK_ACCESS_2_TRANSFORM_FEEDBACK_WRITE_BIT_EXT,
+                               .dstStageMask = VK_PIPELINE_STAGE_2_TRANSFORM_FEEDBACK_BIT_EXT,
+                               .dstAccessMask = VK_ACCESS_2_TRANSFORM_FEEDBACK_WRITE_BIT_EXT};
+        VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
+        vk_render_end();
+        vkCmdPipelineBarrier2(vk_cmd(), &di);
+    }
+    g_mv.shown = g_mv.nrec[g_mv.cur ^ 1];
     g_mv.nrec[g_mv.cur] = 0;
     g_mv.used[g_mv.cur] = 0;
     g_mv.camok[g_mv.cur] = 0;
@@ -1966,6 +1999,7 @@ static struct {
 } g_rt;
 static VkPhysicalDeviceAccelerationStructureFeaturesKHR g_rt_asf;
 static VkPhysicalDeviceRayQueryFeaturesKHR g_rt_rqf;
+static int rt_dev(void) { return g_rt.dev; }
 static int rt_capture(void) { return g_rt.dev && g_opt_rtao > 0; }
 static int rt_active(void) { return rt_capture() && !g_rt.failed && !vk_rec_threaded(); }
 int vk_rtao_running(void);
@@ -1982,10 +2016,11 @@ int vk_rtao_probe(VkPhysicalDevice pd) {
         const char* e = getenv("SWR_VK_VERTEX_CAPTURE");
         u32 id = g_vk.props.deviceID; /* Navi 48 0x7550.., Navi 44 0x7590.. */
         int rx9000 = g_vk.amd_proprietary && id >= 0x7550 && id <= 0x759F;
-        g_no_capture = e && (*e == '0' || *e == '1') ? *e == '0' : rx9000;
+        g_xfb_only = e && *e == '2';
+        g_no_capture = e && *e >= '0' && *e <= '2' ? *e != '1' : rx9000;
         if (g_no_capture)
             LOG("vulkan: no vertex capture on this GPU (%s): FSR 3 uses the camera's motion, ray-traced AO is XeGTAO\n",
-                rx9000 ? "RX 9000: possible cause of a lost GPU, vk_vertex_capture=1 turns it on" : "vk_vertex_capture=0");
+                e && *e >= '0' && *e <= '2' ? (g_xfb_only ? "vk_vertex_capture=2" : "vk_vertex_capture=0") : "RX 9000: possible cause of a lost GPU, vk_vertex_capture=1 turns it on");
     }
 #ifdef _WIN32
     u32 n = 0;
@@ -2802,4 +2837,15 @@ int vk_dlss_lod_add(void) {
         LOG("dlss: textures of the scene %.2f detail levels finer\n", (double)-add / 256);
     }
     return add;
+}
+
+/* device.c vk_features_log: the parts that really ran, and the vertex captures (this frame's until now, the last whole frame's) */
+void vk_dlss_features(char* s, size_t n, u32 cap[2], int* shaders);
+void vk_dlss_features(char* s, size_t n, u32 cap[2], int* shaders) {
+    snprintf(s, n, "FSR 3 %s, DLSS %s, TAA %s, ray-traced AO %s, AO %s, bounced light %s, rough reflections %s",
+             vk_fsr3_wanted() ? "on" : "off", dl_dlss() ? "on" : "off", dl_taa() ? "on" : "off", vk_rtao_running() ? "on" : "off",
+             dl_ao() ? "on" : "off", dl_gi() ? "on" : "off", dl_sr() ? "on" : "off");
+    cap[0] = g_mv.nrec[g_mv.cur];
+    cap[1] = g_mv.shown;
+    *shaders = g_xfb_shaders;
 }

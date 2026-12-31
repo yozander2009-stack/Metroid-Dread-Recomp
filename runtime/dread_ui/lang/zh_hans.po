@@ -4168,6 +4168,10 @@ msgstr "日志保存在此处："
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr "浏览器中已打开新的 GitHub issue（如有提示，请登录 GitHub）。请写明当时在做什么，把 zip 拖进去，然后提交。"
 
+#: fe.cpp:2703
+msgid "Start the game again now?"
+msgstr "现在重新启动游戏吗?"
+
 #: fe.cpp:2627 fe.cpp:2778
 msgid "%s is reserved: pick another key"
 msgstr "%s 是保留按键：请选择其他按键"

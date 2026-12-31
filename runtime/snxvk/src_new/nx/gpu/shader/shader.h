@@ -107,6 +107,8 @@ typedef struct {
     u32 early_fragment_tests;
     ShXfb xfb; /* key: transform feedback's capture of this program's outputs */
     int writes_viewport; /* the last vertex stage selects one of the 16 viewport/scissor pairs */
+    int position_xfb;    /* SWR: a vertex shader made with the Xfb mode and its position decorated for a vertex capture
+                            (gpu/vk/dlss.c): only such a one may be drawn between a capture's begin and end */
 } ShaderInfo;
 #define SH_DC_COLOR_MAX  10 /* slots tex_dc_color_funcs has room for */
 /* Each stage has a descriptor set (shader_vk_set), its bindings grouped by kind. */

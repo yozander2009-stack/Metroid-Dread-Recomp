@@ -4168,6 +4168,10 @@ msgstr "ログの保存先："
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr "ブラウザーにGitHubの新しいissueを開きました（求められたらGitHubにサインインしてください）。何をしていたかを書き、zipをドラッグして追加し、送信してください。"
 
+#: fe.cpp:2703
+msgid "Start the game again now?"
+msgstr "今すぐゲームを起動し直しますか?"
+
 #: fe.cpp:2627 fe.cpp:2778
 msgid "%s is reserved: pick another key"
 msgstr "%s は予約されています：別のキーを選んでください"

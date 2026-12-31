@@ -250,6 +250,13 @@ static void ring_reset(Ring* r, const VmaBudget* budget) {
     r->used = 0;
 }
 
+/* SWR: the newest submission known to have finished: a lost device no longer answers, and its report said 0 */
+static u64 g_done_seen;
+static void done_seen(u64 v) {
+    u64 was = __atomic_load_n(&g_done_seen, __ATOMIC_RELAXED);
+    while (v > was && !__atomic_compare_exchange_n(&g_done_seen, &was, v, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+}
+
 static void timeline_wait(u64 value) {
     VkSemaphoreWaitInfo wi = {
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1, .pSemaphores = &g_gsem, .pValues = &value};
@@ -259,7 +266,7 @@ static void timeline_wait(u64 value) {
     VkResult waited = vkWaitSemaphores(g_vk.dev, &wi, UINT64_MAX);
     /* SWR (as upstream): going on would take the wait as done and flood the log; a lost device ends the game here */
     if (waited == VK_ERROR_DEVICE_LOST) vk_device_lost();
-    VK_OK(waited);
+    if (VK_OK(waited)) done_seen(value);
     SNX_ZONE_END(z);
     gpu_wait_note(NULL, 0);
 }
@@ -496,6 +503,7 @@ static void submit(const VkSemaphoreSubmitInfo* xw, const VkSemaphoreSubmitInfo*
     { static long long test = -2; /* SWR_VK_CK_TEST=N: the markers' report at submission N (tests) */
       if (test == -2) test = getenv("SWR_VK_CK_TEST") ? atoll(getenv("SWR_VK_CK_TEST")) : -1;
       if (test > 0 && (long long)g_gval + 1 == test) vk_ck_report("test report"); }
+    if (g_vk_test_lost == VK_LOST_GPU) vk_test_lost(VK_LOST_GPU, g_gval + 1);
     vk_rec_submit(cb, w, nw, s, xs ? 2u : 1u);
     memset(g_after, 0, sizeof g_after);
     __atomic_store_n(&g_gval, g_gval + 1, __ATOMIC_RELAXED); /* read by the stall report too */
@@ -509,7 +517,10 @@ static void submit(const VkSemaphoreSubmitInfo* xw, const VkSemaphoreSubmitInfo*
     if (land) {
         VkResult cr = vkGetSemaphoreCounterValue(g_vk.dev, g_gsem, &done);
         if (cr == VK_ERROR_DEVICE_LOST) vk_device_lost(); /* SWR */
-        if (VK_OK(cr)) land_through(done < g_gval ? done : g_gval);
+        if (VK_OK(cr)) {
+            if (done <= g_gval) done_seen(done);
+            land_through(done < g_gval ? done : g_gval);
+        }
     }
     SNX_ZONE_END(z_submit);
 }
@@ -577,8 +588,10 @@ u32 vk_cb_begun(void) { return g_cb_begun; }
 u64 vk_last_submit(void) { return g_gval; }
 void vk_submit_progress(u64* submitted, u64* done) {
     *submitted = __atomic_load_n(&g_gval, __ATOMIC_RELAXED);
-    *done = 0;
-    if (g_gsem) VK_OK(vkGetSemaphoreCounterValue(g_vk.dev, g_gsem, done));
+    /* SWR: a lost device answers with an error, or with a value past every submission: then the last one known */
+    if (g_gsem && vkGetSemaphoreCounterValue(g_vk.dev, g_gsem, done) == VK_SUCCESS && *done <= *submitted)
+        done_seen(*done);
+    *done = __atomic_load_n(&g_done_seen, __ATOMIC_RELAXED);
 }
 void vk_wait_submit(u64 value) { timeline_wait(value); }
 void vk_land_through(u64 value) { land_through(value < g_gval ? value : g_gval); }
