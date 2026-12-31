@@ -25,15 +25,15 @@ second window are involved.
 
 **What still runs as a child process: the compiler, during setup only.**
 
-- Recompiling needs the SwitchRecomp translator (Python) and GCC: `python.exe` (bundled), which runs
-  `gcc.exe` (bundled).
+- Recompiling needs the SwitchRecomp translator (Python) and Clang: `python.exe` (bundled), which runs
+  `clang.exe` (bundled).
 - They are separate programs by nature. The EXE starts them and shows their output with a progress bar.
 - Nothing is extracted or spawned to *play*.
 
 **Where things live.** The release is one folder (one download):
 
 - `Metroid Dread.exe`
-- `recompiler\`: Python, GCC (C only), the translator, the Dread v2.1.0 patch set
+- `recompiler\`: Python, Clang (C only), the translator, the Dread v2.1.0 patch set
 - `zlib1.dll`, `SDL3.dll`, `libusb-1.0.dll`
 - licences
 

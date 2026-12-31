@@ -99,6 +99,11 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   know: the E.M.M.I. waits and goes on as soon as a shorter one exists. Routes of up to 250 steps are the same as before. The game code
   is compiled again once.
 - **Crash reports: the calls before the crash** even when the game has overwritten its own call chain ([#171]).
+- **One compiler: Clang** ([#67]). Setup now always builds the game with Clang, and GCC is no longer in the download, which is
+  smaller for it. Installs that still build with GCC move over by themselves with this update: setup downloads Clang once if it
+  isn't there (72 MB), builds the game with it and then removes the old compiler, which frees about 300 MB. Damaged compiler files, or ones
+  an antivirus took away, are downloaded again the same way; without internet or space setup says what to do. On Linux the
+  compiler brings the libraries it needs, so it no longer depends on how new the system's are.
 - **Two texts are translated again**: the help for Confirm / back in menus, and the message that photo mode only works while playing.
 
 ## 0.8.0 (2026-12-25)

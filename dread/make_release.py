@@ -15,9 +15,8 @@ import os, sys, shutil, zipfile, hashlib, fnmatch, time, subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'dread'))
 import sign_update
-GCC = os.environ.get('SWR_RELEASE_GCC', os.path.join(ROOT, 'gcc', 'Library'))
-GV = '14.2.0'; TRIPLE = 'x86_64-w64-mingw32'
-# llvm-mingw (github.com/mstorsjo/llvm-mingw, UCRT x86_64): setup compiles the game with it when recompiler\clang is there
+TRIPLE = 'x86_64-w64-mingw32'
+# llvm-mingw (github.com/mstorsjo/llvm-mingw, UCRT x86_64): setup compiles the game with it
 CLANG = os.environ.get('SWR_RELEASE_CLANG', os.path.join(ROOT, 'clang'))
 RECOMPILER_PY = ['switchrecomp.py', 'codegen.py', 'a64.py', 'nxloader.py', 'metroid_perf.py']
 
@@ -28,34 +27,6 @@ def cp(src, dst):
 
 def cptree(src, dst, ignore=None):
     shutil.copytree(src, dst, dirs_exist_ok=True, ignore=ignore)
-
-
-def gcc_version():
-    versions_dir = os.path.join(GCC, 'lib', 'gcc', TRIPLE)
-    versions = [v for v in os.listdir(versions_dir) if os.path.isdir(os.path.join(versions_dir, v))] if os.path.isdir(versions_dir) else []
-    if GV in versions: return GV
-    if len(versions) == 1: return versions[0]
-    raise SystemExit('Expected one GCC version in ' + versions_dir)
-
-
-def slim_gcc(dst):
-    """only what compiling C and linking one DLL needs (the full package has clang, gdb, cmake ...: 1.5 GB)"""
-    version = gcc_version()
-    b = os.path.join(GCC, 'bin'); lx = os.path.join(GCC, 'libexec', 'gcc', TRIPLE, version); lg = os.path.join(GCC, 'lib', 'gcc', TRIPLE, version)
-    for f in ('gcc.exe', 'as.exe', 'ld.exe', 'ld.bfd.exe', 'libiconv-2.dll', 'libwinpthread-1.dll', 'libintl-8.dll', 'zlib1.dll', 'libzstd.dll'):
-        cp(os.path.join(b, f), os.path.join(dst, 'bin', f))
-    for f in os.listdir(lx):
-        if f in ('cc1.exe', 'collect2.exe', 'lto-wrapper.exe', 'lto1.exe', 'liblto_plugin.dll') or f.endswith('.dll'):
-            cp(os.path.join(lx, f), os.path.join(dst, 'libexec', 'gcc', TRIPLE, version, f))
-    for f in ('crtbegin.o', 'crtend.o', 'crtfastmath.o', 'libgcc.a', 'libgcc_eh.a'):
-        cp(os.path.join(lg, f), os.path.join(dst, 'lib', 'gcc', TRIPLE, version, f))
-    for d in ('include', 'include-fixed'):
-        cptree(os.path.join(lg, d), os.path.join(dst, 'lib', 'gcc', TRIPLE, version, d))
-    cptree(os.path.join(GCC, TRIPLE, 'include'), os.path.join(dst, TRIPLE, 'include'))
-    cptree(os.path.join(GCC, TRIPLE, 'lib'), os.path.join(dst, TRIPLE, 'lib'))
-    for f in ('as.exe', 'ld.exe', 'ld.bfd.exe', 'libiconv-2.dll', 'libintl-8.dll', 'libwinpthread-1.dll', 'libzstd.dll', 'zlib1.dll'):
-        cp(os.path.join(GCC, TRIPLE, 'bin', f), os.path.join(dst, TRIPLE, 'bin', f))
-    cp(os.path.join(GCC, 'version_info.txt'), os.path.join(dst, 'version_info.txt'))
 
 
 def clang_major():
@@ -108,10 +79,9 @@ zlib: Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler.  SDL3: Copyright 
 libusb-1.0.dll (libusb 1.0.30, used by SDL3 for Switch 2 controllers over USB) is under the LGPL 2.1
 (libusb-LGPL-2.1.txt); its source is libusb-1.0.30.tar.bz2 in this folder.
 """
-GCC_TXT = """recompiler\\gcc is GCC %s and GNU binutils (MinGW-w64, built by Brecht Sanders / winlibs.com).
-GCC and binutils are GPL-3.0; the GCC runtime library exception covers code they compile. The MinGW-w64 runtime and headers
-are under the ZPL / public domain / MIT-style terms listed in their headers. Source: https://gcc.gnu.org, https://sourceware.org/binutils,
-https://www.mingw-w64.org, https://github.com/brechtsanders/winlibs_mingw (the exact version is in recompiler\\gcc\\version_info.txt).
+MINGW_TXT = """recompiler\\clang is llvm-mingw (https://github.com/mstorsjo/llvm-mingw): Clang, LLD and compiler-rt of the LLVM project, under
+the Apache License 2.0 with LLVM exceptions (LLVM-mingw-Apache-2.0-with-LLVM-exception.txt), and the headers and import
+libraries of MinGW-w64 (https://www.mingw-w64.org), under the ZPL / public domain / MIT-style terms listed in its headers.
 """
 
 README = """METROID DREAD - recompiled for PC
@@ -124,8 +94,7 @@ setup compiles it on your PC. No Nintendo files, keys or firmware are included.
    folder with "exefs" and "romfs" inside (an emulator's "Extract RomFS" / "Extract ExeFS" with the update installed
    gives this too). This program does not dump or decrypt anything itself.
 2. Start "Metroid Dread.exe". The first time it asks for that folder (and, if you extracted the update separately,
-   the update folder), checks every file against the 2.1.0 file list and compiles the game with the bundled Clang
-   (GCC when Clang is not there).
+   the update folder), checks every file against the 2.1.0 file list and compiles the game with the bundled Clang.
    That takes a few minutes and about 7 GB of space next to the EXE (less when your game files are on the same drive).
 3. Then it opens to the Play screen. Settings, controller set-up, mods and save backups are all there.
    In the game, F1 (or the Home / Guide button) opens the menu; most settings change right away.
@@ -136,7 +105,7 @@ DualShock 4, DualSense and 8BitDo over USB or Bluetooth. Keyboard: arrows = D-pa
 Made by yozander2009-stack (project lead) with Claude by Anthropic (AI pair programmer).
 Credits: SwitchRecomp by MZ Labs (recompiler and runtime); ScarletNX (native Vulkan renderer); Open Dread Rando
 (Randovania seed support: its 2.1.0 executable patch definitions, GPL-3.0); theboy181 (60 FPS cutscenes,
-21:9); Krydar, Nova77, xSeRosiSx (button-icon mods, downloaded on request; art: Xelu's FREE Controller Prompts); program icon: Metroid icon created by Smashicons - Flaticon (https://www.flaticon.com/free-icons/metroid); Intel XeGTAO (ambient occlusion); AMD FidelityFX Super Resolution (FSR 1 and the FSR 3 upscaler); RenoDX (HDR colour grading, roll-off and hue correction); Dear ImGui; SDL3; libusb; zlib; libvpx; GCC / MinGW-w64; Python. Licences are in the licenses folder; the EXE is
+21:9); Krydar, Nova77, xSeRosiSx (button-icon mods, downloaded on request; art: Xelu's FREE Controller Prompts); program icon: Metroid icon created by Smashicons - Flaticon (https://www.flaticon.com/free-icons/metroid); Intel XeGTAO (ambient occlusion); AMD FidelityFX Super Resolution (FSR 1 and the FSR 3 upscaler); RenoDX (HDR colour grading, roll-off and hue correction); Dear ImGui; SDL3; libusb; zlib; libvpx; Clang / LLVM; MinGW-w64; Python. Licences are in the licenses folder; the EXE is
 GPL-3.0 (it contains the ScarletNX renderer) and its source is published with this release.
 Metroid Dread is (c) Nintendo. This project is not affiliated with or endorsed by Nintendo.
 """
@@ -185,7 +154,7 @@ def update_files(out, version):
     own = []
     for dp, dn, fn in os.walk(dst):
         rel_dir = os.path.relpath(dp, dst).replace(os.sep, '/')
-        if rel_dir.startswith(('recompiler/gcc', 'recompiler/clang', 'recompiler/python')):   # compilers: not updated in place
+        if rel_dir.startswith(('recompiler/clang', 'recompiler/python')):   # not updated in place
             continue
         for n in fn:
             if rel_dir == '.' and n == 'update.txt': continue   # the manifest itself
@@ -213,26 +182,25 @@ def update_files(out, version):
     for r in own:
         f = os.path.join(dst, r.replace('/', os.sep))
         lines.append('file %s %d %s' % (sha(f), os.path.getsize(f), r))
-    # the bundled Clang as a package of its own (extra / xfile lines, which updaters before 0.5.10 skip): an install
-    # without recompiler\clang (updated from 0.5.0 or older, or a launcher's older download) fetches it once, then the
-    # game code is rebuilt with it. Updates themselves stay small. Publish clang-<version>.zip as a release asset too
+    # the bundled Clang as a package of its own (extra / xfile lines): setup (dread/get_clang.py) checks recompiler\clang
+    # against them and fetches the package when it isn't there or is damaged, as in installs from before 0.5.9, which
+    # compiled with GCC. Updates themselves stay small. Publish clang-<version>.zip as a release asset with every release
     cl = os.path.join(dst, 'recompiler', 'clang')
-    if os.path.isdir(cl):
-        xs = []
-        for dp, dn, fn in os.walk(cl):
-            for n in fn:
-                xs.append(os.path.relpath(os.path.join(dp, n), dst).replace(os.sep, '/'))
-        xs.sort()
-        xpkg = 'clang-%s.zip' % version
-        xz = os.path.join(out, xpkg)
-        with zipfile.ZipFile(xz, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-            for r in xs:
-                zf.write(os.path.join(dst, r.replace('/', os.sep)), r)
-        lines.append('extra %s %s %d' % (xpkg, sha(xz), os.path.getsize(xz)))
+    xs = []
+    for dp, dn, fn in os.walk(cl):
+        for n in fn:
+            xs.append(os.path.relpath(os.path.join(dp, n), dst).replace(os.sep, '/'))
+    xs.sort()
+    xpkg = 'clang-%s.zip' % version
+    xz = os.path.join(out, xpkg)
+    with zipfile.ZipFile(xz, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for r in xs:
-            f = os.path.join(dst, r.replace('/', os.sep))
-            lines.append('xfile %s %d %s' % (sha(f), os.path.getsize(f), r))
-        print('compiler: %s (%.1f MB, %d files)' % (xz, os.path.getsize(xz) / 2**20, len(xs)))
+            zf.write(os.path.join(dst, r.replace('/', os.sep)), r)
+    lines.append('extra %s %s %d' % (xpkg, sha(xz), os.path.getsize(xz)))
+    for r in xs:
+        f = os.path.join(dst, r.replace('/', os.sep))
+        lines.append('xfile %s %d %s' % (sha(f), os.path.getsize(f), r))
+    print('compiler: %s (%.1f MB, %d files)' % (xz, os.path.getsize(xz) / 2**20, len(xs)))
     text = '\n'.join(lines) + '\n'
     # updaters of 0.5.9 to 0.6.0 refuse a manifest over 1 MiB ("update information too large"): they could never update
     if len(text.encode()) > 900 * 1024:
@@ -265,12 +233,12 @@ def release(out, exe, version):
     for f in RECOMPILER_PY:
         cp(os.path.join(ROOT, f), os.path.join(rc, f))
     cp(os.path.join(ROOT, 'dread', 'dread_setup.py'), os.path.join(rc, 'dread_setup.py'))
-    for f in ('dread_v210_patches.json', 'romfs_v210.manifest', 'randovania.py', 'plugin_hooks.py'):
+    for f in ('dread_v210_patches.json', 'romfs_v210.manifest', 'randovania.py', 'plugin_hooks.py', 'get_clang.py'):
         cp(os.path.join(ROOT, 'dread', f), os.path.join(rc, 'dread', f))
     for f in ('cpu.h', 'cpu_helpers.c', os.path.join('plugin', 'swr_plugin.h')):   # swr_plugin.h + cpu.h: what a code mod builds against
         cp(os.path.join(ROOT, 'runtime', f), os.path.join(rc, 'runtime', f))
-    cptree(os.path.join(ROOT, 'python'), os.path.join(rc, 'python'), ignore=shutil.ignore_patterns('__pycache__'))
-    slim_gcc(os.path.join(rc, 'gcc', 'Library'))   # kept: SWR_SETUP_GCC=1, and installs updated from 0.5 and older
+    # venv: its small .exe starters aren't used, and virus scanners report one of them
+    cptree(os.path.join(ROOT, 'python'), os.path.join(rc, 'python'), ignore=shutil.ignore_patterns('__pycache__', 'venv'))
     slim_clang(os.path.join(rc, 'clang'))
     lic = os.path.join(dst, 'licenses')
     for s, d in LICENSES:
@@ -278,7 +246,7 @@ def release(out, exe, version):
     open(os.path.join(lic, 'zlib-and-SDL3.txt'), 'w').write(ZLIB_TXT)
     cp(os.path.join(ROOT, 'runtime', 'sdl3', 'LICENSE-libusb.txt'), os.path.join(lic, 'libusb-LGPL-2.1.txt'))
     cp(redist('libusb-1.0.30.tar.bz2'), os.path.join(lic, 'libusb-1.0.30.tar.bz2'))   # LGPL: its source with it
-    open(os.path.join(lic, 'GCC-binutils-MinGW.txt'), 'w').write(GCC_TXT % gcc_version())
+    open(os.path.join(lic, 'MinGW-w64.txt'), 'w').write(MINGW_TXT)
     cp(os.path.join(CLANG, 'LICENSE.TXT'), os.path.join(lic, 'LLVM-mingw-Apache-2.0-with-LLVM-exception.txt'))
     open(os.path.join(lic, 'theboy181-patches.txt'), 'w').write(
         'The 60 FPS cutscene and 21:9 patches are ports of theboy181\'s Metroid Dread v2.1.0 patches\n'

@@ -10,11 +10,12 @@ release must follow so that copies installed years ago can still update.
 |---|---|
 | `update.txt` | every Windows updater since 0.2 (`releases/latest/download/update.txt`) |
 | `update-<version>.zip` | the files `update.txt` lists as `file` lines |
-| `clang-<version>.zip` | the compiler (`extra` / `xfile` lines), fetched only where it is missing (0.5.10+) |
+| `clang-<version>.zip` | the compiler (`extra` / `xfile` lines), fetched only where it is missing or damaged: by setup (`dread/get_clang.py`), and by the updaters of 0.5.10 to 0.8.0 |
 | `Metroid_Dread-x86_64.AppImage`, `update-linux.txt` | Linux updaters |
 | `update.txt.sig`, `update-linux.txt.sig` | only once the project has a signing key: see [Signed updates](#signed-updates) |
 
-`make_release.py release` writes the Windows ones, `linux/make_appimage.sh` the Linux ones. A release without them is invisible to installed copies.
+`make_release.py release` writes the Windows ones, `linux/make_appimage.sh` the Linux ones. A release without them is invisible to installed copies, and one without
+`clang-<version>.zip` can't be compiled by copies that have no Clang yet.
 
 ## Rules for every future release
 
@@ -93,7 +94,8 @@ correctly signed, but updaters only move to a newer version, so it can only hold
 | rebuild stopped half way | the game code is linked to `*_code.dll.new` and swapped in at the end, `setup.ok` written last (atomically): a stopped rebuild leaves the old code whole and the next start rebuilds again |
 | an update with a new EXE | restarts into it by itself (no RESTART click); the new EXE then rebuilds if needed |
 | files deleted or quarantined | the update check finds files of the installed version missing or of another size and offers **REPAIR** (the same version's package) |
-| compiler package incomplete | setup tests that Clang starts (Windows too now) and builds with GCC otherwise |
+| compiler missing or damaged (Windows) | setup compares `recompiler\clang` with the `xfile` lines and starts it once before anything else. If something is wrong it downloads `clang-<version>.zip` (continued after a break, every file checked) and swaps the whole folder in. No GCC fallback: without internet, with too little space or with a virus scanner in the way it stops with a message that says what to do. The old game code and the old compiler are still there then, so UNDO works |
+| compiler doesn't start (Linux) | it is inside the AppImage with the libraries it needs; if it still fails, setup stops and shows the system's own error |
 | a release needing a newer updater | offered as its download page, never half-installed |
 
 What is still not covered: the EXE itself is renamed aside and the new one renamed in, two steps a few microseconds
@@ -104,6 +106,12 @@ ships are left in place.
 
 0.5.9, 0.5.10 and 0.6.0 updaters install a 0.6.1+ release as before (UPDATE, REBUILD, RESTART). If the player closes
 the window instead of rebuilding, the new EXE sees the setup.ok without `inputs` and rebuilds by itself.
+
+**GCC installs move to Clang by themselves.** Up to 0.8.0 the packages also had GCC, and installs from before 0.5.9 had
+only that. The first setup of a newer version (the rebuild every update brings) gets Clang if it isn't there, compiles
+the game with it, and only then deletes `recompiler\gcc`: that folder alone, and not when it is a link to another place.
+If the rebuild fails, GCC and the old game code are still there, and UNDO goes back to the version before. After a good
+rebuild, UNDO to a version that only knows GCC (before 0.5.9) is refused with an explanation; later ones work with Clang.
 
 ## Tests
 

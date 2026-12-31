@@ -3,7 +3,7 @@
 // any copy or derived work must keep the credit to SwitchRecomp by MZ Labs.
 // Front end, Linux: updates from the project's GitHub releases for the AppImage (fe_update.cpp is the Windows one).
 //
-// On Linux a release is one file, Metroid_Dread-x86_64.AppImage (runtime + recompiler + GCC + Python), and the game
+// On Linux a release is one file, Metroid_Dread-x86_64.AppImage (runtime + recompiler + Clang + Python), and the game
 // it compiles lives outside it (AppRun: ~/.local/share/MetroidDreadRecomp). The release also carries update-linux.txt:
 //   version <x.y.z> / tag <tag> / package <AppImage name> <sha256> <size> / recompiler <sha256 of the recompiler>
 // and the AppImage has the same lines but the package one inside (AppRun copies them to update.txt next to the game).

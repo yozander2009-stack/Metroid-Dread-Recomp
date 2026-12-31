@@ -37,7 +37,8 @@
 | libvpx | VP9 video | BSD |
 | TweetNaCl by Bernstein, van Gastel, Janssen, Lange, Schwabe, Smetsers | checking the signature of updates (`runtime/ed25519/`) | public domain |
 | Clang / LLVM (llvm-mingw on Windows) | bundled compiler | Apache-2.0 with LLVM exception |
-| GCC, binutils, MinGW-w64 | fallback compiler | GPL / LGPL with runtime exception |
+| MinGW-w64 | C headers and import libraries for it (Windows) | ZPL / public domain / MIT-style |
+| GNU C library, GNU ld, libgcc and libstdc++ | C headers, linker and runtime libraries for it (AppImage) | LGPL / GPL-3.0 / GPL-3.0 with runtime exception |
 | Python | runs setup | PSF |
 | [dread-decomp](https://github.com/var-flotsam/dread-decomp) by var-flotsam | game-function names, addresses and sizes for log and profile tools (`work-profiler/decomp_names.py`; no decompiled code) | MIT |
 

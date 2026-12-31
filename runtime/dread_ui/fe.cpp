@@ -456,14 +456,6 @@ static bool language_from_locale(std::string s, UiLang* l, int* game) {
 
 // ---------------------------------------------------------------- setup screens
 static std::string g_base, g_update; static bool g_verify;   // g_verify: opened by "Check game files and rebuild"
-// the compiler setup will use: the bundled Clang when it is there (setup falls back to GCC if it doesn't start), else GCC
-static const char* bundled_compiler() {
-#ifdef _WIN32
-    return file_exists(join(join(join(P.recompiler, "clang"), "bin"), "clang.exe")) ? "Clang" : "GCC";
-#else
-    return file_exists(join(join(join(P.recompiler, "clang"), "bin"), "clang")) ? "Clang" : "GCC";
-#endif
-}
 static void setup_screen(ImVec2 a, ImVec2 b) {
     ImGui::SetNextWindowPos(a); ImGui::SetNextWindowSize({b.x - a.x, b.y - a.y});
     ImGui::Begin("##setup", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
@@ -475,7 +467,7 @@ static void setup_screen(ImVec2 a, ImVec2 b) {
     if (g_ss == SS_WELCOME) {
         page_title("FIRST-TIME SETUP", fmt(T("This turns your own copy of Metroid Dread (version 2.1.0) into a native PC game. "
                    "Nothing from Nintendo is included: you provide the game files, and they are compiled on this PC with the bundled %s. "
-                   "It takes a few minutes and needs about 7 GB of free space here."), bundled_compiler()).c_str());
+                   "It takes a few minutes and needs about 7 GB of free space here."), "Clang").c_str());
         {   // the language first; the focus still starts on the game folder, so a quick confirm changes nothing here
             section("LANGUAGE"); bool ff = g_focus_first; g_focus_first = false;
             std::vector<std::string> ls; for (int i = 0; i < LANG_COUNT; i++) ls.push_back(lang_native_name((UiLang)i));
@@ -716,10 +708,6 @@ static void update_rows_body(bool banner) {
         }
         if (u.repair) {   // same version, files missing or damaged
             if (row_button("##upd", fmt(T("%d game files are missing or damaged: get them again"), u.repair).c_str(), "REPAIR", true)) update_install_async();
-            break;
-        }
-        if (u.compiler) {   // same version, only the bundled Clang is missing (installs updated from 0.5.0 or older)
-            if (row_button("##upd", fmt(T("Get the faster game compiler (Clang, %lld MB): the game code is then rebuilt with it, ~6%% faster in heavy scenes"), u.extra_mb).c_str(), "GET", true)) update_install_async();
             break;
         }
         if (row_button("##upd", fmt(T("Version %s is available (you have %s)"), u.latest.c_str(), have.c_str()).c_str(), "UPDATE", true)) update_install_async();
@@ -2085,8 +2073,8 @@ static void page_about() {
         {"Vulkan Memory Allocator (AMD)", "Graphics memory for the Native Vulkan renderer (MIT)."},
         {"xxHash (Yann Collet)", "Fast hashing in the Native Vulkan renderer (BSD)."},
         {"FP16 (Marat Dukhan, Facebook)", "Half-precision numbers in the texture decoder (MIT)."},
-        {"Clang / LLVM (llvm-mingw on Windows)", "The bundled compiler setup uses first (Apache-2.0 with LLVM exception)."},
-        {"GCC, binutils, MinGW-w64, Python", "The bundled GCC setup falls back to, and the Python that runs setup (GPL / LGPL with runtime exception, ZPL, PSF)."},
+        {"Clang / LLVM (llvm-mingw on Windows)", "The bundled compiler setup builds the game with (Apache-2.0 with LLVM exception)."},
+        {"MinGW-w64, GNU C library, Python", "The C headers and libraries Clang builds with (on Windows and on Linux), and the Python that runs setup (ZPL, LGPL, PSF)."},
         {"Ryujinx and yuzu projects", "Public documentation of the Switch audio renderer and services, used as reference."},
     };
     for (auto& c : cs) { section(c.who); help_text(c.what); }

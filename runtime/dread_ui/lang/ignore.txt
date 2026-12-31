@@ -56,7 +56,6 @@ PlayStation 4
 PlayStation 5
 Nintendo
 Clang
-GCC
 Tab
 Ctrl
 Alt
@@ -98,7 +97,7 @@ libusb (Johannes Erdfelt, Daniel Drake, Peter Stuge and contributors)
 zlib (Jean-loup Gailly, Mark Adler)
 libvpx (WebM project)
 Clang / LLVM (llvm-mingw on Windows)
-GCC, binutils, MinGW-w64, Python
+MinGW-w64, GNU C library, Python
 Ryujinx and yuzu projects
 SwitchRecomp by MZ Labs  ·  ImGui
 W A S D / I J K L

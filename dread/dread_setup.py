@@ -2,7 +2,7 @@
 
 Checks the player's own game files (v2.1.0 only), assembles the RomFS (base + update layered, then every file checked
 against the 2.1.0 manifest), translates the ExeFS to C with SwitchRecomp, applies the verified Dread patches, compiles
-with the bundled Clang (else GCC) and links Metroid Dread_code.dll next to the EXE.
+with the bundled Clang (fetched when it is missing, dread/get_clang.py) and links Metroid Dread_code.dll next to the EXE.
 
 Output protocol on stdout (one line each): '@@P <percent> <stage>|<detail>' progress, '@@E <message>' failure,
 '@@W game' or '@@W update' just before it when the folder chosen for that is at fault,
@@ -12,15 +12,17 @@ Usage: dread_setup.py --out DIR --name "Metroid Dread" --base DIR [--update DIR]
 --verify ("Check game files and rebuild"): nothing done earlier is taken over: every RomFS file is read and compared, all
 code is translated and compiled again.
 
-On Linux (linux/setup_game.sh) the same steps give Metroid Dread_code.so, compiled with the system's gcc and with
-linux/lx_compat.h force-included, so the patched (Windows) sources compile unchanged.
+On Linux the same steps give Metroid Dread_code.so, compiled with linux/lx_compat.h force-included, so the patched
+(Windows) sources compile unchanged: with the bundled Clang in the AppImage, with $CC or the system's gcc from the
+repository (linux/setup_game.sh).
 """
 import argparse, hashlib, json, os, shutil, stat, struct, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-if not os.path.isfile(os.path.join(HERE, 'switchrecomp.py')):
-    HERE = os.path.dirname(HERE)   # run from the repository's dread/, not from the release's recompiler folder
+PACKAGED = os.path.isfile(os.path.join(HERE, 'switchrecomp.py'))   # a release's recompiler folder, not the repository's dread/
+if not PACKAGED:
+    HERE = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 WIN = sys.platform.startswith('win')
 LX_COMPAT = os.path.join(HERE, 'linux', 'lx_compat.h')
@@ -552,6 +554,7 @@ def main():
         check_space(out, CODE_SPACE)   # assemble_romfs asks for more when RomFS files have to be copied
         check_free(dll)
         P(2, 'Checking game files', 'Metroid Dread %s' % VERSION)
+        cc = compiler(a.verify)   # before the minutes of checking and copying game data
 
         assemble_romfs(base_romfs, upd_romfs, os.path.join(data, 'romfs'), 2, 22, a.verify)
 
@@ -643,52 +646,9 @@ def main():
                 log('Regenerated: %d of %d files unchanged (their compiled objects are reused)' % (kept, len(files)))
             with open(gen_marker, 'w') as f:
                 f.write(gen_key)
-        # Clang when it is bundled (recompiler/clang: llvm-mingw on Windows, an LLVM build on Linux), else GCC. MEASURED
-        # 2026-11-07: the game code from Clang ran ~6% faster in effect-heavy scenes on the PC, no slower on the Steam
-        # Deck, and compiled about 2x (Deck) to 4x (PC, per core) faster. SWR_SETUP_GCC=1 = GCC even when Clang is there
-        use_gcc = os.environ.get('SWR_SETUP_GCC') == '1'
-        if WIN:
-            cl = os.path.join(HERE, 'clang', 'bin', 'clang.exe')
-            cc = cl if os.path.isfile(cl) and not use_gcc else None
-            if cc:   # a compiler package an update stopped half way (a DLL missing): GCC builds instead
-                try:
-                    ok = subprocess.run([cl, '--version'], capture_output=True, timeout=60,
-                                        creationflags=0x08000000).returncode == 0   # CREATE_NO_WINDOW
-                except Exception:
-                    ok = False
-                if not ok:
-                    log('The bundled Clang does not start: compiling with GCC instead.')
-                    cc = None
-            if not cc:
-                cc = os.path.join(HERE, 'gcc', 'Library', 'bin', 'gcc.exe')   # always the bundled one, never a gcc on PATH
-                cc = cc if os.path.isfile(cc) else None
-            if not cc:
-                raise Fail('The bundled compiler is missing (recompiler\\clang or recompiler\\gcc). Extract the release again.')
-        else:
-            # $CC, else the Clang or GCC bundled next to this script (the AppImage's recompiler/), else the system's
-            cc = shutil.which(os.environ['CC']) if os.environ.get('CC') else None
-            cl = os.path.join(HERE, 'clang', 'bin', 'clang')
-            if not cc and not use_gcc and os.path.isfile(cl):
-                # it needs libstdc++ from GCC 12 or newer on the system: when it can't start, the bundled GCC builds
-                try:
-                    ok = subprocess.run([cl, '--version'], capture_output=True, timeout=60).returncode == 0
-                except Exception:
-                    ok = False
-                if ok: cc = cl
-                else: log('The bundled Clang does not run on this system: compiling with GCC instead.')
-            for n in ('gcc', 'x86_64-buildroot-linux-gnu-gcc'):
-                if not cc and os.path.isfile(os.path.join(HERE, 'gcc', 'bin', n)):
-                    cc = os.path.join(HERE, 'gcc', 'bin', n)
-            cc = cc or shutil.which('gcc')
-            if not cc:
-                raise Fail('gcc not found. Install it first (bash linux/install_deps.sh).')
-            if not os.path.isfile(LX_COMPAT):
-                raise Fail('linux/lx_compat.h is missing next to the recompiler.')
         log('Compiler: %s (%s)' % (cc_name(cc), cc))
         P(31, 'Compiling the game with ' + cc_name(cc), '0 of %d files' % len(files))
         jobs = a.jobs or compile_jobs(cc)
-        if WIN and cc_name(cc) == 'GCC':
-            plain_temp()
         objs = compile_all(files, cc, build, jobs, 31, 96, made_from)
         P(96, 'Linking', os.path.basename(dll))
         check_free(dll)
@@ -696,10 +656,7 @@ def main():
         # the previous game code whole, never half a DLL
         new = dll + '.new'
         if os.path.exists(new): os.remove(new)
-        if WIN and cc_name(cc) == 'GCC' and not ansi(new):
-            link_beside(objs, cc, build, new)
-        else:
-            switchrecomp.link_module(objs, cc, new, WIN, log)
+        switchrecomp.link_module(objs, cc, new, WIN, log)
         if not os.path.isfile(new) or os.path.getsize(new) < 50 * 2**20:
             raise Fail('Linking produced no usable game code.')
         try:
@@ -722,6 +679,9 @@ def main():
         with open(tmp, 'w') as f:
             json.dump(ok, f, indent=1)
         again(os.replace, tmp, os.path.join(data, 'setup.ok'))
+        if WIN and PACKAGED:   # after everything else: Clang has built this game
+            from dread import get_clang
+            get_clang.remove_gcc(HERE, log)
         P(100, 'Done', '')
         log('Setup complete.')
         print('@@D', flush=True)
@@ -747,38 +707,39 @@ def cc_name(cc):
     return 'Clang' if 'clang' in os.path.basename(cc).lower() else 'GCC'
 
 
-def ansi(path):
-    """whether Windows' system code page can spell a path. The bundled GCC's assembler and linker can't write to one it
-    can't, given in full (MEASURED with 14.2 and 16.2); a plain name in the current folder works, and Clang takes any"""
-    try:
-        path.encode('mbcs')
-        return True
-    except UnicodeEncodeError:
-        return False
-
-
-def plain_temp():
-    """GCC's temporary files, when the user name in TEMP is such a name: its short form (USER~1), else Windows' own Temp"""
-    import ctypes
-    for k in ('TMPDIR', 'TMP', 'TEMP'):
-        v = os.environ.get(k)
-        if v and not ansi(v):
-            b = ctypes.create_unicode_buffer(1024)
-            n = ctypes.windll.kernel32.GetShortPathNameW(v, b, len(b))
-            os.environ[k] = b.value if 0 < n < len(b) and ansi(b.value) else os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'Temp')
-            log('Temporary files of the compiler: %s' % os.environ[k])
-
-
-def link_beside(objs, cc, build, new):
-    """switchrecomp.link_module for a folder GCC can't write to by its full name: linked in the build folder under a plain
-    name, then moved"""
-    import switchrecomp
-    with open(os.path.join(build, 'objects.rsp'), 'w') as f:
-        f.write(''.join('"%s"\n' % os.path.basename(o) for o in objs))
-    err = switchrecomp.run_cc([cc, '-shared', '-o', 'code.new', '@objects.rsp', '-static-libgcc'], cc, cwd=build)
-    if err:
-        raise SystemExit('Linking failed:\n' + err[-4000:])
-    again(os.replace, os.path.join(build, 'code.new'), new)
+def compiler(verify):
+    """the compiler for the game code. Players' installs use the bundled Clang only (recompiler/clang: llvm-mingw on
+    Windows, an LLVM build on Linux). MEASURED 2026-11-07 against the GCC it replaced: the game code ran ~6% faster in
+    effect-heavy scenes on the PC, no slower on the Steam Deck, and compiled 2x (Deck) to 4x (PC, per core) faster"""
+    if WIN:
+        from dread import get_clang
+        try:
+            if PACKAGED:
+                return get_clang.ensure(HERE, verify, lambda stage, detail: P(2, stage, detail), log)
+            cl = os.path.join(HERE, 'clang', 'bin', 'clang.exe'); why = get_clang.start_problem(cl)
+            if why:
+                raise Fail('Clang is needed in %s (%s): see docs/BUILD-windows.md.' % (os.path.join(HERE, 'clang'), why))
+            return cl
+        except get_clang.Unavailable as e:
+            raise Fail(str(e))
+    if not os.path.isfile(LX_COMPAT):
+        raise Fail('linux/lx_compat.h is missing next to the recompiler.')
+    if PACKAGED:
+        cl = os.path.join(HERE, 'clang', 'bin', 'clang')
+        try:
+            r = subprocess.run([cl, '--version'], capture_output=True, text=True, errors='replace', timeout=120)
+            why = (r.stderr.strip() or 'exit code %d' % r.returncode) if r.returncode else ''
+        except (OSError, subprocess.SubprocessError) as e:
+            why = str(e)
+        if why:
+            log('Compiler: %s does not start: %s' % (cl, why))
+            raise Fail('The compiler inside the AppImage does not start on this system: %s. Download the AppImage again; if it stays '
+                       'the same, report it with this message.' % why.splitlines()[0][:300])
+        return cl
+    cc = shutil.which(os.environ.get('CC') or 'gcc')   # from the repository: the system's
+    if not cc:
+        raise Fail('No C compiler found (%s). Install it first (bash linux/install_deps.sh).' % (os.environ.get('CC') or 'gcc'))
+    return cc
 
 
 def memory_mb():
@@ -795,11 +756,11 @@ def memory_mb():
 
 
 def compile_jobs(cc):
-    """files compiled at once: one per CPU thread. GCC takes up to 480 MB for one (Clang 146 MB, MEASURED), so a PC with
-    many threads and little memory would run out of it"""
+    """files compiled at once: one per CPU thread. Clang takes up to 146 MB for one, GCC (from the repository) 480 MB
+    (MEASURED), so a PC with many threads and little memory would run out of it"""
     jobs = os.cpu_count() or 4; mb = memory_mb()
-    if cc_name(cc) == 'GCC' and mb:
-        most = max(2, (mb - 2048) // 450)
+    if mb:
+        most = max(2, (mb - 2048) // (150 if cc_name(cc) == 'Clang' else 450))
         if jobs > most:
             log('Compiling %d files at once instead of %d (%d MB of memory)' % (most, jobs, mb))
             jobs = most
@@ -891,7 +852,7 @@ def compile_all(files, cc, build, jobs, p0, p1, made_from=None):
                 st['reused'] += 1
         else:
             tmp = obj + '.tmp'
-            # names without the folder: see ansi()
+            # names without the folder: any folder name works, and the command line stays short
             err = switchrecomp.run_cc([cc] + flags + ['-c', os.path.basename(src), '-o', o + '.tmp'], cc, cwd=build)
             if err is None:
                 try:

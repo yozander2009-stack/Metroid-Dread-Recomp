@@ -3,7 +3,7 @@
 # folder named in ~/.config/MetroidDreadRecomp/game-folder (the Play screen's MOVE / setup's install folder write it,
 # issues #137 #142), else ~/.local/share/MetroidDreadRecomp. The runtime finds its .ini, _code.so and _data next to
 # itself, so a copy of it lives there, refreshed when this AppImage brings a different one. The Play / setup screen
-# (dread_ui/fe.cpp) gets the recompiler, GCC and Python from inside the AppImage through SWR_RECOMPILER, and where the
+# (dread_ui/fe.cpp) gets the recompiler, Clang and Python from inside the AppImage through SWR_RECOMPILER, and where the
 # folder came from through METROID_DREAD_HOME_FROM (env, config or default).
 HERE="$(dirname "$(readlink -f "$0")")"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/MetroidDreadRecomp/game-folder"

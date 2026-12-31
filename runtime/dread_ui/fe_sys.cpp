@@ -269,7 +269,7 @@ bool setup_start(SetupJob& j) {
     if (!CreatePipe(&rd, &wr, &sa, 0)) return false; SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
     STARTUPINFOW si = {sizeof si}; si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = wr; si.hStdError = wr; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
     PROCESS_INFORMATION pi;
-    HANDLE job = CreateJobObjectW(nullptr, nullptr);   // cancel ends python and every gcc it started
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);   // cancel ends python and every compiler it started
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION li = {}; li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li);
     std::vector<wchar_t> c(cmd.begin(), cmd.end()); c.push_back(0);

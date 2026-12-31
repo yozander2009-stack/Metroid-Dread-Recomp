@@ -274,8 +274,6 @@ struct UpdateState {
     UpStage stage = UP_IDLE; std::string installed, latest, what, error; float pct = 0; int files = 0;
     bool rebuild = false;   // a recompiler file changed: the game code must be rebuilt (setup with the game's own _data)
     bool restart = false;   // the EXE changed: start it again to use it
-    bool compiler = false;  // the release's Clang (an extra package) is missing here: available even at the same version
-    long long extra_mb = 0; // its download size
     int repair = 0;         // the same version, with this many files missing or damaged: its package puts them back
     bool manual = false;    // the release needs a newer updater than this one: offered as a download page instead
     bool resumed = false;   // an update stopped half way (closed, power cut) was finished at this start

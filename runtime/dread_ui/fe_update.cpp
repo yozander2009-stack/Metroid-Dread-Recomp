@@ -28,13 +28,13 @@ static const wchar_t* UA = L"MetroidDreadRecomp-updater";
 static const char* REPO = "yozander2009-stack/Metroid-Dread-Recomp";
 
 struct ManFile { std::string sha, path; long long size = 0; };
-// extra / xfile (0.5.10+): the bundled Clang, a package of its own fetched only where it is missing (updates before it
-// left recompiler\clang out). Older updaters skip both kinds of line
+// extra / xfile lines: the bundled Clang, a package of its own. Setup looks after it (dread/get_clang.py: it runs after an
+// update and before every build), so they are skipped here; the updaters of 0.5.10 to 0.8.0 fetch it themselves
 // updater <n> (0.6.1+): the lowest updater level that can install this release (UPDATER_LEVEL); a higher one is offered
 // as a download from the releases page instead of being installed half-understood. Older updaters skip the line, so a
 // release must stay installable by plain file replacement as long as they are around (see docs/UPDATER.md)
-struct Manifest { std::string version, tag, pkg, pkg_sha, xpkg, xpkg_sha; long long pkg_size = 0, xpkg_size = 0;
-                  int updater = 1; std::vector<ManFile> files, xfiles; bool ok = false; };
+struct Manifest { std::string version, tag, pkg, pkg_sha; long long pkg_size = 0;
+                  int updater = 1; std::vector<ManFile> files; bool ok = false; };
 static const int UPDATER_LEVEL = 2;
 
 static CRITICAL_SECTION g_ucs; static bool g_ucs_init;
@@ -58,11 +58,10 @@ static Manifest parse_manifest(const std::string& t) {
         if (k == "version") m.version = v;
         else if (k == "tag") m.tag = v;
         else if (k == "updater") m.updater = atoi(v.c_str());
-        else if (k == "package" || k == "file" || k == "extra" || k == "xfile") {   // package|extra <name> <sha> <size> | file|xfile <sha> <size> <path with spaces>
+        else if (k == "package" || k == "file") {   // package <name> <sha> <size> | file <sha> <size> <path with spaces>
             size_t a = v.find(' '), b = a == std::string::npos ? a : v.find(' ', a + 1); if (b == std::string::npos) continue;
             if (k == "package") { m.pkg = v.substr(0, a); m.pkg_sha = v.substr(a + 1, b - a - 1); m.pkg_size = atoll(v.c_str() + b + 1); }
-            else if (k == "extra") { m.xpkg = v.substr(0, a); m.xpkg_sha = v.substr(a + 1, b - a - 1); m.xpkg_size = atoll(v.c_str() + b + 1); }
-            else { ManFile f; f.sha = v.substr(0, a); f.size = atoll(v.substr(a + 1, b - a - 1).c_str()); f.path = v.substr(b + 1); (k == "file" ? m.files : m.xfiles).push_back(f); }
+            else { ManFile f; f.sha = v.substr(0, a); f.size = atoll(v.substr(a + 1, b - a - 1).c_str()); f.path = v.substr(b + 1); m.files.push_back(f); }
         }
     }
     // what the game or the player writes (settings, logs, saves, game code, caches) is never replaced by an update, even
@@ -75,12 +74,10 @@ static Manifest parse_manifest(const std::string& t) {
                top == "update_backup" || top == "update_tmp" || top == "shader_cache" || top == "captures" || top == "reports" || top == "save" ||
                top == "mods" || top == "cheats" || l == "update_journal.txt" || l == "performance.txt" || l == "threads.txt" || l == "console.txt" || l == "presents.csv";
     };
-    for (auto* fs : {&m.files, &m.xfiles}) fs->erase(std::remove_if(fs->begin(), fs->end(), [&](const ManFile& f) { return player_file(f.path); }), fs->end());
+    m.files.erase(std::remove_if(m.files.begin(), m.files.end(), [&](const ManFile& f) { return player_file(f.path); }), m.files.end());
     m.ok = !m.version.empty() && !m.pkg.empty() && m.pkg_sha.size() == 64 && !m.files.empty();
-    for (auto* fs : {&m.files, &m.xfiles})   // never outside the game folder
-        for (auto& f : *fs)
-            if (f.sha.size() != 64 || f.path.empty() || f.path.find("..") != std::string::npos || f.path[0] == '/' || f.path[0] == '\\' || f.path.find(':') != std::string::npos) m.ok = false;
-    if (!m.xfiles.empty() && (m.xpkg.empty() || m.xpkg_sha.size() != 64)) m.xfiles.clear();   // a list without its package: ignored
+    for (auto& f : m.files)   // never outside the game folder
+        if (f.sha.size() != 64 || f.path.empty() || f.path.find("..") != std::string::npos || f.path[0] == '/' || f.path[0] == '\\' || f.path.find(':') != std::string::npos) m.ok = false;
     return m;
 }
 std::string installed_version() { Manifest m = parse_manifest(read_text(join(P.exedir, "update.txt"))); return m.version; }
@@ -165,10 +162,6 @@ std::string md5_file(const std::string& path) { return hash_file(path, BCRYPT_MD
 
 static std::string local_path(const std::string& rel) { std::string p = rel; for (auto& c : p) if (c == '/') c = '\\'; return join(P.exedir, p); }
 static bool differs(const ManFile& f) { std::string p = local_path(f.path); return !file_exists(p) || file_size(p) != f.size || sha256_file(p) != f.sha; }
-// the compiler's files: present and of the listed size (hashing 300 MB at every check would be slow; the download is
-// checked file by file before anything is installed)
-static bool xdiffers(const ManFile& f) { std::string p = local_path(f.path); return !file_exists(p) || file_size(p) != f.size; }
-static long long xmissing(const Manifest& m) { long long n = 0; for (auto& f : m.xfiles) if (xdiffers(f)) n++; return n; }
 
 static void remove_tree(const std::string& dir) {   // our own update_tmp only
     WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(wide(join(dir, "*")).c_str(), &fd);
@@ -195,14 +188,13 @@ static DWORD WINAPI check_thread(void*) {
     if (!m.ok) { set_error("the update information could not be read"); return 0; }
     std::string have = installed_version();
     bool newer = have.empty() || vcmp(have, m.version) < 0, same = !newer && vcmp(have, m.version) == 0;
-    bool compiler = same && xmissing(m) > 0;
     // the same version with files missing or of another size (an update stopped before 0.6.1, files deleted or quarantined):
     // the release's own package puts them back (size only: hashing every file at each check would be slow)
     int repair = 0; if (same) for (auto& f : m.files) { std::string p = local_path(f.path); if (!file_exists(p) || file_size(p) != f.size) repair++; }
     ulock(); g_latest = m; g_latest_text = t; g_us.latest = m.version; g_us.installed = have;
-    g_us.compiler = compiler && !repair; g_us.repair = repair; g_us.extra_mb = (m.xpkg_size + (1 << 20) - 1) >> 20;
-    g_us.manual = (newer || repair || compiler) && m.updater > UPDATER_LEVEL;
-    g_us.stage = newer || compiler || repair ? UP_AVAILABLE : UP_CURRENT; uunlock();
+    g_us.repair = repair;
+    g_us.manual = (newer || repair) && m.updater > UPDATER_LEVEL;
+    g_us.stage = newer || repair ? UP_AVAILABLE : UP_CURRENT; uunlock();
     return 0;
 }
 void update_check_async() {
@@ -299,12 +291,11 @@ static void record_installed(const std::string& bk, const std::string& mtext) {
 static long long sum_sizes(const std::vector<ManFile>& v) { long long n = 0; for (auto& f : v) n += f.size; return n; }
 static DWORD WINAPI install_thread(void*) {
     ulock(); Manifest m = g_latest; std::string mtext = g_latest_text; g_us.stage = UP_DOWNLOADING; g_us.pct = 0; g_us.what = "Checking files"; uunlock();
-    std::vector<ManFile> changed, xchanged;
+    std::vector<ManFile> changed;
     for (auto& f : m.files) if (differs(f)) changed.push_back(f);
-    for (auto& f : m.xfiles) if (xdiffers(f)) xchanged.push_back(f);
     std::string tmp = join(P.exedir, "update_tmp"), err;
     // space for the package, everything in it unpacked, and some room (replaced files are only renamed)
-    long long need = (changed.empty() ? 0 : m.pkg_size + sum_sizes(m.files)) + (xchanged.empty() ? 0 : m.xpkg_size + sum_sizes(m.xfiles)) + (64LL << 20);
+    long long need = (changed.empty() ? 0 : m.pkg_size + sum_sizes(m.files)) + (64LL << 20);
     ULARGE_INTEGER fr; bool got_free = GetDiskFreeSpaceExW(wide(P.exedir).c_str(), &fr, nullptr, nullptr) != 0;
     if (const char* t = getenv("SWR_FE_TEST") ? getenv("SWR_TEST_FREE_MB") : nullptr) { fr.QuadPart = (ULONGLONG)atoll(t) << 20; got_free = true; }   // tests: a nearly full disk
     if (got_free && (long long)fr.QuadPart < need) {
@@ -312,7 +303,7 @@ static DWORD WINAPI install_thread(void*) {
     // a download from a stopped install is kept (continued if it is the same package); unpacked files are not
     { WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(wide(join(tmp, "*")).c_str(), &fd);
       if (h != INVALID_HANDLE_VALUE) { do { std::string n = utf8(fd.cFileName); if (n == "." || n == "..") continue; std::string p = join(tmp, n);
-          if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) remove_tree(p); else if (n != m.pkg && n != m.xpkg) DeleteFileW(wide(p).c_str()); } while (FindNextFileW(h, &fd)); FindClose(h); } }
+          if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) remove_tree(p); else if (n != m.pkg) DeleteFileW(wide(p).c_str()); } while (FindNextFileW(h, &fd)); FindClose(h); } }
     make_dirs(tmp);
     bool rebuild = false, exe = false;
     bool had_journal = file_exists(journal_path());
@@ -321,16 +312,11 @@ static DWORD WINAPI install_thread(void*) {
     write_text(join(tmp, "manifest.txt"), mtext);
     if (!write_text(journal_path(), "# an update is being installed (fe_update.cpp): finished at the next start if it stops\nversion " + m.version + "\nbackup " + bk + "\n")) {
         set_error("cannot write in the game folder (disk full or read-only?): nothing was changed"); return 0; }
-    auto fail = [&](const std::string& e) { remove_tree(join(tmp, "x-" + m.pkg)); remove_tree(join(tmp, "x-" + m.xpkg)); if (!had_journal) DeleteFileW(wide(journal_path()).c_str()); set_error(e); return (DWORD)0; };
+    auto fail = [&](const std::string& e) { remove_tree(join(tmp, "x-" + m.pkg)); if (!had_journal) DeleteFileW(wide(journal_path()).c_str()); set_error(e); return (DWORD)0; };
     if (!changed.empty() && !install_pkg(m, m.pkg, m.pkg_sha, m.pkg_size, changed, tmp, bk, &rebuild, &exe, &err)) return fail(err);
     if (!changed.empty() || !file_exists(join(P.exedir, "update.txt")) || installed_version() != m.version) record_installed(bk, mtext);
-    if (!xchanged.empty()) {   // the bundled Clang (recompiler\clang): new files only, so nothing to back up
-        if (!install_pkg(m, m.xpkg, m.xpkg_sha, m.xpkg_size, xchanged, tmp, bk, &rebuild, &exe, &err)) {
-            remove_tree(tmp); DeleteFileW(wide(journal_path()).c_str()); InterlockedIncrement(&g_gen);   // the release itself is in
-            set_error(trf("the compiler download failed: %s", tr(err).c_str())); return 0; }
-    }
     remove_tree(tmp); DeleteFileW(wide(journal_path()).c_str()); InterlockedIncrement(&g_gen);
-    ulock(); g_us.stage = rebuild ? UP_REBUILD : UP_INSTALLED; g_us.rebuild = rebuild; g_us.restart = exe || g_us.restart; g_us.files = (int)(changed.size() + xchanged.size()); g_us.installed = m.version; g_us.compiler = false; g_us.repair = 0; g_us.pct = 100; uunlock();
+    ulock(); g_us.stage = rebuild ? UP_REBUILD : UP_INSTALLED; g_us.rebuild = rebuild; g_us.restart = exe || g_us.restart; g_us.files = (int)changed.size(); g_us.installed = m.version; g_us.repair = 0; g_us.pct = 100; uunlock();
     return 0;
 }
 void update_install_async() {
@@ -348,7 +334,6 @@ void update_resume() {
     bool all = true; for (auto& f : m.files) { std::string p = local_path(f.path); if (!file_exists(p) || file_size(p) != f.size) { all = false; break; } }
     if (!all) { if (moved) InterlockedIncrement(&g_gen); return; }   // incomplete: a check offers the rest (REPAIR / UPDATE) into the same backup
     record_installed(bk, mtext);
-    if (!m.xpkg.empty()) move_in(m.xfiles, join(tmp, "x-" + m.xpkg), bk, false, &rebuild, &exe, &moved, &err);
     remove_tree(tmp); DeleteFileW(wide(journal_path()).c_str()); InterlockedIncrement(&g_gen);
     // a recompiler file moved: code_patches_stale() sees it (setup.ok inputs) and the game code is rebuilt
     ulock(); g_us = UpdateState(); g_us.installed = m.version; g_us.resumed = true; g_us.files = moved; g_us.restart = exe;
@@ -376,6 +361,10 @@ bool update_rollback(std::string* msg, bool* rebuild, bool* restart) {
         if (!rels.empty()) break;
         remove_empty_dirs(dir);   // an emptied leftover: try the one before it
     }
+    // versions before 0.5.9 compile the game with recompiler\\gcc, which setup removed after Clang had built it (get_clang.py)
+    { std::string s = join(dir, "recompiler\\dread_setup.py");
+      if (file_exists(s) && read_text(s).find("clang") == std::string::npos && !file_exists(join(P.recompiler, "gcc\\Library\\bin\\gcc.exe"))) {
+          *msg = "The previous version can't be put back: it needs the old compiler (GCC), which is no longer in this installation. Extract that version's package over this folder instead; saves and settings stay."; return false; } }
     std::string aside = join(root, "undone-" + now_stamp());
     *rebuild = false; *restart = false; int n = 0;
     for (auto& r : rels) {

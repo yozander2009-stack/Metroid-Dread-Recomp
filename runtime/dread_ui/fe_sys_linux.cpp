@@ -79,7 +79,7 @@ void Paths::init(const char* dir, const char* name) {
     game = kind(0, exedir);
     exe = join(exedir, exename); ini = join(kind(2, exedir), exename + ".ini"); data = join(game, exename + "_data");
     code = join(game, exename + "_code.so"); build = join(game, exename + "_build");
-    // the recompiler (Python scripts, patches, GCC): the AppImage passes its own copy, a build from source has it next to the game
+    // the recompiler (Python scripts, patches, Clang): the AppImage passes its own copy, a build from source has it next to the game
     const char* r = getenv("SWR_RECOMPILER"); recompiler = r && *r ? r : join(exedir, "recompiler");
     setup_ok = join(data, "setup.ok");
     appdata = join(data_home(), "MetroidDreadRecomp");
@@ -304,7 +304,7 @@ static bool job_start(SetupJob& j, const std::vector<std::string>& argv, const c
     { FILE* f = fopen(join(P.logs, "setup.log").c_str(), "ab"); if (f) { fprintf(f, "\n===== %s %s =====\n", what, now_stamp().c_str()); fclose(f); } }
     pid_t pid = fork();
     if (pid == 0) {
-        // its own process group, so cancel ends python and every gcc it started; below normal priority, as on Windows
+        // its own process group, so cancel ends python and every compiler it started; below normal priority, as on Windows
         setpgid(0, 0); setpriority(PRIO_PROCESS, 0, 5);
         int nul = open("/dev/null", O_RDONLY); if (nul >= 0) dup2(nul, 0);
         dup2(fd[1], 1); dup2(fd[1], 2); close(fd[0]); close(fd[1]);

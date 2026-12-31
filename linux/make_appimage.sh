@@ -1,8 +1,8 @@
 #!/bin/bash
 # Linux build: the AppImage, one file that sets up, configures and runs the game like the Windows EXE. Inside: the runtime
-# with the Play / setup screens, the recompiler (the Python scripts, patches and RomFS manifest), a relocatable GCC
-# (Bootlin), Clang (the official LLVM build, using the GCC's C library and linker) and Python
-# (python-build-standalone), so the player needs none of them. No game files inside.
+# with the Play / setup screens, the recompiler (the Python scripts, patches and RomFS manifest), Clang (the official
+# LLVM build, with the C library and linker of a Bootlin toolchain) and Python (python-build-standalone), so the player
+# needs none of them. No game files inside.
 # The game is installed in ~/.local/share/MetroidDreadRecomp (METROID_DREAD_HOME moves it), see appimage/AppRun.
 # Downloads are checked against the SHA-256 below (appimagetool: env.sh) and kept in linux/appimage/cache.
 # Output: linux/dist/Metroid_Dread-x86_64.AppImage, and linux/dist/update-linux.txt for the in-game updater
@@ -18,7 +18,7 @@ need desktop-file-validate "desktop-file-utils (appimagetool makes no AppImage w
 need file "file (appimagetool needs it)"
 C="$CACHE"; A="$W/linux/appimage/AppDir"; R="$A/usr/share/metroid-dread/recompiler"
 OUT="$W/linux/dist/Metroid_Dread-x86_64.AppImage"
-GCC_URL=https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/x86-64--glibc--stable-2025.08-1.tar.xz   # GCC 14.3.0, glibc 2.41
+GCC_URL=https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/x86-64--glibc--stable-2025.08-1.tar.xz   # glibc 2.41, GNU ld; its GCC 14.3.0 is not used
 GCC_SHA=760acd5c3159448b618e237b61935335baada74fe0cdc0d7611826cb49b41c8c
 PY_URL=https://github.com/astral-sh/python-build-standalone/releases/download/20261009/cpython-3.12.15%2B20261009-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
 PY_SHA=ffa8f85f1b56e88b687f08d743d817015524b86a9365fd921243132b80f1a36d
@@ -73,7 +73,7 @@ cp "$W/dread/pipeline_recipes_shipped.bin" "$W/dread/pipeline_recipes_layouts.bi
 cp "$W"/{switchrecomp,codegen,a64,nxloader,metroid_perf}.py "$W/dread/dread_setup.py" "$R/"
 # moving the installation to another folder (Play screen MOVE): outside the recompiler, whose hash means "rebuild"
 cp "$W/linux/move_install.py" "$A/usr/share/metroid-dread/"
-cp "$W/dread/dread_v210_patches.json" "$W/dread/romfs_v210.manifest" "$W/dread/randovania.py" "$W/dread/plugin_hooks.py" "$R/dread/"
+cp "$W/dread/dread_v210_patches.json" "$W/dread/romfs_v210.manifest" "$W/dread/randovania.py" "$W/dread/plugin_hooks.py" "$R/dread/"   # get_clang.py is for Windows: Clang is always in the AppImage
 cp "$W/runtime/cpu.h" "$W/runtime/cpu_helpers.c" "$R/runtime/"
 mkdir -p "$R/runtime/plugin"; cp "$W/runtime/plugin/swr_plugin.h" "$R/runtime/plugin/"   # code mods build against it (as on Windows)
 cp "$W/linux/lx_compat.h" "$R/linux/"
@@ -81,59 +81,72 @@ LIC="$A/usr/share/metroid-dread/licenses"
 copy_licenses "$LIC"
 cp "$SL/LICENSE-SDL3.txt" "$SL/LICENSE-libusb.txt" "$LIC/"; cp "$C/libusb-1.0.30.tar.bz2" "$LIC/"   # LGPL: libusb's source with it
 
-# GCC: only what compiling and linking C needs (no C++, gdb and its Python, sanitizers, docs)
-echo "unpacking GCC"
-mkdir -p "$R/gcc"; tar -xf "$C/gcc.tar.xz" -C "$R/gcc" --strip-components=1
-( cd "$R/gcc"
-  T=x86_64-buildroot-linux-gnu; L=libexec/gcc/$T/14.3.0
-  rm -rf share lib/python3* lib/libpython* bin/*gdb* bin/*gcov* bin/*lto-dump* bin/*c++* bin/*g++* bin/*gfortran* relocate-sdk.sh
-  rm -rf $L/cc1plus $L/lto1 $L/g++-mapper-server $L/plugin $L/install-tools
-  rm -rf $T/sysroot/usr/share $T/sysroot/usr/bin $T/sysroot/usr/sbin $T/sysroot/sbin $T/sysroot/usr/libexec
-  rm -f $T/lib64/lib{asan,hwasan,lsan,tsan,ubsan,stdc++,stdc++fs,supc++,gfortran}* $T/sysroot/usr/lib/lib{asan,hwasan,lsan,tsan,ubsan,stdc++,stdc++fs,supc++,gfortran}*
-  rm -f $T/sysroot/usr/lib/libc.a $T/sysroot/usr/lib/libm-2.*.a $T/sysroot/usr/lib/libmvec.a
-  rm -rf $T/sysroot/usr/include/c++ include/c++ )
-# Clang: the compiler binary and its own headers only (the LLVM package is 1.9 GB). It compiles against the bundled GCC's
-# C library and startup files and links with its GNU ld, so the game code is built the same way on every distribution.
-# Setup uses it when it runs here (it needs libstdc++ from GCC 12 or newer on the system), else GCC (dread_setup.py)
+# Clang: the compiler binary and its own headers only (the LLVM package is 1.9 GB), and beside it what C needs to compile
+# and link the same way on every distribution: the C library's headers and link files, the startup files, libgcc and the
+# GNU linker, from the Bootlin toolchain (its GCC is not used and stays out). clang-23 itself needs libstdc++ from GCC 12
+# or newer: this system's libstdc++, libgcc_s and zlib go into clang/lib, where it looks first ($ORIGIN/../lib), so it
+# starts on every system whose glibc is new enough for the game (check_deps.sh)
 echo "unpacking Clang"
-mkdir -p "$R/clang"
-tar -xJf "$C/llvm.tar.xz" -C "$R/clang" --strip-components=1 --wildcards '*/bin/clang-23' '*/lib/clang/23/include/*' \
+CL="$R/clang"; T=x86_64-buildroot-linux-gnu; GV=14.3.0; B=$(mktemp -d)
+mkdir -p "$CL/lib/gcc/$T/$GV" "$CL/$T/sysroot/usr/lib" "$CL/$T/sysroot/lib"
+tar -xJf "$C/llvm.tar.xz" -C "$CL" --strip-components=1 --wildcards '*/bin/clang-23' '*/lib/clang/23/include/*' \
     '*/include/llvm/Support/LICENSE.TXT'
-mv "$R/clang/include/llvm/Support/LICENSE.TXT" "$R/clang/LICENSE.TXT"; rm -rf "$R/clang/include"
-"$R/gcc/bin/x86_64-buildroot-linux-gnu-strip" --strip-unneeded "$R/clang/bin/clang-23"
-cat > "$R/clang/bin/clang" <<'EOF'
+mv "$CL/include/llvm/Support/LICENSE.TXT" "$CL/LICENSE.TXT"; rm -rf "$CL/include"
+tar -xf "$C/gcc.tar.xz" -C "$B" --strip-components=1
+"$B/bin/$T-strip" --strip-unneeded "$CL/bin/clang-23"
+cp "$B/bin/$T-ld" "$CL/bin/ld"; "$B/bin/$T-strip" --strip-unneeded "$CL/bin/ld"
+cp "$B/lib/gcc/$T/$GV"/{crtbegin,crtbeginS,crtend,crtendS}.o "$B/lib/gcc/$T/$GV"/libgcc{,_eh}.a "$CL/lib/gcc/$T/$GV/"
+cp -L "$B/$T/sysroot/lib/libgcc_s.so.1" "$CL/lib/gcc/$T/$GV/libgcc_s.so"
+S="$B/$T/sysroot"; ln -s lib "$CL/$T/sysroot/lib64"; ln -s lib "$CL/$T/sysroot/usr/lib64"
+cp -r "$S/usr/include" "$CL/$T/sysroot/usr/"; rm -rf "$CL/$T/sysroot/usr/include"/{c++,drm,rdma,sound}
+cp "$S/usr/lib"/{crt1,Scrt1,crti,crtn}.o "$S/usr/lib"/lib{c,m}.so "$S/usr/lib"/lib{c_nonshared,dl,pthread,rt}.a "$CL/$T/sysroot/usr/lib/"
+cp -L "$S/lib"/{libc.so.6,libm.so.6,libmvec.so.1,ld-linux-x86-64.so.2} "$CL/$T/sysroot/lib/"
+rm -rf "$B"
+for l in libstdc++.so.6 libgcc_s.so.1 libz.so.1; do
+  f=$(ldconfig -p | awk -v l="$l" '$1==l && /x86-64/ {print $NF; exit}')
+  [ -n "$f" ] || { echo "error: $l not found on this system" >&2; exit 1; }
+  cp -L "$f" "$CL/lib/"
+done
+cat > "$CL/bin/clang" <<'EOF'
 #!/bin/sh
-# Clang with the bundled GCC's C library, startup files and linker (recompiler/gcc), so the game code doesn't depend on
-# the system's development packages
-R="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"; T=x86_64-buildroot-linux-gnu
-exec "$R/clang/bin/clang-23" --target=$T --gcc-toolchain="$R/gcc" --sysroot="$R/gcc/$T/sysroot" \
-    --ld-path="$R/gcc/bin/$T-ld" -Qunused-arguments "$@"
+# Clang with the C library, startup files and linker beside it, so the game code doesn't depend on the system's
+# development packages
+R="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"; T=x86_64-buildroot-linux-gnu
+exec "$R/bin/clang-23" --target=$T --gcc-toolchain="$R" --sysroot="$R/$T/sysroot" --ld-path="$R/bin/ld" -Qunused-arguments "$@"
 EOF
-chmod +x "$R/clang/bin/clang"
-cp "$R/clang/LICENSE.TXT" "$LIC/LICENSE-LLVM.txt"
+chmod +x "$CL/bin/clang"
+bash "$W/linux/check_deps.sh" "$CL/bin/clang-23" "$CL/bin/ld" "$CL/lib"/lib{stdc++.so.6,gcc_s.so.1,z.so.1}
+cp "$CL/LICENSE.TXT" "$LIC/LICENSE-LLVM.txt"
+cat > "$LIC/LICENSE-compiler-parts.txt" <<'EOF'
+Beside Clang / LLVM (LICENSE-LLVM.txt), the compiler folder inside the AppImage has:
+- GNU ld from GNU binutils: GPL-3.0 (LICENSE-GPL-3.0.txt)
+- the headers, startup and link files of the GNU C library: LGPL-2.1 (the text in LICENSE-libusb.txt), with the Linux
+  kernel's user-space headers (GPL-2.0 with the Linux syscall note)
+- libgcc, its startup files and libstdc++ from GCC: GPL-3.0 with the GCC runtime library exception
+- zlib: zlib licence
+Built by Bootlin (https://toolchains.bootlin.com, x86-64 glibc stable 2025.08-1, where their sources are listed), except
+libstdc++, libgcc_s.so.1 and zlib in clang/lib: Ubuntu 22.04 (https://packages.ubuntu.com, sources there).
+EOF
 
 # Python: the standard library dread_setup.py and SwitchRecomp use (no Tk, IDLE, tests, pip)
 echo "unpacking Python"
 tar -xzf "$C/python.tar.gz" -C "$R"
 ( cd "$R/python"
   rm -rf include share lib/pkgconfig lib/itcl* lib/tcl* lib/tk* lib/thread* lib/libtcl* lib/libtk*
-  cd lib/python3.12 && rm -rf test idlelib tkinter turtledemo ensurepip lib2to3 pydoc_data site-packages/* lib-dynload/_tkinter* config-3.12-* )
+  cd lib/python3.12 && rm -rf test idlelib tkinter turtledemo ensurepip venv lib2to3 pydoc_data site-packages/* lib-dynload/_tkinter* config-3.12-* )
 
-# the toolchain must still build and link the game's C, and Python run the recompiler
-GCC_BIN="$R/gcc/bin/x86_64-buildroot-linux-gnu-gcc"; T=$(mktemp -d)
+# the compiler must still build and link the game's C, and Python run the recompiler
+T=$(mktemp -d)
 printf 'unsigned long GetEnvironmentVariableA(const char*,char*,unsigned long);\nint f(void){ char b[8]; return (int)GetEnvironmentVariableA("X",b,8); }\n' > "$T/t.c"
-"$GCC_BIN" -O2 -fPIC -fvisibility=hidden -I "$R/runtime" -include "$R/linux/lx_compat.h" -c "$T/t.c" -o "$T/t.o"
-"$GCC_BIN" -shared -o "$T/t.so" "$T/t.o" -lm -ldl
-CL_BIN="$R/clang/bin/clang"
-"$CL_BIN" -O2 -fPIC -fvisibility=hidden -I "$R/runtime" -include "$R/linux/lx_compat.h" -c "$T/t.c" -o "$T/c.o"
-"$CL_BIN" -shared -o "$T/c.so" "$T/c.o" -lm -ldl
+"$CL/bin/clang" -O2 -fPIC -fvisibility=hidden -I "$R/runtime" -include "$R/linux/lx_compat.h" -c "$T/t.c" -o "$T/t.o"
+"$CL/bin/clang" -shared -o "$T/t.so" "$T/t.o" -lm -ldl
 "$R/python/bin/python3" -I -c "import hashlib, json, zipfile, concurrent.futures, argparse, struct; import sys; sys.path.insert(0, '$R'); import switchrecomp; from dread import plugin_hooks, randovania"   # what dread_setup.py imports
 rm -rf "$T" "$R/__pycache__" "$R/dread/__pycache__"
 
-# the updater's record of this build: version, release tag, and a hash over the recompiler (not GCC or Python), whose
+# the updater's record of this build: version, release tag, and a hash over the recompiler (not Clang or Python), whose
 # change means the game code must be rebuilt after an update
 VERSION=${VERSION:-0.0.0-dev}; TAG=${TAG:-v$VERSION}
-RHASH=$( cd "$R" && find . -path ./gcc -prune -o -path ./clang -prune -o -path ./python -prune -o -type f -print | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -c1-64 )
+RHASH=$( cd "$R" && find . -path ./clang -prune -o -path ./python -prune -o -type f -print | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -c1-64 )
 printf 'version %s\ntag %s\nrecompiler %s\n' "$VERSION" "$TAG" "$RHASH" > "$A/usr/share/metroid-dread/update.txt"
 
 # desktop entry, icon (the 256 px PNG inside runtime/app.ico) and AppRun
@@ -148,7 +161,7 @@ EOF
 ln -sf metroid-dread.png "$A/.DirIcon"
 
 mkdir -p "$(dirname "$OUT")"
-du -sh "$R/gcc" "$R/clang" "$R/python" "$A"
+du -sh "$R/clang" "$R/python" "$A"
 ARCH=x86_64 "$C/appimagetool" --appimage-extract-and-run --no-appstream "$A" "$OUT"
 ls -la "$OUT"
 { cat "$A/usr/share/metroid-dread/update.txt"

@@ -35,8 +35,9 @@ A few minutes with the bundled Clang compiler (longer on older CPUs), and about 
 recompile what changed.
 
 **My antivirus stops setup / the compiler.**
-Setup runs a bundled compiler on your PC. If Windows or an antivirus blocks it, setup says so. Allow the game folder
-and try again.
+Setup runs a bundled compiler (Clang) on your PC. If Windows or an antivirus blocks it, setup says so. Allow the game
+folder and try again: missing or damaged compiler files are downloaded again by themselves. Without internet, extract the
+release's zip over the game folder; saves and settings stay.
 
 ## Performance and graphics
 

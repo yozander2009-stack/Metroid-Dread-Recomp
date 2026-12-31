@@ -27,15 +27,14 @@ Players don't need this: download the release zip instead. This is for building 
 
 ## Toolchain
 
-The toolchain is **not** in this repository: put your own downloads at these paths. The release zip bundles Clang, GCC
-and Python so that setup can compile the game on the player's PC: setup uses Clang, and GCC when Clang is missing or
-does not start.
+The toolchain is **not** in this repository: put your own downloads at these paths. GCC builds the EXE; Clang compiles
+the game code, on the player's PC too: the release zip bundles Clang and Python for that, and no GCC.
 
 - `gcc\` in the repository root: [winlibs](https://winlibs.com) GCC 14.2.0, UCRT, POSIX threads, x64
 - `python\` in the repository root: Python 3.12 for Windows (the embeddable package is enough)
 - glslang 16.6.0 (Vulkan SDK or KhronosGroup release) for the renderer's shaders: `GLSLANG=` or on PATH
 - `clang\` in the repository root, or `SWR_RELEASE_CLANG=<folder>`: [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)
-  (UCRT, x86_64). Only needed to pack a release, which bundles it as the game compiler.
+  (UCRT, x86_64). The game compiler: needed to run setup from the repository and to pack a release, which bundles it.
 
 ## Build
 

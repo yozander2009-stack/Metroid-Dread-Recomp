@@ -131,7 +131,7 @@ Current release: **0.8.0** (2026-12-25).
 |---|---|
 | ✅ | Windows build with one-click updates, undo and repair |
 | ✅ | Linux AppImage with updates, Add to Steam |
-| ✅ | Bundled Clang compiler (fast setup) |
+| ✅ | Bundled Clang compiler (fast setup), the only one since GCC left the packages |
 | ✅ | One window from the Play screen to the game; shader preparation shown in the game picture |
 | ✅ | Menus in every game language ([#123], [#128]) |
 | ✅ | Every setting as a command-line flag, own save / log folders ([#130]) |
