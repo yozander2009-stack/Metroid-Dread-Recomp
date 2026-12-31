@@ -239,7 +239,8 @@ def test_jobs(t):
     check('jobs: this PC\'s memory is known', ds.memory_mb() > 1000, ds.memory_mb())
     check('jobs: GCC by memory', [jobs('gcc.exe', c, m) for c, m in ((24, 8192), (24, 4096), (4, 8192), (24, 32768), (24, 1000), (24, 0))]
           == [13, 4, 4, 24, 2, 24])
-    check('jobs: Clang one per thread', jobs('clang.exe', 24, 4096) == 24)
+    check('jobs: Clang by memory, one per thread where it fits', [jobs('clang.exe', c, m) for c, m in ((24, 8192), (24, 4096), (4, 4096), (8, 2048), (24, 0))]
+          == [24, 13, 4, 2, 24])
 
 
 def test_key(t):
@@ -266,22 +267,18 @@ def test_key(t):
 def test_folder_name(t):
     """the real compile_all and link in a folder outside Windows' code page, with the compilers given"""
     import switchrecomp
-    if not CCS or not ds.WIN:
-        print('skip  folder name: Windows only, with --cc')
-    for i, cc in enumerate(CCS if ds.WIN else []):
+    ccs = [c for c in CCS if ds.WIN and ds.cc_name(c) == 'Clang']   # the only one setup uses there
+    if not ccs:
+        print('skip  folder name: Windows only, with --cc /path/to/clang.exe')
+    for i, cc in enumerate(ccs):
         b = t / 'ゲーム Ж' / str(i) / 'Metroid Dread_build'; tmp = t / 'ゲーム Ж/tmp'; tmp.mkdir(parents=True, exist_ok=True)
         files = [b / 'code_000.c', b / 'code_001.c']
         write(files[0], b'#include <stdio.h>\nint g(void); __declspec(dllexport) int f(void) { return g(); }\n'); write(files[1], b'int g(void) { return 7; }\n')
         new = b.parent / 'Metroid Dread_code.dll.new'
         with patched(os, environ={**os.environ, 'TMP': str(tmp), 'TEMP': str(tmp)}):
             def go():
-                if ds.cc_name(cc) == 'GCC':
-                    ds.plain_temp()
                 objs = ds.compile_all([str(f) for f in files], cc, str(b), 2, 0, 1)
-                if ds.cc_name(cc) == 'GCC' and not ds.ansi(str(new)):
-                    ds.link_beside(objs, cc, str(b), str(new))
-                else:
-                    switchrecomp.link_module(objs, cc, str(new), True, ds.log)
+                switchrecomp.link_module(objs, cc, str(new), True, ds.log)
             _, e, said = quiet(go)
         check('folder name: %s compiles and links there' % ds.cc_name(cc), e is None and new.is_file(), e)
         check('folder name: %s leaves nothing else' % ds.cc_name(cc), len(list(b.iterdir())) == 6 and not list(tmp.iterdir()), list(b.iterdir()))
@@ -318,8 +315,7 @@ def patched_space(free):
 def test_rebuild(t):
     """main() with a stand-in translator and compiler: what is regenerated, recompiled and marked as done"""
     here, out = t / 'rec', t / 'inst'
-    for n in ('a64.py', 'nxloader.py', 'switchrecomp.py', 'codegen.py', 'metroid_perf.py', 'runtime/cpu.h', 'runtime/cpu_helpers.c', 'linux/lx_compat.h',
-              'gcc/Library/bin/gcc.exe'):
+    for n in ('a64.py', 'nxloader.py', 'switchrecomp.py', 'codegen.py', 'metroid_perf.py', 'runtime/cpu.h', 'runtime/cpu_helpers.c', 'linux/lx_compat.h'):
         write(here / n, n.encode())
     write(here / 'patches.json', b'{"format": 2, "files": {}}'); write(here / 'randovania.py', b'')
     data = out / 'Metroid Dread_data'; build = out / 'Metroid Dread_build'
@@ -354,11 +350,10 @@ def test_rebuild(t):
         return 0 if e is None else e.code, said
     old = {n: sys.modules.get(n) for n in fake}; sys.modules.update(fake)
     dread.randovania = fake['dread.randovania']   # "from dread import" looks here first
-    env = {'CC': sys.executable}
     try:
         with patched(ds, HERE=str(here), PATCHES=str(here / 'patches.json'), RANDOVANIA=str(here / 'randovania.py'), LX_COMPAT=str(here / 'linux/lx_compat.h'),
-                     pick_exefs=lambda b, u: str(data / 'exefs'), romfs_in=lambda f: str(data), assemble_romfs=lambda *a: calls.update(verify=a[-1])), \
-                patched(os, environ={**os.environ, **env}):
+                     pick_exefs=lambda b, u: str(data / 'exefs'), romfs_in=lambda f: str(data), assemble_romfs=lambda *a: calls.update(verify=a[-1]),
+                     compiler=lambda verify: sys.executable):
             rc, said = setup()
             check('rebuild: first', rc == 0 and calls['gen'] == 1 and len(calls['cc']) == 4, said)
             rc, said = setup()
