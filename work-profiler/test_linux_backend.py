@@ -447,7 +447,7 @@ int sdl3_window_set_fullscreen(void* window,int on){ (void)window;(void)on; retu
 double sdl3_display_refresh(void* window){ (void)window; return 60.0; }
 const char* sdl3_video_driver(void){ return "wayland"; }
 const char* sdl3_display_name(void* window){ (void)window; return "Test Display"; }
-void sdl_hdr_refresh(void){}
+void sdl_hdr_refresh(void){} int sdl_hdr_check(u64 now,int first){ (void)now;(void)first; return 0; }
 /* production statics outside the sliced blocks */
 static void sdl_load(void){ sdl_load_calls++; ev('l'); }
 static void x11_window_init(void){ x11_init_calls++; ev('x'); }
