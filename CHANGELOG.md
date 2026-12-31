@@ -109,6 +109,8 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 - **Crash reports: the calls before the crash** even when the game has overwritten its own call chain ([#171]).
 - **Metroid Dread.exe says what it is** (Windows): its Properties show the version and that this is an unofficial fan project, it
   carries its build date, and it states that it needs no administrator rights.
+- **zlib 1.4** (Windows): the `zlib1.dll` next to the game is now built from zlib's official source, with zlib's latest
+  security fixes.
 - **RecompLauncher: Play starts the game directly**, without the Play screen, and its page says what the PC needs (contributed by
   [@Xarishark](https://github.com/Xarishark), #161).
 - **Updates and mod zips in folders with other letters**: with a Japanese, Cyrillic or other name in the game folder's path that

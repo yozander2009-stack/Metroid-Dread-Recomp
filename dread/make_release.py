@@ -75,7 +75,7 @@ restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
-zlib: Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler.  SDL3: Copyright (C) 1997-2026 Sam Lantinga.
+zlib 1.4: Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler.  SDL3: Copyright (C) 1997-2026 Sam Lantinga.
 libusb-1.0.dll (libusb 1.0.30, used by SDL3 for Switch 2 controllers over USB) is under the LGPL 2.1
 (libusb-LGPL-2.1.txt); its source is libusb-1.0.30.tar.bz2 in this folder.
 """
@@ -111,12 +111,15 @@ Metroid Dread is (c) Nintendo. This project is not affiliated with or endorsed b
 """
 
 
+ZLIB_VERSION = '1.4'   # work-profiler/build_zlib.py, ZLIB_TXT
+
+
 def redist(name):
     """a DLL the game ships beside it: redist\\ (a clone's), else games\\ (the development folder's)"""
     for d in ('redist', 'games'):
         p = os.path.join(ROOT, d, name)
         if os.path.isfile(p): return p
-    raise SystemExit('%s not found: put it in %s. zlib1.dll: zlib 1.3.1 built for x64 (MinGW); SDL3.dll, libusb-1.0.dll, '
+    raise SystemExit('%s not found: put it in %s. zlib1.dll: work-profiler/build_zlib.py; SDL3.dll, libusb-1.0.dll, '
                      'libusb-1.0.30.tar.bz2: see runtime/sdl3/README.txt' % (name, os.path.join(ROOT, 'redist')))
 
 
@@ -236,6 +239,8 @@ def release(out, exe, version):
     if os.path.exists(dst):
         raise SystemExit('%s exists: choose a new folder' % dst)
     signing_keys(exe)   # a release that can't be signed stops here, not after everything is packed
+    if b' deflate %s Copyright ' % ZLIB_VERSION.encode() not in open(redist('zlib1.dll'), 'rb').read():   # an older copy, one of them reported by a virus scanner
+        raise SystemExit('%s is not zlib %s: make it with work-profiler/build_zlib.py' % (redist('zlib1.dll'), ZLIB_VERSION))
     os.makedirs(dst)
     cp(exe, os.path.join(dst, 'Metroid Dread.exe'))
     for f in ('zlib1.dll', 'SDL3.dll', 'libusb-1.0.dll'):

@@ -50,9 +50,14 @@ python\python.exe dread\make_release.py release <empty folder> --version X.Y.Z -
 `SWR_VERSION` is the number in the EXE's Properties; `make_release.py` stops when it isn't the release's. Without it
 the EXE says "development build".
 
-The release step also needs `redist\zlib1.dll` (zlib 1.3.1, x64), `redist\SDL3.dll` and `redist\libusb-1.0.dll` (the
+The release step also needs `redist\zlib1.dll` (zlib 1.4, x64), `redist\SDL3.dll` and `redist\libusb-1.0.dll` (the
 DLLs the game ships beside it) and `redist\libusb-1.0.30.tar.bz2` (libusb's source, shipped for its LGPL). They are not
-in this repository: `runtime/sdl3/README.txt` has the downloads, hashes and the SDL3 build (with libusb).
+in this repository: `runtime/sdl3/README.txt` has the downloads, hashes and the SDL3 build (with libusb), and
+`work-profiler/build_zlib.py` makes `zlib1.dll` from zlib's official source with the Clang above:
+
+```
+python\python.exe work-profiler\build_zlib.py <path to zlib-1.4.tar.gz>
+```
 
 A release must attach `update.txt`, `update-<version>.zip` and `clang-<version>.zip` (made by `make_release.py`) along
 with the zip, or installed copies won't see the update. Once the project has a signing key, `update.txt.sig` too

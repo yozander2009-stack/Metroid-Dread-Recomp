@@ -10,6 +10,7 @@ import gzip
 import os
 from pathlib import Path
 import random
+import shutil
 import struct
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('--cc', default=os.environ.get('CC', 'gcc'))
+ap.add_argument('--zlib', help='the zlib1.dll to test (Windows), else the one on the PATH')
 a = ap.parse_args()
 
 harness = r'''
@@ -148,4 +150,5 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
     if os.name != 'nt':
         cmd += ['-lpthread', '-ldl']
     subprocess.run(cmd, check=True)
+    if a.zlib: shutil.copy2(a.zlib, T / 'zlib1.dll')   # next to the program, as in the game's folder
     sys.exit(subprocess.run([str(exe), str(T).replace('\\', '/'), str(good)]).returncode)
