@@ -183,6 +183,11 @@ OpenGL.
 **Native Vulkan on Linux?**
 Needs Linux 6.7 or later; OpenGL is used otherwise.
 
+**The window behaves oddly, or Steam's overlay doesn't show, on a Wayland desktop?**
+The game's window is a native Wayland one there. Start the game with `SDL_VIDEO_DRIVER=x11` for a window on X11 (Steam's
+overlay needs that), or with `SWR_NO_SDL_WINDOW=1` for the window of 0.8.0 and earlier. In Steam, put
+`SDL_VIDEO_DRIVER=x11 %command%` into the game's launch options. Game Mode on the Steam Deck uses X11 already.
+
 ## Reporting a bug
 
 Use the latest release. Press **REPORT** on the Play screen: it zips your logs, settings and system info (no saves,
