@@ -269,6 +269,11 @@ static void timeline_wait(u64 value) {
     VkResult waited = vkWaitSemaphores(g_vk.dev, &wi, UINT64_MAX);
     /* SWR (as upstream): going on would take the wait as done and flood the log; a lost device ends the game here */
     if (waited == VK_ERROR_DEVICE_LOST) vk_device_lost();
+    { /* a wait on a lost device can succeed too, with the timeline at 2^64 - 1 (upstream d89a14f2) */
+        u64 now = 0;
+        VkResult r = vkGetSemaphoreCounterValue(g_vk.dev, g_gsem, &now);
+        if (r == VK_ERROR_DEVICE_LOST || (r == VK_SUCCESS && now == UINT64_MAX)) vk_device_lost();
+    }
     if (VK_OK(waited)) done_seen(value);
     SNX_ZONE_END(z);
     gpu_wait_note(NULL, 0);
@@ -519,7 +524,9 @@ static void submit(const VkSemaphoreSubmitInfo* xw, const VkSemaphoreSubmitInfo*
     u64 done = 0;
     if (land) {
         VkResult cr = vkGetSemaphoreCounterValue(g_vk.dev, g_gsem, &done);
-        if (cr == VK_ERROR_DEVICE_LOST) vk_device_lost(); /* SWR */
+        /* SWR (as upstream d89a14f2): a driver can give a lost device's timeline as 2^64 - 1 with no error. Taken as
+           "all done", results the GPU never wrote would land in the game's memory */
+        if (cr == VK_ERROR_DEVICE_LOST || (cr == VK_SUCCESS && done > g_gval)) vk_device_lost();
         if (VK_OK(cr)) {
             if (done <= g_gval) done_seen(done);
             land_through(done < g_gval ? done : g_gval);

@@ -431,6 +431,19 @@ void vk_device_fault_log(void) {
         g_dyn_vi_from_file = 0;
     }
     vk_ck_report("the device was lost");
+    { /* SWR (as upstream 946ba01c): each memory heap's use against what the driver allows */
+        VmaBudget b[VK_MAX_MEMORY_HEAPS];
+        const VkPhysicalDeviceMemoryProperties* mp;
+        if (g_vk.vma) {
+            vmaGetMemoryProperties(g_vk.vma, &mp);
+            vmaGetHeapBudgets(g_vk.vma, b);
+            for (u32 i = 0; i < mp->memoryHeapCount; i++)
+                LOG("vulkan: memory heap %u (%s): %llu of %llu MB in use, %llu MB of it in %u blocks of ours\n", i,
+                    mp->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ? "video" : "system",
+                    (unsigned long long)(b[i].usage >> 20), (unsigned long long)(b[i].budget >> 20),
+                    (unsigned long long)(b[i].statistics.blockBytes >> 20), b[i].statistics.blockCount);
+        }
+    }
     for (u32 i = 0; i < 16; i++) {
         u32 j = (g_dn_at + i) & 15;
         if (g_dn[j].what)
