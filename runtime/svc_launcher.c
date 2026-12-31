@@ -15,6 +15,7 @@
 #define MAX_PATH 1024
 #else
 #include <spawn.h>
+#include <signal.h>
 #include <limits.h>
 #include <unistd.h>
 extern char** environ;
@@ -141,7 +142,8 @@ static int spawn_args(const char* exe_, const char* dir_, char* const* av, int n
 #if !defined(__ANDROID__)
   posix_spawn_file_actions_addchdir_np(&fa,dir);
 #endif
-  posix_spawnattr_init(&at); posix_spawnattr_setflags(&at,POSIX_SPAWN_SETPGROUP); posix_spawnattr_setpgroup(&at,0);
+  posix_spawnattr_init(&at); posix_spawnattr_setflags(&at,POSIX_SPAWN_SETPGROUP|POSIX_SPAWN_SETSIGMASK); posix_spawnattr_setpgroup(&at,0);
+  { sigset_t none; sigemptyset(&none); posix_spawnattr_setsigmask(&at,&none); }   /* started from the crash handler (Start again), the copy would run with that signal blocked: a crash of its own without a log or message */
   char* argv[72]; int k=0; argv[k++]=exe; for(int i=0;i<na && k<71;i++) argv[k++]=av[i]; argv[k]=NULL; pid_t pid;
   int r=posix_spawn(&pid,exe,&fa,&at,argv,environ);
   posix_spawn_file_actions_destroy(&fa); posix_spawnattr_destroy(&at);
