@@ -269,14 +269,22 @@ static const char* crumb_name(void* x, char* b, int n){ if(x==(void*)e_swap) ret
   snprintf(b,(size_t)n,"custom entry %p",x); return b;
 #endif
 }
-void glq_crash_note(void){ char b[64]; { extern void gl_pass_crash_note(void); gl_pass_crash_note(); }
-  if(g_swap_n || g_swap_t0){ char l[160]; int k=0; for(u64 i= g_swap_n>8? g_swap_n-8 : 0;i<g_swap_n;i++) k+=snprintf(l+k,sizeof l-(size_t)k," %.1f",g_swap_us[i&7]/1000.0);
-    u64 t0=g_swap_t0; char r[60]; if(t0) snprintf(r,sizeof r,"SwapBuffers running for %.1f ms",(plat_ns()-t0)/1e6); else snprintf(r,sizeof r,"not in SwapBuffers");
-    logf_(0,"  OpenGL present: %s, %llu presents before, the last ones took (ms):%s\n",r,(unsigned long long)g_swap_n,l); }
-  if(!g_active){ if(g_swap_n) logf_(0,"  OpenGL calls run on the GPU thread (no separate OpenGL thread)\n"); return; }
-  if(g_crumb_poll) logf_(0,"  OpenGL thread: polling fences (glClientWaitSync)\n");
-  else logf_(0,"  OpenGL thread: running %s\n", g_crumb_cur? crumb_name(g_crumb_cur,b,sizeof b) : "nothing (between calls)");
-  char l[1200]; size_t k=0; u32 n=g_crumb_n; for(u32 i= n>16? n-16 : 0;i<n && k<sizeof l-80;i++) k+=(size_t)snprintf(l+k,sizeof l-k," %s",crumb_name(g_crumb[i&15],b,sizeof b));
+/* the first thing a crash handler does: the log's times count from here, and what the threads were at is kept as it is now. The
+   crash can be on a thread of the driver, and ours run on while the log is written (the rumble's stop alone waits 60 ms) */
+volatile u64 g_crash_ns;
+static struct { void* cur; void* c[16]; u32 n; int poll; u64 t0, swaps, ns; u32 us[8]; } g_cs;
+static void crumbs_take(void){ g_cs.ns=plat_ns(); g_cs.cur=g_crumb_cur; g_cs.n=g_crumb_n; for(int i=0;i<16;i++) g_cs.c[i]=g_crumb[i]; g_cs.poll=g_crumb_poll;
+  g_cs.t0=g_swap_t0; g_cs.swaps=g_swap_n; for(int i=0;i<8;i++) g_cs.us[i]=g_swap_us[i]; }
+void crash_freeze(void){ static volatile int once; if(__atomic_exchange_n(&once,1,__ATOMIC_ACQ_REL)) return; g_crash_ns=plat_ns(); crumbs_take(); }
+void glq_crash_note(void){ char b[64]; if(!g_crash_ns) crumbs_take();   /* the watchdog: as it is now */
+  { extern void gl_pass_crash_note(void); gl_pass_crash_note(); }
+  if(g_cs.swaps || g_cs.t0){ char l[160]; int k=0; l[0]=0; for(u64 i= g_cs.swaps>8? g_cs.swaps-8 : 0;i<g_cs.swaps;i++) k+=snprintf(l+k,sizeof l-(size_t)k," %.1f",g_cs.us[i&7]/1000.0);
+    u64 t0=g_cs.t0; char r[60]; if(t0) snprintf(r,sizeof r,"SwapBuffers running for %.1f ms",(g_cs.ns-t0)/1e6); else snprintf(r,sizeof r,"not in SwapBuffers");
+    logf_(0,"  OpenGL present: %s, %llu presents before, the last ones took (ms):%s\n",r,(unsigned long long)g_cs.swaps,l); }
+  if(!g_active){ if(g_cs.swaps) logf_(0,"  OpenGL calls run on the GPU thread (no separate OpenGL thread)\n"); return; }
+  if(g_cs.poll) logf_(0,"  OpenGL thread: polling fences (glClientWaitSync)\n");
+  else logf_(0,"  OpenGL thread: running %s\n", g_cs.cur? crumb_name(g_cs.cur,b,sizeof b) : "nothing (between calls)");
+  char l[1200]; size_t k=0; u32 n=g_cs.n; for(u32 i= n>16? n-16 : 0;i<n && k<sizeof l-80;i++) k+=(size_t)snprintf(l+k,sizeof l-k," %s",crumb_name(g_cs.c[i&15],b,sizeof b));
   l[k]=0; logf_(0,"  OpenGL thread, last calls (oldest first):%s\n",l); }
 static u64 g_test_crash, g_test_n;
 static void gl_thread(void* arg){ plat_diag_role("GL-driver"); (void)arg; trace_driver=getenv("SWR_TRACE_GL_DRIVER")!=NULL;

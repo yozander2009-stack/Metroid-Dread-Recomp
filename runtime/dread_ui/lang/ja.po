@@ -2092,6 +2092,10 @@ msgstr "準備完了"
 msgid "The settings file is there but could not be read (another program may have it open). The defaults are shown, and nothing is saved over it: changes made now are lost. Close that program, then start the game again."
 msgstr "設定ファイルはありますが、読み込めませんでした（別のプログラムが開いている可能性があります）。初期設定を表示しており、設定ファイルには何も保存されません。今の変更は失われます。そのプログラムを閉じてから、ゲームをもう一度起動してください。"
 
+#: fe.cpp:826
+msgid "OpenGL crashed in AMD's graphics driver: the game now uses Native Vulkan (Graphics > Renderer changes it)."
+msgstr "OpenGLがAMDのグラフィックドライバー内でクラッシュしたため、ネイティブVulkanに切り替えました（変更：グラフィック > レンダラー）。"
+
 #: fe.cpp:825 ov.cpp:726
 msgid "The last automatic backup failed: %s"
 msgstr "前回の自動バックアップに失敗しました：%s"

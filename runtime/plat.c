@@ -404,7 +404,9 @@ void plat_crash_details(void){
     if(k) logf_(0,"  modules from outside Windows' system folder:%s\n",l); }
   HANDLE h=CreateThread(NULL,0,crash_walk,&g_crash_ctx,0,NULL); if(h){ WaitForSingleObject(h,3000); CloseHandle(h); } }
 
+extern void crash_freeze(void);   /* glq.c */
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS* e){
+  crash_freeze();
   if(g_crash_walk && GetCurrentThreadId()==g_crash_walk){ logf_(0,"  (the rest of the stack can't be read)\n"); ExitThread(0); }
   if(!InterlockedExchange(&g_crash_have,1)){ g_crash_ctx=*e->ContextRecord; g_crash_kind=e->ExceptionRecord->ExceptionInformation[0]; }
   extern void crash_report(void* host_pc, void* fault_addr, int sig);
@@ -803,6 +805,7 @@ void plat_battery(int* pct, int* chg){ *pct=100; *chg=1;
   char s[32]={0}; if(fgets(s,sizeof s,f)) *chg= strncmp(s,"Discharging",11)!=0; fclose(f); }
 
 static void sighandler(int sig, siginfo_t* si, void* uc_){
+  { extern void crash_freeze(void); crash_freeze(); }   /* glq.c: the crash log's times count from here */
   extern void crash_report(void* host_pc, void* fault_addr, int sig);
   void* pc=NULL;
 #if defined(__x86_64__)

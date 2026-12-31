@@ -821,6 +821,11 @@ static void restore_rows() {
     if (answer) { g_bk_ask.clear(); g_bk_focus = 2; if (answer == 2) { restore_now(pick); g_bk = backups_list(); } }
 }
 
+#ifdef _WIN32
+static bool g_amd_gl_crashed;   // amd_gl_crash_apply changed the renderer at this start
+static const char* const AMD_GL_CRASHED = "OpenGL crashed in AMD's graphics driver: the game now uses Native Vulkan (Graphics > Renderer changes it).";
+extern "C" void ov_start_notice(const char* text);   // ov.cpp
+#endif
 static void page_play() {
     ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 p = ImGui::GetCursorScreenPos();
     logo(dl, {p.x, p.y + S(10)}, S(70), true);
@@ -831,6 +836,9 @@ static void page_play() {
     ImGui::TextUnformatted(!ready ? T(g.summary.c_str()) : T(rb ? "NEW GAME FIXES: PLAY BUILDS THEM IN FIRST (A FEW MINUTES)" : "READY")); ImGui::PopStyleColor();
     if (g_ini.unreadable) warn_text("The settings file is there but could not be read (another program may have it open). The defaults are shown, and nothing "
                                     "is saved over it: changes made now are lost. Close that program, then start the game again.");
+#ifdef _WIN32
+    if (g_amd_gl_crashed && get("renderer") == "vulkan_native") warn_text(AMD_GL_CRASHED);
+#endif
     static std::string bad; static int bad_frame = -1000; if (g_frame_no - bad_frame > 120) { bad_frame = g_frame_no; bad = backup_error(); }
     if (!bad.empty() && getb("save_backups")) warn_text(fmt(T("The last automatic backup failed: %s"), T(bad.c_str())).c_str());
     ImGui::Dummy({1, S(8)});
@@ -2537,6 +2545,23 @@ static void test_tick() {
             fclose(f); } }
 }
 
+#ifdef _WIN32
+// OpenGL crashed inside AMD's driver in an earlier game (main.c amd_gl_remember wrote the file): once, before anything reads the
+// settings, Native Vulkan is picked as if chosen here. No check for an AMD card: the crash was in AMD's driver. Choosing
+// OpenGL again works as always, until it crashes again
+static void amd_gl_crash_apply(IniFile& ini, bool play_screen) {
+    size_t e = P.ini.find_last_of("\\/"); std::string f = P.ini.substr(0, e == std::string::npos ? 0 : e + 1) + "amd_opengl_crashed.txt";
+    if (settings_cli("renderer") || ini.unreadable || !file_exists(f)) return;   // a launch told what to use: the next one without that
+    if (ini.get("renderer", "opengl") != "vulkan_native") {   // else the player already changed it
+        ini.set("Graphics", "renderer", "vulkan_native"); ini.set("Launcher", "amd_opengl", "0");
+        if (!ini.save()) return;
+        logf_(1, "renderer: OpenGL crashed in AMD's driver in an earlier game: Native Vulkan from now on (Graphics > Renderer changes it)\n");
+        if (play_screen) g_amd_gl_crashed = true; else ov_start_notice(AMD_GL_CRASHED);
+    }
+    DeleteFileW(wide(f).c_str());
+}
+#endif
+
 // the settings, the page to open and the menu buttons, before the window shows (fe_run on both systems)
 static void fe_prepare() {
     // no settings file yet: start in the system's language. An existing file keeps what it says
@@ -2699,6 +2724,7 @@ extern "C" int fe_should_show(int argc, char** argv, const char* exedir, const c
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--play")) play = true; if (!strcmp(argv[i], "--launcher")) launcher = true; }
     const char* sl = settings_cli("skip_launcher");   // Shift or --launcher (the in-game menu's PLAY SCREEN, #146): this screen even when it is skipped
     bool skip = (play || (sl ? std::string(sl) : ini.get("skip_launcher", "0")) == "1") && !launcher && !(GetAsyncKeyState(VK_SHIFT) & 0x8000);
+    if (!g_amd_test) amd_gl_crash_apply(ini, !skip);
     GameCheck g = check_installed();
     if (!g.code_ok || !g.data_ok) return 1;   // setup first, whatever was asked
     if (skip && !g_amd_test && (code_needs_rebuild() || !mods_code_pending().empty())) { g_rebuild_on_start = true; return 1; }   // never old game code or a mod's code nobody allowed: rebuild or ask, then play

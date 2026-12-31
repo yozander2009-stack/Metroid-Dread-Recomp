@@ -2092,6 +2092,10 @@ msgstr "PRONTO"
 msgid "The settings file is there but could not be read (another program may have it open). The defaults are shown, and nothing is saved over it: changes made now are lost. Close that program, then start the game again."
 msgstr "Il file delle impostazioni c'è ma non è stato possibile leggerlo (forse è aperto in un altro programma). Vengono mostrati i valori predefiniti e il file non viene sovrascritto: le modifiche fatte ora andranno perse. Chiudi quel programma, poi riavvia il gioco."
 
+#: fe.cpp:826
+msgid "OpenGL crashed in AMD's graphics driver: the game now uses Native Vulkan (Graphics > Renderer changes it)."
+msgstr "OpenGL si è bloccato nel driver grafico AMD: ora il gioco usa Vulkan nativo (si cambia in Grafica > Renderer)."
+
 #: fe.cpp:825 ov.cpp:726
 msgid "The last automatic backup failed: %s"
 msgstr "L'ultima copia automatica non è riuscita: %s"

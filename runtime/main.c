@@ -513,8 +513,21 @@ static void watchdog_thread(void* a){ (void)a;
     { extern void snxvk_stall_note(void); snxvk_stall_note(); } } }   /* last: it asks the driver, which may be stuck too */
 static void watchdog_start(void){ if(!getenv("SWR_NO_WATCHDOG")) plat_thread(watchdog_thread,NULL,256*1024); }
 
+#if defined(_WIN32) && defined(SWR_HAVE_FRONTEND)
+/* OpenGL crashed inside AMD's driver: a small file says so, and the next start picks Native Vulkan (dread_ui/fe.cpp
+   amd_gl_crash_apply). Not when this launch was told which renderer to use, and not in the AMD test. Windows' own calls
+   only: the crash may have left the C library's locks held */
+static int amd_gl_remember(const void* pc){ extern int plat_module_of(const void*, char*, int, u64*); char mod[260]="?"; u64 off=0; plat_module_of(pc,mod,sizeof mod,&off);
+  extern int g_amd_test; extern const char* settings_cli(const char*); if(g_amd_test || settings_cli("renderer")) return 0;
+  char p[1400], m[340]; path_in(p,sizeof p,SP_SETTINGS,g_exedir,"amd_opengl_crashed.txt");
+  int n=snprintf(m,sizeof m,"%s +%llx\r\n",mod,(unsigned long long)off); DWORD w=0;
+  HANDLE f=CreateFileA(p,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL); if(f==INVALID_HANDLE_VALUE) return 0;
+  int ok=WriteFile(f,m,(DWORD)n,&w,NULL) && w==(DWORD)n; CloseHandle(f); return ok; }
+#endif
+
 void crash_report(void* host_pc, void* fault, int sig){
-  KThread* t=kthread_cur(); int amd_gl=0;   /* in AMD's OpenGL driver */
+  { extern void crash_freeze(void); crash_freeze(); }   /* glq.c; the handler already did, before its own first lines */
+  KThread* t=kthread_cur(); int amd_gl=0;   /* in AMD's OpenGL driver; 2 = and the next start uses Native Vulkan */
   u64 ga=(u64)((u8*)fault-g_mem);
   logf_(0,"\n*** Crash (signal %d) at host pc=%p, access to %p (game address %llx) ***\n",sig,host_pc,fault,(unsigned long long)ga);
   { extern void rumble_stop_all(void); rumble_stop_all(); }   /* a crash during a rumble left the pad shaking (#93) */
@@ -525,6 +538,9 @@ void crash_report(void* host_pc, void* fault, int sig){
       else { extern int plat_module_of(const void*, char*, int, u64*); char mn[260]; u64 mo=0;
         if(plat_module_of(host_pc,mn,sizeof mn,&mo)) amd_gl= !_strnicmp(mn,"atio",4), logf_(0,"  in %s (+%llx), a thread %s\n",mn,(unsigned long long)mo, kthread_cur()? "of the game" : "of the runtime (GPU, audio, video or window): a graphics driver's DLL here points at the driver");
         else logf_(0,"  in no loaded module, a thread %s\n", kthread_cur()? "of the game" : "of the runtime"); } }
+#ifdef SWR_HAVE_FRONTEND
+    if(amd_gl || getenv("SWR_TEST_GL_CRASH_AMD")) amd_gl= amd_gl_remember(host_pc)? 2 : 1;   /* the variable: tests, SWR_TEST_GL_CRASH counts as AMD's */
+#endif
 #else
     { Dl_info di; if(dladdr(host_pc,&di) && di.dli_fname)   /* which shared object: a graphics driver's, a system one, the game code's */
         logf_(0,"  in %s (+%llx), a thread %s\n",di.dli_fname,(unsigned long long)((u8*)host_pc-(u8*)di.dli_fbase), kthread_cur()? "of the game" : "of the runtime (GPU, audio, video or window)"); }
@@ -552,6 +568,7 @@ void crash_report(void* host_pc, void* fault, int sig){
 #ifdef _WIN32
   { extern void plat_crash_details(void); plat_crash_details(); }
 #endif
+  if(amd_gl==2) fatal("AMD's OpenGL driver crashed. The game also runs without it: it uses Native Vulkan from the next start on (Graphics > Renderer).");
   if(amd_gl) fatal("AMD's OpenGL driver crashed. The game also runs without it: on the Play screen, set Graphics > Renderer to Native Vulkan.");
   fatal("The game crashed (invalid memory access). See the .log.");
 }

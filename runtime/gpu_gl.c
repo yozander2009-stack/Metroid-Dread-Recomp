@@ -2469,7 +2469,8 @@ static void gp_push(int lab, int end){
 static struct { int on; u32 draws; u64 vs, fs; char cur[48]; } g_ps;   /* GPU-submit thread */
 static char g_ps_log[4][160]; static volatile u32 g_ps_n; static volatile int g_ps_busy;   /* GL thread */
 static int ps_on(void){ if(!g_ps.on){ const char* e=getenv("SWR_GL_PASS_SYNC"); g_ps.on= e&&e[0]=='1'? 1 : -1; if(g_ps.on>0) LOG("gpu: every render pass is finished before the next one (SWR_GL_PASS_SYNC, slow)\n"); } return g_ps.on>0; }
-static void e_ps_pass(void* p){ snprintf(g_ps_log[g_ps_n&3],sizeof g_ps_log[0],"%s",(char*)p); g_ps_busy=1; glFinish(); g_ps_busy=0; g_ps_n++; }
+extern volatile u64 g_crash_ns;   /* glq.c: set when a crash began; these notes stay as they were then */
+static void e_ps_pass(void* p){ if(g_crash_ns) return; snprintf(g_ps_log[g_ps_n&3],sizeof g_ps_log[0],"%s",(char*)p); g_ps_busy=1; glFinish(); if(!g_crash_ns){ g_ps_busy=0; g_ps_n++; } }
 static void ps_pass(const char* next){
   if(g_ps.cur[0]){ char s[160]; snprintf(s,sizeof s,"%s, %u draws, last programs vs %016llx fs %016llx",g_ps.cur,g_ps.draws,(unsigned long long)g_ps.vs,(unsigned long long)g_ps.fs);
     if(glq_active()){ char* q=(char*)glq_alloc(sizeof s,0,e_ps_pass); memcpy(q,s,sizeof s); glq_commit(); } else e_ps_pass(s); }
@@ -2482,14 +2483,14 @@ static void ps_pass(const char* next){
 typedef struct { u64 vs, fs; u32 vk, fk, mode, nrt, rt[8], z, blend, eq[4]; } FirstUse;
 static char g_fu_log[48][200]; static u64 g_fu_ns[48]; static volatile u32 g_fu_n; static volatile int g_fu_busy;   /* GL thread */
 static int g_fu_on, g_fu_sync;   /* GPU-submit thread */
-static void e_fu(void* p){ u32 i=g_fu_n%48; snprintf(g_fu_log[i],sizeof g_fu_log[0],"%s",(char*)p); g_fu_ns[i]=plat_ns(); g_fu_n++; }
-static void e_fu_sync(void* p){ (void)p; g_fu_busy=1;
+static void e_fu(void* p){ if(g_crash_ns) return; u32 i=g_fu_n%48; snprintf(g_fu_log[i],sizeof g_fu_log[0],"%s",(char*)p); g_fu_ns[i]=plat_ns(); g_fu_n++; }
+static void e_fu_sync(void* p){ (void)p; if(g_crash_ns) return; g_fu_busy=1;
   static PFNGLFENCESYNCPROC fs; static PFNGLCLIENTWAITSYNCPROC cws; static PFNGLDELETESYNCPROC ds;
   if(g_fu_sync==2 && !fs){ cws=(PFNGLCLIENTWAITSYNCPROC)backend_gl_proc("glClientWaitSync"); ds=(PFNGLDELETESYNCPROC)backend_gl_proc("glDeleteSync"); fs=(PFNGLFENCESYNCPROC)backend_gl_proc("glFenceSync"); }
   if(g_fu_sync==2 && fs && cws && ds){ GLsync f=fs(GL_SYNC_GPU_COMMANDS_COMPLETE,0); GLenum r=GL_TIMEOUT_EXPIRED;
     for(int i=0;f && i<100 && r==GL_TIMEOUT_EXPIRED;i++) r=cws(f,GL_SYNC_FLUSH_COMMANDS_BIT,100000000); if(f) ds(f); }   /* 10 s at most */
   else glFinish();
-  g_fu_busy=0; }
+  if(!g_crash_ns) g_fu_busy=0; }
 static int fu_before(u32* r, Sh* vs, Sh* fs, GLenum mode){   /* 1 = new and to be finished after the draw */
   if(!g_fu_on){ const char* e=getenv("SWR_GL_FIRST_SYNC"); g_fu_sync= e && (e[0]=='1' || e[0]=='2')? e[0]-'0' : 0; g_fu_on= g_fu_sync || (!g_gles && gl_vendor_ati())? 1 : -1;
     if(g_fu_sync) LOG("gpu: the first draw with each new pair of shaders and target formats is finished before going on%s (SWR_GL_FIRST_SYNC)\n",g_fu_sync==2? ", waiting with a fence" : ""); }
@@ -2508,10 +2509,10 @@ static int fu_before(u32* r, Sh* vs, Sh* fs, GLenum mode){   /* 1 = new and to b
   if(glq_active()){ char* q=(char*)glq_alloc(sizeof s,0,e_fu); memcpy(q,s,sizeof s); glq_commit(); } else e_fu(s);
   return g_fu_sync!=0; }
 static void fu_after(void){ if(glq_active()){ glq_alloc(16,0,e_fu_sync); glq_commit(); } else e_fu_sync(NULL); }
-static void fu_crash_note(void){ u32 n=g_fu_n; if(!n) return; u64 now=plat_ns();
+static void fu_crash_note(void){ u32 n=g_fu_n; if(!n) return; u64 now= g_crash_ns? g_crash_ns : plat_ns();
   logf_(0,"  OpenGL shaders first drawn lately, newest first (%u so far)%s:\n",n,
     g_fu_sync? g_fu_busy? ", the driver was still working on the newest" : ", all finished" : "");
-  for(u32 i=1;i<=48 && i<=n;i++) logf_(0,"    %.0f ms before: %s\n",(now-g_fu_ns[(n-i)%48])/1e6,g_fu_log[(n-i)%48]); }
+  for(u32 i=1;i<=48 && i<=n;i++) logf_(0,"    %.0f ms before: %s\n",(double)(i64)(now-g_fu_ns[(n-i)%48])/1e6,g_fu_log[(n-i)%48]); }
 void gl_pass_crash_note(void){ fu_crash_note(); u32 n=g_ps_n; if(!n && !g_ps_busy) return;
   if(g_ps_busy) logf_(0,"  OpenGL pass being finished: %s\n",g_ps_log[n&3]); else logf_(0,"  OpenGL passes: all finished so far\n");
   for(u32 i=1;i<4 && i<=n;i++) logf_(0,"  OpenGL pass %u before: %s\n",i,g_ps_log[(n-i)&3]); }

@@ -2092,6 +2092,10 @@ msgstr "준비 완료"
 msgid "The settings file is there but could not be read (another program may have it open). The defaults are shown, and nothing is saved over it: changes made now are lost. Close that program, then start the game again."
 msgstr "설정 파일이 있지만 읽을 수 없습니다(다른 프로그램이 열고 있을 수 있습니다). 기본값을 표시하며, 설정 파일에는 아무것도 저장하지 않습니다. 지금 바꾼 내용은 사라집니다. 그 프로그램을 닫은 뒤 게임을 다시 시작하세요."
 
+#: fe.cpp:826
+msgid "OpenGL crashed in AMD's graphics driver: the game now uses Native Vulkan (Graphics > Renderer changes it)."
+msgstr "OpenGL이 AMD 그래픽 드라이버 안에서 충돌하여 이제 네이티브 Vulkan을 사용합니다(변경: 그래픽 > 렌더러)."
+
 #: fe.cpp:825 ov.cpp:726
 msgid "The last automatic backup failed: %s"
 msgstr "마지막 자동 백업에 실패했습니다: %s"

@@ -50,8 +50,9 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   run follows. The button icons on those screens follow.
 - **Crash reports say more on their own** ([#166]): after "the GPU device was lost", the GitHub form opened by the crash
   message now also has what the GPU was doing and the graphics settings, so a report is useful even without its zip.
-- **AMD's OpenGL driver crash** ([#12]), not fixed yet: the crash log now lists the shaders that were drawn for the first time
-  just before it. Native Vulkan is still the renderer to use on AMD cards.
+- **AMD's OpenGL driver crash** ([#12]), not fixed yet, but it now happens only once: after a crash in AMD's OpenGL driver the
+  next start uses Native Vulkan and says so. OpenGL can be chosen again under Graphics > Renderer. The crash log also lists the
+  shaders that were drawn for the first time just before the crash, with times counted from the crash itself.
 - **Native Vulkan: three spots where the driver was used outside the rules** ([#168]), found while looking for a lost graphics card
   after loading a save; none of them is known to be its cause. FSR 3 cleared a picture twice without waiting in between on its
   first frame and took its descriptors from a pool not made for them, and very large pictures (more than 256 MB, from about 6x

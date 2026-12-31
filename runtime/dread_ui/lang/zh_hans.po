@@ -2092,6 +2092,10 @@ msgstr "就绪"
 msgid "The settings file is there but could not be read (another program may have it open). The defaults are shown, and nothing is saved over it: changes made now are lost. Close that program, then start the game again."
 msgstr "设置文件存在但无法读取（可能被其他程序打开）。当前显示的是默认设置，不会覆盖保存该文件：现在所做的更改会丢失。请关闭该程序，然后重新启动游戏。"
 
+#: fe.cpp:826
+msgid "OpenGL crashed in AMD's graphics driver: the game now uses Native Vulkan (Graphics > Renderer changes it)."
+msgstr "OpenGL 在 AMD 显卡驱动中崩溃：游戏现在使用原生 Vulkan（可在“图形 > 渲染器”中更改）。"
+
 #: fe.cpp:825 ov.cpp:726
 msgid "The last automatic backup failed: %s"
 msgstr "上次自动备份失败：%s"

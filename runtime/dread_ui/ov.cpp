@@ -1030,6 +1030,14 @@ extern "C" void ov_notice(const char* text, float seconds) {
     if (g_notices.size() >= 4) g_notices.erase(g_notices.begin());
     g_notices.push_back({text, now_s(), seconds > 0 ? seconds : 4.f});
 }
+/* a notice about this start, for a game started without the Play screen: shown once pictures have been coming for a while */
+static const char* g_start_notice;
+extern "C" void ov_start_notice(const char* text) { g_start_notice = text; }
+static void start_notice_poll() {
+    if (!g_start_notice) return;
+    static double t0; double t = now_s(); if (!t0) t0 = t;
+    if (t - t0 > 6) { ov_notice(g_start_notice, 12); g_start_notice = nullptr; }
+}
 /* the window side, any platform: F1 (toggle) and, while the menu is open, keys, characters and the mouse */
 extern "C" void ov_input_toggle(void) { Lock k; g_q.want_toggle = true; }
 /* Esc (#38: it used to quit at once and lost unsaved progress): opens the in-game menu, whose QUIT asks again */
@@ -1305,6 +1313,7 @@ static bool ov_begin(int w, int h, bool vk) {
 }
 
 extern "C" void ov_gl_frame(void) {
+    start_notice_poll();
     static const bool shot_after = getenv("SWR_WIN_SHOT_OVERLAY") != nullptr;   // test only: the shot includes the menu / HUD
     if (!shot_after) test_window_shot();
     int w = 1, h = 1; backend_window_size(&w, &h);
@@ -1378,6 +1387,7 @@ void vk_textures(ImDrawData* dd) {
 
 /* the renderer's GPU thread, once per present: 1 = the menu is open and f says what to draw */
 extern "C" int ov_vk_frame(OvVkFrame* f) {
+    start_notice_poll();
     if (!g_q.open && !g_ready && !plugin_hud_count() && !notices_active() && !ach_pop_active() && !ach_pop_warm() && !photo_bar() && !photo_flash()) return 0;
     int w = 1, h = 1; backend_window_size(&w, &h);
     if (!ov_begin(w, h, true)) return 0;
