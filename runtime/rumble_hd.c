@@ -373,7 +373,7 @@ static void scan(unsigned short vendor) {
         if (v == 0x057E && (p == 0x2009 || p == 0x2006 || p == 0x2007)) kind = K_SWITCH;            /* Pro Controller, Joy-Con L / R */
         else if (v == 0x054C && (p == 0x0CE6 || p == 0x0DF2)) kind = path_bt(i) ? K_DS_BT : K_DS_USB;   /* DualSense, DualSense Edge */
         else if (v == 0x28DE && p == 0x1205 && i->interface_number == 2 && hdr_feature && g_opt_deck_pads) kind = K_DECK;  /* Steam Deck */
-        if (kind < 0 || !i->path || known(i->path)) continue;
+        if (kind < 0 || !i->path || known(i->path) || (kind != K_DECK && !g_opt_hd_rumble)) continue;
         if (kind == K_DS_USB && !ds_usb_open()) continue;
         void* h = kind == K_DS_USB ? NULL : hdr_open(i->path);
         if (kind != K_DS_USB && !h) continue;
@@ -425,7 +425,7 @@ static void hd_thread(void* a) {
 int hd_rumble_open(void* (*sym)(const char*)) {
     if (g_started) return g_cover != 0;
     g_started = 1;
-    if (!g_opt_hd_rumble || getenv("SWR_NO_HD_RUMBLE")) return 0;
+    if ((!g_opt_hd_rumble && !g_opt_deck_pads) || getenv("SWR_NO_HD_RUMBLE")) return 0;   /* the trackpads have a setting of their own */
     if (getenv("SWR_HD_NO_CRISP")) g_crisp = 0;
     g_sym = sym;
     *(void**)&hdr_enum = sym("SDL_hid_enumerate"); *(void**)&hdr_free = sym("SDL_hid_free_enumeration");

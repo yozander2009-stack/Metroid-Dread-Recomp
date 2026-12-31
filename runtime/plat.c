@@ -159,7 +159,10 @@ void fatal(const char* fmt, ...){
   { extern void rumble_stop_all(void); rumble_stop_all(); }   /* before the message box: the pad keeps its last rumble (#93) */
 #if defined(_WIN32)
   { extern void win_fatal_box(const char*); win_fatal_box(buf); }
-#elif !defined(__ANDROID__)
+#else
+  alarm(0);   /* the crash handler's limit: the message may stay up as long as the player likes */
+#endif
+#if !defined(_WIN32) && !defined(__ANDROID__)
   { extern int crash_offer(const char** text), crash_test_answer(void), crash_quiet(void), g_crash_restart_wanted; const char* again=NULL; int offer=crash_offer(&again), ta=crash_test_answer();
     if(ta) g_crash_restart_wanted= offer && ta==2;
     else if(!crash_quiet()){
@@ -877,6 +880,7 @@ void plat_battery(int* pct, int* chg){ *pct=100; *chg=1;
 static void sighandler(int sig, siginfo_t* si, void* uc_){
   { extern void crash_freeze(void); crash_freeze(); }   /* glq.c: the crash log's times count from here */
   extern void crash_report(void* host_pc, void* fault_addr, int sig);
+  if(!g_fatal_up) alarm(30);   /* a crash inside malloc: the report would wait for its lock for ever (fatal() turns this off for its dialog) */
   void* pc=NULL;
 #if defined(__x86_64__)
   #include <ucontext.h>

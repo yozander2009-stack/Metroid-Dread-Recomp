@@ -444,7 +444,7 @@ static int ovk_from_keysym(KeySym k){
   return 0; }
 void backend_request_quit(void){ g_quit=1; }
 static void key_down(XKeyEvent* e){
-  KeySym k=XLookupKeysym(e,0);
+  KeySym k=x11_key_sym(e);
   int once=key_once(k,1);
   if(k==XK_F1){ if(once) ov_input_toggle(); return; }
   if(ov_is_open() && k!=XK_F11){ ov_input_key(ovk_from_keysym(k),1);
@@ -576,7 +576,7 @@ void video_poll(void){
   cursor_sync();
   while(XPending(dpy)){ XEvent e; XNextEvent(dpy,&e);
     if(e.type==KeyPress){ g_kbm_press=1; key_down(&e.xkey); }
-    else if(e.type==KeyRelease){ KeySym k=XLookupKeysym(&e.xkey,0); key_once(k,0);
+    else if(e.type==KeyRelease){ KeySym k=x11_key_sym(&e.xkey); key_once(k,0);
       if(k==XK_Tab || k==XK_ISO_Left_Tab){ extern volatile int g_ff_key_held; g_ff_key_held=0; } keys_held&=~keymap(k); if(ov_is_open()) ov_input_key(ovk_from_keysym(k),0); }
     else if(e.type==MotionNotify){ ov_input_mouse((float)e.xmotion.x,(float)e.xmotion.y);
       if(!xi_opcode){ if(g_mlast){ g_mdx+=e.xmotion.x-g_mlx; g_mdy+=e.xmotion.y-g_mly; } g_mlx=e.xmotion.x; g_mly=e.xmotion.y; g_mlast=1;

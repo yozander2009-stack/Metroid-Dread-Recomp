@@ -373,7 +373,9 @@ volatile int g_ff_key_held;   /* Tab is down (backend): fast_forward_hold */
 static void ff_poll(void){ static int on, seen, pad_prev; double want=1.0; double cur=g_ff_cur;
   extern int g_opt_ff, g_opt_ff_speed, g_opt_ff_hold, g_opt_game_speed;
   if(g_opt_ff){   /* Tab, or both stick clicks (L3+R3) on a controller, toggles it; with fast_forward_hold only while held */
-    int pad= (g_pad.buttons&0x30)==0x30;
+    extern char g_photo_menu_sc[16], g_photo_fz[16], g_opt_photo_button[16]; extern int g_opt_photo_mode;   /* the same buttons open the menu, freeze or photo mode: Tab only */
+    int taken= !strcmp(g_photo_menu_sc,"l3_r3") || !strcmp(g_photo_fz,"l3_r3") || (g_opt_photo_mode && !strcmp(g_opt_photo_button,"l3_r3"));
+    int pad= !taken && (g_pad.buttons&0x30)==0x30;
     if(g_opt_ff_hold){ on= pad || g_ff_key_held; seen=g_ff_presses; }
     else { if(pad && !pad_prev) on=!on; if(g_ff_presses!=seen){ seen=g_ff_presses; on=!on; } }
     pad_prev=pad; }
@@ -1079,7 +1081,7 @@ int ini_write(void){   /* 0 = not saved, the old file is untouched */
   fprintf(f,";  anisotropy, shadow_resolution, game_fxaa, bloom_quality,\n");
   fprintf(f,";  prebuild_shaders, wait_for_shaders, loading_60fps, cutscenes_60fps,\n");
   fprintf(f,";  low_priority_shader_compiler, memory_gb, sleep_waits, texture_threads,\n");
-  fprintf(f,";  audio_channels, button_icons, show_boss_health,\n");
+  fprintf(f,";  button_icons, show_boss_health, rough_ssr and upscaler=fsr3 / dlss (on),\n");
   fprintf(f,";  show_enemy_health, show_damage_dealt, show_damage_taken,\n");
   fprintf(f,";  practice_tools, suit_power, suit_varia, suit_gravity, suit_metroid,\n");
   fprintf(f,";  suit_helmet, skip_launcher,\n");

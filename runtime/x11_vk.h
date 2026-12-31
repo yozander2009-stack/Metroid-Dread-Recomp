@@ -26,7 +26,7 @@ static const struct { unsigned long ks; int vk; const char* name; } X11_VK[]={
   {XK_apostrophe,0xDE,"'"},{XK_dead_acute,0xDE,"'"},{XK_ccedilla,0xBA,"\xC3\x87"},{XK_less,0xE2,"<"},
 };
 
-/* the Windows key code of an X11 key (XLookupKeysym(e,0)), 0 = none */
+/* the Windows key code of an X11 key (x11_key_sym), 0 = none */
 static int x11_vk(unsigned long ks){
   if(ks>=XK_a && ks<=XK_z) return 'A'+(int)(ks-XK_a);
   if(ks>=XK_A && ks<=XK_Z) return 'A'+(int)(ks-XK_A);
@@ -34,6 +34,15 @@ static int x11_vk(unsigned long ks){
   if(ks>=XK_F1 && ks<=XK_F24) return 0x70+(int)(ks-XK_F1);
   for(unsigned i=0;i<sizeof X11_VK/sizeof X11_VK[0];i++) if(X11_VK[i].ks==ks) return X11_VK[i].vk;
   return 0; }
+
+/* The symbol a key counts as: its own, or, where the table has none for it, the one with Shift (the digits of a French or
+   Czech number row), then the second layout's (Russian first, English second), then the US letter in that place (a Russian
+   or Greek layout alone; key codes 24.. are the same rows on every Linux keyboard). Press, release and SET all ask here */
+static KeySym x11_key_sym(XKeyEvent* e){
+  static const char* const ROW[3]={"qwertyuiop","asdfghjkl","zxcvbnm"}; static const unsigned FIRST[3]={24,38,52};
+  for(int i=0;i<4;i++){ KeySym k=XLookupKeysym(e,i); if(x11_vk(k)) return k; }
+  for(int r=0;r<3;r++) for(int i=0;ROW[r][i];i++) if(e->keycode==FIRST[r]+(unsigned)i) return XK_a+(KeySym)(ROW[r][i]-'a');
+  return XLookupKeysym(e,0); }
 
 /* a key's name for the Controls page: buf when it has to be built */
 static const char* x11_vk_name(int vk, char* buf, int n){

@@ -33,6 +33,7 @@ static HWND t_cap; static BOOL t_clip(const RECT* r){ (void)r; return TRUE; }
 #define GetCapture() t_cap
 #define ReleaseCapture() (t_cap=NULL, TRUE)
 #define PostMessageA(...) TRUE
+#define GetForegroundWindow() g_hwnd   /* the test's window counts as the one in front */
 /* raw mouse input: what WM_INPUT's handle would give */
 static RAWINPUT t_ri; static UINT t_raw(HRAWINPUT h, UINT c, void* o, UINT* n, UINT hs){ (void)h;(void)c;(void)hs; memcpy(o,&t_ri,sizeof t_ri); *n=sizeof t_ri; return sizeof t_ri; }
 #define GetRawInputData(h,c,o,n,s) t_raw(h,c,o,n,s)

@@ -700,13 +700,15 @@ static void dump_unresolved(void){
   if(shown) WARN("  %d unresolved imports in total\n",shown);
 }
 
+/* 64 bytes at a can be read: a junk return address must not end the crash report with a second fault */
+static int dump_ok(u64 a){ MemBlock b; mem_query(a,&b); return (b.perm&PERM_R) && b.state!=MS_FREE && b.state!=MS_INACCESSIBLE && b.addr+b.size-a>=0x40; }
 void kernel_dump_regs(CPU* c){
   if(c->pc<0x1000 || getenv("SWR_UNRES")) dump_unresolved();
   for(int i=0;i<31;i+=4) WARN("  x%-2d=%016llx x%-2d=%016llx x%-2d=%016llx x%-2d=%016llx\n",i,(unsigned long long)c->x[i],i+1,(unsigned long long)c->x[i+1],i+2,(unsigned long long)c->x[i+2],i+3,(unsigned long long)(i+3<32?c->x[i+3]:0));
   guest_backtrace(c);
   /* code around lr */
-  { u64 lr=c->x[30]&~3ull; MemBlock cb; mem_query(lr,&cb);
-    if(cb.state!=MS_FREE && lr>0x100) for(u64 base=lr-0xC0; base<lr+0x40; base+=0x40){
+  { u64 lr=c->x[30]&~3ull;
+    if(lr>0x100) for(u64 base=lr-0xC0; base<lr+0x40; base+=0x40){ if(!dump_ok(base)) continue;
       char line[400]; int n=snprintf(line,sizeof line,"  code %llx:",(unsigned long long)base);
       for(int w=0;w<16;w++) n+=snprintf(line+n,sizeof line-n," %08x",gr32(base+w*4));
       WARN("%s\n",line); } }
@@ -725,7 +727,7 @@ void kernel_dump_regs(CPU* c){
   /* code around the last svcs, usually the check that failed before an abort */
   { u64 seen[6]; int ns=0;
     for(u32 k=g_svc_ring_n; k>0 && k+12>g_svc_ring_n && ns<4; k--){ u64 lr=g_svc_ring[(k-1)&63].lr; int dup=0; for(int j=0;j<ns;j++) if(seen[j]==lr) dup=1; if(dup) continue; seen[ns++]=lr;
-      for(u64 base=lr-0x100; base<lr+0x100; base+=0x40){ MemBlock cb; mem_query(base,&cb); if(cb.state==MS_FREE) break;
+      for(u64 base=lr-0x100; base<lr+0x100; base+=0x40){ if(!dump_ok(base)) break;
         char line[400]; int n=snprintf(line,sizeof line,"  code %llx:",(unsigned long long)base);
         for(int w=0;w<16;w++) n+=snprintf(line+n,sizeof line-n," %08x",gr32(base+w*4));
         WARN("%s\n",line); } } }
@@ -733,8 +735,8 @@ void kernel_dump_regs(CPU* c){
   u64 fp=c->x[29];
   for(int i=0;i<8 && fp>=AS_BASE && fp<AS_SIZE && !(fp&7);i++){
     MemBlock b; mem_query(fp,&b); if(b.state==MS_FREE || b.state==MS_INACCESSIBLE) break;
-    u64 lr=gr64(fp+8); fp=gr64(fp); MemBlock cb; mem_query(lr-0x60,&cb); if(cb.state==MS_FREE) continue;
-    for(u64 base=lr-0x140; base<lr+0x40; base+=0x40){
+    u64 lr=gr64(fp+8); fp=gr64(fp);
+    if(lr>0x140) for(u64 base=lr-0x140; base<lr+0x40; base+=0x40){ if(!dump_ok(base)) continue;
       char line[400]; int n=snprintf(line,sizeof line,"  code %llx:",(unsigned long long)base);
       for(int w=0;w<16;w++) n+=snprintf(line+n,sizeof line-n," %08x",gr32(base+w*4));
       WARN("%s\n",line); } }

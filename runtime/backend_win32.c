@@ -406,6 +406,7 @@ static void mice_log(void){
 static void mouse_cursor_moved(LPARAM l){
   static int have, px, py; int x=(short)LOWORD(l), y=(short)HIWORD(l), dx=x-px, dy=y-py;
   int moved= have && (dx || dy); have=1; px=x; py=y; if(!moved) return;
+  if(GetForegroundWindow()!=g_hwnd) return;   /* the pointer passes over a window in the background: raw input doesn't come there */
   if(g_mraw && ++g_mraw_miss>8) g_mraw=0;
   if(g_mraw) return;
   InterlockedExchangeAdd(&g_mdx,dx); InterlockedExchangeAdd(&g_mdy,dy);
@@ -426,10 +427,16 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l){
   if(((m==WM_KEYDOWN || m==WM_SYSKEYDOWN) && !(l&(1<<30))) || m==WM_LBUTTONDOWN || m==WM_RBUTTONDOWN || m==WM_MBUTTONDOWN || m==WM_XBUTTONDOWN)
     InterlockedIncrement(&g_kbm_press);   /* a key or click: ends a controller freeze (main.c swr_autofreeze_poll) */
   if(m==WM_MOUSEMOVE) mouse_cursor_moved(l);   /* before the menu takes it (video_poll drops movement made in the menu) */
-  if(!(m==WM_KEYDOWN && w==VK_F11) && !(m==WM_SYSKEYDOWN && w==VK_RETURN) && ov_wndproc(h,m,w,l) &&
+  if(!(m==WM_KEYDOWN && w==VK_F11) && !(m==WM_SYSKEYDOWN && (w==VK_RETURN || w==VK_F4)) && ov_wndproc(h,m,w,l) &&
      m!=WM_KEYUP && m!=WM_SYSKEYUP && m!=WM_LBUTTONUP && m!=WM_RBUTTONUP) return 0;   /* a release always counts below: one the menu or a text field also took left its key held */
   switch(m){
   case WM_CLOSE: LOG("window: closed by the user or the system\n"); g_quit=1; return 0;
+  case WM_DISPLAYCHANGE:   /* another resolution or screen (docking, remote desktop, a TV): the fullscreen window fits it again */
+    if(g_fullscreen){ MONITORINFO mi={sizeof mi}; RECT r;
+      if(GetMonitorInfo(MonitorFromWindow(h,MONITOR_DEFAULTTOPRIMARY),&mi) && GetWindowRect(h,&r) && !EqualRect(&r,&mi.rcMonitor)){
+        LOG("window: the display changed, fullscreen is %ldx%ld now\n",mi.rcMonitor.right-mi.rcMonitor.left,mi.rcMonitor.bottom-mi.rcMonitor.top);
+        SetWindowPos(h,NULL,mi.rcMonitor.left,mi.rcMonitor.top,mi.rcMonitor.right-mi.rcMonitor.left,mi.rcMonitor.bottom-mi.rcMonitor.top,SWP_NOZORDER|SWP_NOOWNERZORDER|SWP_NOACTIVATE); } }
+    break;
   case WM_QUERYENDSESSION: LOG("window: Windows is logging off / shutting down\n"); break;
   case WM_POWERBROADCAST: if(w==PBT_APMSUSPEND) LOG("window: the PC is going to sleep\n"); else if(w==PBT_APMRESUMEAUTOMATIC) LOG("window: the PC resumed from sleep\n"); break;
   /* GL/Vulkan cover the whole client area once frames come: a GDI erase then blinks the screen (fullscreen Vulkan), so
@@ -883,6 +890,7 @@ void video_poll(void){
       if(x&0x0004) b|=1<<12; if(x&0x0001) b|=1<<13; if(x&0x0008) b|=1<<14; if(x&0x0002) b|=1<<15;
       if(!lx&&!ly){ lx=g->sThumbLX; ly=g->sThumbLY; stick_dz(&lx,&ly,0); } if(!rx&&!ry){ rx=g->sThumbRX; ry=g->sThumbRY; stick_dz(&rx,&ry,1); }
       { static int xseen; if(!xseen && x){ xseen=1; LOG("input: first button press seen through XInput (pad %lu)\n",(unsigned long)i); } }
+      if(xset && g_xpad>=0 && g_xpad!=(int)i){ XVIB v={0,0}; xset((DWORD)g_xpad,&v); }   /* another pad now: the old one would rumble on */
       g_xpad=(int)i; xconn=1;
       break; }
   }
