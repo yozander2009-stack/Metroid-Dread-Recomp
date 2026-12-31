@@ -233,7 +233,7 @@ int main(void){
 
 # 3. Linux HDR property conversion and bounds
 h_start = src.index('static float g_hdr_white')
-h_end = src.index('/* SDL_GL_SwapWindow is main-thread-only', h_start)
+h_end = src.index('/* The GL thread swaps itself, its context', h_start)
 hdr_code = src[h_start:h_end]
 hdr_harness = r'''
 #include <stdio.h>
@@ -294,7 +294,7 @@ def gl_slice(a, b):
 gl_code = '\n'.join([
     gl_slice('static int sdl_on_main_thread(void)', '/* GPU thread */'),
     gl_slice('int backend_gl_create(void){', '/* the window side of renderer=vulkan_native'),
-    gl_slice('/* SDL_GL_SwapWindow is main-thread-only: the GL thread releases', '/* fullscreen from another thread'),
+    gl_slice('/* The GL thread swaps itself, its context', '/* fullscreen from another thread'),
     gl_slice('int backend_gl_worker_current(void){', 'void backend_window_size(int* w, int* h)'),
 ])
 gl_harness = r"""
