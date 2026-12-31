@@ -7,7 +7,9 @@
    - back to the last save / checkpoint: Game.LoadGame('savedatacache' | 'checkpoint') as the in-game debug menu does;
      Refused while Samus is dead (like everything but the unlock): on the Game Over screen that load fades to black and
      never starts, and Game.LoadGame loads the room behind a Game Over screen that stays (both MEASURED). CONTINUE first;
-   - items: Samus's INVENTORY:SetItemAmount(item, n, true), then guicallbacks.OnPlayerReinit() (the debug menu's toggles);
+   - items: Samus's INVENTORY:SetItemAmount(item, n, true), then PL_REINIT: Game.ReinitPlayerFromBlackboard() unlocks (or locks) what
+     the item gives - without it the Phantom Cloak was in the inventory and R3 did nothing until a reload (#175, MEASURED) - and
+     guicallbacks.OnPlayerReinit() redraws the HUD (the debug menu's toggles);
    - map: Game.ScanVisitDiscoverEverything();
    - save: Game.SaveGame('savedata', ..., start point, true), the call the game's scripts use, refused in Boss Rush rooms;
    - New Game+: while the option is on, Init.CreateNewGameData gets every upgrade in Init.tNewGameInventory (init.lc) for
@@ -137,6 +139,7 @@ void practice_readout(char* d, int n){ lk(); snprintf(d,(size_t)n,"%s",g_readout
 /* Lua helpers shared by the commands */
 #define PL_PLAYER "local p=Game.GetPlayer() if p==nil then return 'Samus is not in the game yet' end\n"
 #define PL_ALIVE  "if SwrPractice.Dead() then return 'Not on the Game Over screen: choose CONTINUE first' end\n"
+#define PL_REINIT "pcall(Game.ReinitPlayerFromBlackboard) pcall(guicallbacks.OnPlayerReinit) "
 #define PL_STORY  "local sc=Game.GetScenarioID() if type(sc)=='string' and sc:sub(1,2)=='s2' then return 'Not in a Boss Rush room' end\n"
 static const char PL_READ[]=
   "local p=Game.GetPlayer() if p==nil then return '' end\n"
@@ -165,11 +168,11 @@ int practice_do(int what, int a, int b){
     snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "SwrPractice.Load('%s','ST_BossRush') return 'Fight: %s'",BOSSES[a][0],BOSSES[a][1]); break;
   case PA_ITEM:
     if(a<0 || a>=NITEMS) return 0;
-    snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "p.INVENTORY:SetItemAmount('%s',%d,true) pcall(guicallbacks.OnPlayerReinit) return '%s %s'",
+    snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "p.INVENTORY:SetItemAmount('%s',%d,true) " PL_REINIT "return '%s %s'",
              ITEMS[a][0],b? 1 : 0,ITEMS[a][1],b? "on" : "off"); break;
   case PA_ALL_ITEMS:
     snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "for k,v in pairs(SwrPractice.all) do p.INVENTORY:SetItemAmount(k,v,true) end\n"
-             "pcall(Game.ReinitPlayerFromBlackboard) pcall(guicallbacks.OnPlayerReinit) return 'Every upgrade on'"); break;
+             PL_REINIT "return 'Every upgrade on'"); break;
   case PA_MAP: snprintf(L,sizeof L,PL_PLAYER PL_ALIVE "Game.ScanVisitDiscoverEverything() return 'Map revealed'"); break;
   case PA_SAVE:
     snprintf(L,sizeof L,PL_PLAYER PL_ALIVE PL_STORY "local sec=Game.GetPlayerBlackboardSectionName() local st=Blackboard.GetProp(sec,'StartPoint')\n"

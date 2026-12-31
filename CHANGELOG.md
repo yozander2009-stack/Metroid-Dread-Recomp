@@ -4,6 +4,13 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 ## Unreleased
 
+- **Fixed: no Phantom Cloak after Corpius** ([#175], in 0.8.0 with Gameplay > Practice tools on): turning the practice tools on
+  also turned on game changes meant only for Randovania seeds, one of which takes the Phantom Cloak out of Corpius's reward. The
+  message showed, but the cloak was missing and the game could not be finished. A save made after such a fight gets it back with
+  PRACTICE > Phantom Cloak, then PRACTICE > Save.
+- **Practice tools: single upgrades work at once** ([#175]): Phantom Cloak, Storm Missile and Speed Booster switched on alone
+  showed in the inventory but did nothing until the save was loaded again, and Pulse Radar and Flash Shift kept working after
+  being switched off.
 - **Space jumps** ([#172]): Space is now the default key for Jump (Z still works too), and X alone is A. In the game's menus,
   conversations and photo mode Space still confirms and Z goes back, and the key prompts follow. Keys you changed yourself stay as
   they are. To go back, set the keys on the Play screen under Controls.
@@ -783,6 +790,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#166]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/166
 [#168]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/168
 [#170]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/170
+[#175]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/175
 [#169]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/169
 [#171]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/171
 [#156]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/156

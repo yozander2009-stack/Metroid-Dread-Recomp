@@ -20,9 +20,10 @@ import codegen
 MAIN_ID = bytes.fromhex('646761f643afebb379edd5e6a5151af2cef93dc1')
 MAIN_BASE = 0x8005000
 FLAG = 'swr_randovania_enabled'
-MARKER = '/* Randovania compatibility, revision 4 */'
+MARKER = '/* Randovania compatibility, revision 5 */'
 PATH_HOOK = 'swr_randovania_path'
 LUA_HOOK = 'swr_randovania_lua'
+LUA_ALONE = 'swr_randovania_lua_alone'   # exported since revision 5: LUA_HOOK works with FLAG off
 
 # open-dread-rando-exlaunch's depackager hooks CFilePathStrId's constructor (main+0x166C8 in 2.1.0) and replaces
 # the path argument (x1) of every file listed in romfs/replacements.json with "rom:/<path>", so the game reads the
@@ -32,7 +33,9 @@ PATH_CTOR_OFFSET = 0x166C8
 
 # Randovania's game connection: the module adds its Lua libraries (RemoteLua, GameVersion, ...) right after the game
 # opens its own (main+0x10AED50 in 2.1.0: base, string, table, math), before system/scripts/init.lc runs. The runtime
-# (rdv_remote.c) sets the exported pointer while a seed is on and gets the lua_State (x0 at entry).
+# (rdv_remote.c) sets the exported pointer while a seed or the practice tools are on and gets the lua_State (x0 at entry).
+# This hook must not depend on FLAG: FLAG also selects CODE_PATCHES, and without a seed those must stay off from the very
+# first instruction (the Corpius reward is built by a static constructor, long before Lua opens; #175).
 LUA_OPEN_OFFSET = 0x10AED50
 
 # The console module's gameplay fixes, each by a hook on one game function (main offsets in 2.1.0, from the module's
@@ -175,8 +178,8 @@ def wrap_lua_open(name, current, entry):
         raise PatchConflict('Unexpected generated declaration for ' + name)
     normal = current.replace(declaration, 'static void %s_vanilla(CPU* RESTRICT c, u64 e){' % name, 1)
     wrapper = ('%s\n u64 L__=c->x[0], r__=c->x[30];\n %s_vanilla(c,e);\n'
-               ' if(%s && %s && e==%dull && c->pc==r__) %s(c,L__);\n}'
-               % (declaration, name, FLAG, LUA_HOOK, entry, LUA_HOOK))
+               ' if(%s && e==%dull && c->pc==r__) %s(c,L__);\n}'
+               % (declaration, name, LUA_HOOK, entry, LUA_HOOK))
     return normal + '\n' + wrapper
 
 
@@ -291,6 +294,7 @@ def apply(prog, build, files):
     sources[module] += ('\n' + MARKER + '\nSWR_EXPORT unsigned ' + FLAG + ' = 0;\n'
                         + 'SWR_EXPORT u64 (*' + PATH_HOOK + ')(u64) = 0;\n'
                         + 'SWR_EXPORT void (*' + LUA_HOOK + ')(CPU*,u64) = 0;\n'
+                        + 'SWR_EXPORT unsigned ' + LUA_ALONE + ' = 1;\n'
                         + 'SWR_EXPORT unsigned ' + HOOK_TABLE + '_count = %d;\n' % len(GAME_HOOKS)
                         + 'SWR_EXPORT void (*' + HOOK_TABLE + '[%d])(CPU*,GuestFn,u64);\n' % len(GAME_HOOKS))
     changed.add(module)

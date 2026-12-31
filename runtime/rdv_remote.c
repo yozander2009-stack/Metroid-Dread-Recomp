@@ -3,7 +3,7 @@
    the Lua library RemoteLua and a TCP server on port 6969; Randovania connects to it when the player picks
    "Dread > Ryujinx". This is a new implementation of the same protocol (written from its public description, no code
    taken from that module):
-   - the game patch dread/randovania.py (revision 3) calls swr_randovania_lua right after the game opens its Lua
+   - the game patch dread/randovania.py (revision 5) calls swr_randovania_lua right after the game opens its Lua
      libraries (F_90B3D50), before system/scripts/init.lc runs: GameVersion, RemoteLua, OdrDebug, OdrPickups, OdrMap,
      OdrSound and a small debug table are made there by a Lua chunk (RL_LUA) that gets seven host functions;
    - the host functions live at guest addresses past the end of main (no module or code there), so the game calls them
@@ -386,8 +386,9 @@ static const char RL_LUA[] =
 /* ---- the Lua bridge core, shared with practice.c (practice tools) ----
    The game patch's swr_randovania_lua is called after the game opens its Lua libraries; each user (Randovania's
    connection, the practice tools) adds its chunk here. Host functions get guest addresses from one block past the end
-   of main (rdv_slot). swr_randovania_enabled gates the patch: with no seed the gameplay-fix table and the RomFS path hook
-   stay empty, so turning it on for the practice tools alone only runs the Lua hook */
+   of main (rdv_slot). swr_randovania_enabled is the seed's alone (loader.c) and never set here: it also selects the seed's
+   instruction patches (dread/randovania.py CODE_PATCHES), one of which takes the Phantom Cloak out of Corpius's reward.
+   0.8.0 set it for the practice tools, and Corpius then gave no cloak (#175) */
 #define SLOT_MAX 32
 static u64 g_slot_base; static int g_slot_n, g_core;
 static void (*g_lua_cb[4])(CPU*,u64); static int g_nlua;
@@ -403,7 +404,7 @@ static int core_init(const char* who){
   extern void* g_code_mod;
   void (**hook)(CPU*,u64)=(void(**)(CPU*,u64))plat_dl_sym(g_code_mod,"swr_randovania_lua");
   unsigned* enabled=(unsigned*)plat_dl_sym(g_code_mod,"swr_randovania_enabled");
-  if(!hook || !enabled){ WARN("%s: this game code is from an older version: rebuild the game code (Advanced > Check game files and rebuild)\n",who); return 0; }
+  if(!hook || !enabled || (!*enabled && !plat_dl_sym(g_code_mod,"swr_randovania_lua_alone"))){ WARN("%s: this game code is from an older version: rebuild the game code (Advanced > Check game files and rebuild)\n",who); return 0; }
   const SwrModInfo* m=NULL; u64 next=g_code_hi;
   for(u32 i=0;i<g_mod->nmods;i++) if(!strcmp(g_mod->mods[i].name,"main")) m=&g_mod->mods[i];
   if(!m) return 0;
@@ -425,7 +426,7 @@ static int core_init(const char* who){
     return 0; }
   for(int k=0;k<SLOT_MAX;k++) if(g_disp[(base+4*k-g_code_lo)/4]){ WARN("%s: the game connection's addresses are taken\n",who); return 0; }
   g_slot_base=base; g_slot[N_RET]=base; g_disp[(base-g_code_lo)/4]=ret_stub; g_slot_n=1;
-  *hook=lua_open_hook; *enabled=1; g_core=1;
+  *hook=lua_open_hook; g_core=1;
   if(g_trace) LOG("%s: game connection functions at 0x%llx\n",who,(unsigned long long)base);
   return 1; }
 u64 rdv_slot(GuestFn f){   /* a host function's guest address; 0 = none left */
