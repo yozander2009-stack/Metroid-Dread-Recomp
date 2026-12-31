@@ -212,10 +212,10 @@ int main(void){
   reset();
   { SDL_Event e; memset(&e,0,sizeof e); e.type=SDL_EVENT_MOUSE_WHEEL; e.wheel.windowID=42; e.wheel.y=2; e.wheel.direction=SDL_MOUSEWHEEL_NORMAL; push(&e); }
   sdl_poll_events(); CHECK(fade_dummy==200);
-  /* HDR state change refreshes the cached display and asks for a new swapchain */
+  /* HDR state change refreshes the cached display; sdl_hdr_check decides about a new swapchain */
   reset();
   { SDL_Event e; memset(&e,0,sizeof e); e.type=SDL_EVENT_WINDOW_HDR_STATE_CHANGED; e.window.windowID=42; push(&e); }
-  sdl_poll_events(); CHECK(hdr_refreshes==1); CHECK(g_sdl_gen==2);
+  sdl_poll_events(); CHECK(hdr_refreshes==1); CHECK(g_sdl_gen==1);
   /* UTF-8 text: valid sequences pass, overlong/surrogate/truncated sequences are dropped */
   { int n=0, vals[8]; reset();
     const char* good="\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80";
@@ -232,14 +232,16 @@ int main(void){
 '''
 
 # 3. Linux HDR property conversion and bounds
-h_start = src.index('void sdl_hdr_refresh(void){')
+h_start = src.index('static float g_hdr_white')
 h_end = src.index('/* SDL_GL_SwapWindow is main-thread-only', h_start)
 hdr_code = src[h_start:h_end]
 hdr_harness = r'''
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <stdlib.h>
 #define LOG(...) ((void)0)
+typedef unsigned long long u64;
 static int g_use_sdl=1; static void* g_sdl_win=(void*)1;
 static int g_hdr_known, g_hdr_on, g_hdr_peak, g_hdr_sdr;
 static int stub_ok=1, stub_on=0; static float stub_sw=1.0f, stub_hd=1.0f; static const char* stub_drv="wayland";
@@ -266,6 +268,15 @@ int main(void){
   stub_drv="x11"; sdl_hdr_refresh();   /* SDL's X11 driver can't tell: the swapchain formats decide */
   CHECK(backend_hdr_display(&on,&peak,&sdr)==0);
   stub_drv="wayland";
+  /* a new swapchain: at once for HDR on or off, for a new peak once it has settled, never for each step of a fade */
+  { const u64 ms=1000000ull; u64 t=1000*ms; int n=0;
+    stub_on=0; sdl_hdr_refresh(); CHECK(sdl_hdr_check(t,1)==0);
+    for(int i=0;i<100;i++) n+=sdl_hdr_check(t+=16*ms,0); CHECK(n==0);
+    stub_on=1; stub_hd=2.0f; sdl_hdr_refresh(); CHECK(sdl_hdr_check(t+=16*ms,0)==1);
+    for(int i=0;i<300;i++){ stub_hd+=0.004f; sdl_hdr_refresh(); n+=sdl_hdr_check(t+=16*ms,0); } CHECK(n==0);
+    for(int i=0;i<100;i++) n+=sdl_hdr_check(t+=16*ms,0); CHECK(n==1);
+    stub_hd*=1.02f; sdl_hdr_refresh(); for(int i=0;i<100;i++) n+=sdl_hdr_check(t+=16*ms,0); CHECK(n==1);
+    stub_on=0; stub_hd=1.0f; sdl_hdr_refresh(); CHECK(sdl_hdr_check(t+=16*ms,0)==1); CHECK(sdl_hdr_check(t+=16*ms,0)==0); }
   g_use_sdl=0; sdl_hdr_refresh();
   CHECK(backend_hdr_display(&on,&peak,&sdr)==0);
   if(!fails) puts("Linux backend HDR properties: PASS");

@@ -430,7 +430,7 @@ static int sdl_window_open(int vulkan, int opengl){
   { const char* d=sdl3_video_driver(); const char* n=sdl3_display_name(sw);
     LOG("display: SDL window on %s, %dx%d, fullscreen=%d%s%s\n", d? d : "?", (int)g_ww, (int)g_wh, g_fullscreen,
         n? ", display " : "", n? n : ""); }
-  { extern void sdl_hdr_refresh(void); sdl_hdr_refresh(); }
+  { extern void sdl_hdr_refresh(void); extern int sdl_hdr_check(u64 now, int first); sdl_hdr_refresh(); sdl_hdr_check(0,1); }
   return 1;
 }
 
@@ -516,6 +516,7 @@ int backend_vk_surface(void* instance, u64* surface){
    event thread and cached here so the GPU thread never touches SDL. *peak is the display's SDR white times its
    headroom, capped at 4000 nits: compositors can report a 10,000-nit mastering target (hdr_peak in the .ini overrides
    it). 0 = unknown / no SDL window (the swapchain formats decide). */
+static float g_hdr_white, g_hdr_headroom;
 void sdl_hdr_refresh(void){
   if(!g_use_sdl || !g_sdl_win){ __atomic_store_n(&g_hdr_known,0,__ATOMIC_RELAXED); return; }
   int hdr=0; float sw=1.0f, hd=1.0f;
@@ -528,7 +529,7 @@ void sdl_hdr_refresh(void){
      whatever its brightness slider says, and the display's peak is the headroom times that */
   int sdr= hdr? 203 : 0, peak=0;
   if(hdr && hd>1.0f){ double pk=203.0*(double)hd; peak= pk>4000.0? 4000 : (int)lrint(pk); }
-  if(hdr){ static float lw, lh; if(sw!=lw || hd!=lh){ lw=sw; lh=hd; LOG("display: HDR on, desktop SDR white %.0f nits, headroom %.2f\n",sw*80.0f,hd); } }
+  g_hdr_white=sw*80.0f; g_hdr_headroom=hd;   /* for the log */
   __atomic_store_n(&g_hdr_on,hdr,__ATOMIC_RELAXED); __atomic_store_n(&g_hdr_sdr,sdr,__ATOMIC_RELAXED);
   __atomic_store_n(&g_hdr_peak,peak,__ATOMIC_RELAXED); __atomic_store_n(&g_hdr_known,1,__ATOMIC_RELAXED);
 }
@@ -539,6 +540,16 @@ int backend_hdr_display(int* on, int* peak, int* sdr){
   if(peak) *peak=__atomic_load_n(&g_hdr_peak,__ATOMIC_RELAXED);
   if(sdr) *sdr=__atomic_load_n(&g_hdr_sdr,__ATOMIC_RELAXED);
   return 1; }
+/* 1 = the swapchain must be made again for the display's HDR state (event thread, every poll). HDR on or off counts at
+   once. A new peak only when it moved by more than 5% and then stayed for a second: KWin raises and lowers the headroom of
+   an ordinary panel in small steps, one per frame for seconds, and a new swapchain for each of them stutters */
+int sdl_hdr_check(u64 now, int first){
+  static int ak, aon, apk, last; static u64 since; int on,pk,sw, k=backend_hdr_display(&on,&pk,&sw);
+  if(pk!=last){ last=pk; since=now; }
+  if(!first && k==ak && on==aon && (abs(pk-apk)*20<=apk || now-since<1000000000ull)) return 0;
+  if(on) LOG("display: HDR on, desktop SDR white %.0f nits, headroom %.2f: peak %d nits, SDR white %d nits\n",g_hdr_white,g_hdr_headroom,pk,sw);
+  else if(!first && k && ak && aon) LOG("display: HDR off\n");
+  int again= !first && (on || aon); ak=k; aon=on; apk=pk; return again; }
 
 /* SDL_GL_SwapWindow is main-thread-only: the GL thread releases its context and waits; the SDL main thread makes the
    main context current, swaps and releases it again for the GL thread (backend_present_pump / backend_present_wait run
@@ -991,12 +1002,9 @@ static void sdl_poll_events(void){
         { extern volatile int g_ff_key_held; g_ff_key_held=0; }
         keys_held=g_kb_mtap=0; g_mbtn=g_mtap=g_aim_on=0; g_mdx=g_mdy=0; g_focus=0; g_focus_fz=0; g_mlast=0; memset(g_once,0,sizeof g_once); sdl_capture(0); break;
       case SDL_EVENT_WINDOW_HDR_STATE_CHANGED: if(!g_sdl_id || !e.window.windowID || e.window.windowID==g_sdl_id){
-          sdl_hdr_refresh();
-          int on=0, pk=0, sw=0; backend_hdr_display(&on,&pk,&sw);
-          LOG("window: HDR state %s (peak %d nits, SDR white %d nits)\n", on? "on" : "off", pk, sw);
-          __atomic_add_fetch(&g_sdl_gen,1,__ATOMIC_RELAXED); } break;
+          sdl_hdr_refresh(); } break;   /* sdl_hdr_check decides whether the swapchain changes */
       case SDL_EVENT_WINDOW_DISPLAY_CHANGED: if(!g_sdl_id || !e.window.windowID || e.window.windowID==g_sdl_id){
-          sdl_hdr_refresh(); __atomic_add_fetch(&g_sdl_gen,1,__ATOMIC_RELAXED); } break;
+          sdl_hdr_refresh(); } break;
       case SDL_EVENT_KEY_DOWN: if(g_sdl_id && e.key.windowID && e.key.windowID!=g_sdl_id) break;
         g_kbm_press=1; sdl_key_down(&e.key); break;
       case SDL_EVENT_KEY_UP: if(g_sdl_id && e.key.windowID && e.key.windowID!=g_sdl_id) break; sdl_key_up(&e.key); break;
@@ -1027,7 +1035,8 @@ static void focus_log(XFocusChangeEvent* f){ static int n; if(n++<40) LOG("windo
 void video_poll(void){
   { int r=g_fs_req; if(r>=0){ g_fs_req=-1; set_fullscreen(r); } }
   cursor_sync();
-  if(g_use_sdl){ sdl_poll_events(); sdl_text_sync(); backend_present_pump(); }
+  if(g_use_sdl){ sdl_poll_events(); if(sdl_hdr_check(plat_ns(),0)) __atomic_add_fetch(&g_sdl_gen,1,__ATOMIC_RELAXED);
+    sdl_text_sync(); backend_present_pump(); }
   else while(XPending(dpy)){ XEvent e; XNextEvent(dpy,&e);
     if(e.type==KeyPress){ g_kbm_press=1; key_down(&e.xkey); }
     else if(e.type==KeyRelease){ KeySym k=x11_key_sym(&e.xkey); key_once(k,0);
