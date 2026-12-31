@@ -5366,7 +5366,7 @@ void gpu_gl_start(void){
   pm_init(&g_ql); pc_init(&g_qcv); pc_init(&g_qspace);pc_init(&g_frame_consumed_cv);
   gl_frontend_available=1;
   if(plat_thread(gpu_thread,NULL,64u<<20)) fatal("could not create the GPU thread");
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
   while(!g_gl_ready) backend_present_wait(1000000);   /* the shader warm-up presents from the GL thread */
 #else
   while(!g_gl_ready) plat_sleep_ns(1000000);
@@ -5408,7 +5408,7 @@ u64 gpu_gl_screenshot(const char* path){
   static u32 seq; u32 my=++seq;
   Work k; memset(&k,0,sizeof k); k.kind=WK_SHOT; k.n=my; if(path && *path && (k.path=malloc(strlen(path)+1))) strcpy(k.path,path); q_push(&k);
   u64 t0=plat_ns(); while((i32)(__atomic_load_n(&g_shot_done,__ATOMIC_SEQ_CST)-my)<0 && plat_ns()-t0<30000000000ull){
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
     backend_present_wait(2000000);   /* on the main thread (screenshots, test exit): keep SDL presents going */
 #else
     plat_sleep_ns(2000000);

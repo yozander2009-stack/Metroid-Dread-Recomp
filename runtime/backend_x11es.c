@@ -110,3 +110,9 @@ void rumble_stop_all(void){}
 
 /* plugin API window_focused (plugin.c): one full-screen window here, always in front */
 int backend_window_focused(void){ return 1; }
+
+#if defined(__linux__)
+/* backend_linux.c has the real ones: this backend presents on its own thread and shows no HDR */
+void backend_present_wait(i64 ns){ plat_sleep_ns(ns); }
+int backend_hdr_display(int* on, int* peak, int* sdr){ *on=*peak=*sdr=0; return 0; }
+#endif

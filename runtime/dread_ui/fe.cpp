@@ -985,7 +985,7 @@ static void page_graphics() {
         if (get("renderer") != "vulkan_native") warn_text("AMD graphics card: OpenGL (and Vulkan output, which draws with OpenGL) crashes in AMD's driver on many PCs. Native Vulkan is recommended.");
     }
 #endif
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     // HDR output: Windows (OpenGL through Vulkan, Native Vulkan) and Linux Native Vulkan (SDL/Wayland)
     if (
 #ifdef _WIN32

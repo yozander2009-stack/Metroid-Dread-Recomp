@@ -97,7 +97,7 @@ static int create_instance(void) {
     vk_dlss_instance_exts(ext, &next, 16); /* SWR: DLSS (dlss.c) */
     {   /* SWR: HDR output (hdr.c) needs the HDR colour spaces; only asked for when hdr=1 and the loader has it */
         extern int g_opt_hdr, g_vk_hdr_ext;
-#if defined(_WIN32) || defined(__linux__) /* HDR output: Windows DXGI, Linux SDL/Wayland (hdr.c vk_hdr_wanted) */
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) /* HDR output: Windows DXGI, Linux SDL/Wayland (hdr.c vk_hdr_wanted) */
         if (g_opt_hdr && !g_opt_headless && next < 16 && snx_vk_has_instance_extension("VK_EXT_swapchain_colorspace")) {
             ext[next++] = "VK_EXT_swapchain_colorspace";
             g_vk_hdr_ext = 1;
@@ -1332,7 +1332,7 @@ int vk_swapchain_create(int srgb) {
     g_vk.sc_vsync = vsync;
     { int vk_hdr_wanted(void); g_vk.sc_hdr_opt = vk_hdr_wanted(); } /* SWR: HDR on or off in the menu remakes it (show()) */
     extern int g_vk_sc_hdr;
-#ifdef __linux__ /* Windows takes the display's values by itself: nothing is sent there, as before */
+#if defined(__linux__) && !defined(__ANDROID__) /* Windows takes the display's values by itself: nothing is sent there, as before */
     if (g_vk_sc_hdr && g_vk.has_hdr_metadata && vkSetHdrMetadataEXT) {
         /* SWR: Wayland color management (Umbriel and others) only sees a client as HDR when its image description carries
            an HDR luminance range or mastering metadata: give the scRGB/HDR10 swapchain the display's peak and sRGB primaries */

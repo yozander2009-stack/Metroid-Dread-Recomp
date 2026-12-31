@@ -291,7 +291,7 @@ extern volatile int g_quit;
 void video_init(const char* title);
 void video_present_rgba(const u32* px, int w, int h, int stride);   /* final RGBA8 image */
 void video_poll(void);
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
 void backend_present_pump(void);          /* backend_linux.c: run a pending SDL OpenGL present on the main thread */
 void backend_present_wait(i64 ns);        /* sleep up to ns, waking early for and servicing a pending present (main thread) */
 #endif

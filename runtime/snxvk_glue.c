@@ -499,7 +499,7 @@ void snxvk_stall_note(void){}
    (what other SDR programs show white at). 0 = unknown. Returns 0 when nothing could be read (then the swapchain
    formats decide). dxgi.dll is loaded here, so the EXE doesn't import it */
 #if !defined(_WIN32)
-#if !defined(__linux__)
+#if !defined(__linux__) || defined(__ANDROID__)
 int backend_hdr_display(int* on, int* peak, int* sdr){ *on=*peak=*sdr=0; return 0; }   /* backend_linux.c has the Linux one */
 #endif
 #else

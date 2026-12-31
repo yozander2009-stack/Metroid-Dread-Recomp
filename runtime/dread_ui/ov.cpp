@@ -748,6 +748,8 @@ void tab_content(int t) {
             {   // HDR output: Windows (OpenGL and Native Vulkan) and Linux Native Vulkan (SDL/Wayland)
 #ifdef _WIN32
                 bool hdr_row = true;
+#elif defined(__ANDROID__)
+                bool hdr_row = false;
 #else
                 bool hdr_row = g_snxvk_on != 0;
 #endif

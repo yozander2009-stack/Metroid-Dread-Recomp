@@ -1093,7 +1093,7 @@ static std::vector<Opt> build_options() {
     B("dynamic_resolution", "Graphics", "Graphics", "Dynamic resolution", LIVE_YES, "0", "OpenGL only. Lowers the resolution only when the game falls below about 28 FPS because of the graphics card, and raises it again later.");
     F("dynamic_resolution_min", "Graphics", "Graphics", "Lowest dynamic resolution", LIVE_YES, "0.6", 0.25f, 1.0f, 0.05f, "");
     B("game_dynamic_resolution", "Graphics", "Graphics", "Game's own dynamic resolution", LIVE_YES, "0", "Let the game lower its own resolution like on the console.");
-#ifdef __linux__   // HDR output: Native Vulkan on Wayland
+#if defined(__linux__) && !defined(__ANDROID__)   // HDR output: Native Vulkan on Wayland
     const char* hdr_help = "Native Vulkan in a Wayland session. Turn on HDR in the desktop's display settings first; without it the picture stays SDR. Turning it off takes effect at once; turning it on again does too if the game started with HDR on, otherwise at the next start.";
     const char* hdr_auto = "Match the desktop";
     const char* hdr_paper_help = "How bright white HUD, menus, videos and normal scenes are. Match the desktop uses the SDR brightness from the desktop's display settings.";

@@ -1998,7 +1998,7 @@ int swr_main(int argc, char** argv){
     next+=16666667ull; u64 now=plat_ns();
     /* The controls are also read every ~4 ms in between (input_read): read at 60 Hz only, a 240 FPS game saw the same
        input for four frames (GitHub #20) */
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
     if(!input_60hz()) while(next>now+4500000ull){ backend_present_wait(4000000); input_read(); now=plat_ns(); }
     if(next>now) backend_present_wait((i64)(next-now)); else if(now-next>100000000ull) next=now;
 #else
