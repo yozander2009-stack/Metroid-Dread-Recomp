@@ -331,7 +331,7 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     if os.environ.get('SWR_SNXVK_LIB'): snxvk = os.path.join(RT, 'snxvk', os.environ['SWR_SNXVK_LIB'])   # e.g. libsnxvk_new.a (re-vendor tests)
     if backend in ('linux', 'x11'): snxvk = os.path.join(RT, 'snxvk', 'libsnxvk_new_nodlss_linux.a')   # Linux: always without DLSS
     snxvk = snxvk if os.path.isfile(snxvk) and (backend in ('linux', 'x11') or (target_win and backend == 'win32')) and not os.environ.get('SWR_NO_SNXVK') else None
-    cmd = [cc, '-O' + opt, '-w', '-fno-strict-aliasing', '-Wl,-S', '-I', RT, '-I', os.path.join(RT, 'sdl3', 'include'), '-I', os.path.join(RT, 'bcn'), '-I', os.path.join(RT, 'spvc'), '-I', os.path.join(RT, 'vp9', 'include'), '-I', os.path.join(RT, 'snxvk', 'deps', 'Vulkan-Headers-1.4.365', 'include')] + srcs + ['-o', out]
+    cmd = [cc, '-O' + opt, '-w', '-ffile-prefix-map=%s=.' % HERE, '-fno-strict-aliasing', '-Wl,-S', '-I', RT, '-I', os.path.join(RT, 'sdl3', 'include'), '-I', os.path.join(RT, 'bcn'), '-I', os.path.join(RT, 'spvc'), '-I', os.path.join(RT, 'vp9', 'include'), '-I', os.path.join(RT, 'snxvk', 'deps', 'Vulkan-Headers-1.4.365', 'include')] + srcs + ['-o', out]
     if vp9: cmd += ['-DSWR_HAVE_VP9']
     if release: cmd += ['-DSWR_RELEASE']
     if target_win: cmd += ['-Wl,--insert-timestamp']   # the build date in the EXE's header (else 1970); SOURCE_DATE_EPOCH sets a fixed one
@@ -365,6 +365,13 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
         if backend == 'x11es': cmd += ['-lX11', '-lEGL']
     err = run_cc(cmd, cc)
     if err: raise SystemExit('Runtime build failed:\n' + err[-4000:])
+    if release and target_win:   # players' EXE without the symbol table (3 MB); the same build with it stays next to it, to read crash reports' offsets with nm
+        full = os.path.splitext(out)[0] + '.symbols.exe'; shutil.copyfile(out, full)
+        which = shutil.which(cc) or cc
+        strip = next((p for n in ('strip', 'x86_64-w64-mingw32-strip') for p in [os.path.join(os.path.dirname(which), n + ('.exe' if os.name == 'nt' else ''))] if os.path.isfile(p)), None) or shutil.which('x86_64-w64-mingw32-strip')
+        if not strip: raise SystemExit('Runtime build: strip was not found next to %s' % which)
+        r = subprocess.run([strip, '-s', out], capture_output=True, text=True)
+        if r.returncode: raise SystemExit('Runtime build: strip failed: ' + (r.stderr or '').strip()[-500:])
 
 
 def sync_tree(src, dst):

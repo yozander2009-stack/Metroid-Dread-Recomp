@@ -48,8 +48,8 @@ if os.environ.get('SWR_SNX_ANY'):   # bisecting upstream: whichever of these fil
     NEW = 'SNX_SHIP_WALK' in open(os.path.join(NX, 'gpu', 'shipped_pass.c'), encoding='utf-8', errors='replace').read()
 REDIRECT = {'g_opt_vsync': 'snxvk_opt_vsync'}
 GEN = os.path.join(OUT, 'shaderdec')
-INC = ['-I' + S, '-I' + NX, '-I' + GEN, '-I' + DEPS['volk'], '-I' + os.path.join(DEPS['vma'], 'include'),
-       '-I' + os.path.join(DEPS['vkh'], 'include'), '-I' + DEPS['xxh'], '-I' + os.path.join(ROOT, 'runtime')]
+INC = ['-ffile-prefix-map=%s=.' % ROOT, '-ffile-prefix-map=%s=.' % ROOT.replace('\\', '/'), '-I' + S, '-I' + NX, '-I' + GEN, '-I' + DEPS['volk'], '-I' + os.path.join(DEPS['vma'], 'include'),
+       '-I' + os.path.join(DEPS['vkh'], 'include'), '-I' + DEPS['xxh'], '-I' + os.path.join(ROOT, 'runtime')]   # no build folder names in the program
 CF = ['-std=gnu2x', '-O2', '-fno-strict-aliasing', '-DVK_NO_PROTOTYPES', '-DVK_USE_PLATFORM_WIN32_KHR' if WIN else '-fPIC', '-w'] + (['-DSWR_NO_NGX'] if NODLSS else []) +([] if os.name == 'nt' else ['-include', 'stdbool.h']) + INC
 if NEW:   # cmake/ship_walk.cmake: the shipped-shader walk's version, the hash of its sources
     import hashlib
