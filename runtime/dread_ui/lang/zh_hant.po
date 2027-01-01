@@ -209,6 +209,10 @@ msgid "ACHIEVEMENTS"
 msgstr "成就"
 
 #: ui.cpp:950
+msgid "Taken back, this save isn't finished: %d"
+msgstr "已收回，此存檔尚未通關：%d"
+
+#: ui.cpp:950
 msgid "Already earned in this save: %d"
 msgstr "此存檔中已達成：%d"
 

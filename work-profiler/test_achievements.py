@@ -54,10 +54,50 @@ int main(int c,char**v){ setvbuf(stdout,0,_IONBF,0);
   (void)c; (void)v; ck("49 achievements, 950 points",NA==49 && pts==950);
   extern int live(void); live(); printf("%s\n",fails? "FAILED" : "ALL PASS"); return fails; }
 void t_unblock(void){ g_assisted=0; g_practiced=0; }
+void carried(void);
+/* #178: a new file made over a finished one: the game copies "GameCompleted" into it, with the new file's own id */
+#define TIMED (has("clear_hard") + has("clear_dread") + has("clear_8h") + has("clear_4h") + has("clear_3h") + has("clear_light"))
+static void finishes_are(const char*n){ put('u',"USER_DATA","GameCompletedAmount",'i',n); put('u',"USER_DATA",n[0]=='1'? "NormalModeCompleted" : "HardModeCompleted",'b',"1"); }   /* the first in normal mode, the next in hard mode */
+static void hanubia(void){ put('g',"s080_shipyard","NumTanksPickedUp",'i',"0"); }
+static void finish(void){ hanubia(); put('p',"SETTINGS","GameCompleted",'b',"1"); finishes_are("2"); frames(40); in=0; frames(16*2*NA); in=1; }
+static void over(const char*id){ load("new.txt"); finishes_are("1"); put('p',"GAME","SaveDataID",'s',id); put('p',"SETTINGS","GameCompleted",'b',"1"); setf(G+0x730,0); put('g',"GAME","TotalPlayTime",'f',"0"); }
+static void restart(void){ memset(g_got,0,sizeof g_got); g_nmark=g_nflawless=0; g_loaded=0; ach_load(); }
+void carried(void){
+  reset(); t_unblock(); over("over-file-1"); L("newgame",""); L("area","s010_cave"); setf(G+0x730,30); frames(600);
+  ck("new game over a finished file: no clear of its own",TIMED==0); ck("the clear before it counts, without a pop-up",has("clear") && has("boss_ravenbeak") && g_got[def_find("clear")].early && !g_nt);
+  setf(G+0x730,9000); frames(300); L("load",""); L("area","s010_cave"); frames(300); ck("loaded later: still none",TIMED==0);
+  restart(); L("load",""); L("area","s080_shipyard"); hanubia(); frames(300); ck("after a restart, near its end: still none",TIMED==0 && has("clear"));
+  finish(); ck("finished itself: hard, 8 h, 4 h, 3 h, few items",TIMED==5 && !has("clear_dread") && !g_got[def_find("clear_3h")].early);
+  load("new.txt"); finishes_are("2"); put('p',"GAME","SaveDataID",'s',"over-file-1"); put('p',"SETTINGS","GameCompleted",'b',"1"); L("load",""); L("area","s010_cave"); frames(300); ck("its save from before the end is put back: nothing taken away",TIMED==5);
+  reset(); over("over-file-2"); L("newgame",""); L("area","s010_cave"); frames(600); setf(G+0x730,15000); finish(); ck("finished itself in 4 h 10: not 4 h",has("clear_hard") && has("clear_8h") && !has("clear_4h") && !has("clear_3h"));
+  setf(G+0x730,14000); L("load",""); L("area","s080_shipyard"); frames(300); ck("nor by its save from before the end",!has("clear_4h"));
+  /* the player's count is read from disk after the save file's settings: not a finish */
+  reset(); in=0; L("load",""); over("over-file-b"); put('u',"USER_DATA","GameCompletedAmount",'i',"0"); put('p',"GAME","SaveDataID",'s',"no"); frames(64); put('p',"GAME","SaveDataID",'s',"over-file-b"); finishes_are("1"); frames(64); in=1; L("newgame",""); L("area","s010_cave"); frames(600); ck("count read at the start: not a finish",TIMED==0 && marked("carried","over-file-b") && !marked("finished","over-file-b"));
+  /* an empty slot: no mark, a normal file */
+  reset(); load("new.txt"); finishes_are("1"); L("newgame",""); L("area","s010_cave"); frames(600); ck("new game in an empty slot: nothing",got()==0); setf(G+0x730,9000); finish(); ck("and its finish counts",TIMED==5 && !g_got[def_find("clear")].early);
+  /* given wrongly by 0.8.0 and 0.8.1: taken back when that file is loaded, the rest stays; also from the older copy */
+  reset(); g_got[def_find("clear_8h")].when=5; strcpy(g_got[def_find("clear_8h")].save,"before-it"); { static const char*const W[]={"clear_hard","clear_4h","clear_3h","clear_light","clear","boss_ravenbeak","power_varia"}; for(int i=0;i<7;i++){ int k=def_find(W[i]); g_got[k].when=6; strcpy(g_got[k].save,"over-file-3"); } } save_soon(); save_soon();
+  over("over-file-3"); setf(G+0x730,1900); L("load",""); L("area","s010_cave"); frames(300); ck("wrong ones taken back",has("clear_8h") && has("clear") && has("power_varia") && TIMED==1); ck("with one message",g_nt==1 && g_toast[0].idx==-2 && g_toast[0].n==4); toasts();
+  restart(); ck("not back after a restart",has("clear_8h") && has("clear") && TIMED==1);
+  /* the same, first loaded with this rule when it is near its end: no hard game was finished by this player, so they are wrong */
+  reset(); { static const char*const W[]={"clear_hard","clear_3h"}; for(int i=0;i<2;i++){ int k=def_find(W[i]); g_got[k].when=6; strcpy(g_got[k].save,"over-file-8"); } } over("over-file-8"); hanubia(); setf(G+0x730,9000); L("load",""); L("area","s080_shipyard"); frames(300); ck("near its end: taken back too",TIMED==0 && has("clear")); toasts();
+  finish(); ck("then it is finished itself",TIMED==5);
+  /* a hard game was finished before the new one: that stays true */
+  reset(); { static const char*const W[]={"clear_hard","clear_4h"}; for(int i=0;i<2;i++){ int k=def_find(W[i]); g_got[k].when=6; strcpy(g_got[k].save,"over-file-9"); } } over("over-file-9"); finishes_are("2"); setf(G+0x730,900); L("load",""); L("area","s010_cave"); frames(300); ck("finished in hard mode earlier: that one is kept",TIMED==1 && has("clear_hard")); toasts();
+  /* a finished save file of somebody else's, or from a console without the player's data, was found as past progress: kept */
+  reset(); g_got[def_find("clear_hard")].when=6; g_got[def_find("clear_hard")].early=1; strcpy(g_got[def_find("clear_hard")].save,"over-file-a"); over("over-file-a"); hanubia(); setf(G+0x730,9000); L("load",""); L("area","s080_shipyard"); frames(300); ck("copied finished file: what was found before is kept",has("clear_hard")); toasts();
+  /* the same entries, but that file was finished after all: nothing is taken */
+  reset(); g_got[def_find("clear_3h")].when=6; strcpy(g_got[def_find("clear_3h")].save,"over-file-4"); over("over-file-4"); finishes_are("2"); setf(G+0x730,9000); put('g',"s090_skybase","NumTanksPickedUp",'i',"0"); L("load",""); L("area","s090_skybase"); frames(300); ck("finished file from before this rule: kept, and the rest found",TIMED==5 && g_got[def_find("clear_hard")].early); toasts();
+  /* finished with cheats, or a New Game+ file, then a new game over it: no clear from that either */
+  reset(); mark_add("clear","cheated-1"); over("over-file-5"); L("newgame",""); L("area","s010_cave"); frames(600); ck("over a file finished with cheats: nothing",!has("clear") && TIMED==0);
+  reset(); mark_add("*","ngplus-1"); over("over-file-6"); L("newgame",""); L("area","s010_cave"); frames(600); ck("over a New Game+ file: nothing",!has("clear") && TIMED==0);
+  /* finished while achievements were off */
+  reset(); over("over-file-7"); L("newgame",""); L("area","s010_cave"); frames(600); g_opt_ach=0; frames(40); finish(); g_opt_ach=1; setf(G+0x730,9000); L("load",""); L("area","s080_shipyard"); frames(300); ck("finished while it was off: found when loaded",TIMED==5); toasts();
+  reset(); setf(G+0x730,0); }
 int live(void){
   /* a made-up new file: nothing at first, then one thing at a time */
   FILE*f=fopen("new.txt","wb"); fprintf(f,"p\tGAME\tSaveDataID\ts\tnew-file-1\np\tSETTINGS\tDifficulty\ti\t1\ng\tGAME\tCompletion\ti\t0\ng\tGAME\tTotalPlayTime\tf\t100\ng\tPLAYER_INVENTORY\tITEM_VARIA_SUIT\tf\t0\ng\ts010_cave\tNumTanksPickedUp\ti\t0\ng\ts010_cave\tNumTanksPickedUpMax\ti\t29\n"); fclose(f);
-  f=fopen("done.txt","wb"); fprintf(f,"p\tGAME\tSaveDataID\ts\tdone-file-1\np\tSETTINGS\tDifficulty\ti\t1\np\tSETTINGS\tGameCompleted\tb\t1\ng\tGAME\tCompletion\ti\t100\ng\tGAME\tTotalPlayTime\tf\t30000\ng\tPLAYER_INVENTORY\tITEM_VARIA_SUIT\tf\t1\n"); fclose(f);
+  f=fopen("done.txt","wb"); fprintf(f,"p\tGAME\tSaveDataID\ts\tdone-file-1\np\tSETTINGS\tDifficulty\ti\t1\np\tSETTINGS\tGameCompleted\tb\t1\ng\tGAME\tCompletion\ti\t100\ng\tGAME\tTotalPlayTime\tf\t30000\ng\tPLAYER_INVENTORY\tITEM_VARIA_SUIT\tf\t1\ng\ts090_skybase\tNumTanksPickedUp\ti\t0\n"); fclose(f);
   reset(); load("done.txt"); L("load",""); L("area","s010_cave"); frames(300); ck("a finished save: past progress, no pop-up each",has("clear") && has("power_varia") && g_nt==1 && g_toast[0].idx==-1); toasts();
   /* the opening: the game gives Samus the Varia Suit for a cutscene and takes it back */
   reset(); load("new.txt"); L("newgame",""); L("area","s010_cave"); { u64 p=al(8), m=al(0x100), pl=al(0x500); w8(MAINB+0x1CBA0F0,p); w8(p,m); w8(m+88,pl); frames(20); w4(pl+1200,2); put('g',"PLAYER_INVENTORY","ITEM_VARIA_SUIT",'f',"1"); frames(2000); ck("an ability only for a cutscene",got()==0);
@@ -107,6 +147,7 @@ int live(void){
   reset(); g_got[0].when=5; g_got[3].when=6; save_soon(); g_got[7].when=7; save_soon(); f=fopen("achievements.txt","rb+"); fseek(f,0,2); long z=ftell(f); fclose(f); 
   f=fopen("achievements.txt","wb"); for(int i=0;i<z;i++) fputc(i*37&255,f); fputs("\ngot emmi_first 5 live\ngot nope 9 live x\nfuture thing 1\n",f); fclose(f);
   memset(g_got,0,sizeof g_got); g_loaded=0; g_nkeep=0; ach_load(); ck("damaged file: the older copy is used",g_got[0].when==5 && g_got[3].when==6 && !g_got[7].when); ck("newer version's lines kept",g_nkeep==2); save_soon(); { char b[4000]; f=fopen("achievements.txt","rb"); size_t r=fread(b,1,3999,f); b[r]=0; fclose(f); ck("and written back",strstr(b,"future thing 1") && strstr(b,"got nope 9 live x")); }
+  carried();
   g_opt_ach=0; n=got(); load("done.txt"); L("load",""); frames(300); ck("off: nothing",got()==n); g_opt_ach=1;
 
   /* the setting goes on during play: past progress, no events needed; bosses don't count while it is off */
@@ -119,7 +160,7 @@ int live(void){
   assist=0; ach_practice_used(); frames(NA+2); ck("practice tools",ach_block()==3 && got()==0); assist=1; frames(2); ck("cheat and practice tools: cheat",ach_block()==1); assist=0; t_unblock();
   /* finished too late, then the save from before the end is loaded */
   reset(); setf(G+0x730,0); load("new.txt"); L("load",""); L("area","s010_cave"); put('g',"GAME","TotalPlayTime",'f',"14000"); setf(G+0x730,14500); frames(300);
-  in=0; put('p',"SETTINGS","GameCompleted",'b',"1"); frames(16*2*NA); in=1; ck("4 h missed",has("clear") && has("clear_8h") && !has("clear_4h"));
+  in=0; hanubia(); put('p',"SETTINGS","GameCompleted",'b',"1"); frames(16*2*NA); in=1; ck("4 h missed",has("clear") && has("clear_8h") && !has("clear_4h"));
   setf(G+0x730,14000); L("load",""); L("area","s010_cave"); frames(300); ck("4 h not given by the save from before the end",!has("clear_4h")); setf(G+0x730,0);
   /* Boss Rush: the player's own data */
   reset(); t_unblock(); L("area","s201_bossrush_scorpius"); put('u',"MINIMAP","BossRushCompleted",'b',"1"); frames(NA+2); ck("boss rush",has("rush_boss") && !has("rush_dread")); g_rush=0;

@@ -22,6 +22,13 @@ This PC version has a list of achievements of its own: 49 of them, 950 points. T
 The page says so when nothing can be earned. What is done in a save file with cheats or practice tools does not count
 later either when that save is loaded without them. Doing it again without them, from a save made before it, does.
 
+A new game started over a finished save file has to be finished itself: the game keeps its extras unlocked for the new file
+and marks it as finished from the start, which doesn't count. Versions 0.8.0 and 0.8.1 took that mark for a finish
+([#178](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/178)) and gave achievements for finishing the game on hard
+or in a short time right away. Those are taken back when that save file is loaded, with a message that says how many, and can then be
+earned. To remove one by hand (when that save file no longer exists, or was finished before it was loaded again), close the game and delete its line from both
+files described under [The progress file](#the-progress-file); the line starts with `got` and the name from the list below.
+
 Known limits:
 
 - What was done before this feature existed, or while `achievements` was off, can't be told apart from normal play:

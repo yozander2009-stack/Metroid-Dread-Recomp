@@ -209,6 +209,10 @@ msgid "ACHIEVEMENTS"
 msgstr "ERFOLGE"
 
 #: ui.cpp:950
+msgid "Taken back, this save isn't finished: %d"
+msgstr "Zurückgenommen, dieser Spielstand ist nicht durchgespielt: %d"
+
+#: ui.cpp:950
 msgid "Already earned in this save: %d"
 msgstr "In diesem Spielstand schon geschafft: %d"
 

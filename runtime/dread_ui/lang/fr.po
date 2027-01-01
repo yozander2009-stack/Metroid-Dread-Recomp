@@ -209,6 +209,10 @@ msgid "ACHIEVEMENTS"
 msgstr "SUCCÈS"
 
 #: ui.cpp:950
+msgid "Taken back, this save isn't finished: %d"
+msgstr "Retirés, cette sauvegarde n'est pas terminée : %d"
+
+#: ui.cpp:950
 msgid "Already earned in this save: %d"
 msgstr "Déjà obtenus dans cette sauvegarde : %d"
 

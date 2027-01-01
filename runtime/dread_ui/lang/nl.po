@@ -209,6 +209,10 @@ msgid "ACHIEVEMENTS"
 msgstr "PRESTATIES"
 
 #: ui.cpp:950
+msgid "Taken back, this save isn't finished: %d"
+msgstr "Teruggenomen, dit spelbestand is niet uitgespeeld: %d"
+
+#: ui.cpp:950
 msgid "Already earned in this save: %d"
 msgstr "Al behaald in dit opslagbestand: %d"
 

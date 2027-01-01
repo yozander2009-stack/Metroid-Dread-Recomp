@@ -209,6 +209,10 @@ msgid "ACHIEVEMENTS"
 msgstr "업적"
 
 #: ui.cpp:950
+msgid "Taken back, this save isn't finished: %d"
+msgstr "취소됨, 이 세이브는 클리어하지 않았습니다: %d"
+
+#: ui.cpp:950
 msgid "Already earned in this save: %d"
 msgstr "이 저장 데이터에서 이미 달성: %d"
 

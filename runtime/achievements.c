@@ -17,6 +17,10 @@
    taken at 50%, the practice tools. What becomes true meanwhile is written down for that save file ("skip"), so loading
    the save later doesn't grant it after all. Save files made with New Game+ and Randovania seeds never earn any.
 
+   New game over a finished file (#178): the game copies that file's "GameCompleted" into the new one, to keep the extras
+   unlocked. settle() tells such a file ("skip carried <save>") from one that was finished itself; its own finish is seen by
+   the player's count of finished games ("skip finished <save>").
+
    Progress: <name>_data/achievements.txt (or in the saves folder that was set), one line each; the game's own saves are not touched. It is written to a new
    file that then replaces the old one, which stays as achievements.bak; reading takes every line it understands from
    both, so a damaged file loses at most its last line. Lines it doesn't know (a newer version's) are kept.
@@ -53,20 +57,21 @@ typedef struct { long long when; int early; char save[40]; } Got;
 static Got g_got[NA_MAX];                       /* when != 0: earned */
 static float g_cur[NA_MAX], g_goal[NA_MAX];     /* progress of the loaded save, goal 0 = none to show */
 static int g_block;                             /* AB_*: why nothing is earned now */
-typedef struct { int idx, n; } Toast;           /* idx >= 0: that achievement; -1: n were earned earlier */
+typedef struct { int idx, n; } Toast;           /* idx >= 0: that achievement; -1: n were earned earlier; -2: n taken back */
 #define NT 16
 static Toast g_toast[NT]; static int g_nt;
 enum { AB_NONE, AB_CHEATS, AB_DAMAGE, AB_PRACTICE, AB_NGPLUS, AB_RANDO };
 
 /* ---------------------------------------------------------------- the progress file */
-typedef struct { char id[24]; char save[40]; } Mark;   /* skip: id in that save; id "*": the whole save (New Game+) */
+typedef struct { char id[24]; char save[40]; } Mark;   /* skip: id in that save; id "*": the whole save (New Game+); "carried", "finished": settle() */
 static Mark* g_mark; static int g_nmark, g_cmark;
 static char g_flawless[24][32]; static int g_nflawless;   /* bosses defeated without losing energy */
 static char** g_keep; static int g_nkeep;               /* lines of a newer version */
-static int g_loaded; static volatile int g_dirty, g_writer;   /* both under g_lk: to write, a writer runs */
+static int g_loaded; static volatile int g_dirty, g_writer, g_twice;   /* under g_lk: to write, a writer runs, write the older copy anew too */
 static volatile int g_failed;
 static int def_find(const char* id){ for(int i=0;i<NA;i++) if(!strcmp(DEF[i].id,id)) return i; return -1; }
 static int marked(const char* id, const char* save){ for(int i=0;i<g_nmark;i++) if(!strcmp(g_mark[i].id,id) && !strcmp(g_mark[i].save,save)) return 1; return 0; }
+static int any_mark(const char* id){ for(int i=0;i<g_nmark;i++) if(!strcmp(g_mark[i].id,id)) return 1; return 0; }
 static int mark_add(const char* id, const char* save){
   if(!save[0] || strlen(id)>=sizeof g_mark->id || strlen(save)>=sizeof g_mark->save || marked(id,save) || g_nmark>=20000) return 0;
   if(g_nmark==g_cmark){ int c=g_cmark? g_cmark*2 : 64; Mark* m=(Mark*)realloc(g_mark,(size_t)c*sizeof *m); if(!m) return 0; g_mark=m; g_cmark=c; }
@@ -114,7 +119,8 @@ static void writer(void* arg){
   extern int file_replace(const char* from, const char* to);   /* main.c */
   (void)arg; char p[1300], b[1300], t[1300]; ach_path(p,sizeof p,"txt"); ach_path(b,sizeof b,"bak"); ach_path(t,sizeof t,"new");
   for(;;){
-    pm_lock(&g_lk); if(!g_dirty){ g_writer=0; pm_unlock(&g_lk); return; } g_dirty=0;
+    pm_lock(&g_lk); if(!g_dirty && g_twice){ g_twice=0; g_dirty=1; }   /* what was taken back must not return from achievements.bak */
+    if(!g_dirty){ g_writer=0; pm_unlock(&g_lk); return; } g_dirty=0;
     size_t cap=4096+(size_t)NA*160+(size_t)g_nmark*80+(size_t)g_nkeep*260, n=0; char* o=(char*)malloc(cap);
     if(o){
       n+=(size_t)snprintf(o+n,cap-n,"# Achievements earned in this copy of the game. Not part of the game's save files; delete this file and achievements.bak to start over.\n");
@@ -175,6 +181,7 @@ static int save_id(char* d, size_t n){   /* the save file's own id (made with ea
 
 /* ---------------------------------------------------------------- conditions (achievements.def has the format) */
 static float val_of(u64 a, char type){ if(type=='b') return *(volatile u8*)GP(a)? 1.0f : 0.0f; if(type=='i') return (float)(int)gu(a); float f; u32 u=gu(a); memcpy(&f,&u,4); return f; }
+static int g_fin;   /* the loaded file's "GameCompleted": 0 not looked at, 1 its own, 2 from the file that was there before */
 /* one term: 1 true, 0 false; cur / goal for the list's progress */
 static int term(const char* p, const char* e, float* cur, float* goal){
   const char* bar=(const char*)memchr(p,'|',(size_t)(e-p)); if(!bar) return 0;
@@ -185,6 +192,7 @@ static int term(const char* p, const char* e, float* cur, float* goal){
   int ge=*c=='>', le=*c=='<'; if(ge || le) c++; if(*c=='=') c++; float want=(float)atof(c);
   float x= v? val_of(v,ty) : 0;
   if(pn==13 && !memcmp(prop,"TotalPlayTime",13)){ u64 g=game_obj(); float now= g? val_of(g+0x730,'f') : 0; if(now>x) x=now; }   /* the save's is as old as the last save; the running one is in the game object */
+  if(pn==13 && !memcmp(prop,"GameCompleted",13) && g_fin!=1) x=0;
   if(ge){ *cur=x; *goal=want; return x>=want; }
   return le? x<=want : x==want; }
 static int holds(const char* cond, float* cur, float* goal){
@@ -202,7 +210,7 @@ static int holds(const char* cond, float* cur, float* goal){
 static volatile int g_practiced; void ach_practice_used(void){ g_practiced=1; }   /* practice.c: an action was started */
 static int g_assisted;   /* cheats_assist() seen on while playing: 1 a cheat, 2 less damage */
 static char g_area[48]; static char g_not[NA_MAX];   /* seen as not done yet since this save was loaded: what happens from here on counts, whatever was skipped before */
-static int g_quiet, g_next, g_pass_n, g_early_n, g_ng, g_rush;
+static int g_quiet, g_next, g_pass_n, g_early_n, g_ng, g_rush, g_new;
 static char g_save[40];                /* the loaded save file's id */
 void ach_ngplus(int on){ g_ng=on; }   /* practice.c: a new file is made, with every upgrade or not */
 static float g_energy=-1; static int g_hurt;   /* Samus's energy last frame; lost some since she came into this room */
@@ -219,8 +227,8 @@ static int g_tr;    /* SWR_TRACE_ACH */
 static u64 g_busy;   /* the last moment that wasn't normal play: no area, a load, a cutscene */
 static void ach_event(const char* kind, const char* name){
   if(!strcmp(kind,"load") || !strcmp(kind,"newgame") || !strcmp(kind,"area")) g_busy=plat_ns();
-  if(!strcmp(kind,"load")){ g_quiet=1; g_next=0; g_pass_n=0; memset(g_not,0,sizeof g_not); g_save[0]=0; g_energy=-1; g_hurt=0; return; }
-  if(!strcmp(kind,"newgame")){ memset(g_not,0,sizeof g_not); g_quiet=0; g_next=0; g_save[0]=0; g_energy=-1; g_hurt=0; return; }
+  if(!strcmp(kind,"load")){ g_fin=g_new=0; g_quiet=1; g_next=0; g_pass_n=0; memset(g_not,0,sizeof g_not); g_save[0]=0; g_energy=-1; g_hurt=0; return; }
+  if(!strcmp(kind,"newgame")){ g_fin=0; g_new=1; memset(g_not,0,sizeof g_not); g_quiet=0; g_next=0; g_save[0]=0; g_energy=-1; g_hurt=0; return; }
   if(!strcmp(kind,"area")){ snprintf(g_area,sizeof g_area,"%s",name); g_energy=-1; g_hurt=0; if(!is_story(name)) g_rush=1; return; }
   if(!strcmp(kind,"room")){ g_energy=-1; g_hurt=0; return; }
   if(!strcmp(kind,"death")){ g_energy=-1; g_hurt=0; return; }   /* the next try, also in the same room */
@@ -235,11 +243,39 @@ static void ach_event(const char* kind, const char* name){
 static float samus_energy(u64 g){ u64 p=gp(gp(g+10680)+16), l= gptr(p)? gp(p+448) : 0; return gptr(l)? val_of(l+84,'f') : -1; }
 int game_event_listen(void (*fn)(const char* kind, const char* name));   /* speedrun.c */
 int swr_in_scenario(void);                                              /* main.c */
-#define LIMITED "p/SETTINGS|GameCompleted b=1 & g/GAME|TotalPlayTime f>=1"   /* how the conditions with a limit start (clear_8h .. clear_light) */
+#define DONE "p/SETTINGS|GameCompleted b=1"
+#define LIMITED DONE " & g/GAME|TotalPlayTime f>=1"   /* how the conditions with a limit start (clear_8h .. clear_light) */
+static u64 prop(char st, const char* sec, const char* name){ u64 b=store(st), s=b? bb_section(b,sec,(u32)strlen(sec)) : 0; return s? sec_value(s,name,(u32)strlen(name),0) : 0; }
+static int flag(char st, const char* sec, const char* name){ u64 v=prop(st,sec,name); return v && val_of(v,'b')!=0; }
+static int finishes(void){ u64 b=store('u'), v; if(!b || !bb_section(b,"USER_DATA",9)) return -1; v=prop('u',"USER_DATA","GameCompletedAmount"); return v? (int)gu(v) : 0; }   /* by this player, any file */
+static int mode_done(int d){ static const char* const M[]={"NormalModeCompleted","HardModeCompleted","ExpertModeCompleted"}; return d<0 || d>2? -1 : flag('u',"USER_DATA",M[d]); }
+/* whose "GameCompleted" is it? Once per load or new game, in normal play. A new game's and that of a file that never was in
+   Hanubia or Itorash, the last two areas, is the finished file's that was there before. What 0.8.0 and 0.8.1 gave for such
+   a file is taken back: only what says how the game was finished, and only what is recorded for this file. */
+static void settle(void){
+  if(!flag('p',"SETTINGS","GameCompleted")){ g_fin=1; return; }
+  u64 g=store('g'), v=prop('p',"SETTINGS","Difficulty"); int end=bb_section(g,"s080_shipyard",13) || bb_section(g,"s090_skybase",12), own=marked("finished",g_save);
+  int other= end && finishes()>0 && mode_done(v? (int)gu(v) : 0)==0;   /* this player finished games, none in this file's mode */
+  if(own || (end && !g_new && !other && !marked("carried",g_save))){ g_fin=1; return; }
+  g_fin=2; if(!strcmp(g_save,"noid")) return;
+  int nw, n=0; pm_lock(&g_lk); nw=mark_add("carried",g_save);
+  for(int i=0;i<NA;i++) if(g_got[i].when && !strcmp(g_got[i].save,g_save) && strstr(DEF[i].cond,DONE) && strcmp(DEF[i].cond,DONE)){
+    if(end && g_got[i].early) continue;   /* could be from a finished file copied here */
+    if(!any_mark(DEF[i].id) && ((!strcmp(DEF[i].id,"clear_dread") && mode_done(2)==1) || (!strcmp(DEF[i].id,"clear_hard") && (mode_done(1)==1 || mode_done(2)==1)))) continue;   /* true for an earlier file */
+    LOG("achievements: %s taken back: this save file isn't finished\n",DEF[i].id); g_got[i].when=0; g_got[i].early=0; g_got[i].save[0]=0; n++; }
+  if(n){ g_twice=1; if(g_opt_ach_popups && g_nt<NT){ g_toast[g_nt].idx=-2; g_toast[g_nt++].n=n; } }
+  pm_unlock(&g_lk); if(nw){ LOG("achievements: new game over a finished file: its own finish counts, not the one before\n"); } if(nw || n) save_soon(); }
+/* the player's count of finished games went up: the file being played is finished itself. Also while achievements are off */
+static void finish_watch(void){
+  static int last; static char was[40]; char id[40]; int n=finishes(); save_id(id,sizeof id);
+  if(n>last && id[0] && !strcmp(id,was)){ ach_load();   /* the same file as a moment ago: not the count being read from disk at the start */
+    pm_lock(&g_lk); int nw=mark_add("finished",id); pm_unlock(&g_lk); if(nw) save_soon(); if(!strcmp(id,g_save)) g_fin=1; }
+  strcpy(was,n<0? "" : id); last=n; }
 static void one(int i, int early){
   char st=DEF[i].cond[0]; const char* save= st=='u'? "player" : g_save;
   float cur, goal; int ok=holds(DEF[i].cond,&cur,&goal);
   if(st!='u' && (cur!=g_cur[i] || goal!=g_goal[i])){ pm_lock(&g_lk); g_cur[i]=cur; g_goal[i]=goal; pm_unlock(&g_lk); }
+  if(!ok && g_fin==2 && !strcmp(DEF[i].cond,DONE) && !any_mark(DEF[i].id) && !any_mark("*")) ok=early=1;   /* the game was finished, in the file before this one */
   if(!ok){ if(g_quiet) return;
     /* finished, but too slow or with too much: written down, since the save loaded later has the time and items from before the end */
     float c, z; if(!strncmp(DEF[i].cond,LIMITED,sizeof LIMITED-1) && holds(LIMITED,&c,&z)){ pm_lock(&g_lk); int nw=mark_add(DEF[i].id,save); pm_unlock(&g_lk); if(nw) save_soon(); return; }
@@ -248,7 +284,7 @@ static void one(int i, int early){
   if(g_block>=AB_NGPLUS) return;
   if(g_block && !early){ pm_lock(&g_lk); int nw=mark_add(DEF[i].id,save); pm_unlock(&g_lk);
     if(nw){ LOG("achievements: %s not earned (%s)\n",DEF[i].id,g_block==AB_PRACTICE? "practice tools" : "cheats"); save_soon(); } return; }
-  if(early) g_early_n++;
+  if(early && g_quiet) g_early_n++;
   unlock(i,early,save); }
 /* a cutscene plays (the player main.c cutscene_skippable_now reads: 2 playing, 6 skipping). The game changes what Samus has
    for some: in the opening she wears the Varia Suit */
@@ -261,6 +297,7 @@ static void ach_trace(void);
 void ach_frame(void){   /* main.c vi_show_buffer */
   KThread* t=kthread_cur(); if(!t || !t->is_main) return;   /* the loading thread presents too */
   { extern int cheats_assist(void); int a=cheats_assist(); if(a && swr_in_scenario()) g_assisted|=a; }
+  if((g_frames&31)==0) finish_watch();
   static int st, was;
   if(!g_opt_ach){ was=0; g_hurt=1; g_energy=-1;   /* a fight that was only partly watched isn't one without damage */
     if(g_ng && swr_in_scenario()){ char id[40]; if(save_id(id,sizeof id)){ g_ng=0; ach_load(); pm_lock(&g_lk); int nw=mark_add("*",id); pm_unlock(&g_lk); if(nw) save_soon(); } }
@@ -288,6 +325,7 @@ void ach_frame(void){   /* main.c vi_show_buffer */
   else if(!g_save[0]){ if(!save_id(g_save,sizeof g_save)){ static int said; if(!said && g_quiet==0 && g_frames>3000){ said=1; LOG("achievements: this save file has no id\n"); } snprintf(g_save,sizeof g_save,"noid"); }
     if(g_ng){ g_ng=0; pm_lock(&g_lk); int nw=mark_add("*",g_save); pm_unlock(&g_lk); if(nw) save_soon(); } return; }
   if(in && now-g_busy<3000000000ull) return;   /* normal play for 3 seconds: after a load, a cutscene */
+  if(!g_fin){ settle(); return; }
   /* one achievement per frame */
   for(int k=0;k<NA;k++){ int i=g_next; g_next=(g_next+1)%NA; char c=DEF[i].cond[0];
     if(g_next==0) g_pass_n++;

@@ -947,7 +947,7 @@ void ach_popup(ImDrawList* dl, ImVec2 a, ImVec2 size, int idx, int n, float al) 
     chamfer_rect(dl, i0, i1, S(8), A(C_TILE), A(C_RED_HI), 1);
     ach_icon(dl, {(i0.x + i1.x) / 2, (i0.y + i1.y) / 2}, ic * 0.38f, one ? v.id : "", A(IM_COL32(255, 255, 255, 255)), A(C_TILE));
     float tx = i1.x + S(16), tw = b.x - S(18) - tx, f1 = S(16), f2 = S(25);
-    std::string head = T(one ? "ACHIEVEMENT" : "ACHIEVEMENTS"), name = one ? ach_text(v.title, v.arg) : fmt(T("Already earned in this save: %d"), n);
+    std::string head = T(one ? "ACHIEVEMENT" : "ACHIEVEMENTS"), name = one ? ach_text(v.title, v.arg) : fmt(T(idx == -2 ? "Taken back, this save isn't finished: %d" : "Already earned in this save: %d"), n);
     if (one) head += std::string("   ") + fmt(T("%d points"), v.points);
     float y = a.y + (size.y - f1 - f2 - S(5)) / 2;
     ach_fit(dl, f1, {tx, y}, tw, A(C_CYAN), head.c_str()); ach_fit(dl, f2, {tx, y + f1 + S(5)}, tw, A(IM_COL32(255, 255, 255, 255)), name.c_str());

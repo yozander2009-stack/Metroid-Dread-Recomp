@@ -4,6 +4,9 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 ## Unreleased
 
+- **Fixed: achievements given by a new game** ([#178]): a new game started over a finished save file gave The Hard Way Home, Home by
+  Dinner, Express Route, No Time for Scenery and Light Luggage within the first minute. Such a file now has to be finished itself.
+  Loading it takes the wrong ones back, and they can then be earned. Everything else stays, and the save files are not changed.
 - **HD rumble by RenHDrum**: [RenHDrum](https://github.com/trzz1214/RenHDrum) by Three-Dola now plays the game's vibration on DualSense
   and Switch Pro Controllers, and for the first time on the Switch 2 Pro Controller (USB, experimental). On a DualSense the
   controller's speaker adds short clicks and L2 / R2 kick with hits while you hold them; both can be turned down or off under
@@ -885,3 +888,4 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#179]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/179
 [#173]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/173
 [#177]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/177
+[#178]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/178

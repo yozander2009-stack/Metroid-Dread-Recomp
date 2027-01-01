@@ -209,6 +209,10 @@ msgid "ACHIEVEMENTS"
 msgstr "実績"
 
 #: ui.cpp:950
+msgid "Taken back, this save isn't finished: %d"
+msgstr "取り消し（このセーブは未クリアです）: %d"
+
+#: ui.cpp:950
 msgid "Already earned in this save: %d"
 msgstr "このセーブデータで達成済み：%d"
 

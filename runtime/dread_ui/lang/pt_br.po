@@ -209,6 +209,10 @@ msgid "ACHIEVEMENTS"
 msgstr "CONQUISTAS"
 
 #: ui.cpp:950
+msgid "Taken back, this save isn't finished: %d"
+msgstr "Retiradas, este save não foi concluído: %d"
+
+#: ui.cpp:950
 msgid "Already earned in this save: %d"
 msgstr "Já conquistadas neste save: %d"
 
