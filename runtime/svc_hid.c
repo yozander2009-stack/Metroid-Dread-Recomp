@@ -39,7 +39,23 @@ static void npad_setup(u8* base, int idx, u32 style, u32 devtype){
   e[HO_HidNpadInternalState_applet_footer_ui_type]=3;   /* pro controller */
 }
 
-/* [Input] stick_sensitivity (percent, 100 = as read) scales both sticks after the dead zone (#35). stick_snapback (#54):
+/* Dread wants almost full tilt for crouching and the Morph Ball (measured: 28000 of 32767 does nothing), so no stick
+   setting may take anything from a full push (#180): from STICK_OUT, 80% of the stick's way, on, a dead zone larger than
+   the default and a sensitivity below 100 give what the defaults give. They only act on the way there.
+   stick_dz_out: the strength (0..32767) of a stick tilted by m with the round dead zone dz (the backends' stick_dz) */
+#define STICK_DZ_DEF 7000.0f
+#define STICK_OUT 26214.0f
+float stick_dz_out(float m, float dz){
+  if(m<=dz) return 0;
+  float e= dz>STICK_DZ_DEF? STICK_OUT : 0; if(e && e<(dz+32767.0f)/2) e=(dz+32767.0f)/2;
+  float out= m<e? (e-STICK_DZ_DEF)/(32767.0f-STICK_DZ_DEF)*((m-dz)/(e-dz)) : dz>STICK_DZ_DEF? (m-STICK_DZ_DEF)/(32767.0f-STICK_DZ_DEF) : (m-dz)/(32767.0f-dz);
+  return (out>1.0f? 1.0f : out)*32767.0f; }
+/* stick_sensitivity below 100: sens% around the centre, rising to the reading itself at what STICK_OUT gives */
+static float stick_fine(float m, float sens){
+  float e=(STICK_OUT-STICK_DZ_DEF)/(32767.0f-STICK_DZ_DEF)*32767.0f, r=m/e; if(r>=1.0f) return m;
+  return m*(sens+(1.0f-sens)*r*r); }
+/* [Input] stick_sensitivity (percent, 100 = as read) changes both sticks after the dead zone (#35): above 100 full tilt
+   comes sooner, below 100 small movements are finer (stick_fine). stick_snapback (#54):
    a released stick springs back past the centre for a moment; the game read that as a turn. Within 60 ms of a release
    from a strong push, a left-stick reading in the opposite direction counts as centred */
 int g_opt_stick_sens=100, g_opt_snapback=0;
@@ -49,7 +65,7 @@ int g_opt_deadzone_r=-1, g_opt_stick_sens_r=-1;
 static void stick_post(i32* x, i32* y, int left){
   float fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
   int sens= !left && g_opt_stick_sens_r>0? g_opt_stick_sens_r : g_opt_stick_sens;
-  if(sens!=100 && m>0){ float nm=m*(float)sens/100.f; if(nm>32767.f) nm=32767.f; float k=nm/m; fx*=k; fy*=k; m=nm; }
+  if(sens!=100 && m>0){ float nm= sens<100? stick_fine(m,(float)sens/100.f) : m*(float)sens/100.f; if(nm>32767.f) nm=32767.f; float k=nm/m; fx*=k; fy*=k; m=nm; }
   if(left && g_opt_snapback){ static float dx, dy; static u64 strong_ns, rel_ns; extern u64 plat_ns(void); u64 now=plat_ns();
     /* #54: a bounce stays below ~80% tilt; a real turn reaches full tilt and passes at once */
     if(rel_ns && now-rel_ns<60000000ull && m>0 && m<26000.f && (fx*dx+fy*dy)/m < -0.3f){ fx=fy=0; m=0; }   /* the bounce: centred */
@@ -60,8 +76,8 @@ static void stick_post(i32* x, i32* y, int left){
     else if(m<6000.f && strong_ns && now-strong_ns<150000000ull && !rel_ns) rel_ns=now; }
   *x=(i32)lrintf(fx); *y=(i32)lrintf(fy); }
 /* Keys and the mouse push a stick all the way (the backends set this: 1 = the left stick, 2 = the right): the settings
-   above are for a real stick. Scaled down, the movement keys stayed below the half tilt the game's menus and crouching
-   want, and did nothing there (#179) */
+   above are for a real stick. Scaled down, the movement keys stayed below the tilt the game's menus and crouching want,
+   and did nothing there (#179) */
 int g_stick_full;
 static void sticks_post(i32* lx, i32* ly, i32* rx, i32* ry){
   if(!(g_stick_full&1)) stick_post(lx,ly,1);

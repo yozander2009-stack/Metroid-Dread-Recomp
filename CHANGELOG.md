@@ -16,6 +16,10 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   aim on (right mouse button, or the "Aim button toggles" setting after a right click), the keys no longer picked anything in the
   menus and Samus did not walk or crouch. Stick sensitivity and the snap-back filter now only change a real stick, mouse aim no longer
   acts in the game's menus and ends there when it was switched on, and a movement key pressed while aiming takes over until the mouse moves.
+- **Fixed: no crouching or Morph Ball with the stick after changing its settings** ([#180]): the game wants the stick pushed down to
+  about 92%. With Stick sensitivity below about 93 it never got there, and with a large dead zone many sticks fell just short.
+  A full push now counts as full at every setting. A low sensitivity still makes small movements finer, and the default settings
+  feel exactly as before. Free aim only follows the stick's direction, so it does not change.
 - **Controls > Keyboard: a click no longer becomes a key by accident** ([#179]): after SET, a click on CANCEL or anywhere else leaves the
   key as it was. To use the left mouse button, click the text of the row that is waiting.
 - **Fixed: a DualSense that did not rumble at all** ([#43]): HD rumble plays through the controller's own sound device over USB. Where
@@ -886,6 +890,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#174]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/174
 [#176]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/176
 [#179]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/179
+[#180]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/180
 [#173]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/173
 [#177]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/177
 [#178]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/178

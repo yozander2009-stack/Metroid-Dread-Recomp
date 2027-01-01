@@ -158,13 +158,13 @@ int backend_pad_family_live(void){
   return sdl3_family(t); }
 /* stick_deadzone (main.c), round, as on Windows: inside it 0, outside rescaled from its edge in the stick's own direction.
    The old per-axis dead zone was a cross that snapped aiming onto the axes (#40). The right stick uses
-   stick_deadzone_right when it is set (svc_hid.c) */
+   stick_deadzone_right when it is set; how far out: stick_dz_out (both in svc_hid.c) */
 static void stick_dz(i32* x, i32* y, int right){
   extern int g_opt_deadzone, g_opt_deadzone_r; int dz= right && g_opt_deadzone_r>=0? g_opt_deadzone_r : g_opt_deadzone;
   float dzv=(float)dz, fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
   if(m<=dzv || m<1.0f){ *x=*y=0; return; }
-  float out=(m-dzv)/(32767.0f-dzv); if(out>1.0f) out=1.0f;
-  float k=out*32767.0f/m; *x=(i32)lrintf(fx*k); *y=(i32)lrintf(fy*k); }
+  extern float stick_dz_out(float m, float dz);
+  float k=stick_dz_out(m,dzv)/m; *x=(i32)lrintf(fx*k); *y=(i32)lrintf(fy*k); }
 
 /* unplugged pads out (the others keep their order), new ones in: looked for once a second */
 static void pads_scan(void){

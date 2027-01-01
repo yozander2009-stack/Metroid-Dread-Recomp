@@ -227,13 +227,13 @@ static void sdl_scan(void){
     LOG("input: controller %d connected: %s%s\n",sdl_npad,sdl3_name(g)? sdl3_name(g) : "?",pp? " (has back buttons)" : ""); } }
 /* stick_deadzone (main.c), round: a stick inside it reads 0, outside it is rescaled from the dead zone's edge to full,
    in its own direction. Per axis it was a cross: aiming near an axis snapped onto it, and diagonals came in late
-   (GitHub #20). The right stick uses stick_deadzone_right when it is set (svc_hid.c) */
+   (GitHub #20). How far out: stick_dz_out. The right stick uses stick_deadzone_right when it is set (both in svc_hid.c) */
 static void stick_dz(i32* x, i32* y, int right){
   extern int g_opt_deadzone, g_opt_deadzone_r; int dz= right && g_opt_deadzone_r>=0? g_opt_deadzone_r : g_opt_deadzone;
   float dzv=(float)dz, fx=(float)*x, fy=(float)*y, m=sqrtf(fx*fx+fy*fy);
   if(m<=dzv || m<1.0f){ *x=*y=0; return; }
-  float out=(m-dzv)/(32767.0f-dzv); if(out>1.0f) out=1.0f;
-  float k=out*32767.0f/m; *x=(i32)lrintf(fx*k); *y=(i32)lrintf(fy*k); }
+  extern float stick_dz_out(float m, float dz);
+  float k=stick_dz_out(m,dzv)/m; *x=(i32)lrintf(fx*k); *y=(i32)lrintf(fy*k); }
 /* returns 1 when SDL handled input this frame */
 static int sdl_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   if(!sdl_ok) return 0;

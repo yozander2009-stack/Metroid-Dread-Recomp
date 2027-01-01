@@ -21,7 +21,8 @@ read = lambda f: (a.src / f).read_text(encoding='latin-1').replace('\r\n', '\n')
 def cut(s, start, end):
     i = s.index(start); return s[i:s.index(end, i)]
 hid = read('svc_hid.c')
-post = cut(hid, 'int g_opt_stick_sens=100', '/* [Input] dpad_movement')
+start = '/* Dread wants almost full tilt'   # the stick curves (#180)
+post = cut(hid, start if start in hid else 'int g_opt_stick_sens=100', '/* [Input] dpad_movement')
 if 'sticks_post' not in post: post += 'int g_stick_full; static void sticks_post(i32* a, i32* b, i32* c, i32* d){ stick_post(a,b,1); stick_post(c,d,0); }\n'   # before #179
 COMMON = r'''
 #include <math.h>
@@ -62,11 +63,11 @@ int main(void){
   /* switched on, then the setting goes off: nothing comes back later */
   t_menu=0; g_opt_mouse_toggle=1; g_aim_on=1; poll(0,0,0,0); IS(0,0,1,"switched on"); t_free=0; g_opt_mouse_toggle=0; poll(0,-1,0,0); IS(0,-1,0,"the toggle setting off"); CHECK(t_free,"the pointer is free"); g_opt_mouse_toggle=1; poll(0,-1,0,0); IS(0,-1,0,"and on again");
   g_aim_on=1; poll(0,0,0,0); g_opt_mouse_aim=0; poll(0,-1,0,0); IS(0,-1,0,"mouse aim off"); g_opt_mouse_aim=1; poll(0,-1,0,0); IS(0,-1,0,"and on again");
-  /* stick settings: a real stick as before, keys always all the way */
+  /* stick settings: a real stick changes (test_stick_zones.py), keys always all the way */
   for(int s=25;s<=300;s+=25) for(int snap=0;snap<2;snap++){ g_opt_stick_sens=s; g_opt_stick_sens_r=s; g_opt_snapback=snap; g_stick_full=3; g_now+=1000000000ull;
     for(int i=0;i<4;i++){ i32 x=0, y= i&1? 32767 : -32767, p=32767, q=0, y0=y; g_now+=20000000; sticks_post(&x,&y,&p,&q); CHECK(!x && y==y0 && p==32767 && !q,"sensitivity %d, snap-back %d: keys give %d,%d and %d,%d",s,snap,x,y,p,q); }
-    g_stick_full=0; g_opt_snapback=0; i32 x=10000, y=0, p=0, q=10000; sticks_post(&x,&y,&p,&q); int want=10000*s/100; CHECK(x==want && q==want,"sensitivity %d: a stick at 10000 gives %d and %d",s,x,q); }
-  g_opt_stick_sens=45; g_opt_stick_sens_r=45; g_stick_full=1; { i32 x=32767, y=0, p=32767, q=0; sticks_post(&x,&y,&p,&q); CHECK(x==32767 && p==14745,"the left stick by keys, the right one real: %d, %d",x,p); }
+    g_stick_full=0; g_opt_snapback=0; i32 x=10000, y=0, p=0, q=10000; sticks_post(&x,&y,&p,&q); int want=10000*s/100; CHECK(x==q && (s<100? x>want && x<10000 : x==want),"sensitivity %d: a stick at 10000 gives %d and %d",s,x,q); }
+  g_opt_stick_sens=45; g_opt_stick_sens_r=45; g_stick_full=1; { i32 x=16000, y=0, p=16000, q=0; sticks_post(&x,&y,&p,&q); CHECK(x==16000 && p<12000,"the left stick by keys, the right one real: %d, %d",x,p); }
   if(!fails) printf("Movement keys, %s: %d checks PASS (stick sensitivity, snap-back, mouse aim held and switched on, menus)\n",SYS,n); return fails? 1 : 0; }
 '''
 bad = 0
