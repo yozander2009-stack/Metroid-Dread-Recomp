@@ -36,6 +36,10 @@ for f in libSDL3.so.0 libusb-1.0.so.0; do
     mkdir -p "$GAME/lib" && cp -f "$HERE/usr/lib/$f" "$GAME/lib/$f.new" && mv -f "$GAME/lib/$f.new" "$GAME/lib/$f"
   fi
 done
+# RenHDrum (HD rumble, rumble_ren.c): next to the program
+if [ -f "$HERE/usr/lib/librenhdrum.so" ] && ! cmp -s "$HERE/usr/lib/librenhdrum.so" "$GAME/librenhdrum.so"; then
+  cp -f "$HERE/usr/lib/librenhdrum.so" "$GAME/librenhdrum.so.new" && mv -f "$GAME/librenhdrum.so.new" "$GAME/librenhdrum.so"
+fi
 # what this AppImage is (version, recompiler hash) for the updater (dread_ui/fe_update_linux.cpp), and the icon Add to
 # Steam gives the shortcut (fe_steam.cpp)
 if [ -f "$HERE/usr/share/metroid-dread/update.txt" ] && ! cmp -s "$HERE/usr/share/metroid-dread/update.txt" "$GAME/update.txt" &&

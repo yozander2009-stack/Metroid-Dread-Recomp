@@ -839,7 +839,7 @@ void tab_content(int t) {
             section("STICKS"); opt_row("stick_deadzone"); opt_row("stick_sensitivity"); opt_row("stick_deadzone_right"); opt_row("stick_sensitivity_right"); opt_row("stick_snapback"); opt_row("dpad_movement");
             section("GYRO AIM"); opt_row("gyro_aim"); if (val("gyro_aim") != "0") { opt_row("gyro_sensitivity"); opt_row("gyro_invert_x"); opt_row("gyro_invert_y"); }
             section("BACK BUTTONS"); opt_row("paddle_right"); opt_row("paddle_left"); opt_row("paddle_right2"); opt_row("paddle_left2");
-            section("RUMBLE"); opt_row("rumble"); opt_row("hd_rumble"); opt_row("deck_trackpad_rumble");
+            section("RUMBLE"); opt_row("rumble"); opt_row("hd_rumble"); if (val("hd_rumble") == "1") { opt_row("trigger_effect"); opt_row("controller_speaker"); opt_row("hd_rumble_xbox"); } opt_row("deck_trackpad_rumble");
             section("HOLD TO TOGGLE"); { std::string l = val("toggle_buttons"); if (row_button_list("##o_tg", l)) change("toggle_buttons", l); }
             help_text("On: one press holds the button down, the next lets it go. Opening a menu lets go of it.");
             section("AUTO-REPEAT"); { std::string l = val("auto_repeat_buttons"); if (row_button_list("##o_ar", l)) change("auto_repeat_buttons", l); } opt_row("auto_repeat_rate");

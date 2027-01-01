@@ -24,6 +24,12 @@ Sources (SHA-256):
     MinGW64/dll/libusb-1.0.dll  5bd409849825009b6fe25861a6147f76d256aab248f07049d78387e3bff12d94 (shipped unchanged)
 (The official SDL3-3.4.22-win32-x64.zip, 274a51d0..., is built without libusb: not used.)
 
+Patches (patches\, by Three-Dola, zlib licence; from RenHDrum 97def2ab1636, integrations/sdl3/sdl3-patches, unchanged):
+  0001 and 0002: HD rumble on Switch Pro Controllers waits for an idle link, so it is finer and never blocks input.
+  0003: the Switch 2 Pro Controller (USB) accepts raw HD rumble reports; plain SDL refuses them.
+  0004 is this project's: it exports the three functions of 0002 from the shared library.
+Both builds apply them in order:  patch -p1 -d SDL3-3.4.22 < patches/0001-hdrumble.patch  (then 0002, 0003, 0004)
+
 Windows (redist\SDL3.dll, redist\libusb-1.0.dll, redist\libusb-1.0.30.tar.bz2 for make_release.py), built with the
 w64devkit GCC in gcc\bin (cmake, ninja, dlltool):
   cmake -S SDL3-3.4.22 -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF \

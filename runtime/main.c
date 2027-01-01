@@ -661,6 +661,9 @@ static void ini_apply(const char* k, const char* v){
     else if(!strcmp(k,"controller_api")) g_opt_ctrl_api= !strcmp(v,"sdl")? 1 : !strcmp(v,"xinput")? 2 : 0;
     else if(!strcmp(k,"controller_index")){ g_opt_ctrl_index=atoi(v); if(g_opt_ctrl_index<0) g_opt_ctrl_index=0; }
     else if(!strcmp(k,"hd_rumble")){ extern int g_opt_hd_rumble; g_opt_hd_rumble=atoi(v)!=0; }   /* rumble_hd.c */
+    else if(!strcmp(k,"hd_rumble_xbox")){ extern int g_opt_ren_xbox; g_opt_ren_xbox=atoi(v)!=0; }   /* rumble_ren.c, these three live */
+    else if(!strcmp(k,"trigger_effect")){ extern int g_opt_ren_trigger; int t=atoi(v); g_opt_ren_trigger= t<0? 0 : t>125? 125 : t; }
+    else if(!strcmp(k,"controller_speaker")){ extern int g_opt_ren_speaker; int t=atoi(v); g_opt_ren_speaker= t<0? 0 : t>100? 100 : t; }
     else if(!strcmp(k,"stick_sensitivity")){ extern int g_opt_stick_sens; g_opt_stick_sens=atoi(v); if(g_opt_stick_sens<25) g_opt_stick_sens=25; if(g_opt_stick_sens>300) g_opt_stick_sens=300; }
     else if(!strcmp(k,"stick_snapback")){ extern int g_opt_snapback; g_opt_snapback=atoi(v)!=0; }
     else if(!strcmp(k,"dpad_movement")){ extern int g_opt_dpad_move; g_opt_dpad_move=atoi(v)!=0; }
@@ -938,7 +941,10 @@ static const IniOpt INI_INPUT[]={
   {"controller_index","0","0 = any connected controller (all of them play), 1.. = only that controller (in connection order)"},
   {"stick_deadzone","7000","stick dead zone (0..30000, out of 32767)"},
   {"rumble","100","controller rumble strength in percent (0 = off, up to 200): the game's HD rumble on the pad's two motors"},
-  {"hd_rumble","1","1 = HD rumble on Switch Pro Controller, Joy-Con and DualSense: the game's own vibration frequencies,\n;   left and right. Other pads always use their two motors"},
+  {"hd_rumble","1","1 = HD rumble on Switch Pro Controller, Switch 2 Pro Controller, Joy-Con and DualSense: the game's own\n;   vibration frequencies, left and right (RenHDrum). Other pads use their two motors"},
+  {"hd_rumble_xbox","0","1 = RenHDrum also plays Xbox controllers and DualShock 4: finer, but much softer than their normal rumble"},
+  {"trigger_effect","100","DualSense: how hard L2 and R2 kick with the game's rumble while held, in percent (0 = off; 25 50 75 100 125)"},
+  {"controller_speaker","60","DualSense: the clicks its speaker plays with the game's rumble, in percent (0 = off, up to 100)"},
   {"stick_sensitivity","100","stick sensitivity in percent after the dead zone (25..300; 100 = as read)"},
   {"stick_deadzone_right","","the right stick's own dead zone (0..30000); empty = the same as stick_deadzone"},
   {"stick_sensitivity_right","","the right stick's own sensitivity in percent (25..300); empty = the same as stick_sensitivity"},
@@ -2009,6 +2015,7 @@ int swr_main(int argc, char** argv){
   settings_save_now();   /* ini_poll writes once a second: a change just before quitting */
   { extern void plugins_exit(void); plugins_exit(); }   /* plugin/plugin.c: on_exit callbacks */
   { extern void rumble_stop_all(void); rumble_stop_all(); }   /* the pad keeps its last rumble otherwise (#93) */
+  { extern void rumble_ren_stop(void); rumble_ren_stop(); }   /* rumble_ren.c: a DualSense's triggers, speaker and motors let go */
   { extern void save_backup_finish(void); save_backup_finish(); }   /* save_guard.inc: a last save backup if the saves changed */
   save_hints(); { extern void gpu_gl_rec_finish(void); gpu_gl_rec_finish(); } { extern void snxvk_exit(void); snxvk_exit(); } LOG("Exit.\n"); log_flush(); fflush(NULL);
   amd_test_report();

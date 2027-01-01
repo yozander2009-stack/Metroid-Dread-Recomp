@@ -31,7 +31,8 @@
 | AMD FidelityFX SDK 1.1.4 (`runtime/fsr/ffx-sdk-1.1.4`), FSR 3 upscaler shaders only | temporal upscaling on Native Vulkan | MIT |
 | [RenoDX](https://github.com/clshortfuse/renodx) | HDR: user colour grading, the Neutwo roll-off, ICtCp and HueICtCp hue correction, the Stockman-Sharpe LMS matrices of its PsychoV tone mapper, the hue-correction strength of its World of Tanks mod and the saturation (purity) of its Death Stranding 2 mod, ported to GLSL | MIT |
 | Ryujinx | reverb port (audio) | MIT |
-| SDL3 | controllers, Linux audio and the Linux window (Native Vulkan and OpenGL); built with Wayland/X11 video and OpenGL support, its 3.4.22 public headers vendored for the Linux window/HDR path | zlib |
+| SDL3 | controllers, Linux audio and the Linux window (Native Vulkan and OpenGL); built with Wayland/X11 video and OpenGL support, its 3.4.22 public headers vendored for the Linux window/HDR path; built with RenHDrum's three HD rumble patches by Three-Dola (`runtime/sdl3/patches`) | zlib |
+| [RenHDrum](https://github.com/trzz1214/RenHDrum) by Three-Dola (`runtime/renhdrum`, and its library next to the game; libopus inside, BSD) | HD rumble: DualSense, Switch Pro, Switch 2 Pro, optionally Xbox and DualShock 4 | MIT or Apache-2.0 |
 | libusb | Switch 2 controllers over USB (through SDL3) | LGPL-2.1 (source shipped beside it) |
 | zlib | game-data decompression | zlib |
 | libvpx | VP9 video | BSD |

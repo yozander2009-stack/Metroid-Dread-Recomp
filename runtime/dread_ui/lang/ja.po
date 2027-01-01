@@ -24,7 +24,7 @@ msgstr "中国語（繁体字）"
 msgid "Confirm"
 msgstr "決定"
 
-#: ui.cpp:229 fe.cpp:2209 fe_sys.cpp:338
+#: ui.cpp:229 fe.cpp:2210 fe_sys.cpp:338
 msgid "Back"
 msgstr "戻る"
 
@@ -324,7 +324,7 @@ msgstr "AMD FSR 1"
 msgid "AMD FSR 3"
 msgstr "AMD FSR 3"
 
-#: ui.cpp:1056 ui.cpp:1304
+#: ui.cpp:1056 ui.cpp:1308
 msgid "NVIDIA DLSS"
 msgstr "NVIDIA DLSS"
 
@@ -1048,7 +1048,7 @@ msgstr "4倍"
 msgid "Half"
 msgstr "半分"
 
-#: ui.cpp:1201 ui.cpp:1269
+#: ui.cpp:1201 ui.cpp:1273
 msgid "Normal"
 msgstr "標準"
 
@@ -1156,7 +1156,7 @@ msgstr "ジャイロの上下を反転"
 msgid "Button icons"
 msgstr "ボタンアイコン"
 
-#: ui.cpp:1222 ui.cpp:1235 ui.cpp:1265
+#: ui.cpp:1222 ui.cpp:1235 ui.cpp:1269
 msgid "Automatic"
 msgstr "自動"
 
@@ -1292,7 +1292,7 @@ msgstr "十字キーで移動"
 msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
 msgstr "オン：十字キーでもサムスが動きます（正確な8方向移動。左スティックも使えます）。十字キー本来の操作は右スティックに移ります。"
 
-#: ui.cpp:1247 ui.cpp:1274 ui.cpp:1278
+#: ui.cpp:1247 ui.cpp:1278 ui.cpp:1282
 msgid "None"
 msgstr "なし"
 
@@ -1329,198 +1329,222 @@ msgid "HD rumble"
 msgstr "HD振動"
 
 #: ui.cpp:1256
-msgid "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch."
-msgstr "Switch Proコントローラー、Joy-Con、DualSenseで、Switchと同じようにゲーム本来の振動を左右別々に再現します。"
+msgid "Switch Pro Controller, Switch 2 Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch. Made by RenHDrum."
+msgstr "Switch Proコントローラー、Switch 2 Proコントローラー、Joy-Con、DualSenseで、Switchと同じようにゲーム本来の振動を左右別々に再現します。RenHDrumによるものです。"
 
 #: ui.cpp:1257
+msgid "DualSense trigger kick"
+msgstr "DualSenseのトリガーの反動"
+
+#: ui.cpp:1258
+msgid "L2 and R2 kick back with the game's rumble while you hold them. Needs HD rumble."
+msgstr "L2とR2を押している間、ゲームの振動に合わせて押し返します。HD振動が必要です。"
+
+#: ui.cpp:1259
+msgid "DualSense speaker clicks"
+msgstr "DualSenseのスピーカーのクリック音"
+
+#: ui.cpp:1259
+msgid "The controller's speaker adds short clicks to the rumble. 0 = off. Needs HD rumble."
+msgstr "コントローラーのスピーカーが振動に短いクリック音を加えます。0 = オフ。HD振動が必要です。"
+
+#: ui.cpp:1260
+msgid "HD rumble on Xbox and DualShock 4"
+msgstr "XboxとDualShock 4のHD振動"
+
+#: ui.cpp:1260
+msgid "On: finer, but much softer than these controllers' normal rumble. Needs HD rumble."
+msgstr "オン: きめ細かくなりますが、これらのコントローラーの通常の振動よりかなり弱くなります。HD振動が必要です。"
+
+#: ui.cpp:1261
 msgid "Auto-repeat speed"
 msgstr "連打の速さ"
 
-#: ui.cpp:1257
+#: ui.cpp:1261
 msgid "Presses per second while an auto-repeat button is held."
 msgstr "連打ボタンを押している間の1秒あたりの押下回数です。"
 
-#: ui.cpp:1258
+#: ui.cpp:1262
 msgid "Steam Deck trackpad rumble"
 msgstr "Steam Deckのトラックパッド振動"
 
-#: ui.cpp:1258
+#: ui.cpp:1262
 msgid "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble."
 msgstr "Steam Deckでは、通常のグリップの振動に加えて、トラックパッドもゲームの振動の周波数を再現します。"
 
-#: ui.cpp:1260
+#: ui.cpp:1264
 msgid "Wait for new shaders"
 msgstr "新しいシェーダーを待つ"
 
-#: ui.cpp:1260
+#: ui.cpp:1264
 msgid "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in."
 msgstr "オン：物が欠けることはありませんが、エフェクトが初めて出るときに一瞬止まります。オフ：止まりませんが、物が遅れて表示されることがあります。"
 
-#: ui.cpp:1261
+#: ui.cpp:1265
 msgid "Build all shaders before playing"
 msgstr "プレイ前にすべてのシェーダーを作成"
 
-#: ui.cpp:1262
+#: ui.cpp:1266
 msgid "OpenGL: the first start after an update or driver change takes up to about 30 s. Native Vulkan: the game's shaders are prepared in the background while the title screen plays, so the first session stutters much less."
 msgstr "OpenGL：アップデートやドライバー変更後の最初の起動に最大30秒ほどかかります。ネイティブVulkan：タイトル画面の間にバックグラウンドでシェーダーを準備するので、最初のプレイのカクつきが大きく減ります。"
 
-#: ui.cpp:1263
+#: ui.cpp:1267
 msgid "Compile shaders at low priority"
 msgstr "シェーダーを低い優先度で作成"
 
-#: ui.cpp:1264
+#: ui.cpp:1268
 msgid "Sleep instead of spinning while waiting for the driver"
 msgstr "ドライバーを待つ間、空回りせずに休止する"
 
-#: ui.cpp:1264
+#: ui.cpp:1268
 msgid "Frees CPU time on 2-4 core PCs."
 msgstr "2～4コアのPCでCPU時間を空けます。"
 
-#: ui.cpp:1265
+#: ui.cpp:1269
 msgid "Texture unpacking threads"
 msgstr "テクスチャ展開のスレッド数"
 
-#: ui.cpp:1266
+#: ui.cpp:1270
 msgid "Memory the game sees"
 msgstr "ゲームが使えるメモリ"
 
-#: ui.cpp:1266
+#: ui.cpp:1270
 msgid "Larger values only help heavily modded games."
 msgstr "大きくしても効果があるのは、MODを多く入れたゲームだけです。"
 
-#: ui.cpp:1267
+#: ui.cpp:1271
 msgid "Smooth F7 recordings"
 msgstr "F7の録画をなめらかに"
 
-#: ui.cpp:1267
+#: ui.cpp:1271
 msgid "Slow motion while recording if the PC can't keep up; the video plays at normal speed."
 msgstr "PCが追いつかないときは録画中にスローモーションになり、動画は通常の速さで再生されます。"
 
-#: ui.cpp:1268
+#: ui.cpp:1272
 msgid "Recording FPS"
 msgstr "録画のFPS"
 
-#: ui.cpp:1269
+#: ui.cpp:1273
 msgid "Log detail"
 msgstr "ログの詳しさ"
 
-#: ui.cpp:1269
+#: ui.cpp:1273
 msgid "Everything (slow)"
 msgstr "すべて（遅い）"
 
-#: ui.cpp:1270
+#: ui.cpp:1274
 msgid "Automatic diagnostic dumps"
 msgstr "自動の診断ダンプ"
 
-#: ui.cpp:1271
+#: ui.cpp:1275
 msgid "CPU profiler (profile.txt every 10 s)"
 msgstr "CPUプロファイラー（10秒ごとに profile.txt）"
 
-#: ui.cpp:1272
+#: ui.cpp:1276
 msgid "In-game menu button"
 msgstr "ゲーム内メニューのボタン"
 
-#: ui.cpp:1272 ui.cpp:1274 ui.cpp:1278
+#: ui.cpp:1276 ui.cpp:1278 ui.cpp:1282
 msgid "Home / Guide / PS"
 msgstr "Home / Guide / PS"
 
-#: ui.cpp:1272 ui.cpp:1274 ui.cpp:1278
+#: ui.cpp:1276 ui.cpp:1278 ui.cpp:1282
 msgid "- and + together"
 msgstr "- と + を同時に"
 
-#: ui.cpp:1272
+#: ui.cpp:1276
 msgid "L3 + R3 held 1 s"
 msgstr "L3 + R3 を1秒長押し"
 
-#: ui.cpp:1273
+#: ui.cpp:1277
 msgid "F1 and Esc on the keyboard always open the menu."
 msgstr "キーボードのF1とEscでいつでもメニューが開きます。"
 
-#: ui.cpp:1274
+#: ui.cpp:1278
 msgid "Freeze game button"
 msgstr "ゲーム停止ボタン"
 
-#: ui.cpp:1274 ui.cpp:1278
+#: ui.cpp:1278 ui.cpp:1282
 msgid "L3 + R3 together"
 msgstr "L3 + R3 を同時に"
 
-#: ui.cpp:1275
+#: ui.cpp:1279
 msgid "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins."
 msgstr "ポーズメニューを出さずにその場でゲームを止めます（音も止まります）。同じボタンで再開します。キーボードでは Pause（キーボードとマウス）。ゲーム内メニューのボタンと同じ場合はメニューが優先されます。"
 
-#: ui.cpp:1276
+#: ui.cpp:1280
 msgid "Freeze when the window is in the background"
 msgstr "ウィンドウが背面にあるときにフリーズ"
 
-#: ui.cpp:1276
+#: ui.cpp:1280
 msgid "On: the game and its sound stop where they are while you are in another window (Alt+Tab, another app in front); they run again when the game is back in front."
 msgstr "オン: 別のウィンドウにいる間（Alt+Tab、別のアプリが前面）、ゲームとサウンドがその場で止まります。ゲームが前面に戻ると再開します。"
 
-#: ui.cpp:1277
+#: ui.cpp:1281
 msgid "Freeze when the controller disconnects"
 msgstr "コントローラーが切断されたときにフリーズ"
 
-#: ui.cpp:1277
+#: ui.cpp:1281
 msgid "On: the game and its sound stop when player 1's controller is switched off, runs out of battery or is unplugged. They run again when a controller is back, or on any key, click or button."
 msgstr "オン: プレイヤー1のコントローラーの電源が切れた、バッテリーが切れた、または抜けたときに、ゲームとサウンドが止まります。コントローラーが戻るか、いずれかのキー、クリック、ボタンで再開します。"
 
-#: ui.cpp:1278
+#: ui.cpp:1282
 msgid "Photo mode button"
 msgstr "フォトモードボタン"
 
-#: ui.cpp:1279
+#: ui.cpp:1283
 msgid "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win."
 msgstr "フォトモードのショートカット（ゲームプレイ）がオンのとき、フォトモードを開始・終了します。キーボード: F9（キーボードとマウス）。ゲーム内メニューやフリーズのボタンと同じ場合は、そちらが優先されます。"
 
-#: ui.cpp:1280
+#: ui.cpp:1284
 msgid "Start the game directly (skip the Play screen)"
 msgstr "ゲームを直接起動（プレイ画面をスキップ）"
 
-#: ui.cpp:1280
+#: ui.cpp:1284
 msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
 msgstr "起動時にShiftを押したままにするか、ゲーム内メニュー（ゲームプレイ > 起動）でオフにすると、プレイ画面がまた表示されます。"
 
-#: ui.cpp:1281 ui.cpp:1282 ui.cpp:1283
+#: ui.cpp:1285 ui.cpp:1286 ui.cpp:1287
 msgid "Play"
 msgstr "プレイ"
 
-#: ui.cpp:1281
+#: ui.cpp:1285
 msgid "Back up saves automatically"
 msgstr "セーブデータを自動でバックアップ"
 
-#: ui.cpp:1281
+#: ui.cpp:1285
 msgid "When the game starts, after a save while you play, and when it ends; only if the saves changed."
 msgstr "ゲームの起動時、プレイ中のセーブ後、終了時に行います。セーブデータが変わったときだけです。"
 
-#: ui.cpp:1282
+#: ui.cpp:1286
 msgid "Automatic backups to keep"
 msgstr "残す自動バックアップの数"
 
-#: ui.cpp:1282
+#: ui.cpp:1286
 msgid "Older automatic ones are deleted. Backups you made yourself never are."
 msgstr "古い自動バックアップは削除されます。自分で作ったバックアップは削除されません。"
 
-#: ui.cpp:1283
+#: ui.cpp:1287
 msgid "Minutes between backups while you play"
 msgstr "プレイ中のバックアップ間隔（分）"
 
-#: ui.cpp:1284
+#: ui.cpp:1288
 msgid "Start in the newest save"
 msgstr "最新のセーブデータから始める"
 
-#: ui.cpp:1284
+#: ui.cpp:1288
 msgid "The game starts in the file you saved last, without the title or a menu."
 msgstr "タイトルやメニューを通らず、最後にセーブしたファイルからゲームを始めます。"
 
-#: ui.cpp:1290 ui.cpp:1293
+#: ui.cpp:1294 ui.cpp:1297
 msgid "fan translation"
 msgstr "ファン翻訳"
 
-#: ui.cpp:1300
+#: ui.cpp:1304
 msgid "DLSS (NVIDIA RTX cards) needs Native Vulkan and replaces TAA and DLAA. With OpenGL, or where DLSS can't run, FSR 1 does the upscaling."
 msgstr "DLSS（NVIDIA RTXカード）はネイティブVulkanが必要で、TAAとDLAAの代わりに動作します。OpenGLの場合やDLSSが使えない場合は、FSR 1が拡大します。"
 
-#: ui.cpp:1329
+#: ui.cpp:1333
 msgid "Custom (%s)"
 msgstr "カスタム（%s）"
 
@@ -1744,7 +1768,7 @@ msgstr "選ぶ"
 msgid "Game folder (with exefs and romfs)"
 msgstr "ゲームのフォルダー（exefs と romfs を含む）"
 
-#: fe.cpp:479 fe.cpp:2636
+#: fe.cpp:479 fe.cpp:2637
 msgid "Choose your extracted Metroid Dread folder"
 msgstr "展開した『メトロイド ドレッド』のフォルダーを選んでください"
 
@@ -2668,7 +2692,7 @@ msgstr "OPTIONS"
 msgid "Create"
 msgstr "クリエイト"
 
-#: fe.cpp:1213 fe.cpp:2249 fe.cpp:2745
+#: fe.cpp:1213 fe.cpp:2250 fe.cpp:2746
 msgid "Not changed"
 msgstr "変更なし"
 
@@ -2700,7 +2724,7 @@ msgstr "マウスボタン4（戻る）"
 msgid "Mouse button 5 (forward)"
 msgstr "マウスボタン5（進む）"
 
-#: fe.cpp:1248 fe.cpp:2227 fe.cpp:2311
+#: fe.cpp:1248 fe.cpp:2228 fe.cpp:2312
 msgid "Space"
 msgstr "スペース"
 
@@ -2728,7 +2752,7 @@ msgstr "↑キー"
 msgid "Down arrow"
 msgstr "↓キー"
 
-#: fe.cpp:1250 fe.cpp:2227 fe.cpp:2311
+#: fe.cpp:1250 fe.cpp:2228 fe.cpp:2312
 msgid "Shift"
 msgstr "Shift"
 
@@ -3973,222 +3997,226 @@ msgid "Controller support (zlib licence)."
 msgstr "コントローラー対応（zlibライセンス）。"
 
 #: fe.cpp:2076
+msgid "HD rumble on DualSense, Switch Pro and Switch 2 Pro Controllers, Xbox controllers and DualShock 4 (MIT or Apache-2.0; github.com/trzz1214/RenHDrum), with the Opus audio codec inside (BSD)."
+msgstr "DualSense、Switch Pro、Switch 2 Proコントローラー、Xboxコントローラー、DualShock 4のHD振動（MITまたはApache-2.0、github.com/trzz1214/RenHDrum）。音声コーデックOpusを内蔵（BSD）。"
+
+#: fe.cpp:2077
 msgid "Switch 2 controllers over USB, through SDL3 (LGPL 2.1; source next to the game in licenses)."
 msgstr "Switch 2 のコントローラーを USB で使うため、SDL3 経由（LGPL 2.1。ソースはゲームの licenses フォルダーにあります）。"
 
-#: fe.cpp:2077
+#: fe.cpp:2078
 msgid "Fast game-data decompression (zlib licence)."
 msgstr "ゲームデータの高速展開（zlibライセンス）。"
 
-#: fe.cpp:2078
+#: fe.cpp:2079
 msgid "AMD FidelityFX Super Resolution"
 msgstr "AMD FidelityFX Super Resolution"
 
-#: fe.cpp:2078
+#: fe.cpp:2079
 msgid "FSR 1 and the FSR 3 upscaler (MIT)."
 msgstr "FSR 1とFSR 3のアップスケーラー (MIT)。"
 
-#: fe.cpp:2079
+#: fe.cpp:2080
 msgid "VP9 video playback (BSD)."
 msgstr "VP9の動画再生（BSD）。"
 
-#: fe.cpp:2080
+#: fe.cpp:2081
 msgid "Loads the Vulkan driver for the Native Vulkan renderer (MIT)."
 msgstr "ネイティブVulkanレンダラー用のVulkanドライバーの読み込み（MIT）。"
 
-#: fe.cpp:2081
+#: fe.cpp:2082
 msgid "Graphics memory for the Native Vulkan renderer (MIT)."
 msgstr "ネイティブVulkanレンダラーのグラフィックメモリー管理（MIT）。"
 
-#: fe.cpp:2082
+#: fe.cpp:2083
 msgid "Fast hashing in the Native Vulkan renderer (BSD)."
 msgstr "ネイティブVulkanレンダラーの高速ハッシュ計算（BSD）。"
 
-#: fe.cpp:2083
+#: fe.cpp:2084
 msgid "Half-precision numbers in the texture decoder (MIT)."
 msgstr "テクスチャデコーダーの半精度浮動小数点数の計算（MIT）。"
 
-#: fe.cpp:2085
+#: fe.cpp:2086
 msgid "The bundled compiler setup builds the game with (Apache-2.0 with LLVM exception)."
 msgstr "セットアップがゲームのビルドに使う同梱のコンパイラ（Apache-2.0、LLVM 例外付き）。"
 
-#: fe.cpp:2086
+#: fe.cpp:2087
 msgid "The C headers and libraries Clang builds with (on Windows and on Linux), and the Python that runs setup (ZPL, LGPL, PSF)."
 msgstr "Clang が使う C のヘッダーとライブラリ（Windows と Linux）、およびセットアップを実行する Python（ZPL、LGPL、PSF）。"
 
-#: fe.cpp:2087
+#: fe.cpp:2088
 msgid "Public documentation of the Switch audio renderer and services, used as reference."
 msgstr "Switchのオーディオレンダラーとサービスの公開資料。参考として使用。"
 
-#: fe.cpp:2090
+#: fe.cpp:2091
 msgid "LICENCES"
 msgstr "ライセンス"
 
-#: fe.cpp:2090
+#: fe.cpp:2091
 msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
 msgstr "ライセンスの全文は、ゲームの隣の licenses フォルダーにあります。ネイティブVulkanレンダラー入りでビルドしたランタイムはGPL-3.0で、そのソースはリリースと一緒に公開しています。"
 
-#: fe.cpp:2091
+#: fe.cpp:2092
 msgid "Open the licenses folder"
 msgstr "licenses フォルダーを開く"
 
-#: fe.cpp:2108
+#: fe.cpp:2109
 msgid "A MOD WITH PROGRAM CODE"
 msgstr "プログラムコードを含むMOD"
 
-#: fe.cpp:2108
+#: fe.cpp:2109
 msgid "The program code of \"%s\" has changed since you allowed it. It runs inside the game, with the same access to this PC as the game itself:"
 msgstr "「%s」のプログラムコードは、許可したあとに変更されています。このコードはゲーム内で動作し、このPCに対してゲーム本体と同じアクセス権を持ちます："
 
-#: fe.cpp:2109 fe_mods.cpp:426
+#: fe.cpp:2110 fe_mods.cpp:426
 msgid "\"%s\" contains program code that runs inside the game, with the same access to this PC as the game itself:"
 msgstr "「%s」にはプログラムコードが含まれています。ゲームの中で動き、このPCに対してゲーム自身と同じ権限を持ちます："
 
-#: fe.cpp:2111 fe_mods.cpp:428
+#: fe.cpp:2112 fe_mods.cpp:428
 msgid "and %d more"
 msgstr "ほか%d個"
 
-#: fe.cpp:2114
+#: fe.cpp:2115
 msgid "The game can't check it for malware. Allow it only if you trust where it came from."
 msgstr "ゲームではマルウェアかどうかを確認できません。入手元を信頼できる場合だけ許可してください。"
 
-#: fe.cpp:2119
+#: fe.cpp:2120
 msgid "Don't run it: the translation is used without it"
 msgstr "実行しない：翻訳はプログラムコードなしで使われます"
 
-#: fe.cpp:2119
+#: fe.cpp:2120
 msgid "Don't run it: the mod is turned off"
 msgstr "実行しない：このMODはオフになります"
 
-#: fe.cpp:2119
+#: fe.cpp:2120
 msgid "DON'T ALLOW"
 msgstr "許可しない"
 
-#: fe.cpp:2120
+#: fe.cpp:2121
 msgid "Run this mod's program code"
 msgstr "このMODのプログラムコードを実行する"
 
-#: fe.cpp:2120
+#: fe.cpp:2121
 msgid "ALLOW"
 msgstr "許可する"
 
-#: fe.cpp:2121
+#: fe.cpp:2122
 msgid "Once allowed, you are asked again only if its program files change. After a no, add the translation again under Display > Language to be asked again."
 msgstr "許可したあとは、プログラムファイルが変更されたときだけ、もう一度確認します。許可しなかった場合は、「画面 > 言語」で翻訳をもう一度追加すると、再び確認されます。"
 
-#: fe.cpp:2122
+#: fe.cpp:2123
 msgid "Once allowed, you are asked again only if its program files change. A mod that was turned off can be turned on again under MODS."
 msgstr "許可したあとは、プログラムファイルが変更されたときだけ、もう一度確認します。オフにしたMODは「MOD」でまたオンにできます。"
 
-#: fe.cpp:2150
+#: fe.cpp:2151
 msgid "Game version 2.1.0"
 msgstr "ゲームバージョン 2.1.0"
 
-#: fe.cpp:2166
+#: fe.cpp:2167
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr "「%s」としてインストールしました（MOD > インストール済み）。次にゲームを起動したときに反映されます"
 
-#: fe.cpp:2209 ov.cpp:978
+#: fe.cpp:2210 ov.cpp:978
 msgid "Select"
 msgstr "選択"
 
-#: fe.cpp:2209
+#: fe.cpp:2210
 msgid "Change"
 msgstr "変更"
 
-#: fe.cpp:2211
+#: fe.cpp:2212
 msgid "Page"
 msgstr "ページ"
 
-#: fe.cpp:2213 ov.cpp:980
+#: fe.cpp:2214 ov.cpp:980
 msgid "Scroll"
 msgstr "スクロール"
 
-#: fe.cpp:2216
+#: fe.cpp:2217
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr "矢印キー：移動   Enter：選択   左 / 右：変更   Esc：戻る   F11：フルスクリーン"
 
-#: fe.cpp:2227 fe.cpp:2311 ov.cpp:1220
+#: fe.cpp:2228 fe.cpp:2312 ov.cpp:1220
 msgid "Type"
 msgstr "入力"
 
-#: fe.cpp:2227 fe.cpp:2311 ov.cpp:1220
+#: fe.cpp:2228 fe.cpp:2312 ov.cpp:1220
 msgid "Delete"
 msgstr "削除"
 
-#: fe.cpp:2227 fe.cpp:2311 ov.cpp:1220
+#: fe.cpp:2228 fe.cpp:2312 ov.cpp:1220
 msgid "Cursor"
 msgstr "カーソル"
 
-#: fe.cpp:2227 fe.cpp:2311 ov.cpp:1223
+#: fe.cpp:2228 fe.cpp:2312 ov.cpp:1223
 msgid "Symbols"
 msgstr "記号"
 
-#: fe.cpp:2227 fe.cpp:2311 fe.cpp:2672
+#: fe.cpp:2228 fe.cpp:2312 fe.cpp:2673
 msgid "Done"
 msgstr "完了"
 
-#: fe.cpp:2227 fe.cpp:2311 ov.cpp:572
+#: fe.cpp:2228 fe.cpp:2312 ov.cpp:572
 msgid "Leave"
 msgstr "やめる"
 
-#: fe.cpp:2229 ov.cpp:1219
+#: fe.cpp:2230 ov.cpp:1219
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr "キーボードで入力。   左 / 右：カーソル   Enter：完了   Esc：閉じる   マウス：キーをクリック"
 
-#: fe.cpp:2254
+#: fe.cpp:2255
 msgid "Menu buttons reset to the defaults"
 msgstr "メニューのボタンを初期設定に戻しました"
 
-#: fe.cpp:2307
+#: fe.cpp:2308
 msgid "Port"
 msgstr "ポート"
 
-#: fe.cpp:2307
+#: fe.cpp:2308
 msgid "Server address (ip:port)"
 msgstr "サーバーのアドレス（ip:ポート）"
 
-#: fe.cpp:2307
+#: fe.cpp:2308
 msgid "Player name"
 msgstr "プレイヤー名"
 
-#: fe.cpp:2702
+#: fe.cpp:2703
 msgid "The crash report could not be saved: %s"
 msgstr "クラッシュレポートを保存できませんでした：%s"
 
-#: fe.cpp:2702 fe.cpp:2709
+#: fe.cpp:2703 fe.cpp:2710
 msgid "Metroid Dread - crash report"
 msgstr "Metroid Dread - クラッシュレポート"
 
-#: fe.cpp:2705
+#: fe.cpp:2706
 msgid "Thank you for reporting it."
 msgstr "ご報告ありがとうございます。"
 
-#: fe.cpp:2705
+#: fe.cpp:2706
 msgid "The logs are saved here:"
 msgstr "ログの保存先："
 
-#: fe.cpp:2706
+#: fe.cpp:2707
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr "ブラウザーにGitHubの新しいissueを開きました（求められたらGitHubにサインインしてください）。何をしていたかを書き、zipをドラッグして追加し、送信してください。"
 
-#: fe.cpp:2708
+#: fe.cpp:2709
 msgid "Start the game again now?"
 msgstr "今すぐゲームを起動し直しますか?"
 
-#: fe.cpp:2746 fe.cpp:2897
+#: fe.cpp:2747 fe.cpp:2898
 msgid "%s is reserved: pick another key"
 msgstr "%s は予約されています：別のキーを選んでください"
 
-#: fe.cpp:2758
+#: fe.cpp:2759
 msgid "Setup is still running. Stop it? (You can continue it later.)"
 msgstr "セットアップはまだ実行中です。中止しますか？（あとで続けられます）"
 
-#: fe.cpp:2782
+#: fe.cpp:2783
 msgid "Direct3D 11 is not available: the Play screen can't open. The game will start directly."
 msgstr "Direct3D 11が使えないため、プレイ画面を開けません。ゲームを直接起動します。"
 
-#: fe.cpp:2896
+#: fe.cpp:2897
 msgid "This key can't be used: pick another key"
 msgstr "このキーは使えません：別のキーを選んでください"
 

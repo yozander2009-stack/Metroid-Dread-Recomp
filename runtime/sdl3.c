@@ -14,6 +14,7 @@
    The public SDL3 3.4.22 headers are vendored under runtime/sdl3/include/SDL3 (switchrecomp.py adds that include path). */
 #include "rt.h"
 #include "sdl3.h"
+#include "rumble_ren.h"
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
@@ -457,7 +458,8 @@ SdlPad* sdl3_open(unsigned id){
   if(slot>=0){ g_fix[slot].g=g; g_fix[slot].fix=fix; g_fix[slot].refs++; }
   return g; }
 void sdl3_close(SdlPad* g){
-  for(int i=0;i<16;i++) if(g_fix[i].g==g && --g_fix[i].refs<=0){ g_fix[i].g=NULL; g_fix[i].fix=0; g_fix[i].refs=0; }
+  int more=0; for(int i=0;i<16;i++) if(g && g_fix[i].g==g){ if(--g_fix[i].refs<=0){ g_fix[i].g=NULL; g_fix[i].fix=0; g_fix[i].refs=0; } else more=1; }
+  if(g && !more && !rumble_ren_closing(g)) return;   /* RenHDrum's thread still uses it: rumble_ren_pads closes it */
   if(g && g_pads==1) s_CloseGamepad(g); }
 int sdl3_connected(SdlPad* g){ return g && s_GamepadConnected(g); }
 unsigned sdl3_id(SdlPad* g){ return g? s_GetGamepadID(g) : 0; }
@@ -553,6 +555,13 @@ typedef struct {
   unsigned button_mask, axis_mask; const char* name; const void* touchpads; const void* sensors;
   void* userdata; void* fn[8];
 } VDesc;   /* SDL_VirtualJoystickDesc, 136 bytes on 64-bit */
+/* what the virtual pad's motors get: SDL's two-motor rumble, and raw reports (RenHDrum's for a Switch 2 Pro Controller) */
+static volatile unsigned vp_rumble, vp_loud, vp_raw, vp_rawloud, vp_last;
+static bool vp_on_rumble(void* u, unsigned short lo, unsigned short hi){ (void)u; vp_rumble++; if(lo||hi) vp_loud++; vp_last= lo||hi; return true; }
+static bool vp_on_effect(void* u, const void* d, int n){ (void)u; const unsigned char* b=(const unsigned char*)d; vp_raw++;
+  if(n!=64) return true;
+  int on=0; for(int s=1;s<=17;s+=16) for(int k=0;k<3;k++){ const unsigned char* q=b+s+1+k*5; on|=(q[1]>>2)|(q[2]&15)|(q[3]>>6)|q[4]; }   /* each side: a counter, 3 samples of 5 bytes: low frequency 10 bits, its strength 10, high frequency 10, its strength 10 */
+  if(on){ vp_rawloud++; vp_last=1; } else vp_last=0; return true; }
 void sdl3_vpad_test(void){
   static const char* plan; static int init, next; static unsigned cur; static void* joy; static u64 t0;
   static unsigned (*attach)(const VDesc*); static bool (*detach)(unsigned); static void* (*jopen)(unsigned); static void (*jclose)(void*);
@@ -562,6 +571,8 @@ void sdl3_vpad_test(void){
     *(void**)&jopen=sdl3_sym("SDL_OpenJoystick"); *(void**)&jclose=sdl3_sym("SDL_CloseJoystick"); *(void**)&setb=sdl3_sym("SDL_SetJoystickVirtualButton");
     if(!attach || !detach || !jopen || !jclose || !setb){ LOG("test vpad: SDL has no virtual joysticks\n"); plan=NULL; return; } t0=plat_ns(); }
   if(!plan) return;
+  { static u64 said; static unsigned was; u64 now=plat_ns(); unsigned t=vp_rumble+vp_raw; if(now-said>5000000000ull && t!=was){ said=now; was=t;
+      LOG("test vpad: SDL rumble %u times (%u not silent), raw reports %u (%u not silent), now %s\n",vp_rumble,vp_loud,vp_raw,vp_rawloud,vp_last? "on" : "silent"); } }
   const char* p=plan; for(int i=0;i<next && p;i++){ p=strchr(p,','); if(p) p++; }
   if(!p || !*p) return;
   double at=atof(p); if((plat_ns()-t0)/1e9<at) return;
@@ -579,6 +590,7 @@ void sdl3_vpad_test(void){
   else if(!strncmp(k,"switch",6)){ vid=0x057e; pid=0x2009; }
   if(!vid){ LOG("test vpad: unplugged\n"); return; }
   VDesc d; memset(&d,0,sizeof d); d.version=(unsigned)sizeof d; d.type=1; d.naxes=6; d.nbuttons=20; d.vendor_id=vid; d.product_id=pid;
+  d.fn[2]=(void*)vp_on_rumble; d.fn[5]=(void*)vp_on_effect;
   d.button_mask=0xFFFFFu & ~(1u<<15); d.axis_mask=0x3F; d.name=k;   /* every button but misc1, the four paddles included */
   cur=attach(&d); joy= cur? jopen(cur) : NULL;
   LOG("test vpad: %.*s plugged in (SDL id %u, %s)\n",(int)strcspn(k,","),k,cur,cur? "ok" : s_GetError()); }

@@ -19,10 +19,12 @@ harness = r'''
 #include "rumble_hd.c"
 #include "sdl3.h"
 #include <setjmp.h>
+static int t_ren=-1;
 static jmp_buf out; static u64 t_now=1000000000ull, t_end; u64 plat_ns(void){ return t_now; } void plat_diag_role(const char* r){ (void)r; }
 void plat_sleep_ns(i64 n){ t_now+=(u64)n; if(t_now>=t_end) longjmp(out,1); } void logf_(int l, const char* f, ...){ (void)l;(void)f; } int g_verbose;
 int plat_thread(PThreadFn f, void* a, size_t s){ (void)f;(void)a;(void)s; return 0; }
 static float t_amp; int hid_rumble_hd(float v[2][4]){ for(int s=0;s<2;s++){ v[s][0]=v[s][2]=t_amp; v[s][1]=160; v[s][3]=320; } return t_amp>0; }
+int rumble_ren_start(void){ return -1; } int rumble_ren_ready(void){ return t_ren; } static int t_left; int rumble_ren_owns(unsigned v, unsigned p){ return t_ren==1 && !t_left && (v==0x054C || p==0x2009); }
 static Sdl3Player1 t_p1; static int t_ver=1; int sdl3_player1_info(int have, Sdl3Player1* o){ if(have!=t_ver) *o=t_p1; return t_ver; }
 /* the devices: loud = reports with vibration, quiet = without, since the last look */
 typedef struct { const char* path; unsigned short vid, pid; int bus, here, loud, quiet; } T; static T t[7]={
@@ -65,6 +67,8 @@ int main(void){
   pick(0x28DE11FFu,1,"/dev/input/event3"); ONLY(0x40,0); t_amp=0; run(300); CHECK(!loud() && quiet()==0x40);                               /* the Steam Deck's trackpads */
   here(0); t[2].bus=t[3].bus=1; here(0x5); CHECK(feed() && hd_rumble_covers(7,NULL)); pick(PRO,5,t[0].path); ONLY(1,0); CHECK(!feed() && !hd_rumble_covers(7,NULL));   /* a DualSense by USB: its sound device */
   pick(DS,7,t[2].path); ONLY(0,1); CHECK(feed() && hd_rumble_covers(7,NULL)); here(0xC); CHECK(feed()); pick(DS,7,t[2].path); ONLY(0,0); CHECK(!feed() && !hd_rumble_covers(7,NULL));   /* two of them: SDL's rumble */
+  here(0); t_ren=1; here(0x35); CHECK(loud()==0x30 && !hd_rumble_covers(5,NULL) && !hd_rumble_covers(7,NULL) && hd_rumble_covers(13,NULL));          /* RenHDrum plays the Pro Controller and the DualSense: the Joy-Con are left */
+  t_left=1; here(0); t[2].bus=2; here(0x5); CHECK(loud()==5 && hd_rumble_covers(5,NULL) && hd_rumble_covers(7,NULL)); t_left=0; run(6000); run(300); CHECK(!loud() && !hd_rumble_covers(5,NULL) && !hd_rumble_covers(7,NULL));   /* behind Steam Input: this plays them, until RenHDrum does */
   if(fails) return 1; printf("HD rumble: %d checks PASS (only the chosen controller vibrates)\n",n); return 0; }
 '''
 with tempfile.TemporaryDirectory() as tmp:

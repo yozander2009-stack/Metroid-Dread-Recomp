@@ -51,7 +51,7 @@ translated from ARM64 to C once, compiled by a bundled compiler, and runs direct
 - Two renderers: OpenGL and Native Vulkan
 - TAA, FXAA, NVIDIA DLAA and DLSS (RTX, downloaded from NVIDIA when you ask for it), AMD FSR 1 and FSR 3 upscaling, sharpening,
   anisotropic filtering up to 16x, XeGTAO ambient occlusion, bounced light (SSGI), reflections on rough surfaces, higher shadow resolution, HDR (experimental)
-- Any controller through SDL3 (Switch 2 over USB too), controller buttons per action, keyboard remapping, mouse aim, rumble and HD rumble (Switch Pro / Joy-Con, DualSense)
+- Any controller through SDL3 (Switch 2 over USB too), controller buttons per action, keyboard remapping, mouse aim, rumble and HD rumble (Switch Pro / Switch 2 Pro / Joy-Con, DualSense; by [RenHDrum](https://github.com/trzz1214/RenHDrum))
 - Button prompts that follow your controller and remapped buttons; Xbox / PlayStation icon packs
 - Skip any cutscene, built-in cheats and Atmosphere cheat files, virtual amiibo, [Randovania 2.1.0 seeds](docs/RANDOVANIA.md)
 - Mods and texture packs (LayeredFS layout), [code mods](docs/CODE-MODS.md) through a plugin API, 5.1 audio, fan translations as a language (Brazilian Portuguese, Arabic)
@@ -156,7 +156,7 @@ See [Building on Windows](docs/BUILD-windows.md) and [Building on Linux](docs/li
 ## Credits and licenses
 
 Built on **SwitchRecomp** by MZ Labs (Apache-2.0) with the **ScarletNX** Vulkan renderer (GPL-3.0), Dear ImGui (MIT),
-Intel XeGTAO (MIT), AMD FidelityFX FSR (MIT), RenoDX by Carlos Lopez Jr. (MIT), a Ryujinx reverb port (MIT), libvpx (BSD), SDL3, libusb (LGPL) and zlib. Brazilian Portuguese
+Intel XeGTAO (MIT), AMD FidelityFX FSR (MIT), RenoDX by Carlos Lopez Jr. (MIT), a Ryujinx reverb port (MIT), libvpx (BSD), SDL3, libusb (LGPL), RenHDrum by Three-Dola (MIT or Apache-2.0) and zlib. Brazilian Portuguese
 translation by JumpmanClub Brasil; Arabic translation by Hesham; button-icon packs by Krydar, Nova77 and xSeRosiSx. Full list:
 [Credits](docs/third-party.md).
 

@@ -43,6 +43,8 @@ copy_licenses() {
   cp "$d/volk-vulkan-sdk-1.4.363.0/LICENSE.md" "$1/LICENSE-volk.txt"; cp "$d/VulkanMemoryAllocator-3.4.0/LICENSE.txt" "$1/LICENSE-VulkanMemoryAllocator.txt"
   cp "$d/xxHash-0.8.3/LICENSE" "$1/LICENSE-xxHash.txt"; cp "$W/runtime/renodx/LICENSE.txt" "$1/LICENSE-RenoDX.txt"
   cp "$W/runtime/fsr/LICENSE-FSR1.txt" "$1/LICENSE-AMD-FSR1.txt"; cp "$W/runtime/fsr/ffx-sdk-1.1.4/LICENSE.txt" "$1/LICENSE-AMD-FidelityFX-SDK.txt"
+  cp "$W/runtime/renhdrum/LICENSE-MIT" "$1/LICENSE-RenHDrum-MIT.txt"; cp "$W/runtime/renhdrum/LICENSE-APACHE" "$1/LICENSE-RenHDrum-Apache-2.0.txt"
+  cp "$W/runtime/renhdrum/NOTICE" "$1/NOTICE-RenHDrum.txt"; cp "$W/runtime/renhdrum/LICENSE-opus.txt" "$1/LICENSE-libopus.txt"
 }
 
 # the tests run on the real GPU; SWR_SOFTGL=1 forces Mesa's software OpenGL (slow, but works without a 4.3 driver)

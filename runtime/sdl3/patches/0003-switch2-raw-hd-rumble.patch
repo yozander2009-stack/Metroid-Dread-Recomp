@@ -1,0 +1,79 @@
+From 87dab5d03e91445af96ee30520cba54d0423880a Mon Sep 17 00:00:00 2001
+From: trzz1214 <162259342+trzz1214@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 14:28:35 +0700
+Subject: [PATCH] hidapi/switch2: accept raw 64-byte HD Rumble 2 report 0x02 on
+ Pro 2
+
+---
+ src/joystick/hidapi/SDL_hidapi_switch2.c | 32 ++++++++++++++++++++++++++++++--
+ 1 file changed, 30 insertions(+), 2 deletions(-)
+
+diff --git a/src/joystick/hidapi/SDL_hidapi_switch2.c b/src/joystick/hidapi/SDL_hidapi_switch2.c
+--- a/src/joystick/hidapi/SDL_hidapi_switch2.c
++++ b/src/joystick/hidapi/SDL_hidapi_switch2.c
+@@ -107,6 +107,7 @@ typedef struct
+     Uint16 rumble_lo_freq;
+     Uint32 rumble_error;
+     bool rumble_updated;
++    Uint64 rumble_raw_until;
+ 
+     Switch2_StickCalibration left_stick;
+     Switch2_StickCalibration right_stick;
+@@ -626,6 +627,11 @@ static bool HIDAPI_DriverSwitch2_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_J
+ {
+     SDL_DriverSwitch2_Context *ctx = (SDL_DriverSwitch2_Context *)device->context;
+ 
++    if (ctx->rumble_raw_until) {
++        ctx->rumble_raw_until = 0;
++        ctx->rumble_updated = true;
++    }
++
+     if (low_frequency_rumble != ctx->rumble_lo_amp || high_frequency_rumble != ctx->rumble_hi_amp) {
+         ctx->rumble_lo_amp = low_frequency_rumble;
+         ctx->rumble_hi_amp = high_frequency_rumble;
+@@ -658,7 +664,22 @@ static bool HIDAPI_DriverSwitch2_SetJoystickLED(SDL_HIDAPI_Device *device, SDL_J
+ 
+ static bool HIDAPI_DriverSwitch2_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *joystick, const void *data, int size)
+ {
+-    return SDL_Unsupported();
++    SDL_DriverSwitch2_Context *ctx = (SDL_DriverSwitch2_Context *)device->context;
++    const Uint8 *bytes = (const Uint8 *)data;
++
++    if (device->vendor_id != USB_VENDOR_NINTENDO ||
++        device->product_id != USB_PRODUCT_NINTENDO_SWITCH2_PRO ||
++        !bytes || size != 64 || bytes[0] != 0x02) {
++        return SDL_Unsupported();
++    }
++
++    if (SDL_HIDAPI_SendRumble(device, bytes, size) != size) {
++        return SDL_SetError("Couldn't send rumble packet");
++    }
++
++    ctx->rumble_seq = ((Uint32)(bytes[1] & 0x0F) + 1) & 0x0F;
++    ctx->rumble_raw_until = SDL_GetTicks() + 100;
++    return true;
+ }
+ 
+ static bool HIDAPI_DriverSwitch2_SetJoystickSensorsEnabled(SDL_HIDAPI_Device *device, SDL_Joystick *joystick, bool enabled)
+@@ -1041,11 +1062,18 @@ static void EncodeHDRumble(Uint16 high_freq, Uint16 high_amp, Uint16 low_freq, U
+ 
+ static bool UpdateRumble(SDL_DriverSwitch2_Context *ctx)
+ {
++    Uint64 timestamp = SDL_GetTicks();
++    if (ctx->rumble_raw_until) {
++        if (timestamp < ctx->rumble_raw_until) {
++            return true;
++        }
++        ctx->rumble_raw_until = 0;
++    }
++
+     if (!ctx->rumble_updated && !ctx->rumble_lo_amp && !ctx->rumble_hi_amp) {
+         return true;
+     }
+ 
+-    Uint64 timestamp = SDL_GetTicks();
+     Uint64 interval = RUMBLE_INTERVAL;
+ 
+     if (timestamp < ctx->rumble_timestamp) {
+-- 
+2.55.0.windows.5

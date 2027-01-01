@@ -17,7 +17,9 @@
    (https://github.com/trzz1214/RenHDrum, research notes CC BY 4.0); this is our own C, no RenHDrum code is copied.
    Everything runs on one thread of its own (devices looked for every 5 s, so a controller plugged in later is used).
    With a chosen player 1 controller (controller_index) only that one vibrates (plays_update).
-   Other pads keep SDL's rumble; hd_rumble_covers tells the backends which ones this plays. [Input] hd_rumble=0 = off. */
+   Other pads keep SDL's rumble; hd_rumble_covers tells the backends which ones this plays. [Input] hd_rumble=0 = off.
+   Where RenHDrum itself runs (rumble_ren.c: its library is next to the game), Pro Controllers and DualSense are its, and
+   this plays Joy-Con, the Steam Deck's trackpads and what comes through Steam Input. */
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
@@ -27,6 +29,7 @@
 #include <stdbool.h>
 #include "rt.h"
 #include "sdl3.h"
+#include "rumble_ren.h"
 
 typedef struct HidInfo {   /* SDL_hid_device_info (SDL3) */
     char* path; unsigned short vendor_id, product_id; wchar_t* serial_number; unsigned short release_number;
@@ -358,6 +361,7 @@ static void cover_update(void) {
     g_cover = c;
 }
 static void drop(int i);
+static int ren_has(const Dev* d) { return rumble_ren_owns(d->kind == K_SWITCH ? 0x057E : d->kind == K_DECK ? 0x28DE : 0x054C, d->pid); }
 /* one maker's devices only: listing every HID device asks each for its names, and this thread also plays the rumble */
 static void scan(unsigned short vendor) {
     if (vendor == 0x054C && ds_usb_gone()) { for (int i = g_ndev - 1; i >= 0; i--) if (g_dev[i].kind == K_DS_USB) drop(i); ds_usb_close(); }
@@ -365,7 +369,7 @@ static void scan(unsigned short vendor) {
     for (int i = g_ndev - 1; i >= 0; i--) {   /* unplugged while nothing played: no failed write says so (USB DualSense: never) */
         int here = (g_dev[i].kind == K_SWITCH ? 0x057E : g_dev[i].kind == K_DECK ? 0x28DE : 0x054C) != vendor;
         for (HidInfo* k = list; k && !here; k = k->next) here = k->path && g_dev[i].path && !strcmp(k->path, g_dev[i].path);
-        if (!here) drop(i);
+        if (!here || ren_has(&g_dev[i])) drop(i);
     }
     if (vendor == 0x054C) { int usb = 0; for (int i = 0; i < g_ndev; i++) usb |= g_dev[i].kind == K_DS_USB; if (!usb && g_ds_audio) ds_usb_close(); }
     for (HidInfo* i = list; i && g_ndev < HD_MAX; i = i->next) {
@@ -374,6 +378,7 @@ static void scan(unsigned short vendor) {
         else if (v == 0x054C && (p == 0x0CE6 || p == 0x0DF2)) kind = path_bt(i) ? K_DS_BT : K_DS_USB;   /* DualSense, DualSense Edge */
         else if (v == 0x28DE && p == 0x1205 && i->interface_number == 2 && hdr_feature && g_opt_deck_pads) kind = K_DECK;  /* Steam Deck */
         if (kind < 0 || !i->path || known(i->path) || (kind != K_DECK && !g_opt_hd_rumble)) continue;
+        if (rumble_ren_owns(v, p)) continue;
         if (kind == K_DS_USB && !ds_usb_open()) continue;
         void* h = kind == K_DS_USB ? NULL : hdr_open(i->path);
         if (kind != K_DS_USB && !h) continue;
@@ -397,9 +402,11 @@ static void hd_thread(void* a) {
     (void)a; plat_diag_role("hd-rumble");
     static const unsigned short maker[3] = {0x057E, 0x054C, 0x28DE};   /* Nintendo, Sony, Valve (the Deck's trackpads) */
     u64 last_scan = 0, loud = 0; int next = 0;
+    while (!rumble_ren_ready()) plat_sleep_ns(5000000);   /* who plays what is known after it loaded */
     for (;;) {
         u64 now = plat_ns();
         /* all makers at the start, then one every 2.5 s, not in the middle of a rumble (unless that lasts 15 s) */
+        for (int i = 0; i < g_ndev; i++) if (ren_has(&g_dev[i])) { last_scan = 0; next = 0; }   /* RenHDrum plays it from now on: let go at once */
         if (!last_scan || (now - last_scan > 2500000000ull && (now - loud > 500000000ull || now - last_scan > 15000000000ull))) {
             int first = !last_scan; do { scan(maker[next]); next = (next + 1) % (g_opt_deck_pads ? 3 : 2); } while (first && next); last_scan = now;
             static u64 said; if (!next && g_sent != said) { LOG("hd rumble: %llu reports sent so far\n", (unsigned long long)g_sent); said = g_sent; } }
@@ -425,6 +432,7 @@ static void hd_thread(void* a) {
 int hd_rumble_open(void* (*sym)(const char*)) {
     if (g_started) return g_cover != 0;
     g_started = 1;
+    rumble_ren_start();
     if ((!g_opt_hd_rumble && !g_opt_deck_pads) || getenv("SWR_NO_HD_RUMBLE")) return 0;   /* the trackpads have a setting of their own */
     if (getenv("SWR_HD_NO_CRISP")) g_crisp = 0;
     g_sym = sym;
@@ -441,7 +449,7 @@ int hd_rumble_active(void) { return g_cover != 0; }
    grip motors always keep SDL's rumble: its trackpads only add to it */
 int hd_rumble_covers(int type, const char* name) {
     (void)name; int c = g_cover;
-    if ((c & 1) && (type == 5 || type == 11 || type == 12 || type == 13)) return 1;
+    if ((c & 1) && ((type == 5 && !rumble_ren_owns(0x057E, 0x2009)) || type == 11 || type == 12 || type == 13)) return 1;
     if ((c & 2) && type == 7) return 1;
     return 0;
 }

@@ -34,7 +34,7 @@ second window are involved.
 
 - `Metroid Dread.exe`
 - `recompiler\`: Python, Clang (C only), the translator, the Dread v2.1.0 patch set
-- `zlib1.dll`, `SDL3.dll`, `libusb-1.0.dll`
+- `zlib1.dll`, `SDL3.dll`, `libusb-1.0.dll`, `renhdrum.dll`
 - licences
 
 Setup writes, next to the EXE:

@@ -91,6 +91,7 @@ Smashicons - Flaticon
 JumpmanClub Brasil
 Hesham
 Open Dread Rando (Randovania)
+RenHDrum by Three-Dola
 Dear ImGui by Omar Cornut
 SDL3 (Sam Lantinga and contributors)
 libusb (Johannes Erdfelt, Daniel Drake, Peter Stuge and contributors)

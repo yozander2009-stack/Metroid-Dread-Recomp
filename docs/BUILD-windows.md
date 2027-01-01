@@ -53,7 +53,8 @@ the EXE says "development build".
 The release step also needs `redist\zlib1.dll` (zlib 1.4, x64), `redist\SDL3.dll` and `redist\libusb-1.0.dll` (the
 DLLs the game ships beside it) and `redist\libusb-1.0.30.tar.bz2` (libusb's source, shipped for its LGPL). They are not
 in this repository: `runtime/sdl3/README.txt` has the downloads, hashes and the SDL3 build (with libusb), and
-`work-profiler/build_zlib.py` makes `zlib1.dll` from zlib's official source with the Clang above:
+`work-profiler/build_zlib.py` makes `zlib1.dll` from zlib's official source with the Clang above. `redist\renhdrum.dll`
+(HD rumble) is RenHDrum's own release file, named with its hash in `runtime/renhdrum/README.txt`. zlib:
 
 ```
 python\python.exe work-profiler\build_zlib.py <path to zlib-1.4.tar.gz>

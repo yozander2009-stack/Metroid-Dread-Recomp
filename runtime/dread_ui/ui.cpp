@@ -1253,7 +1253,11 @@ static std::vector<Opt> build_options() {
         C("paddle_left2", "Input", "Controls", "Second left back button", LIVE_YES, "", pc, ph);
     }
     I("rumble", "Input", "Controls", "Rumble strength", LIVE_YES, "100", 0, 200, 10, "0 = off. Up to 200% boosts soft effects.");
-    B("hd_rumble", "Input", "Controls", "HD rumble", LIVE_RESTART, "1", "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch.");
+    B("hd_rumble", "Input", "Controls", "HD rumble", LIVE_RESTART, "1", "Switch Pro Controller, Switch 2 Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch. Made by RenHDrum.");
+    C("trigger_effect", "Input", "Controls", "DualSense trigger kick", LIVE_YES, "100", {{"0", "Off"}, {"25", "25%"}, {"50", "50%"}, {"75", "75%"}, {"100", "100%"}, {"125", "125%"}},
+      "L2 and R2 kick back with the game's rumble while you hold them. Needs HD rumble.");
+    I("controller_speaker", "Input", "Controls", "DualSense speaker clicks", LIVE_YES, "60", 0, 100, 10, "The controller's speaker adds short clicks to the rumble. 0 = off. Needs HD rumble.");
+    B("hd_rumble_xbox", "Input", "Controls", "HD rumble on Xbox and DualShock 4", LIVE_YES, "0", "On: finer, but much softer than these controllers' normal rumble. Needs HD rumble.");
     I("auto_repeat_rate", "Input", "Controls", "Auto-repeat speed", LIVE_YES, "10", 2, 15, 1, "Presses per second while an auto-repeat button is held.");
     B("deck_trackpad_rumble", "Input", "Controls", "Steam Deck trackpad rumble", LIVE_RESTART, "0", "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble.");
     // Advanced

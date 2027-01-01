@@ -2,6 +2,14 @@
 
 Full notes for each version are on the [releases page](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases).
 
+## Unreleased
+
+- **HD rumble by RenHDrum**: [RenHDrum](https://github.com/trzz1214/RenHDrum) by Three-Dola now plays the game's vibration on DualSense
+  and Switch Pro Controllers, and for the first time on the Switch 2 Pro Controller (USB, experimental). On a DualSense the
+  controller's speaker adds short clicks and L2 / R2 kick with hits while you hold them; both can be turned down or off under
+  Controls > Rumble, also during the game. Xbox controllers and DualShock 4 keep their normal rumble; HD rumble on Xbox
+  and DualShock 4 (off by default) gives them finer but much softer rumble. Joy-Con and the Steam Deck's trackpads work as before.
+
 ## 0.8.1 (2026-12-31)
 
 - **Fixed: no Phantom Cloak after Corpius** ([#175], in 0.8.0 with Gameplay > Practice tools on): turning the practice tools on

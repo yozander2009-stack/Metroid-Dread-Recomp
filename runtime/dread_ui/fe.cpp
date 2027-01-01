@@ -1366,7 +1366,7 @@ static void page_controls() {
     help_text(g_pad.paddles_present ? "This controller has back buttons: hold one to see it in the live test above."
                                     : "For controllers with back buttons: Switch 2 Pro Controller (GR / GL), Xbox Elite, DualSense Edge, Steam Deck (R4 / L4 / R5 / L5).");
     section("RUMBLE");
-    draw_opt("rumble"); draw_opt("hd_rumble"); draw_opt("deck_trackpad_rumble");
+    draw_opt("rumble"); draw_opt("hd_rumble"); if (get("hd_rumble") == "1") { draw_opt("trigger_effect"); draw_opt("controller_speaker"); draw_opt("hd_rumble_xbox"); } draw_opt("deck_trackpad_rumble");
 #ifdef _WIN32
     if (row_button("##rt", "Test rumble", "PULSE")) { pads_rumble(atoi(get("rumble").c_str())); SetTimer(g_hwnd, 77, 300, nullptr); }
 #else
@@ -2075,6 +2075,7 @@ static void page_about() {
         {"theboy181", "60 FPS cutscenes, 21:9 ultrawide and other Dread patches (github.com/theboy181/switch-ptchtxt-mods); 21:9 commissioned by Nikorasu081."},
         {"Dear ImGui by Omar Cornut", "This interface (MIT)."},
         {"SDL3 (Sam Lantinga and contributors)", "Controller support (zlib licence)."},
+        {"RenHDrum by Three-Dola", "HD rumble on DualSense, Switch Pro and Switch 2 Pro Controllers, Xbox controllers and DualShock 4 (MIT or Apache-2.0; github.com/trzz1214/RenHDrum), with the Opus audio codec inside (BSD)."},
         {"libusb (Johannes Erdfelt, Daniel Drake, Peter Stuge and contributors)", "Switch 2 controllers over USB, through SDL3 (LGPL 2.1; source next to the game in licenses)."},
         {"zlib (Jean-loup Gailly, Mark Adler)", "Fast game-data decompression (zlib licence)."},
         {"AMD FidelityFX Super Resolution", "FSR 1 and the FSR 3 upscaler (MIT)."},

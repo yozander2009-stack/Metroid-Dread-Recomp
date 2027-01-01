@@ -63,6 +63,8 @@ LICENSES = [   # linux/env.sh copy_licenses is the Linux list
     (SNX_DEPS + 'volk-vulkan-sdk-1.4.363.0/LICENSE.md', 'volk-MIT.txt'), (SNX_DEPS + 'VulkanMemoryAllocator-3.4.0/LICENSE.txt', 'VulkanMemoryAllocator-MIT.txt'),
     (SNX_DEPS + 'xxHash-0.8.3/LICENSE', 'xxHash-BSD.txt'),
     ('runtime/renodx/LICENSE.txt', 'RenoDX-MIT.txt'),
+    ('runtime/renhdrum/LICENSE-MIT', 'RenHDrum-MIT.txt'), ('runtime/renhdrum/LICENSE-APACHE', 'RenHDrum-Apache-2.0.txt'),
+    ('runtime/renhdrum/NOTICE', 'RenHDrum-NOTICE.txt'), ('runtime/renhdrum/LICENSE-opus.txt', 'libopus-BSD.txt'),
 ]
 ZLIB_TXT = """zlib (zlib1.dll) and SDL3 (SDL3.dll) are under the zlib licence:
 
@@ -76,6 +78,8 @@ restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 zlib 1.4: Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler.  SDL3: Copyright (C) 1997-2026 Sam Lantinga.
+This SDL3 is an altered version: SDL 3.4.22 with RenHDrum's three patches for HD rumble on Switch Pro and Switch 2 Pro
+Controllers (runtime/sdl3/patches in the source repository).
 libusb-1.0.dll (libusb 1.0.30, used by SDL3 for Switch 2 controllers over USB) is under the LGPL 2.1
 (libusb-LGPL-2.1.txt); its source is libusb-1.0.30.tar.bz2 in this folder.
 """
@@ -100,18 +104,19 @@ setup compiles it on your PC. No Nintendo files, keys or firmware are included.
    In the game, F1 (or the Home / Guide button) opens the menu; most settings change right away.
 
 Controllers: Xbox controllers work as they are; SDL3.dll (included) adds Switch 2 (USB), Switch Pro, Joy-Con,
-DualShock 4, DualSense and 8BitDo over USB or Bluetooth. Keyboard: arrows = D-pad, WASD = stick, X = A, Space or Z = B, C/V = X/Y, Enter = +, Backspace = -.
+DualShock 4, DualSense and 8BitDo over USB or Bluetooth, and renhdrum.dll (included) the HD rumble. Keyboard: arrows = D-pad, WASD = stick, X = A, Space or Z = B, C/V = X/Y, Enter = +, Backspace = -.
 
 Made by yozander2009-stack (project lead) with Claude by Anthropic (AI pair programmer).
 Credits: SwitchRecomp by MZ Labs (recompiler and runtime); ScarletNX (native Vulkan renderer); Open Dread Rando
 (Randovania seed support: its 2.1.0 executable patch definitions, GPL-3.0); theboy181 (60 FPS cutscenes,
-21:9); Krydar, Nova77, xSeRosiSx (button-icon mods, downloaded on request; art: Xelu's FREE Controller Prompts); program icon: Metroid icon created by Smashicons - Flaticon (https://www.flaticon.com/free-icons/metroid); Intel XeGTAO (ambient occlusion); AMD FidelityFX Super Resolution (FSR 1 and the FSR 3 upscaler); RenoDX (HDR colour grading, roll-off and hue correction); Dear ImGui; SDL3; libusb; zlib; libvpx; Clang / LLVM; MinGW-w64; Python. Licences are in the licenses folder; the EXE is
+21:9); Three-Dola (RenHDrum: HD rumble); Krydar, Nova77, xSeRosiSx (button-icon mods, downloaded on request; art: Xelu's FREE Controller Prompts); program icon: Metroid icon created by Smashicons - Flaticon (https://www.flaticon.com/free-icons/metroid); Intel XeGTAO (ambient occlusion); AMD FidelityFX Super Resolution (FSR 1 and the FSR 3 upscaler); RenoDX (HDR colour grading, roll-off and hue correction); Dear ImGui; SDL3; libusb; zlib; libvpx; Clang / LLVM; MinGW-w64; Python. Licences are in the licenses folder; the EXE is
 GPL-3.0 (it contains the ScarletNX renderer) and its source is published with this release.
 Metroid Dread is (c) Nintendo. This project is not affiliated with or endorsed by Nintendo.
 """
 
 
 ZLIB_VERSION = '1.4'   # work-profiler/build_zlib.py, ZLIB_TXT
+RENHDRUM_SHA = '4961f1d3d03e64c74fbb0905c4b96c677b0744475defee9678a7007993885bfc'   # renhdrum.dll 0.9.1, see runtime/renhdrum/README.txt
 
 
 def redist(name):
@@ -120,7 +125,7 @@ def redist(name):
         p = os.path.join(ROOT, d, name)
         if os.path.isfile(p): return p
     raise SystemExit('%s not found: put it in %s. zlib1.dll: work-profiler/build_zlib.py; SDL3.dll, libusb-1.0.dll, '
-                     'libusb-1.0.30.tar.bz2: see runtime/sdl3/README.txt' % (name, os.path.join(ROOT, 'redist')))
+                     'libusb-1.0.30.tar.bz2: see runtime/sdl3/README.txt; renhdrum.dll: see runtime/renhdrum/README.txt' % (name, os.path.join(ROOT, 'redist')))
 
 
 MANIFEST_UPDATER = 1   # see update_files
@@ -241,9 +246,13 @@ def release(out, exe, version):
     signing_keys(exe)   # a release that can't be signed stops here, not after everything is packed
     if b' deflate %s Copyright ' % ZLIB_VERSION.encode() not in open(redist('zlib1.dll'), 'rb').read():   # an older copy, one of them reported by a virus scanner
         raise SystemExit('%s is not zlib %s: make it with work-profiler/build_zlib.py' % (redist('zlib1.dll'), ZLIB_VERSION))
+    if hashlib.sha256(open(redist('renhdrum.dll'), 'rb').read()).hexdigest() != RENHDRUM_SHA:
+        raise SystemExit('%s is not the RenHDrum release runtime/renhdrum/README.txt names' % redist('renhdrum.dll'))
+    if b'SDL_HDRumbleSetNoQueueBluetooth\0' not in open(redist('SDL3.dll'), 'rb').read():   # without them a Switch 2 Pro Controller gets no HD rumble
+        raise SystemExit('%s was built without the patches in runtime/sdl3/patches (runtime/sdl3/README.txt)' % redist('SDL3.dll'))
     os.makedirs(dst)
     cp(exe, os.path.join(dst, 'Metroid Dread.exe'))
-    for f in ('zlib1.dll', 'SDL3.dll', 'libusb-1.0.dll'):
+    for f in ('zlib1.dll', 'SDL3.dll', 'libusb-1.0.dll', 'renhdrum.dll'):
         cp(redist(f), os.path.join(dst, f))
     # Native Vulkan's pipeline list (shader hashes and pipeline state, no game code): its pipelines built at start
     # (and the vertex layouts its pipelines need where the GPU has no dynamic vertex input, as on AMD's driver)

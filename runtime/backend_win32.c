@@ -186,6 +186,7 @@ void xinput_rumble_off(void){ if(xset){ XVIB v={0,0}; for(DWORD i=0;i<4;i++) xse
    like XInput (Switch A = right face button). Back buttons (paddles) press the positions [Input] paddle_* name.
    [Input] controller_api: auto (SDL when available, else XInput), sdl, xinput. */
 #include "sdl3.h"
+#include "rumble_ren.h"
 #include "gyro.h"
 static int sdl_ok; static SdlPad* sdl_pad[8]; static int sdl_npad; static u64 sdl_rescan;
 static volatile int g_one=-1;   /* controller_index: the place in sdl_pad of the only pad that plays, -1 = every pad (sdl3_player1) */
@@ -931,16 +932,16 @@ void video_poll(void){
        (SDL's rumble runs for the duration given, so it stops by itself when the game stops sending) */
     extern void hid_rumble_get(float*,float*); float lo, hi; hid_rumble_get(&lo,&hi);
     { extern int hd_rumble_open(void* (*)(const char*));   /* HD rumble (rumble_hd.c, its own thread) */
-      if(sdl_ok) hd_rumble_open(sdl3_sym); }
+      if(sdl_ok){ hd_rumble_open(sdl3_sym); rumble_ren_pads(sdl_pad,sdl_npad,g_one); } }   /* and RenHDrum (rumble_ren.c): the pads that play */
     static unsigned short plo=1, phi=1; static u64 last; u64 now=plat_ns();
     unsigned short ulo=(unsigned short)(lo*65535.0f), uhi=(unsigned short)(hi*65535.0f);
     if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now;
       extern int hd_rumble_covers(int,const char*);
       if(sdl_ok){ int p1=g_one, first= p1>=0? p1 : 0, lastp= p1>=0? p1+1 : sdl_npad;
         for(int i=first;i<lastp;i++){ int t=sdl3_type(sdl_pad[i]);
-          if(hd_rumble_covers(t,NULL)) continue;   /* a Nintendo pad / DualSense: HD rumble (rumble_hd.c) plays it */
+          if(rumble_ren_covers(sdl_pad[i]) || hd_rumble_covers(t,NULL)) continue;   /* a Nintendo pad / DualSense: HD rumble (rumble_hd.c) plays it */
           sdl3_rumble(sdl_pad[i],ulo,uhi,ulo||uhi? 250 : 0); } }
-      if(xset && g_xpad>=0){ XVIB v={ulo,uhi}; xset((DWORD)g_xpad,&v); } } }
+      if(xset && g_xpad>=0 && !rumble_ren_xbox()){ XVIB v={ulo,uhi}; xset((DWORD)g_xpad,&v); } } }
   { static int reg; if(!reg && sdl_ok){ reg=1; extern void rumble_stop_all(void); atexit(rumble_stop_all); } }
   { extern u64 skip_hold_filter(u64); if(!ov_is_open()) b=skip_hold_filter(b); }   /* main.c: hold - to skip a cutscene */
   { extern unsigned long long ov_hold_filter(unsigned long long); b=ov_hold_filter(b); }   /* dread_ui/ov.cpp: a plugin's "hold (-) to accept" takes its button */

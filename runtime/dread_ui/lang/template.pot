@@ -22,7 +22,7 @@ msgstr ""
 msgid "Confirm"
 msgstr ""
 
-#: ui.cpp:229 fe.cpp:2209 fe_sys.cpp:338
+#: ui.cpp:229 fe.cpp:2210 fe_sys.cpp:338
 msgid "Back"
 msgstr ""
 
@@ -322,7 +322,7 @@ msgstr ""
 msgid "AMD FSR 3"
 msgstr ""
 
-#: ui.cpp:1056 ui.cpp:1304
+#: ui.cpp:1056 ui.cpp:1308
 msgid "NVIDIA DLSS"
 msgstr ""
 
@@ -1046,7 +1046,7 @@ msgstr ""
 msgid "Half"
 msgstr ""
 
-#: ui.cpp:1201 ui.cpp:1269
+#: ui.cpp:1201 ui.cpp:1273
 msgid "Normal"
 msgstr ""
 
@@ -1154,7 +1154,7 @@ msgstr ""
 msgid "Button icons"
 msgstr ""
 
-#: ui.cpp:1222 ui.cpp:1235 ui.cpp:1265
+#: ui.cpp:1222 ui.cpp:1235 ui.cpp:1269
 msgid "Automatic"
 msgstr ""
 
@@ -1290,7 +1290,7 @@ msgstr ""
 msgid "On: the D-pad moves Samus too (exact 8-way movement; the left stick still works), and the D-pad's own buttons move to the right stick."
 msgstr ""
 
-#: ui.cpp:1247 ui.cpp:1274 ui.cpp:1278
+#: ui.cpp:1247 ui.cpp:1278 ui.cpp:1282
 msgid "None"
 msgstr ""
 
@@ -1327,198 +1327,222 @@ msgid "HD rumble"
 msgstr ""
 
 #: ui.cpp:1256
-msgid "Switch Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch."
+msgid "Switch Pro Controller, Switch 2 Pro Controller, Joy-Con and DualSense play the game's own vibration, left and right, like on the Switch. Made by RenHDrum."
 msgstr ""
 
 #: ui.cpp:1257
-msgid "Auto-repeat speed"
-msgstr ""
-
-#: ui.cpp:1257
-msgid "Presses per second while an auto-repeat button is held."
+msgid "DualSense trigger kick"
 msgstr ""
 
 #: ui.cpp:1258
-msgid "Steam Deck trackpad rumble"
+msgid "L2 and R2 kick back with the game's rumble while you hold them. Needs HD rumble."
 msgstr ""
 
-#: ui.cpp:1258
-msgid "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble."
+#: ui.cpp:1259
+msgid "DualSense speaker clicks"
+msgstr ""
+
+#: ui.cpp:1259
+msgid "The controller's speaker adds short clicks to the rumble. 0 = off. Needs HD rumble."
 msgstr ""
 
 #: ui.cpp:1260
-msgid "Wait for new shaders"
+msgid "HD rumble on Xbox and DualShock 4"
 msgstr ""
 
 #: ui.cpp:1260
-msgid "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in."
+msgid "On: finer, but much softer than these controllers' normal rumble. Needs HD rumble."
 msgstr ""
 
 #: ui.cpp:1261
-msgid "Build all shaders before playing"
+msgid "Auto-repeat speed"
+msgstr ""
+
+#: ui.cpp:1261
+msgid "Presses per second while an auto-repeat button is held."
 msgstr ""
 
 #: ui.cpp:1262
-msgid "OpenGL: the first start after an update or driver change takes up to about 30 s. Native Vulkan: the game's shaders are prepared in the background while the title screen plays, so the first session stutters much less."
+msgid "Steam Deck trackpad rumble"
 msgstr ""
 
-#: ui.cpp:1263
-msgid "Compile shaders at low priority"
-msgstr ""
-
-#: ui.cpp:1264
-msgid "Sleep instead of spinning while waiting for the driver"
+#: ui.cpp:1262
+msgid "On a Steam Deck the trackpads also play the game's vibration frequencies, on top of the normal grip rumble."
 msgstr ""
 
 #: ui.cpp:1264
-msgid "Frees CPU time on 2-4 core PCs."
+msgid "Wait for new shaders"
+msgstr ""
+
+#: ui.cpp:1264
+msgid "On: no missing objects, a short stutter the first time an effect appears. Off: no stutter, objects can pop in."
 msgstr ""
 
 #: ui.cpp:1265
-msgid "Texture unpacking threads"
+msgid "Build all shaders before playing"
 msgstr ""
 
 #: ui.cpp:1266
-msgid "Memory the game sees"
-msgstr ""
-
-#: ui.cpp:1266
-msgid "Larger values only help heavily modded games."
+msgid "OpenGL: the first start after an update or driver change takes up to about 30 s. Native Vulkan: the game's shaders are prepared in the background while the title screen plays, so the first session stutters much less."
 msgstr ""
 
 #: ui.cpp:1267
-msgid "Smooth F7 recordings"
-msgstr ""
-
-#: ui.cpp:1267
-msgid "Slow motion while recording if the PC can't keep up; the video plays at normal speed."
+msgid "Compile shaders at low priority"
 msgstr ""
 
 #: ui.cpp:1268
-msgid "Recording FPS"
+msgid "Sleep instead of spinning while waiting for the driver"
+msgstr ""
+
+#: ui.cpp:1268
+msgid "Frees CPU time on 2-4 core PCs."
 msgstr ""
 
 #: ui.cpp:1269
-msgid "Log detail"
-msgstr ""
-
-#: ui.cpp:1269
-msgid "Everything (slow)"
+msgid "Texture unpacking threads"
 msgstr ""
 
 #: ui.cpp:1270
-msgid "Automatic diagnostic dumps"
+msgid "Memory the game sees"
+msgstr ""
+
+#: ui.cpp:1270
+msgid "Larger values only help heavily modded games."
 msgstr ""
 
 #: ui.cpp:1271
-msgid "CPU profiler (profile.txt every 10 s)"
+msgid "Smooth F7 recordings"
+msgstr ""
+
+#: ui.cpp:1271
+msgid "Slow motion while recording if the PC can't keep up; the video plays at normal speed."
 msgstr ""
 
 #: ui.cpp:1272
-msgid "In-game menu button"
-msgstr ""
-
-#: ui.cpp:1272 ui.cpp:1274 ui.cpp:1278
-msgid "Home / Guide / PS"
-msgstr ""
-
-#: ui.cpp:1272 ui.cpp:1274 ui.cpp:1278
-msgid "- and + together"
-msgstr ""
-
-#: ui.cpp:1272
-msgid "L3 + R3 held 1 s"
+msgid "Recording FPS"
 msgstr ""
 
 #: ui.cpp:1273
-msgid "F1 and Esc on the keyboard always open the menu."
+msgid "Log detail"
+msgstr ""
+
+#: ui.cpp:1273
+msgid "Everything (slow)"
 msgstr ""
 
 #: ui.cpp:1274
-msgid "Freeze game button"
-msgstr ""
-
-#: ui.cpp:1274 ui.cpp:1278
-msgid "L3 + R3 together"
+msgid "Automatic diagnostic dumps"
 msgstr ""
 
 #: ui.cpp:1275
-msgid "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins."
+msgid "CPU profiler (profile.txt every 10 s)"
 msgstr ""
 
 #: ui.cpp:1276
-msgid "Freeze when the window is in the background"
+msgid "In-game menu button"
+msgstr ""
+
+#: ui.cpp:1276 ui.cpp:1278 ui.cpp:1282
+msgid "Home / Guide / PS"
+msgstr ""
+
+#: ui.cpp:1276 ui.cpp:1278 ui.cpp:1282
+msgid "- and + together"
 msgstr ""
 
 #: ui.cpp:1276
-msgid "On: the game and its sound stop where they are while you are in another window (Alt+Tab, another app in front); they run again when the game is back in front."
+msgid "L3 + R3 held 1 s"
 msgstr ""
 
 #: ui.cpp:1277
-msgid "Freeze when the controller disconnects"
-msgstr ""
-
-#: ui.cpp:1277
-msgid "On: the game and its sound stop when player 1's controller is switched off, runs out of battery or is unplugged. They run again when a controller is back, or on any key, click or button."
+msgid "F1 and Esc on the keyboard always open the menu."
 msgstr ""
 
 #: ui.cpp:1278
-msgid "Photo mode button"
+msgid "Freeze game button"
+msgstr ""
+
+#: ui.cpp:1278 ui.cpp:1282
+msgid "L3 + R3 together"
 msgstr ""
 
 #: ui.cpp:1279
-msgid "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win."
+msgid "Stops the game where it is, with no pause menu (the sound stops too); the same button lets it run again. On the keyboard: Pause (Keyboard and mouse). When it is the in-game menu's button, the menu wins."
 msgstr ""
 
 #: ui.cpp:1280
-msgid "Start the game directly (skip the Play screen)"
+msgid "Freeze when the window is in the background"
 msgstr ""
 
 #: ui.cpp:1280
-msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
-msgstr ""
-
-#: ui.cpp:1281 ui.cpp:1282 ui.cpp:1283
-msgid "Play"
+msgid "On: the game and its sound stop where they are while you are in another window (Alt+Tab, another app in front); they run again when the game is back in front."
 msgstr ""
 
 #: ui.cpp:1281
-msgid "Back up saves automatically"
+msgid "Freeze when the controller disconnects"
 msgstr ""
 
 #: ui.cpp:1281
-msgid "When the game starts, after a save while you play, and when it ends; only if the saves changed."
+msgid "On: the game and its sound stop when player 1's controller is switched off, runs out of battery or is unplugged. They run again when a controller is back, or on any key, click or button."
 msgstr ""
 
 #: ui.cpp:1282
-msgid "Automatic backups to keep"
-msgstr ""
-
-#: ui.cpp:1282
-msgid "Older automatic ones are deleted. Backups you made yourself never are."
+msgid "Photo mode button"
 msgstr ""
 
 #: ui.cpp:1283
+msgid "Starts and leaves photo mode when Photo mode shortcut (Gameplay) is on. On the keyboard: F9 (Keyboard and mouse). When it is the in-game menu's or the freeze button, those win."
+msgstr ""
+
+#: ui.cpp:1284
+msgid "Start the game directly (skip the Play screen)"
+msgstr ""
+
+#: ui.cpp:1284
+msgid "Hold Shift while starting, or turn it off in the in-game menu (Gameplay > Startup), to see the Play screen again."
+msgstr ""
+
+#: ui.cpp:1285 ui.cpp:1286 ui.cpp:1287
+msgid "Play"
+msgstr ""
+
+#: ui.cpp:1285
+msgid "Back up saves automatically"
+msgstr ""
+
+#: ui.cpp:1285
+msgid "When the game starts, after a save while you play, and when it ends; only if the saves changed."
+msgstr ""
+
+#: ui.cpp:1286
+msgid "Automatic backups to keep"
+msgstr ""
+
+#: ui.cpp:1286
+msgid "Older automatic ones are deleted. Backups you made yourself never are."
+msgstr ""
+
+#: ui.cpp:1287
 msgid "Minutes between backups while you play"
 msgstr ""
 
-#: ui.cpp:1284
+#: ui.cpp:1288
 msgid "Start in the newest save"
 msgstr ""
 
-#: ui.cpp:1284
+#: ui.cpp:1288
 msgid "The game starts in the file you saved last, without the title or a menu."
 msgstr ""
 
-#: ui.cpp:1290 ui.cpp:1293
+#: ui.cpp:1294 ui.cpp:1297
 msgid "fan translation"
 msgstr ""
 
-#: ui.cpp:1300
+#: ui.cpp:1304
 msgid "DLSS (NVIDIA RTX cards) needs Native Vulkan and replaces TAA and DLAA. With OpenGL, or where DLSS can't run, FSR 1 does the upscaling."
 msgstr ""
 
-#: ui.cpp:1329
+#: ui.cpp:1333
 msgid "Custom (%s)"
 msgstr ""
 
@@ -1742,7 +1766,7 @@ msgstr ""
 msgid "Game folder (with exefs and romfs)"
 msgstr ""
 
-#: fe.cpp:479 fe.cpp:2636
+#: fe.cpp:479 fe.cpp:2637
 msgid "Choose your extracted Metroid Dread folder"
 msgstr ""
 
@@ -2666,7 +2690,7 @@ msgstr ""
 msgid "Create"
 msgstr ""
 
-#: fe.cpp:1213 fe.cpp:2249 fe.cpp:2745
+#: fe.cpp:1213 fe.cpp:2250 fe.cpp:2746
 msgid "Not changed"
 msgstr ""
 
@@ -2698,7 +2722,7 @@ msgstr ""
 msgid "Mouse button 5 (forward)"
 msgstr ""
 
-#: fe.cpp:1248 fe.cpp:2227 fe.cpp:2311
+#: fe.cpp:1248 fe.cpp:2228 fe.cpp:2312
 msgid "Space"
 msgstr ""
 
@@ -2726,7 +2750,7 @@ msgstr ""
 msgid "Down arrow"
 msgstr ""
 
-#: fe.cpp:1250 fe.cpp:2227 fe.cpp:2311
+#: fe.cpp:1250 fe.cpp:2228 fe.cpp:2312
 msgid "Shift"
 msgstr ""
 
@@ -3971,222 +3995,226 @@ msgid "Controller support (zlib licence)."
 msgstr ""
 
 #: fe.cpp:2076
-msgid "Switch 2 controllers over USB, through SDL3 (LGPL 2.1; source next to the game in licenses)."
+msgid "HD rumble on DualSense, Switch Pro and Switch 2 Pro Controllers, Xbox controllers and DualShock 4 (MIT or Apache-2.0; github.com/trzz1214/RenHDrum), with the Opus audio codec inside (BSD)."
 msgstr ""
 
 #: fe.cpp:2077
+msgid "Switch 2 controllers over USB, through SDL3 (LGPL 2.1; source next to the game in licenses)."
+msgstr ""
+
+#: fe.cpp:2078
 msgid "Fast game-data decompression (zlib licence)."
 msgstr ""
 
-#: fe.cpp:2078
+#: fe.cpp:2079
 msgid "AMD FidelityFX Super Resolution"
 msgstr ""
 
-#: fe.cpp:2078
+#: fe.cpp:2079
 msgid "FSR 1 and the FSR 3 upscaler (MIT)."
 msgstr ""
 
-#: fe.cpp:2079
+#: fe.cpp:2080
 msgid "VP9 video playback (BSD)."
 msgstr ""
 
-#: fe.cpp:2080
+#: fe.cpp:2081
 msgid "Loads the Vulkan driver for the Native Vulkan renderer (MIT)."
 msgstr ""
 
-#: fe.cpp:2081
+#: fe.cpp:2082
 msgid "Graphics memory for the Native Vulkan renderer (MIT)."
 msgstr ""
 
-#: fe.cpp:2082
+#: fe.cpp:2083
 msgid "Fast hashing in the Native Vulkan renderer (BSD)."
 msgstr ""
 
-#: fe.cpp:2083
+#: fe.cpp:2084
 msgid "Half-precision numbers in the texture decoder (MIT)."
 msgstr ""
 
-#: fe.cpp:2085
+#: fe.cpp:2086
 msgid "The bundled compiler setup builds the game with (Apache-2.0 with LLVM exception)."
 msgstr ""
 
-#: fe.cpp:2086
+#: fe.cpp:2087
 msgid "The C headers and libraries Clang builds with (on Windows and on Linux), and the Python that runs setup (ZPL, LGPL, PSF)."
 msgstr ""
 
-#: fe.cpp:2087
+#: fe.cpp:2088
 msgid "Public documentation of the Switch audio renderer and services, used as reference."
 msgstr ""
 
-#: fe.cpp:2090
+#: fe.cpp:2091
 msgid "LICENCES"
 msgstr ""
 
-#: fe.cpp:2090
+#: fe.cpp:2091
 msgid "Full licence texts are in the licenses folder next to the game. The runtime is GPL-3.0 when built with the Native Vulkan renderer; its source is published with the release."
 msgstr ""
 
-#: fe.cpp:2091
+#: fe.cpp:2092
 msgid "Open the licenses folder"
 msgstr ""
 
-#: fe.cpp:2108
+#: fe.cpp:2109
 msgid "A MOD WITH PROGRAM CODE"
 msgstr ""
 
-#: fe.cpp:2108
+#: fe.cpp:2109
 msgid "The program code of \"%s\" has changed since you allowed it. It runs inside the game, with the same access to this PC as the game itself:"
 msgstr ""
 
-#: fe.cpp:2109 fe_mods.cpp:426
+#: fe.cpp:2110 fe_mods.cpp:426
 msgid "\"%s\" contains program code that runs inside the game, with the same access to this PC as the game itself:"
 msgstr ""
 
-#: fe.cpp:2111 fe_mods.cpp:428
+#: fe.cpp:2112 fe_mods.cpp:428
 msgid "and %d more"
 msgstr ""
 
-#: fe.cpp:2114
+#: fe.cpp:2115
 msgid "The game can't check it for malware. Allow it only if you trust where it came from."
 msgstr ""
 
-#: fe.cpp:2119
+#: fe.cpp:2120
 msgid "Don't run it: the translation is used without it"
 msgstr ""
 
-#: fe.cpp:2119
+#: fe.cpp:2120
 msgid "Don't run it: the mod is turned off"
 msgstr ""
 
-#: fe.cpp:2119
+#: fe.cpp:2120
 msgid "DON'T ALLOW"
 msgstr ""
 
-#: fe.cpp:2120
+#: fe.cpp:2121
 msgid "Run this mod's program code"
 msgstr ""
 
-#: fe.cpp:2120
+#: fe.cpp:2121
 msgid "ALLOW"
 msgstr ""
 
-#: fe.cpp:2121
+#: fe.cpp:2122
 msgid "Once allowed, you are asked again only if its program files change. After a no, add the translation again under Display > Language to be asked again."
 msgstr ""
 
-#: fe.cpp:2122
+#: fe.cpp:2123
 msgid "Once allowed, you are asked again only if its program files change. A mod that was turned off can be turned on again under MODS."
 msgstr ""
 
-#: fe.cpp:2150
+#: fe.cpp:2151
 msgid "Game version 2.1.0"
 msgstr ""
 
-#: fe.cpp:2166
+#: fe.cpp:2167
 msgid "Installed as \"%s\" (Mods > Installed); it applies at the next game start"
 msgstr ""
 
-#: fe.cpp:2209 ov.cpp:978
+#: fe.cpp:2210 ov.cpp:978
 msgid "Select"
 msgstr ""
 
-#: fe.cpp:2209
+#: fe.cpp:2210
 msgid "Change"
 msgstr ""
 
-#: fe.cpp:2211
+#: fe.cpp:2212
 msgid "Page"
 msgstr ""
 
-#: fe.cpp:2213 ov.cpp:980
+#: fe.cpp:2214 ov.cpp:980
 msgid "Scroll"
 msgstr ""
 
-#: fe.cpp:2216
+#: fe.cpp:2217
 msgid "Arrows: move   Enter: select   Left / Right: change   Esc: back   F11: fullscreen"
 msgstr ""
 
-#: fe.cpp:2227 fe.cpp:2311 ov.cpp:1220
+#: fe.cpp:2228 fe.cpp:2312 ov.cpp:1220
 msgid "Type"
 msgstr ""
 
-#: fe.cpp:2227 fe.cpp:2311 ov.cpp:1220
+#: fe.cpp:2228 fe.cpp:2312 ov.cpp:1220
 msgid "Delete"
 msgstr ""
 
-#: fe.cpp:2227 fe.cpp:2311 ov.cpp:1220
+#: fe.cpp:2228 fe.cpp:2312 ov.cpp:1220
 msgid "Cursor"
 msgstr ""
 
-#: fe.cpp:2227 fe.cpp:2311 ov.cpp:1223
+#: fe.cpp:2228 fe.cpp:2312 ov.cpp:1223
 msgid "Symbols"
 msgstr ""
 
-#: fe.cpp:2227 fe.cpp:2311 fe.cpp:2672
+#: fe.cpp:2228 fe.cpp:2312 fe.cpp:2673
 msgid "Done"
 msgstr ""
 
-#: fe.cpp:2227 fe.cpp:2311 ov.cpp:572
+#: fe.cpp:2228 fe.cpp:2312 ov.cpp:572
 msgid "Leave"
 msgstr ""
 
-#: fe.cpp:2229 ov.cpp:1219
+#: fe.cpp:2230 ov.cpp:1219
 msgid "Type on the keyboard.   Left / Right: cursor   Enter: done   Esc: close   Mouse: click a key"
 msgstr ""
 
-#: fe.cpp:2254
+#: fe.cpp:2255
 msgid "Menu buttons reset to the defaults"
 msgstr ""
 
-#: fe.cpp:2307
+#: fe.cpp:2308
 msgid "Port"
 msgstr ""
 
-#: fe.cpp:2307
+#: fe.cpp:2308
 msgid "Server address (ip:port)"
 msgstr ""
 
-#: fe.cpp:2307
+#: fe.cpp:2308
 msgid "Player name"
 msgstr ""
 
-#: fe.cpp:2702
+#: fe.cpp:2703
 msgid "The crash report could not be saved: %s"
 msgstr ""
 
-#: fe.cpp:2702 fe.cpp:2709
+#: fe.cpp:2703 fe.cpp:2710
 msgid "Metroid Dread - crash report"
 msgstr ""
 
-#: fe.cpp:2705
+#: fe.cpp:2706
 msgid "Thank you for reporting it."
 msgstr ""
 
-#: fe.cpp:2705
+#: fe.cpp:2706
 msgid "The logs are saved here:"
 msgstr ""
 
-#: fe.cpp:2706
+#: fe.cpp:2707
 msgid "A new GitHub issue is now open in your browser (sign in to GitHub if it asks). Say what you were doing, drag the zip into it, and submit."
 msgstr ""
 
-#: fe.cpp:2708
+#: fe.cpp:2709
 msgid "Start the game again now?"
 msgstr ""
 
-#: fe.cpp:2746 fe.cpp:2897
+#: fe.cpp:2747 fe.cpp:2898
 msgid "%s is reserved: pick another key"
 msgstr ""
 
-#: fe.cpp:2758
+#: fe.cpp:2759
 msgid "Setup is still running. Stop it? (You can continue it later.)"
 msgstr ""
 
-#: fe.cpp:2782
+#: fe.cpp:2783
 msgid "Direct3D 11 is not available: the Play screen can't open. The game will start directly."
 msgstr ""
 
-#: fe.cpp:2896
+#: fe.cpp:2897
 msgid "This key can't be used: pick another key"
 msgstr ""
 

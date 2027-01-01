@@ -31,6 +31,9 @@ SDL_URL=https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-
 SDL_SHA=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
 USB_URL=https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2
 USB_SHA=fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
+# RenHDrum 0.9.1 (HD rumble, MIT or Apache-2.0): its own Linux library, see runtime/renhdrum/README.txt
+REN_URL=https://github.com/trzz1214/RenHDrum/releases/download/v0.9.1/librenhdrum-linux-x64.so
+REN_SHA=1f0c099bd1eab0a6c5da78a65486fbaf2d2164c90256fd4879e571d2e352d391
 
 fetch gcc.tar.xz "$GCC_URL" "$GCC_SHA"
 fetch python.tar.gz "$PY_URL" "$PY_SHA"
@@ -38,6 +41,7 @@ fetch_appimagetool
 fetch llvm.tar.xz "$LLVM_URL" "$LLVM_SHA"
 fetch SDL3-3.4.22.tar.gz "$SDL_URL" "$SDL_SHA"
 fetch libusb-1.0.30.tar.bz2 "$USB_URL" "$USB_SHA"
+fetch librenhdrum-0.9.1.so "$REN_URL" "$REN_SHA"
 
 # the runtime as released on Windows (SWR_RELEASE: no frame generation, no DLSS notes), with the front end
 # renderer=vulkan_native: ScarletNX's renderer (GPL-3.0, its source is in runtime/snxvk), built without DLSS
@@ -53,11 +57,14 @@ grep -qa "FIRST-TIME SETUP" "$RUNTIME" || { echo "error: the runtime was built w
 # libc/libm. Optional backends that depend on host packages are pinned off for the same SDL everywhere; the ones the
 # runtime needs are checked in SDL_build_config.h below. The cache directory has -video: an older cached build has
 # SDL_VIDEO off.
-need pkg-config "pkg-config (pkgconf)"; need cmake "cmake"; need ninja "ninja-build"; need readelf "binutils"
-SL="$C/sdl3-3.4.22-usb1.0.30-video"
+# RenHDrum's three SDL patches (runtime/sdl3/patches, zlib): finer HD rumble on Switch Pro Controllers, and any on the
+# Switch 2 Pro Controller, whose raw reports plain SDL refuses.
+need patch "patch"; need pkg-config "pkg-config (pkgconf)"; need cmake "cmake"; need ninja "ninja-build"; need readelf "binutils"
+SL="$C/sdl3-3.4.22-usb1.0.30-video-ren1"
 if [ ! -f "$SL/lib/libSDL3.so.0" ] || [ ! -f "$SL/lib/libusb-1.0.so.0" ]; then
   rm -rf "$C/sdlb"; mkdir -p "$C/sdlb"
   tar -xjf "$C/libusb-1.0.30.tar.bz2" -C "$C/sdlb"; tar -xzf "$C/SDL3-3.4.22.tar.gz" -C "$C/sdlb"
+  for p in "$W"/runtime/sdl3/patches/*.patch; do patch -s -p1 -d "$C/sdlb/SDL3-3.4.22" < "$p"; done
   ( cd "$C/sdlb/libusb-1.0.30" && ./configure --prefix="$SL" --disable-static --disable-udev -q && make -s -j"$(nproc)" && make -s install )
   PKG_CONFIG_PATH="$SL/lib/pkgconfig" cmake -S "$C/sdlb/SDL3-3.4.22" -B "$C/sdlb/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$SL" -DCMAKE_INSTALL_LIBDIR=lib -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF \
@@ -89,6 +96,7 @@ if [ ! -f "$SL/lib/libSDL3.so.0" ] || [ ! -f "$SL/lib/libusb-1.0.so.0" ]; then
   cmake --build "$C/sdlb/build" > /dev/null
   cmake --install "$C/sdlb/build" > /dev/null
   strip --strip-unneeded "$SL/lib/libSDL3.so.0" "$SL/lib/libusb-1.0.so.0"
+  grep -qa SDL_HDRumbleSetNoQueueBluetooth "$SL/lib/libSDL3.so.0" || { echo "error: SDL3 was built without RenHDrum's patches" >&2; exit 1; }
   NEED=$(readelf -dW "$SL/lib/libSDL3.so.0" | grep '(NEEDED)' | grep -vE '\[(libc|libm)\.so\.6\]' || true)
   [ -z "$NEED" ] || { echo "error: libSDL3.so.0 links system libraries at build time instead of loading them at run time: $NEED" >&2; exit 1; }
   cp "$C/sdlb/SDL3-3.4.22/LICENSE.txt" "$SL/LICENSE-SDL3.txt"; cp "$C/sdlb/libusb-1.0.30/COPYING" "$SL/LICENSE-libusb.txt"
@@ -98,7 +106,8 @@ fi
 rm -rf "$A"; mkdir -p "$A/usr/bin" "$A/usr/lib" "$R/dread" "$R/runtime" "$R/linux" "$A/usr/share/metroid-dread/licenses"
 cp "$RUNTIME" "$A/usr/bin/metroid-dread"
 cp -L "$SL/lib/libSDL3.so.0" "$SL/lib/libusb-1.0.so.0" "$A/usr/lib/"   # AppRun copies them to the game's lib/
-bash "$W/linux/check_deps.sh" "$A/usr/bin/metroid-dread" "$A/usr/lib/libSDL3.so.0" "$A/usr/lib/libusb-1.0.so.0"
+cp "$C/librenhdrum-0.9.1.so" "$A/usr/lib/librenhdrum.so"   # and this one next to the program, where RenHDrum's bridge looks
+bash "$W/linux/check_deps.sh" "$A/usr/bin/metroid-dread" "$A/usr/lib/libSDL3.so.0" "$A/usr/lib/libusb-1.0.so.0" "$A/usr/lib/librenhdrum.so"
 cp "$W/dread/pipeline_recipes_shipped.bin" "$W/dread/pipeline_recipes_layouts.bin" "$A/usr/share/metroid-dread/"   # Native Vulkan's pipeline list (AppRun)
 # the recompiler, laid out as dread_setup.py expects it (as in the Windows release's recompiler folder)
 cp "$W"/{switchrecomp,codegen,a64,nxloader,metroid_perf}.py "$W/dread/dread_setup.py" "$R/"

@@ -120,6 +120,7 @@ int video_has_gl(void){ return 1; }
 /* ---------------------------------------------------------------- SDL3 game controllers (sdl3.c, loaded at run time)
    The AppImage brings libSDL3 with libusb (Switch 2 controllers over USB); else the system's libSDL3.so.0. */
 #include "sdl3.h"
+#include "rumble_ren.h"
 #include <SDL3/SDL.h>
 #include "gyro.h"
 static SdlPad* g_gc[8]; static unsigned g_gc_model[8]; static int g_ngc; static u64 g_pad_scan;   /* the open pads in connection order; vendor<<16 | product */
@@ -187,7 +188,9 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
   sdl3_vpad_test();
   sdl3_update();
   { extern int hd_rumble_open(void* (*)(const char*)); hd_rumble_open(sdl3_sym); }   /* HD rumble (rumble_hd.c, its own thread) */
-  pads_scan(); g_one=sdl3_player1(g_gc,g_ngc); if(!g_ngc) return;
+  pads_scan(); g_one=sdl3_player1(g_gc,g_ngc);
+  { SdlPad* pl[8]; int n=0; for(int p=0;p<g_ngc;p++) if(pad_plays(p)) pl[n++]=g_gc[p]; rumble_ren_pads(pl,n,-1); }   /* RenHDrum (rumble_ren.c): the pads that play */
+  if(!g_ngc) return;
   for(int p=0;p<g_ngc;p++){ if(!pad_plays(p)){ if(g_one<0) gyro_pad_read(g_gc[p]); continue; }   /* the Deck's gyro: the virtual pad has none */
   SdlPad* g=g_gc[p];
   { int on=0; for(int k=0;k<15 && !on;k++) on=sdl3_button(g,k); for(int k=0;k<6 && !on;k++) on=abs(sdl3_axis(g,k))>12000; if(on) g_live=g; }
@@ -210,7 +213,7 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
     static u16 plo=1, phi=1; static u64 last; u64 now=plat_ns(); u16 ulo=(u16)(lo*65535.0f), uhi=(u16)(hi*65535.0f);
     if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now;
       extern int hd_rumble_covers(int,const char*);   /* Nintendo pads, DualSense: HD rumble plays it */
-      for(int p=0;p<g_ngc;p++) if(pad_plays(p) && !hd_rumble_covers(sdl3_type(g_gc[p]),sdl3_name(g_gc[p]))) sdl3_rumble(g_gc[p],ulo,uhi,ulo||uhi? 250 : 0);
+      for(int p=0;p<g_ngc;p++) if(pad_plays(p) && !rumble_ren_covers(g_gc[p]) && !hd_rumble_covers(sdl3_type(g_gc[p]),sdl3_name(g_gc[p]))) sdl3_rumble(g_gc[p],ulo,uhi,ulo||uhi? 250 : 0);
       static int reg; if(!reg){ reg=1; extern void rumble_stop_all(void); atexit(rumble_stop_all); } } }
 }
 /* the pads' motors off when the game closes (normal exit, fatal error, crash): a pad keeps its last rumble (#93) */

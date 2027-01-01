@@ -1,0 +1,58 @@
+Metroid Dread Recomp: export the three functions of 0002 from a shared SDL3 (SDL3.dll, libSDL3.so.0), so that
+RenHDrum's bridge finds them. Same zlib licence as SDL.
+
+--- a/src/joystick/hidapi/SDL_hidapijoystick.c
++++ b/src/joystick/hidapi/SDL_hidapijoystick.c
+@@ -1757,6 +1757,13 @@
+     return false;
+ }
+ 
++// SDL_internal.h turns SDL_DECLSPEC off
++#ifdef SDL_PLATFORM_WINDOWS
++#define HDRUMBLE_EXPORT __declspec(dllexport)
++#else
++#define HDRUMBLE_EXPORT __attribute__((visibility("default")))
++#endif
++
+ // HD Rumble (eden-hdr, port of Ryuhdr's SDL2 patch): the Switch pad behind a joystick handle; the joysticks must be locked
+ static SDL_HIDAPI_Device *HDRumble_GetSwitchDevice(SDL_Joystick *joystick)
+ {
+@@ -1772,7 +1779,7 @@
+ /* USB no-queue (Ryuhdr card 1). gap_ms = minimum gap between writes (5-100), pause_ms = pause of the rumble thread after a
+    write to this pad (1-10; SDL's default is 10). Returns 1 when active, 0 when not (Bluetooth pad, B1 on, input-only pad,
+    enable = 0), -1 when this is not a HIDAPI Switch pad. */
+-int SDLCALL SDL_HDRumbleSetNoQueue(SDL_Joystick *joystick, int enable, int gap_ms, int pause_ms)
++HDRUMBLE_EXPORT int SDLCALL SDL_HDRumbleSetNoQueue(SDL_Joystick *joystick, int enable, int gap_ms, int pause_ms)
+ {
+     SDL_HIDAPI_Device *device;
+     int result = -1;
+@@ -1789,7 +1796,7 @@
+ 
+ /* Bluetooth fast (Ryuhdr card B3): the no-queue writes for a Bluetooth pad; the rumble thread keeps SDL's 10 ms pause.
+    Returns 1 when active, 0 when not (wired pad, B1 on, input-only pad, enable = 0), -1 when this is not a HIDAPI Switch pad. */
+-int SDLCALL SDL_HDRumbleSetNoQueueBluetooth(SDL_Joystick *joystick, int enable, int gap_ms)
++HDRUMBLE_EXPORT int SDLCALL SDL_HDRumbleSetNoQueueBluetooth(SDL_Joystick *joystick, int enable, int gap_ms)
+ {
+     SDL_HIDAPI_Device *device;
+     int result = -1;
+@@ -1807,7 +1814,7 @@
+ /* Bluetooth after input (Ryuhdr card B1). SDL_SendJoystickEffect only hands the packet over; it is written right after the next
+    input report while the rumble thread is idle. Returns 1 when active, 0 when not (wired pad, no-queue on, input-only pad,
+    enable = 0), -1 when this is not a HIDAPI Switch pad. */
+-int SDLCALL SDL_HDRumbleSetBluetoothAfterInput(SDL_Joystick *joystick, int enable)
++HDRUMBLE_EXPORT int SDLCALL SDL_HDRumbleSetBluetoothAfterInput(SDL_Joystick *joystick, int enable)
+ {
+     SDL_HIDAPI_Device *device;
+     int result = -1;
+--- a/src/dynapi/SDL_dynapi.sym
++++ b/src/dynapi/SDL_dynapi.sym
+@@ -1271,6 +1271,9 @@
+     SDL_LoadSurface_IO;
+     SDL_LoadSurface;
+     SDL_SetWindowFillDocument;
++    SDL_HDRumbleSetNoQueue;
++    SDL_HDRumbleSetNoQueueBluetooth;
++    SDL_HDRumbleSetBluetoothAfterInput;
+     # extra symbols go here (don't modify this line)
+   local: *;
+ };

@@ -1,0 +1,186 @@
+RenHDrum
+Copyright (c) 2026 Three-Dola
+
+This product includes software developed by Three-Dola (https://github.com/trzz1214/RenHDrum).
+
+The RenHDrum core library (src/, include/, tests/, examples/, and docs/) is dual-licensed
+under either:
+  * MIT License (LICENSE-MIT or http://opensource.org/licenses/MIT)
+  * Apache License, Version 2.0 (LICENSE-APACHE or http://opensource.org/licenses/LICENSE-2.0)
+at your option.
+
+--------------------------------------------------------------------------------
+Attributions & Third-Party Credits
+--------------------------------------------------------------------------------
+
+1. Ryujinx & Ryubing
+   Parts of the HD Rumble DSP logic, packet structures, and state transitions
+   originated from Ryujinx and the Ryuhdr project (with contributions from GreemDev).
+   Copyright (c) Ryujinx Team and Contributors.
+   Licensed under the MIT License.
+
+2. dekuNukem (Nintendo_Switch_Reverse_Engineering)
+   HD Rumble frequency encoding formulas, 101-entry non-linear amplitude lookup
+   table, neutral stop packet, and Subcommand 0x10 protocol documentation
+   (rumble_data_table.md and bluetooth_hid_notes.md).
+   https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering
+
+3. Switchbrew Wiki Contributors
+   Reverse engineering documentation of Nintendo Switch HidMotorData,
+   VibrationAmFmPackTag 4-byte bit-packing layouts, and AmFmCodes unpacking tables.
+   https://switchbrew.org/wiki/Joy-Con
+
+4. felipearmat (OGX-Mini-2026 PR #116)
+   5-bit logarithmic amplitude decoder scale -0.5 * (code - 1) with -0.84375 offset
+   relative to 7-bit peak in HdRumble.cpp and HdRumble.h, and Steam UI tick packet analysis
+   (repo MegaCadeDev/OGX-Mini-2026, fork of wiredopposite/OGX-Mini).
+   Referenced only; no code copied.
+   https://github.com/MegaCadeDev/OGX-Mini-2026/pull/116
+
+5. rei-github, ClearlyClaire (dekuNukem Issue #11) & CTCaer (jc_toolkit)
+   Oscilloscope exponential amplitude decay measurements, alternative bit-layouts,
+   and hardware packet captures.
+   https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/issues/11
+   https://github.com/CTCaer/jc_toolkit
+
+6. Nielk1 & DualSense Reverse-Engineering Community
+   DualSense 10-zone Adaptive Trigger bit-packing, Linux hid-playstation, and
+   4-channel 48 kHz USB Audio Class VCM routing.
+   https://gist.github.com/Nielk1/6d54cc2c00d2201ccb8c2720ad7538db
+
+7. Simple DirectMedia Layer (SDL)
+   Patches in integrations/sdl3/sdl3-patches/ are derived from SDL (libsdl-org/SDL,
+   with contributions from Valve Corporation and SDL Contributors).
+   Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>.
+   Licensed under the zlib License (see integrations/sdl3/sdl3-patches/LICENSE).
+
+8. Brontide Reference Integration Patches
+   Patches in integrations/brontide/ apply to Eden / Yuzu emulation codebases.
+   Copyright (c) 2026 Three-Dola and the Eden / Yuzu Contributors.
+   Licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later)
+   (see integrations/brontide/LICENSE).
+
+9. egormanga (SAxense)
+   DualSense Bluetooth haptics report 0x32 layout documentation (packet 0x11 + 0x12,
+   s8 3 kHz PCM, CRC seed 0xA2).
+   Format reference only; no code copied.
+   Licensed under Mozilla Public License 2.0 (MPL-2.0).
+   https://github.com/egormanga/SAxense
+   https://apps.sdore.me/SAxense
+
+10. Franseven (PokeDinner)
+    Author of PokeDinner 2.5.0 (commit 216b5034c6, tag 2.5.0), the baseline
+    Switch 2 emulator testbed used for Brontide-NS2.
+    Licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later).
+
+11. neo Luigi (Eglantine PR #155)
+    Original implementation of nn::hid::IHidServer command 214
+    (SendVibrationValuesInMode) dispatching (commits 2b413a46a2 and 465aa33077).
+    Licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later).
+
+12. samaBR85 (renhdrum-eden)
+    Patch adaptations porting RenHDrum into Eglantine and Lichii, independent Switch 2
+    in-game trace verification, and SDL Raw Input deadlock resolution.
+    Licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later).
+    https://github.com/samaBR85/renhdrum-eden
+
+13. Frizti, zortos293, Dark (Fritchii v5.5 / Lichii / Dynamic FPS)
+    Authors of Fritchii v5.5 (commit 4012e5271e), Lichii, and Dynamic FPS, providing
+    the baseline Switch 2 emulator platform used for Brontide-oot.
+    Licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later).
+
+14. NotRexed & Hookshot Contributors (Hookshot)
+    Authors of Hookshot (OoT Switch 2 Recompiler, tag v2.1.0, synced to commit fa734ed),
+    providing the reference static recompilation testbed for integrations/recomp-c/
+    (see integrations/recomp-c/reference/).
+    Licensed under the GNU General Public License, version 3 (GPL-3.0).
+    https://github.com/ItsNotRexed/Hookshot
+
+15. iafx, LiveHaptics, and hckrman101 (Hookshot PR #1213)
+    Steam Controller (2026) grip HID report 0x86 / 0x88 protocol and hardware
+    measurements by iafx (RenHDrum#5, iafx/Lichii); PCM stream format discovery
+    by LiveHaptics (MIT); Bluetooth newest-sample fallback pacing idea from
+    Hookshot PR #1213 by hckrman101 (GPL-3.0).
+    Referenced only; no code copied.
+
+16. ragnarok179 (Enhanced-PS5-DualSense-Haptics-Bridge)
+    DualSense Bluetooth combined output report 0x36 layout (sub-packets 0x11 / 0x10 / 0x12 / 0x13,
+    CRC32 seed 0xA2, 10 ms / 480-sample Opus CBR 160 kb/s speaker framing), from
+    Source/bluetooth_audio_packets.go, Source/dualsense_reports.go,
+    Source/bluetooth_opus_ffmpeg_windows.go, and Source/speaker_opus_assets.go.
+    Layout and resampling reimplemented in Rust. Licensed under the MIT License.
+    https://github.com/ragnarok179/Enhanced-PS5-DualSense-Haptics-Bridge
+
+17. Xiph.Org Foundation, Skype Limited, Jean-Marc Valin, Koen Vos & Opus Contributors (libopus)
+    Reference Opus audio codec (xiph/opus v1.5.2), vendored in vendor/opus/ and statically linked
+    for DualSense Bluetooth speaker encoding (48 kHz stereo CBR 160 kb/s).
+    Licensed under the 3-Clause BSD License (see vendor/opus/COPYING).
+    https://opus-codec.org/ · https://github.com/xiph/opus
+
+18. OpenGameArt.org Contributors (material sound recordings)
+    Edited excerpts of CC0-licensed sound recordings bundled in
+    src/dualsense/material_sounds.bin for the optional dualsense_material_sounds
+    feature (grass, water, wood, metal, stone, sand, gravel, snow).
+    Licensed under Creative Commons Zero (CC0 1.0 Universal Public Domain Dedication).
+    https://opengameart.org/content/20-rustles-dry-leaves
+    https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+    https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+    https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+    https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+    https://opengameart.org/content/50-rpg-sound-effects
+    https://opengameart.org/content/33-metal-clang-sounds-cast-iron-pans
+    https://opengameart.org/content/42-snow-and-gravel-footsteps
+    https://opengameart.org/content/9-wet-snow-steps
+
+19. Lucas-blip-png, EdiBOI25 & dkb-pc-recomp Contributors
+    Win32 calls on pthreads and dlfcn for Linux (renhdrum_posix.h, originally from
+    dkb-pc-recomp PR #699), extended here with the calls the current bridge needs.
+    Dual-licensed MIT OR Apache-2.0 (SPDX line kept).
+    https://github.com/Lucas-blip-png/dkb-pc-recomp
+    https://github.com/Lucas-blip-png/dkb-pc-recomp/pull/699
+
+20. mkaliaha (OpenFlydigi) and SDL Contributors
+    Flydigi Apex 5 command framing, rumble command 0x12 and force-trigger command 0x51
+    (OpenFlydigi PROTOCOL.md, CC0-1.0; SDL SDL_hidapi_flydigi.c, zlib).
+    Protocol facts only; no code copied.
+    https://github.com/mkaliaha/openflydigi
+
+21. victoria4dx (RenHDrum PR #26)
+    Flydigi Apex 5 support (grips, force triggers, guide and example) and DualSense
+    trigger preset fix. Contributed under the repository license (MIT OR Apache-2.0).
+    https://github.com/trzz1214/RenHDrum/pull/26
+
+22. JakePre & nxnative Contributors
+    Switch 2 Pro and Joy-Con 2 rumble code law and strength limit (nxnative PR #1349).
+    Referenced only; no code copied. Licensed under the MIT License.
+    https://github.com/seedds/nxnative/pull/1349
+
+23. ndeadly (switch2_controller_research)
+    Public Switch 2 console-to-controller recordings used as test values with credit.
+    No license file in source repository.
+    https://github.com/ndeadly/switch2_controller_research
+
+24. Jacques Gagnon (BlueRetro)
+    Public description of the Switch 2 Pro Controller rumble report.
+    Referenced only; no code copied. Licensed under the Apache License, Version 2.0.
+    https://github.com/darthcloud/BlueRetro
+
+25. DanielZhangyc (smbw-mobile)
+    Microphone measurements of Switch 2 controller vibration pitches.
+    Referenced only; no code copied. Licensed under the MIT License.
+    https://github.com/DanielZhangyc/smbw-mobile
+
+26. TohruUehera (NS2Pro-Bridge-Windows)
+    Switch 2 Pro Controller Bluetooth timing reference.
+    Referenced only; no code copied. Licensed under the MIT License.
+    https://github.com/TohruUehera/NS2Pro-Bridge-Windows
+
+27. 101Leafy
+    First measured Switch 2 Pro Controller vibration pitches (Fritchii PR #6).
+    Referenced only; no code copied.
+    https://github.com/Frizti/Fritchii/pull/6
+
+28. Balemuni (Pulse of Time)
+    Inspiration for layering small synthesized effects on top of a game's own rumble.
+    Idea only; no code copied. Licensed under the GNU General Public License, version 3 (GPL-3.0).
+    https://github.com/Balemuni/pulse-of-time

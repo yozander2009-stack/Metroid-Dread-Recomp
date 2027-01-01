@@ -113,6 +113,7 @@ Current release: **0.8.1** (2026-12-31).
 |---|---|
 | ✅ | SDL3 controllers (Switch 2 over USB, back buttons), keyboard remapping, mouse aim, button prompts |
 | ✅ | Rumble and HD rumble (Switch Pro, Joy-Con, DualSense) |
+| ✅ | RenHDrum for HD rumble: DualSense speaker and triggers, Switch 2 Pro Controller, optionally Xbox and DualShock 4 (next version) |
 | ✅ | D-pad movement ([#79]) |
 | ✅ | Stick snap-back filter that catches fast bounces ([#54]) |
 | ✅ | Menus fully usable with a controller (side-by-side buttons, wrap-around, ZL/ZR pages, RETURN TO GAME) |

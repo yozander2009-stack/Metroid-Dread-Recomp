@@ -30,7 +30,7 @@ import nxloader, codegen, metroid_perf
 
 RT = os.path.join(HERE, 'runtime')
 RUNTIME_SRC = ['plat', 'mem', 'kernel', 'ipc', 'svc_core', 'svc_hid', 'svc_fs', 'svc_vi', 'nvdrv', 'gpu', 'gpu_engines', 'plugin/plugin',
-               'gpu_3d', 'loader', 'main', 'audio', 'svc_launcher', 'cheats', 'rumble_hd', 'sdl3', 'gyro', 'amiibo', 'prompts', 'companion', 'photo', 'rdv_remote', 'practice', 'speedrun', 'discord', 'achievements', 'perf_overlay', 'animspeed', 'suitcolor', 'roomfade', 'fastload', 'travelmap', 'rideskip']
+               'gpu_3d', 'loader', 'main', 'audio', 'svc_launcher', 'cheats', 'rumble_hd', 'rumble_ren', 'sdl3', 'gyro', 'amiibo', 'prompts', 'companion', 'photo', 'rdv_remote', 'practice', 'speedrun', 'discord', 'achievements', 'perf_overlay', 'animspeed', 'suitcolor', 'roomfade', 'fastload', 'travelmap', 'rideskip']
 ABI = 1
 # portable compilers next to us: tcc\, the GCC package (gcc\), w64devkit
 CC_DIRS = [os.path.join(HERE, *d) for d in (('tcc',), ('tools', 'tcc'), ('gcc', 'bin'), ('gcc', 'Library', 'bin'),
@@ -316,6 +316,8 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     vp = os.path.join(RT, 'vp9', 'win' if target_win else 'lin')   # libvpx (VP9 .webm videos); optional
     vp9 = os.path.isfile(os.path.join(vp, 'libvpx.a')) and backend in ('win32', 'linux', 'headless')
     srcs += [os.path.join(RT, 'host1x.c'), os.path.join(RT, 'snxvk_glue.c')]
+    ren = backend in ('win32', 'linux')   # HD rumble through RenHDrum (runtime/renhdrum), its library loaded at run time
+    if ren: srcs += [os.path.join(RT, 'renhdrum', 'renhdrum_recomp_bridge.c')]
     # Metroid Dread front end + in-game menu (Dear ImGui, runtime/dread_ui); prebuilt by work-profiler/build_imgui.py
     imgui = os.path.join(RT, 'imgui', 'libimgui.a')
     frontend = os.path.isfile(imgui) and target_win and backend == 'win32' and not os.environ.get('SWR_NO_FRONTEND')
@@ -333,6 +335,7 @@ def build_runtime(cc, out, target_win, backend, say, opt='2'):
     snxvk = snxvk if os.path.isfile(snxvk) and (backend in ('linux', 'x11') or (target_win and backend == 'win32')) and not os.environ.get('SWR_NO_SNXVK') else None
     cmd = [cc, '-O' + opt, '-w', '-ffile-prefix-map=%s=.' % HERE, '-fno-strict-aliasing', '-Wl,-S', '-I', RT, '-I', os.path.join(RT, 'sdl3', 'include'), '-I', os.path.join(RT, 'bcn'), '-I', os.path.join(RT, 'spvc'), '-I', os.path.join(RT, 'vp9', 'include'), '-I', os.path.join(RT, 'snxvk', 'deps', 'Vulkan-Headers-1.4.365', 'include')] + srcs + ['-o', out]
     if vp9: cmd += ['-DSWR_HAVE_VP9']
+    if ren: cmd += ['-DSWR_HAVE_RENHDRUM']
     if release: cmd += ['-DSWR_RELEASE']
     if target_win: cmd += ['-Wl,--insert-timestamp']   # the build date in the EXE's header (else 1970); SOURCE_DATE_EPOCH sets a fixed one
     if os.environ.get('SWR_RUNTIME_DEFS'): cmd += os.environ['SWR_RUNTIME_DEFS'].split()   # e.g. -DSWR_NO_SKIPCUT for a test build
