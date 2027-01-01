@@ -29,8 +29,10 @@ for flag in ('-DSDL_KMSDRM=OFF', '-DSDL_DBUS=OFF', '-DSDL_IBUS=OFF', '-DSDL_FRIB
              '-DSDL_LIBTHAI=OFF', '-DSDL_JACK=OFF', '-DSDL_SNDIO=OFF'):
     assert flag in app, 'make_appimage.sh does not pin ' + flag
 
-# a cached SDL3 without video must not be reused
-assert 'SL="$C/sdl3-3.4.22-usb1.0.30-video"' in app, 'keep a separate SDL3 cache directory for the video build'
+# a cached SDL3 without video, or without runtime/sdl3/patches, must not be reused, and the patches must be in the result
+assert 'SL="$C/sdl3-3.4.22-usb1.0.30-video-ren1"' in app, 'keep a separate SDL3 cache directory for the patched video build'
+assert 'runtime/sdl3/patches' in app and 'SDL_HDRumbleSetNoQueueBluetooth' in app, 'make_appimage.sh does not apply or check the SDL3 patches'
+assert len(list((ROOT / 'runtime/sdl3/patches').glob('*.patch'))) == 4, 'runtime/sdl3/patches is incomplete'
 
 # the configure checks fail loudly when Wayland/X11/Vulkan, libusb or dynamic audio did not make it into SDL_build_config.h
 one_macros = (
