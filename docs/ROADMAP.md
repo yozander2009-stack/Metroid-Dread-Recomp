@@ -14,7 +14,7 @@ rate, with no known crash.
 
 Legend: ✅ done (released) · 🔧 fixed on `main`, in the next release · ⬜ left to do · 💭 after 1.0, maybe
 
-Current release: **0.8.1** (2027-01-01).
+Current release: **0.8.1** (2026-12-31).
 
 ## Windows and Linux (0.5 – 0.8)
 

@@ -2,7 +2,7 @@
 
 Full notes for each version are on the [releases page](https://github.com/yozander2009-stack/Metroid-Dread-Recomp/releases).
 
-## 0.8.1 (2027-01-01)
+## 0.8.1 (2026-12-31)
 
 - **Fixed: no Phantom Cloak after Corpius** ([#175], in 0.8.0 with Gameplay > Practice tools on): turning the practice tools on
   also turned on game changes meant only for Randovania seeds, one of which takes the Phantom Cloak out of Corpius's reward. The
