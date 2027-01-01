@@ -15,6 +15,11 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   acts in the game's menus and ends there when it was switched on, and a movement key pressed while aiming takes over until the mouse moves.
 - **Controls > Keyboard: a click no longer becomes a key by accident** ([#179]): after SET, a click on CANCEL or anywhere else leaves the
   key as it was. To use the left mouse button, click the text of the row that is waiting.
+- **Fixed: a DualSense that did not rumble at all** ([#43]): HD rumble plays through the controller's own sound device over USB. Where
+  that device was set to stereo, muted or turned far down, the vibration went nowhere and the normal rumble stayed off too. The
+  controller now gets the normal rumble whenever HD rumble can't be felt: also when Steam Input has the controller, and when it
+  refuses HD rumble over Bluetooth. HD rumble comes back by itself once the cause is gone.
+- **The log says how each controller rumbles** ([#43]): HD or normal, and for a DualSense why not HD.
 
 ## 0.8.1 (2026-12-31)
 
@@ -863,6 +868,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#166]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/166
 [#168]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/168
 [#170]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/170
+[#43]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/43
 [#175]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/175
 [#169]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/169
 [#171]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/171

@@ -51,7 +51,7 @@ static const char* sern(void* g){ return ((SdlPad*)g)->ser; } typedef int PMutex
 #define s_GetGamepadVendor ven
 #define s_GetGamepadProduct pro
 static void* sdl3_sym(const char* n){ return strstr(n,"Serial")? (void*)sern : strstr(n,"Vendor")? (void*)ven : strstr(n,"Product")? (void*)pro : NULL; }
-int hd_rumble_open(void* (*s)(const char*)){ (void)s; return 0; } int hd_rumble_covers(int t, const char* n){ (void)n; return t==5; } void rumble_ren_pads(SdlPad* const* g, int n, int one){ (void)g;(void)n;(void)one; } int rumble_ren_covers(SdlPad* g){ (void)g; return 0; } int rumble_ren_xbox(void){ return 0; }
+int hd_rumble_open(void* (*s)(const char*)){ (void)s; return 0; } static int sdl3_via_steam(SdlPad* g){ (void)g; return 0; } static void rumble_pad(SdlPad* g, unsigned short lo, unsigned short hi){ if(g->type!=5) sdl3_rumble(g,lo,hi,250); } void rumble_ren_pads(SdlPad* const* g, int n, int one){ (void)g;(void)n;(void)one; } int rumble_ren_covers(SdlPad* g){ (void)g; return 0; } int rumble_ren_xbox(void){ return 0; }
 static void gyro_pad_read(SdlPad* g){ g->gyro++; } static void gyro_pad_closed(void* g){ ((SdlPad*)g)->gyro=-1; }
 static float g_lo; void hid_rumble_get(float* a, float* b){ *a=g_lo; *b=0; }
 volatile int g_rumble_mute; int g_opt_deadzone=8000, g_opt_deadzone_r=-1, g_opt_ctrl_index;

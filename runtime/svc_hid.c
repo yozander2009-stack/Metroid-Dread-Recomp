@@ -244,7 +244,7 @@ static void vib_set(u32 handle, const float* v){
   if(g_vib[p][dev][0]<VIB_FLOOR) g_vib[p][dev][0]=0; if(g_vib[p][dev][2]<VIB_FLOOR) g_vib[p][dev][2]=0;
   g_vib_ns[p][dev]=plat_ns();
   if(p==0 || p==8){ if(g_vib[p][dev][0]>g_vib_peak[0]) g_vib_peak[0]=g_vib[p][dev][0]; if(g_vib[p][dev][2]>g_vib_peak[1]) g_vib_peak[1]=g_vib[p][dev][2]; }
-  if(!g_vib_n++) LOG("input: the game sent its first rumble (npad %u, amplitudes %.2f low / %.2f high)\n",npad,v[0],v[2]); }
+  if((g_vib[p][dev][0]>0 || g_vib[p][dev][2]>0) && !g_vib_n++) LOG("input: the game sent its first rumble (npad %u, amplitudes %.2f low / %.2f high; strength in the settings %d%%)\n",npad,v[0],v[2],g_opt_rumble); }
 /* the pad's motors, 0..1: the heavy (low-frequency) one takes the stronger low band of player 1's sides, the light one
    the stronger high band, and at least the peak since the last read. A side not refreshed for 200 ms counts as stopped
    (the game stops sending when it ends). A weak effect (beam shots send 0.03) is raised to 0.1, which a pad's motors
@@ -263,6 +263,8 @@ void hid_rumble_get(float* lo, float* hi){
     if(s>0 && (rl>0 || rh>0)){ if(!on_since) on_since=now; else if(!said && now-on_since>10000000000ull){ said=1;
         LOG("input: rumble on for 10 s without a pause (the game keeps sending %.3f low / %.3f high)\n",rl,rh); } }
     else { on_since=0; said=0; } }
+  { static int said; if(!said && s==0 && (rl>0 || rh>0) && !(g_rumble_mute&2) && !ride_black()){ said=1;   /* #43: a pad that stays still by design */
+      LOG("input: the game's rumble is not played: %s\n",g_opt_rumble>0? "the game is in the background" : "it is off in the settings"); } }
   l*=s; h*=s;
   *lo= l>1? 1 : l; *hi= h>1? 1 : h;
   { static int said; if(!said && (*lo>0 || *hi>0)){ said=1; LOG("input: first rumble to the pad (%.2f low / %.2f high)\n",*lo,*hi); } } }

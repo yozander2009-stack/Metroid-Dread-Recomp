@@ -11,6 +11,8 @@
 #if !defined(__TINYC__)
 #include <mmdeviceapi.h>   /* WASAPI: the output when waveOut has no device (GitHub issue #16) */
 #include <audioclient.h>
+#include <audiopolicy.h>
+#include <endpointvolume.h>
 #endif
 #elif !defined(__ANDROID__)
 #include "sdl3.h"   /* SDL3 audio, loaded at run time (sdl3.c) */
@@ -138,6 +140,9 @@ static float abiquad(AVoice*v,const u8*vi,u32 channel,float value){
     float y=(as16(p+2)*value+as16(p+4)*h[0]+as16(p+6)*h[1]+as16(p+8)*h[2]+as16(p+10)*h[3])/16384.0f;
     if(!isfinite(y))y=0;h[1]=h[0];h[0]=value;h[3]=h[2];h[2]=y;value=y;}return value;
 }
+#if !defined(_WIN32) || defined(__TINYC__)
+int audio_device_gain(const char* name, float* gain){ (void)name; (void)gain; return 0; }   /* rumble_hd.c: not known here */
+#endif
 #ifndef SWR_AUDIO_TEST
 #ifdef _WIN32
 /* The game's chunks and the sound device run on different clocks, so an output queue slowly runs empty (a cut each time)
@@ -175,6 +180,30 @@ static HRESULT STDMETHODCALLTYPE wn_prop(IMMNotificationClient* c, LPCWSTR id, c
 static IMMNotificationClientVtbl g_wn_vt={wn_query,wn_ref,wn_ref,wn_state,wn_device,wn_device,wn_default,wn_prop}; static IMMNotificationClient g_wn={&g_wn_vt};
 static void wasapi_follow(IMMDeviceEnumerator* en){ static int on;   /* once; the enumerator is kept, the calls stop with it */
   if(!on && SUCCEEDED(en->lpVtbl->RegisterEndpointNotificationCallback(en,&g_wn))){ on=1; en->lpVtbl->AddRef(en); } }
+/* how loud a sound device named as SDL names it plays (its Windows name): 0 = muted, 1 = full, for channels 3 and 4 where
+   it has them, with the game's own volume on it. For a DualSense's voice coils (rumble_hd.c). 1 = known */
+int audio_device_gain(const char* name, float* gain){
+  static const GUID epv={0x5CDF2C82,0x841E,0x4546,{0x97,0x22,0x0C,0xF7,0x40,0x78,0x22,0x9A}}, sm={0xBFA971F1,0x4D5E,0x40BB,{0x93,0x5E,0x96,0x70,0x39,0xBF,0xBE,0xE4}};
+  static const PROPERTYKEY pk={{0xA45C254E,0xDF1C,0x4EFD,{0x80,0x20,0x67,0xD1,0x46,0xA8,0x50,0xE0}},14};   /* PKEY_Device_FriendlyName */
+  IMMDeviceEnumerator* en=NULL; IMMDeviceCollection* c=NULL; UINT n=0; int ok=0; WCHAR w[256]; static int com;   /* one thread calls this */
+  if(!MultiByteToWideChar(CP_UTF8,0,name,-1,w,256)) return 0;
+  if(!com){ com=1; CoInitializeEx(NULL,COINIT_MULTITHREADED); }
+  if(FAILED(CoCreateInstance(&swr_CLSID_MMDeviceEnumerator,NULL,CLSCTX_ALL,&swr_IID_IMMDeviceEnumerator,(void**)&en))) return 0;
+  if(SUCCEEDED(en->lpVtbl->EnumAudioEndpoints(en,eRender,DEVICE_STATE_ACTIVE,&c))) c->lpVtbl->GetCount(c,&n);
+  for(UINT i=0;i<n && !ok;i++){ IMMDevice* d=NULL; IPropertyStore* ps=NULL; PROPVARIANT v; memset(&v,0,sizeof v); int same=0;
+    if(FAILED(c->lpVtbl->Item(c,i,&d))) continue;
+    if(SUCCEEDED(d->lpVtbl->OpenPropertyStore(d,STGM_READ,&ps))){ if(SUCCEEDED(ps->lpVtbl->GetValue(ps,&pk,&v)) && v.vt==VT_LPWSTR) same=!wcscmp(v.pwszVal,w); PropVariantClear(&v); ps->lpVtbl->Release(ps); }
+    IAudioEndpointVolume* ev=NULL; IAudioSessionManager* mg=NULL; ISimpleAudioVolume* sv=NULL;
+    if(same && SUCCEEDED(d->lpVtbl->Activate(d,&epv,CLSCTX_ALL,NULL,(void**)&ev))){
+      BOOL m=FALSE; float db=0, x; UINT ch=0; ev->lpVtbl->GetMute(ev,&m); ev->lpVtbl->GetMasterVolumeLevel(ev,&db); ev->lpVtbl->GetChannelCount(ev,&ch);
+      if(ch>=4){ float a=db, b=db; ev->lpVtbl->GetChannelVolumeLevel(ev,2,&a); ev->lpVtbl->GetChannelVolumeLevel(ev,3,&b); db= a>b? a : b; }
+      *gain= m? 0 : powf(10,(db>0? 0 : db)/20); ok=1; ev->lpVtbl->Release(ev);
+      if(SUCCEEDED(d->lpVtbl->Activate(d,&sm,CLSCTX_ALL,NULL,(void**)&mg))){
+        if(SUCCEEDED(mg->lpVtbl->GetSimpleAudioVolume(mg,NULL,0,&sv))){ m=FALSE; if(SUCCEEDED(sv->lpVtbl->GetMute(sv,&m)) && m) *gain=0; if(SUCCEEDED(sv->lpVtbl->GetMasterVolume(sv,&x))) *gain*=x; sv->lpVtbl->Release(sv); }
+        mg->lpVtbl->Release(mg); } }
+    d->lpVtbl->Release(d); }
+  if(c) c->lpVtbl->Release(c);
+  en->lpVtbl->Release(en); return ok; }
 static void wasapi_close(void){
   if(g_wclient) g_wclient->lpVtbl->Stop(g_wclient);
   if(g_wrender){ g_wrender->lpVtbl->Release(g_wrender); g_wrender=NULL; }

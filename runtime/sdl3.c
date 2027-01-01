@@ -473,6 +473,9 @@ int sdl3_button(SdlPad* g, int b){
     break; }
   return s_GetGamepadButton(g,b); }
 int sdl3_axis(SdlPad* g, int a){ return g? s_GetGamepadAxis(g,a) : 0; }
+int sdl3_via_steam(SdlPad* g){ static unsigned long long (*h)(void*); static int looked; if(!looked){ looked=1; *(void**)&h=sdl3_sym("SDL_GetGamepadSteamHandle"); } return g && h && h(g)!=0; }
+int sdl3_wireless(SdlPad* g){ static int (*c)(void*); static int looked; if(!looked){ looked=1; *(void**)&c=sdl3_sym("SDL_GetGamepadConnectionState"); } int s= g && c? c(g) : 0; return s==2? 1 : s==1? 0 : -1; }   /* SDL_JoystickConnectionState: 1 wired, 2 wireless */
+const char* sdl3_path(SdlPad* g){ static const char* (*p)(void*); static int looked; if(!looked){ looked=1; *(void**)&p=sdl3_sym("SDL_GetGamepadPath"); } return g && p? p(g) : NULL; }
 int sdl3_rumble(SdlPad* g, unsigned short lo, unsigned short hi, unsigned ms){ return g && s_RumbleGamepad(g,lo,hi,ms); }
 
 static int type2(int t3, unsigned short vid, unsigned short pid){
@@ -517,7 +520,12 @@ static struct { int index, known, at, nother, place; unsigned id, model, other[8
 static PMutex g_p1_lk; static Sdl3Player1 g_p1_pub; static volatile int g_p1_ver=1;
 static int p1_has(const unsigned* l, int n, unsigned id){ for(int i=0;i<n;i++) if(l[i]==id) return 1; return 0; }
 static unsigned p1_model(SdlPad* g){ return (unsigned)s_GetGamepadVendor(g)<<16|s_GetGamepadProduct(g); }
+static volatile int g_ds_seen; int sdl3_dualsense(void){ return g_ds_seen; }
 int sdl3_player1(SdlPad* const* g, int n){
+  { static SdlPad* had[8]; static int hn=-1, age; int m= n<8? n : 8;   /* for the HD rumble thread: looked at when the list changed, and now and then */
+    if(m!=hn || memcmp(had,g,sizeof had[0]*(size_t)m) || ++age>200){ age=0; hn=m; memcpy(had,g,sizeof had[0]*(size_t)m); int s=0;
+      for(int i=0;i<m;i++) if(sdl3_type(g[i])==7) s|= sdl3_via_steam(g[i])? 2 : 1;
+      g_ds_seen=s; } }
   extern int g_opt_ctrl_index; int want=g_opt_ctrl_index, at=-1; unsigned id[8]={0};
   static const char* (*serial)(void*); static const char* (*path)(void*); static int looked; static unsigned pub;
   if(!looked){ looked=1; *(void**)&serial=sdl3_sym("SDL_GetGamepadSerial"); *(void**)&path=sdl3_sym("SDL_GetGamepadPath"); }

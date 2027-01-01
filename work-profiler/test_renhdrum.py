@@ -2,7 +2,8 @@
 """HD rumble through RenHDrum: runtime/rumble_ren.c with the real bridge (runtime/renhdrum) and a stand-in SDL3 with
 pretend controllers. With RenHDrum's library (redist/renhdrum.dll, or --lib) it plays them: a Switch Pro Controller, a
 Switch 2 Pro Controller, a DualSense by USB (sound) and Bluetooth (reports), an Xbox pad and a DualShock 4 only when asked, the chosen player 1
-controller only; nothing touches a closed controller, and everything is silent at the end. Without the library: the
+controller only; nothing touches a closed controller, and everything is silent at the end. A DualSense whose sound device is missing, set to
+2 channels, muted or refuses to open, or that refuses Bluetooth reports, is left to SDL's rumble (#43). Without the library: the
 built-in HD rumble takes over. No controller and no game files needed.
 Run: python -B work-profiler/test_renhdrum.py --cc /path/to/gcc [--lib /path/to/renhdrum.dll]
 """
@@ -27,7 +28,7 @@ fake = r'''
 #define X __attribute__((visibility("default")))
 #endif
 #include "fake.h"
-X int g_closed; X void SDL_CloseGamepad(void* p); X Pad g_pad[6]; X volatile int g_bad; X volatile float g_peak[4]; X volatile int g_audio_open;
+X int g_closed; X void SDL_CloseGamepad(void* p); X Pad g_pad[6]; X volatile int g_bad; X volatile float g_peak[4]; X volatile int g_audio_open; X volatile int g_ch=4, g_there=1, g_busy, g_btno;
 static Pad* P(void* p){ Pad* q=p; if(q<g_pad || q>=g_pad+6 || !q->open){ g_bad++; static Pad none; return &none; } return q; }
 X unsigned short SDL_GetGamepadVendor(void* p){ return P(p)->vid; }
 X unsigned short SDL_GetGamepadProduct(void* p){ return P(p)->pid; }
@@ -49,11 +50,11 @@ X bool SDL_RumbleGamepad(void* p, uint16_t l, uint16_t h, uint32_t ms){ (void)ms
 X bool SDL_RumbleJoystick(void* p, uint16_t l, uint16_t h, uint32_t ms){ return SDL_RumbleGamepad(p,l,h,ms); }
 X bool SDL_InitSubSystem(uint32_t f){ (void)f; return true; }
 X void SDL_free(void* p){ free(p); }
-X uint32_t* SDL_GetAudioPlaybackDevices(int* n){ uint32_t* r=calloc(3,4); r[0]=7; *n=1; if(g_pad[1].open){ r[1]=8; *n=2; } return r; }
+X uint32_t* SDL_GetAudioPlaybackDevices(int* n){ uint32_t* r=calloc(3,4); r[0]=7; *n=1; if(g_pad[1].open && g_there){ r[1]=8; *n=2; } return r; }
 X const char* SDL_GetAudioDeviceName(uint32_t i){ return i==8? "Speakers (DualSense Wireless Controller)" : "Realtek"; }
-X bool SDL_GetAudioDeviceFormat(uint32_t i, void* s, int* f){ int* v=s; v[0]=0x8120; v[1]= i==8? 4 : 2; v[2]=48000; if(f) *f=480; return true; }
+X bool SDL_GetAudioDeviceFormat(uint32_t i, void* s, int* f){ int* v=s; v[0]=0x8120; v[1]= i==8? g_ch : 2; v[2]=48000; if(f) *f=480; return true; }
 static void (*cb)(void*,void*,int,int); static void* cbu;
-X void* SDL_OpenAudioDeviceStream(uint32_t i, const void* s, void (*c)(void*,void*,int,int), void* u){ (void)s; if(i!=8) g_bad++; cb=c; cbu=u; g_audio_open=1; return &cb; }
+X void* SDL_OpenAudioDeviceStream(uint32_t i, const void* s, void (*c)(void*,void*,int,int), void* u){ (void)s; if(i!=8) g_bad++; if(g_busy) return NULL; cb=c; cbu=u; g_audio_open=1; return &cb; }
 X bool SDL_ResumeAudioStreamDevice(void* s){ (void)s; return true; }
 X bool SDL_PauseAudioStreamDevice(void* s){ (void)s; return true; }
 X bool SDL_ClearAudioStream(void* s){ (void)s; return true; }
@@ -61,7 +62,7 @@ X void SDL_DestroyAudioStream(void* s){ (void)s; cb=NULL; g_audio_open=0; }
 X bool SDL_PutAudioStreamData(void* s, const void* d, int n){ (void)s; const float* f=d; for(int i=0;i<n/4;i++){ float x=fabsf(f[i]); if(!(x<=1)) g_bad++; if(x>g_peak[i&3]) g_peak[i&3]=x; } return true; }
 X void fake_pump(void){ void (*c)(void*,void*,int,int)=cb; if(c) c(cbu,&cb,480*16,480*16); }
 X void* SDL_hid_open_path(const char* p){ for(int i=0;i<6;i++) if(g_pad[i].open && g_pad[i].path && !strcmp(p,g_pad[i].path)) return g_pad+i; return NULL; }
-X int SDL_hid_write(void* h, const uint8_t* b, size_t n){ Pad* q=h; if(!q->open) g_bad++; q->state++; if(b[0]==0x36 || b[0]==0x32) q->loud++; return (int)n; }
+X int SDL_hid_write(void* h, const uint8_t* b, size_t n){ Pad* q=h; if(!q->open) g_bad++; if(g_btno) return -1; q->state++; if(b[0]==0x36 || b[0]==0x32) q->loud++; return (int)n; }
 X int SDL_hid_read_timeout(void* h, uint8_t* b, size_t n, int ms){ (void)h;(void)b;(void)n;(void)ms; return 0; }
 X int SDL_hid_close(void* h){ (void)h; return 0; }
 X void* SDL_hid_enumerate(unsigned short v, unsigned short p){ (void)v;(void)p; return NULL; }
@@ -100,7 +101,7 @@ void pm_init(PMutex* m){ pthread_mutex_init(&m->l,NULL); } void pm_lock(PMutex* 
 void plat_diag_role(const char* r){ (void)r; } int g_verbose; int g_opt_hd_rumble=1;
 void logf_(int l, const char* f, ...){ (void)l; if(!getenv("SHOW")) return; va_list v; va_start(v,f); vprintf(f,v); va_end(v); }
 void* sdl3_sym(const char* n){ return sy(n); }
-static Pad* pd; int sdl3_type(SdlPad* g){ static const int t[]={0,0,1,2,3,4,7,5}; return t[((Pad*)g)->type]; }
+static Pad* pd; static volatile int t_silent; int hd_ds_usb_silent(void){ return t_silent; } int sdl3_via_steam(SdlPad* g){ return ((Pad*)g)->steam!=0; } int sdl3_wireless(SdlPad* g){ return ((Pad*)g)->bt; } int sdl3_type(SdlPad* g){ static const int t[]={0,0,1,2,3,4,7,5}; return t[((Pad*)g)->type]; }
 static volatile float t_amp; static volatile int t_pulse; int hid_rumble_hd(float v[2][4]){ float t_amp_= !t_pulse || plat_ns()/1000000%200<60? t_amp : 0; for(int s=0;s<2;s++){ v[s][0]=t_amp_; v[s][1]=160; v[s][2]=t_amp_/2; v[s][3]=320; } return t_amp>0; }
 static volatile int* bad; static volatile float* peak; static void (*pump)(void);
 static SdlPad* L[6]; static int nl; static u64 slow;
@@ -140,6 +141,13 @@ int main(int ac, char** av){
   t_pulse=0;
   /* by Bluetooth: reports of its own */
   t_amp=0; pd[2].open=1; list(4); run(500); CHECK(cov(2)); t_amp=0.8f; run(400); CHECK(pd[2].loud>10); gone(2); run(100);
+  /* states in which nobody would feel the DualSense: not RenHDrum's then, and its again once they are over */
+  { volatile int *ch=sy("g_ch"), *there=sy("g_there"), *busy=sy("g_busy"), *btno=sy("g_btno"); t_amp=0.5f;
+    t_silent=1; pd[1].open=1; list(2); run(900); CHECK(!cov(1)); t_silent=0; run(900); CHECK(cov(1) && peak[2]>0.1f); t_silent=1; run(300); CHECK(!cov(1) && !pd[1].trig); t_silent=0; run(900); CHECK(cov(1)); gone(1);
+    *ch=2; pd[1].open=1; list(2); run(1500); CHECK(!cov(1)); gone(1); *ch=4; *there=0; pd[1].open=1; list(2); run(1500); CHECK(!cov(1)); *there=1; run(6000); CHECK(cov(1)); gone(1);
+    *busy=1; pd[1].open=1; list(2); run(1500); CHECK(!cov(1)); *busy=0; run(6000); CHECK(cov(1)); gone(1);
+    pd[1].pid=0x0DF2; pd[1].open=1; list(2); run(900); CHECK(cov(1) && peak[2]>0.1f); gone(1); pd[1].pid=0x0CE6;
+    t_silent=1; pd[2].open=1; list(4); run(500); CHECK(cov(2) && pd[2].loud); t_silent=0; *btno=1; run(4000); run(300); CHECK(!cov(2)); *btno=0; run(12000); CHECK(cov(2) && pd[2].loud); gone(2); }
   /* Xbox and DualShock 4: only when asked, live both ways */
   t_amp=0.5f; pd[3].open=pd[4].open=1; list(8); run(300); CHECK(!cov(3) && !rumble_ren_xbox() && !pd[3].loud);
   g_opt_ren_xbox=1; run(400); CHECK(cov(3) && rumble_ren_xbox() && pd[3].loud>0); g_opt_ren_xbox=0; run(200); CHECK(!cov(3) && !rumble_ren_xbox() && !pd[3].on);

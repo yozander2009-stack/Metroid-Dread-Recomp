@@ -33,6 +33,11 @@ int  sdl3_button(SdlPad* g, int button);   /* SDL_GamepadButton: 0..14 as SDL2's
                                               start, sticks, shoulders, D-pad up/down/left/right), 16..19 the paddles */
 int  sdl3_axis(SdlPad* g, int axis);       /* left x/y, right x/y, left/right trigger, -32768..32767 (y down) */
 int  sdl3_rumble(SdlPad* g, unsigned short lo, unsigned short hi, unsigned ms);
+int  sdl3_via_steam(SdlPad* g);       /* 1 = Steam Input's stand-in for a controller */
+int  sdl3_wireless(SdlPad* g);        /* 1 = without a cable, 0 = with one, -1 = SDL doesn't know */
+const char* sdl3_path(SdlPad* g);     /* the device it is read from, or NULL */
+int  sdl3_dualsense(void);            /* any thread: 1 = an open pad is a DualSense read by SDL itself, 2 = one is Steam Input's stand-in */
+void rumble_pad(SdlPad* g, unsigned short lo, unsigned short hi);   /* rumble_hd.c: SDL's rumble, where no HD rumble plays the pad */
 /* #139: for SDL_GetGamepadMapping's string, 1 = swap south/east, 2 = swap west/north (a Switch 2 Pro Controller on
    the system's Linux driver read by letter; 0 for every other pad). sys_driver: count the system's driver (Linux);
    sys_virtual: count SDL virtual pads (tests) */

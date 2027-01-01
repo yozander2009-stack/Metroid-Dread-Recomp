@@ -24,7 +24,7 @@ int g_opt_ren_speaker = 60;   /* ini [Input] controller_speaker, 0..100 */
 #define PADS 8
 static PMutex g_lk; static int g_lk_ok;
 static SdlPad* g_want[PADS]; static int g_nwant;       /* the pads that play (input poll) */
-static SdlPad* g_att[PADS]; static int g_xb[PADS], g_no[PADS];   /* the pads this thread looked at (it writes, under g_lk): none of them is closed */
+static SdlPad* g_att[PADS]; static int g_xb[PADS], g_no[PADS], g_mute[PADS];   /* the pads this thread looked at (it writes, under g_lk): none of them is closed */
 static SdlPad* g_close[16]; static int g_nclose;       /* gone, to be closed once this thread let go of them (input poll) */
 static volatile int g_state, g_stop, g_done, g_xbox_on, g_left;
 
@@ -80,12 +80,23 @@ static void options(void) {   /* live: set only when changed (each set writes re
     }
 }
 static int model_bit(unsigned v, unsigned p) { return v == 0x054C && (p == 0x0CE6 || p == 0x0DF2) ? 1 : v == 0x057E && p == 0x2009 ? 2 : 0; }
+/* a DualSense by USB whose sound device is muted or turned far down (rumble_hd.c ds_usb_find): RenHDrum would claim it and
+   nobody would feel anything (#43). It gets SDL's rumble until the device can be heard again */
+static int unheard(SdlPad* g) {
+    extern int hd_ds_usb_silent(void); if (!hd_ds_usb_silent()) return 0;
+    unsigned m = pad_model(g); return model_bit(m >> 16, m & 0xFFFF) == 1 && sdl3_wireless(g) != 1;
+}
 static void sync_pads(void) {
     SdlPad* want[PADS]; int n;
     pm_lock(&g_lk); n = g_nwant; memcpy(want, g_want, sizeof want); pm_unlock(&g_lk);
     for (int k = 0; k < PADS; k++) if (g_att[k]) {
         int keep = 0; for (int i = 0; i < n; i++) if (want[i] == g_att[k]) keep = 1;
-        if (keep) continue;
+        if (keep) {
+            int q = unheard(g_att[k]); if (q == g_mute[k]) continue;
+            g_mute[k] = q; LOG("input: RenHDrum %s the DualSense\n", q ? "leaves its silent sound device alone: normal rumble on" : "plays");
+            if (q) rh_detach(g_att[k]); else rh_attach(g_att[k]);
+            continue;
+        }
         rh_detach(g_att[k]);
         pm_lock(&g_lk); g_att[k] = NULL; pm_unlock(&g_lk);
     }
@@ -99,22 +110,22 @@ static void sync_pads(void) {
         pm_unlock(&g_lk);
         if (!still) continue;
         unsigned m = pad_model(want[i]); int t = sdl3_type(want[i]), apex = m == 0x37D72501u;
-        g_xb[at] = t == 1 || t == 2 || t == 4 || apex; g_no[at] = 0;
+        g_xb[at] = t == 1 || t == 2 || t == 4 || apex; g_no[at] = g_mute[at] = 0;
         /* the Steam Deck's own controls are never RenHDrum's here; attaching them would only start its 1 ms thread. Next
            to another pad Steam's stand-in may be a Steam Controller's, which the bridge has to see */
         if (m == 0x28DE1205u || (m == 0x28DE11FFu && n == 1)) { pm_lock(&g_lk); g_att[at] = NULL; pm_unlock(&g_lk); continue; }
         if (apex && !g_opt_ren_xbox) continue;   /* Flydigi Apex 5: the same soft rumble as an Xbox pad's, but the bridge doesn't ask for that setting */
         if (m == 0x057E2009u && !pro_ok(want[i])) { g_no[at] = 1; LOG("input: RenHDrum can't reach this Switch Pro Controller here\n"); continue; }
+        if (unheard(want[i])) { g_mute[at] = 1; LOG("input: RenHDrum leaves a DualSense with a silent sound device alone: normal rumble\n"); continue; }
         rh_attach(want[i]);
     }
     /* a DualSense or Pro Controller that comes as Steam Input's stand-in, or that took no report: RenHDrum leaves it alone,
-       and rumble_hd.c may find the real one, unless RenHDrum has another of the same model */
+       and rumble_hd.c may find the real Pro Controller, unless RenHDrum has another (a DualSense keeps Steam's rumble) */
     int x = 0, left = 0, has = 0;
-    static u64 (*steam)(void*); if (!steam) *(void**)&steam = sdl3_sym("SDL_GetGamepadSteamHandle");
     for (int k = 0; k < PADS; k++) if (g_att[k]) {
         if (g_xb[k] && rh_pad_is_claimed(g_att[k])) x = 1;
         unsigned m = pad_model(g_att[k]); int bit = model_bit(m >> 16, m & 0xFFFF);
-        if (g_no[k] || (steam && steam(g_att[k]))) left |= bit; else has |= bit;
+        if (g_no[k] || sdl3_via_steam(g_att[k])) left |= bit; else has |= bit;
     }
     g_xbox_on = x; g_left = left & ~has;
 }

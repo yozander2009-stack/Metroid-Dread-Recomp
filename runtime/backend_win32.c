@@ -943,11 +943,8 @@ void video_poll(void){
     static unsigned short plo=1, phi=1; static u64 last; u64 now=plat_ns();
     unsigned short ulo=(unsigned short)(lo*65535.0f), uhi=(unsigned short)(hi*65535.0f);
     if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now;
-      extern int hd_rumble_covers(int,const char*);
       if(sdl_ok){ int p1=g_one, first= p1>=0? p1 : 0, lastp= p1>=0? p1+1 : sdl_npad;
-        for(int i=first;i<lastp;i++){ int t=sdl3_type(sdl_pad[i]);
-          if(rumble_ren_covers(sdl_pad[i]) || hd_rumble_covers(t,NULL)) continue;   /* a Nintendo pad / DualSense: HD rumble (rumble_hd.c) plays it */
-          sdl3_rumble(sdl_pad[i],ulo,uhi,ulo||uhi? 250 : 0); } }
+        for(int i=first;i<lastp;i++) rumble_pad(sdl_pad[i],ulo,uhi); }   /* rumble_hd.c: unless HD rumble plays it */
       if(xset && g_xpad>=0 && !rumble_ren_xbox()){ XVIB v={ulo,uhi}; xset((DWORD)g_xpad,&v); } } }
   { static int reg; if(!reg && sdl_ok){ reg=1; extern void rumble_stop_all(void); atexit(rumble_stop_all); } }
   { extern u64 skip_hold_filter(u64); if(!ov_is_open()) b=skip_hold_filter(b); }   /* main.c: hold - to skip a cutscene */

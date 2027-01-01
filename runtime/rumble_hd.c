@@ -18,9 +18,13 @@
    Everything runs on one thread of its own (devices looked for every 5 s, so a controller plugged in later is used).
    With a chosen player 1 controller (controller_index) only that one vibrates (plays_update).
    Other pads keep SDL's rumble; hd_rumble_covers tells the backends which ones this plays. [Input] hd_rumble=0 = off.
+   A DualSense is only played here while that can be heard (#43): SDL itself reads it (not Steam Input's stand-in), its
+   sound device has 4 channels and isn't muted or turned far down, over Bluetooth it took the last reports. Otherwise it gets
+   SDL's rumble, and the log says why (rumble_pad).
    Where RenHDrum itself runs (rumble_ren.c: its library is next to the game), Pro Controllers and DualSense are its, and
    this plays Joy-Con, the Steam Deck's trackpads and what comes through Steam Input. */
 #include <math.h>
+#include <stdarg.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +56,7 @@ static void* (*sa_open)(u32, const SdlSpec*, void (*)(void*, void*, int, int), v
 static bool (*sa_resume)(void*);
 static bool (*sa_put)(void*, const void*, int);
 static void (*sa_free)(void*);
+static bool (*sa_format)(u32, SdlSpec*, int*);
 
 int g_opt_hd_rumble = 1;   /* ini [Input] hd_rumble */
 int g_opt_deck_pads = 0;   /* ini [Input] deck_trackpad_rumble: Steam Deck trackpads on top of the grip motors */
@@ -62,10 +67,12 @@ typedef struct {
     void* h; int kind, bt, len, plays; unsigned short pid; char* path;
     u8 counter, last[8]; u64 sent_ns, tok_ns; float tokens; int sounding, crisp[2]; Side pend[2];   /* Switch */
     u64 next_ns, quiet_ns; u8 seq, cnt;                                                              /* DualSense BT */
+    int fails;                                                                                       /* ... writes refused in a row */
     u64 deck_ns; int deck_f[2], deck_db[2];                                                          /* Steam Deck */
 } Dev;
 static Dev g_dev[HD_MAX];
 static int g_ndev;
+static volatile u32 g_cov[HD_MAX];   /* the DualSense that play, by path (path_hash) */
 static volatile int g_cover;   /* 1 Nintendo, 2 DualSense, 4 Steam Deck: SDL rumble skipped on those pads */
 static void* (*g_sym)(const char*);
 static volatile int g_started;
@@ -219,7 +226,7 @@ static int ds_bt_build(Dev* d, u8* r) {
     dsp_fill(&g_ds_bt_dsp, g_ds_tgt, pcm, 512, 2, ch);
     memset(r, 0, 142);
     r[0] = 0x32; r[1] = (u8)(d->seq << 4);
-    r[2] = 0x11 | 0x80; r[3] = 7; r[4] = 0xFE; r[9] = 0xFF; r[10] = d->cnt;   /* packet 0x11: microphone off, buffer length */
+    r[2] = 0x11 | 0x80; r[3] = 7; r[4] = 0xFE; r[9] = 64; r[10] = d->cnt;   /* packet 0x11: microphone off, buffer length: 64, as RenHDrum (255 held every rumble back by 85 ms) */
     r[11] = 0x12 | 0x80; r[12] = 64;                                          /* packet 0x12: 32 stereo frames */
     int sig = 0;
     for (int f = 0; f < 32; f++) for (int s = 0; s < 2; s++) {
@@ -240,12 +247,27 @@ static int ds_bt_stop(Dev* d) {   /* no longer player 1's: one silent report */
 static int ds_bt_tick(Dev* d, u64 now) {
     int on = !side_silent((const Side*)&g_ds_tgt[0]) || !side_silent((const Side*)&g_ds_tgt[1]);
     if (on) d->quiet_ns = now;
-    else if (now - d->quiet_ns > 200000000ull) { d->next_ns = 0; return 1; }   /* 200 ms after the last sound: nothing sent */
+    else if (now - d->quiet_ns > 2000000000ull) { d->next_ns = 0; return 1; }   /* 2 s after the last sound: nothing sent */
     if (!d->next_ns || (now > d->next_ns && now - d->next_ns > 50000000ull)) d->next_ns = now;   /* start, or fell behind */
     if (now < d->next_ns) return 1;
     u8 r[142]; ds_bt_build(d, r);
     d->next_ns += 10666667ull; g_sent++;
-    return hdr_write(d->h, r, sizeof r) >= 0;
+    if (hdr_write(d->h, r, sizeof r) >= 0) { d->fails = 0; return 1; }
+    return ++d->fails < 3;   /* one lost report is the radio's */
+}
+/* Bluetooth DualSense that refused reports: SDL's rumble for 10 s, doubled each time up to 5 min, forgotten once it is away */
+static struct { char path[300]; u64 until; int n; } g_refused[4];
+static int refused(const char* path, u64 now) { for (int i = 0; i < 4; i++) if (!strncmp(g_refused[i].path, path, sizeof g_refused[i].path - 1)) return now < g_refused[i].until; return 0; }
+static void refuse(const char* path, u64 now) {
+    int at = 0; for (int i = 0; i < 4; i++) { if (!strncmp(g_refused[i].path, path, sizeof g_refused[i].path - 1)) { at = i; break; } if (g_refused[i].until < g_refused[at].until) at = i; }
+    if (strncmp(g_refused[at].path, path, sizeof g_refused[at].path - 1)) { snprintf(g_refused[at].path, sizeof g_refused[at].path, "%s", path); g_refused[at].n = 0; }
+    int n = g_refused[at].n < 5 ? g_refused[at].n++ : 5; g_refused[at].until = now + (n < 5 ? 10000000000ull << n : 300000000000ull);
+}
+/* why a DualSense isn't played in HD: by USB [0], by Bluetooth [1]; written by this thread, read by the input poll */
+static char g_why_buf[2][2][240]; static volatile int g_why_at[2];
+static void why(int bt, const char* fmt, ...) {
+    int at = !g_why_at[bt]; va_list ap; va_start(ap, fmt); vsnprintf(g_why_buf[bt][at], sizeof g_why_buf[bt][at], fmt, ap); va_end(ap);
+    g_why_at[bt] = at;
 }
 static void ds_usb_cb(void* u, void* stream, int need, int total) {   /* SDL_AudioStreamCallback: SDL wants `need` more bytes */
     (void)u; (void)total; static const int ch[2] = {2, 3}; static float o[256 * 4];
@@ -257,11 +279,10 @@ static void ds_usb_cb(void* u, void* stream, int need, int total) {   /* SDL_Aud
     }
 }
 static void* g_ds_audio; static u32 g_ds_id;   /* the open stream, and SDL's id of its device (a new one after every plug) */
-static int g_ds_said;   /* "not found" is in the log for this plug */
 static void ds_usb_close(void) {
     void (*destroy)(void*); *(void**)&destroy = g_sym("SDL_DestroyAudioStream");
     if (g_ds_audio && destroy) destroy(g_ds_audio);
-    g_ds_audio = NULL; g_ds_said = 0;
+    g_ds_audio = NULL;
 }
 static int ds_usb_gone(void) {   /* unplugged, perhaps plugged in again: the stream's device is no longer listed */
     int n = 0, have = 0; if (!g_ds_audio) return 0;
@@ -269,29 +290,48 @@ static int ds_usb_gone(void) {   /* unplugged, perhaps plugged in again: the str
     for (int i = 0; i < n; i++) if (ids[i] == g_ds_id) have = 1;
     sa_free(ids); return !have;
 }
-static int ds_usb_open(void) {   /* the controller's own audio device: 4 channels, voice coils on 3 and 4 */
-    static int ready; if (g_ds_audio) return 1;   /* not there yet (Windows adds it after the controller): tried at every scan */
+static int sa_ready(void) {
+    static int ok; if (ok) return 1;
     *(void**)&sa_init = g_sym("SDL_InitSubSystem"); *(void**)&sa_list = g_sym("SDL_GetAudioPlaybackDevices");
     *(void**)&sa_name = g_sym("SDL_GetAudioDeviceName"); *(void**)&sa_open = g_sym("SDL_OpenAudioDeviceStream");
     *(void**)&sa_resume = g_sym("SDL_ResumeAudioStreamDevice"); *(void**)&sa_put = g_sym("SDL_PutAudioStreamData");
-    *(void**)&sa_free = g_sym("SDL_free");
-    if (!sa_init || !sa_list || !sa_name || !sa_open || !sa_resume || !sa_put || !sa_free || (!ready && !sa_init(0x10))) return 0;
-    ready = 1;
-    int n = 0; u32* ids = sa_list(&n);
-    for (int i = 0; ids && i < n; i++) {
-        const char* nm = sa_name(ids[i]);
+    *(void**)&sa_free = g_sym("SDL_free"); *(void**)&sa_format = g_sym("SDL_GetAudioDeviceFormat");
+    return ok = sa_init && sa_list && sa_name && sa_open && sa_resume && sa_put && sa_free && sa_format && sa_init(0x10);
+}
+/* can a USB DualSense's sound device be felt? Its SDL id, or 0 and the reason (why). Fewer than 4 channels (set to stereo
+   in Windows, a Linux profile without the back pair): SDL would mix the voice coils' sound into the speaker's. Muted or
+   turned far down, on the device or for the game (Windows): the coils follow that volume, and below a quarter of full
+   strength the game's weak effects can't be felt. RenHDrum checks the channels itself, not the volume: hd_ds_usb_silent is for it (rumble_ren.c) */
+static volatile int g_ds_silent; int hd_ds_usb_silent(void) { return g_ds_silent; }
+static u32 ds_usb_find(void) {
+    extern int audio_device_gain(const char* name, float* gain);   /* audio.c, Windows: 1 = known; 0..1, 0 = muted */
+    int n = 0, silent = 0; u32 id = 0, *ids = sa_ready() ? sa_list(&n) : NULL;
+    static float had = -1; static u32 had_id;
+    why(0, ids ? "its sound device is not there (disabled, or not ready yet)" : "SDL can't list the sound devices");
+    for (int i = 0; ids && i < n && !id; i++) {
+        const char* nm = sa_name(ids[i]); SdlSpec f = {0, 0, 0}; float gain = 1;
         if (!nm || (!strstr(nm, "DualSense") && !strstr(nm, "Wireless Controller"))) continue;
-        SdlSpec want = {0x8120, 4, DS_RATE};   /* SDL_AUDIO_F32 */
-        dsp_init(&g_ds_usb_dsp);
-        void* st = sa_open(ids[i], &want, ds_usb_cb, NULL);
-        if (!st) continue;
-        sa_resume(st); g_ds_audio = st; g_ds_id = ids[i]; g_ds_said = 0;
-        LOG("input: DualSense haptics through its audio device \"%s\"\n", nm);
-        sa_free(ids); return 1;
+        if (!sa_format(ids[i], &f, NULL) || f.channels < 4) { why(0, "its sound device \"%s\" is set to %d channels, HD rumble needs 4", nm, f.channels); continue; }
+        int known_gain = audio_device_gain(nm, &gain);
+        if (known_gain && gain < 0.25f) { silent = 1; why(0, gain > 0 ? "its sound device \"%s\" is turned down (%.0f%% of full strength)" : "its sound device \"%s\" is muted", nm, gain * 100); continue; }
+        id = ids[i];
+        if (known_gain && (id != had_id || fabsf(gain - had) > 0.1f)) { had = gain; had_id = id; LOG("input: the DualSense's sound device \"%s\": %d channels, at %.0f%% of full strength\n", nm, f.channels, gain * 100); }
     }
     if (ids) sa_free(ids);
-    if (!g_ds_said) { g_ds_said = 1; LOG("input: a DualSense is connected by USB, but its audio device was not found: plain rumble\n"); }
-    return 0;
+    if (id) silent = 0, why(0, "not ready yet");
+    g_ds_silent = silent; return id;
+}
+static int ds_usb_open(void) {   /* the controller's own audio device: 4 channels, voice coils on 3 and 4 */
+    u32 id = ds_usb_find(); if (g_ds_audio && id == g_ds_id) return 1;   /* not there yet (Windows adds it after the controller): tried at every scan */
+    if (g_ds_audio) ds_usb_close();
+    if (!id) return 0;
+    SdlSpec want = {0x8120, 4, DS_RATE};   /* SDL_AUDIO_F32 */
+    dsp_init(&g_ds_usb_dsp);
+    g_ds_audio = sa_open(id, &want, ds_usb_cb, NULL);
+    if (!g_ds_audio) { const char* (*err)(void); *(void**)&err = g_sym("SDL_GetError"); why(0, "its sound device did not open (%s)", err ? err() : "?"); return 0; }
+    sa_resume(g_ds_audio); g_ds_id = id;
+    LOG("input: DualSense haptics through its sound device\n");
+    return 1;
 }
 
 /* ------------------------------------------------------------------ Steam Deck trackpads */
@@ -343,10 +383,10 @@ static int same_path(const char* a, const char* b, int n) {   /* no case: Window
 }
 static void plays_update(void) {
     int usb = 0; for (int i = 0; i < g_ndev; i++) usb += g_dev[i].kind == K_DS_USB;
-    g_ds_usb_on = !g_p1.on;
+    g_ds_usb_on = !g_p1.on && usb == 1;
     for (int i = 0; i < g_ndev; i++) {
         Dev* d = &g_dev[i]; unsigned v = g_p1.model >> 16, p = g_p1.model & 0xFFFF;
-        if (!g_p1.on) { d->plays = 1; continue; }
+        if (!g_p1.on) { d->plays = d->kind != K_DS_USB || usb == 1; continue; }
         if (d->kind == K_DECK) { d->plays = v == 0x28DE; continue; }   /* the Deck's own controls, or Steam Input's pad for them */
         int same = d->kind == K_SWITCH ? v == 0x057E && (d->pid == p || (g_p1.type == 13 && d->pid != 0x2009)) : v == 0x054C && d->pid == p;
         if (same && same_path(g_p1.path, d->path, 8)) same = same_path(g_p1.path, d->path, sizeof g_p1.path);   /* both \\?\hid#... or /dev/hidraw...: exact */
@@ -355,21 +395,38 @@ static void plays_update(void) {
         if (d->plays && d->kind == K_DS_USB) g_ds_usb_on = 1;
     }
 }
+static u32 path_hash(const char* p) { u32 h = 2166136261u; for (; *p; p++) h = (h ^ (u8)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p)) * 16777619u; return h ? h : 1; }
 static void cover_update(void) {
     plays_update();
+    for (int i = 0; i < HD_MAX; i++) g_cov[i] = i < g_ndev && g_dev[i].plays && g_dev[i].kind <= K_DS_USB && g_dev[i].kind != K_SWITCH ? path_hash(g_dev[i].path) : 0;
     int c = 0; for (int i = 0; i < g_ndev; i++) if (g_dev[i].plays) c |= g_dev[i].kind == K_SWITCH ? 1 : g_dev[i].kind == K_DECK ? 4 : 2;
     g_cover = c;
 }
-static void drop(int i);
+static void drop(int i, const char* how);
 static int ren_has(const Dev* d) { return rumble_ren_owns(d->kind == K_SWITCH ? 0x057E : d->kind == K_DECK ? 0x28DE : 0x054C, d->pid); }
+/* a DualSense is HD's only where SDL reads it itself. Behind Steam Input, Steam writes to it as well, and its reports can
+   switch the voice coils' sound off: the rumble goes to Steam's stand-in. SDL lists none (HidHide): the same */
+static int ds_ours(void) {
+    int seen = sdl3_dualsense(); if (seen & 1) return 1;
+    for (int bt = 0; bt < 2; bt++) why(bt, seen & 2 ? "Steam Input has it" : "SDL does not list it as a controller");
+    return 0;
+}
 /* one maker's devices only: listing every HID device asks each for its names, and this thread also plays the rumble */
 static void scan(unsigned short vendor) {
-    if (vendor == 0x054C && ds_usb_gone()) { for (int i = g_ndev - 1; i >= 0; i--) if (g_dev[i].kind == K_DS_USB) drop(i); ds_usb_close(); }
+    int ds = vendor == 0x054C && ds_ours(), bt_seen = 0;
+    if (vendor == 0x054C && ds_usb_gone()) { for (int i = g_ndev - 1; i >= 0; i--) if (g_dev[i].kind == K_DS_USB) drop(i, "its sound device is gone"); ds_usb_close(); }
     HidInfo* list = hdr_enum(vendor, 0);
     for (int i = g_ndev - 1; i >= 0; i--) {   /* unplugged while nothing played: no failed write says so (USB DualSense: never) */
         int here = (g_dev[i].kind == K_SWITCH ? 0x057E : g_dev[i].kind == K_DECK ? 0x28DE : 0x054C) != vendor;
         for (HidInfo* k = list; k && !here; k = k->next) here = k->path && g_dev[i].path && !strcmp(k->path, g_dev[i].path);
-        if (!here || ren_has(&g_dev[i])) drop(i);
+        if (!here || ren_has(&g_dev[i])) drop(i, here ? "RenHDrum plays it" : "it is gone");
+        else if (vendor == 0x054C && !ds) drop(i, g_why_buf[0][g_why_at[0]]);
+    }
+    if (vendor == 0x054C) {   /* a USB DualSense's sound device, whoever plays it: still loud enough? */
+        int usb = 0; for (HidInfo* k = list; k; k = k->next) { int x = k->product_id == 0x0CE6 || k->product_id == 0x0DF2, b = x && path_bt(k); usb |= x && !b; bt_seen |= b; }
+        if (!usb) g_ds_silent = 0;
+        else if (ds && !ds_usb_find()) for (int i = g_ndev - 1; i >= 0; i--) if (g_dev[i].kind == K_DS_USB) drop(i, g_why_buf[0][g_why_at[0]]);
+        if (!bt_seen) memset(g_refused, 0, sizeof g_refused);
     }
     if (vendor == 0x054C) { int usb = 0; for (int i = 0; i < g_ndev; i++) usb |= g_dev[i].kind == K_DS_USB; if (!usb && g_ds_audio) ds_usb_close(); }
     for (HidInfo* i = list; i && g_ndev < HD_MAX; i = i->next) {
@@ -379,21 +436,27 @@ static void scan(unsigned short vendor) {
         else if (v == 0x28DE && p == 0x1205 && i->interface_number == 2 && hdr_feature && g_opt_deck_pads) kind = K_DECK;  /* Steam Deck */
         if (kind < 0 || !i->path || known(i->path) || (kind != K_DECK && !g_opt_hd_rumble)) continue;
         if (rumble_ren_owns(v, p)) continue;
+        if ((kind == K_DS_USB || kind == K_DS_BT) && !ds) continue;
         if (kind == K_DS_USB && !ds_usb_open()) continue;
+        if (kind == K_DS_BT && refused(i->path, plat_ns())) continue;
         void* h = kind == K_DS_USB ? NULL : hdr_open(i->path);
+        if (kind == K_DS_BT && !h) why(1, "its device can't be opened (on Linux: no permission for /dev/hidraw)");
         if (kind != K_DS_USB && !h) continue;
         Dev* d = &g_dev[g_ndev++]; memset(d, 0, sizeof *d);
         d->h = h; d->kind = kind; d->pid = p; d->bt = kind == K_DS_BT || (kind == K_SWITCH && path_bt(i)); d->path = strdup(i->path);
         d->crisp[0] = d->crisp[1] = -1; d->tok_ns = plat_ns(); d->tokens = 3.f;
-        if (kind == K_DS_BT) dsp_init(&g_ds_bt_dsp);
+        if (kind == K_DS_BT) {   /* a silent report first: one that refuses it keeps SDL's rumble */
+            dsp_init(&g_ds_bt_dsp); d->next_ns = 1;
+            if (!ds_bt_stop(d)) { why(1, "it refused the Bluetooth report"); refuse(i->path, plat_ns()); hdr_close(h); free(d->path); g_ndev--; continue; }
+        }
         LOG("input: HD rumble on %s%s\n", kind == K_SWITCH ? (p == 0x2009 ? "a Switch Pro Controller" : p == 0x2006 ? "a Joy-Con (L)" : "a Joy-Con (R)")
             : kind == K_DECK ? "the Steam Deck's trackpads" : "a DualSense", d->bt ? " (Bluetooth)" : kind == K_DECK ? "" : " (USB)");
     }
     if (list) hdr_free(list);
     cover_update();
 }
-static void drop(int i) {
-    LOG("input: HD rumble: a controller is gone or does not take it\n");
+static void drop(int i, const char* how) {
+    LOG("input: HD rumble lets go of %s: %s\n", g_dev[i].kind == K_SWITCH ? "a Nintendo controller" : g_dev[i].kind == K_DECK ? "the trackpads" : "a DualSense", how);
     if (g_dev[i].h) hdr_close(g_dev[i].h);
     free(g_dev[i].path);
     g_dev[i] = g_dev[--g_ndev]; cover_update();
@@ -406,6 +469,7 @@ static void hd_thread(void* a) {
     for (;;) {
         u64 now = plat_ns();
         /* all makers at the start, then one every 2.5 s, not in the middle of a rumble (unless that lasts 15 s) */
+        { static int seen; int k = sdl3_dualsense(); if (k != seen) { seen = k; last_scan = 0; next = 0; } }   /* a DualSense came or went */
         for (int i = 0; i < g_ndev; i++) if (ren_has(&g_dev[i])) { last_scan = 0; next = 0; }   /* RenHDrum plays it from now on: let go at once */
         if (!last_scan || (now - last_scan > 2500000000ull && (now - loud > 500000000ull || now - last_scan > 15000000000ull))) {
             int first = !last_scan; do { scan(maker[next]); next = (next + 1) % (g_opt_deck_pads ? 3 : 2); } while (first && next); last_scan = now;
@@ -422,7 +486,7 @@ static void hd_thread(void* a) {
             if (d->kind == K_SWITCH) ok = sw_tick(d, c, now);
             else if (d->kind == K_DS_BT) ok = d->plays ? ds_bt_tick(d, now) : ds_bt_stop(d);
             else if (d->kind == K_DECK) ok = deck_tick(d, c, now);
-            if (!ok) { drop(i); i--; }
+            if (!ok) { if (d->kind == K_DS_BT) { refuse(d->path, now); why(1, "it refused the Bluetooth reports"); } drop(i, "it did not take a report"); i--; }
         }
         plat_sleep_ns(g_ndev ? 1000000 : 20000000);
     }
@@ -452,6 +516,30 @@ int hd_rumble_covers(int type, const char* name) {
     if ((c & 1) && ((type == 5 && !rumble_ren_owns(0x057E, 0x2009)) || type == 11 || type == 12 || type == 13)) return 1;
     if ((c & 2) && type == 7) return 1;
     return 0;
+}
+
+/* the backends' rumble for one pad: SDL's, unless HD rumble plays it. What each pad gets is in the log at its first rumble
+   and when it changes, with the reason a DualSense isn't in HD: one log answers "it doesn't rumble" (#43) */
+void rumble_pad(SdlPad* g, unsigned short lo, unsigned short hi) {
+    int t = sdl3_type(g), steam = sdl3_via_steam(g), on = lo || hi;
+    int how = rumble_ren_covers(g) ? 2 : hd_rumble_covers(t, NULL) && !(t == 7 && steam) ? 1 : 0;
+    if (how == 1 && t == 7) {   /* this DualSense, not another one (SDL may read it through Linux's own driver: no HID path then) */
+        const char* p = sdl3_path(g); int is = !p || !strncmp(p, "/dev/input", 10);
+        for (int i = 0; i < HD_MAX && !is; i++) is = g_cov[i] && g_cov[i] == path_hash(p);
+        how = is;
+    }
+    if (!how && !sdl3_rumble(g, lo, hi, on ? 250 : 0) && on) how = 3;
+    static struct { SdlPad* g; unsigned id; int how; } was[8]; static int next, lines; int k = 0;
+    if (!on || lines >= 40) return;
+    unsigned id = sdl3_id(g); while (k < 8 && !(was[k].g == g && was[k].id == id)) k++;
+    if (k < 8 && was[k].how == how) return;
+    if (k == 8) { k = next; next = (next + 1) % 8; }
+    was[k].g = g; was[k].id = id; was[k].how = how; lines++;
+    const char* nm = sdl3_name(g); int c = sdl3_wireless(g), bt = c > 0 || (c < 0 && g_why_buf[1][g_why_at[1]][0]); char no[300] = "";
+    if (how == 0 && t == 7) snprintf(no, sizeof no, ". Not HD: %s", !g_opt_hd_rumble ? "it is off in the settings" : steam ? "Steam Input has it" : g_why_buf[bt][g_why_at[bt]][0] ? g_why_buf[bt][g_why_at[bt]] : "not ready yet");
+    if (how == 3) { const char* (*err)(void); *(void**)&err = sdl3_sym("SDL_GetError"); snprintf(no, sizeof no, " (%s)", err ? err() : "?"); }
+    LOG("input: rumble on \"%s\" (%s%s): %s%s\n", nm ? nm : "?", c > 0 ? "wireless" : c ? "connection not known" : "USB", steam ? ", through Steam Input" : "",
+        how == 2 ? "HD, by RenHDrum" : how == 1 ? "HD, built in" : how == 3 ? "SDL could not play it" : "normal", no);
 }
 
 /* test: SWR_TEST_HD_RUMBLE=1 logs a few encodings and DualSense reports (no controller needed) */

@@ -91,6 +91,12 @@ SDR. While playing, adjust it in the in-game menu under Graphics > Adjust HDR.
 Any controller SDL3 knows works (Xbox, Switch 2 over USB, Switch Pro, Joy-Con, DualShock 4, DualSense, 8BitDo and more). Check
 **Controls** on the Play screen: pick player 1 there and try the buttons in the live tester.
 
+**My DualSense doesn't rumble, or not in HD.**
+HD rumble over USB plays through the controller's own sound device: in Windows' sound settings it must be enabled, not muted, turned
+up, and set to 4 channels (Quadraphonic). Through Steam Input, or when HD rumble can't play, the controller gets the normal rumble.
+`Metroid Dread.log` says which one each controller gets and why (`input: rumble on ...`). Rumble stops while the game is in the
+background.
+
 **Can I change the keys? Can I aim with the mouse?**
 Yes to both. On the Play screen open **Controls > Keyboard and mouse settings**: press **SET** next to an action, then a key or a mouse
 button. To aim, hold the **right mouse button** and move the mouse; the left button shoots and the middle one arms missiles. Without a

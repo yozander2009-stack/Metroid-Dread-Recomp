@@ -212,8 +212,7 @@ static void pad_poll(u64* b, i32* lx, i32* ly, i32* rx, i32* ry){
     extern void hid_rumble_get(float*,float*); float lo, hi; hid_rumble_get(&lo,&hi);
     static u16 plo=1, phi=1; static u64 last; u64 now=plat_ns(); u16 ulo=(u16)(lo*65535.0f), uhi=(u16)(hi*65535.0f);
     if(ulo!=plo || uhi!=phi || ((ulo||uhi) && now-last>100000000ull)){ plo=ulo; phi=uhi; last=now;
-      extern int hd_rumble_covers(int,const char*);   /* Nintendo pads, DualSense: HD rumble plays it */
-      for(int p=0;p<g_ngc;p++) if(pad_plays(p) && !rumble_ren_covers(g_gc[p]) && !hd_rumble_covers(sdl3_type(g_gc[p]),sdl3_name(g_gc[p]))) sdl3_rumble(g_gc[p],ulo,uhi,ulo||uhi? 250 : 0);
+      for(int p=0;p<g_ngc;p++) if(pad_plays(p)) rumble_pad(g_gc[p],ulo,uhi);   /* rumble_hd.c: unless HD rumble plays it */
       static int reg; if(!reg){ reg=1; extern void rumble_stop_all(void); atexit(rumble_stop_all); } } }
 }
 /* the pads' motors off when the game closes (normal exit, fatal error, crash): a pad keeps its last rumble (#93) */
