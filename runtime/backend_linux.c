@@ -922,26 +922,29 @@ static void mouse_test(double* dx, double* dy, int* btn){
 static u64 tap_hold(u64 tapped, u64* held, u64* until){
   u64 now=plat_ns(); if(tapped){ *held|=tapped; *until=now+25000000ull; } else if(now>*until) *held=0;
   return *held; }
+/* the way the left stick or the movement keys are pushed, 0 = not */
+static int stick_way(i32 x, i32 y){ return (x>16000)-(x<-16000)+3*((y>16000)-(y<-16000)); }
 static void mouse_apply(u64* b, i32* lx, i32* ly){
   extern int g_opt_mouse_aim, g_opt_mouse_sens, g_opt_mouse_toggle;
   static u64 tap, tap_until;
   double dx=g_mdx, dy=g_mdy; int btn=g_mbtn|(int)tap_hold((u64)g_mtap,&tap,&tap_until); g_mdx=g_mdy=0; g_mtap=0;
-  static float vx, vy; static int was;
+  static float vx, vy; static int was, pway; extern int swr_game_menu(void);
   mouse_test(&dx,&dy,&btn);
   btn&=~kb_mouse_mask();   /* those act as keys (mouse_button) */
-  if(!g_opt_mouse_aim){
-    if(was){ g_aim_on=0; if(g_use_sdl) sdl_capture(0); else if(dpy) XUngrabPointer(dpy,CurrentTime); }
-    was=0; return; }
+  int menu=swr_game_menu();   /* the game's menus: the mouse buttons stay buttons, nothing aims, so the movement keys pick (#179) */
+  if(((menu || !g_opt_mouse_toggle) && g_aim_on) || (!g_opt_mouse_aim && (was || g_aim_on))){   /* a toggled aim ends there, and with its setting */
+    g_aim_on=0; if(g_use_sdl) sdl_capture(0); else if(dpy) XUngrabPointer(dpy,CurrentTime); }
+  if(!g_opt_mouse_aim){ was=0; return; }
   mouse_map();
-  if(g_opt_mouse_toggle){ btn&=~mouse_aim_button(); if(g_aim_on) btn|=mouse_aim_button(); }   /* l held while aiming is on */
+  if(g_opt_mouse_toggle && !menu){ btn&=~mouse_aim_button(); if(g_aim_on) btn|=mouse_aim_button(); }   /* l held while aiming is on */
   for(int i=0;i<5;i++) if((btn>>i&1) && g_mb_bit[i]>=0) *b|=1ull<<g_mb_bit[i];
-  int aiming=(btn & mouse_aim_button())!=0;
+  int aiming= !menu && (btn & mouse_aim_button());
   if(aiming){
-    if(!was) vx=vy=0;
+    int way=stick_way(*lx,*ly); if(!was || (way && way!=pway)) vx=vy=0; pway=way;   /* a movement key pressed now aims, until the mouse moves again (#179) */
     float s=(float)g_opt_mouse_sens/100.0f/150.0f;
     vx+=(float)dx*s; vy-=(float)dy*s;   /* screen y is down, the stick's up */
     float m=sqrtf(vx*vx+vy*vy); if(m>1.0f){ vx/=m; vy/=m; m=1.0f; }
-    if(m>=0.25f){ *lx=(i32)(vx/m*32767.0f); *ly=(i32)(vy/m*32767.0f); } else *lx=*ly=0;   /* aimed: full tilt that way */
+    if(m>=0.25f){ *lx=(i32)(vx/m*32767.0f); *ly=(i32)(vy/m*32767.0f); }   /* aimed: full tilt that way; not yet: the stick and the movement keys as they are */
     { static int said; if(!said){ said=1; LOG("input: mouse free aim in use\n"); } } }
   was=aiming; }
 
@@ -1074,6 +1077,7 @@ void video_poll(void){
   u64 k=keys_held|tap_hold(g_kb_mtap,&tap,&tap_until), b=0; g_kb_mtap=0;
   { extern u64 swr_kb_space(u64); k=swr_kb_space(k); }
   i32 lx=axis(k,40,42), ly=axis(k,43,41), rx=axis(k,44,46), ry=axis(k,47,45);
+  int full= (lx||ly? 1 : 0)|(rx||ry? 2 : 0);   /* sticks pushed by keys or the mouse (g_stick_full, svc_hid.c) */
   pad_poll(&b,&lx,&ly,&rx,&ry);
   u64 phys=b; i32 plx=lx, ply=ly; b&=~(1ull<<30);
   int fz_latch;
@@ -1096,15 +1100,17 @@ void video_poll(void){
   if(g_script[0]){ const char* p=g_script; while(*p){ u64 t=strtoull(p,(char**)&p,10); if(*p!=':') break; p++; u64 m=strtoull(p,(char**)&p,16); if(el>=t && el<t+g_press_len) b|=m; if(*p==',') p++; } }
   test_input_apply(&b,&lx,&ly,&rx,&ry);
   { extern u64 swr_menu_buttons(u64); b=swr_menu_buttons(b); }   /* menu_buttons=swap (main.c), after the test replay like a player's own presses */
-  if(test_replay){ phys=b; plx=lx; ply=ly; }   /* tests drive the menu with the replayed buttons */
+  if(test_replay){ phys=b; plx=lx; ply=ly; full=0; }   /* tests drive the menu with the replayed buttons */
   if(!g_focus && !test_replay){ phys=0; plx=ply=0; }   /* in the background: the controller cannot open or drive the menu (two instances, one pad) */
   { extern void ov_pad_rs(int ry); ov_pad_rs(g_focus || test_replay ? ry : 0); }   /* the right stick scrolls the menu's panes */
   if(ov_pad(phys,plx,ply)){ b=0; lx=ly=rx=ry=0; }   /* the menu has the controller (and the game neutral input) */
   int photo_on=0;
   { extern int photo_input(u64,int,int,int,int);   /* photo.c: photo mode takes the controls (the game gets none) */
     if(photo_input(ov_is_open()? 0 : b|(phys&(1ull<<30)),lx,ly,rx,ry)){ b=0; lx=ly=rx=ry=0; photo_on=1; } }
+  i32 sx=lx, sy=ly;
   if(!ov_wants_cursor()) mouse_apply(&b,&lx,&ly); else { g_mtap=0; g_mdx=g_mdy=0; }   /* the menu uses the mouse itself while open; its movement is not aim afterwards */
   gyro_apply(&b,&lx,&ly,ov_is_open() || photo_on);   /* gyro aim (gyro.c), after the mouse */
+  if(lx!=sx || ly!=sy) full|=1;
   { static int was; int o=ov_wants_cursor(); if(o!=was){ was=o; extern int g_opt_mouse_aim, g_opt_mouse_toggle;   /* the pointer is free for the menu (#99), then aims again */
       if(g_use_sdl){
         if(o) sdl_capture(0);
@@ -1119,6 +1125,7 @@ void video_poll(void){
   { extern int plugins_input(PadState*);   /* plugin/plugin.c: code mods filter or take the input (a chat line open) */
     PadState t={b,lx,ly,rx,ry,0,0,0}; if(plugins_input(&t)){ b=0; lx=ly=rx=ry=0; } else { b=t.buttons; lx=t.lx; ly=t.ly; rx=t.rx; ry=t.ry; } }
   if(fz_latch){ b=0; lx=ly=rx=ry=0; }   /* the press that ended a controller freeze stays out of the game until let go */
+  { extern int g_stick_full; g_stick_full=full; }
   g_pad.buttons=b; g_pad.lx=lx; g_pad.ly=ly; g_pad.rx=rx; g_pad.ry=ry;
   { extern volatile u64 g_cheat_keys; g_cheat_keys=b; }   /* cheats.c keypress conditions: the buttons the game gets, after every filter (menu, plugins, a window in the background) */
 }

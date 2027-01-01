@@ -9,6 +9,12 @@ Full notes for each version are on the [releases page](https://github.com/yozand
   controller's speaker adds short clicks and L2 / R2 kick with hits while you hold them; both can be turned down or off under
   Controls > Rumble, also during the game. Xbox controllers and DualShock 4 keep their normal rumble; HD rumble on Xbox
   and DualShock 4 (off by default) gives them finer but much softer rumble. Joy-Con and the Steam Deck's trackpads work as before.
+- **Fixed: W, A, S and D did nothing while the arrow keys still worked** ([#179]): with Stick sensitivity below about 50%, or with mouse
+  aim on (right mouse button, or the "Aim button toggles" setting after a right click), the keys no longer picked anything in the
+  menus and Samus did not walk or crouch. Stick sensitivity and the snap-back filter now only change a real stick, mouse aim no longer
+  acts in the game's menus and ends there when it was switched on, and a movement key pressed while aiming takes over until the mouse moves.
+- **Controls > Keyboard: a click no longer becomes a key by accident** ([#179]): after SET, a click on CANCEL or anywhere else leaves the
+  key as it was. To use the left mouse button, click the text of the row that is waiting.
 
 ## 0.8.1 (2026-12-31)
 
@@ -870,5 +876,6 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#172]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/172
 [#174]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/174
 [#176]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/176
+[#179]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/179
 [#173]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/173
 [#177]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/177

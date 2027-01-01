@@ -59,6 +59,13 @@ static void stick_post(i32* x, i32* y, int left){
     else if(m>16000.f){ dx=fx/m; dy=fy/m; strong_ns=now; rel_ns=0; }
     else if(m<6000.f && strong_ns && now-strong_ns<150000000ull && !rel_ns) rel_ns=now; }
   *x=(i32)lrintf(fx); *y=(i32)lrintf(fy); }
+/* Keys and the mouse push a stick all the way (the backends set this: 1 = the left stick, 2 = the right): the settings
+   above are for a real stick. Scaled down, the movement keys stayed below the half tilt the game's menus and crouching
+   want, and did nothing there (#179) */
+int g_stick_full;
+static void sticks_post(i32* lx, i32* ly, i32* rx, i32* ry){
+  if(!(g_stick_full&1)) stick_post(lx,ly,1);
+  if(!(g_stick_full&2)) stick_post(rx,ry,0); }
 /* [Input] dpad_movement (#79): the D-pad moves Samus like a fully tilted left stick (the stick still works; a held D-pad
    direction wins), and the D-pad's own buttons move to the right stick, which Dread doesn't use otherwise */
 int g_opt_dpad_move=0;
@@ -156,7 +163,7 @@ volatile u64 g_hid_shown_btn; volatile i32 g_hid_shown_st[4];   /* what the game
 void hid_update(void){
   if(!g_hid_shm) return;
   i32 lx=g_pad.lx, ly=g_pad.ly, rx=g_pad.rx, ry=g_pad.ry;   /* copies: g_pad is only rewritten by the next input poll */
-  stick_post(&lx,&ly,1); stick_post(&rx,&ry,0);
+  sticks_post(&lx,&ly,&rx,&ry);
   u8* b=kshmem_ptr(g_hid_shm);
   g_samp++;
   u8 st[0x28]; memset(st,0,sizeof st);

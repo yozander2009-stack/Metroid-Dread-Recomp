@@ -4,7 +4,8 @@ two arrows (ui.cpp arrows_value); (2) SAVES > Restore a backup (fe.cpp restore_r
 first, starts on CANCEL, restores the backup asked about, and the focus comes back; (3) a value no choice has
 (fps_limit=165 before it was offered, resolution=2.3) stays until the player changes it, and the first press goes to the
 nearest one on that side; (4) CONTROLS > Menus: None for Previous / Next / Play survives a restart (bindings_from_string)
-and is never offered for Confirm / Back; (5) the footer's messages stay inside the window and off the key hints. Uses Dear ImGui as built by
+and is never offered for Confirm / Back; (5) the footer's messages stay inside the window and off the key hints; (6) CONTROLS >
+Keyboard: SET, then a click on CANCEL, another row or beside them sets no key (#179), on the row's text the left mouse button. Uses Dear ImGui as built by
 build_imgui.py and this PC's fonts; no saves or game files are read.
 Run: python -B work-profiler/test_launcher_rows.py --cxx /path/to/g++ [--imgui folder with imgui.h and libimgui.a]
 """
@@ -27,6 +28,13 @@ i = s.index('    std::vector<std::string> pos(POSITION_NAMES')   # page_controls
 binds = s[i:s.index('\n    if (gl) nav_game_layout(b', i)]
 i = s.index('    // a message goes right of the key hints')   # frame(): the footer's text
 footer = s[i:s.index('\n    ImGui::End();', i)]
+i = s.index('static const char* const BUTTON_ACTIONS'); kb = s[i:s.index('};', i) + 2] + '\n'   # Controls > Keyboard: the actions, and a row that waits for its key
+i = s.index('static const char KB_DEFAULT[]')
+kb += s[i:s.index('};', s.index('static const char* const KB_ACTIONS', i)) + 2] + '\n'
+i = s.index('static int g_kb_capture = -1;')
+kb += s[i:s.index('\n// a pack added by hand', i)]
+i = kb.index('#ifdef _WIN32')   # key names: each system's own
+kb = kb[:i] + 'static std::string key_name(int vk) { return std::to_string(vk); } static bool kb_reserved(int vk) { return vk == 27; }' + kb[kb.index('#endif', i) + 6:]
 harness = r'''
 #include <algorithm>
 #include <cstdio>
@@ -57,6 +65,8 @@ extern "C" int ach_block(void) { return 0; }
 static Nav g_nav; static struct { std::string name; } g_pad; enum { PG_SETUP, PG_PLAY }; static int g_page = PG_PLAY; static double g_flash_t = -100; static std::vector<int> g_ask;
 static PromptStyle fe_style(const std::string&) { return PROMPT_XBOX; }
 static bool g_hints;   // drawn this frame
+static std::map<std::string, std::string> g_kv; static std::string get(const char* k) { return g_kv[k]; } static void set(const char* k, const std::string& v) { g_kv[k] = v; }
+''' + kb + r'''
 static void foot(float W, float H) { ImDrawList* dl = ImGui::GetWindowDrawList();
 ''' + footer + r'''
     g_hints = hints; }
@@ -171,6 +181,17 @@ int main() {
         bool in = x0 < x1 && x0 >= S(28) && x1 <= W - S(28) && y0 >= H - S(70) && y1 <= H, off = !g_hints || x0 > hx;
         if (!in || !off) { fails++; printf("FAIL footer %.0fx%.0f pad=%d hints=%d: x %.0f..%.0f y %.0f..%.0f, hints end %.0f: %.40s\n", W, H, pad, g_hints, x0, x1, y0, y1, hx, m.c_str()); }
         if (m.size() < 20) check(g_hints, "a short message leaves the hints"); }
+    // (6) a key waited for, and the left mouse button (fe_wndproc / x_events)
+    g_size = ImVec2(1920, 1080); apply_style(1.0f);
+    auto keys = [] { g_kb_drawn = false; for (int i = 16; i < 20; i++) kb_row(i, ("##kb" + std::to_string(i)).c_str(), "Move"); if (!g_kb_drawn) g_kb_capture = -1; };
+    auto wait = [&](int i) { g_kb_capture = -1; g_flash.clear(); g_kv.clear(); ImGui::SetWindowFocus("w"); frame(keys); frame(keys); g_kb_capture = i; frame(keys); return g_kb_row; };
+    auto now = [] { int k[24][2]; kb_parse(get("keyboard_map"), k); return std::vector<int>{k[16][0], k[17][0], k[18][0], k[19][0]}; }; const std::vector<int> wasd = {65, 87, 68, 83};
+    ImRect row = wait(19); check(g_kb_capture == 19 && row.GetWidth() > 500, "Move down waits for its key");
+    check(kb_click(row.Max.x - S(40), row.GetCenter().y) && g_kb_capture < 0 && now() == wasd && g_flash == "Not changed", "a click on CANCEL leaves the key");
+    row = wait(19); check(!kb_click(row.GetCenter().x, row.Min.y - S(20)) && g_kb_capture < 0 && now() == wasd, "a click on another row leaves the key, and goes to that row");
+    row = wait(19); check(!kb_click(row.Max.x + S(300), row.GetCenter().y) && g_kb_capture < 0 && now() == wasd, "a click beside the rows leaves the key");
+    row = wait(19); check(kb_click(row.Min.x + S(60), row.GetCenter().y) && g_kb_capture < 0 && now() == std::vector<int>({65, 87, 68, 1}), "a click on the row's text: the left mouse button");
+    row = wait(19); kb_assign('T'); check(now() == std::vector<int>({65, 87, 68, 'T'}), "a key"); g_kb_capture = 19; frame([] { g_kb_drawn = false; row_button("##x", "x", "GO"); if (!g_kb_drawn) g_kb_capture = -1; }); check(g_kb_capture < 0, "another page: nothing waits any more");
     printf("%d failed\n", fails); return fails != 0;
 }
 '''

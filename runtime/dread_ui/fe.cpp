@@ -1282,6 +1282,23 @@ static void kb_assign(int vk) {
                         : fmt(T("%s = %s (taken from %s)"), T(what), key_name(vk).c_str(), T(moved.c_str())));
     g_kb_capture = -1;
 }
+// The row waiting for its key, as last drawn. The left mouse button is a key like the others, but it is also how this page
+// is used: only a click on that row's text sets it. CANCEL and a click anywhere else end the waiting (#179: such a click
+// became the action's key, "Move down" = Left mouse button, and S was gone)
+static ImRect g_kb_row; static float g_kb_cancel_x; static bool g_kb_drawn;
+static void kb_row(int act, const char* id, const std::string& text) {
+    const bool wait = g_kb_capture == act;
+    const bool c = row_button(id, text.c_str(), wait ? "CANCEL" : "SET");
+    if (c) g_kb_capture = wait ? -1 : act;
+    if (g_kb_capture != act) return;
+    g_kb_row = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); g_kb_row.ClipWith(ImGui::GetCurrentWindow()->ClipRect); g_kb_drawn = true;
+    g_kb_cancel_x = ImGui::GetItemRectMax().x - S(44) - ImGui::CalcTextSize(T("CANCEL")).x;   // row_button's button
+}
+static bool kb_click(float x, float y) {   // the left button while a row waits; false = the click does what it always does
+    const bool in = g_kb_row.Contains(ImVec2(x, y));
+    if (in && x < g_kb_cancel_x) kb_assign(1); else { g_kb_capture = -1; flash("Not changed"); }
+    return in;
+}
 
 // a pack added by hand keeps its download's name (switch_to_ps4_layout_v1, #134): its letters and digits, lower case,
 // start with the pack's name's. svc_fs.c icon_pack_family applies the same rule when the game starts
@@ -1429,18 +1446,15 @@ static void page_controls() {
     { int k[24][2]; kb_parse(get("keyboard_map"), k);
       for (int i = 0; i < 24; i++) {
           std::string keys = g_kb_capture == i ? std::string(T("press a key or mouse button...")) : key_name(k[i][0]) + (k[i][1] ? T(" or ") + key_name(k[i][1]) : "");
-          if (row_button(fmt("##kb%d", i).c_str(), fmt("%s:  %s", T(KB_ACTIONS[i]), keys.c_str()).c_str(), g_kb_capture == i ? "CANCEL" : "SET"))
-              g_kb_capture = g_kb_capture == i ? -1 : i;
+          kb_row(i, fmt("##kb%d", i).c_str(), fmt("%s:  %s", T(KB_ACTIONS[i]), keys.c_str()));
       }
       { int fk = freeze_key();   // #129: stops the game in place, the same key lets it run again
         std::string keys = g_kb_capture == KB_FREEZE ? std::string(T("press a key...")) : fk ? key_name(fk) : std::string(T("no key"));
-        if (row_button("##kbfz", fmt("%s:  %s", T("Freeze game"), keys.c_str()).c_str(), g_kb_capture == KB_FREEZE ? "CANCEL" : "SET"))
-            g_kb_capture = g_kb_capture == KB_FREEZE ? -1 : KB_FREEZE;
+        kb_row(KB_FREEZE, "##kbfz", fmt("%s:  %s", T("Freeze game"), keys.c_str()));
         if (fk && row_button("##kbfz0", "Freeze game without a key", "CLEAR")) set("freeze_key", "0"); }
       { int pk = photo_key();   // photo mode (photo.c), with Photo mode shortcut on (Gameplay)
         std::string keys = g_kb_capture == KB_PHOTO ? std::string(T("press a key...")) : pk ? key_name(pk) : std::string(T("no key"));
-        if (row_button("##kbph", fmt("%s:  %s", T("Photo mode"), keys.c_str()).c_str(), g_kb_capture == KB_PHOTO ? "CANCEL" : "SET"))
-            g_kb_capture = g_kb_capture == KB_PHOTO ? -1 : KB_PHOTO;
+        kb_row(KB_PHOTO, "##kbph", fmt("%s:  %s", T("Photo mode"), keys.c_str()));
         if (pk && row_button("##kbph0", "Photo mode without a key", "CLEAR")) set("photo_key", "0"); }
       if (row_button("##kbr", "Default keys (WASD, Space/Z, X, C, V, Shift, F, arrows)", "RESET")) { set("keyboard_map", ""); set("freeze_key", "19"); set("photo_key", "120"); g_kb_capture = -1; flash("Keyboard reset to the default keys"); } }
     const char* kb[][2] = {{"Menu", "F1 or Esc"}, {"Quit", "QUIT in the menu"}, {"Screenshot", "F3 (F8: full resolution PNG)"},
@@ -2177,6 +2191,7 @@ static void frame() {
     float sc = std::max(std::min(0.85f, W / 1500.0f), std::max(0.55f, std::min(2.2f, std::min(H / 1080.0f, W / 1700.0f))));
     if (fabsf(sc - g_scale) > 0.01f) apply_style(sc);
     ImDrawList* bg = ImGui::GetBackgroundDrawList(); background(bg, {0, 0}, {W, H}, (float)ImGui::GetTime(), false);
+    g_kb_drawn = false;
     if (!g_ask.empty() && !g_quit) ask_screen({0, 0}, {W, H - S(70)});
     else if (g_page == PG_SETUP) { if (g_page_changed) { g_focus_first = true; g_page_changed = false; } setup_screen({0, 0}, {W, H - S(70)}); }
     else {
@@ -2198,6 +2213,7 @@ static void frame() {
         ImGui::EndChild();
         ImGui::End();
     }
+    if (!g_kb_drawn) g_kb_capture = -1;   // another page: the keyboard is not waiting any more
     // footer: prompts and messages
     ImGui::SetNextWindowPos({0, H - S(70)}); ImGui::SetNextWindowSize({W, S(70)});
     ImGui::Begin("##foot", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
@@ -2751,8 +2767,10 @@ extern "C" int fe_wndproc(void* h, unsigned m, unsigned long long w, long long l
         *result = 0; return 1;
     }
     if (g_kb_capture >= 0 && (m == WM_KEYUP || m == WM_SYSKEYUP || m == WM_CHAR || m == WM_SYSCHAR)) { *result = 0; return 1; }
-    if (g_kb_capture >= 0 && (m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN || m == WM_MBUTTONDOWN || m == WM_XBUTTONDOWN)) {   // or a mouse button (#95)
-        kb_assign(m == WM_LBUTTONDOWN ? 1 : m == WM_RBUTTONDOWN ? 2 : m == WM_MBUTTONDOWN ? 4 : HIWORD(w) == XBUTTON1 ? 5 : 6);
+    if (g_kb_capture >= 0 && m == WM_LBUTTONDOWN) {
+        if (kb_click((float)(short)LOWORD(l), (float)(short)HIWORD(l))) { *result = 0; return 1; }
+    } else if (g_kb_capture >= 0 && (m == WM_RBUTTONDOWN || m == WM_MBUTTONDOWN || m == WM_XBUTTONDOWN)) {   // or a mouse button (#95)
+        kb_assign(m == WM_RBUTTONDOWN ? 2 : m == WM_MBUTTONDOWN ? 4 : HIWORD(w) == XBUTTON1 ? 5 : 6);
         *result = m == WM_XBUTTONDOWN ? 1 : 0; return 1;
     }
     if (ImGui::GetCurrentContext() && ImGui_ImplWin32_WndProcHandler((HWND)h, m, (WPARAM)w, (LPARAM)l)) { *result = 1; return 1; }
@@ -2910,8 +2928,9 @@ static void x_events() {
         case MotionNotify: io.AddMousePosEvent((float)e.xmotion.x, (float)e.xmotion.y); break;
         case ButtonPress: case ButtonRelease: {
             unsigned b = e.xbutton.button; io.AddMousePosEvent((float)e.xbutton.x, (float)e.xbutton.y);
-            if (g_kb_capture >= 0 && e.type == ButtonPress && (b == 1 || b == 2 || b == 3 || b == 8 || b == 9)) {   // or a mouse button (#95)
-                kb_assign(b == 1 ? 1 : b == 3 ? 2 : b == 2 ? 4 : b == 8 ? 5 : 6); break; }
+            if (g_kb_capture >= 0 && e.type == ButtonPress && b == 1) { if (kb_click((float)e.xbutton.x, (float)e.xbutton.y)) break; }
+            else if (g_kb_capture >= 0 && e.type == ButtonPress && (b == 2 || b == 3 || b == 8 || b == 9)) {   // or a mouse button (#95)
+                kb_assign(b == 3 ? 2 : b == 2 ? 4 : b == 8 ? 5 : 6); break; }
             if (b == 1 || b == 2 || b == 3) io.AddMouseButtonEvent(b == 1 ? 0 : b == 3 ? 1 : 2, e.type == ButtonPress);
             else if (e.type == ButtonPress && (b == 4 || b == 5)) io.AddMouseWheelEvent(0, b == 4 ? 1.0f : -1.0f);
             break; }
