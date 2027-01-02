@@ -662,11 +662,14 @@ static void dl_tests(void) {
    a jittered projection would; the deferred passes that read render targets by screen position are left alone. */
 #include "nx/gpu/vk/dlss_mv_spv.h"
 #include "nx/gpu/vk/cam_mv_spv.h"
+#include "../../../../../drawcopies.h"
 #define XFB_BYTES (64u << 20) /* per frame: 4M vertices */
 #define XFB_MAX 2048          /* captured draws per frame */
 typedef struct {
     u64 key;
     u32 occ, off, verts;
+    u32 copies; /* instances */
+    int group;  /* its copies (drawcopies.h), -1: not known */
     VkViewport vp, vpj; /* unjittered and as drawn */
     int rt;             /* SWR: drawn with the frame's camera projection: its triangles go into the ray-traced AO's scene */
 } XfbRec;
@@ -703,6 +706,7 @@ static struct {
     VkSampler csamp;
     VkImageView ckey_z, ckey_mv;
 } g_mv;
+static DrawCopies g_copies;
 
 /* SWR: TAA uses the camera's motion only (cam_pass): the per-draw replay paired some draws with another object's last
    position on shot frames, so every shot made the textures jump (MEASURED 2026-11-19 on OpenGL, the same pairing).
@@ -825,9 +829,12 @@ void vk_dlss_jitter(Surf* zt, int depth_write, int depth_equal, VkViewport* vp) 
 }
 
 /* render.c, right before the draw: capture its positions when it is a prepass draw of the scene */
-int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, int predicated, u64 key, u32 verts,
+/* key: the draw; mesh: the same without the number of copies; verts: of all copies */
+int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, int predicated, u64 key, u64 mesh, u32 verts,
+                          const u32* regs, u32 in_mask, u32 base_instance, u32 instances,
                           const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh, int has_xfb);
-int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, int predicated, u64 key, u32 verts,
+int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int plain_tris, int predicated, u64 key, u64 mesh, u32 verts,
+                          const u32* regs, u32 in_mask, u32 base_instance, u32 instances,
                           const VkViewport* vp, const VkViewport* vpj, u32 vsh, u32 fsh, int has_xfb) {
     int rt = rt_capture(); /* SWR: ray-traced AO takes the captures without anti-aliasing too */
     if (!depth_write || !plain_tris || verts < 3) return 0;
@@ -863,6 +870,9 @@ int vk_dlss_capture_begin(VkCommandBuffer cb, Surf* zt, int depth_write, int pla
     for (u32 i = 0; i < g_mv.nrec[c]; i++)
         if (g_mv.rec[c][i].key == key) r->occ++;
     r->off = g_mv.used[c];
+    r->copies = instances ? instances : 1;
+    r->group = -1;
+    if (!(verts / r->copies % 3) && dc_note(&g_copies, c, regs, in_mask, mesh, g_mv.nrec[c], base_instance, r->copies)) r->group = (int)g_copies.ngroup[c] - 1;
     r->verts = verts / 3 * 3;
     r->vp = *vp;
     r->vpj = *vpj;
@@ -1119,8 +1129,31 @@ static u32 mv_pass(VkCommandBuffer cb, Surf* z, u32 w, u32 h) {
     if (skipdraw < 0) skipdraw = getenv("SWR_DLSS_MV_SKIPDRAW") != NULL;
     static int oldpair = -1;
     if (oldpair < 0) oldpair = getenv("SWR_TAA_OLD_PAIRING") != NULL;
+    if (!skipdraw && !oldpair) dc_pair(&g_copies, c);
     for (u32 i = 0; i < (skipdraw ? 0 : g_mv.nrec[c]); i++) {
         const XfbRec* r = &g_mv.rec[c][i];
+        if (!oldpair && r->group >= 0) { /* each copy with its own position a frame ago, wherever it stood in the draw then */
+            const DcGroup* g = &g_copies.group[c][r->group];
+            u32 per = r->verts / g->n;
+            vkCmdSetViewport(cb, 0, 1, &r->vpj);
+            for (u32 k = g->first, n; k < g->first + g->n; k += n) {
+                n = dc_run(&g_copies, k, g->first + g->n);
+                if (g_copies.match[k] < 0) { n = 1; continue; } /* new this frame: the camera's motion */
+                const DcGroup* h = &g_copies.group[p][g_copies.from[k]];
+                const XfbRec* o = &g_mv.rec[p][h->rec];
+                if (o->verts / h->n != per) continue;
+                VkBuffer bufs[2] = {g_mv.buf[c], g_mv.buf[p]};
+                VkDeviceSize offs[2] = {r->off + (VkDeviceSize)(k - g->first) * per * 16,
+                                        o->off + (VkDeviceSize)(g_copies.match[k] - (int)h->first) * per * 16};
+                vkCmdBindVertexBuffers(cb, 0, 2, bufs, offs);
+                float pc[8] = {r->vp.x, r->vp.y, r->vp.width, r->vp.height, o->vp.x, o->vp.y, o->vp.width, o->vp.height};
+                vkCmdPushConstants(cb, g_mv.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, pc);
+                vkCmdDraw(cb, n * per, 1, 0, 0);
+            }
+            drawn++;
+            continue;
+        }
+        if (!oldpair && r->copies > 1) continue; /* which copy is which isn't known: the camera's motion */
         const XfbRec* q = NULL;
         /* SWR: a draw is paired with last frame's only when its key is drawn once in both frames. Copies of one mesh
            (wall pieces, props) share every key part and differ only in constants the game rewrites in place, so the
@@ -1169,6 +1202,7 @@ static void mv_frame(int evaluated) {
     g_mv.shown = g_mv.nrec[g_mv.cur ^ 1];
     g_mv.nrec[g_mv.cur] = 0;
     g_mv.used[g_mv.cur] = 0;
+    dc_clear(&g_copies, g_mv.cur);
     g_mv.camok[g_mv.cur] = 0;
     u32 i = (g_mv.jframe++ % (vk_fsr3_wanted() || dl_up() ? vk_fsr3_phases(1.0f / g_vk_lo) : 8)) + 1;
     { /* TAA's jitter: half at 1x, less above, none from 2x up (the extra pixels already smooth the edges; the jitter is

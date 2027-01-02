@@ -2144,6 +2144,7 @@ static int dlg_gi(void){ return g_opt_gi>0 && !g_gles && !g_gi_failed; }
 extern int g_opt_ssr;   /* [Graphics] rough_ssr 0..100: reflections on rough surfaces (ssr/ssr_gl.inc) */
 static int dlg_ssr(void){ return g_opt_ssr>0 && ssr_started() && !g_gles && !g_sr_failed; }
 #include "roomfade.h"
+#include "drawcopies.h"
 static int g_rf_failed;   /* [Display] room_blackout (roomfade.c): the scene past the room's edges fades to black */
 static int dlg_rf(void){ return !g_rf_failed && !g_gles && roomfade_on(); }
 static int dlg_on(void){ return dlg_aa() || dlg_ao() || dlg_gi() || dlg_ssr() || dlg_rf() || reshade_gl_on() || (snxvk_dlss_mode>0 && dlgl_waiting()); }   /* finding the scene target */
@@ -2401,13 +2402,14 @@ static void dlg_draw(void){
 #define DMV_BYTES (64u<<20)
 #define DMV_MAX 2048
 #define DMV_STRIDE 16u   /* bytes a captured vertex: swr_xfb_pos = gl_Position (dlg_vs_xfb) */
-typedef struct { u64 key; u32 occ, off, verts, inst; float vp[4], vpj[4], dr[2], po[3]; int clip; } DmvRec;
+typedef struct { u64 key; u32 occ, off, verts, inst; int group; float vp[4], vpj[4], dr[2], po[3]; int clip; } DmvRec;
 static struct { GLuint buf[2]; u32 used[2], nrec[2], cur; DmvRec rec[2][DMV_MAX];
   float jx, jy; u32 jframe; int jit_ok, jit_used, hold, misses, failed;
   GLuint prog, vao, fbo, mv; u32 mvw, mvh; GLint loc_c, loc_p;
   float cam[2][32]; int camok[2]; DmvRec camd[2]; GLuint cprog, cvao; GLint cl_t, cl_p, cl_z, cl_s; } g_dmv;
 /* r3d_draw_gl: this frame's camera, from its first depth-writing scene draw: VS bank 3 = projection, then the view
    matrix (checked for a perspective projection), with that draw's viewport, jitter and depth range */
+static DrawCopies g_copies;   /* DmvRec.group: a draw's copies in it, -1: not known */
 static int dlg_scene_draw(void);
 static void dlg_cam_note(u32* r){
   u32 c=g_dmv.cur;
@@ -2605,7 +2607,7 @@ static int db_begin(const u32* r){
   float b[2]; memcpy(b,&r[0x3E7],8); for(int i=0;i<2;i++) b[i]= b[i]>0.0f? b[i]<1.0f? b[i] : 1.0f : 0.0f;   /* a NaN too */
   if(b[0]>b[1]) return 0;   /* an error in OpenGL */
   db_put(1,b[0],b[1]); return 1; }
-static int dlg_capture_begin(u32* r, Sh* vs, GLenum mode, int topology, int indexed, u32 first, u32 count, u32 base_vertex, u32 instances){
+static int dlg_capture_begin(u32* r, Sh* vs, GLenum mode, int topology, int indexed, u32 first, u32 count, u32 base_vertex, u32 base_instance, u32 instances){
   if(g_tf_missing && !g_dmv.failed){ g_dmv.failed=1; LOG("dlaa (OpenGL): no transform feedback: no motion vectors\n"); }
   dlg_cam_note(r);
   { static int nx=-1; if(nx<0) nx=getenv("SWR_TEST_NO_XFB")!=NULL; if(nx) return 0; }   /* test: no capture */
@@ -2619,9 +2621,11 @@ static int dlg_capture_begin(u32* r, Sh* vs, GLenum mode, int topology, int inde
     glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER,0); }
   DmvRec* d=&g_dmv.rec[c][g_dmv.nrec[c]];
   u64 vb=((u64)r[0x701]<<32)|r[0x702], ib= indexed? (((u64)r[0x5F2]<<32)|r[0x5F3]) : 0;
-  d->key=vs->hash ^ vb*0x9E3779B97F4A7C15ull ^ ib*0xC2B2AE3D27D4EB4Full ^ ((u64)first<<32 ^ count) ^ ((u64)base_vertex<<20) ^ ((u64)instances<<48) ^ (u64)indexed;
+  u64 mesh=vs->hash ^ vb*0x9E3779B97F4A7C15ull ^ ib*0xC2B2AE3D27D4EB4Full ^ ((u64)first<<32 ^ count) ^ ((u64)base_vertex<<20) ^ (u64)indexed;
+  d->key=mesh ^ ((u64)instances<<48);
   d->occ=0; for(u32 i=0;i<g_dmv.nrec[c];i++) if(g_dmv.rec[c][i].key==d->key) d->occ++;
   d->off=g_dmv.used[c]; d->verts=(u32)verts; d->inst=instances;
+  d->group= dc_note(&g_copies,c,r,vs->si.in_mask,mesh,g_dmv.nrec[c],base_instance,instances)? (int)g_copies.ngroup[c]-1 : -1;
   memcpy(d->vp,g_dl_vp,16); d->vpj[0]=g_dl_vp[0]+g_dl_jx; d->vpj[1]=g_dl_vp[1]+g_dl_jy; d->vpj[2]=g_dl_vp[2]; d->vpj[3]=g_dl_vp[3];
   memcpy(d->dr,g_dl_dr,8); memcpy(d->po,g_dl_po,12); d->clip=r[0x35F]&1;
   glBindBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER,0,g_dmv.buf[c],(GLintptr)d->off,(GLsizeiptr)bytes);
@@ -2711,25 +2715,35 @@ static GLuint dlg_mv_pass(Tex* z, u32 w, u32 h){ gp_mark("ours: motion vectors")
   u32 drawn=0; int clip=-1, po=-1;
   static int oldpair=-1; if(oldpair<0) oldpair=getenv("SWR_TAA_OLD_PAIRING")!=NULL;
   int dmode= !per_draw? 0 : !dlg_dlss() && taa_draw_mv()==2? 2 : 1;   /* tests: SWR_TAA_DRAWMV=1 all, 2 not instanced */
+  if(dmode && !oldpair) dc_pair(&g_copies,c);
   for(u32 i=0;i<g_dmv.nrec[c] && dmode;i++){ const DmvRec* d=&g_dmv.rec[c][i]; const DmvRec* q=NULL;
     if(dmode==2 && d->inst>1) continue;
+    /* each copy with its own position a frame ago, wherever it stood in the draw then (drawcopies.h) */
+    const DcGroup* g= !oldpair && d->group>=0? &g_copies.group[c][d->group] : NULL; u32 per= g? d->verts/g->n : 0;
+    if(!g && !oldpair && d->inst>1) continue;   /* which copy is which isn't known: the camera's motion */
     /* only a draw whose key is drawn once in both frames: copies of one mesh (wall pieces, props) share every key part and
        differ only in constants rewritten in place, so the n-th copy got last frame's n-th, another copy's place when the
        draw order changed (walls moved by metres in the motion vectors; Vulkan, MEASURED 2026-11-15). They keep the
        camera's motion from the pass above */
-    if(!oldpair){ u32 nc=0, np=0;
+    if(!oldpair && !g){ u32 nc=0, np=0;
       for(u32 k=0;k<g_dmv.nrec[c] && nc<2;k++) nc+=g_dmv.rec[c][k].key==d->key;
       for(u32 k=0;k<g_dmv.nrec[pv] && np<2;k++) np+=g_dmv.rec[pv][k].key==d->key;
       if(nc!=1 || np!=1) continue; }
-    for(u32 k=0;k<g_dmv.nrec[pv] && !q;k++){ const DmvRec* e=&g_dmv.rec[pv][k]; if(e->key==d->key && e->occ==d->occ && e->verts==d->verts) q=e; }
-    if(!q) continue;   /* new this frame: no previous position, zero motion */
-    glBindBuffer(GL_ARRAY_BUFFER,g_dmv.buf[c]); glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,DMV_STRIDE,(void*)(size_t)d->off);
-    glBindBuffer(GL_ARRAY_BUFFER,g_dmv.buf[pv]); glVertexAttribPointer(1,4,GL_FLOAT,GL_FALSE,DMV_STRIDE,(void*)(size_t)q->off);
-    glUniform4fv(g_dmv.loc_c,1,d->vp); glUniform4fv(g_dmv.loc_p,1,q->vp);
+    for(u32 k=0;k<g_dmv.nrec[pv] && !q && !g;k++){ const DmvRec* e=&g_dmv.rec[pv][k]; if(e->key==d->key && e->occ==d->occ && e->verts==d->verts) q=e; }
+    if(!q && !g) continue;   /* new this frame: no previous position, zero motion */
     glViewportIndexedf(0,d->vpj[0],d->vpj[1],d->vpj[2],d->vpj[3]); glDepthRangeIndexed(0,d->dr[0],d->dr[1]);
     if(p_clip && d->clip!=clip){ clip=d->clip; p_clip(0x8CA1,clip? 0x935F : 0x935E); }
     if((int)d->po[0]!=po || po){ po=(int)d->po[0]; if(po){ glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(d->po[1],d->po[2]); } else glDisable(GL_POLYGON_OFFSET_FILL); }
-    glDrawArrays(GL_TRIANGLES,0,(GLsizei)d->verts); drawn++; }
+    for(u32 k= g? g->first : 0, e= g? g->first+g->n : 1, n; k<e; k+=n){ u32 a=d->off, b, nv=d->verts; n=1;
+      if(g){ if(g_copies.match[k]<0) continue;   /* new this frame: the camera's motion */
+        n=dc_run(&g_copies,k,e); const DcGroup* h=&g_copies.group[pv][g_copies.from[k]]; q=&g_dmv.rec[pv][h->rec]; if(q->verts/h->n!=per) continue;
+        a+=(k-g->first)*per*DMV_STRIDE; b=q->off+((u32)g_copies.match[k]-h->first)*per*DMV_STRIDE; nv=n*per; }
+      else b=q->off;
+      glBindBuffer(GL_ARRAY_BUFFER,g_dmv.buf[c]); glVertexAttribPointer(0,4,GL_FLOAT,GL_FALSE,DMV_STRIDE,(void*)(size_t)a);
+      glBindBuffer(GL_ARRAY_BUFFER,g_dmv.buf[pv]); glVertexAttribPointer(1,4,GL_FLOAT,GL_FALSE,DMV_STRIDE,(void*)(size_t)b);
+      glUniform4fv(g_dmv.loc_c,1,d->vp); glUniform4fv(g_dmv.loc_p,1,q->vp);
+      glDrawArrays(GL_TRIANGLES,0,(GLsizei)nv); }
+    drawn++; }
   glDepthMask(GL_TRUE);
   /* the renderer's cached GL state is stale now: everything is set again by the next draw */
   state_dirty(); g_fb_sig_ok=0; g_clip_mode=-1; g_pipe_on=0;
@@ -3275,7 +3289,7 @@ static void dlg_frame(void){
     else if(!g_dlg.stable || ++g_dlg.streak>=30){ g_dlg.stable=g_dlg.frame_best; g_dlg.stable_z=g_dlg.frame_best_z; g_dlg.streak=0; g_dlg.reset=1; } }
   else if(++g_dlg.missing>=30) g_dlg.stable=0;
   g_dlg.chosen=g_dlg.stable; g_dlg.chosen_z=g_dlg.stable_z;
-  g_dmv.cur^=1; g_dmv.nrec[g_dmv.cur]=0; g_dmv.used[g_dmv.cur]=0; g_dmv.camok[g_dmv.cur]=0;
+  g_dmv.cur^=1; g_dmv.nrec[g_dmv.cur]=0; g_dmv.used[g_dmv.cur]=0; dc_clear(&g_copies,g_dmv.cur); g_dmv.camok[g_dmv.cur]=0;
   { u32 i=(g_dmv.jframe++%8)+1; float a=taa_jamp(); g_dmv.jx=(halton(i,2)-0.5f)*a; g_dmv.jy=(halton(i,3)-0.5f)*a; }
   if(g_dmv.jit_used && !g_dlg.evaluated){ g_dmv.hold=60; g_dmv.misses++; } else if(g_dmv.hold) g_dmv.hold--;   /* jittered without DLSS: that frame shook */
   if(sp_trace()){ extern int g_frames; LOG("scenept: frame %d end: evaluated %d hold %d jit_used %d reads %u\n",g_frames,g_dlg.evaluated,g_dmv.hold,g_dmv.jit_used,g_dlg_rc); }
@@ -4019,7 +4033,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
       if(idx_bound) glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,idx_id);   /* read and uploaded before the attributes */
       else { buf_cached(GL_ELEMENT_ARRAY_BUFFER,ia+(u64)first*isz,(u64)count*isz); idx_off= g_vbc_last? g_vbc_last->off : 0; }   /* just this draw's range */
       glDrawElementsInstancedBaseVertexBaseInstance(mode,count,it,(void*)idx_off,instances,(GLint)base_vertex,base_instance);
-      if(dlg_capture_begin(r,vs,mode,(int)topology,1,first,count,base_vertex,instances)){   /* TAA/DLAA positions: a second, vertex-only run */
+      if(dlg_capture_begin(r,vs,mode,(int)topology,1,first,count,base_vertex,base_instance,instances)){   /* TAA/DLAA positions: a second, vertex-only run */
         glEnable(GL_RASTERIZER_DISCARD); glDrawElementsInstancedBaseVertexBaseInstance(mode,count,it,(void*)idx_off,instances,(GLint)base_vertex,base_instance);
         glDisable(GL_RASTERIZER_DISCARD); dlg_capture_end(); }
     }
@@ -4028,7 +4042,7 @@ void r3d_draw_gl(GpuChannel* ch, int indexed, u32 topology, u32 first, u32 count
       glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,g_ibuf); glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)nq*24,idx,GL_STREAM_DRAW); free(idx);
       glDrawElementsInstancedBaseVertexBaseInstance(GL_TRIANGLES,nq*6,GL_UNSIGNED_INT,0,instances,0,base_instance); }
     else { glDrawArraysInstancedBaseInstance(mode,first,count,instances,base_instance);
-      if(dlg_capture_begin(r,vs,mode,(int)topology,0,first,count,0,instances)){
+      if(dlg_capture_begin(r,vs,mode,(int)topology,0,first,count,0,base_instance,instances)){
         glEnable(GL_RASTERIZER_DISCARD); glDrawArraysInstancedBaseInstance(mode,first,count,instances,base_instance);
         glDisable(GL_RASTERIZER_DISCARD); dlg_capture_end(); } }
   }

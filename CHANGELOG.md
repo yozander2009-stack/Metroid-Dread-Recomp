@@ -4,6 +4,8 @@ Full notes for each version are on the [releases page](https://github.com/yozand
 
 ## Unreleased
 
+- **Fixed: thin dotted lines along walls and ledges while moving, with DLAA, DLSS or FSR 3** ([#182]): on both renderers. Each time a
+  wall piece came into view or left it, the others could be mixed up for one frame, and their edges showed.
 - **Fixed: achievements given by a new game** ([#178]): a new game started over a finished save file gave The Hard Way Home, Home by
   Dinner, Express Route, No Time for Scenery and Light Luggage within the first minute. Such a file now has to be finished itself.
   Loading it takes the wrong ones back, and they can then be earned. Everything else stays, and the save files are not changed.
@@ -891,6 +893,7 @@ Contributed by [@anarqz](https://github.com/anarqz) ([#118]), for mods such as o
 [#176]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/176
 [#179]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/179
 [#180]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/180
+[#182]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/182
 [#173]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/173
 [#177]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/177
 [#178]: https://github.com/yozander2009-stack/Metroid-Dread-Recomp/issues/178
